@@ -2,7 +2,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, Fragment, isValidElement, useCallback, useEffect, useState, type ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, useEffect, useId, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -12,8 +12,9 @@ import {
 } from "../PageHeader";
 import "../ui.css";
 import "./page.css";
+import "./record-page.css";
 import { ArrivalBackLink } from "./ArrivalBackLink";
-import { RecordHeaderFacts } from "./Facts";
+import { RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { TabPanel } from "./TextHelpers";
@@ -39,6 +40,9 @@ const FOCUSABLE_SELECTOR = [
   "[contenteditable='']",
   "[tabindex]:not([tabindex='-1'])",
 ].join(", ");
+
+/** A record page with a Properties panel: content column plus the 300 px panel. */
+const RECORD_WITH_PROPERTIES_WIDTH = 1200;
 
 const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
   register: 960,
@@ -263,9 +267,9 @@ export type PageProps = Partial<PageHeaderProps> & {
    */
   tabPanel?: { id: string; labelledBy: string };
   /**
-   * Record-level or connection-level `Facts` strip. On a record page with a tab row it sits between the title and the
-   * tabs, one row of equal columns while every value fits; otherwise it opens the content, above the regions. A pinned
-   * header holds it only while it fits one row; as label and value pairs it opens the content and scrolls with it.
+   * Record-level or connection-level `Facts`. On a record or connection page they fill the Properties panel beside
+   * (or, in a narrow column, above) the content, the same on every tab; with `factsOnTab`, or on another page type,
+   * they open the content above the regions.
    */
   facts?: ReactNode;
   /**
@@ -297,8 +301,9 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
- *   with short forms keeping their centred 640 px column (`contentWidth={640}`). Below 960 px it fills naturally.
- * - Record header pinning: pins breadcrumb, title, actions, the facts strip while it fits one row, and tabs; description (and facts that fall back to pairs) scroll with the content (IAN-772)
+ *   a record or connection page with a Properties panel in a 1200 px one, and short forms in a centred 640 px
+ *   column (`contentWidth={640}`). Below that width it fills naturally.
+ * - Record header pinning: pins breadcrumb, title, actions and tabs; the description and the content scroll
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
  * - Peek and FormDrawer: >=640 400 / wide | <640 full width (`experimental.isFullWidthOnMobile`)
@@ -337,19 +342,12 @@ export function Page({
   const isAutoHeightViewport = useIsAutoHeightViewport();
   const isAutoHeight = isAutoHeightViewport && contentRole !== "main";
   const isRecord = type === "record";
+  const propertiesHeadingId = useId();
   const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
   const [bodyEl, setBodyEl] = useState<HTMLElement | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [areaTabsContainer, setAreaTabsContainer] = useState<HTMLDivElement | null>(null);
   const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
-  // While a record's facts open the content because one row did not fit the pinned header: the strip width then.
-  const [headerFactsMisfitAt, setHeaderFactsMisfitAt] = useState<number | null>(null);
-  const headerFactsMisfit = useCallback((width: number) => setHeaderFactsMisfitAt(width), []);
-  // Back in the header once one row fits a wider strip than the one it did not fit, so the facts never flip at one width.
-  const headerFactsFit = useCallback(
-    (width: number) => setHeaderFactsMisfitAt((misfitAt) => (misfitAt !== null && width > misfitAt ? null : misfitAt)),
-    [],
-  );
   const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
 
   useEffect(() => {
@@ -490,28 +488,18 @@ export function Page({
     showHeader,
     aliasedHeadingId,
   );
-  const contentWidth = CONTENT_WIDTH_BY_TYPE[effectiveType];
+  // A record's facts live in the Properties panel (product owner, 16 Dec 2026): beside the content while the page
+  // column is at least 50rem wide, above it below that, the same on every tab. `factsOnTab` keeps them on one tab.
+  // Connection pages (a connector's own page) share the record template, Properties panel included. Settings panes
+  // and any page hosted in a dialog keep their unframed sections (no frames inside a dialog).
+  const isDetailPage = (isRecord || type === "connection") && activeHost?.titleSize !== "section";
+  const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && facts ? facts : undefined;
+  const contentWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
   const recordDescription = showHeader && isRecord && resolvedDescription ? (
     <Text color="secondary" className="oc-header-description">{resolvedDescription}</Text>
   ) : null;
-  // A record's facts sit between its title and its tab row (record-page-body anatomy), so they read the same on every
-  // tab; the description stays under the tabs and scrolls with the content. Without a tab row, or when they belong to
-  // one tab (`factsOnTab`), they open the content. A pinned header keeps them only on one row; as pairs they open the
-  // content and scroll with it, until one row fits again.
-  const hasTabRow = Boolean(resolvedTabs || resolvedAreaTabs);
-  const recordHeaderFacts = showHeader && isRecord && hasTabRow && !factsOnTab && facts ? facts : undefined;
-  const headerPinned = !isAutoHeight;
-  const factsInHeader = Boolean(recordHeaderFacts) && (!headerPinned || headerFactsMisfitAt === null);
-  const headerFacts = recordHeaderFacts && factsInHeader ? (
-    <RecordHeaderFacts place="header" pinned={headerPinned} onRowMisfit={headerFactsMisfit} onRowFits={headerFactsFit}>
-      {recordHeaderFacts}
-    </RecordHeaderFacts>
-  ) : undefined;
-  const contentFacts = recordHeaderFacts ? (factsInHeader ? undefined : (
-    <RecordHeaderFacts place="content" pinned={headerPinned} onRowMisfit={headerFactsMisfit} onRowFits={headerFactsFit}>
-      {recordHeaderFacts}
-    </RecordHeaderFacts>
-  )) : facts;
+  // Without a Properties panel (`factsOnTab`, or a page type that has none) the facts open the content.
+  const contentFacts = asideFacts ? undefined : facts;
   const recordIntro = recordDescription && contentFacts ? (
     <VStack gap={4}>
       {recordDescription}
@@ -548,7 +536,6 @@ export function Page({
           titleSize={activeHost?.titleSize}
           areaRefs={areaRefs}
         />
-        {headerFacts}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
@@ -589,7 +576,19 @@ export function Page({
         {notice}
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
-          {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
+          {asideFacts ? (
+            // The Properties panel comes first in reading order (a summary of the record), beside the content from the
+            // container width where both fit, above it below that (record-page.css).
+            <div className="oc-record-columns">
+              <aside className="oc-record-properties" aria-labelledby={propertiesHeadingId}>
+                <Text as="h2" type="label" weight="medium" display="block" id={propertiesHeadingId}>Properties</Text>
+                <RecordPropertiesContext.Provider value={true}>{asideFacts}</RecordPropertiesContext.Provider>
+              </aside>
+              <div className="oc-record-main">
+                {tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
+              </div>
+            </div>
+          ) : tabPanel ? <TabPanel id={tabPanel.id} aria-labelledby={tabPanel.labelledBy}>{children}</TabPanel> : children}
         </VStack>
       </VStack>
     </LayoutContent>
@@ -599,7 +598,11 @@ export function Page({
     <Layout
       height={isAutoHeight ? "auto" : "fill"}
       contentWidth={contentWidth}
-      className={contentWidth === 640 ? "oc-page-layout oc-page-layout-narrow" : "oc-page-layout"}
+      className={[
+        "oc-page-layout",
+        contentWidth === 640 ? "oc-page-layout-narrow" : undefined,
+        isDetailPage && showHeader ? "oc-detail-page" : undefined,
+      ].filter(Boolean).join(" ")}
       header={headerSlot}
       content={contentSlot}
     />
