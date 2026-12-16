@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -31,11 +33,12 @@ function locations(doc: Node, placeholders: readonly string[]) {
 }
 
 export default function PolicyEditor(props: Props) {
+  const { t } = useTranslation("policies-risks-checks");
   const [source, setSource] = useState(false);
   return source ? (
     <>
-      <Button variant="secondary" label="Visual editor" isDisabled={props.isDisabled} onClick={() => setSource(false)} />
-      <MarkdownEditor {...props} label="Policy text" />
+      <Button variant="secondary" label={t("policies.editorVisual")} isDisabled={props.isDisabled} onClick={() => setSource(false)} />
+      <MarkdownEditor {...props} label={t("policies.policyText")} />
     </>
   ) : <VisualEditor {...props} showSource={() => setSource(true)} />;
 }
@@ -43,6 +46,7 @@ export default function PolicyEditor(props: Props) {
 function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, placeholders = [], access, showSource }: Props & {
   showSource: () => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [initial] = useState(() => ({ value, doc: openMarkdown(value) }));
   const [unsafe, setUnsafe] = useState(false);
   const editor = useEditor({
@@ -51,7 +55,7 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
     editable: !isDisabled,
     shouldRerenderOnTransaction: false,
     editorProps: {
-      attributes: { role: "textbox", "aria-label": "Policy text", "aria-multiline": "true", spellcheck: "true" },
+      attributes: { role: "textbox", "aria-label": t("policies.policyText"), "aria-multiline": "true", spellcheck: "true" },
       decorations: ({ doc }) => DecorationSet.create(doc, locations(doc, placeholders).tokens.map(({ from, to }) =>
         Decoration.inline(from, to, { class: "oc-placeholder-mark" }))),
     },
@@ -75,8 +79,8 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
 
   if (!initial.doc) return (
     <>
-      <Text as="p" color="secondary">This draft uses formatting that needs Markdown to preserve it.</Text>
-      <MarkdownEditor label="Policy text" value={value} onChange={onChange} onBlur={onBlur} isDisabled={isDisabled}
+      <Text as="p" color="secondary">{t("policies.editorSourceHint")}</Text>
+      <MarkdownEditor label={t("policies.policyText")} value={value} onChange={onChange} onBlur={onBlur} isDisabled={isDisabled}
         status={status} placeholders={placeholders} />
     </>
   );
@@ -88,20 +92,20 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
     }}>
       <PolicyEditorStyles />
       <div className="pe-label">
-        <Text as="span" type="label" weight="semibold">Policy text</Text>
+        <Text as="span" type="label" weight="semibold">{t("policies.policyText")}</Text>
         {tokens.length > 0 && (
-          <Button variant="ghost" size="sm" label={`${tokens.length} placeholder${tokens.length === 1 ? "" : "s"} left`}
+          <Button variant="ghost" size="sm" label={t("policies.placeholdersLeft", { count: tokens.length, value: formatInlineCount(tokens.length) })}
             onClick={() => editor.chain().focus().setTextSelection(
               tokens.find(token => token.from >= editor.state.selection.to) ?? tokens[0]!,
             ).scrollIntoView().run()} />
         )}
         {headings.length > 0 && (
-          <DropdownMenu button={{ label: "Sections", variant: "ghost", size: "sm" }} alignment="end">
-            {headings.map(({ title, pos }) => <DropdownMenuItem key={pos} label={title || "Untitled"}
+          <DropdownMenu button={{ label: t("policies.editorSections"), variant: "ghost", size: "sm" }} alignment="end">
+            {headings.map(({ title, pos }) => <DropdownMenuItem key={pos} label={title || t("policies.editorUntitled")}
               onClick={() => editor.chain().focus().setTextSelection(pos).scrollIntoView().run()} />)}
           </DropdownMenu>
         )}
-        <Button variant="secondary" size="sm" label="Markdown" isDisabled={unsafe} onClick={showSource} />
+        <Button variant="secondary" size="sm" label={t("policies.editorMarkdown")} isDisabled={unsafe} onClick={showSource} />
       </div>
       <div className="pe-paper">
         <PolicyToolbar editor={editor} />
@@ -109,7 +113,7 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
         {mention !== undefined && <PolicyMentions key={mention} query={mention} editor={editor} access={access} />}
       </div>
       {(unsafe || status) && <div className="pe-error" role="status">{unsafe
-        ? "Markdown can’t preserve this formatting. Undo the last change or simplify it before saving."
+        ? t("policies.editorUnsafe")
         : status?.message}</div>}
     </div>
   );

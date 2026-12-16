@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -11,7 +13,7 @@ import { SECTION_PREVIEW_ROWS } from "../controls/controlSections";
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem } from "../controls/ownerBatch";
 import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
-import { ScopePageActions } from "../program-scope/ScopeRecords";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { peopleSearch } from "../people-register/route";
 import { hrefForViewSearch, viewForPath, workspaceHref } from "../routes/paths";
 import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
@@ -49,7 +51,7 @@ import PolicyBatchDecisionDialog, {
   type PolicyBatchOutcome,
 } from "./PolicyBatchDecisionDialog";
 import PolicyImportDialog, { importSummary, type PolicyImportOutcome } from "./PolicyImportDialog";
-import type { BatchNotice } from "./batchNotice";
+import { policyCount, type BatchNotice } from "./batchNotice";
 import { listRequiredPolicies } from "./linksTransport";
 import PolicyDraftForm from "./PolicyDraftForm";
 import {
@@ -61,7 +63,7 @@ import {
 import PolicyPeek from "./PolicyPeek";
 import PolicyRegister, { PolicyFilterBar, type PolicyOwnerOption, type PolicySectionView } from "./PolicyRegister";
 import { NO_POLICY_FACETS, parsePoliciesRoute, policyListSearch, policyRecordSearch, type PolicyFacets, type PolicyListTab } from "./policyRoute";
-import { POLICY_SECTIONS, policySection, useRemainingPolicyPages, wholeLibrary, type PolicySectionKey } from "./policySections";
+import { policySections, policySection, useRemainingPolicyPages, wholeLibrary, type PolicySectionKey } from "./policySections";
 import { policyLinkKeys, useLinkQuery } from "./queries";
 import { shippedPlaceholders } from "./templatePlaceholders";
 import RequiredPolicies, { requiredCounts, type CreatedFromRow, type RequiredPoliciesState } from "./RequiredPolicies";
@@ -80,13 +82,14 @@ import { usePolicyLibrary } from "./usePolicyLibrary";
 type BulkTarget = { id: string; title: string };
 
 const EMPTY_POLICIES: Policy[] = [];
-const POLICY_NOUN = { one: "policy", many: "policies" };
+const POLICY_NOUN = {
+  get one() { return translate("policies.policyNoun"); },
+  get many() { return translate("policies.policiesNoun"); },
+};
 const policyOwnerBatch: OwnerBatchRegister<BulkPolicyOwnerOutcome> = {
   noun: POLICY_NOUN,
   requestPrefix: "policy-owner",
-  describe: (count) => count === 1
-    ? "Choose a new owner for 1 selected policy. If this member already owns it or it is retired, it will be left unchanged."
-    : `Choose a new owner for ${count} selected policies. Policies already owned by this member or retired are left unchanged.`,
+  describe: (count) => translate("policies.ownerDescription", { count, value: formatInlineCount(count) }),
   reassign: reassignPolicyOwners,
 };
 
@@ -103,6 +106,7 @@ export default function PolicyLibrary({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const openThreads = useOpenThreadCounts(access, "policy").data;
   const route = useMemo(() => parsePoliciesRoute(search), [search]);
   const routeQuery = route.kind === "list" ? route.q : "";
@@ -247,10 +251,10 @@ export default function PolicyLibrary({
     // An owner the URL names that no policy or member list shows (a member who owns no policy, or a link from another
     // workspace) keeps a label of its own, never the member ID.
     for (const owner of ownerFilter) {
-      if (!map.has(owner)) options.push({ value: owner, label: "Selected owner" });
+      if (!map.has(owner)) options.push({ value: owner, label: t("policies.selectedOwner") });
     }
     return options;
-  }, [knownOwners, ownerFilter, policies, scopeKey, vm.owners]);
+  }, [knownOwners, ownerFilter, policies, scopeKey, vm.owners, t]);
 
   /** Whether the workspace has a policy at all; no search says it has none. Unknown until the unsearched list is read. */
   const hasPolicies = vm.hasPolicies === true;
@@ -307,7 +311,7 @@ export default function PolicyLibrary({
   const searchingLibrary = activeQuery !== "";
   const sections = useMemo(() => {
     if (!wholePolicies) return null;
-    const groups = POLICY_SECTIONS
+    const groups = policySections(t)
       .map((section) => ({ ...section, rows: wholePolicies.filter((policy) => policySection(policy) === section.key) }))
       .filter((section) => section.rows.length > 0);
     // One group says nothing a plain list does not: the library stays one paged list.
@@ -320,7 +324,7 @@ export default function PolicyLibrary({
       // A fold choice holds while whether the group starts open stays the same.
       return { ...section, startsOpen, foldKey: `${section.key}:${startsOpen}` };
     });
-  }, [searchingLibrary, wholePolicies]);
+  }, [searchingLibrary, wholePolicies, t]);
   const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
   const setSectionOpen = useCallback((foldKey: string, isOpen: boolean) => {
     setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
@@ -448,7 +452,7 @@ export default function PolicyLibrary({
     for (const target of bulkTargets ?? []) titleById.set(target.id, target.title);
     const skipped: SkippedOwnerItem[] = outcome.skipped.map((item) => ({
       id: item.id,
-      title: titleById.get(item.id) ?? "A policy",
+      title: titleById.get(item.id) ?? t("policies.aPolicy"),
       reason: item.reason,
     }));
     pendingTableFocus.current = true;
@@ -464,11 +468,7 @@ export default function PolicyLibrary({
       markSaved(outcome.updated[0]!.id);
     }
     if (outcome.updated.length > 0) {
-      toast.done(
-        outcome.updated.length === 1
-          ? "1 policy reassigned."
-          : `${outcome.updated.length} policies reassigned.`,
-      );
+      toast.done(t("policies.reassigned", { count: outcome.updated.length, value: formatInlineCount(outcome.updated.length) }));
     }
     vm.refreshAfterBulk();
   }
@@ -487,7 +487,7 @@ export default function PolicyLibrary({
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
       else if (failure instanceof ControlScopeError) onAccessChange();
-      else toast.failed("Could not read the selected policies. Try again.", { retry: () => void openBatch(kind) });
+      else toast.failed(t("policies.readSelectedFailed"), { retry: () => void openBatch(kind) });
     } finally {
       setReadingOwn(false);
     }
@@ -525,7 +525,7 @@ export default function PolicyLibrary({
       else vm.refreshAfterBulk();
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else toast.failed("Could not download the policies in force. Try again.");
+      else toast.failed(t("policies.downloadInForceFailed"));
     } finally {
       setDownloading(false);
     }
@@ -568,9 +568,9 @@ export default function PolicyLibrary({
     return (
       <Page type="register">
         <EmptyState
-          title="Policies unavailable"
+          title={t("policies.policiesUnavailable")}
           headingLevel={2}
-          description="Policies are not available for your current workspace access. Ask a workspace administrator if you need access."
+          description={t("policies.accessDenied")}
         />
       </Page>
     );
@@ -584,11 +584,11 @@ export default function PolicyLibrary({
   const bothSectionsFailed = policiesLoadFailed && !hasAnyFilter && (!canManagePolicies || requiredState.status === "error");
 
   const actionsUnavailableText = canUseTemplates && canManagePolicies
-    ? "Start from template and New policy are unavailable until the register loads."
+    ? t("policies.actionsUntilLoaded")
     : canManagePolicies
-      ? "New policy is unavailable until the register loads."
+      ? t("policies.createUntilLoaded")
       : canUseTemplates
-        ? "Start from template is unavailable until the register loads."
+        ? t("policies.templateUntilLoaded")
         : undefined;
   const loadFailureDescription = actionsUnavailableText ? (
     <Text as="span" id={actionsUnavailableId}>{actionsUnavailableText}</Text>
@@ -598,7 +598,7 @@ export default function PolicyLibrary({
     <>
       {canUseTemplates && (
         <Button
-          label="Start from template"
+          label={t("policies.startFromTemplate")}
           variant="secondary"
           isDisabled={!vm.canChoose}
           aria-describedby={policiesLoadFailed ? actionsUnavailableId : undefined}
@@ -607,7 +607,7 @@ export default function PolicyLibrary({
       )}
       {canManagePolicies && (
         <Button
-          label="New policy"
+          label={t("policies.newPolicy")}
           variant="primary"
           ref={newButton}
           isDisabled={!vm.canChoose}
@@ -616,10 +616,10 @@ export default function PolicyLibrary({
         />
       )}
       <PageHeaderMenu
-        label="More policy actions"
+        label={t("policies.morePolicyActions")}
         items={[
           ...(canManagePolicies ? [{
-            label: "Import policies…",
+            label: t("policies.importPoliciesMenu"),
             isDisabled: !vm.canChoose,
             onClick: () => {
               toast.clearFailures();
@@ -628,9 +628,9 @@ export default function PolicyLibrary({
             },
           }] : []),
           {
-            label: "Download in-force PDF",
+            label: t("policies.downloadInForcePDF"),
             isDisabled: downloading || vm.hasInForce === false,
-            description: vm.hasInForce === false ? "No policy is in force yet." : undefined,
+            description: vm.hasInForce === false ? t("policies.noPolicyIsInForceYet") : undefined,
             onClick: () => void downloadInForce(),
           },
         ]}
@@ -643,17 +643,17 @@ export default function PolicyLibrary({
   const offersApprove = canApprove && selectedPolicies.some((policy) => inBatchScope("approve", policy));
   const offersPutInForce = canPutInForce && selectedPolicies.some((policy) => inBatchScope("publish", policy));
   const selectionToolbar = canSelect && bulkSelection.state.hasSelection ? (
-    <SelectionToolbarFrame aria-label="Bulk policy actions">
+    <SelectionToolbarFrame aria-label={t("policies.bulkPolicyActions")}>
       <TableSelectionToolbar
         selection={bulkSelection.state}
-        label="Selected policies"
-        clearLabel="Unselect all"
+        label={t("policies.selectedPolicies")}
+        clearLabel={t("policies.unselectAll")}
         renderSelectionLabel={(count) => bulkSelection.countLabel(count)}
         startContent={(
           <>
-            {offersApprove && <Button label="Approve" variant="secondary" isLoading={readingOwn} onClick={() => void openBatch("approve")} />}
-            {offersPutInForce && <Button label="Put in force" variant="secondary" onClick={() => void openBatch("publish")} />}
-            {canBulkReassign && <Button label="Reassign owner" variant="secondary" onClick={openBulkReassign} />}
+            {offersApprove && <Button label={t("policies.approve")} variant="secondary" isLoading={readingOwn} onClick={() => void openBatch("approve")} />}
+            {offersPutInForce && <Button label={t("policies.putInForce")} variant="secondary" onClick={() => void openBatch("publish")} />}
+            {canBulkReassign && <Button label={t("policies.reassignOwner")} variant="secondary" onClick={openBulkReassign} />}
           </>
         )}
       />
@@ -666,8 +666,8 @@ export default function PolicyLibrary({
   const countText = !records.page
     ? undefined
     : sections && groupsPending
-      ? "Loading policies"
-      : `${listedCount} ${listedCount === 1 ? "policy" : "policies"}`;
+      ? t("policies.loadingPolicies")
+      : policyCount(listedCount);
   const counts = requiredCounts(requiredState);
   const viewEnd = tab === "all" ? (showFilters ? (
     <PolicyFilterBar
@@ -687,21 +687,23 @@ export default function PolicyLibrary({
     />
   ) : undefined) : counts && counts.listed > 0 ? (
     <Text type="supporting" color="secondary" hasTabularNumbers>
-      {counts.missing > 0 ? `${counts.missing} missing of ${counts.listed}` : `${counts.listed} required`}
+      {counts.missing > 0
+        ? t("policies.missingCount", { missing: formatInlineCount(counts.missing), total: formatInlineCount(counts.listed) })
+        : t("policies.requiredCount", { value: formatInlineCount(counts.listed) })}
     </Text>
   ) : undefined;
   const viewTabs = [
     ...(canManagePolicies ? (["all", "required"] as const).map((id) => ({
       id,
-      label: id === "all" ? "All" : "Required",
+      label: id === "all" ? t("policies.all") : t("policies.required"),
       href: hrefForViewSearch(policyListSearch(activeQuery, id, 1, facets)),
     })) : []),
     // The people policies apply to, with their trainings: People shares the Policies rail item.
-    ...(canManagePolicies && canOpenPeople ? [{ id: "people", label: "People", href: workspaceHref("people") }] : []),
+    ...(canManagePolicies && canOpenPeople ? [{ id: "people", label: t("policies.people"), href: workspaceHref("people") }] : []),
   ];
   const viewsRow = viewTabs.length > 0 || viewEnd ? (
     <ViewTabs
-      label="Policy views"
+      label={t("policies.policyViews")}
       tabs={viewTabs}
       currentId={tab}
       onSelect={(id) => {
@@ -801,7 +803,10 @@ export default function PolicyLibrary({
                 onLinked={(links) => {
                   setLinkStart(undefined);
                   markSaved(links[0]?.policy.policyId);
-                  toast.done(`${links[0]?.policy.title ?? "Policy"} linked to ${links.length === 1 ? links[0]?.controlTitle : `${links.length} controls`}.`);
+                  toast.done(t("policies.policyLinked", {
+                    count: links.length, value: formatInlineCount(links.length),
+                    title: links[0]?.policy.title ?? t("policies.policy"), control: links[0]?.controlTitle,
+                  }));
                 }} />
             )}
           </OverlayPresence>
@@ -827,7 +832,7 @@ export default function PolicyLibrary({
                   setPolicyRecordHandoff(sessionKey, draft.revision.policyId, {
                     title: draft.revision.title,
                     minimum: draft.revision.revision,
-                    receipt: { revision: draft.revision, message: `${draft.template.title} draft saved.` },
+                    receipt: { revision: draft.revision, message: t("policies.templateSaved", { title: draft.template.title }) },
                     templateDraft: draft,
                   });
                   rememberOpenedPolicy(sessionKey, draft.revision.policyId, activeQuery);
@@ -848,7 +853,7 @@ export default function PolicyLibrary({
                   setPolicyRecordHandoff(sessionKey, revision.policyId, {
                     title: revision.title,
                     minimum: revision.revision,
-                    receipt: { revision, message: `Draft revision ${revision.revision} saved.` },
+                    receipt: { revision, message: t("policies.draftSaved", { value: formatInlineCount(revision.revision) }) },
                   });
                   rememberOpenedPolicy(sessionKey, revision.policyId, activeQuery);
                   onNavigateSearch(policyRecordSearch(revision.policyId), { replace: false, settled: true });
@@ -890,7 +895,7 @@ export default function PolicyLibrary({
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load policies."
+          title={t("policies.couldNotLoadPolicies")}
           description={loadFailureDescription}
           onRetry={() => {
             records.load(null);
@@ -909,7 +914,7 @@ export default function PolicyLibrary({
       overlays={overlays}
     >
       {tab === "required" ? (
-        <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? "Link policy" : "New policy"}
+        <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? t("policies.linkPolicy") : t("policies.newPolicy")}
           canAct={vm.canChoose && records.page !== undefined && vm.hasPolicies !== undefined}
           onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
           createdFromRow={createdFromRow}
@@ -953,25 +958,22 @@ export default function PolicyLibrary({
               selectAll={bulkSelection.selectAll}
               sectionsBusy={groupsPending}
               pagination={(
-                <RecordPages label="Policy pages" page={records.pageNumber} hasMore={records.hasNext}
+                <RecordPages label={t("policies.policyPages")} page={records.pageNumber} hasMore={records.hasNext}
                   pageSize={REGISTER_PAGE_SIZE} itemCount={policies.length}
                   isDisabled={records.busy || vm.writing || vm.creating} onChange={records.goTo}
                   failure={records.pageFailed
-                    ? { title: "Could not load this page of policies.", onRetry: records.retryPage, isRetrying: records.busy }
+                    ? { title: t("policies.couldNotLoadThisPageOfPolicies"), onRetry: records.retryPage, isRetrying: records.busy }
                     : undefined} />
               )}
             />
           )}
-          {!(records.status === "loading" && !records.page && (hasAnyFilter || hasLoadedOnce)) && (
-            <ScopePageActions
-              label="policies"
-              status={records.status}
-              hasOlder={false}
-              disabled={vm.writing || vm.creating}
-              headingLevel={2}
+          {records.status === "error" ? (
+            <PageFailure kind="load" headingLevel={2} title={t("policies.couldNotLoadPolicies")}
               description={policiesLoadFailed ? loadFailureDescription : undefined}
-              load={() => void records.load()}
-            />
+              action={<Button type="button" label={t("policies.retry")} variant="secondary"
+                isDisabled={vm.writing || vm.creating} onClick={() => void records.load()} />} />
+          ) : records.status === "loading" && (records.page || !(hasAnyFilter || hasLoadedOnce)) && (
+            <RegionSkeleton label={t("policies.loadingPolicies")} rows={2} />
           )}
         </>
       )}

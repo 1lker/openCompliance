@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { getPolicyDistribution } from "../policy-acknowledgements/transport";
 import { listPolicyControls } from "./linksTransport";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
@@ -76,16 +78,16 @@ type PolicyCapabilities = {
 function mainAction(detail: PolicyDetail, { canManage, canReview, canPublish }: PolicyCapabilities): Main | undefined {
   const { currentRevision } = detail;
   if (currentRevision.state === "in_review") {
-    return canReview ? { label: "Review revision", action: "review" } : undefined;
+    return canReview ? { label: translate("policies.reviewRevision"), action: "review" } : undefined;
   }
   if (currentRevision.state === "draft") {
-    return canManage ? { label: "Submit for review", action: "submit" } : undefined;
+    return canManage ? { label: translate("policies.submitForReview"), action: "submit" } : undefined;
   }
   if (currentRevision.state === "approved" && !currentRevision.publication) {
-    if (canPublish) return { label: "Schedule revision", action: "publish" };
-    return canManage ? { label: "New draft revision", action: "revise" } : undefined;
+    if (canPublish) return { label: translate("policies.scheduleRevision"), action: "publish" };
+    return canManage ? { label: translate("policies.newDraftRevision"), action: "revise" } : undefined;
   }
-  return canManage ? { label: "New draft revision", action: "revise" } : undefined;
+  return canManage ? { label: translate("policies.newDraftRevision"), action: "revise" } : undefined;
 }
 
 export default function PolicyRecord({
@@ -110,6 +112,7 @@ export default function PolicyRecord({
   /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
   notice?: ReactNode;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const { policy, currentRevision, lastPublishedRevision, inForceRevision } = detail;
   const { action, error } = vm;
   const [tab, setTab] = useState<PolicyRecordTab>(initialTab);
@@ -229,7 +232,7 @@ export default function PolicyRecord({
   const placeholders = useMemo(() => shippedPlaceholders(templates.data), [templates.data]);
 
   function headerMenuButton(): HTMLButtonElement | null {
-    return document.querySelector<HTMLButtonElement>('button[aria-label="More policy actions"]');
+    return document.querySelector<HTMLButtonElement>(`button[aria-label="${CSS.escape(t("policies.morePolicyActions"))}"]`);
   }
 
   function captureOverlayTrigger(explicit?: HTMLElement | null): HTMLElement | null {
@@ -291,7 +294,7 @@ export default function PolicyRecord({
       triggerBlobDownload(file.blob, file.filename);
     } catch (failure: unknown) {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) vm.rejectScope(failure);
-      else toast.failed("Could not download the policy. Try again.", { retry: () => void download(format) });
+      else toast.failed(t("policies.couldNotDownloadThePolicyTryAgain"), { retry: () => void download(format) });
     } finally {
       setDownloading(false);
     }
@@ -305,29 +308,29 @@ export default function PolicyRecord({
 
   const transitions: Main[] = main && !retired ? [main] : [];
   if (canManage && !isDraft && !retired && main?.action !== "revise") {
-    transitions.push({ label: "New draft revision", action: "revise" });
+    transitions.push({ label: t("policies.newDraftRevision"), action: "revise" });
   }
-  if (canReview && isDraft && !retired) transitions.push({ label: "Review revision", action: "review" });
+  if (canReview && isDraft && !retired) transitions.push({ label: t("policies.reviewRevision"), action: "review" });
   const items: DropdownMenuOption[] = [];
   if (canManage && isDraft) {
-    items.push({ label: "Edit draft", isDisabled: disabled || retired, onClick: () => run("edit_draft") });
+    items.push({ label: t("policies.editDraft"), isDisabled: disabled || retired, onClick: () => run("edit_draft") });
   }
   if (canPublish && scheduledFuture && !retired) {
     items.push({
-      label: "Change effective date",
+      label: t("policies.changeEffectiveDate"),
       isDisabled: disabled,
       onClick: () => openMenuDialog(() => setRescheduleOpen(true)),
     });
   }
   if (canManage && !retired) {
     items.push({
-      label: "Change review interval",
+      label: t("policies.changeReviewInterval"),
       isDisabled: disabled,
       onClick: () => openMenuDialog(() => setIntervalDialogOpen(true)),
     });
     if (inForceRevision !== null) {
       items.push({
-        label: "Mark reviewed",
+        label: t("policies.markReviewed"),
         isDisabled: disabled,
         onClick: () => openMenuDialog(() => setMarkReviewedOpen(true)),
       });
@@ -336,20 +339,20 @@ export default function PolicyRecord({
   if (approved) {
     items.push(
       ...(items.length > 0 ? [{ type: "divider" as const }] : []),
-      { label: "Download Markdown", isDisabled: downloading, onClick: () => void download("markdown") },
-      { label: "Download PDF", isDisabled: downloading, onClick: () => void download("pdf") },
+      { label: t("policies.downloadMarkdown"), isDisabled: downloading, onClick: () => void download("markdown") },
+      { label: t("policies.downloadPDF"), isDisabled: downloading, onClick: () => void download("pdf") },
     );
   }
   if (canManage) {
     items.push(
       ...(approved ? [{ type: "divider" as const }] : []),
       {
-        label: "Distribution settings",
+        label: t("policies.distributionSettings"),
         isDisabled: disabled || retired,
         onClick: () => openMenuDialog(() => setSettingsOpen(true)),
       },
       {
-        label: "Audience directory & exclusions",
+        label: t("policies.audienceDirectoryExclusions"),
         isDisabled: disabled,
         onClick: () => openMenuDialog(() => setDirectoryOpen(true)),
       },
@@ -359,14 +362,16 @@ export default function PolicyRecord({
   const sameAsInForce = policy.inForceRevision !== null && policy.inForceRevision === currentRevision.revision;
   const reviewEvery = policy.reviewIntervalMonths === null
     ? null
-    : `Every ${policy.reviewIntervalMonths} ${policy.reviewIntervalMonths === 1 ? "month" : "months"}`;
+    : t(policy.inForceRevision !== null ? "policies.intervalInline" : "policies.interval", {
+        count: policy.reviewIntervalMonths, value: formatInlineCount(policy.reviewIntervalMonths),
+      });
   const facts = (
-    <ContentStack as="section" aria-label="Policy facts">
+    <ContentStack as="section" aria-label={t("policies.policyFacts")}>
       <Facts
         placement="page"
         items={[
           {
-            label: "Owner",
+            label: t("policies.owner"),
             value: policy.owner ? (
               <OwnerField
                 access={access}
@@ -383,7 +388,7 @@ export default function PolicyRecord({
             ) : <MemberPerson person={policy.owner} />,
           },
           ...(["approver", "signatory"] as const).map((duty) => ({
-            label: duty === "approver" ? "Approvers" : "Signatories",
+            label: duty === "approver" ? t("policies.approvers") : t("policies.signatories"),
             value: (
               <ParticipantField
                 duty={duty}
@@ -396,25 +401,27 @@ export default function PolicyRecord({
             ),
           })),
           {
-            label: sameAsInForce ? "Effective from" : "In force",
+            label: sameAsInForce ? t("policies.effectiveFrom") : t("policies.inForce"),
             value:
               policy.inForceRevision === null ? (
-                "Nothing in force yet"
+                t("policies.nothingInForceYet")
               ) : sameAsInForce ? (
                 <PolicyDate value={policy.effectiveFrom} missing="" />
               ) : (
                 <>
-                  Revision {policy.inForceRevision} since <PolicyDate value={policy.effectiveFrom} missing="" />
+                  <Trans ns="policies-risks-checks" i18nKey="policies.effectiveSince"
+                    values={{ revision: formatInlineCount(policy.inForceRevision) }}
+                    components={{ date: <PolicyDate value={policy.effectiveFrom} missing="" /> }} />
                 </>
               ),
           },
           ...(policy.inForceRevision !== null
             ? [{
-              label: "Next review",
-              value: <InlineFacts tone="body" items={[<PolicyNextReview key="date" policy={policy} />, reviewEvery?.toLowerCase()]} />,
+              label: t("policies.nextReview"),
+              value: <InlineFacts tone="body" items={[<PolicyNextReview key="date" policy={policy} />, reviewEvery]} />,
             }]
-            : reviewEvery ? [{ label: "Review interval", value: reviewEvery }] : []),
-          { label: "Latest revision", value: <Text as="span" hasTabularNumbers>Revision {currentRevision.revision}</Text> },
+            : reviewEvery ? [{ label: t("policies.reviewInterval"), value: reviewEvery }] : []),
+          { label: t("policies.latestRevision"), value: <Text as="span" hasTabularNumbers>{t("policies.numberedRevision", { value: formatInlineCount(currentRevision.revision) })}</Text> },
         ]}
       />
     </ContentStack>
@@ -425,19 +432,19 @@ export default function PolicyRecord({
       role="tablist"
       value={tab}
       onChange={(value) => selectTab(value as PolicyRecordTab, value === "acknowledgements" ? statusFilter : undefined)}
-      aria-label="Policy sections"
+      aria-label={t("policies.policySections")}
     >
-      <Tab id={tabId("revision")} panelId={panelId("revision")} value="revision" label="Revision" />
+      <Tab id={tabId("revision")} panelId={panelId("revision")} value="revision" label={t("policies.revision")} />
       <Tab
         id={tabId("acknowledgements")}
         panelId={panelId("acknowledgements")}
         value="acknowledgements"
-        label="Acknowledgements"
+        label={t("policies.acknowledgements")}
         endContent={<TabCount value={recipients} />}
       />
-      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label="Controls" endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length} />} />
-      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label="History" />
-      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label="Comments" endContent={<CommentCount access={access} kind="policy" recordId={policy.id} />} />
+      <Tab id={tabId("controls")} panelId={panelId("controls")} value="controls" label={t("policies.controls")} endContent={<TabCount value={controls.data?.filter((link) => !link.unlinkedAt).length} />} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("policies.history")} />
+      <Tab id={tabId("comments")} panelId={panelId("comments")} value="comments" label={t("policies.comments")} endContent={<CommentCount access={access} kind="policy" recordId={policy.id} />} />
     </TabList>
   );
 
@@ -453,13 +460,13 @@ export default function PolicyRecord({
             isOpen
             description={
               isDraft
-                ? "It cannot be submitted for review until each one is replaced in the draft."
-                : "It cannot be submitted for review until each one is replaced in a new draft revision."
+                ? t("policies.replaceInDraft")
+                : t("policies.replaceInNewDraft")
             }
             endContent={
               canManage ? (
                 <Button
-                  label={isDraft ? "Edit draft" : "New draft revision"}
+                  label={isDraft ? t("policies.editDraft") : t("policies.newDraftRevision")}
                   variant="secondary"
                   isDisabled={disabled || retired}
                   onClick={(event) => run(isDraft ? "edit_draft" : "revise", event)}
@@ -477,7 +484,7 @@ export default function PolicyRecord({
       <>
         {showAssign && (
           <Button
-            label="Assign policy"
+            label={t("policies.assignPolicy")}
             variant="secondary"
             isDisabled={disabled}
             onClick={(event) => {
@@ -489,7 +496,7 @@ export default function PolicyRecord({
             }}
           />
         )}
-        {items.length > 0 && <PageHeaderMenu label="More policy actions" items={items} />}
+        {items.length > 0 && <PageHeaderMenu label={t("policies.morePolicyActions")} items={items} />}
       </>
     ) : undefined;
 
@@ -602,7 +609,7 @@ export default function PolicyRecord({
         <>
           {transitions.length > 0 && (
             <RecordStatusSelect
-              label="Policy status"
+              label={t("policies.policyStatus")}
               value={lifecycleEntry("policy", policy.currentState).label}
               transitions={transitions.map(({ label, action }) => ({
                 label,
@@ -621,7 +628,7 @@ export default function PolicyRecord({
           )}
         </>
       )}
-      secondaryActions={historical ? <Button variant="secondary" label="Back to latest" onClick={() => setEarlier(undefined)} /> : secondaryHeaderActions}
+      secondaryActions={historical ? <Button variant="secondary" label={t("policies.backToLatest")} onClick={() => setEarlier(undefined)} /> : secondaryHeaderActions}
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}
       facts={facts}
@@ -629,8 +636,8 @@ export default function PolicyRecord({
       overlays={overlays}
     >
       {tab === "revision" && (
-        <ContentStack as="section" aria-label={historical ? "Earlier revision" : "Current revision"}>
-          <Region title={`Revision ${shown.revision}${historical ? " · Read only" : ""}`}
+        <ContentStack as="section" aria-label={historical ? t("policies.earlierRevision") : t("policies.currentRevision")}>
+          <Region title={t(historical ? "policies.readOnlyRevision" : "policies.numberedRevision", { value: formatInlineCount(shown.revision) })}
             actions={currentRevision.revision > 1 && (
               <RevisionSelector access={access} latest={currentRevision} onSelect={setEarlier} onAccessError={vm.rejectScope} />
             )}>
@@ -640,9 +647,9 @@ export default function PolicyRecord({
                 {policy.template && (
                   <InlineFacts
                     items={[
-                      `Started from ${policy.template.title ?? "a template this release no longer ships"}`,
-                      `version ${policy.template.version}`,
-                      hasNewerTemplate(policy.template) ? `version ${policy.template.latestVersion} available` : undefined,
+                      t("policies.startedFrom", { title: policy.template.title ?? t("policies.aTemplateThisReleaseNoLongerShips") }),
+                      t("policies.templateVersion", { value: formatInlineCount(policy.template.version) }),
+                      hasNewerTemplate(policy.template) ? t("policies.versionAvailable", { value: formatInlineCount(policy.template.latestVersion) }) : undefined,
                     ]}
                   />
                 )}

@@ -1,3 +1,4 @@
+import { translate } from "../i18n/policiesRisksChecks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { isControlDate } from "../controls/transport";
 
@@ -59,18 +60,18 @@ export function validatePolicyDecisionDates(
   now = new Date(),
 ): { effectiveFromError?: string; nextReviewOnError?: string; serverEffective?: ISODateString } {
   if (!effectiveFrom || !isControlDate(effectiveFrom)) {
-    return { effectiveFromError: "Choose the date this revision takes effect." };
+    return { effectiveFromError: translate("policies.chooseTheDateThisRevisionTakesEffect") };
   }
   if (effectiveFrom < localTodayIso(now)) {
-    return { effectiveFromError: "Choose today or a later date." };
+    return { effectiveFromError: translate("policies.chooseTodayOrALaterDate") };
   }
   const serverEffective = effectiveDateForServer(effectiveFrom, now);
   if (nextReviewOn !== undefined) {
     if (!isControlDate(nextReviewOn)) {
-      return { nextReviewOnError: "Enter a valid next review date, or clear it." };
+      return { nextReviewOnError: translate("policies.invalidNextReview") };
     }
     if (nextReviewOn <= effectiveFrom || nextReviewOn <= serverEffective) {
-      return { nextReviewOnError: "Choose a next review date after the effective date." };
+      return { nextReviewOnError: translate("policies.nextReviewAfterEffectiveDate") };
     }
   }
   return { serverEffective };

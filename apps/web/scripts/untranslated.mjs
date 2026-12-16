@@ -45,6 +45,8 @@ const evidenceConnectors = new Set([
   "collection-coverage/CollectionCoverageText.tsx",
 ]);
 const directories = new Set([
+  "policies", "policy-acknowledgements", "risk-register", "starter-risks",
+  "check-exceptions", "custom-rules", "check-drafts",
   "evidence", "evidence-documents", "evidence-forms", "evidence-register", "evidence-items",
   "connectors", "connector-coverage", "connector-remediation", "connector-return",
   "github-schedule", "google-cloud", "google-workspace", "email-domains",

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useId, useState } from "react";
 import type { Editor } from "@tiptap/react";
 import type { WorkspaceAccess } from "../../api";
@@ -14,6 +15,7 @@ export function mentionAtCursor(editor: Editor) {
 }
 
 export function PolicyMentions({ editor, access, query }: { editor: Editor; access: WorkspaceAccess; query: string }) {
+  const { t } = useTranslation("policies-risks-checks");
   const id = useId();
   const [people, setPeople] = useState<AssignmentMember[]>();
   const [failed, setFailed] = useState(false);
@@ -77,14 +79,14 @@ export function PolicyMentions({ editor, access, query }: { editor: Editor; acce
 
   if (dismissed) return null;
   return (
-    <div className="pe-members" id={id} role="listbox" aria-label="Workspace members">
+    <div className="pe-members" id={id} role="listbox" aria-label={t("policies.editorMembers")}>
       {people?.length ? people.map((person, i) => (
         <button type="button" key={person.memberId} role="option" aria-selected={i === index} id={id + i}
           onMouseDown={e => e.preventDefault()} onClick={() => choose(person)}>
           <Person person={{ id: person.memberId, displayName: person.displayName, active: true }} inline
             secondary={person.contactEmail} />
         </button>
-      )) : <span role="status">{failed ? "Couldn’t load members." : people ? "No matching members" : "Finding members…"}</span>}
+      )) : <span role="status">{failed ? t("policies.editorMembersFailed") : people ? t("policies.editorNoMembers") : t("policies.editorFindingMembers")}</span>}
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -42,19 +44,21 @@ import { isRouteRestricted } from "../workspace-session/selectors";
 import { ReportStateText, ResultCounts } from "./CustomRules";
 import DefineCustomRuleDrawer from "./DefineCustomRuleDrawer";
 import { useCustomRule } from "./queries";
-import { cadenceLabel, COVERAGE_LABELS, type CustomRuleResult } from "./transport";
+import { cadenceLabel, type CustomRuleResult } from "./transport";
 import { useCustomRuleActions } from "./useCustomRuleActions";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { Pager, RecordNotFound } from "../ui/states";
 import { TextLink } from "../ui/layout/TextLink";
 
 function ResultCell({ result }: { result: CustomRuleResult }) {
+  const { t } = useTranslation("policies-risks-checks");
+  const coverage = result.coverage === "incomplete" ? t("rules.coverageIncomplete") : t("rules.coverageNotStated");
   return (
     <InlineRow>
       <CheckResultBadge result={result.result} />
       {result.coverage !== "complete" && (
         <Text type="supporting" color="secondary">
-          Coverage {COVERAGE_LABELS[result.coverage].toLowerCase()}{result.coverageReason ? `: ${result.coverageReason}` : ""}
+          {result.coverageReason ? t("rules.coverageReason", { coverage, reason: result.coverageReason }) : coverage}
         </Text>
       )}
     </InlineRow>
@@ -66,11 +70,12 @@ function ResultCell({ result }: { result: CustomRuleResult }) {
  * on Evidence; a reviewer follows it to the pinned item inside their engagement, or sees plain text when unpinned.
  */
 function SourceLine({ result, href }: { result: CustomRuleResult; href?: string }) {
+  const { t } = useTranslation("policies-risks-checks");
   const time = <DateText value={result.checkedAt} withTime />;
   return (
     <InlineFacts>
       <InlineFact>{href ? <TextLink href={href}>{time}</TextLink> : time}</InlineFact>
-      <InlineFact>Self-reported</InlineFact>
+      <InlineFact>{t("rules.selfReported")}</InlineFact>
       <InlineFact><bdi>{result.tokenName}</bdi></InlineFact>
     </InlineFacts>
   );
@@ -82,6 +87,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   ruleId: string;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   useOwnPageHeader(true);
   const host = usePageHostContext();
   const detail = useCustomRule(access, ruleId);
@@ -101,8 +107,8 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   }, [loaded?.entry.rule.id]);
 
   const crumbs = (title: string) => (
-    <Breadcrumbs label="Test navigation">
-      <BreadcrumbItem href={testHref()}>Tests</BreadcrumbItem>
+    <Breadcrumbs label={t("rules.navigation")}>
+      <BreadcrumbItem href={testHref()}>{t("rules.tests")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{title}</BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -111,22 +117,22 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   if (detail.unavailable) {
     if (detail.notFound) {
       return (
-        <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
-          <RecordNotFound title="Custom rule not found" description="This rule is not in the catalog for your workspace." back={{ href: testHref(), label: "Back to tests" }} />
+        <Page type="record" title={t("rules.record")} breadcrumbs={crumbs(t("rules.record"))}>
+          <RecordNotFound title={t("rules.notFound")} description={t("rules.notFoundHint")} back={{ href: testHref(), label: t("rules.back") }} />
         </Page>
       );
     }
     return (
-      <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
-        <PageUnavailable back={{ href: testHref(), label: "Back to tests" }} />
+      <Page type="record" title={t("rules.record")} breadcrumbs={crumbs(t("rules.record"))}>
+        <PageUnavailable back={{ href: testHref(), label: t("rules.back") }} />
       </Page>
     );
   }
   if (!loaded) {
     if (detail.failure) {
       return (
-        <Page type="record" title="Custom rule" breadcrumbs={crumbs("Custom rule")}>
-          <PageFailure kind="load" title="Could not load this rule." onRetry={detail.retry} />
+        <Page type="record" title={t("rules.record")} breadcrumbs={crumbs(t("rules.record"))}>
+          <PageFailure kind="load" title={t("rules.loadRuleFailed")} onRetry={detail.retry} />
         </Page>
       );
     }
@@ -135,9 +141,9 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         <ContentStack>
           <WayfindingBreadcrumbs
             areaBreadcrumbs={host?.areaBreadcrumbs}
-            screenBreadcrumbs={crumbs("Custom rule")}
+            screenBreadcrumbs={crumbs(t("rules.record"))}
           />
-          <PageSkeleton kind="record" label="Loading custom rule" />
+          <PageSkeleton kind="record" label={t("rules.loadingRule")} />
         </ContentStack>
       </Page>
     );
@@ -168,10 +174,10 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         {(retiring) => (
           <ConfirmDialog
             onClose={actions.close}
-            title={`Retire ${retiring.title}?`}
-            description="Scripts can no longer report results for it, and it is no longer expected. Its past results stay."
+            title={t("rules.retireTitle", { title: retiring.title })}
+            description={t("rules.retireHint")}
             error={actions.error?.message}
-            actionLabel="Retire rule"
+            actionLabel={t("rules.retire")}
             isBusy={actions.busy}
             returnFocusFallbackRef={heading}
             onConfirm={() => void actions.retire(retiring)}
@@ -182,7 +188,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
   );
   const narrowColumns: TableColumn<CustomRuleResult>[] = [{
     key: "subject",
-    header: "Result",
+    header: t("rules.result"),
     renderCell: (result) => (
       <ItemLines lead={<MachineText>{result.subject}</MachineText>}>
         <ResultCell result={result} />
@@ -191,9 +197,9 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
     ),
   }];
   const columns: TableColumn<CustomRuleResult>[] = [
-    { key: "subject", header: "Subject", renderCell: (result) => <MachineText>{result.subject}</MachineText> },
-    { key: "result", header: "Result", renderCell: (result) => <ResultCell result={result} /> },
-    { key: "observed", header: "Observed", renderCell: (result) => <SourceLine result={result} href={runHref(result.checkId)} /> },
+    { key: "subject", header: t("rules.subject"), renderCell: (result) => <MachineText>{result.subject}</MachineText> },
+    { key: "result", header: t("rules.result"), renderCell: (result) => <ResultCell result={result} /> },
+    { key: "observed", header: t("rules.observed"), renderCell: (result) => <SourceLine result={result} href={runHref(result.checkId)} /> },
   ];
 
   return (
@@ -204,15 +210,15 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       summary={rule.description}
       headingRef={heading}
       primaryAction={actions.canManage
-        ? <Button label="Edit rule" variant="primary" onClick={actions.openEdit} />
+        ? <Button label={t("rules.edit")} variant="primary" onClick={actions.openEdit} />
         : undefined}
       secondaryActions={tokenHref || actions.canManage ? (
         <>
-          {tokenHref && <Button label="Create API token" variant="secondary" href={tokenHref} />}
+          {tokenHref && <Button label={t("rules.createToken")} variant="secondary" href={tokenHref} />}
           {actions.canManage && (
             <PageHeaderMenu
-              label={`More actions for ${rule.title}`}
-              items={[{ label: "Retire rule", variant: "destructive", onClick: actions.openRetire }]}
+              label={t("rules.moreActions", { title: rule.title })}
+              items={[{ label: t("rules.retire"), variant: "destructive", onClick: actions.openRetire }]}
             />
           )}
         </>
@@ -221,29 +227,30 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
       notice={detail.failure ? (
         <PageFailure
           kind="refresh"
-          title="Could not refresh this rule."
-          description={<>Showing results loaded <CheckTimestamp value={new Date(detail.loadedAt ?? Date.now()).toISOString()} />.</>}
+          title={t("rules.refreshRuleFailed")}
+          description={<Trans t={t} i18nKey="rules.showingLoaded"
+            components={{ time: <CheckTimestamp value={new Date(detail.loadedAt ?? Date.now()).toISOString()} /> }} />}
           onRetry={detail.retry}
         />
       ) : undefined}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label="State"><ReportStateText entry={entry} /></MetadataListItem>
-          <MetadataListItem label="Latest results"><ResultCounts results={entry.results} /></MetadataListItem>
-          <MetadataListItem label="Last reported">
-            {entry.latestReportedAt ? <DateText value={entry.latestReportedAt} withTime /> : "Never"}
+          <MetadataListItem label={t("rules.state")}><ReportStateText entry={entry} /></MetadataListItem>
+          <MetadataListItem label={t("rules.latest")}><ResultCounts results={entry.results} /></MetadataListItem>
+          <MetadataListItem label={t("rules.lastReported")}>
+            {entry.latestReportedAt ? <DateText value={entry.latestReportedAt} withTime /> : t("rules.never")}
           </MetadataListItem>
-          {!rule.retirement && <MetadataListItem label="Expected">{cadenceLabel(rule.cadenceHours)}</MetadataListItem>}
-          <MetadataListItem label="Source">Self-reported through an API token</MetadataListItem>
+          {!rule.retirement && <MetadataListItem label={t("rules.expected")}>{cadenceLabel(rule.cadenceHours)}</MetadataListItem>}
+          <MetadataListItem label={t("rules.source")}>{t("rules.throughToken")}</MetadataListItem>
         </Facts>
       )}
     >
-      <Region title="Results" level={2} meta={results.length > 0 ? "Newest first" : undefined}>
+      <Region title={t("rules.results")} level={2} meta={results.length > 0 ? t("rules.newest") : undefined}>
         {results.length === 0 && page === 1 ? (
           rule.retirement
-            ? <EmptyState isCompact headingLevel={3} title="No results" description="The rule was retired before a script reported one." />
-            : <EmptyState isCompact headingLevel={3} title="No result yet"
-              description="A script reports one with an API token that holds the push scope for this rule." />
+            ? <EmptyState isCompact headingLevel={3} title={t("rules.noResults")} description={t("rules.noResultsHint")} />
+            : <EmptyState isCompact headingLevel={3} title={t("rules.noResult")}
+              description={t("rules.noResultHint")} />
         ) : (
           <RegisterTable
             kind="log"
@@ -253,35 +260,35 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
             narrowColumns={narrowColumns}
             pagination={(page > 1 || detail.hasMore) ? (
               <Pager page={page} pageSize={REGISTER_PAGE_SIZE} itemCount={results.length} hasMore={detail.hasMore}
-                onChange={detail.goTo} isDisabled={!detail.settled} label="Result pages" />
+                onChange={detail.goTo} isDisabled={!detail.settled} label={t("rules.resultPages")} />
             ) : undefined}
           />
         )}
       </Region>
-      <Region title="Definition" level={2}>
+      <Region title={t("rules.definition")} level={2}>
         <Facts placement="stack">
-          <MetadataListItem label="Identifier"><Identifier value={rule.id} label="rule identifier" isWhole /></MetadataListItem>
-          <MetadataListItem label="Passes when">{rule.passesWhen}</MetadataListItem>
-          <MetadataListItem label="Fails when">{rule.failsWhen}</MetadataListItem>
-          <MetadataListItem label="Without complete coverage">
-            A result that is incomplete or states no coverage is insufficient evidence; a failure stays a failure.
+          <MetadataListItem label={t("rules.identifier")}><Identifier value={rule.id} label={t("rules.ruleIdentifier")} isWhole /></MetadataListItem>
+          <MetadataListItem label={t("rules.passesWhen")}>{rule.passesWhen}</MetadataListItem>
+          <MetadataListItem label={t("rules.failsWhen")}>{rule.failsWhen}</MetadataListItem>
+          <MetadataListItem label={t("rules.partialCoverage")}>
+            {t("rules.partialHint")}
           </MetadataListItem>
-          <MetadataListItem label="Defined">
+          <MetadataListItem label={t("rules.defined")}>
             <Person person={rule.createdBy} secondary={<DateText value={rule.createdAt} />} inline />
           </MetadataListItem>
-          {rule.version > 1 && <MetadataListItem label="Version">{rule.version}</MetadataListItem>}
+          {rule.version > 1 && <MetadataListItem label={t("rules.version")}>{formatInlineCount(rule.version)}</MetadataListItem>}
           {rule.retirement && (
-            <MetadataListItem label="Retired">
+            <MetadataListItem label={t("rules.retired")}>
               <Person person={rule.retirement.retiredBy} secondary={<DateText value={rule.retirement.retiredAt} />} inline />
             </MetadataListItem>
           )}
         </Facts>
       </Region>
       {access.role === "operator" && (
-        <Region title="Pinned to controls" level={2}>
+        <Region title={t("rules.pinned")} level={2}>
           {loaded.controls.length === 0 ? (
-            <EmptyState isCompact headingLevel={3} title="Not pinned yet"
-              description="Pin one of this rule's results from a control's evidence." />
+            <EmptyState isCompact headingLevel={3} title={t("rules.notPinned")}
+              description={t("rules.pinHint")} />
           ) : (
             <TightStack>
               {loaded.controls.map((control) => (
