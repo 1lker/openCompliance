@@ -28,3 +28,14 @@ use open_compliance_core::{
     AppError, AppState, ErrorCode, access, config, errors, people, valid_id,
 };
 use open_compliance_github_client::{github_approval, github_transport};
+
+/// The subset of directory data that may be frozen for a review. Never retain raw responses.
+#[derive(Default, serde::Serialize)]
+pub struct ReviewIdentity {
+    pub account: String,
+    pub display_name: Option<String>,
+    pub email: Option<String>,
+    pub roles: Vec<String>,
+    pub mfa: Option<bool>,
+    pub last_activity: Option<chrono::DateTime<chrono::Utc>>,
+}

@@ -11,7 +11,9 @@
 //! a recorded removal; from then on the API refuses every change and the database refuses every
 //! write to it, so a signed-off review is evidence and an open one never is.
 
-use std::collections::BTreeSet;
+mod live;
+use std::{collections::BTreeSet,sync::Arc};
+use axum::{Extension,response::{IntoResponse,Response}};
 
 use axum::{
     Json,
@@ -47,6 +49,8 @@ pub enum AccessReviewSource {
     WorkspaceMembers,
     /// A list pasted from the system's own export, with a note naming that export.
     PastedList,
+    Connected,
+    Csv,
 }
 
 /// Whether a review is still being worked on or signed off.
@@ -64,6 +68,7 @@ pub enum AccessReviewStatus {
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum AccessDecision {
     Keep,
+    Change,
     Revoke,
 }
 
@@ -75,6 +80,7 @@ pub enum AccessDecision {
 pub enum AccessReviewAccountState {
     ToDecide,
     Kept,
+    Changed,
     RemovalOpen,
     Removed,
 }
@@ -130,6 +136,12 @@ pub struct AccessReviewAccount {
     pub display_name: Option<String>,
     #[schema(required = true)]
     pub role: Option<String>,
+    pub provider: Option<String>,
+    pub fetched_at: Option<DateTime<Utc>>,
+    pub email: Option<String>,
+    pub groups: Option<Vec<String>>,
+    pub mfa: Option<bool>,
+    pub last_activity: Option<DateTime<Utc>>,
     /// Whether the account belongs to a member of this workspace.
     pub is_member: bool,
     pub state: AccessReviewAccountState,
@@ -227,6 +239,8 @@ pub struct StartAccessReview {
     #[serde(default)]
     #[schema(required = false)]
     pub accounts: Option<Vec<PastedAccount>>,
+    pub providers: Option<Vec<String>>,
+    pub csv: Option<String>,
     pub reviewer_member_id: String,
     pub due_on: NaiveDate,
 }
@@ -304,10 +318,12 @@ const ACCOUNT_SELECT: &str = concat!(
     "SELECT account.id::text AS id,
             account.account,
             account.display_name,
-            account.role,
+            account.role, account.provider, account.fetched_at, account.email,
+            account.groups, account.mfa, account.last_activity,
             account.member_id IS NOT NULL AS is_member,
             CASE WHEN account.decision IS NULL THEN 'to_decide'
                  WHEN account.decision = 'keep' THEN 'kept'
+                 WHEN account.decision = 'change' THEN 'changed'
                  WHEN account.removed_on IS NULL THEN 'removal_open'
                  ELSE 'removed' END AS state,
             account.decision,
@@ -370,6 +386,7 @@ fn role_label(role: Role, presets: &[Preset]) -> String {
 }
 
 struct ValidStart {
+    providers: Vec<String>,
     request_id: String,
     system_name: String,
     source: AccessReviewSource,
@@ -396,17 +413,38 @@ impl StartAccessReview {
         }
         let system_name = validation::single_line_text(&self.system_name, TITLE_MAX)
             .ok_or_else(errors::invalid)?;
+        let mut providers=self.providers.unwrap_or_default();
+        if (self.source==AccessReviewSource::Connected)==providers.is_empty()
+            || (self.source==AccessReviewSource::Csv)!=self.csv.is_some() {
+            return Err(errors::invalid());
+        }
         let (source_note, accounts) = match self.source {
+            AccessReviewSource::Connected=>{
+                providers.sort();
+                if self.source_note.is_some() || self.accounts.is_some() || providers.len()>5
+                    || providers.windows(2).any(|w|w[0]==w[1])
+                    || providers.iter().any(|p|live::provider(p).is_none()) {
+                    return Err(errors::invalid());
+                }
+                (Some(providers.join(", ")),Vec::new())
+            }
             AccessReviewSource::WorkspaceMembers => {
                 if self.source_note.is_some() || self.accounts.is_some() {
                     return Err(errors::invalid());
                 }
                 (None, Vec::new())
             }
-            AccessReviewSource::PastedList => {
+            AccessReviewSource::PastedList | AccessReviewSource::Csv => {
                 let note = optional_line(self.source_note.as_deref(), TEXT_MAX)?
                     .ok_or_else(errors::invalid)?;
-                let pasted = self.accounts.unwrap_or_default();
+                let pasted = if let Some(csv)=self.csv {
+                    if self.accounts.is_some(){return Err(errors::invalid());}
+                    let mut reader=csv::ReaderBuilder::new().trim(csv::Trim::All).from_reader(csv.as_bytes());
+                    let headers=reader.headers().map_err(|_|errors::invalid())?;
+                    if !headers.iter().any(|h|h=="account") || headers.iter().any(|h|!matches!(h,"account"|"displayName"|"role"))
+                        || headers.iter().collect::<BTreeSet<_>>().len()!=headers.len(){return Err(errors::invalid());}
+                    reader.deserialize::<PastedAccount>().collect::<Result<Vec<_>,_>>().map_err(|_|errors::invalid())?
+                } else {self.accounts.unwrap_or_default()};
                 if pasted.is_empty() {
                     return Err(errors::invalid());
                 }
@@ -429,6 +467,7 @@ impl StartAccessReview {
             }
         };
         Ok(ValidStart {
+            providers,
             request_id: self.request_id,
             system_name,
             source: self.source,
@@ -631,6 +670,7 @@ pub async fn read(
     request_body = StartAccessReview,
     responses(
         (status = 200, description = "The review this requestId already started", body = AccessReviewDetail),
+        (status = 424, description = "No review started. failedSources lists the systems to retry or omit."),
         (status = 201, description = "Review started with its list of accounts frozen now", body = AccessReviewDetail),
         (status = 400, description = "Invalid review, a pasted list with no accounts or a repeated account, or a reviewer who is not an internal member (access_review_reviewer_not_eligible)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
@@ -643,8 +683,12 @@ pub async fn read(
 pub async fn start(
     State(state): State<AppState>,
     headers: HeaderMap,
+    google:Option<Extension<Arc<open_compliance_google::google_routes::Config>>>,
+    aws:Option<Extension<Arc<open_compliance_aws::aws_connector::Config>>>,
+    okta:Option<Extension<Arc<open_compliance_okta::okta_connector::Config>>>,
+    entra:Option<Extension<Arc<open_compliance_entra::entra::Config>>>,
     payload: Result<Json<StartAccessReview>, JsonRejection>,
-) -> Result<(StatusCode, Json<AccessReviewDetail>), AppError> {
+) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let valid = input.validate(&member)?;
@@ -683,7 +727,7 @@ pub async fn start(
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }
         // A workspace members review froze whoever was a member then; a pasted list is the body's.
-        if source == AccessReviewSource::PastedList {
+        if matches!(source,AccessReviewSource::PastedList | AccessReviewSource::Csv) {
             let frozen = sqlx::query_as::<_, (String, Option<String>, Option<String>)>(
                 "SELECT account, display_name, role
                  FROM access_review_accounts
@@ -701,7 +745,21 @@ pub async fn start(
         }
         let detail = read_detail(&mut tx, &member, id).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
-        return Ok((StatusCode::OK, Json(detail)));
+        return Ok(Json(detail).into_response());
+    }
+
+    let mut snapshots=Vec::new();
+    if !valid.providers.is_empty(){
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        let connections=live::Connections{google,aws,okta,entra};
+        let (reads,mut failed)=connections.fetch(&state,&member.workspace_id,&valid.providers).await;
+        tx=state.pool.begin().await.map_err(errors::database_unavailable)?;
+        access::require_same_member(&mut tx,&state,&headers,&member).await?;
+        for read in &reads {read.check(&mut tx,&member.workspace_id,&mut failed).await?;}
+        if !failed.is_empty(){
+            return Ok((StatusCode::FAILED_DEPENDENCY,Json(serde_json::json!({"error":"access_review_collection_failed","failedSources":failed}))).into_response());
+        }
+        snapshots=reads;
     }
 
     let eligible: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
@@ -744,14 +802,17 @@ pub async fn start(
         AccessReviewSource::WorkspaceMembers => {
             freeze_workspace_members(&mut tx, &member.workspace_id, id).await?
         }
-        AccessReviewSource::PastedList => {
+        AccessReviewSource::Connected=>{
+            for snapshot in snapshots {snapshot.freeze(&mut tx,&member.workspace_id,id).await?;}
+        }
+        AccessReviewSource::PastedList | AccessReviewSource::Csv => {
             freeze_pasted_list(&mut tx, &member.workspace_id, id, valid.accounts).await?
         }
     }
 
     let detail = read_detail(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((StatusCode::CREATED, Json(detail)))
+    Ok((StatusCode::CREATED, Json(detail)).into_response())
 }
 
 /// Freezes every member of the workspace as the review's accounts, with the name and role each
@@ -878,7 +939,7 @@ pub async fn decide(
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
     let account_id = validation::positive_id(&input.account_id)?;
     let reason = validation::optional_text(input.reason.as_deref(), TEXT_MAX)?;
-    if input.decision == AccessDecision::Revoke && reason.is_none() {
+    if input.decision != AccessDecision::Keep && reason.is_none() {
         return Err(errors::invalid());
     }
     lock_open_review(&mut tx, &member, id).await?;
