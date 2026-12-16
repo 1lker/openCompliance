@@ -26,6 +26,11 @@ pub(crate) enum Kind {
     Date,
     /// One of these values.
     OneOf(&'static [&'static str]),
+    Integer,
+    Flag,
+    Array(&'static Kind),
+    Object(&'static [Argument]),
+    Alternatives(&'static [Kind]),
 }
 
 /// Where an argument goes in the route's request.
@@ -72,7 +77,10 @@ pub(crate) struct WriteTool {
     pub name: &'static str,
     pub title: &'static str,
     pub description: &'static str,
-    /// The route under `/api`, with `{name}` for each path argument. It is sent as POST.
+    /// The route under `/api`, with `{name}` for each path argument.
+    pub put: bool,
+    /// Requires explicit consent beyond the original comment and task grant.
+    pub record_change: bool,
     pub path: &'static str,
     pub arguments: &'static [Argument],
     pub filled: &'static [Filled],
@@ -95,12 +103,16 @@ const THREAD: Argument = Argument {
     required: true,
 };
 
-/// Every tool that changes the workspace, in the order `tools/list` names them after the reads.
-pub(crate) const TOOLS: &[WriteTool] = &[
+mod records;
+
+/// The complete set available before separate record consent. Keep this set closed.
+const ORIGINAL: &[WriteTool] = &[
     WriteTool {
         name: "add_comment",
         title: "Add a comment",
         description: "Adds a comment as the member on a control, policy, risk, evidence request, vendor or test, which opens a thread, or replies in an open thread. The member's role must let them take part in the record's discussion. It mentions no one. Recorded in Activity.",
+        record_change: false,
+        put: false,
         path: "/comments",
         arguments: &[
             Argument {
@@ -147,6 +159,8 @@ pub(crate) const TOOLS: &[WriteTool] = &[
         name: "resolve_comment_thread",
         title: "Resolve a comment thread",
         description: "Resolves a comment thread as the member. It stays readable, and takes no reply until it is reopened. Resolving a resolved thread changes nothing. Recorded in Activity.",
+        record_change: false,
+        put: false,
         path: "/comments/{comment_id}/resolve",
         arguments: &[THREAD],
         filled: &[Filled::Workspace, Filled::Member],
@@ -157,6 +171,8 @@ pub(crate) const TOOLS: &[WriteTool] = &[
         name: "reopen_comment_thread",
         title: "Reopen a comment thread",
         description: "Reopens a resolved comment thread as the member, so it takes replies again. Reopening an open thread changes nothing. Recorded in Activity.",
+        record_change: false,
+        put: false,
         path: "/comments/{comment_id}/reopen",
         arguments: &[THREAD],
         filled: &[Filled::Workspace, Filled::Member],
@@ -167,6 +183,8 @@ pub(crate) const TOOLS: &[WriteTool] = &[
         name: "create_task",
         title: "Create a task",
         description: "Creates a task as the member: work outside any check, finding or review, for one owner, with a due date and an optional repeat. The owner finds it in My work and completes it there. Recorded in Activity.",
+        record_change: false,
+        put: false,
         path: "/work-items/ad-hoc",
         arguments: &[
             Argument {
@@ -211,51 +229,88 @@ pub(crate) const TOOLS: &[WriteTool] = &[
     },
 ];
 
-pub(crate) fn find(name: &str) -> Option<&'static WriteTool> {
-    TOOLS.iter().find(|tool| tool.name == name)
+pub(crate) fn all() -> impl Iterator<Item = &'static WriteTool> {
+    ORIGINAL.iter().chain(records::TOOLS)
 }
 
-/// The tools `member`'s role may use, in [`TOOLS`] order.
-pub(crate) fn usable_by(member: &Member) -> impl Iterator<Item = &'static WriteTool> {
-    TOOLS.iter().filter(|tool| tool.admits.admits(member))
+pub(crate) fn find(name: &str) -> Option<&'static WriteTool> {
+    all().find(|tool| tool.name == name)
+}
+
+impl WriteTool {
+    pub(super) fn permits(&self, member: &Member) -> bool {
+        may_change(member) && self.admits.admits(member)
+    }
+}
+
+/// The tools `member`'s role may use, in registry order.
+pub(crate) fn usable_by(
+    member: &Member,
+    records: bool,
+) -> impl Iterator<Item = &'static WriteTool> {
+    all().filter(move |tool| (!tool.record_change || records) && tool.permits(member))
 }
 
 /// Whether `member`'s role may use at least one tool that changes the workspace: only then may a
 /// connection of theirs be allowed changes.
 pub(crate) fn may_change(member: &Member) -> bool {
-    usable_by(member).next().is_some()
+    route_guard::COMMENTERS.admits(member)
 }
 
-/// The tool as `tools/list` describes it.
-pub(crate) fn describe(tool: &WriteTool) -> Value {
+impl Kind {
+    fn schema(self) -> Value {
+        match self {
+            Self::Line(max) | Self::Text(max) => json!({"type": "string", "maxLength": max}),
+            Self::Date => json!({"type": "string", "format": "date"}),
+            Self::OneOf(values) => json!({"type": "string", "enum": values}),
+            Self::Integer => json!({"type":"integer"}),
+            Self::Flag => json!({"type":"boolean"}),
+            Self::Array(item) => json!({"type":"array", "items":item.schema()}),
+            Self::Object(fields) => object_schema(fields),
+            Self::Alternatives(options) => {
+                json!({"oneOf":options.iter().map(|kind|kind.schema()).collect::<Vec<_>>()})
+            }
+        }
+    }
+}
+
+fn object_schema(arguments: &[Argument]) -> Value {
     let mut properties = Map::new();
     let mut required = Vec::new();
-    for argument in tool.arguments {
-        let mut schema = match argument.kind {
-            Kind::Line(max) | Kind::Text(max) => json!({"type": "string", "maxLength": max}),
-            Kind::Date => json!({"type": "string", "format": "date"}),
-            Kind::OneOf(values) => json!({"type": "string", "enum": values}),
+    for argument in arguments {
+        let mut schema = argument.kind.schema();
+        let description = match argument.name {
+            "expected_revision" => "Current revision from the record. Read again on conflict.",
+            "expected_version" => "Current version from get_task.",
+            "period_until" => "First excluded date of the operating period.",
+            "detected_at" | "reported_at" | "resolved_at" | "aware_at" => {
+                "RFC 3339 timestamp including the offset."
+            }
+            "confirmation" => "Confirmation of how the vendor returned or deleted the data.",
+            _ => argument.description,
         };
-        schema["description"] = Value::from(argument.description);
+        if !description.is_empty() {
+            schema["description"] = Value::from(description);
+        }
         properties.insert(argument.name.to_owned(), schema);
         if argument.required {
             required.push(argument.name);
         }
     }
+    json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
+}
+
+/// The tool as tools/list describes it.
+pub(crate) fn describe(tool: &WriteTool) -> Value {
     json!({
         "name": tool.name,
         "title": tool.title,
         "description": tool.description,
-        "inputSchema": {
-            "type": "object",
-            "properties": properties,
-            "required": required,
-            "additionalProperties": false,
-        },
+        "inputSchema": object_schema(tool.arguments),
         "annotations": {
             "title": tool.title,
             "readOnlyHint": false,
-            "destructiveHint": false,
+            "destructiveHint": tool.record_change,
             "idempotentHint": tool.idempotent,
             "openWorldHint": false,
         },
@@ -263,9 +318,47 @@ pub(crate) fn describe(tool: &WriteTool) -> Value {
 }
 
 /// The value of one argument as the route reads it, or why it is refused.
-fn value(argument: &Argument, given: &Value) -> Result<String, ArgumentError> {
-    let refuse = |why: &str| Err(ArgumentError(format!("{}: {why}", argument.name)));
-    match (argument.kind, given) {
+fn value(name: &str, kind: Kind, given: &Value) -> Result<Value, ArgumentError> {
+    let refuse = |why: &str| Err(ArgumentError(format!("{name}: {why}")));
+    match (kind, given) {
+        (Kind::Integer, _) if given.as_i64().and_then(|n| i32::try_from(n).ok()).is_some() => {
+            Ok(given.clone())
+        }
+        (Kind::Integer, _) => refuse("expected a 32-bit integer"),
+        (Kind::Flag, Value::Bool(_)) => Ok(given.clone()),
+        (Kind::Flag, _) => refuse("expected true or false"),
+        (Kind::Array(item), Value::Array(items)) => items
+            .iter()
+            .map(|v| value(name, *item, v))
+            .collect::<Result<Vec<_>, _>>()
+            .map(Value::Array),
+        (Kind::Array(_), _) => refuse("expected an array"),
+        (Kind::Object(fields), Value::Object(input)) => {
+            let mut body = Map::new();
+            for (key, item) in input {
+                let Some(field) = fields.iter().find(|f| f.name == key) else {
+                    return refuse(&format!("unknown field {key}"));
+                };
+                let Place::Body(target) = field.place else {
+                    return refuse("unexpected path field");
+                };
+                body.insert(target.to_owned(), value(key, field.kind, item)?);
+            }
+            if let Some(field) = fields
+                .iter()
+                .find(|f| f.required && !input.contains_key(f.name))
+            {
+                return refuse(&format!("missing {}", field.name));
+            }
+            Ok(Value::Object(body))
+        }
+        (Kind::Object(_), _) => refuse("expected an object"),
+        (Kind::Alternatives(options), _) => options
+            .iter()
+            .find_map(|option| value(name, *option, given).ok())
+            .ok_or_else(|| {
+                ArgumentError(format!("{name}: fields do not match any supported variant"))
+            }),
         (Kind::Line(max), Value::String(text)) => {
             let text = text.trim();
             if text.is_empty() {
@@ -273,7 +366,7 @@ fn value(argument: &Argument, given: &Value) -> Result<String, ArgumentError> {
             } else if text.chars().count() > max || text.chars().any(char::is_control) {
                 refuse(&format!("must be one line of at most {max} characters"))
             } else {
-                Ok(text.to_owned())
+                Ok(Value::from(text))
             }
         }
         (Kind::Text(max), Value::String(text)) => {
@@ -287,7 +380,7 @@ fn value(argument: &Argument, given: &Value) -> Result<String, ArgumentError> {
             {
                 refuse(&format!("must be text of at most {max} characters"))
             } else {
-                Ok(text.to_owned())
+                Ok(Value::from(text))
             }
         }
         (Kind::Date, Value::String(text)) => {
@@ -298,14 +391,14 @@ fn value(argument: &Argument, given: &Value) -> Result<String, ArgumentError> {
                     _ => byte.is_ascii_digit(),
                 });
             if written && NaiveDate::parse_from_str(text, "%Y-%m-%d").is_ok() {
-                Ok(text.to_owned())
+                Ok(Value::from(text))
             } else {
                 refuse("must be a date written YYYY-MM-DD")
             }
         }
         (Kind::OneOf(values), Value::String(text)) => {
             if values.contains(&text.as_str()) {
-                Ok(text.clone())
+                Ok(Value::from(text.as_str()))
             } else {
                 refuse(&format!("must be one of {}", values.join(", ")))
             }
@@ -358,13 +451,19 @@ pub(crate) fn request(
     for argument in tool.arguments {
         match given.get(argument.name).filter(|value| !value.is_null()) {
             Some(given) => {
-                let value = value(argument, given)?;
+                let value = value(argument.name, argument.kind, given)?;
                 match argument.place {
                     Place::Path => {
-                        path = path.replace(&format!("{{{}}}", argument.name), &encode(&value));
+                        path =
+                            path.replace(
+                                &format!("{{{}}}", argument.name),
+                                &encode(value.as_str().ok_or_else(|| {
+                                    ArgumentError("expected a path string".into())
+                                })?),
+                            );
                     }
                     Place::Body(field) => {
-                        body.insert(field.to_owned(), Value::String(value));
+                        body.insert(field.to_owned(), value);
                     }
                 }
             }
@@ -401,7 +500,7 @@ mod tests {
     #[test]
     fn every_tool_is_named_once_places_each_path_argument_and_fills_no_argument_field() {
         let mut names = std::collections::BTreeSet::new();
-        for tool in TOOLS {
+        for tool in all() {
             assert!(names.insert(tool.name), "{} is listed twice", tool.name);
             assert!(
                 super::super::tools::find(tool.name).is_none(),
@@ -433,7 +532,10 @@ mod tests {
             assert_eq!(tool.path.matches('{').count(), placed, "{}", tool.name);
             let described = describe(tool);
             assert_eq!(described["annotations"]["readOnlyHint"], false);
-            assert_eq!(described["annotations"]["destructiveHint"], false);
+            assert_eq!(
+                described["annotations"]["destructiveHint"],
+                tool.record_change
+            );
         }
     }
 
@@ -444,7 +546,7 @@ mod tests {
         let member = |role, presets: &[Preset]| Member::new("w", "m", role, presets);
         let manager = member(Role::Operator, &[Preset::ComplianceManager]);
         assert!(may_change(&manager));
-        assert_eq!(usable_by(&manager).count(), TOOLS.len());
+        assert_eq!(usable_by(&manager, false).count(), ORIGINAL.len());
         // A member who takes part in discussions but does not manage the program comments, and
         // creates no task.
         for commenter in [
@@ -452,7 +554,7 @@ mod tests {
             member(Role::Participant, &[]),
         ] {
             assert!(may_change(&commenter), "{:?}", commenter.role);
-            let usable: Vec<&str> = usable_by(&commenter).map(|tool| tool.name).collect();
+            let usable: Vec<&str> = usable_by(&commenter, false).map(|tool| tool.name).collect();
             assert!(usable.contains(&"add_comment"), "{usable:?}");
             assert!(!usable.contains(&"create_task"), "{usable:?}");
         }

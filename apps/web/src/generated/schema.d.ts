@@ -13209,6 +13209,8 @@ export interface components {
              *     member allowed when it was made; false for every other token.
              */
             allowsChanges: boolean;
+            /** @description Present and true when the member explicitly allowed MCP record changes. */
+            allowsRecordChanges?: boolean;
             /**
              * @description The controls a token with the upload scope may upload evidence files to; empty for a token
              *     without it.
@@ -14351,6 +14353,8 @@ export interface components {
              *     request unless `requestsChanges` is true.
              */
             allowChanges?: boolean;
+            /** @description Also allow record creation, edits and status changes. Requires allowChanges and fresh consent. */
+            allowRecordChanges?: boolean;
             /** @description The authorization request as the browser's address carried it. */
             request: components["schemas"]["AuthorizationRequest"];
         };
@@ -17471,6 +17475,8 @@ export interface components {
              *     reviewer's or a tester's).
              */
             allowChanges?: boolean;
+            /** @description Also allow record creation, edits and status changes. Requires allowChanges and fresh consent. */
+            allowRecordChanges?: boolean;
             /**
              * Format: date
              * @description The UTC date the token stops working, from its start: after today, and no later than the
