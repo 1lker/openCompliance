@@ -58,14 +58,24 @@ const directories = new Set([
   "connectors", "connector-coverage", "connector-remediation", "connector-return",
   "github-schedule", "google-cloud", "google-workspace", "email-domains",
 ]);
+const shellHome = new Set([
+  "App.tsx", "WorkspaceFeedback.tsx", "WorkspaceOverview.tsx", "WorkspaceShell.tsx", "WorkspaceNotFound.tsx",
+  "example-roles/ExampleRoleNotice.tsx", "example-roles/ExampleWorkspaceTag.tsx", "program-profile/ProfilePromptRow.tsx",
+  "routes/GuardedReloadButton.tsx", "routes/ViewUnavailable.tsx", "routes/WorkspaceRouteOutlet.tsx",
+  "server-setup/ServerCapabilityNotSetUp.tsx", "ui/AccountMenu.tsx", "ui/CommandMenu.tsx", "ui/DateText.tsx",
+  "ui/NotSetUp.tsx", "ui/layout/AppSidebar.tsx", "ui/layout/ArrivalBackLink.tsx", "ui/layout/HomeCards.tsx",
+  "ui/layout/Page.tsx", "ui/layout/WayfindingBreadcrumbs.tsx", "ui/layout/WorkspaceShellFrame.tsx",
+  "ui/status/SetupStageText.tsx",
+]);
 function migrated(file) {
   if (["evidence/CheckSourceFacts.tsx", "evidence-items/ControlEvidenceItems.tsx",
     "connector-coverage/RequirementConnectors.tsx"].includes(file)) return false;
   const [area] = file.split("/");
   if (translatedAreas.some((prefix) => file.startsWith(prefix))) return true;
-  return evidenceConnectors.has(file) || registerScreens.has(file) || directories.has(area) || area.endsWith("-connection");
+  return shellHome.has(file) || evidenceConnectors.has(file) || registerScreens.has(file) || directories.has(area) || area.endsWith("-connection");
 }
-const translatedAreas = ["controls/", "framework-packs/", "control-reviews/", "starter-controls/"];
+const translatedAreas = ["controls/", "framework-packs/", "control-reviews/", "starter-controls/",
+  "home/", "inbox/", "notifications/", "about/", "ui/states/"];
 
 // A review list, since names and product terms can intentionally stay in English.
 const attributes = new Set(["label", "title", "placeholder", "description", "aria-label", "alt", "emptyText"]);

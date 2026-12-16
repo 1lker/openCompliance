@@ -1,6 +1,9 @@
+import { i18n } from "../i18n";
 import type { NextAuditMilestone, Overview, WorkspaceAccess } from "../api";
 import { dayBefore } from "../audit-engagements/assurance";
 import { formatDate } from "../ui/format";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 export type HomeDescriptionInput = {
   access: WorkspaceAccess;
@@ -9,23 +12,21 @@ export type HomeDescriptionInput = {
   workspaceName?: string | null;
 };
 
-const DEMO_DESCRIPTION = "Check coverage and recent checks for this workspace.";
-const FALLBACK_DESCRIPTION = "What needs attention, program coverage and recent activity.";
 
 function formatMilestone(milestone: NextAuditMilestone): string {
   const title = milestone.engagementTitle.trim();
   const date = formatDate(milestone.date);
   switch (milestone.kind) {
     case "as_of":
-      return `${title} as of ${date}`;
+      return t("milestone.asOfTitle", { title, date });
     case "period_starts":
-      return `${title} period starts ${date}`;
+      return t("milestone.startsTitle", { title, date });
     case "period_ends":
-      return `${title} period ends ${formatDate(dayBefore(milestone.date))}`;
+      return t("milestone.endsTitle", { title, date: formatDate(dayBefore(milestone.date)) });
     case "access_starts":
-      return `${title} audit access starts ${date}`;
+      return t("milestone.accessStartsTitle", { title, date });
     case "access_ends":
-      return `${title} audit access ends ${date}`;
+      return t("milestone.accessEndsTitle", { title, date });
   }
 }
 
@@ -34,15 +35,15 @@ export function milestoneDate(milestone: NextAuditMilestone): string {
   const date = formatDate(milestone.date);
   switch (milestone.kind) {
     case "as_of":
-      return `As of ${date}`;
+      return t("milestone.asOf", { date });
     case "period_starts":
-      return `Period starts ${date}`;
+      return t("milestone.starts", { date });
     case "period_ends":
-      return `Period ends ${formatDate(dayBefore(milestone.date))}`;
+      return t("milestone.ends", { date: formatDate(dayBefore(milestone.date)) });
     case "access_starts":
-      return `Audit access starts ${date}`;
+      return t("milestone.accessStarts", { date });
     case "access_ends":
-      return `Audit access ends ${date}`;
+      return t("milestone.accessEnds", { date });
   }
 }
 
@@ -52,12 +53,9 @@ export function milestoneDate(milestone: NextAuditMilestone): string {
  * cleanly when no open engagement has an upcoming milestone.
  */
 export function homeDescription({ access, overview, workspaceName }: HomeDescriptionInput): string {
-  if (access.workspaceId === "demo") return DEMO_DESCRIPTION;
+  if (access.workspaceId === "demo") return t("home.checkCoverageAndRecentChecksFor");
   const trimmedWorkspace = workspaceName?.trim();
-  const prefix = trimmedWorkspace ? `${trimmedWorkspace} · ` : "";
   const milestone = overview?.nextAuditMilestone;
-  if (milestone) {
-    return `${prefix}Next audit milestone: ${formatMilestone(milestone)}.`;
-  }
-  return `${prefix}${FALLBACK_DESCRIPTION}`;
+  const description = milestone ? t("milestone.next", { milestone: formatMilestone(milestone) }) : t("home.whatNeedsAttentionProgramCoverageAnd");
+  return trimmedWorkspace ? t("milestone.workspace", { workspace: trimmedWorkspace, description }) : description;
 }
