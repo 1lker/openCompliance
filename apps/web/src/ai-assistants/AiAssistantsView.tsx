@@ -190,7 +190,7 @@ function TokenTable({ tokens, onRevoke }: { tokens: AiAssistantTokenRow[]; onRev
         items={[
           <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
           <>Created <DateText value={token.createdAt} /></>,
-          token.allowsChanges ? "Can make changes" : "Read-only",
+          token.allowsRecordChanges ? "Manage records" : token.allowsChanges ? "Comments and new tasks" : "Read only",
         ]}
       />
       {stacked && <TokenState token={token} />}

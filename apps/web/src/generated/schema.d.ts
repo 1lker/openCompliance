@@ -13145,6 +13145,8 @@ export interface components {
              *     member allowed when it was made; false for every other token.
              */
             allowsChanges: boolean;
+            /** @description Present and true when the member explicitly allowed MCP record changes. */
+            allowsRecordChanges?: boolean;
             /**
              * @description The controls a token with the upload scope may upload evidence files to; empty for a token
              *     without it.

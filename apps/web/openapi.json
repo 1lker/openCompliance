@@ -84728,6 +84728,10 @@
             "type": "boolean",
             "description": "Whether an AI assistant token may also change the workspace through the MCP server, as its\nmember allowed when it was made; false for every other token."
           },
+          "allowsRecordChanges": {
+            "type": "boolean",
+            "description": "Present and true when the member explicitly allowed MCP record changes."
+          },
           "controls": {
             "type": "array",
             "items": {

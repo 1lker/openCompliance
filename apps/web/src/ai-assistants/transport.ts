@@ -6,14 +6,12 @@ import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isRecord, isTimestamp } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 
-/**
- * An AI assistant token: an API token row that also says whether the assistant may make changes as the member. A local
- * type until the generated schema carries `allowsChanges` on the row.
- */
-export type AiAssistantTokenRow = ApiTokenRow & { allowsChanges: boolean };
+export type AiAssistantTokenRow = ApiTokenRow;
 
 function isAiAssistantTokenRow(value: unknown): value is AiAssistantTokenRow {
-  return isApiTokenRow(value) && "allowsChanges" in value && typeof value.allowsChanges === "boolean";
+  return isApiTokenRow(value)
+    && typeof value.allowsChanges === "boolean"
+    && (value.allowsRecordChanges === undefined || (value.allowsChanges && value.allowsRecordChanges === true));
 }
 
 /** AI assistant access as the signed-in member reads it: whether the MCP server is on, and their own tokens. */

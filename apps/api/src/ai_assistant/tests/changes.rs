@@ -135,6 +135,7 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     assert_eq!(grant("legacy").await.status, StatusCode::CONFLICT);
     let fresh = grant("fresh").await;
     assert_eq!(fresh.status, StatusCode::OK);
+    assert_eq!(fresh.body["token"]["allowsRecordChanges"], true);
     let key = fresh.body["value"].as_str().unwrap();
     assert!(tool_names(&app, key).await.iter().any(|n| n == "create_policy"));
     let (failed, text) = call(&app, key, "create_policy", policy).await;
@@ -142,7 +143,7 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     let marked: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM access_events
          WHERE workspace_id = $1 AND api_token_id = $2 AND ai_assistant_tool = 'create_policy'
-           AND kind <> 'ai_assistant_read'",
+           AND kind = 'policy_revision_recorded'",
     )
     .bind(&workspace)
     .bind(fresh.body["token"]["id"].as_str().unwrap().parse::<i64>().unwrap())
