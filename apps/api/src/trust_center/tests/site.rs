@@ -20,6 +20,8 @@ struct SiteFixture {
 }
 
 async fn site_fixture() -> SiteFixture {
+    // A test binary has no stamp command, so a grant download stamps its PDF on a thread.
+    crate::trust_center::access_requests::watermark::stamp_on_this_process();
     let pool = pool().await;
     let store_dir = tempfile::tempdir().unwrap();
     std::fs::set_permissions(store_dir.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
