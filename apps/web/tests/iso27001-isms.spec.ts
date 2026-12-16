@@ -2476,15 +2476,16 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
 
   // AC 4: Clauses 4-10 links, all Clause 6 metrics without truncation ("Documented" not ": 1"), Met objective Done mark, and ObjectiveDrawer focus restore
   await page.goto("/iso-27001?section=clauses");
-  const clausesRegion = page.getByLabel("ISO 27001 Clauses 4 to 10");
-  const clause6Row = clausesRegion.getByRole("row").filter({ hasText: "Clause 6" });
-  await expect(clause6Row).toContainText("Risk assessment method: Documented");
-  await expect(clause6Row).not.toContainText("Risk assessment method documented: 1");
-  await expect(clause6Row).toContainText("Total risks: 2");
-  await expect(clause6Row).toContainText("Approved SoA versions: 1");
-  await expect(clause6Row).toContainText("Active objectives: 1");
-  await expect(clause6Row).toContainText("Met objectives: 1");
-  await expect(clause6Row).toContainText("Total objectives: 2");
+  const clausesRegion = page.getByRole("region", { name: /^Clause \d+ — / });
+  const clause6 = page.getByRole("region", { name: /^Clause 6 — / });
+  await clause6.getByRole("button", { name: "Live metrics", exact: true }).click();
+  await expect(clause6).toContainText(/Risk assessment method\s*Documented/);
+  await expect(clause6).not.toContainText("Risk assessment method documented");
+  await expect(clause6).toContainText(/Total risks\s*2/);
+  await expect(clause6).toContainText(/Approved SoA versions\s*1/);
+  await expect(clause6).toContainText(/Active objectives\s*1/);
+  await expect(clause6).toContainText(/Met objectives\s*1/);
+  await expect(clause6).toContainText(/Total objectives\s*2/);
 
   await expect(clausesRegion.getByRole("link", { name: /Program scope/ })).toHaveAttribute("href", "/settings/program-scope");
   await expect(clausesRegion.getByRole("link", { name: /Policies/ })).toHaveAttribute("href", "/policies");
@@ -2496,6 +2497,9 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
     "/corrective-actions",
   );
 
+  // The objectives are a view of the tab, opened from their row under Clause 6.
+  await clause6.getByRole("link", { name: "Information security objectives (6.2)", exact: true }).click();
+  await expect(page).toHaveURL(/tab=objectives/);
   const objectivesTable = page.getByRole("table", { name: "Clause 6.2 ISMS objectives" });
   const metObjectiveRow = objectivesTable.getByRole("row").filter({ hasText: "Zero overdue high risks" });
   await expect(metObjectiveRow.locator('[data-status-form="done"]')).toContainText("Met");
@@ -3351,10 +3355,15 @@ test("clause links reset register filters and keep list and history pages on rel
     return route.fulfill({ json: { access: operator, records: rows, hasMore: first && rows.length > 0 } });
   });
   await page.goto("/iso-27001?section=clauses&tab=roles&q=lead&state=draft");
-  await page.getByRole("link", { name: "Measurement metrics (31)" }).click();
+  // The way back to the list of clauses drops the register and its filters; a register opened from there starts clean.
+  await page.getByRole("navigation", { name: "Back to Clauses 4–10" }).getByRole("link").click();
+  await expect(page).not.toHaveURL(/[?&](tab|q|state)=/);
+  const clause9 = page.getByRole("region", { name: /^Clause 9 — / });
+  await expect(clause9.getByRole("listitem").filter({ hasText: "Measurement metrics (9.1)" })).toContainText("31");
+  await clause9.getByRole("link", { name: "Measurement metrics (9.1)", exact: true }).click();
   await expect(page).toHaveURL(/tab=metrics/);
   await expect(page).not.toHaveURL(/[?&](q|state)=/);
-  const region = page.getByRole("region", { name: "ISMS registers" });
+  const region = page.getByRole("region", { name: "Measurement metrics (9.1)" });
   await region.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page).toHaveURL(/page=2/);
   await expect(region).toContainText("Overdue");

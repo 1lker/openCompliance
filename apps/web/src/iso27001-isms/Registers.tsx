@@ -1,6 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { EmptyState as RecordMissing } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -19,7 +19,7 @@ import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import { useActionToast } from "../ui/feedback";
 import { WrittenText } from "../ui/WrittenText";
 import { DueText } from "../ui/status/DueText";
-import { Actions, Facts, InlineFacts, InlineRow, FilterBar, FilterSelector, ItemLines, PageFailure, Region, RegisterTable, TableRowButton, TightStack } from "../ui/layout";
+import { Actions, EmptyState, Facts, InlineFacts, InlineRow, FilterBar, FilterSelector, ItemLines, PageFailure, Region, RegisterTable, TableRowButton, TightStack } from "../ui/layout";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -28,11 +28,15 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import RegisterDrawer from "./RegisterDrawer";
 import RegisterSuggestions, { suggestingKinds } from "./RegisterSuggestions";
-import { kinds, refreshRegister, registerPage, registerSuggestions, registers, statuses, statusOptions, suggestionsKey, type Kind, type Revision, type Suggestion } from "./registerApi";
+import { refreshRegister, registerPage, registers, statuses, statusOptions, suggestionsKey, type Kind, type Revision, type Suggestion } from "./registerApi";
 import type { Iso27001NavigateOptions, Iso27001Route } from "./route";
+
+/** The heading a register is announced by when the tab opens it from its list of clauses. */
+export const REGISTER_HEADING_ID = "isms-register";
 
 type Props = {
   access: WorkspaceAccess;
+  kind: Kind;
   route: Iso27001Route;
   onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
@@ -126,7 +130,7 @@ function History({ access, kind, id, page, setPage, onClose, onEdit }: {
       {retain && <PageFailure kind="refresh" title="Could not refresh revision history"
         loadedAt={query.dataUpdatedAt} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />}
       {query.error instanceof ApiError && query.error.status === 404 ? (
-        <EmptyState isCompact headingLevel={3} title="Record not found" description="This record is unavailable in this workspace." />
+        <RecordMissing isCompact headingLevel={3} title="Record not found" description="This record is unavailable in this workspace." />
       ) : query.isError && !retain ? (
         <PageFailure kind="load" title="Could not load revision history" onRetry={() => void query.refetch()} />
       ) : !query.data ? <RegionSkeleton label="Loading revision history" rows={3} /> : (
@@ -141,13 +145,13 @@ function History({ access, kind, id, page, setPage, onClose, onEdit }: {
   );
 }
 
+/** One ISMS register as its own view of the clauses tab: its records, its filters and what it suggests adding. */
 export default function Registers(props: Props) {
-  const { route, access } = props;
-  const kind = isOneOf(kinds, route.register) ? route.register : "context";
-  return <Register key={[access.workspaceId, access.memberId, kind].join(":")} {...props} kind={kind} />;
+  const { access, kind } = props;
+  return <Register key={[access.workspaceId, access.memberId, kind].join(":")} {...props} />;
 }
 
-function Register({ access, kind, route, onNavigate, onAccessChange }: Props & { kind: Kind }) {
+function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
   const page = route.page ?? 0;
   const setPage = (page: number) => onNavigate({ page });
   const filter = (next: Partial<Iso27001Route>) => onNavigate({ ...next, page: 0, peek: null }, true);
@@ -163,11 +167,13 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props & {
     ...(route.q ? { q: route.q } : {}), ...(status ? { status } : {}),
   });
   const query = useQuery(options);
-  const suggested = useQuery({ ...registerSuggestions(access, kind), enabled: suggestingKinds.includes(kind) });
-  const hasSuggestions = Boolean(suggested.data?.some(s => !s.dismissed));
   const retain = query.data && isTransientFailure(query.error);
   const labels = registers[kind];
   const filtered = Boolean(route.q || status);
+  // A register with no record has nothing to search or filter, so its toolbar waits for the first record. Once shown
+  // it stays, so a search that is cleared or a last record that is retired never takes the field away mid-use.
+  const [hasToolbar, setHasToolbar] = useState(filtered);
+  if (!hasToolbar && (filtered || page > 0 || Boolean(query.data?.records.length))) setHasToolbar(true);
   const add = (
     <Button label={"Add " + labels.noun} variant="secondary" onClick={() => setForm({ record: null, review: false })} />
   );
@@ -193,18 +199,16 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props & {
   }];
 
   return (
-    <Region title="ISMS registers" headingId="isms-registers" isFocusTarget actions={add}>
-      <FilterBar label="Register filters">
-        <FilterSelector isScope label="Register" options={kinds.map(value => ({ value, label: registers[value].label }))}
-          value={kind} onChange={value => {
-            if (isOneOf(kinds, value)) filter({ register: value, q: null, state: null });
-          }} />
-        <TextInput label="Search titles" type="search" startIcon="search" hasClear value={search.draft}
-          onChange={value => search.onChange(Array.from(value).slice(0, TITLE_MAX).join(""))}
-          onKeyDown={search.onKeyDown} />
-        <FilterSelector label="Status" defaultValue="all" options={[{ value: "all", label: "All statuses" }, ...statusOptions]}
-          value={status ?? "all"} onChange={value => filter({ q: search.takeCommittedDraft() || null, state: isOneOf(statuses, value) ? value : null })} />
-      </FilterBar>
+    <Region title={labels.label} headingId={REGISTER_HEADING_ID} isFocusTarget actions={add}>
+      {hasToolbar && (
+        <FilterBar label="Register filters">
+          <TextInput label="Search titles" type="search" startIcon="search" hasClear value={search.draft}
+            onChange={value => search.onChange(Array.from(value).slice(0, TITLE_MAX).join(""))}
+            onKeyDown={search.onKeyDown} />
+          <FilterSelector label="Status" defaultValue="all" options={[{ value: "all", label: "All statuses" }, ...statusOptions]}
+            value={status ?? "all"} onChange={value => filter({ q: search.takeCommittedDraft() || null, state: isOneOf(statuses, value) ? value : null })} />
+        </FilterBar>
+      )}
       {retain && <PageFailure kind="refresh" title="Could not refresh the register"
         loadedAt={query.dataUpdatedAt} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />}
       {query.isError && !retain ? (
@@ -212,12 +216,13 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props & {
       ) : !query.data ? <RegionSkeleton label="Loading register" rows={3} /> : (
         <>
           <RegisterTable kind="records" aria-label={labels.label} data={query.data.records} idKey="id"
-            columns={columns} narrowColumns={narrow} emptyState={(
-              <EmptyState isCompact headingLevel={3} title={filtered ? "No matching records" : "No records yet"}
-                description={filtered ? "Try a different title or status."
-                  : hasSuggestions ? "Start from a suggestion below, or use Add " + labels.noun + "."
-                  : "Use Add " + labels.noun + " to set a review date."}
-                actions={filtered ? <Button label="Clear filters" onClick={() => filter({ q: null, state: null })} /> : undefined} />
+            columns={columns} narrowColumns={narrow} emptyState={filtered ? (
+              <EmptyState variant="no-results" placement="region"
+                action={<Button label="Clear filters" variant="ghost" onClick={() => filter({ q: null, state: null })} />}>
+                No matching records
+              </EmptyState>
+            ) : (
+              <EmptyState variant="first-use" placement="region">No records yet</EmptyState>
             )} />
           <Paging page={page} more={query.data.hasMore} setPage={setPage} />
         </>

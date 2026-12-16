@@ -31,6 +31,7 @@ export {
   ListRow,
   RowGroup,
   RowGroups,
+  RowGoEnd,
   RowHoverActions,
   RowSummary,
   Rows,
