@@ -1,6 +1,5 @@
 import { registerIcons } from "@astryxdesign/core/Icon";
 import {
-  Plus,
   Archive,
   ArchiveX,
   ArrowLeft,
