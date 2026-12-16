@@ -22,6 +22,27 @@ export type FrameworkSetting = components["schemas"]["FrameworkSetting"];
 export type TrustCenterAccessRequest = components["schemas"]["TrustCenterAccessRequest"];
 export type AccessRequestStatus = components["schemas"]["AccessRequestStatus"];
 export type AccessRequestDocument = components["schemas"]["AccessRequestDocument"];
+export type BrandAccent = components["schemas"]["BrandAccent"];
+export type TrustCenterFaq = components["schemas"]["TrustCenterFaq"];
+export type CustomDomain = components["schemas"]["CustomDomain"];
+export type CheckCustomDomainBody = components["schemas"]["CheckCustomDomain"];
+
+/** Every accent a Trust Center can take, with its name, in the order the settings offer them. */
+export const brandAccentLabels: Record<BrandAccent, string> = {
+  blue: "Blue",
+  violet: "Violet",
+  teal: "Teal",
+  cyan: "Cyan",
+  pink: "Pink",
+  orange: "Orange",
+  amber: "Amber",
+};
+
+/** Largest favicon the server takes, in bytes. */
+export const TRUST_CENTER_FAVICON_MAX_BYTES = 32 * 1024;
+export const TRUST_CENTER_FAQ_MAX = 50;
+export const TRUST_CENTER_FAQ_QUESTION_MAX_CHARS = 300;
+export const TRUST_CENTER_FAQ_ANSWER_MAX_CHARS = 4_000;
 
 export type TrustCenterDocumentFilter = "all" | "published" | "withdrawn";
 
@@ -58,6 +79,13 @@ export interface UpdateSettingsInput {
   links?: TrustCenterLink[];
   autoApproveDomains?: string[];
   frameworks?: FrameworkSetting[];
+  ndaExempt?: string[];
+  brandAccent?: BrandAccent | null;
+  /** A PNG or ICO file, base64-encoded; null removes the favicon. */
+  favicon?: string | null;
+  faqs?: TrustCenterFaq[];
+  /** The organisation's own domain for the page; null removes it. */
+  customDomain?: string | null;
 }
 
 /** A decision on an access request; `accessUrl` is present once after an approval or new link. */

@@ -8932,7 +8932,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc.",
+            "description": "Order of the page: newest (default), title_asc, title_desc, date_desc, date_asc or needs_action.",
             "required": false,
             "schema": {
               "type": "string",
@@ -8942,7 +8942,8 @@
                 "title_asc",
                 "title_desc",
                 "date_desc",
-                "date_asc"
+                "date_asc",
+                "needs_action"
               ]
             }
           },
@@ -66292,6 +66293,72 @@
         "x-required-capability": "public"
       }
     },
+    "/api/public/trust-center/{slug}/access/{token}/nda-record": {
+      "get": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "downloadTrustCenterGrantNdaRecord",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "path",
+            "description": "Access link token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The requester's own PDF record of accepting the confidentiality terms",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown link, or the terms were not accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The link was revoked or its access has ended",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/public/trust-center/{slug}/documents/{id}/download": {
       "get": {
         "tags": [
@@ -66356,6 +66423,53 @@
           },
           "503": {
             "description": "Document storage is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/public/trust-center/{slug}/favicon": {
+      "get": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "getTrustCenterFavicon",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The Trust Center's favicon, a PNG or ICO file",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No favicon is set",
             "content": {
               "application/json": {
                 "schema": {
@@ -71745,6 +71859,73 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/trust-center/access-requests/{id}/nda-record": {
+      "get": {
+        "tags": [
+          "trust_center::access_requests"
+        ],
+        "operationId": "downloadTrustCenterNdaRecord",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access request ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PDF record of the requester's acceptance of the confidentiality terms",
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Access request not found in this workspace, or its terms were not accepted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/trust-center/access-requests/{id}/revoke": {
       "post": {
         "tags": [
@@ -71835,6 +72016,97 @@
           },
           "500": {
             "description": "The revocation could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/trust-center/custom-domain/check": {
+      "post": {
+        "tags": [
+          "trust_center::custom_domain"
+        ],
+        "operationId": "checkTrustCenterCustomDomain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckCustomDomain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The domain's proof and alias were read; the settings show what was found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrustCenterSettingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No custom domain is set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another workspace has already verified this domain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "DNS could not be read; nothing changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -72201,6 +72473,26 @@
           },
           "404": {
             "description": "Workspace unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Another workspace already uses this custom domain",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The settings update is larger than its limit",
             "content": {
               "application/json": {
                 "schema": {
@@ -88883,6 +89175,19 @@
           "open_remediation"
         ]
       },
+      "BrandAccent": {
+        "type": "string",
+        "description": "The accent the public page takes: one of the app's accent palettes, each checked for contrast\nin light and dark mode.",
+        "enum": [
+          "blue",
+          "violet",
+          "teal",
+          "cyan",
+          "pink",
+          "orange",
+          "amber"
+        ]
+      },
       "BreachAssessment": {
         "type": "object",
         "required": [
@@ -91502,6 +91807,23 @@
             "type": "string"
           }
         }
+      },
+      "CheckCustomDomain": {
+        "type": "object",
+        "description": "Request body to check the custom domain's DNS records now.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "CheckDetail": {
         "type": "object",
@@ -99871,6 +100193,63 @@
           }
         ],
         "description": "Whether the script read everything the rule covers for the subject."
+      },
+      "CustomDomain": {
+        "type": "object",
+        "description": "The custom domain and what DNS showed about it in the last check.",
+        "required": [
+          "domain",
+          "verificationName",
+          "verificationValue",
+          "aliasTarget",
+          "verifiedAt",
+          "checkedAt",
+          "alias",
+          "serving"
+        ],
+        "properties": {
+          "alias": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The alias the domain pointed at in the last check; null when it is not an alias or was\nnot checked yet."
+          },
+          "aliasTarget": {
+            "type": "string",
+            "description": "The host the domain points at with an alias (CNAME): this server's Trust Center site, or\nthe app when no site is set."
+          },
+          "checkedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "serving": {
+            "type": "boolean",
+            "description": "Whether this server's Trust Center site is set to this domain and this workspace."
+          },
+          "verificationName": {
+            "type": "string",
+            "description": "Name of the TXT record that proves the domain, for example\n`_open-compliance-challenge.trust.example.com`."
+          },
+          "verificationValue": {
+            "type": "string",
+            "description": "What that TXT record holds."
+          },
+          "verifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the proof was first found; null until it is, and again once it is gone."
+          }
+        }
       },
       "CustomReportedOutcome": {
         "type": "string",
@@ -150096,6 +150475,7 @@
           "ndaText",
           "ndaVersion",
           "ndaAcceptedAt",
+          "ndaRecordPath",
           "documents"
         ],
         "properties": {
@@ -150115,6 +150495,13 @@
               "null"
             ],
             "format": "date-time"
+          },
+          "ndaRecordPath": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the requester downloads their PDF record of the acceptance; null until accepted."
           },
           "ndaText": {
             "type": [
@@ -150242,9 +150629,23 @@
           "ndaRequired",
           "contactEmail",
           "privacyUrl",
-          "links"
+          "links",
+          "brandAccent",
+          "faviconUrl",
+          "faqs"
         ],
         "properties": {
+          "brandAccent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BrandAccent",
+                "description": "Accent of the page; null keeps it neutral."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contactEmail": {
             "type": [
               "string",
@@ -150257,6 +150658,19 @@
             "items": {
               "$ref": "#/components/schemas/PublicTrustCenterDocument"
             }
+          },
+          "faqs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterFaq"
+            }
+          },
+          "faviconUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the organisation's favicon is served; null when none is set."
           },
           "frameworks": {
             "type": "array",
@@ -171956,6 +172370,8 @@
           "ndaVersion",
           "ndaAcceptedAt",
           "ndaAcceptedName",
+          "ndaExemptMatch",
+          "ndaRecordAvailable",
           "revokedAt",
           "revokedBy",
           "documents",
@@ -172041,6 +172457,17 @@
               "null"
             ],
             "description": "Name the requester typed when accepting the terms."
+          },
+          "ndaExemptMatch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The address or work domain that let the grant open without the terms; null otherwise."
+          },
+          "ndaRecordAvailable": {
+            "type": "boolean",
+            "description": "Whether the PDF record of the acceptance can be downloaded."
           },
           "ndaVersion": {
             "type": [
@@ -172268,6 +172695,25 @@
           "withdrawn"
         ]
       },
+      "TrustCenterFaq": {
+        "type": "object",
+        "description": "One question and its answer.",
+        "required": [
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "answer": {
+            "type": "string",
+            "description": "Up to 4,000 characters; line breaks are kept."
+          },
+          "question": {
+            "type": "string",
+            "description": "Up to 300 characters, one line."
+          }
+        },
+        "additionalProperties": false
+      },
       "TrustCenterFramework": {
         "type": "object",
         "description": "An active framework with what the public page says about it, as operators see it.",
@@ -172402,6 +172848,11 @@
           "privacyUrl",
           "links",
           "autoApproveDomains",
+          "ndaExempt",
+          "brandAccent",
+          "faviconUrl",
+          "faqs",
+          "customDomain",
           "updatedAt",
           "updatedBy"
         ],
@@ -172418,12 +172869,48 @@
             },
             "description": "Work domains whose access requests are approved on arrival and their link emailed. Used\nonly while the server can send email."
           },
+          "brandAccent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BrandAccent",
+                "description": "Accent of the public page; null keeps it neutral."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contactEmail": {
             "type": [
               "string",
               "null"
             ],
             "description": "Address visitors write to with security questions."
+          },
+          "customDomain": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CustomDomain",
+                "description": "The organisation's own domain for the page and what DNS showed about it; null when none\nis set."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "faqs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterFaq"
+            },
+            "description": "Questions and answers the public page lists, in order."
+          },
+          "faviconUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the favicon is served; null when none is set."
           },
           "frameworksEnabled": {
             "type": "boolean",
@@ -172435,6 +172922,13 @@
               "$ref": "#/components/schemas/TrustCenterLink"
             },
             "description": "The organisation's own links, in the order the page lists them."
+          },
+          "ndaExempt": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Addresses and work domains whose grants open without the confidentiality terms."
           },
           "ndaText": {
             "type": [
@@ -173903,12 +174397,47 @@
             },
             "description": "The full list of work domains approved on arrival; omitted preserves it."
           },
+          "brandAccent": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BrandAccent",
+                "description": "Accent of the public page; null removes it, omitted preserves it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "contactEmail": {
             "type": [
               "string",
               "null"
             ],
             "description": "Address visitors write to; null or blank removes it, omitted preserves it."
+          },
+          "customDomain": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The organisation's own domain for the page; null removes it, omitted preserves it. A new\ndomain gets a new proof to publish and starts unverified."
+          },
+          "faqs": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterFaq"
+            },
+            "description": "The full list of questions and answers, in order; omitted preserves it."
+          },
+          "favicon": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A PNG or ICO file up to 32 KB, base64-encoded; null removes it, omitted preserves it."
           },
           "frameworks": {
             "type": [
@@ -173939,6 +174468,16 @@
           },
           "memberId": {
             "type": "string"
+          },
+          "ndaExempt": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The full list of addresses and work domains whose grants skip the terms; omitted preserves it."
           },
           "ndaText": {
             "type": [

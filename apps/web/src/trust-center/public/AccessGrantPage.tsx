@@ -116,7 +116,14 @@ export function AccessGrantPage({
         </MetadataListItem>
         {grant.ndaAcceptedAt && (
           <MetadataListItem label="Agreement accepted">
-            <DateText value={grant.ndaAcceptedAt} withTime />
+            <InlineFacts>
+              <InlineFact><DateText value={grant.ndaAcceptedAt} withTime /></InlineFact>
+              {grant.ndaRecordPath && (
+                <InlineFact>
+                  <Link href={grant.ndaRecordPath} download>Download your signed copy</Link>
+                </InlineFact>
+              )}
+            </InlineFacts>
           </MetadataListItem>
         )}
       </Facts>
