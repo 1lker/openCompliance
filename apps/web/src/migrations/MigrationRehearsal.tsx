@@ -1,3 +1,6 @@
+import { formatNumber } from "../i18n";
+import { formatInlineCount } from "../i18n/workspaceAdmin";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -25,15 +28,11 @@ import {
   formatMegabytes,
   formatObservationPeriod,
   migrationErrorMessage,
-  PROVENANCE_BOUNDARY_NOTE,
-  sourcePlatformFileAccept,
   sourcePlatformFileLabel,
   sourcePlatformLabels,
   sourcePlatformMissingFileMessage,
-  totalPreserved,
-  totalUnresolved,
-  type MigrationLimitSettings,
-} from "./labels";
+} from "./display";
+import { sourcePlatformFileAccept, totalPreserved, totalUnresolved, type MigrationLimitSettings } from "./labels";
 import { FindingsTable, PreservedRecordsTable } from "./MigrationTables";
 import { migrationHref } from "./route";
 import { apiErrorCode } from "../shared/apiError";
@@ -48,14 +47,6 @@ import { isAbortFailure, useMigrationRehearsal } from "./useMigrations";
 import { LONG_CONTENT_MAX } from "../shared/limits";
 import { TextLink } from "../ui/layout/TextLink";
 
-const CLASSIFICATION_OPTIONS = [
-  { value: "internal", label: classificationLabels.internal },
-  { value: "confidential", label: classificationLabels.confidential },
-  { value: "restricted", label: classificationLabels.restricted },
-];
-
-const STEPS = ["Upload export", "Preview findings", "Import report"] as const;
-
 type FieldErrors = Partial<Record<"file" | "periodFrom" | "periodUntil" | "asOfOn" | "defaultNextReviewOn", string>>;
 
 function todayUtc(): ISODateString {
@@ -69,16 +60,17 @@ function UploadProgressBanner({
   progress: MigrationUploadProgress;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const title = progress.phase === "uploading"
-    ? `Uploading in parts (${progress.completedChunks} of ${progress.totalChunks})`
+    ? t("migrations.parts", { current: formatInlineCount(progress.completedChunks), total: formatInlineCount(progress.totalChunks) })
     : progress.phase === "previewing"
-      ? "Previewing uploaded export"
-      : "Importing uploaded export";
+      ? t("migrations.previewing")
+      : t("migrations.importing");
   const description = progress.phase === "uploading"
-    ? `${formatMegabytes(progress.uploadedBytes)} of ${formatMegabytes(progress.totalBytes)} uploaded.`
+    ? t("migrations.progress", { uploaded: formatMegabytes(progress.uploadedBytes), total: formatMegabytes(progress.totalBytes) })
     : progress.phase === "previewing"
-      ? `${formatMegabytes(progress.totalBytes)} uploaded. Computing preview.`
-      : `${formatMegabytes(progress.totalBytes)} uploaded. Recording migrated items.`;
+      ? t("migrations.computing", { size: formatMegabytes(progress.totalBytes) })
+      : t("migrations.recording", { size: formatMegabytes(progress.totalBytes) });
   return (
     <Banner
       status="info"
@@ -87,7 +79,7 @@ function UploadProgressBanner({
       title={title}
       description={description}
       endContent={progress.phase === "uploading"
-        ? <Button label="Cancel upload" variant="secondary" onClick={onCancel} />
+        ? <Button label={t("migrations.cancelUpload")} variant="secondary" onClick={onCancel} />
         : undefined}
     />
   );
@@ -112,6 +104,15 @@ export default function MigrationRehearsal({
   onCompleted: (report: MigrationReportResponse) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
+  const classificationOptions = [
+    { value: "internal", label: classificationLabels.internal },
+    { value: "confidential", label: classificationLabels.confidential },
+    { value: "restricted", label: classificationLabels.restricted },
+  ];
+
+  const steps = [t("migrations.upload"), t("migrations.previewFindings"), t("migrations.report")] as const;
+
   const isWide = !useIsCompact();
   const toast = useActionToast();
   const {
@@ -135,12 +136,13 @@ export default function MigrationRehearsal({
   const [defaultClassification, setDefaultClassification] = useState<Classification>("confidential");
   const [defaultNextReviewOn, setDefaultNextReviewOn] = useState<ISODateString>(() => todayUtc());
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
-  const [serverError, setServerError] = useState("");
+  const [failure, setFailure] = useState<{ code?: string; action: "preview" | "import" }>();
+  const serverError = failure ? migrationErrorMessage(failure.code, failure.action, sourcePlatform) : undefined;
   const [preview, setPreview] = useState<MigrationPreviewResponse | null>(null);
   const [focusInvalidTick, setFocusInvalidTick] = useState(0);
 
   const activeStep = preview ? 1 : 0;
-  useRecordTitle(preview ? "Preview import" : "New import");
+  useRecordTitle(preview ? t("migrations.preview") : t("migrations.newImport"));
 
   useEffect(() => {
     if (preview) headingRef.current?.focus();
@@ -161,7 +163,7 @@ export default function MigrationRehearsal({
   }, [focusInvalidTick]);
 
   function markInputsChanged() {
-    setServerError("");
+    setFailure(undefined);
     resetRequestId();
   }
 
@@ -178,27 +180,35 @@ export default function MigrationRehearsal({
     };
   }
 
+  function fieldMessage(key: string) {
+    if (key === "missingFile") return sourcePlatformMissingFileMessage(sourcePlatform);
+    if (key === "migrations.oversize" && settings?.maxStagedArchiveBytes != null) {
+      return t(key, { limit: formatMegabytes(settings.maxStagedArchiveBytes) });
+    }
+    return t(key);
+  }
+
   function validateUpload(): boolean {
     const errors: FieldErrors = {};
     if (!file) {
-      errors.file = sourcePlatformMissingFileMessage(sourcePlatform);
+      errors.file = "missingFile";
     } else if (file.size === 0) {
-      errors.file = "The chosen file is empty.";
+      errors.file = "migrations.emptyFile";
     } else if (settings && settings.maxStagedArchiveBytes !== null && file.size > settings.maxStagedArchiveBytes) {
-      errors.file = `The file exceeds the ${formatMegabytes(settings.maxStagedArchiveBytes)} limit.`;
+      errors.file = "migrations.oversize";
     }
     if (periodMode === "period") {
-      if (!isControlDate(periodFrom)) errors.periodFrom = "Enter a valid start date (UTC).";
-      if (!isControlDate(periodUntil)) errors.periodUntil = "Enter a valid end date (UTC).";
+      if (!isControlDate(periodFrom)) errors.periodFrom = "migrations.invalidStart";
+      if (!isControlDate(periodUntil)) errors.periodUntil = "migrations.invalidEnd";
       if (isControlDate(periodFrom) && isControlDate(periodUntil) && periodFrom >= periodUntil) {
-        errors.periodUntil = "End date must be after the start date.";
+        errors.periodUntil = "migrations.endAfterStart";
       }
     }
     if (periodMode === "as_of" && !isControlDate(asOfOn)) {
-      errors.asOfOn = "Enter a valid cutoff date (UTC).";
+      errors.asOfOn = "migrations.invalidCutoff";
     }
     if (!isControlDate(defaultNextReviewOn)) {
-      errors.defaultNextReviewOn = "Enter a valid review date (UTC).";
+      errors.defaultNextReviewOn = "migrations.invalidReview";
     }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
@@ -210,7 +220,7 @@ export default function MigrationRehearsal({
 
   async function runPreview() {
     if (previewMutation.isPending) return;
-    setServerError("");
+    setFailure(undefined);
     if (!validateUpload() || !file) return;
     try {
       const result = await previewMutation.mutateAsync({ file, options: currentOptions() });
@@ -218,7 +228,7 @@ export default function MigrationRehearsal({
     } catch (failure) {
       if (isAbortFailure(failure)) return;
       const code = apiErrorCode(failure);
-      setServerError(migrationErrorMessage(code, "preview", sourcePlatform));
+      setFailure({ code, action: "preview" });
     }
   }
 
@@ -229,19 +239,19 @@ export default function MigrationRehearsal({
 
   async function runConfirm() {
     if (!preview || !file || confirmMutation.isPending) return;
-    setServerError("");
+    setFailure(undefined);
     try {
       const { report } = await confirmMutation.mutateAsync({
         file,
         options: currentOptions(),
         expectedArchiveDigest: preview.archiveDigest,
       });
-      toast.done(report.alreadyImported ? "Existing import report opened." : "Import completed.");
+      toast.done(report.alreadyImported ? t("migrations.existingOpened") : t("migrations.completed"));
       onCompleted(report);
     } catch (failure) {
       if (isAbortFailure(failure)) return;
       const code = apiErrorCode(failure);
-      setServerError(migrationErrorMessage(code, "import", sourcePlatform));
+      setFailure({ code, action: "import" });
     }
   }
 
@@ -253,25 +263,25 @@ export default function MigrationRehearsal({
   );
 
   const breadcrumbs = (
-    <Breadcrumbs label="Import navigation">
-      <BreadcrumbItem href={migrationHref({ kind: "list" })}>Import</BreadcrumbItem>
-      <BreadcrumbItem isCurrent>{preview ? "Preview import" : "New import"}</BreadcrumbItem>
+    <Breadcrumbs label={t("migrations.navigation")}>
+      <BreadcrumbItem href={migrationHref({ kind: "list" })}>{t("migrations.import")}</BreadcrumbItem>
+      <BreadcrumbItem isCurrent>{preview ? t("migrations.preview") : t("migrations.newImport")}</BreadcrumbItem>
     </Breadcrumbs>
   );
 
   const stepper = (
     <Stepper
       activeStep={activeStep}
-      label="Import steps"
+      label={t("migrations.steps")}
       orientation={isWide ? "horizontal" : "vertical"}
       onStepClick={(stepIndex) => {
         if (stepIndex === 0 && preview && !confirmMutation.isPending) {
           setPreview(null);
-          setServerError("");
+          setFailure(undefined);
         }
       }}
     >
-      {STEPS.map((label, index) => (
+      {steps.map((label, index) => (
         <Step key={label} step={index} label={label} isDisabled={index > activeStep} />
       ))}
     </Stepper>
@@ -282,7 +292,7 @@ export default function MigrationRehearsal({
       <UploadProgressBanner
         progress={uploadProgress}
         onCancel={() => {
-          if (cancelActiveUpload()) setServerError("");
+          if (cancelActiveUpload()) setFailure(undefined);
         }}
       />
     ) : serverError ? (
@@ -291,7 +301,7 @@ export default function MigrationRehearsal({
         title={serverError}
         action={file ? (
           <Button
-            label="Retry"
+            label={t("migrations.retry")}
             variant="secondary"
             isDisabled={previewMutation.isPending}
             onClick={() => void runPreview()}
@@ -303,7 +313,7 @@ export default function MigrationRehearsal({
     return (
       <Page
         type="settings"
-        title="New import"
+        title={t("migrations.newImport")}
         breadcrumbs={breadcrumbs}
         headingRef={headingRef}
         notice={notice}
@@ -311,10 +321,10 @@ export default function MigrationRehearsal({
         {stepper}
 
         {settings && !settings.documentStorageAvailable && (
-          <ContentStack as="section" aria-label="Document storage">
+          <ContentStack as="section" aria-label={t("migrations.storage")}>
             <NotSetUp
-              capability="Document storage"
-              consequence="Private document storage is not set up on this server, so evidence files from an export cannot be stored yet. You can still preview an export or import controls and policies."
+              capability={t("migrations.storage")}
+              consequence={t("migrations.noStorage")}
               access={access}
               headingLevel={2}
             />
@@ -327,7 +337,7 @@ export default function MigrationRehearsal({
               <ContentStack>
                 <FormLayout defaultOptionality="required">
                 <RadioList
-                  label="Source platform"
+                  label={t("migrations.platform")}
                   value={sourcePlatform}
                   onChange={(value) => {
                     if ((value === "ciso_assistant" || value === "drata") && value !== sourcePlatform) {
@@ -342,13 +352,13 @@ export default function MigrationRehearsal({
                 >
                   <RadioListItem
                     value="ciso_assistant"
-                    label="CISO Assistant (.tar.gz)"
-                    description="Full backup export with controls, policies, and evidence attachments."
+                    label={t("migrations.ciso")}
+                    description={t("migrations.backup")}
                   />
                   <RadioListItem
                     value="drata"
-                    label="Drata (.tar.gz or .json)"
-                    description="API v2 snapshot with controls, policies, and optional evidence files."
+                    label={t("migrations.drata")}
+                    description={t("migrations.snapshot")}
                   />
                 </RadioList>
 
@@ -358,7 +368,7 @@ export default function MigrationRehearsal({
                   accept={sourcePlatformFileAccept[sourcePlatform]}
                   description={fileInputDescription(sourcePlatform, settings)}
                   isDisabled={previewMutation.isPending}
-                  status={fieldErrors.file ? { type: "error", message: fieldErrors.file } : undefined}
+                  status={fieldErrors.file ? { type: "error", message: fieldMessage(fieldErrors.file) } : undefined}
                   onChange={(value) => {
                     clearStagedUpload();
                     setFile(Array.isArray(value) ? value[0] ?? null : value);
@@ -368,7 +378,7 @@ export default function MigrationRehearsal({
                 />
 
                 <RadioList
-                  label="Observation period"
+                  label={t("migrations.period")}
                   value={periodMode}
                   orientation={isWide ? "horizontal" : "vertical"}
                   isDisabled={previewMutation.isPending}
@@ -379,19 +389,19 @@ export default function MigrationRehearsal({
                     markInputsChanged();
                   }}
                 >
-                  <RadioListItem value="none" label="All dates" />
-                  <RadioListItem value="period" label="Date range (UTC)" />
-                  <RadioListItem value="as_of" label="Point in time (UTC)" />
+                  <RadioListItem value="none" label={t("migrations.allDates")} />
+                  <RadioListItem value="period" label={t("migrations.range")} />
+                  <RadioListItem value="as_of" label={t("migrations.point")} />
                 </RadioList>
 
                 {periodMode === "period" && (
                   <>
                     <DateField
-                      label="Period start (UTC)"
-                      description="First day included in the period."
+                      label={t("migrations.start")}
+                      description={t("migrations.startHint")}
                       value={periodFrom}
                       isDisabled={previewMutation.isPending}
-                      status={fieldErrors.periodFrom ? { type: "error", message: fieldErrors.periodFrom } : undefined}
+                      status={fieldErrors.periodFrom ? { type: "error", message: fieldMessage(fieldErrors.periodFrom) } : undefined}
                       onChange={(value) => {
                         setPeriodFrom(value);
                         setFieldErrors((current) => ({ ...current, periodFrom: undefined }));
@@ -399,11 +409,11 @@ export default function MigrationRehearsal({
                       }}
                     />
                     <DateField
-                      label="Period end (UTC)"
-                      description="End date is not included."
+                      label={t("migrations.end")}
+                      description={t("migrations.endHint")}
                       value={periodUntil}
                       isDisabled={previewMutation.isPending}
-                      status={fieldErrors.periodUntil ? { type: "error", message: fieldErrors.periodUntil } : undefined}
+                      status={fieldErrors.periodUntil ? { type: "error", message: fieldMessage(fieldErrors.periodUntil) } : undefined}
                       onChange={(value) => {
                         setPeriodUntil(value);
                         setFieldErrors((current) => ({ ...current, periodUntil: undefined }));
@@ -415,11 +425,11 @@ export default function MigrationRehearsal({
 
                 {periodMode === "as_of" && (
                   <DateField
-                    label="As of date (UTC)"
-                    description="Includes evidence dated on or before this date."
+                    label={t("migrations.cutoff")}
+                    description={t("migrations.cutoffHint")}
                     value={asOfOn}
                     isDisabled={previewMutation.isPending}
-                    status={fieldErrors.asOfOn ? { type: "error", message: fieldErrors.asOfOn } : undefined}
+                    status={fieldErrors.asOfOn ? { type: "error", message: fieldMessage(fieldErrors.asOfOn) } : undefined}
                     onChange={(value) => {
                       setAsOfOn(value);
                       setFieldErrors((current) => ({ ...current, asOfOn: undefined }));
@@ -430,8 +440,8 @@ export default function MigrationRehearsal({
 
                 {periodMode !== "none" && (
                   <CheckboxInput
-                    label="Also import evidence dated outside the period"
-                    description="Outside-period evidence is still flagged in the preview and report."
+                    label={t("migrations.includeOutside")}
+                    description={t("migrations.outsideHint")}
                     value={includeOutsidePeriodEvidence}
                     isDisabled={previewMutation.isPending}
                     onChange={(value) => {
@@ -442,9 +452,9 @@ export default function MigrationRehearsal({
                 )}
 
                 <Selector
-                  label="Default document classification"
+                  label={t("migrations.classification")}
                   value={defaultClassification}
-                  options={CLASSIFICATION_OPTIONS}
+                  options={classificationOptions}
                   isDisabled={previewMutation.isPending}
                   onChange={(value) => {
                     if (value === "internal" || value === "confidential" || value === "restricted") {
@@ -455,11 +465,11 @@ export default function MigrationRehearsal({
                 />
 
                 <DateField
-                  label="Default next review date (UTC)"
-                  description="Used for migrated controls without a review date."
+                  label={t("migrations.nextReview")}
+                  description={t("migrations.nextHint")}
                   value={defaultNextReviewOn}
                   isDisabled={previewMutation.isPending}
-                  status={fieldErrors.defaultNextReviewOn ? { type: "error", message: fieldErrors.defaultNextReviewOn } : undefined}
+                  status={fieldErrors.defaultNextReviewOn ? { type: "error", message: fieldMessage(fieldErrors.defaultNextReviewOn) } : undefined}
                   onChange={(value) => {
                     setDefaultNextReviewOn(value ?? todayUtc());
                     setFieldErrors((current) => ({ ...current, defaultNextReviewOn: undefined }));
@@ -471,7 +481,7 @@ export default function MigrationRehearsal({
               <Actions align="end" stretchBelow="narrow">
                 <Button
                   type="button"
-                  label="Cancel"
+                  label={t("cancel")}
                   variant="ghost"
                   isDisabled={previewMutation.isPending}
                   onClick={() => {
@@ -481,7 +491,7 @@ export default function MigrationRehearsal({
                 />
                 <Button
                   type="submit"
-                  label="Preview import"
+                  label={t("migrations.preview")}
                   variant="primary"
                   isLoading={previewMutation.isPending}
                 />
@@ -500,7 +510,7 @@ export default function MigrationRehearsal({
     <UploadProgressBanner
       progress={uploadProgress}
       onCancel={() => {
-        if (cancelActiveUpload()) setServerError("");
+        if (cancelActiveUpload()) setFailure(undefined);
       }}
     />
   ) : serverError ? (
@@ -509,7 +519,7 @@ export default function MigrationRehearsal({
       title={serverError}
       action={(
         <Button
-          label="Retry"
+          label={t("migrations.retry")}
           variant="secondary"
           isDisabled={confirmMutation.isPending || storageBlockedOnPreview}
           onClick={() => void runConfirm()}
@@ -520,15 +530,15 @@ export default function MigrationRehearsal({
     <Banner
       status="info"
       role="status"
-      title="This export was already imported"
+      title={t("migrations.alreadyImported")}
       description={(
         <>
-          Confirming again reuses existing records and does not duplicate evidence.
+          {t("migrations.reuse")}
           {preview.existingImportId && (
             <>
               {" "}
               <TextLink href={migrationHref({ kind: "report", importId: preview.existingImportId })}>
-                Open existing report
+                {t("migrations.openReport")}
               </TextLink>
             </>
           )}
@@ -542,15 +552,15 @@ export default function MigrationRehearsal({
       placement="page"
       items={[
         {
-          label: "Source",
+          label: t("migrations.source"),
           value: preview.sourceWorkspaceName
-            ? `${sourcePlatformLabels[preview.sourcePlatform]} · ${preview.sourceWorkspaceName}`
+            ? t("migrations.platformName", { platform: sourcePlatformLabels[preview.sourcePlatform], name: preview.sourceWorkspaceName })
             : sourcePlatformLabels[preview.sourcePlatform],
         },
-        { label: "Observation period", value: formatObservationPeriod(preview.observationPeriod) },
-        { label: "Preserved", value: preservedTotal === 1 ? "1 record" : `${preservedTotal} records` },
-        { label: "Unresolved & provenance", value: unresolvedTotal === 1 ? "1 item" : `${unresolvedTotal} items` },
-        { label: "Archive fingerprint", value: <Identifier value={preview.archiveDigest} label="archive fingerprint" /> },
+        { label: t("migrations.period"), value: formatObservationPeriod(preview.observationPeriod) },
+        { label: t("migrations.preserved"), value: t("migrations.recordCount", { count: preservedTotal, number: formatInlineCount(preservedTotal) }) },
+        { label: t("migrations.unresolvedAndOrigin"), value: t("migrations.itemCount", { count: unresolvedTotal, number: formatInlineCount(unresolvedTotal) }) },
+        { label: t("migrations.archivePrint"), value: <Identifier value={preview.archiveDigest} label={t("migrations.archiveLabel")} /> },
       ]}
     />
   );
@@ -558,7 +568,7 @@ export default function MigrationRehearsal({
   return (
     <Page
       type="settings"
-      title="Preview import"
+      title={t("migrations.preview")}
       breadcrumbs={breadcrumbs}
       headingRef={headingRef}
       notice={previewNotice}
@@ -568,10 +578,10 @@ export default function MigrationRehearsal({
       {previewFacts}
 
       {storageBlockedOnPreview && (
-        <ContentStack as="section" aria-label="Document storage">
+        <ContentStack as="section" aria-label={t("migrations.storage")}>
           <NotSetUp
-            capability="Document storage"
-            consequence="This export includes evidence files to store, which requires private document storage before confirming."
+            capability={t("migrations.storage")}
+            consequence={t("migrations.storageNeeded")}
             access={access}
             headingLevel={2}
           />
@@ -579,9 +589,9 @@ export default function MigrationRehearsal({
       )}
 
       <Region
-        title="Preserved records"
-        meta={`${preview.preservedRecords.length}`}
-        description="Controls (with external codes), evidence documents and versions, plain-text policies, and links that will carry over."
+        title={t("migrations.records")}
+        meta={formatInlineCount(preview.preservedRecords.length)}
+        description={t("migrations.preservedHint")}
       >
         {preview.preservedRecords.length > 0 ? (
           <PreservedRecordsTable items={preview.preservedRecords} />
@@ -589,105 +599,105 @@ export default function MigrationRehearsal({
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="No controls, evidence files, or policies in this export passed validation for import."
+            hint={t("migrations.noValid")}
           >
-            No preserved records
+            {t("migrations.noRecords")}
           </EmptyState>
         )}
       </Region>
 
       <Region
-        title="Missing links"
-        meta={`${preview.missingLinks.length}`}
-        description="Unmapped frameworks or requirements, section headings, missing attachments, dangling IDs, and unmatched owner emails."
+        title={t("migrations.missingLinks")}
+        meta={formatInlineCount(preview.missingLinks.length)}
+        description={t("migrations.missingHint")}
       >
         {preview.missingLinks.length > 0 ? (
-          <FindingsTable items={preview.missingLinks} ariaLabel="Missing links" />
+          <FindingsTable items={preview.missingLinks} ariaLabel={t("migrations.missingLinks")} />
         ) : (
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="Every framework mapping, attachment reference, and link in this export resolved."
+            hint={t("migrations.resolved")}
           >
-            No missing links
+            {t("migrations.noMissing")}
           </EmptyState>
         )}
       </Region>
 
       <Region
-        title="Unsupported fields and files"
-        meta={`${preview.unsupportedItems.length}`}
-        description={`Files outside the allowed evidence formats or size limit, policies over ${LONG_CONTENT_MAX.toLocaleString("en")} characters or binary-only, and unsupported source fields or models.`}
+        title={t("migrations.unsupported")}
+        meta={formatInlineCount(preview.unsupportedItems.length)}
+        description={t("migrations.unsupportedHint", { limit: formatNumber(LONG_CONTENT_MAX) })}
       >
         {preview.unsupportedItems.length > 0 ? (
-          <FindingsTable items={preview.unsupportedItems} ariaLabel="Unsupported fields and files" />
+          <FindingsTable items={preview.unsupportedItems} ariaLabel={t("migrations.unsupported")} />
         ) : (
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="Every file and field in this export fits Open Compliance's supported formats."
+            hint={t("migrations.allSupported")}
           >
-            No unsupported fields or files
+            {t("migrations.noUnsupported")}
           </EmptyState>
         )}
       </Region>
 
       <Region
-        title="Evidence outside the observation period"
-        meta={`${preview.outsidePeriodEvidence.length}`}
+        title={t("migrations.outside")}
+        meta={formatInlineCount(preview.outsidePeriodEvidence.length)}
         description={
           preview.observationPeriod
-            ? `Evidence items whose collection date falls outside ${formatObservationPeriod(preview.observationPeriod)}.`
-            : "No observation period filter was selected, so all dated evidence is inside the window."
+            ? t("migrations.outsidePeriod", { period: formatObservationPeriod(preview.observationPeriod) })
+            : t("migrations.noPeriod")
         }
       >
         {preview.outsidePeriodEvidence.length > 0 ? (
-          <FindingsTable items={preview.outsidePeriodEvidence} ariaLabel="Evidence outside the observation period" />
+          <FindingsTable items={preview.outsidePeriodEvidence} ariaLabel={t("migrations.outside")} />
         ) : (
           <EmptyState
             variant="first-use"
             placement="region"
             hint={
               preview.observationPeriod
-                ? "Every dated evidence file in this export falls within the selected observation period."
-                : "Choose a date range or cutoff date on the upload step to filter evidence by observation period."
+                ? t("migrations.within")
+                : t("migrations.selectPeriod")
             }
           >
-            No evidence outside the observation period
+            {t("migrations.noOutside")}
           </EmptyState>
         )}
       </Region>
 
       <Region
-        title="Provenance only"
-        meta={`${preview.provenanceOnlyItems.length}`}
-        description={PROVENANCE_BOUNDARY_NOTE}
+        title={t("migrations.provenance")}
+        meta={formatInlineCount(preview.provenanceOnlyItems.length)}
+        description={t("migrations.boundary")}
       >
         {preview.provenanceOnlyItems.length > 0 ? (
-          <FindingsTable items={preview.provenanceOnlyItems} ariaLabel="Provenance only items" />
+          <FindingsTable items={preview.provenanceOnlyItems} ariaLabel={t("migrations.provenanceItems")} />
         ) : (
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="No source test verdicts or completed task results were present in this export."
+            hint={t("migrations.noVerdicts")}
           >
-            No provenance-only items
+            {t("migrations.noOrigin")}
           </EmptyState>
         )}
       </Region>
 
       <Actions align="end" stretchBelow="narrow">
         <Button
-          label="Back to upload"
+          label={t("migrations.back")}
           variant="secondary"
           isDisabled={confirmMutation.isPending}
           onClick={() => {
             setPreview(null);
-            setServerError("");
+            setFailure(undefined);
           }}
         />
         <Button
-          label="Confirm import"
+          label={t("migrations.confirm")}
           variant="primary"
           isLoading={confirmMutation.isPending}
           isDisabled={storageBlockedOnPreview}

@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -14,7 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { formatDateTime } from "../ui/format";
+import { formatCount, formatDateTime } from "../ui/format";
 import {
   ContentStack,
   FilterBar,
@@ -123,6 +124,7 @@ export default function ApplicabilityStatements({
   onAccessChange: (error?: ApiError) => void;
   host?: ApplicabilityStatementsHost;
 }) {
+  const { t } = useTranslation("audit-review");
   const route = useMemo(() => parseStatementRoute(search), [search]);
   const urlQuery = useMemo(() => parseStatementSearch(search), [search]);
   const register = useStatementRegister(access, onAccessChange, route.kind === "list");
@@ -174,7 +176,7 @@ export default function ApplicabilityStatements({
     return (
       <PageHostProvider
         areaTabs={(
-          <ViewTabs label={host?.tabs?.label ?? "Applicability statements"} tabs={host?.tabs?.items ?? []}
+          <ViewTabs label={host?.tabs?.label ?? t("applicabilityStatements")} tabs={host?.tabs?.items ?? []}
             currentId={host?.tabs?.currentId ?? ""} end={end} />
         )}
       >
@@ -219,15 +221,15 @@ export default function ApplicabilityStatements({
       requests.current.delete(key);
       register.remember(saved);
       setFormOpen(false);
-      toast.done("Statement saved.");
+      toast.done(t("statementSaved"));
       onNavigateSearch(routes.pageSearch(saved.id), { settled: true });
     } catch (failure) {
       if (signal.aborted || register.rejectScope(failure)) return;
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "request_id_reused") {
         requests.current.delete(key);
-        setError("This request conflicts with an existing statement. Try saving again.");
+        setError(t("thisRequestConflictsWithAnExistingStatementTry"));
       } else {
-        setError("Could not save the statement. Try again.");
+        setError(t("couldNotSaveTheStatementTryAgain"));
       }
     } finally {
       if (!signal.aborted) {
@@ -241,7 +243,7 @@ export default function ApplicabilityStatements({
   const committedQuery = searchDraft.trim();
   const needle = committedQuery.toLowerCase();
   const syncQueryToUrl = Boolean(host);
-  const resolvedTitle = host?.title ?? "Applicability statements";
+  const resolvedTitle = host?.title ?? t("applicabilityStatements");
 
   function listSearchWithQuery(query: string): string {
     return syncQueryToUrl ? withSearchParam(routes.listSearch(), query) : routes.listSearch();
@@ -333,9 +335,9 @@ export default function ApplicabilityStatements({
           title={resolvedTitle}
           mark={host.mark}
           breadcrumbs={host.breadcrumbs}
-          primaryAction={<Button label="New statement" variant="primary" isDisabled />}
+          primaryAction={<Button label={t("newStatement")} variant="primary" isDisabled />}
         >
-          <PageSkeleton kind="register" label="Loading applicability statements" rows={5} />
+          <PageSkeleton kind="register" label={t("loadingApplicabilityStatements")} rows={5} />
         </Page>,
       );
     }
@@ -347,9 +349,9 @@ export default function ApplicabilityStatements({
   const isPaged = register.page > 1 || register.hasMore;
   const countText = needle
     ? isPaged
-      ? `${visibleItems.length} of ${items.length} on this page`
-      : `${visibleItems.length} of ${items.length} ${items.length === 1 ? "statement" : "statements"}`
-    : `${items.length} ${items.length === 1 ? "statement" : "statements"}`;
+      ? t("pageStatements", { shown: formatCount(visibleItems.length), total: formatCount(items.length) })
+      : t("statementRange", { shown: formatCount(visibleItems.length), count: items.length, total: formatCount(items.length) })
+    : t("statementCount", { count: items.length, total: formatCount(items.length) });
   const activePeek = !formOpen ? routePeek : null;
   const activeControlContext = activePeek?.kind === "control" && controlPeekContext?.controlId === activePeek.id
     ? controlPeekContext
@@ -381,21 +383,21 @@ export default function ApplicabilityStatements({
       meta={(
         <InlineFacts
           items={[
-            `${statement.entryCount} ${statement.entryCount === 1 ? "control" : "controls"}`,
+            t("controlCount", { count: statement.entryCount, total: formatCount(statement.entryCount) }),
             personInSentence(statement.createdBy ?? statement.createdByMemberId),
           ]}
         />
       )}
-      date={<>Recorded <DateText value={statement.createdAt} withTime /></>}
+      date={<><Trans ns="audit-review" i18nKey="recordedOn" components={{ date: <DateText value={statement.createdAt} withTime /> }} /></>}
     />
   );
 
   // On a phone the row opens the statement's page; wider, its peek.
   const narrowColumns: TableColumn<Statement>[] = [{
-    key: "statement", header: "Statement", width: proportional(1), renderCell: (statement) => summary(statement, true),
+    key: "statement", header: t("statement"), width: proportional(1), renderCell: (statement) => summary(statement, true),
   }];
   const columns: TableColumn<Statement>[] = [{
-    key: "statement", header: "Statement", width: proportional(1), renderCell: (statement) => summary(statement, false),
+    key: "statement", header: t("statement"), width: proportional(1), renderCell: (statement) => summary(statement, false),
   }];
 
   const overlays = (
@@ -462,7 +464,7 @@ export default function ApplicabilityStatements({
 
   const pagination = isPaged ? (
     <Pager
-      label="Applicability statement pages"
+      label={t("applicabilityStatementPages")}
       page={register.page}
       pageSize={REGISTER_PAGE_SIZE}
       itemCount={items.length}
@@ -474,12 +476,12 @@ export default function ApplicabilityStatements({
 
   const hasList = Boolean(register.data) && (items.length > 0 || register.page > 1);
   const filters = hasList ? (
-    <FilterBar label="Filter applicability statements" count={countText}>
+    <FilterBar label={t("filterApplicabilityStatements")} count={countText}>
       <TextInput
         ref={searchInputRef}
-        label="Search applicability statements"
+        label={t("searchApplicabilityStatements")}
         isLabelHidden
-        placeholder="Search statements"
+        placeholder={t("searchStatements")}
         type="search"
         enterKeyHint="search"
         startIcon="search"
@@ -498,16 +500,16 @@ export default function ApplicabilityStatements({
       breadcrumbs={host?.breadcrumbs}
       // A failed first read keeps the action in its place, disabled beside the error, so the header does not jump.
       primaryAction={(
-        <Button label="New statement" variant="primary" isDisabled={!register.data || register.loading} onClick={openForm} />
+        <Button label={t("newStatement")} variant="primary" isDisabled={!register.data || register.loading} onClick={openForm} />
       )}
       notice={register.failure ? (
         <PageFailure
           kind={register.data ? "refresh" : "load"}
           announcement="alert"
           title={register.data
-            ? (register.page === 1 ? "Could not refresh applicability statements." : "Could not load older applicability statements.")
-            : "Could not load applicability statements."}
-          description={register.data && !register.loadedAt ? "Showing the last loaded page." : undefined}
+            ? (register.page === 1 ? t("couldNotRefreshApplicabilityStatements") : t("couldNotLoadOlderApplicabilityStatements"))
+            : t("couldNotLoadApplicabilityStatements")}
+          description={register.data && !register.loadedAt ? t("showingTheLastLoadedPage") : undefined}
           loadedAt={register.data ? register.loadedAt : undefined}
           onRetry={register.retry}
         />
@@ -520,7 +522,7 @@ export default function ApplicabilityStatements({
             {visibleItems.length > 0 || !needle ? (
               <RegisterTable
                 kind="records"
-                aria-label="Applicability statements"
+                aria-label={t("applicabilityStatements")}
                 data={visibleItems}
                 columns={columns}
                 narrowColumns={narrowColumns}
@@ -533,11 +535,11 @@ export default function ApplicabilityStatements({
                 <EmptyState
                   isCompact
                   headingLevel={2}
-                  title="No applicability statements match"
+                  title={t("noApplicabilityStatementsMatch")}
                   description={isPaged
-                    ? "No statements on this page match your search. Change or clear the search, or check another page."
-                    : "Change or clear the search to see more statements."}
-                  actions={<Button label="Clear search" variant="secondary" onClick={clearSearch} />}
+                    ? t("noStatementsOnThisPageMatchYourSearch")
+                    : t("changeOrClearTheSearchToSeeMore")}
+                  actions={<Button label={t("clearSearch")} variant="secondary" onClick={clearSearch} />}
                 />
                 {pagination}
               </>
@@ -545,9 +547,9 @@ export default function ApplicabilityStatements({
           </ContentStack>
         ) : (
           <EmptyState
-            title="No applicability statements yet"
+            title={t("noApplicabilityStatementsYet")}
             headingLevel={2}
-            description={host?.emptyDescription ?? "Use New statement to record which controls apply to the program and why others are excluded."}
+            description={host?.emptyDescription ?? t("useNewStatementToRecordWhichControlsApply")}
           />
         )
       )}

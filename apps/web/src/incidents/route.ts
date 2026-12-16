@@ -1,5 +1,6 @@
 import { translate } from "../i18n/incidents-actions-registers";
 import { hrefForViewSearch, viewPaths } from "../routes/paths";
+import { isValidId } from "../shared/decoders";
 import {
   INCIDENT_KINDS,
   INCIDENT_SEVERITIES,
@@ -10,7 +11,9 @@ import {
   type IncidentState,
 } from "./types";
 
-export type IncidentsListMode = "incidents" | "exercises";
+export type IncidentsListMode = "incidents" | "exercises" | "follow-ups";
+/** Which follow-up items the Follow-ups list shows; it rests on the open ones. */
+export type FollowUpStatusFilter = "open" | "completed" | "all";
 export type IncidentTab = "timeline" | "breach" | "details" | "activity";
 
 export interface IncidentsRegisterRoute {
@@ -26,6 +29,9 @@ export interface IncidentsRegisterRoute {
   page: number;
   peekId: string | null;
   openCreate: boolean;
+  /** Follow-ups list only: the status shown and the owner it is narrowed to. */
+  followUpStatus: FollowUpStatusFilter;
+  followUpOwner: string | null;
 }
 
 export interface IncidentDetailRoute {
@@ -77,8 +83,27 @@ function parsePeekId(raw: string | null): string | null {
 export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRoute {
   const params = new URLSearchParams(search);
   const modeParam = params.get("mode");
+  const beforeRaw = params.get("before")?.trim() || null;
+  if (modeParam === "follow-ups") {
+    const statusParam = params.get("followUp");
+    const owner = params.get("owner")?.trim() ?? "";
+    return {
+      search: "",
+      kinds: [],
+      severities: [],
+      states: [],
+      mode: "follow-ups",
+      sort: "newest",
+      before: beforeRaw,
+      page: 1,
+      peekId: null,
+      openCreate: false,
+      followUpStatus: statusParam === "completed" || statusParam === "all" ? statusParam : "open",
+      followUpOwner: isValidId(owner) ? owner : null,
+    };
+  }
   const sort = parseSort(params.get("sort"));
-  const beforeParam = sort === "newest" ? params.get("before")?.trim() || null : null;
+  const beforeParam = sort === "newest" ? beforeRaw : null;
   return {
     search: params.get("q") ?? "",
     kinds: parseMultiEnum(params, "kind", INCIDENT_KINDS),
@@ -90,12 +115,21 @@ export function parseIncidentsRegisterRoute(search: string): IncidentsRegisterRo
     page: sort === "newest" ? 1 : parsePage(params.get("page")),
     peekId: parsePeekId(params.get("peek")),
     openCreate: params.get("new") === "incident",
+    followUpStatus: "open",
+    followUpOwner: null,
   };
 }
 
 /** Builds a workspace view search string (`?view=incidents&...`) for `onNavigateSearch`. */
 export function buildIncidentsRegisterSearch(route: IncidentsRegisterRoute): string {
   const params = new URLSearchParams({ view: "incidents" });
+  if (route.mode === "follow-ups") {
+    params.set("mode", "follow-ups");
+    if (route.followUpStatus !== "open") params.set("followUp", route.followUpStatus);
+    if (route.followUpOwner) params.set("owner", route.followUpOwner);
+    if (route.before) params.set("before", route.before);
+    return `?${params}`;
+  }
   const trimmed = route.search.trim();
   if (trimmed) params.set("q", trimmed);
   for (const kind of route.kinds) params.append("kind", kind);
@@ -175,4 +209,18 @@ export function hasActiveIncidentFilters(route: IncidentsRegisterRoute): boolean
     || route.kinds.length > 0
     || route.severities.length > 0
     || route.states.length > 0;
+}
+
+/** The Follow-ups list at its rest: open items of every owner, newest first. */
+export function followUpsListRoute(route: IncidentsRegisterRoute): IncidentsRegisterRoute {
+  return {
+    ...route,
+    mode: "follow-ups",
+    before: null,
+    page: 1,
+    peekId: null,
+    openCreate: false,
+    followUpStatus: "open",
+    followUpOwner: null,
+  };
 }

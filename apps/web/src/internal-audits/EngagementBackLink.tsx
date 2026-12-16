@@ -1,3 +1,4 @@
+import { auditText } from "../i18n/audit-review";
 import type { ReactNode } from "react";
 import { engagementHref } from "../audit-engagements/helpers";
 import { ArrivalBackLink } from "../ui/layout/ArrivalBackLink";
@@ -9,5 +10,5 @@ import { ArrivalBackLink } from "../ui/layout/ArrivalBackLink";
  */
 export function engagementBackLink(engagementId: string | null | undefined): ReactNode {
   if (!engagementId) return undefined;
-  return <ArrivalBackLink label="Back to audit engagement" href={engagementHref({ engagementId, section: "records" })} />;
+  return <ArrivalBackLink label={auditText("backToAuditEngagement")} href={engagementHref({ engagementId, section: "records" })} />;
 }

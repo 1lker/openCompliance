@@ -1,3 +1,4 @@
+import { translate } from "../i18n/workspaceAdmin";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
@@ -63,7 +64,9 @@ export type ScopeListOptions = {
 
 const entriesPath = "/api/program/scope";
 export const scopeKinds: Record<ScopeRegisterEntry["kind"], string> = {
-  system: "System", entity: "Organizational entity", environment: "Environment",
+  get system() { return translate("scope.kind.system"); },
+  get entity() { return translate("scope.kind.entity"); },
+  get environment() { return translate("scope.kind.environment"); },
 };
 
 export function isScopeKind(value: unknown): value is ScopeRegisterEntry["kind"] {
