@@ -500,7 +500,7 @@ test("a control owner changes only their own controls and sees no workspace admi
   await expect(navigation.getByRole("link", { name: "Controls" })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Risks", exact: true })).toBeVisible();
   await expect(navigation.getByRole("link", { name: "Connectors", exact: true })).toHaveAttribute("href", "/connectors/prowler-scans");
-  await expect(navigation.getByRole("link", { name: "Audits", exact: true })).toBeVisible();
+  await expect(navigation.getByRole("link", { name: "Access reviews", exact: true })).toBeVisible();
   // Every member outside the demo workspace reaches Settings for their own AI assistants.
   await expect(navigation.getByRole("link", { name: "Settings", exact: true })).toBeVisible();
   for (const hidden of ["Frameworks", "GitHub connection"]) {
@@ -1382,8 +1382,8 @@ test("an Approver opens each approval queue item from My work and approves polic
   await page.goto("/my-work");
   await expect(page.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
   const navigation = await workspaceNavigation(page);
-  // Audits holds Access reviews, which any internal member may be named to review.
-  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks", "Audits"]) {
+  // Access reviews, which any internal member may be named to review.
+  for (const visible of ["My work", "Policies", "Vendors", "Evidence", "Risks", "Access reviews"]) {
     await expect(navigation.getByRole("link", { name: visible, exact: true }), visible).toBeVisible();
   }
   await expect(navigation.getByRole("link", { name: "Settings", exact: true })).toBeVisible();

@@ -23,6 +23,9 @@ export default defineConfig({
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   workers: 2,
+  // Hosted CI runners run four browsers on four cores, and several long flows finish in 15 to 25 s
+  // locally but pass 30 s there. Give them room in CI; a real hang still fails.
+  timeout: process.env.CI ? 60_000 : 30_000,
   use: { baseURL: externalOrigin ?? localOrigin, trace: "retain-on-failure" },
   // The specs assert exact network read counts. The Vite dev server runs every effect twice under
   // React Strict Mode, so serve the production build, as Compose does for the hosted checks.

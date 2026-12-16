@@ -158,8 +158,8 @@ for (const role of ["reviewer", "tester", "participant"] as const) {
     const drawer = page.getByRole("dialog", { name: "Create AI assistant token" });
     await drawer.getByRole("textbox", { name: /Name/ }).fill("Cursor");
     await drawer.getByRole("button", { name: "Create token" }).click();
-    expect(writes[0]).toMatchObject({ method: "POST", path: "/api/ai-assistant/tokens", body: { name: "Cursor" } });
     await expect(page.getByRole("alertdialog", { name: "New AI assistant token" })).toBeVisible();
+    expect(writes[0]).toMatchObject({ method: "POST", path: "/api/ai-assistant/tokens", body: { name: "Cursor" } });
   });
 }
 

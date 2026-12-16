@@ -560,6 +560,8 @@ async function mountWorld(page: Page, world: World, access: WorkspaceAccess) {
 test(
   "operator shares evidence, reviewer flags and asks a follow-up, operator replies with evidence, and both sides see the updated state",
   async ({ browser, baseURL, viewport }) => {
+    // Two members in two browser contexts walk the whole handoff; on a loaded CI runner it needs more than 30 s.
+    test.slow();
     const world = buildWorld();
     const operatorContext = await browser.newContext({ baseURL, viewport });
     const reviewerContext = await browser.newContext({ baseURL, viewport });
@@ -579,7 +581,7 @@ test(
       await createDrawer.getByLabel("Audit period start").fill("2026-01-01");
       await createDrawer.getByLabel("Audit period end").fill("2026-06-30");
       await createDrawer.getByLabel("Access starts").fill("2026-06-15");
-      await createDrawer.getByLabel("Access ends").fill("2026-09-30");
+      await createDrawer.getByLabel("Access ends").fill("2099-09-30");
       await continueToEvidence(createDrawer);
       await createDrawer.getByRole("checkbox", { name: sharedCheck.title, exact: true }).check();
       await createDrawer.getByRole("button", { name: "Create engagement", exact: true }).click();

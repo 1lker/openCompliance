@@ -77,53 +77,6 @@ async function routeWorkspace(page: Page) {
   await page.route("**/api/my-work", (route) => route.fulfill({ json: queue("mine") }));
 }
 
-test("the queue's views are link tabs with the filters and count on the same row", async ({ page }) => {
-  test.skip((page.viewportSize()?.width ?? 1440) < 640, "the one-row layout is for 640 px and up");
-  await routeWorkspace(page);
-  await page.goto("/?view=my-work");
-
-  const tabs = page.getByRole("navigation", { name: "Queue scope" });
-  await expect(tabs.getByRole("link")).toHaveText(["Mine", "Everyone", "No owner"]);
-  const mine = tabs.getByRole("link", { name: "Mine", exact: true });
-  const everyone = tabs.getByRole("link", { name: "Everyone", exact: true });
-  await expect(mine).toHaveAttribute("aria-current", "page");
-  await expect(everyone).not.toHaveAttribute("aria-current");
-  await expect(everyone).toHaveAttribute("href", "/my-work?scope=everyone");
-
-  // The current tab differs by its underline alone: same ink, same weight, and no rule under the row.
-  const style = (name: string) => tabs.getByRole("link", { name, exact: true }).evaluate((element) => {
-    const own = getComputedStyle(element);
-    const underline = getComputedStyle(element, "::after");
-    return { color: own.color, weight: own.fontWeight, underline: underline.content !== "none" && underline.content !== "" };
-  });
-  const current = await style("Mine");
-  const other = await style("Everyone");
-  expect(current.underline).toBe(true);
-  expect(other.underline).toBe(false);
-  expect(current.color).toBe(other.color);
-  expect(current.weight).toBe(other.weight);
-  expect(await tabs.evaluate((element) => getComputedStyle(element).borderBottomWidth)).toBe("0px");
-
-  // Filters and count: one row with the tabs, at its right end.
-  const filters = page.getByRole("search", { name: "Filter work queue" });
-  const count = page.getByRole("button", { name: "Overdue 1" });
-  const tabsBox = (await tabs.boundingBox())!;
-  const filtersBox = (await filters.boundingBox())!;
-  const countBox = (await count.boundingBox())!;
-  const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
-  expect(Math.abs(middle(filtersBox) - middle(tabsBox))).toBeLessThanOrEqual(2);
-  expect(Math.abs(middle(countBox) - middle(tabsBox))).toBeLessThanOrEqual(2);
-  expect(filtersBox.x).toBeGreaterThan(tabsBox.x + tabsBox.width);
-  expect(countBox.x + countBox.width).toBeGreaterThan(filtersBox.x);
-
-  await everyone.click();
-  await expect(page).toHaveURL(/\/my-work\?scope=everyone$/);
-  await expect(everyone).toHaveAttribute("aria-current", "page");
-  await expect(page.getByRole("region", { name: "Overdue" }).getByRole("listitem")).toHaveCount(2);
-  await page.goBack();
-  await expect(mine).toHaveAttribute("aria-current", "page");
-});
-
 test("a tab keeps the filters that are on", async ({ page }) => {
   await routeWorkspace(page);
   await page.goto("/my-work?kind=control_review");

@@ -2,7 +2,9 @@
 set -eu
 
 cd "$(dirname "$0")/.."
-project="open-compliance-access-test-$$"
+# CI loads a prebuilt image: it sets the project name, tags the image <project>-app and sets
+# OPEN_COMPLIANCE_ACCESS_TEST_BUILD to an empty value so Compose reuses that image.
+project="${OPEN_COMPLIANCE_ACCESS_TEST_NAME:-open-compliance-access-test-$$}"
 port="${OPEN_COMPLIANCE_ACCESS_TEST_PORT:-4341}"
 origin="http://127.0.0.1:$port"
 
@@ -18,7 +20,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker compose -p "$project" up --build -d
+# shellcheck disable=SC2086 # the flag is empty or one word
+docker compose -p "$project" up ${OPEN_COMPLIANCE_ACCESS_TEST_BUILD---build} -d
 curl -fsS --retry 15 --retry-all-errors --retry-delay 1 "$origin/api/health" >/dev/null
 
 docker compose -p "$project" exec -T db psql -X -U portable -v ON_ERROR_STOP=1 <<'SQL'
