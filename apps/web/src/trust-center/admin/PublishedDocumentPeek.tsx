@@ -61,6 +61,7 @@ export default function PublishedDocumentPeek({
       {(current) => (
         <PublishedDocumentPeekBody
           slug={slug}
+          publicVisible={publicVisible}
           documentId={current.documentId}
           document={current.document}
           notFound={current.notFound}
@@ -80,6 +81,7 @@ export default function PublishedDocumentPeek({
 
 function PublishedDocumentPeekBody({
   slug,
+  publicVisible,
   documentId,
   document,
   notFound,
@@ -93,6 +95,7 @@ function PublishedDocumentPeekBody({
   onRequestWithdraw,
 }: {
   slug: string;
+  publicVisible: boolean;
   documentId: string | null;
   document: TrustCenterDocument | undefined;
   notFound: boolean;

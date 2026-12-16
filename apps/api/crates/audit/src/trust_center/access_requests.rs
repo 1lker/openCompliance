@@ -832,10 +832,10 @@ pub async fn create(
                          WHERE workspace_id = $1 AND NOT public_visible)
          FOR KEY SHARE",
     )
-        .bind(&slug)
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    .bind(&slug)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     if exists.is_none() {
         return Err(not_found());
     }
