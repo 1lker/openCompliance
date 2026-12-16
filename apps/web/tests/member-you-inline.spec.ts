@@ -645,8 +645,8 @@ test(
     await expect(danielTable).toBeVisible();
     const danielRow = danielTable.getByRole("row").filter({ hasText: ordinaryFinding.title });
     const danielFact = danielRow.locator(".oc-fact").filter({ hasText: daniel.displayName });
-    await expect(danielFact).toHaveText(`${daniel.displayName} (owner, you)`);
-    await expectOneLineWithoutLiteralSeparator(danielFact, [daniel.displayName, "owner", "you"]);
+    await expect(danielFact).toHaveText(`Owner: ${daniel.displayName} (you)`);
+    await expectOneLineWithoutLiteralSeparator(danielFact, ["Owner", daniel.displayName, "you"]);
 
     // 5. Multi-fact inline MemberPerson with former-operator status keeps status untruncated and readable.
     activeSession = operator;
