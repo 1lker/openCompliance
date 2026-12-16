@@ -2,14 +2,16 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "@tanstack/react-router";
+import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { categoryText } from "../notifications/NotificationChoices";
 import { notificationCategories, type NotificationCategory } from "../notifications/choicesTransport";
 import { viewPaths } from "../routes/paths";
 import { isAuthError } from "../shared/apiError";
-import { DateText } from "../ui/DateText";
+import { RelativeTime } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Actions, EmptyState, ListRow, Page, PageFailure, Rows } from "../ui/layout";
+import { parseInstant } from "../ui/format";
+import { Actions, ContentStack, EmptyState, ListRow, Page, PageFailure, RowSection, Rows } from "../ui/layout";
 import { DividerRowsSkeleton } from "../ui/states/PageSkeleton";
 import { StatusMark } from "../ui/status/StatusMark";
 import { InboxScopeError, inboxKeys, markRead, readInbox, type InboxItem, type InboxPage } from "./transport";
@@ -20,6 +22,34 @@ function categoryLabel(category: string): string {
   return (notificationCategories as readonly string[]).includes(category)
     ? categoryText[category as NotificationCategory].label
     : "Notification";
+}
+
+type InboxSection = "new" | "today" | "yesterday" | "older";
+
+const SECTION_ORDER: readonly InboxSection[] = ["new", "today", "yesterday", "older"];
+
+const SECTION_LABELS: Record<InboxSection, string> = {
+  new: "New",
+  today: "Earlier today",
+  yesterday: "Yesterday",
+  older: "Older",
+};
+
+/** The midnight that starts the viewer's own day, `daysBack` days before `now`. */
+function startOfLocalDay(now: number, daysBack: number): number {
+  const day = new Date(now);
+  day.setHours(0, 0, 0, 0);
+  day.setDate(day.getDate() - daysBack);
+  return day.getTime();
+}
+
+/** Unread events are New; read ones go by the day they happened on in the viewer's time zone. */
+function inboxSection(item: InboxItem, now: number): InboxSection {
+  if (item.readAt === null) return "new";
+  const at = parseInstant(item.createdAt)?.getTime();
+  if (at === undefined) return "older";
+  if (at >= startOfLocalDay(now, 0)) return "today";
+  return at >= startOfLocalDay(now, 1) ? "yesterday" : "older";
 }
 
 export default function InboxView({ access }: { access: WorkspaceAccess }) {
@@ -46,6 +76,13 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   const refreshFailed = inbox.isRefetchError;
   const items = inbox.data?.pages.flatMap((page) => page.items) ?? [];
   const unread = inbox.data?.pages[0]?.unread ?? 0;
+  const now = Date.now();
+  const sections = SECTION_ORDER.map((section) => ({
+    section,
+    rows: items.filter((item) => inboxSection(item, now) === section),
+  })).filter(({ rows }) => rows.length > 0);
+  // How many times `Show older` brought rows into each section; a section it brought rows into opens again.
+  const [reopened, setReopened] = useState<Partial<Record<InboxSection, number>>>({});
 
   function markItemRead(item: InboxItem) {
     if (item.readAt === null) read.mutate({ ids: [item.id] }, {
@@ -56,6 +93,19 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
   function open(item: InboxItem) {
     markItemRead(item);
     void router.navigate({ href: item.linkPath });
+  }
+
+  function showOlder() {
+    const loaded = inbox.data?.pages.length ?? 0;
+    void inbox.fetchNextPage().then(({ data }) => {
+      if (!data || data.pages.length <= loaded) return;
+      const landed = new Set(data.pages.slice(loaded).flatMap((page) => page.items).map((item) => inboxSection(item, Date.now())));
+      setReopened((current) => {
+        const next = { ...current };
+        for (const section of landed) next[section] = (next[section] ?? 0) + 1;
+        return next;
+      });
+    });
   }
 
   const markAll = unread > 0 ? (
@@ -98,24 +148,34 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
           Nothing here yet. Events you chose to see in the app will show here.
         </EmptyState>
       ) : (
-        <Rows aria-label="Inbox">
-          {items.map((item) => (
-            <ListRow
-              key={item.id}
-              href={item.linkPath}
-              onActivate={() => open(item)}
-              title={item.readAt === null ? <strong>{item.title}</strong> : item.title}
-              status={item.readAt === null ? <StatusMark form="badge" tone="info" label="New" /> : undefined}
-              meta={categoryLabel(item.category)}
-              date={<DateText value={item.createdAt} withTime />}
-              body={(
-                <Actions>
-                  <Button label="Open" aria-label={`Open: ${item.title}`} variant="ghost" onClick={() => open(item)} />
-                </Actions>
-              )}
-            />
-          ))}
-        </Rows>
+        <ContentStack>
+          {sections.map(({ section, rows }, index) => {
+            // New opens, or the newest day when nothing is unread; the key folds or opens a section again when that changes.
+            const isOpen = index === 0 || reopened[section] !== undefined;
+            return (
+              <RowSection
+                key={`${section}:${isOpen}:${reopened[section] ?? 0}`}
+                label={SECTION_LABELS[section]}
+                count={section === "new" ? Math.max(unread, rows.length) : rows.length}
+                defaultIsOpen={isOpen}
+              >
+                <Rows aria-label={SECTION_LABELS[section]}>
+                  {rows.map((item) => (
+                    <ListRow
+                      key={item.id}
+                      href={item.linkPath}
+                      onActivate={() => open(item)}
+                      title={item.readAt === null ? <strong>{item.title}</strong> : item.title}
+                      status={item.readAt === null ? <StatusMark form="badge" tone="info" label="New" /> : undefined}
+                      meta={categoryLabel(item.category)}
+                      date={<RelativeTime value={item.createdAt} now={now} />}
+                    />
+                  ))}
+                </Rows>
+              </RowSection>
+            );
+          })}
+        </ContentStack>
       )}
       {inbox.hasNextPage && (
         <Actions>
@@ -123,7 +183,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
             label="Show older"
             variant="secondary"
             isLoading={inbox.isFetchingNextPage}
-            onClick={() => { void inbox.fetchNextPage(); }}
+            onClick={showOlder}
           />
         </Actions>
       )}
