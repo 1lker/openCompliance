@@ -3531,7 +3531,7 @@ test("an ISMS register is approved as a whole, then lists what changed since its
   });
 
   await page.goto("/iso-27001?section=clauses&tab=context");
-  const region = page.getByRole("region", { name: "ISMS registers" });
+  const region = page.getByRole("region", { name: "Context issues (4.1)", exact: true });
   await expect(region).toContainText("Not approved");
   await region.getByRole("button", { name: "Approve register", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Approve register" });
@@ -3603,7 +3603,7 @@ test("a register changed since its approval downloads as approved or as it is no
   });
 
   await page.goto("/iso-27001?section=clauses&tab=context");
-  const region = page.getByRole("region", { name: "ISMS registers" });
+  const region = page.getByRole("region", { name: "Context issues (4.1)", exact: true });
   const menu = region.getByRole("button", { name: "Download Context issues (4.1)" });
   let download = page.waitForEvent("download");
   await menu.click();
