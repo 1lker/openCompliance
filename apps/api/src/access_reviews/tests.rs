@@ -424,6 +424,8 @@ async fn nobody_decides_on_their_own_account() {
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_review().await;
 }
 
 #[tokio::test]
@@ -581,6 +583,8 @@ async fn a_review_is_signed_off_only_when_complete_and_then_never_changes() {
     .execute(&fixture.pool)
     .await;
     assert_eq!(sqlstate(refused), "55000");
+
+    connected_identities_cannot_decide_or_complete_their_own_access().await;
 }
 
 #[tokio::test]
@@ -808,6 +812,8 @@ async fn a_retried_start_repeats_its_source_note_and_accounts() {
         assert_eq!(status, StatusCode::CONFLICT, "{refused}");
         assert_eq!(refused["error"], "request_id_reused");
     }
+
+    connected_accounts_freeze_all_pages_and_retries_never_recollect().await;
 }
 
 #[tokio::test]
@@ -934,8 +940,6 @@ async fn the_reviewer_reads_only_their_reviews_and_another_workspace_reads_none(
     assert_eq!(body["error"], "access_review_reviewer_not_eligible");
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_review() {
     let fixture = fixture().await;
     let (status, failure) = fixture
@@ -992,8 +996,6 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
     assert_eq!(changed["accounts"][0]["state"], "changed");
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
     let mut fixture = fixture().await;
     let (connection, server) =
@@ -1048,8 +1050,6 @@ async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
     assert_eq!(replay["accounts"], detail["accounts"]);
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn connected_identities_cannot_decide_or_complete_their_own_access() {
     use open_compliance_connectors::test_settings::{self, Change, Value as SettingValue};
     use open_compliance_github::github_tests::linked_people;
