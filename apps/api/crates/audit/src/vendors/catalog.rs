@@ -2614,6 +2614,7 @@ mod tests {
         let research_date = NaiveDate::from_ymd_opt(2026, 12, 6).unwrap();
         let fix_date = NaiveDate::from_ymd_opt(2026, 12, 7).unwrap();
         let audit_date = NaiveDate::from_ymd_opt(2026, 12, 9).unwrap();
+        let prp_review_date = NaiveDate::from_ymd_opt(2026, 12, 16).unwrap();
 
         for (id, expected_last_checked) in [
             ("supabase", research_date),
@@ -2622,7 +2623,7 @@ mod tests {
             ("netlify", fix_date),
             ("heroku", fix_date),
             ("render", fix_date),
-            ("digitalocean", fix_date),
+            ("digitalocean", prp_review_date),
             ("mongodb-atlas", fix_date),
         ] {
             let vendor = shipped_vendor(&catalog, id);
@@ -3182,7 +3183,9 @@ mod tests {
             cert.kind == "other"
                 && cert.source_url == "https://www.globalcbpr.org/privacy-certifications/directory/"
                 && cert.access == Some(CertificationAccess::Public)
-                && cert.date_read == fix_date
+                && cert.date_read == prp_review_date
+                && cert.period_or_expiry.as_deref()
+                    == Some("Dec 2022 to Dec 2026 (renewal unconfirmed as of 2026-12-16)")
         }));
         assert!(digitalocean.certifications.iter().any(|cert| {
             cert.kind == "other"
