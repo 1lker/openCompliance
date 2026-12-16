@@ -6,6 +6,7 @@ import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMemo, type ReactNode, type RefObject } from "react";
+import { openThreadsFact } from "../comments/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
@@ -73,7 +74,10 @@ export function VendorList({
   batchNotice,
   onRetry,
   onRoute,
+  openThreads,
 }: {
+  /** Open comment threads by vendor ID; a vendor not listed has none. */
+  openThreads?: ReadonlyMap<string, number>;
   route: VendorRoute;
   state: Loaded<VendorPage>;
   canManage: boolean;
@@ -159,6 +163,7 @@ export function VendorList({
               <ReviewFact key="review" vendor={vendor} />,
               // A count of public facts, never a rating; vendors without a listed domain say nothing.
               vendor.publicSignals ? `${vendor.publicSignals.met} of ${vendor.publicSignals.total} signals` : false,
+              openThreadsFact(openThreads?.get(vendor.id)),
             ]}
           />
         )}

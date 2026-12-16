@@ -2,6 +2,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import type { ReactNode, Ref } from "react";
 import { useIsNarrow } from "../ui/breakpoints";
+import { openThreadsFact } from "../comments/transport";
 import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
@@ -17,7 +18,7 @@ function ownerFact(risk: Risk): string {
 }
 
 /** The facts that sit under a risk's title: owner, rating and inputs, treatment. */
-function riskMetaFacts(risk: Risk) {
+function riskMetaFacts(risk: Risk, openThreads: number | undefined) {
   const rating = riskRatingLabel(risk);
   const inputs = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
@@ -26,6 +27,7 @@ function riskMetaFacts(risk: Risk) {
     ownerFact(risk),
     rating ? `${rating} risk (${inputs})` : (inputs ?? "Not assessed"),
     activity ? `${treatment}, strategy not set` : (treatment ?? "Treatment not set"),
+    openThreadsFact(openThreads),
   ];
 }
 
@@ -49,7 +51,10 @@ export default function RiskRegisterTable({
   page,
   matrix,
   facets,
+  openThreads,
 }: {
+  /** Open comment threads by risk ID; a risk not listed has none. */
+  openThreads?: ReadonlyMap<string, number>;
   risks: readonly Risk[];
   /** Risk ID currently open in the side peek, marked with aria-current. */
   currentId: string | null;
@@ -96,7 +101,7 @@ export default function RiskRegisterTable({
       <RowSummary
         title={titleLink(risk)}
         status={<RiskStatusCell risk={risk} isOneLine />}
-        meta={<InlineFacts items={riskMetaFacts(risk)} />}
+        meta={<InlineFacts items={riskMetaFacts(risk, openThreads?.get(risk.id))} />}
       />
     ),
   }];

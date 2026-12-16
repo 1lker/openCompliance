@@ -10,6 +10,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { useOpenThreadCounts } from "../comments/queries";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
 import { ControlScopeError } from "../controls/transport";
@@ -128,6 +129,7 @@ export default function RiskRegister({ access, search, onNavigateSearch: navigat
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const openThreads = useOpenThreadCounts(access, "risk").data;
   const route = useMemo(() => parseRiskRoute(search), [search]);
   const matrix = readMatrixCell(search);
   const onNavigateSearch = useCallback((next: string, options?: NavigateSearchOptions) => {
@@ -913,6 +915,7 @@ export default function RiskRegister({ access, search, onNavigateSearch: navigat
         <ContentStack>
           {matrixView}
           <RiskRegisterTable
+            openThreads={openThreads}
             matrix={matrix}
             risks={items}
             currentId={route.peekId}
