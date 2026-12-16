@@ -184,8 +184,8 @@ function ReportReceipt({ report }: { report: Report }) {
 }
 
 /**
- * Full finding record page built on the shared `Page type="record"` frame (capped 960 px column,
- * unframed multi-column vertical facts, `TabList`, and divider-separated regions).
+ * Full finding record page built on the shared `Page type="record"` frame (a 1200 px column, its facts in the
+ * Properties panel, pill `TabList` tabs, and section cards).
  */
 export function FindingDetailSheet({
   detailState,

@@ -3,7 +3,8 @@ import { FileInput } from "@astryxdesign/core/FileInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ApiError } from "../shared/apiError";
+import { readOnlyMessage } from "../example-roles/ExampleRoleNotice";
+import { ApiError, isExampleReadOnlyError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -18,6 +19,7 @@ import {
 } from "./workspaceBrand";
 
 function uploadFailure(failure: unknown) {
+  if (isExampleReadOnlyError(failure)) return readOnlyMessage;
   if (failure instanceof ApiError && failure.status === 413) return `The file is too large. ${LOGO_LIMIT_TEXT}`;
   if (failure instanceof ApiError && failure.status === 400) return `Choose an image file. ${LOGO_LIMIT_TEXT}`;
   return "Could not save the logo. Try again.";
@@ -59,7 +61,7 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
       toast.done("Logo removed");
       onClose();
     },
-    onError: () => setError("Could not remove the logo. Try again."),
+    onError: (failure) => setError(isExampleReadOnlyError(failure) ? readOnlyMessage : "Could not remove the logo. Try again."),
   });
   const busy = upload.isPending || remove.isPending;
 
