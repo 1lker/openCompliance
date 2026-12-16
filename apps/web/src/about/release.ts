@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import { ApiError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 
@@ -17,7 +18,7 @@ export async function loadRelease(signal?: AbortSignal): Promise<string> {
 
 /** How About shows a release: a build the image workflow did not make has no release name. */
 export function releaseLabel(release: string): string {
-  return release === "dev" ? "Development build" : release;
+  return release === "dev" ? i18n.t("shell-home:about.dev") : release;
 }
 
 /** The server's release does not change while the page is open: one request, never retried. */

@@ -1,3 +1,4 @@
+import { i18n } from "../../i18n";
 import {
   createContext,
   useCallback,
@@ -9,6 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import { PageFailure } from "../layout";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 /** How one part stands: whether its last read failed, whether it has an earlier result to show, and how to read it again. */
 export type PartRead = {
@@ -36,7 +39,7 @@ export type SingleFailureWords<P extends string> = {
 
 /** "a", "a and b", "a, b and c". */
 function list(names: string[]) {
-  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return names.length < 2 ? names.join("") : t("states.and", { first: names.slice(0, -1).join(", "), last: names.at(-1) });
 }
 
 function capitalize(text: string) {
@@ -116,9 +119,9 @@ export function createPageReads<P extends string>(parts: Record<P, string>, word
       return (
         <PageFailure
           kind="load"
-          title={(single && words.loadTitle?.[single]) ?? `Could not load ${names(empty)}`}
+          title={(single && words.loadTitle?.[single]) ?? t("states.failed", { names: names(empty) })}
           description={earlier.length > 0
-            ? `Showing earlier results for ${names(earlier)}.`
+            ? t("states.earlier", { names: names(earlier) })
             : single && words.loadDescription?.[single]}
           isRetrying={isRetrying}
           onRetry={retry}
@@ -131,7 +134,7 @@ export function createPageReads<P extends string>(parts: Record<P, string>, word
     return (
       <PageFailure
         kind="refresh"
-        title={(single && words.refreshTitle?.[single]) ?? `${capitalize(names(earlier))} could not be refreshed`}
+        title={(single && words.refreshTitle?.[single]) ?? t("states.refresh", { names: capitalize(names(earlier)) })}
         description={single && !loadedAt ? words.refreshDescription?.[single] : undefined}
         loadedAt={loadedAt}
         isRetrying={isRetrying}

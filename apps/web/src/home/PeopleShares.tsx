@@ -1,3 +1,5 @@
+import { i18n } from "../i18n";
+import { formatCount } from "../ui/format";
 import { Link } from "@astryxdesign/core/Link";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import { useQuery } from "@tanstack/react-query";
@@ -10,12 +12,14 @@ import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { setupChecklistQuery } from "./setupChecklist";
 
+const t = i18n.getFixedT(null, "shell-home");
+
 /** One people figure on Home: how many of the assigned ones are done, and where its register opens. */
 export type PeopleShare = { key: string; label: string; done: number; total: number; href?: string };
 
 /** A people figure as its count, never a percentage, which only a framework's readiness shows. */
 function countOf(done: number, total: number) {
-  return `${done} of ${total}`;
+  return t("home.share", { done: formatCount(done), total: formatCount(total) });
 }
 
 /** Acknowledgements recorded, out of those assigned for a policy revision in force, as the setup checklist counts them. */
@@ -53,13 +57,13 @@ export function usePeopleShares(access: WorkspaceAccess): PeopleShare[] {
   if (acknowledgements && acknowledgements.total > 0) {
     shares.push({
       key: "acknowledgements",
-      label: "Policies acknowledged",
+      label: t("home.policiesAcknowledged"),
       ...acknowledgements,
       href: isRoleRestricted(access, "policies") ? undefined : workspaceHref("policies"),
     });
   }
   if (training && training.total > 0) {
-    shares.push({ key: "training", label: "Training completed", ...training, href: peopleHref({ tab: "trainings" }) });
+    shares.push({ key: "training", label: t("home.trainingCompleted"), ...training, href: peopleHref({ tab: "trainings" }) });
   }
   return shares;
 }
@@ -73,7 +77,7 @@ function ShareLine({ share }: { share: PeopleShare }) {
   const count = countOf(share.done, share.total);
   return (
     <MeterLine
-      name={share.href ? <Link color="inherit" href={share.href} label={`${share.label}: ${count}`}>{share.label}</Link> : share.label}
+      name={share.href ? <Link color="inherit" href={share.href} label={t("home.shareLabel", { label: share.label, text: count })}>{share.label}</Link> : share.label}
       figure={count}
       bar={<ProgressBar label={share.label} value={share.done} max={share.total} isLabelHidden formatValueLabel={countOf} />}
     />
@@ -84,8 +88,8 @@ function ShareLine({ share }: { share: PeopleShare }) {
 export function PeopleShares({ shares }: { shares: readonly PeopleShare[] }) {
   if (shares.length === 0) return null;
   return (
-    <HomeCard title="People" level={3}>
-      <MeterList label="People">{shares.map((share) => <ShareLine key={share.key} share={share} />)}</MeterList>
+    <HomeCard title={t("nav.people")} level={3}>
+      <MeterList label={t("nav.people")}>{shares.map((share) => <ShareLine key={share.key} share={share} />)}</MeterList>
     </HomeCard>
   );
 }

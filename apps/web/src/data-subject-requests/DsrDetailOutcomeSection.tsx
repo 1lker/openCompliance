@@ -1,6 +1,8 @@
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { ContentStack, Facts, Region } from "../ui/layout";
@@ -29,52 +31,51 @@ export function DsrDetailOutcomeSection({
   showHeadingAction,
   onRecordResponse,
 }: DsrDetailOutcomeSectionProps) {
+  const { t } = useTranslation("privacy");
   const closed = request.outcome !== null;
   const openTasks = openSystemTaskCount(request);
   const blocked = request.clockPaused || openTasks > 0;
-  const meta = closed ? undefined : "Open";
+  const meta = closed ? undefined : t("dsr.open");
 
   const actions = canManage && !closed && !blocked && showHeadingAction ? (
     <Button
-      label="Record response"
+      label={t("dsr.recordResponse")}
       variant="secondary"
       onClick={onRecordResponse}
     />
   ) : undefined;
 
   return (
-    <Region title="Outcome and response" meta={meta} actions={actions}>
+    <Region title={t("dsr.outcomeAndResponse")} meta={meta} actions={actions}>
       {!closed || !request.outcome ? (
         <Text color="secondary">
           {request.clockPaused
-            ? "Resume the identity-verification pause before recording the final response."
+            ? t("dsr.resumeBeforeResponse")
             : openTasks > 0
-              ? openTasks === 1
-                ? "Close the remaining open system remediation task before recording the final response."
-                : `Close all ${openTasks} open system remediation tasks before recording the final response.`
-              : "Not recorded yet"}
+              ? t("dsr.closeOpenTasks", { count: openTasks, value: formatInlineCount(openTasks) })
+              : t("dsr.notRecordedYet")}
         </Text>
       ) : (
         <ContentStack>
           <Facts placement="page">
-            <MetadataListItem label="Outcome">
+            <MetadataListItem label={t("dsr.outcome")}>
               <DsrOutcomeText outcome={request.outcome} />
             </MetadataListItem>
-            <MetadataListItem label="Response date">
-              {request.respondedOn ? <DateText value={request.respondedOn} /> : "Not recorded"}
+            <MetadataListItem label={t("dsr.responseDate")}>
+              {request.respondedOn ? <DateText value={request.respondedOn} /> : t("dsr.notRecorded")}
             </MetadataListItem>
-            <MetadataListItem label="Closed by">
+            <MetadataListItem label={t("dsr.closedBy")}>
               <Person person={request.closedBy} />
             </MetadataListItem>
-            <MetadataListItem label="Evidence reference">
+            <MetadataListItem label={t("dsr.evidenceReference")}>
               {request.responseEvidenceRef ? (
                 DIGEST_LIKE.test(request.responseEvidenceRef) ? (
-                  <Identifier value={request.responseEvidenceRef} label="response evidence reference" />
+                  <Identifier value={request.responseEvidenceRef} label={t("dsr.evidenceRefLabel")} />
                 ) : (
                   <Text>{request.responseEvidenceRef}</Text>
                 )
               ) : (
-                <Text color="secondary">None recorded</Text>
+                <Text color="secondary">{t("dsr.noneRecorded")}</Text>
               )}
             </MetadataListItem>
           </Facts>
@@ -82,12 +83,12 @@ export function DsrDetailOutcomeSection({
           {request.outcome === "refused" && (request.refusalReason || request.refusalLegalBasis) && (
             <Facts placement="page">
               {request.refusalLegalBasis && (
-                <MetadataListItem label="Legal basis">
+                <MetadataListItem label={t("dsr.legalBasis")}>
                   {request.refusalLegalBasis}
                 </MetadataListItem>
               )}
               {request.refusalReason && (
-                <MetadataListItem label="Refusal reason">
+                <MetadataListItem label={t("dsr.refusalReason")}>
                   <WrittenText>{request.refusalReason}</WrittenText>
                 </MetadataListItem>
               )}

@@ -72347,14 +72347,12 @@ export interface operations {
                     "application/json": components["schemas"]["ExampleRoster"];
                 };
             };
-            /** @description Only the approval example offers a role switch */
-            404: {
+            /** @description No example role switch is available */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ApiError"];
-                };
+                content?: never;
             };
         };
     };

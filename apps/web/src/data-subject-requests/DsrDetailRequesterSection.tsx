@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
+import { Trans, useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, Facts, Region, TightStack } from "../ui/layout";
 import { WrittenText } from "../ui/WrittenText";
@@ -32,64 +33,63 @@ export function DsrDetailRequesterSection({
   canManage,
   onEditRequest,
 }: DsrDetailRequesterSectionProps) {
+  const { t } = useTranslation("privacy");
   const closed = isDsrClosed(request);
   const meta = request.anonymisedAt
-    ? "Identifying details anonymized"
+    ? t("dsr.detailsAnonymized")
     : canReadRequesterDetails
-      ? "Privacy-restricted details"
-      : "Pseudonymized view";
+      ? t("dsr.privacyRestricted")
+      : t("dsr.pseudonymized");
 
   return (
-    <Region title="Requester and identity verification" meta={meta}>
+    <Region title={t("dsr.requesterVerification")} meta={meta}>
       <ContentStack>
         <Facts placement="page">
-          <MetadataListItem label="Requester category">
+          <MetadataListItem label={t("dsr.requesterCategory")}>
             {requesterTypeLabel(request.requesterType)}
           </MetadataListItem>
-          <MetadataListItem label="Intake channel">
+          <MetadataListItem label={t("dsr.intakeChannel")}>
             {intakeChannelLabel(request.intakeChannel)}
           </MetadataListItem>
-          <MetadataListItem label="Processing role">
+          <MetadataListItem label={t("dsr.processingRole")}>
             {processingRoleLabel(request.processingRole)}
           </MetadataListItem>
           {request.identityVerificationMethod && (
-            <MetadataListItem label="Verification method">
+            <MetadataListItem label={t("dsr.verificationMethod")}>
               {request.identityVerificationMethod}
             </MetadataListItem>
           )}
         </Facts>
 
         <TightStack>
-          <Heading level={3}>Restricted identifying details</Heading>
+          <Heading level={3}>{t("dsr.restrictedDetails")}</Heading>
           {request.anonymisedAt ? (
             <Text color="secondary">
-              Identifying details were permanently anonymized on <DateText value={request.anonymisedAt} withTime />.
-              Only the pseudonymous reference and statutory compliance log remain.
+              <Trans ns="privacy" i18nKey="dsr.anonymizedOn" components={{ date: <DateText value={request.anonymisedAt} withTime /> }} />
             </Text>
           ) : !canReadRequesterDetails ? (
             <Text color="secondary">
-              Restricted to workspace members with privacy access. Your role can view the pseudonymous reference,
-              status, and deadline record only.
+              {t("dsr.restrictedDetailsHint")}
             </Text>
           ) : hasIdentifyingValues(request.requesterDetails) ? (
             <Facts placement="page">
               {request.requesterDetails.fullName && (
-                <MetadataListItem label="Full name">
+                <MetadataListItem label={t("dsr.fullName")}>
                   {request.requesterDetails.fullName}
                 </MetadataListItem>
               )}
               {request.requesterDetails.contactEmail && (
-                <MetadataListItem label="Contact email">
+                <MetadataListItem label={t("dsr.contactEmail")}>
                   {request.requesterDetails.contactEmail}
                 </MetadataListItem>
               )}
               {request.requesterDetails.contactDetails && (
-                <MetadataListItem label="Contact details">
+                <MetadataListItem label={t("dsr.contactDetails")}>
                   <WrittenText>{request.requesterDetails.contactDetails}</WrittenText>
                 </MetadataListItem>
               )}
               {request.requesterDetails.identifyingNotes && (
-                <MetadataListItem label="Identifying notes">
+                <MetadataListItem label={t("dsr.identifyingNotes")}>
                   <WrittenText>{request.requesterDetails.identifyingNotes}</WrittenText>
                 </MetadataListItem>
               )}
@@ -97,11 +97,11 @@ export function DsrDetailRequesterSection({
           ) : (
             <ContentStack>
               <Text color="secondary">
-                No identifying requester details recorded.
+                {t("dsr.noRequesterDetails")}
               </Text>
               {!closed && canManage && onEditRequest && (
                 <Actions>
-                  <Button label="Add requester details" variant="secondary" onClick={onEditRequest} />
+                  <Button label={t("dsr.addRequesterDetails")} variant="secondary" onClick={onEditRequest} />
                 </Actions>
               )}
             </ContentStack>

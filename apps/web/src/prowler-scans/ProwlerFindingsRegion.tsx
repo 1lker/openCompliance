@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -42,17 +45,6 @@ import {
 import { useProwlerScanFindings } from "./useProwlerScanFindings";
 import { TextLink } from "../ui/layout/TextLink";
 
-const VERDICT_OPTIONS: { value: ProwlerReportedVerdict; label: string }[] = [
-  { value: "pass", label: "Passed" },
-  { value: "fail", label: "Failed" },
-  { value: "insufficient_evidence", label: "Insufficient evidence" },
-];
-
-const SUPPRESSION_OPTIONS: { value: "true" | "false"; label: string }[] = [
-  { value: "true", label: "Suppressed by scanner" },
-  { value: "false", label: "Not suppressed" },
-];
-
 export type ProwlerFindingsRegionProps = {
   access: WorkspaceAccess;
   scanId: string;
@@ -86,14 +78,14 @@ function renderEffectiveVerdict(verdict: ProwlerEffectiveVerdict) {
 function suppressionSummary(finding: ProwlerFindingView): string | undefined {
   if (!finding.scannerSuppressed) return undefined;
   if (finding.reportedVerdict === "pass") {
-    return "Suppressed in Prowler · underlying check passed";
+    return translate("prowler.finding.suppressedPassed");
   }
   if (finding.reportedVerdict === "insufficient_evidence") {
-    return "Suppressed in Prowler · manual verification required";
+    return translate("prowler.finding.suppressedManual");
   }
   return finding.exceptionActive
-    ? "Suppressed in Prowler · exception active"
-    : "Suppressed in Prowler (counts as failed)";
+    ? translate("prowler.finding.suppressedException")
+    : translate("prowler.finding.suppressedFailed");
 }
 
 function sortedUnique(values: Iterable<string>): string[] {
@@ -116,6 +108,18 @@ export function ProwlerFindingsRegion({
   onFindingsLoaded,
   onAccessChange,
 }: ProwlerFindingsRegionProps) {
+  const { t } = useTranslation("security-operations");
+  const suppressionOptions: { value: "true" | "false"; label: string }[] = [
+    { value: "true", label: t("prowler.finding.suppressed") },
+    { value: "false", label: t("prowler.finding.notSuppressed") },
+  ];
+
+  const verdictOptions: { value: ProwlerReportedVerdict; label: string }[] = [
+    { value: "pass", label: t("prowler.pass") },
+    { value: "fail", label: t("prowler.fail") },
+    { value: "insufficient_evidence", label: t("prowler.insufficient") },
+  ];
+
   const findingsQuery = useProwlerScanFindings(
     access,
     scanId,
@@ -216,12 +220,12 @@ export function ProwlerFindingsRegion({
       }
     }
     if (filters.controlId && !byId.has(filters.controlId)) {
-      byId.set(filters.controlId, `Control #${filters.controlId}`);
+      byId.set(filters.controlId, t("prowler.finding.control", { id: filters.controlId }));
     }
     return [...byId.entries()]
       .sort((a, b) => a[1].localeCompare(b[1]))
       .map(([value, label]) => ({ value, label }));
-  }, [catalog, filters.controlId]);
+  }, [catalog, filters.controlId, t]);
 
   const filtered = hasActiveFindingsFilters(filters);
 
@@ -232,7 +236,7 @@ export function ProwlerFindingsRegion({
     () => [
       {
         key: "finding",
-        header: "Finding",
+        header: t("prowler.finding.finding"),
         width: proportional(3, { minWidth: 0 }),
         renderCell: (row) => (
           <ItemLines
@@ -270,7 +274,7 @@ export function ProwlerFindingsRegion({
       },
       {
         key: "verdict",
-        header: "Verdict",
+        header: t("prowler.verdict"),
         width: proportional(1.9, { minWidth: 0 }),
         renderCell: (row) => (
           <ItemLines
@@ -281,7 +285,7 @@ export function ProwlerFindingsRegion({
       },
       {
         key: "observed",
-        header: "Observed",
+        header: t("prowler.observed"),
         width: proportional(1.5, { minWidth: 0 }),
         renderCell: (row) => (
           <ItemLines
@@ -293,10 +297,10 @@ export function ProwlerFindingsRegion({
                     <TextLink
                       href={prowlerScanRecordHref(row.supersededByScanId)}
                     >
-                      Superseded
+                      {t("prowler.finding.superseded")}
                     </TextLink>
                   )
-                  : "Superseded"
+                  : t("prowler.finding.superseded")
                 : row.catalogRuleId
                   ? (
                     <MachineText type="supporting" color="secondary">
@@ -310,26 +314,26 @@ export function ProwlerFindingsRegion({
       },
       {
         key: "verification",
-        header: <VisuallyHidden>Actions</VisuallyHidden>,
+        header: <VisuallyHidden>{t("prowler.actions")}</VisuallyHidden>,
         align: "end",
         width: pixel(116),
         renderCell: (row) => (
           <Button
-            label="Verify"
+            label={t("prowler.finding.verify")}
             variant="ghost"
             onClick={() => onSelectFinding(row)}
           />
         ),
       },
     ],
-    [currentSearch, onSelectFinding, scanId, selectedFindingId],
+    [currentSearch, onSelectFinding, scanId, selectedFindingId, t],
   );
 
   const narrowColumns: TableColumn<ProwlerFindingView>[] = useMemo(
     () => [
       {
         key: "summary",
-        header: "Findings",
+        header: t("prowler.findings"),
         renderCell: (row) => (
           <ItemLines
             lead={(
@@ -368,7 +372,7 @@ export function ProwlerFindingsRegion({
                           <TextLink
                             href={prowlerScanRecordHref(row.supersededByScanId)}
                           >
-                            Superseded
+                            {t("prowler.finding.superseded")}
                           </TextLink>
                         ) : (
                           <LifecycleText kind="record" state="superseded" />
@@ -379,7 +383,7 @@ export function ProwlerFindingsRegion({
                   supporting={suppressionSummary(row)}
                 />
                 <Button
-                  label="Verify"
+                  label={t("prowler.finding.verify")}
                   variant="ghost"
                   onClick={() => onSelectFinding(row)}
                 />
@@ -389,14 +393,14 @@ export function ProwlerFindingsRegion({
         ),
       },
     ],
-    [currentSearch, onSelectFinding, scanId, selectedFindingId],
+    [currentSearch, onSelectFinding, scanId, selectedFindingId, t],
   );
 
   const countText = findingsQuery.state.kind === "ready"
     ? [
-      `${findings.length} ${findings.length === 1 ? "finding" : "findings"}`,
-      findingsQuery.pageNumber > 1 ? `page ${findingsQuery.pageNumber}` : undefined,
-      filtered ? "filtered" : undefined,
+      t("prowler.findingCount", { count: findings.length, value: formatInlineCount(findings.length) }),
+      findingsQuery.pageNumber > 1 ? t("prowler.finding.page", { value: formatInlineCount(findingsQuery.pageNumber) }) : undefined,
+      filtered ? t("prowler.finding.filtered") : undefined,
     ]
       .filter(Boolean)
       .join(" · ")
@@ -412,29 +416,29 @@ export function ProwlerFindingsRegion({
       itemCount={findings.length}
       hasMore={findingsQuery.hasMore}
       isDisabled={findingsQuery.isFetching}
-      label="Findings pagination"
+      label={t("prowler.finding.pagination")}
       onChange={findingsQuery.goToPage}
     />
   ) : undefined;
 
-  const meta = `${scan.findingCount.toLocaleString("en")} ${scan.findingCount === 1 ? "finding" : "findings"} in scan`;
+  const meta = t("prowler.finding.count", { count: scan.findingCount, value: formatNumber(scan.findingCount) });
 
   return (
     <Region
-      title="Findings"
+      title={t("prowler.findings")}
       headingId="prowler-findings-heading"
       isFocusTarget
       meta={meta}
-      description="Individual findings recorded from this scan, enriched with live check-exception and supersession status. Open any finding to inspect or download its offline verification receipt."
+      description={t("prowler.finding.description")}
       aria-busy={findingsQuery.isFetching || undefined}
     >
       <ContentStack>
         <FilterBar
-          label="Filter findings"
+          label={t("prowler.finding.filter")}
           count={countText}
           endContent={filtered ? (
             <Button
-              label="Clear filters"
+              label={t("prowler.clearFilters")}
               variant="ghost"
               icon={<Icon icon="close" />}
               onClick={() => onFiltersChange(EMPTY_FINDINGS_FILTERS)}
@@ -442,9 +446,9 @@ export function ProwlerFindingsRegion({
           ) : undefined}
         >
           <Selector
-            label="Prowler check"
+            label={t("prowler.prowlerCheck")}
             isLabelHidden
-            placeholder="Any check"
+            placeholder={t("prowler.finding.anyCheck")}
             hasSearch
             hasClear
             value={filters.checkId}
@@ -452,9 +456,9 @@ export function ProwlerFindingsRegion({
             onChange={(value) => onFiltersChange({ ...filters, checkId: value ?? null })}
           />
           <Selector
-            label="AWS region"
+            label={t("prowler.finding.region")}
             isLabelHidden
-            placeholder="Any region"
+            placeholder={t("prowler.finding.anyRegion")}
             hasSearch
             hasClear
             value={filters.region}
@@ -462,9 +466,9 @@ export function ProwlerFindingsRegion({
             onChange={(value) => onFiltersChange({ ...filters, region: value ?? null })}
           />
           <Selector
-            label="AWS service"
+            label={t("prowler.finding.service")}
             isLabelHidden
-            placeholder="Any service"
+            placeholder={t("prowler.finding.anyService")}
             hasSearch
             hasClear
             value={filters.service}
@@ -472,23 +476,23 @@ export function ProwlerFindingsRegion({
             onChange={(value) => onFiltersChange({ ...filters, service: value ?? null })}
           />
           <Selector
-            label="Reported verdict"
+            label={t("prowler.reported")}
             isLabelHidden
-            placeholder="Any verdict"
+            placeholder={t("prowler.finding.anyVerdict")}
             hasClear
             value={filters.verdict}
-            options={VERDICT_OPTIONS}
+            options={verdictOptions}
             onChange={(value) =>
               onFiltersChange({ ...filters, verdict: (value as ProwlerReportedVerdict | null) ?? null })
             }
           />
           <Selector
-            label="Scanner suppression"
+            label={t("prowler.finding.suppression")}
             isLabelHidden
-            placeholder="Any suppression"
+            placeholder={t("prowler.finding.anySuppression")}
             hasClear
             value={filters.suppressed === null ? null : String(filters.suppressed)}
-            options={SUPPRESSION_OPTIONS}
+            options={suppressionOptions}
             onChange={(value) =>
               onFiltersChange({
                 ...filters,
@@ -497,9 +501,9 @@ export function ProwlerFindingsRegion({
             }
           />
           <Selector
-            label="Control"
+            label={t("prowler.control")}
             isLabelHidden
-            placeholder="Any control"
+            placeholder={t("prowler.finding.anyControl")}
             hasSearch
             hasClear
             value={filters.controlId}
@@ -512,20 +516,20 @@ export function ProwlerFindingsRegion({
           <PageFailure
             kind="refresh"
             announcement="alert"
-            title="Could not refresh findings"
+            title={t("prowler.finding.refreshFailed")}
             description={
               findingsQuery.refreshError.kind === "error"
               || findingsQuery.refreshError.kind === "conflict"
               || findingsQuery.refreshError.kind === "not_found"
                 ? findingsQuery.refreshError.message
-                : "Refresh failed. The previous page remains visible."
+                : t("prowler.finding.stale")
             }
             onRetry={findingsQuery.retry}
           />
         )}
 
         {findingsQuery.state.kind === "loading" && (
-          <RegionSkeleton label="Loading scan findings" rows={4} />
+          <RegionSkeleton label={t("prowler.finding.loading")} rows={4} />
         )}
 
         {(findingsQuery.state.kind === "error"
@@ -536,14 +540,14 @@ export function ProwlerFindingsRegion({
             announcement="alert"
             title={
               findingsQuery.state.kind === "not_found"
-                ? "Findings not found"
-                : "Could not load findings"
+                ? t("prowler.finding.notFound")
+                : t("prowler.finding.loadFailed")
             }
             description={findingsQuery.state.message}
             onRetry={findingsQuery.retry}
             action={filtered && findingsQuery.state.kind === "not_found" ? (
               <Button
-                label="Clear filters"
+                label={t("prowler.clearFilters")}
                 variant="secondary"
                 onClick={() => onFiltersChange(EMPTY_FINDINGS_FILTERS)}
               />
@@ -554,17 +558,17 @@ export function ProwlerFindingsRegion({
         {findingsQuery.state.kind === "denied" && (
           <PageFailure
             kind="denied"
-            title="Findings unavailable"
-            description="Your role is not permitted to view findings for this Prowler scan."
+            title={t("prowler.finding.unavailable")}
+            description={t("prowler.finding.denied")}
           />
         )}
 
         {findingsQuery.state.kind === "unauthorized" && (
           <PageFailure
             kind="denied"
-            title="Findings unavailable"
-            description="Your access to this workspace changed while this page was open."
-            action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+            title={t("prowler.finding.unavailable")}
+            description={t("prowler.accessChanged")}
+            action={<Button label={t("prowler.recheckAccess")} variant="secondary" onClick={() => onAccessChange()} />}
           />
         )}
 
@@ -573,16 +577,16 @@ export function ProwlerFindingsRegion({
             <EmptyState
               isCompact
               headingLevel={3}
-              title={filtered ? "No findings match these filters" : "No findings recorded in this scan"}
+              title={filtered ? t("prowler.finding.noMatches") : t("prowler.finding.empty")}
               description={
                 filtered
-                  ? "Clear one or more filters to see the rest of the findings from this scan."
-                  : "This scan did not produce any findings to display."
+                  ? t("prowler.finding.clearHint")
+                  : t("prowler.finding.none")
               }
               actions={
                 filtered ? (
                   <Button
-                    label="Clear filters"
+                    label={t("prowler.clearFilters")}
                     variant="secondary"
                     onClick={() => onFiltersChange(EMPTY_FINDINGS_FILTERS)}
                   />

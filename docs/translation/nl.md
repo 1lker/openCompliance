@@ -1,0 +1,71 @@
+# Nederlands
+
+Use **je** and **jezelf**. Use **jij** or **jouw** only for emphasis. Write short,
+active sentences and use infinitives for actions, for example *Opslaan* and
+*Bewijs toevoegen*. Use sentence case. Keep product, connector, framework and
+standard names, API identifiers and literal configuration values as written.
+Follow NEN-EN-ISO/IEC 27001 terminology for information security. Use Dutch
+AVG terminology in prose and retain GDPR when naming the framework.
+
+| English | Nederlands |
+| --- | --- |
+| control | beheersmaatregel (*maatregel* in labels and when the context is clear) |
+| control owner | eigenaar van de maatregel |
+| evidence | bewijs |
+| evidence item | bewijsstuk |
+| evidence request | bewijsverzoek |
+| check | controle |
+| check result | controleresultaat |
+| test | test |
+| test run | testuitvoering |
+| risk | risico |
+| risk assessment | risicobeoordeling |
+| residual risk | restrisico |
+| risk treatment | risicobehandeling |
+| finding | bevinding |
+| nonconformity | afwijking |
+| policy | beleid (individual document *beleidsdocument*) |
+| audit | audit |
+| auditor | auditor |
+| audit engagement | auditopdracht |
+| vendor | leverancier |
+| subprocessor | subverwerker |
+| controller (data protection) | verwerkingsverantwoordelijke |
+| processor | verwerker |
+| data subject | betrokkene |
+| personal data | persoonsgegevens |
+| processing | verwerking |
+| transfer | doorgifte |
+| personal data breach | inbreuk in verband met persoonsgegevens (short label *datalek*) |
+| incident | incident |
+| corrective action | corrigerende maatregel |
+| remediation | herstel |
+| exception | uitzondering |
+| framework | normenkader |
+| standard | norm |
+| requirement | eis |
+| scope | toepassingsgebied (technical filters *bereik*, named OAuth scope *scope*) |
+| applicability | toepasselijkheid |
+| statement of applicability | verklaring van toepasselijkheid |
+| owner | eigenaar |
+| reviewer | beoordelaar |
+| review | beoordeling |
+| approval | goedkeuring |
+| operator | operator |
+| administrator | beheerder |
+| member | lid |
+| workspace | werkruimte |
+| Trust Center | Trust Center |
+| record | record |
+| revision | versie |
+| connector | connector |
+| connection | verbinding |
+| source | bron |
+| coverage | dekking |
+| run | uitvoering (verb *uitvoeren*) |
+| receipt | ontvangstbewijs |
+| access | toegang |
+| permission | machtiging |
+| insufficient evidence | onvoldoende bewijs |
+| due date | uiterste datum |
+| follow-up | vervolgvraag (action item *vervolgactie*) |

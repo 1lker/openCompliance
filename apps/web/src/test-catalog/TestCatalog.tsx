@@ -1,3 +1,6 @@
+import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { searchText } from "../connectors/connectorText";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -108,10 +111,10 @@ function supportsFact(
   const codes = [...new Set(groups.flatMap((group) => group.codes.map((requirement) => requirement.identifier)))];
   if (codes.length > 0) {
     const lead = codes.slice(0, 2).join(", ");
-    return codes.length > 2 ? `${lead} +${codes.length - 2}` : lead;
+    return codes.length > 2 ? translate("tests.moreCodes", { lead, number: formatInlineCount(codes.length - 2) }) : lead;
   }
   if (!allFrameworks && inactive.length > 0) {
-    return `${inactive.length} inactive ${inactive.length === 1 ? "framework" : "frameworks"}`;
+    return translate("tests.inactive", { count: inactive.length, number: formatInlineCount(inactive.length) });
   }
   return undefined;
 }
@@ -123,8 +126,9 @@ function ownerText(entry: TestCatalogEntry): string | undefined {
 
 /** How long ago the latest complete run was, in the row's date slot, or that there has been none. */
 function LastCompleteRunFact({ entry }: { entry: TestCatalogEntry }) {
+  const { t } = useTranslation("security-operations");
   const value = lastCompleteRun(entry.scopes);
-  return value ? <>Ran <RelativeTime value={value} /></> : <>No complete run</>;
+  return value ? <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <RelativeTime value={value} /> }} /> : <>{t("tests.noCompleteRun")}</>;
 }
 
 /** Without a result filter the list is grouped by result, worst first, in the Status filter's order: a test whose
@@ -153,6 +157,7 @@ const IN_USE = "active";
 const ARCHIVED = "archived";
 
 function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
+  const { t } = useTranslation("security-operations");
   if (rules.length === 0) return null;
   const results = (rule: UnknownTestRule) => (
     <TightStack>
@@ -167,7 +172,7 @@ function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
   const columns: TableColumn<UnknownTestRule>[] = [
     {
       key: "ruleId",
-      header: "Rule",
+      header: t("common.rule"),
       renderCell: (rule) => (
         <ItemLines
           lead={(
@@ -175,16 +180,16 @@ function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
               <MachineText>{rule.ruleId}</MachineText>
             </Mark>
           )}
-          supporting={`${providerDisplay[rule.provider].label} · Unknown rule`}
+          supporting={t("tests.unknownRule", { provider: providerDisplay[rule.provider].label })}
         />
       ),
     },
-    { key: "scopes", header: "Latest result", renderCell: results },
+    { key: "scopes", header: t("tests.latestResult"), renderCell: results },
   ];
   const narrowColumns: TableColumn<UnknownTestRule>[] = [
     {
       key: "ruleId",
-      header: "Rule",
+      header: t("common.rule"),
       renderCell: (rule) => (
         <ItemLines
           lead={(
@@ -192,7 +197,7 @@ function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
               <MachineText>{rule.ruleId}</MachineText>
             </Mark>
           )}
-          supporting={`${providerDisplay[rule.provider].label} · Unknown rule`}
+          supporting={t("tests.unknownRule", { provider: providerDisplay[rule.provider].label })}
         >
           {results(rule)}
         </ItemLines>
@@ -201,9 +206,9 @@ function UnknownRules({ rules }: { rules: UnknownTestRule[] }) {
   ];
   return (
     <Region
-      title="Unknown tests"
+      title={t("tests.unknownTests")}
       headingId="unknown-tests-heading"
-      description="Stored results name a rule this release does not describe."
+      description={t("tests.unknownDescription")}
     >
       <RegisterTable
         kind="records"
@@ -232,6 +237,7 @@ function CatalogList({
   onNavigateSearch: NavigateSearch;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t, i18n } = useTranslation("security-operations");
   const narrow = useIsNarrow();
   const read = useCallback((signal: AbortSignal) => readCatalog(access, signal), [access]);
   const catalog = useFrameworkResource<Catalog>(read, onAccessChange);
@@ -285,7 +291,7 @@ function CatalogList({
     return [...seen]
       .map((provider) => ({ value: provider, label: providerDisplay[provider].label }))
       .sort((left, right) => left.label.localeCompare(right.label));
-  }, [entries]);
+  }, [entries, t]);
 
   // Owners come from the tests themselves: everyone who owns one, plus the owner a link filtered by.
   const ownerOptions = useMemo(() => {
@@ -297,10 +303,10 @@ function CatalogList({
       .map(([value, label]) => ({ value, label }))
       .sort((left, right) => left.label.localeCompare(right.label));
     if (filters.owner && !byId.has(filters.owner)) {
-      list.unshift({ value: filters.owner, label: filters.owner === access.memberId ? "Your tests" : "Selected owner" });
+      list.unshift({ value: filters.owner, label: filters.owner === access.memberId ? t("tests.yourTests") : t("tests.selectedOwner") });
     }
     return list;
-  }, [access.memberId, entries, filters.owner]);
+  }, [access.memberId, entries, filters.owner, t]);
 
   const frameworkOptions = useMemo(() => {
     const byId = new Map<string, { label: string; active: boolean }>();
@@ -321,21 +327,21 @@ function CatalogList({
       .map(([value, info]) => ({ value, label: info.label, active: info.active }))
       .sort((left, right) => (left.active === right.active ? left.label.localeCompare(right.label) : left.active ? -1 : 1))
       .map(({ value, label }) => ({ value, label }));
-  }, [activeFrameworks, entries]);
+  }, [activeFrameworks, entries, t]);
 
   // The whole catalog is read at once, so the list, its pages and its counts all come from every test, never only the
   // page shown. The counts follow every filter but Status, which they choose between.
   const scoped = useMemo(() => {
-    const needle = filters.q.trim().toLowerCase();
+    const needle = searchText(filters.q.trim(), i18n.language);
     return entries.filter((entry) => {
       if (filters.provider.length > 0 && !filters.provider.includes(entry.provider)) return false;
       if (filters.framework.length > 0 && !entry.requirements.some((req) => filters.framework.some((key) => groupFrameworks(key).includes(req.framework)))) return false;
       if (filters.owner && entry.owner?.person.id !== filters.owner) return false;
       if (!needle) return true;
       const requirements = entry.requirements.map((req) => `${req.frameworkName} ${req.identifier}`).join(" ");
-      return `${entry.title} ${entry.ruleId} ${providerDisplay[entry.provider].label} ${requirements}`.toLowerCase().includes(needle);
+      return searchText(`${entry.title} ${entry.ruleId} ${providerDisplay[entry.provider].label} ${requirements}`, i18n.language).includes(needle);
     });
-  }, [entries, filters.framework, filters.owner, filters.provider, filters.q]);
+  }, [entries, filters.framework, filters.owner, filters.provider, filters.q, i18n.language]);
   // A test that waits for its source to be connected cannot run and has nothing to show, so the list leaves it out
   // until the operator asks for every test, or for the disabled ones by their status. Its Disabled count stays.
   const waitsForSource = useMemo(
@@ -481,7 +487,7 @@ function CatalogList({
     // place of how it runs, so a phone's cut line keeps it.
     const columns: TableColumn<TestCatalogEntry>[] = [{
       key: "title",
-      header: "Test",
+      header: t("tests.test"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (entry) => {
         const isCurrent = peekRuleId === entry.ruleId;
@@ -539,12 +545,12 @@ function CatalogList({
 
     const emptyTable = filtered.length === 0 ? (
       <EmptyState
-        title="No tests match"
-        description="Try another search or clear the active filters."
+        title={t("tests.noMatches")}
+        description={t("tests.trySearch")}
         isCompact
         actions={(
           <Button
-            label="Clear filters"
+            label={t("tests.clearFilters")}
             variant="secondary"
             onClick={clearFilters}
           />
@@ -552,13 +558,13 @@ function CatalogList({
       />
     ) : (
       <EmptyState
-        title="No tests on this page"
-        description="The test list changed since this page was read; go to the first page to see the current tests."
+        title={t("tests.emptyPage")}
+        description={t("tests.listChanged")}
         isCompact
         actions={(
           <ActionLink
             href={catalogHref({ ...filters, page: 1 })}
-            label="Go to the first page"
+            label={t("tests.firstPage")}
             onClick={(event) => {
               if (!isPlainLinkClick(event)) return;
               event.preventDefault();
@@ -587,7 +593,7 @@ function CatalogList({
     const hasResults = COUNTED_RESULTS.some((result) => resultCounts[result] > 0);
     const counts = hasResults || disabledItem.length > 0 ? (
       <CountLinks
-        aria-label="Test results"
+        aria-label={t("tests.testResults")}
         items={[...(hasResults ? COUNTED_RESULTS : []).map((result) => {
           const count = resultCounts[result];
           return {
@@ -618,9 +624,9 @@ function CatalogList({
             variant="first-use"
             action={isRoleRestricted(access, "connectors")
               ? undefined
-              : <ActionLink href={workspaceHref("connectors")} label="Set up a connector" />}
+              : <ActionLink href={workspaceHref("connectors")} label={t("tests.setUpConnector")} />}
           >
-            {narrowed ? "No matching test can run until its source is connected." : "No test can run until a source is connected."}
+            {narrowed ? t("tests.matchingTestsDisabled") : t("tests.testsDisabled")}
           </EmptyLine>
         </ContentStack>
       );
@@ -639,7 +645,7 @@ function CatalogList({
             >
               <RegisterTable
                 kind="records"
-                aria-label={section === "disabled" ? "Disabled" : CHECK_RESULT_FORMS[section].label}
+                aria-label={section === "disabled" ? t("tests.disabled") : CHECK_RESULT_FORMS[section].label}
                 data={rows.slice(0, CATALOG_PAGE_SIZE)}
                 idKey="ruleId"
                 columns={columns}
@@ -649,7 +655,7 @@ function CatalogList({
                 <Actions isFlush>
                   <ActionLink
                     href={catalogHref({ ...filters, status: [section], page: 1 })}
-                    label={`Show all ${rows.length}`}
+                    label={t("tests.showAll", { number: formatInlineCount(rows.length) })}
                     onClick={(event) => {
                       if (!isPlainLinkClick(event)) return;
                       event.preventDefault();
@@ -669,7 +675,7 @@ function CatalogList({
         {counts}
         <RegisterTable
           kind="records"
-          aria-label="Tests"
+          aria-label={t("tests.tests")}
           data={pageRows}
           idKey="ruleId"
           columns={columns}
@@ -678,7 +684,7 @@ function CatalogList({
           pagination={showPagination ? (
             <NavigationRoot onClick={onPaginationClick}>
               <Pager
-                label="Tests pages"
+                label={t("tests.testsPages")}
                 page={filters.page}
                 pageSize={CATALOG_PAGE_SIZE}
                 totalItems={filtered.length}
@@ -713,6 +719,7 @@ function CatalogList({
     sections,
     setGroupOpen,
     showPagination,
+    t,
     updateFilters,
   ]);
 
@@ -720,8 +727,8 @@ function CatalogList({
     return (
       <Page type="register">
         <EmptyState
-          title="Tests unavailable"
-          description="Tests are not available for your current workspace access. Ask a workspace administrator if you need access."
+          title={t("tests.unavailable")}
+          description={t("tests.denied")}
           headingLevel={2}
         />
       </Page>
@@ -732,7 +739,7 @@ function CatalogList({
       <Page type="register">
         <PageFailure
           kind="load"
-          title="Could not load tests."
+          title={t("tests.loadError")}
           onRetry={() => void catalog.load()}
         />
       </Page>
@@ -745,11 +752,14 @@ function CatalogList({
     ? () => openPeek(shownRows[peekIndex + 1]!.ruleId, true)
     : undefined;
 
-  const countText = sections
-    ? `${filtered.length} of ${entries.length} ${entries.length === 1 ? "test" : "tests"}`
-    : showPagination && pageRows.length > 0
-    ? `Showing ${pageStart + 1}–${pageStart + pageRows.length} of ${filtered.length} ${filtered.length === 1 ? "test" : "tests"}`
-    : `${filtered.length} of ${entries.length} ${entries.length === 1 ? "test" : "tests"}`;
+  const countText = !sections && showPagination && pageRows.length > 0
+    ? t("tests.showing", {
+      count: filtered.length, start: formatInlineCount(pageStart + 1),
+      end: formatInlineCount(pageStart + pageRows.length), total: formatInlineCount(filtered.length),
+    })
+    : t("tests.filtered", {
+      count: entries.length, shown: formatInlineCount(filtered.length), total: formatInlineCount(entries.length),
+    });
 
   const statusOptions = (reviewer
     ? TEST_STATUS_OPTIONS.filter((option) => option.value !== "disabled")
@@ -772,27 +782,27 @@ function CatalogList({
   const builtInFilters = (
     <>
       <MultiSelector
-        label="Provider"
+        label={t("tests.provider")}
         isLabelHidden
-        placeholder="Provider"
+        placeholder={t("tests.provider")}
         hasClear
         value={filters.provider}
         options={providerOptions}
         onChange={(values) => updateFilters({ provider: values })}
       />
       <MultiSelector
-        label="Status"
+        label={t("common.status")}
         isLabelHidden
-        placeholder="Status"
+        placeholder={t("common.status")}
         hasClear
         value={filters.status}
         options={statusOptions}
         onChange={(values) => updateFilters({ status: values as TestStatusFilter[] })}
       />
       <MultiSelector
-        label="Framework"
+        label={t("tests.framework")}
         isLabelHidden
-        placeholder="Framework"
+        placeholder={t("tests.framework")}
         hasClear
         value={filters.framework}
         options={frameworkOptions}
@@ -800,9 +810,9 @@ function CatalogList({
       />
       {ownerOptions.length > 0 && (
         <Selector
-          label="Owner"
+          label={t("common.owner")}
           isLabelHidden
-          placeholder="Owner"
+          placeholder={t("common.owner")}
           hasClear
           value={filters.owner}
           options={ownerOptions}
@@ -811,13 +821,13 @@ function CatalogList({
       )}
       {waitsForSource && (
         <FilterSelector
-          label="Tests shown"
+          label={t("tests.testsShown")}
           isLabelHidden
           defaultValue={CAN_RUN}
           value={showAll ? ALL_TESTS : CAN_RUN}
           options={[
-            { value: CAN_RUN, label: "Tests that can run" },
-            { value: ALL_TESTS, label: "All tests" },
+            { value: CAN_RUN, label: t("tests.runnable") },
+            { value: ALL_TESTS, label: t("tests.allTests") },
           ]}
           onChange={(value) => updateFilters(value === ALL_TESTS
             ? { showAll: true }
@@ -826,14 +836,14 @@ function CatalogList({
       )}
       {hasActiveFrameworks && (
         <FilterSelector
-          label="Frameworks shown"
+          label={t("tests.frameworksShown")}
           isLabelHidden
           isScope
           defaultValue={ACTIVE_FRAMEWORKS}
           value={frameworksShown}
           options={[
-            { value: ACTIVE_FRAMEWORKS, label: "Active frameworks" },
-            { value: ALL_FRAMEWORKS, label: "All frameworks" },
+            { value: ACTIVE_FRAMEWORKS, label: t("tests.activeFrameworks") },
+            { value: ALL_FRAMEWORKS, label: t("tests.allFrameworks") },
           ]}
           onChange={(value) => updateFilters({ allFrameworks: value === ALL_FRAMEWORKS })}
         />
@@ -842,11 +852,11 @@ function CatalogList({
   );
 
   const builtInFilterBar = searchable ? (
-    <FilterBar label="Filter tests" count={shownCount(entries.length > 0 ? countText : undefined)}>
+    <FilterBar label={t("tests.filterTests")} count={shownCount(entries.length > 0 ? countText : undefined)}>
       <TextInput
-        label="Search tests"
+        label={t("tests.searchTests")}
         isLabelHidden
-        placeholder="Search tests"
+        placeholder={t("tests.searchTests")}
         enterKeyHint="search"
         startIcon="search"
         hasClear
@@ -866,12 +876,12 @@ function CatalogList({
   const showCustomSearch = !custom.unavailable && (!reviewer || filters.archived || (custom.data?.total ?? 0) > 0
     || custom.searching || custom.searchedBefore);
   const customFilterBar = showCustomSearch ? (
-    <FilterBar label="Filter tests" count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
+    <FilterBar label={t("tests.filterTests")} count={hasTabs ? shownCount(customRulesCount(custom)) : undefined}>
       {/* On the Custom rules tab the search reads custom rules only, so it says so; alone it stays Search tests. */}
       <TextInput
-        label={hasTabs ? "Search custom rules" : "Search tests"}
+        label={hasTabs ? t("tests.searchRules") : t("tests.searchTests")}
         isLabelHidden
-        placeholder={hasTabs ? "Search custom rules" : "Search tests"}
+        placeholder={hasTabs ? t("tests.searchRules") : t("tests.searchTests")}
         enterKeyHint="search"
         startIcon="search"
         hasClear
@@ -880,14 +890,14 @@ function CatalogList({
         onKeyDown={searchBox.onKeyDown}
       />
       <FilterSelector
-        label="Custom rules shown"
+        label={t("tests.rulesShown")}
         isLabelHidden
         isScope
         defaultValue={IN_USE}
         value={filters.archived ? ARCHIVED : IN_USE}
         options={[
-          { value: IN_USE, label: "Active" },
-          { value: ARCHIVED, label: "Archived" },
+          { value: IN_USE, label: t("tests.active") },
+          { value: ARCHIVED, label: t("tests.archived") },
         ]}
         onChange={(value) => updateFilters({ archived: value === ARCHIVED })}
       />
@@ -895,19 +905,19 @@ function CatalogList({
   ) : undefined;
 
   const primaryAction = defineRule.canDefine && !custom.unavailable ? (
-    <Button label="Define custom rule" variant="primary" onClick={defineRule.open} />
+    <Button label={t("tests.defineRule")} variant="primary" onClick={defineRule.open} />
   ) : undefined;
 
   // The two lists are the tabs row; the shown list's search, filters and count sit at its right end (tabs.md,
   // toolbar.md). With one list there are no tabs and the row holds the filters alone.
   const listTab = (tab: CatalogTab) => ({
     id: tab,
-    label: tab === "custom" ? "Custom rules" : "Built-in tests",
+    label: tab === "custom" ? t("tests.customRules") : t("tests.builtInTests"),
     href: catalogHref({ ...filters, page: 1 }, null, tab === "custom" ? "custom" : null),
   });
   const tabs = (
     <ViewTabs
-      label="Test lists"
+      label={t("tests.testLists")}
       tabs={hasTabs ? [listTab("built-in"), listTab("custom")] : []}
       currentId={activeTab}
       onSelect={selectCatalogTab}
@@ -919,8 +929,8 @@ function CatalogList({
     <PageFailure
       kind="refresh"
       announcement="alert"
-      title="Could not refresh tests."
-      description={<>Showing results loaded <CheckTimestamp value={catalog.data.loadedAt.toISOString()} />.</>}
+      title={t("tests.refreshError")}
+      description={<Trans ns="security-operations" i18nKey="tests.loadedAt" components={{ date: <CheckTimestamp value={catalog.data.loadedAt.toISOString()} /> }} />}
       onRetry={() => void catalog.load()}
     />
   ) : undefined;
@@ -950,10 +960,10 @@ function CatalogList({
       </OverlayPresence>
       <OverlayPresence value={missingPeekRuleId}>
         {(ruleId) => (
-          <PeekPanel title="Test" size="wide" isOpen onClose={closePeek} focusKey={ruleId}>
+          <PeekPanel title={t("tests.test")} size="wide" isOpen onClose={closePeek} focusKey={ruleId}>
             <EmptyState
-              title="Test not found"
-              description="It may not exist in this workspace, or it may not be shared with you."
+              title={t("tests.notFound")}
+              description={t("tests.missing")}
               headingLevel={3}
               isCompact
             />
@@ -1006,10 +1016,10 @@ function CatalogList({
           {noTests && (
             <EmptyState
               headingLevel={2}
-              title="No tests to show"
+              title={t("tests.noTests")}
               description={reviewer
-                ? "Tests appear here once results are shared with your audit engagement."
-                : "Connect a source to enable its tests."}
+                ? t("tests.sharedResults")
+                : t("tests.connectSource")}
             />
           )}
           {builtInTable}

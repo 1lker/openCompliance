@@ -1,5 +1,7 @@
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/privacy";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
 import { codePointLength, trimProgramText } from "../shared/decoders";
@@ -18,6 +20,7 @@ export function NewAssessmentDialog({ access, isOpen, onClose, onCreated, onAcce
   onCreated: (assessment: Assessment) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const [title, setTitle] = useState("");
   const write = useAssessmentWrite(onAccessChange, () => undefined);
   const sync = useAssessmentCacheSync(access);
@@ -31,8 +34,8 @@ export function NewAssessmentDialog({ access, isOpen, onClose, onCreated, onAcce
   }, [isOpen, reset]);
 
   const trimmed = trimProgramText(title);
-  const missing = !trimmed ? "Enter a title."
-    : codePointLength(trimmed) > TITLE_MAX ? `Keep the title to ${TITLE_MAX} characters.`
+  const missing = !trimmed ? t("hipaa.titleRequired")
+    : codePointLength(trimmed) > TITLE_MAX ? t("hipaa.titleLength", { limit: formatInlineCount(TITLE_MAX) })
       : undefined;
 
   function submit() {
@@ -41,20 +44,21 @@ export function NewAssessmentDialog({ access, isOpen, onClose, onCreated, onAcce
       (requestId, signal) => createAssessment(access, trimmed, requestId, signal),
       (assessment) => {
         sync.assessmentSaved(assessment);
-        toast.done("Assessment created");
+        toast.done(t("hipaa.created"));
         onCreated(assessment);
       },
-      "The assessment could not be created. Try again.",
+      "hipaa.createFailed",
     );
   }
 
   return (
     <FormDialog
-      title="New assessment"
+      title={t("hipaa.newAssessment")}
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Create assessment"
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("hipaa.create")}
       isSubmitting={write.busy}
       isDirty={title !== ""}
       error={write.error || undefined}
@@ -62,7 +66,7 @@ export function NewAssessmentDialog({ access, isOpen, onClose, onCreated, onAcce
       isSubmitDisabled={Boolean(missing)}
     >
       <TextInput
-        label="Title"
+        label={t("hipaa.title")}
         value={title}
         onChange={(value) => { reset(); setTitle(value); }}
         isDisabled={write.busy}

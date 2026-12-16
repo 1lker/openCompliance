@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -47,6 +48,7 @@ export function ProwlerSourceRegion({
   scan,
   onAccessChange,
 }: ProwlerSourceRegionProps) {
+  const { t } = useTranslation("security-operations");
   const toast = useActionToast();
   const renderPerson = useMemberPeople(access);
   const canDownload = canReadProwlerImports(access);
@@ -89,7 +91,7 @@ export function ProwlerSourceRegion({
       if (result.digestMatched === false) {
         setLastDownload(null);
         setDownloadError(
-          "The downloaded file's SHA-256 digest did not match the stored report fingerprint. Try again.",
+          "prowler.source.mismatch",
         );
         return;
       }
@@ -101,7 +103,7 @@ export function ProwlerSourceRegion({
         downloadedAt: result.downloadedAt,
         digestMatched: result.digestMatched,
       });
-      toast.done("Original report downloaded");
+      toast.done(t("prowler.source.downloaded"));
     } catch (error) {
       if (controller.signal.aborted) return;
       if (error instanceof ApiError) {
@@ -109,8 +111,8 @@ export function ProwlerSourceRegion({
           onAccessChange(error);
           setDownloadError(
             error.status === 401
-              ? "Your session expired before the report could be downloaded. Sign in again."
-              : "Your role is not permitted to download the stored Prowler report.",
+              ? "prowler.source.expired"
+              : "prowler.source.denied",
           );
           return;
         }
@@ -122,32 +124,32 @@ export function ProwlerSourceRegion({
           return;
         }
         if (error.status === 404) {
-          setDownloadError("The stored Prowler report could not be found in this workspace.");
+          setDownloadError("prowler.source.missing");
           return;
         }
         if (error.status === 409) {
-          setDownloadError("The stored Prowler report could not be downloaded because the scan state changed. Try again.");
+          setDownloadError("prowler.source.conflict");
           return;
         }
       }
-      setDownloadError("The stored Prowler report could not be downloaded. Try again.");
+      setDownloadError("prowler.source.retryDownload");
     } finally {
       if (activeControllerRef.current === controller) {
         activeControllerRef.current = null;
         setDownloading(false);
       }
     }
-  }, [canDownload, onAccessChange, scan.fileName, scan.id, scan.sourceDigest, toast]);
+  }, [canDownload, onAccessChange, scan.fileName, scan.id, scan.sourceDigest, toast, t]);
 
   return (
     <Region
-      title="Source"
+      title={t("prowler.source.source")}
       headingId="prowler-source-heading"
-      description="Exact original Prowler AWS JSON-OCSF report retained for offline verification. Downloading the stored report records an access event in workspace activity."
+      description={t("prowler.source.description")}
       actions={
         canDownload && !storageUnavailable ? (
           <Button
-            label="Download original report"
+            label={t("prowler.source.download")}
             variant="secondary"
             isLoading={downloading}
             isDisabled={downloading}
@@ -159,14 +161,14 @@ export function ProwlerSourceRegion({
       <ContentStack>
         {!canDownload && (
           <Text color="secondary">
-            Read-only view. Downloading the stored original report is only offered to admitted workspace roles.
+            {t("prowler.source.readOnly")}
           </Text>
         )}
 
         {storageUnavailable && (
           <NotSetUp
-            capability="Private evidence storage"
-            consequence="The stored Prowler report cannot be downloaded until private evidence storage is configured."
+            capability={t("prowler.source.storage")}
+            consequence={t("prowler.source.setup")}
             access={access}
             headingLevel={3}
           />
@@ -176,12 +178,12 @@ export function ProwlerSourceRegion({
           <Banner
             status="error"
             role="alert"
-            title="Could not download original report"
-            description={downloadError}
+            title={t("prowler.source.downloadFailed")}
+            description={t(downloadError)}
             endContent={
               canDownload ? (
                 <Button
-                  label="Retry"
+                  label={t("prowler.source.retry")}
                   variant="secondary"
                   isDisabled={downloading}
                   onClick={() => void handleDownload()}
@@ -191,26 +193,26 @@ export function ProwlerSourceRegion({
           />
         )}
 
-        <Facts placement="page" aria-label="Stored Prowler source report details">
-          <MetadataListItem label="File name">
+        <Facts placement="page" aria-label={t("prowler.source.details")}>
+          <MetadataListItem label={t("prowler.source.name")}>
             <MachineText>
               <BreakAtSeparators value={scan.fileName} />
             </MachineText>
           </MetadataListItem>
-          <MetadataListItem label="File size">
+          <MetadataListItem label={t("prowler.source.size")}>
             <Text hasTabularNumbers>{formatBytes(scan.sourceSizeBytes)}</Text>
           </MetadataListItem>
-          <MetadataListItem label="SHA-256 digest">
-            <Identifier value={scan.sourceDigest} label="stored report SHA-256 digest" />
+          <MetadataListItem label={t("prowler.source.digest")}>
+            <Identifier value={scan.sourceDigest} label={t("prowler.source.digestLabel")} />
           </MetadataListItem>
-          <MetadataListItem label="Imported">
+          <MetadataListItem label={t("prowler.source.imported")}>
             <TightStack>
               <Text><DateText value={scan.importedAt} withTime /></Text>
               {renderPerson(scan.importedByMemberId)}
             </TightStack>
           </MetadataListItem>
           {lastDownload && (
-            <MetadataListItem label="Last download">
+            <MetadataListItem label={t("prowler.source.lastDownload")}>
               {lastDownload.digestMatched === true ? (
                 <LifecycleText
                   kind="download"
@@ -237,12 +239,9 @@ export function ProwlerSourceRegion({
                     )}
                   />
                   <Text color="secondary">
-                    Download finished, but SHA-256 verification did not run in this browser. Verify the file offline
-                    with the{" "}
-                    <MachineText as="span" color="secondary">
-                      open-compliance-api verify-prowler-evidence
-                    </MachineText>{" "}
-                    command in any finding&apos;s Verify panel.
+                    <Trans ns="security-operations" i18nKey="prowler.source.unverified" components={{
+                      command: <MachineText as="span" color="secondary">{t("prowler.source.verifyCommand")}</MachineText>,
+                    }} />
                   </Text>
                 </TightStack>
               )}
