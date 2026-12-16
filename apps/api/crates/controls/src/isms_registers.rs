@@ -24,7 +24,9 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-#[derive(Clone, Copy, Deserialize, Serialize, ToSchema, sqlx::Type)]
+pub mod approvals;
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum IsmsRegisterKind {
@@ -88,7 +90,7 @@ fn vendor_id(id: &str) -> Option<i64> {
         .flatten()
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize, ToSchema, sqlx::Type)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum IsmsRegisterStatus {
@@ -97,7 +99,7 @@ pub enum IsmsRegisterStatus {
     Retired,
 }
 
-#[derive(Deserialize, Serialize, ToSchema, FromRow)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema, FromRow)]
 pub struct IsmsRegisterControl {
     id: String,
     title: String,

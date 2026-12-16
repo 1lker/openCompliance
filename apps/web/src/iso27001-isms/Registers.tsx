@@ -26,6 +26,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
+import { useRegisterApproval } from "./RegisterApproval";
 import RegisterDrawer from "./RegisterDrawer";
 import RegisterSuggestions, { suggestingKinds } from "./RegisterSuggestions";
 import { refreshRegister, registerPage, registers, registerSuggestions, statuses, statusOptions, suggestionsKey, type Kind, type Revision, type Suggestion } from "./registerApi";
@@ -171,6 +172,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
   const hasSuggestions = Boolean(suggested.data?.some(suggestion => !suggestion.dismissed));
   const retain = query.data && isTransientFailure(query.error);
   const labels = registers[kind];
+  const approval = useRegisterApproval({ access, kind, isReady: Boolean(query.data), onAccessChange, onOpenRecord: id => onNavigate({ peek: id, historyPage: 0 }) });
   const filtered = Boolean(route.q || status);
   // A register with no record has nothing to search or filter, so its toolbar waits for the first record. Once shown
   // it stays, so a search that is cleared or a last record that is retired never takes the field away mid-use.
@@ -201,7 +203,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
   }];
 
   return (
-    <Region title={labels.label} headingId={REGISTER_HEADING_ID} isFocusTarget actions={add}>
+    <Region title={labels.label} headingId={REGISTER_HEADING_ID} isFocusTarget actions={<>{add}{approval.action}</>} menu={approval.menu}>
       {hasToolbar && (
         <FilterBar label="Register filters">
           <TextInput label="Search titles" type="search" startIcon="search" hasClear value={search.draft}
@@ -211,6 +213,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
             value={status ?? "all"} onChange={value => filter({ q: search.takeCommittedDraft() || null, state: isOneOf(statuses, value) ? value : null })} />
         </FilterBar>
       )}
+      {approval.status}
       {retain && <PageFailure kind="refresh" title="Could not refresh the register"
         loadedAt={query.dataUpdatedAt} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />}
       {query.isError && !retain ? (

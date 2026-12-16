@@ -287,6 +287,10 @@ export const sectionRequirements = {
     route: "POST /api/iso-27001/soa-versions/{id}/approve",
     requires: "approval:workspace",
   },
+  approveIsmsRegister: {
+    route: "POST /api/iso-27001/registers/approvals",
+    requires: "approval:workspace",
+  },
   manageRiskAssessment: {
     route: "PUT /api/program/risks/method",
     requires: "program_management:workspace",

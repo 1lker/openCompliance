@@ -4844,3 +4844,324 @@ async fn isms_register_suggestions_come_from_the_profile_and_vendors_once() {
         ]
     );
 }
+
+async fn export_register(
+    app: &Router,
+    cookie: &str,
+    workspace: &str,
+    kind: &str,
+    format: &str,
+    approval: Value,
+) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let body = json!({
+        "workspaceId": workspace, "memberId": "cm", "kind": kind, "format": format,
+        "approvalId": approval
+    });
+    request_raw(
+        app,
+        Method::POST,
+        "/api/iso-27001/registers/exports",
+        Some(cookie),
+        Some(body),
+    )
+    .await
+}
+
+/// The text of `word/document.xml` in a DOCX file: the entry's deflated data runs to the end of
+/// its own stream.
+fn docx_document_xml(file: &[u8]) -> String {
+    use std::io::Read;
+    let name = b"word/document.xml";
+    let mut from = 0;
+    loop {
+        let header = from
+            + file[from..]
+                .windows(4)
+                .position(|bytes| bytes == b"PK\x03\x04")
+                .expect("word/document.xml in the package");
+        let field = |at: usize| usize::from(u16::from_le_bytes([file[at], file[at + 1]]));
+        let (name_length, extra_length) = (field(header + 26), field(header + 28));
+        let start = header + 30;
+        if file.get(start..start + name_length) == Some(name.as_slice()) {
+            assert_eq!(field(header + 8), 8, "deflated entry");
+            let mut xml = String::new();
+            flate2::read::DeflateDecoder::new(&file[start + name_length + extra_length..])
+                .read_to_string(&mut xml)
+                .unwrap();
+            return xml;
+        }
+        from = header + 4;
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn isms_register_approvals_track_changes_and_export_documents() {
+    const REGISTERS: &str = "/api/iso-27001/registers";
+    const APPROVALS: &str = "/api/iso-27001/registers/approvals";
+    const STATE: &str = "/api/iso-27001/registers/approvals?kind=context";
+    let pool = db_pool().await;
+    let app = test_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let presets = &[Preset::ComplianceManager];
+    let cookie = sign_in_presets(&pool, &app, &workspace, "cm", Role::Operator, presets).await;
+    let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
+    let foreign = sign_in_presets(&pool, &app, &other, "cm", Role::Operator, presets).await;
+    let read = || req_json(&app, Method::GET, STATE, &cookie, None);
+    let body = |member: &str, request: &str, digest: &Value, single_operator: Option<bool>| {
+        let mut body = json!({
+            "workspaceId": workspace, "memberId": member, "requestId": request,
+            "kind": "context", "expectedDigest": digest, "note": "Signed off at the review"
+        });
+        if let Some(single_operator) = single_operator {
+            body["singleOperator"] = json!(single_operator);
+        }
+        body
+    };
+    // `cm` writes every record; `approver` wrote none of them.
+    let approve = |request: &str, digest: &Value, single_operator: Option<bool>| {
+        let body = body("approver", request, digest, single_operator);
+        req_json(&app, Method::POST, APPROVALS, &approver, Some(body))
+    };
+    let approve_own = |request: &str, digest: &Value, single_operator: Option<bool>| {
+        let body = body("cm", request, digest, single_operator);
+        req_json(&app, Method::POST, APPROVALS, &cookie, Some(body))
+    };
+    let record = |request: &str, title: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": "cm", "requestId": request,
+            "kind": "context", "title": title, "details": "New region",
+            "response": "Plan capacity", "ownerMemberId": "cm", "reviewOn": "2027-03-20",
+            "status": "active", "linkedControlIds": []
+        })
+    };
+
+    let (status, empty) = read().await;
+    assert_eq!(status, StatusCode::OK, "{empty}");
+    assert_eq!(empty["state"], "not_approved");
+    assert_eq!(empty["approval"], Value::Null);
+    assert_eq!(empty["recordCount"], 0);
+    assert_eq!(empty["changeCount"], 0);
+    assert_eq!(empty["nextAfter"], Value::Null);
+    assert_eq!(empty["editedByYou"], false);
+    let (status, error) = approve("empty", &empty["currentDigest"], None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["error"], "isms_register_empty");
+
+    let mut ids = Vec::new();
+    for (request, title) in [("first", "Expansion"), ("second", "Supplier change")] {
+        let (status, receipt) = req_json(
+            &app,
+            Method::POST,
+            REGISTERS,
+            &cookie,
+            Some(record(request, title)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CREATED, "{receipt}");
+        ids.push(receipt["id"].as_str().unwrap().to_owned());
+    }
+    let (_, before) = read().await;
+    assert_eq!(before["state"], "not_approved");
+    assert_eq!(before["recordCount"], 2);
+    assert_eq!(before["editedByYou"], true);
+    let (_, independent) = req_json(&app, Method::GET, STATE, &approver, None).await;
+    assert_eq!(independent["currentDigest"], before["currentDigest"]);
+    assert_eq!(independent["editedByYou"], false);
+    let (status, error) = approve("stale", &empty["currentDigest"], None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["error"], "revision_changed");
+
+    // The member who made the latest edit to a record approves only as a single operator, and an
+    // independent approver never does.
+    let (status, error) = approve_own("own", &before["currentDigest"], None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{error}");
+    assert_eq!(error["error"], "independent_approver_required");
+    let (status, error) = approve("independent-single", &before["currentDigest"], Some(true)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+    assert_eq!(error["error"], "invalid_request");
+
+    let (status, first) = approve("approve-1", &before["currentDigest"], None).await;
+    assert_eq!(status, StatusCode::CREATED, "{first}");
+    let approval = &first["approval"];
+    assert_eq!(approval["sequence"], 1);
+    assert_eq!(approval["recordCount"], 2);
+    assert_eq!(approval["contentDigest"], before["currentDigest"]);
+    assert_eq!(approval["approvedBy"]["id"], "approver");
+    assert_eq!(approval["singleOperator"], false);
+    assert_eq!(approval["note"], "Signed off at the review");
+    assert_eq!(
+        approve("approve-1", &before["currentDigest"], None).await,
+        (StatusCode::OK, first.clone())
+    );
+    let (status, error) = approve("approve-1", &empty["currentDigest"], None).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{error}");
+    assert_eq!(error["error"], "request_id_reused");
+
+    let (_, unchanged) = read().await;
+    assert_eq!(unchanged["state"], "unchanged", "{unchanged}");
+    assert_eq!(unchanged["approval"], first["approval"]);
+    assert_eq!(unchanged["changes"], json!([]));
+    assert_eq!(unchanged["changeCount"], 0);
+
+    let mut edit = record("edit", "Growth");
+    edit["expectedRevision"] = json!(1);
+    edit["reviewOn"] = json!("2027-09-01");
+    let path = format!("{REGISTERS}/{}", ids[0]);
+    let (status, edited) = req_json(&app, Method::PUT, &path, &cookie, Some(edit)).await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    let (_, changed) = read().await;
+    assert_eq!(changed["state"], "changed_since_approval");
+    assert_eq!(
+        changed["changes"],
+        json!([{ "recordId": ids[0], "title": "Growth", "change": "edited", "fields": ["title", "review_on"] }])
+    );
+    let (status, added) = req_json(
+        &app,
+        Method::POST,
+        REGISTERS,
+        &cookie,
+        Some(record("third", "Remote work")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    let (_, changed) = read().await;
+    assert_eq!(changed["changes"][1]["change"], "added");
+    assert_eq!(changed["changes"][1]["recordId"], added["id"]);
+    assert_eq!(changed["changeCount"], 2);
+    assert_eq!(changed["nextAfter"], Value::Null);
+    assert_eq!(changed["recordCount"], 3);
+    let path = format!(
+        "{STATE}&after={}",
+        changed["changes"][0]["recordId"].as_str().unwrap()
+    );
+    let (status, after) = req_json(&app, Method::GET, &path, &cookie, None).await;
+    assert_eq!(status, StatusCode::OK, "{after}");
+    assert_eq!(after["changes"], json!([changed["changes"][1]]));
+    assert_eq!(after["changeCount"], 2);
+    let (status, error) = req_json(
+        &app,
+        Method::GET,
+        &format!("{STATE}&after=0"),
+        &cookie,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{error}");
+
+    let (status, second) = approve_own("approve-2", &changed["currentDigest"], Some(true)).await;
+    assert_eq!(status, StatusCode::CREATED, "{second}");
+    assert_eq!(second["approval"]["sequence"], 2);
+    assert_eq!(second["approval"]["approvedBy"]["id"], "cm");
+    assert_eq!(second["approval"]["singleOperator"], true);
+    let (_, again) = read().await;
+    assert_eq!(again["state"], "unchanged");
+    assert_eq!(again["approval"], second["approval"]);
+
+    let mut retire = record("retire", "Supplier change");
+    retire["expectedRevision"] = json!(1);
+    retire["status"] = json!("retired");
+    let path = format!("{REGISTERS}/{}", ids[1]);
+    let (status, retired) = req_json(&app, Method::PUT, &path, &cookie, Some(retire)).await;
+    assert_eq!(status, StatusCode::OK, "{retired}");
+    let (_, changed) = read().await;
+    assert_eq!(changed["changes"][0]["change"], "retired");
+    assert_eq!(changed["recordCount"], 2);
+
+    let first_id = first["approval"]["id"].clone();
+    let (status, headers, pdf) = export_register(
+        &app,
+        &cookie,
+        &workspace,
+        "context",
+        "pdf",
+        first_id.clone(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "application/pdf");
+    assert!(pdf.starts_with(b"%PDF-"));
+    assert!(
+        headers[header::CONTENT_DISPOSITION]
+            .to_str()
+            .unwrap()
+            .contains("isms-register-context-approval-1.pdf")
+    );
+    assert_eq!(
+        headers["x-content-digest"].to_str().unwrap(),
+        first["approval"]["contentDigest"].as_str().unwrap()
+    );
+    let (status, headers, docx) =
+        export_register(&app, &cookie, &workspace, "context", "docx", Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        headers[header::CONTENT_TYPE]
+            .to_str()
+            .unwrap()
+            .contains("wordprocessingml")
+    );
+    assert!(headers.get("x-content-digest").is_none());
+    assert!(docx.starts_with(b"PK\x03\x04"));
+    assert!(docx.windows(17).any(|name| name == b"word/document.xml"));
+    let mark = "None: the approver made the latest edit to a record of this register";
+    assert!(!docx_document_xml(&docx).contains(mark));
+    let second_id = second["approval"]["id"].clone();
+    let (status, _, marked) =
+        export_register(&app, &cookie, &workspace, "context", "docx", second_id).await;
+    assert_eq!(status, StatusCode::OK);
+    let xml = docx_document_xml(&marked);
+    assert!(xml.contains("Independent approver"), "{xml}");
+    assert!(xml.contains(mark), "{xml}");
+
+    // Another workspace's approval, and this workspace's approval of another register, read
+    // exactly like an approval that does not exist.
+    let (status, _, missing) = export_register(
+        &app,
+        &foreign,
+        &other,
+        "context",
+        "pdf",
+        json!("9223372036854775807"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _, foreign_body) =
+        export_register(&app, &foreign, &other, "context", "pdf", first_id.clone()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_body, missing);
+    let (status, _, other_kind) =
+        export_register(&app, &cookie, &workspace, "parties", "pdf", first_id).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(other_kind, missing);
+    let (status, _, foreign_workspace) =
+        export_register(&app, &foreign, &workspace, "context", "pdf", Value::Null).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign_workspace, missing);
+    let (_, theirs) = req_json(&app, Method::GET, STATE, &foreign, None).await;
+    assert_eq!(theirs["state"], "not_approved");
+    assert_eq!(theirs["recordCount"], 0);
+
+    let events: Vec<(String, String)> = sqlx::query_as(
+        "SELECT kind, audit_item_id FROM access_events
+         WHERE workspace_id = $1 AND kind IN ('isms_register_approved', 'isms_register_exported')
+         ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let first_id = first["approval"]["id"].as_str().unwrap();
+    let second_id = second["approval"]["id"].as_str().unwrap();
+    assert_eq!(
+        events,
+        [
+            ("isms_register_approved", first_id.to_owned()),
+            ("isms_register_approved", second_id.to_owned()),
+            ("isms_register_exported", format!("context:{first_id}")),
+            ("isms_register_exported", "context:current".to_owned()),
+            ("isms_register_exported", format!("context:{second_id}")),
+        ]
+        .map(|(kind, item)| (kind.to_owned(), item))
+    );
+}
