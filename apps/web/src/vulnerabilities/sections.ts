@@ -105,10 +105,11 @@ export type VulnerabilitySection = {
   needsAction: boolean;
   /** The first rows of each read, in the section's order. */
   rows: Vulnerability[];
-  /** How many the section holds: its rows, or the summary's count when a read has more than its first page. */
+  /**
+   * How many the section holds: its rows, or the summary's count when a read has more than its first page. With a filter
+   * the summary does not count (a search), a section cut short counts the rows it shows.
+   */
   count: number;
-  /** Whether `count` is the section's whole count; false when a read has more rows and a filter the summary does not count is set. */
-  isCountKnown: boolean;
   /**
    * The reads that have more rows than the section shows, each with the filter that lists all of it, how many that
    * filter lists when that is known, and, in a section read in parts, the part's name ("within deadline").
@@ -192,7 +193,7 @@ export function useVulnerabilitySections(
         count: isCountKnown && truncated.length === 1 ? count - wholeRows : null,
         name: section.parts.length > 1 && part.timeliness ? timelinessLabels[part.timeliness].toLowerCase() : null,
       }));
-      return { key: section.key, label: section.label, needsAction: section.needsAction, rows, count, isCountKnown, more };
+      return { key: section.key, label: section.label, needsAction: section.needsAction, rows, count, more };
     })
     : [];
 
