@@ -6,7 +6,6 @@ import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import type { ConnectorHealth, WorkspaceAccess } from "../api";
-import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import "../ui/icons";
@@ -24,7 +23,7 @@ import {
   SettingsGroup,
   TightStack,
 } from "../ui/layout";
-import { NotSetUp, SET_BY_SERVER_NOTE } from "../ui/NotSetUp";
+import { NotSetUp } from "../ui/NotSetUp";
 import { ServerCapabilityNotSetUp, serverCapabilityGuideHref } from "../server-setup/ServerCapabilityNotSetUp";
 import { Person } from "../ui/Person";
 import { Pager } from "../ui/states";
@@ -179,7 +178,7 @@ function Recipient({
   return (
     <Person
       person={{ id: delivery.recipientMemberId, displayName: delivery.recipientName ?? "", active: true }}
-      markers={delivery.recipientMemberId === viewerMemberId ? SIGNED_IN_PERSON_LABEL : undefined}
+      markers={delivery.recipientMemberId === viewerMemberId ? t("notifications.you") : undefined}
       showId={!delivery.recipientName}
       inline
       size={size}
@@ -258,7 +257,7 @@ function Reminders({ settings }: { settings: NotificationSettings }) {
     <SettingsGroup
       title={t("notifications.reminders")}
       headingId="notifications-reminders"
-      description={SET_BY_SERVER_NOTE}
+      description={t("notifications.managed")}
     >
       <SettingRows aria-label={t("notifications.reminders")}>
         <SettingRow label={t("notifications.dailyDigest")} value={<Text>{t("notifications.each", { hour: hour(settings.digestHourUtc) })}</Text>} />
@@ -483,7 +482,7 @@ function ChannelsSection({ shown, access }: { shown: Loaded; access: WorkspaceAc
     <SettingsGroup
       title={t("notifications.channels")}
       headingId="notifications-channels"
-      description={SET_BY_SERVER_NOTE}
+      description={t("notifications.managed")}
     >
       <SettingRows aria-label={t("notifications.notificationChannels")}>
         {configured.map((channel) => (

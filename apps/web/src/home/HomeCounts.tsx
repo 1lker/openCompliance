@@ -12,7 +12,6 @@ import { listAuditEngagements } from "../audit-engagements/transport";
 import { entryName, entryPack, entryReadiness, frameworkEntries, isEntryActive, type FrameworkEntry } from "../framework-packs/frameworkFamilies";
 import { packHref } from "../framework-packs/pack-display";
 import { packsQuery, readinessQuery } from "../framework-packs/queries";
-import { readinessWords } from "../framework-packs/Readiness";
 import { packKey, type FrameworkReadiness, type PackSummary } from "../framework-packs/transport";
 import { isScopeFailure } from "../framework-packs/useFrameworkPacks";
 import { myWorkQuery } from "../my-work/queries";
@@ -122,7 +121,15 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
   const name = <Mark kind="framework" id={pack.framework}><Text>{label}</Text></Mark>;
   const hasPercent = Boolean(figure && figure.percent !== null && figure.percent !== undefined);
   const gap = hasPercent && explain ? leadingGap(pack, detail.isError ? undefined : detail.data?.readiness) : undefined;
-  const words = figure ? readinessWords(figure, hasPercent ? "long" : "short") : t("home.noRequirementApplies");
+  const values = figure && hasPercent ? {
+    percent: formatCount(figure.percent!),
+    met: formatCount(figure.met),
+    total: formatCount(figure.applicable),
+    due: formatCount(figure.dueSoon),
+  } : undefined;
+  const words = figure && values
+    ? t(figure.dueSoon > 0 ? "home.readyDue" : "home.ready", values)
+    : t("home.noRequirementApplies");
   const count = figure && hasPercent
     ? t("home.met", { count: figure.applicable, value: formatCount(figure.applicable), met: formatCount(figure.met) })
     : words;
@@ -139,7 +146,7 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
       )}
       figure={figure && hasPercent ? t("home.percent", { value: formatCount(figure.percent!) }) : undefined}
       bar={figure && hasPercent
-        ? <ProgressBar label={t("home.readiness")} isLabelHidden value={figure.met} max={Math.max(figure.applicable, 1)} formatValueLabel={() => readinessWords(figure, "short")} />
+        ? <ProgressBar label={t("home.readiness")} isLabelHidden value={figure.met} max={Math.max(figure.applicable, 1)} formatValueLabel={() => t("home.short", values)} />
         : undefined}
       detail={gap ? t("home.gap", { countText: count, gap }) : count}
     />

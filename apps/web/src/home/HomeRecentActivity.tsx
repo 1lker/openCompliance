@@ -222,10 +222,10 @@ function activityText(
       if (event.kind === "member_added") return <>{actorNode} {t("activity.setup")}</>;
       if (event.kind === "access_issued") return <>{actorNode} {t("activity.self")}</>;
     }
-    if (event.kind === "member_added") return <>{actorNode} <Trans t={t} i18nKey="activity.added" components={{ subject: <bdi>{subject}</bdi> }} /></>;
-    if (event.kind === "member_role_changed") return <>{actorNode} <Trans t={t} i18nKey="activity.changed" components={{ subject: <bdi>{subject}</bdi> }} /></>;
-    if (event.kind === "access_issued") return <>{actorNode} <Trans t={t} i18nKey="activity.granted" components={{ subject: <bdi>{subject}</bdi> }} /></>;
-    if (event.kind === "access_revoked") return <>{actorNode} <Trans t={t} i18nKey="activity.revoked" components={{ subject: <bdi>{subject}</bdi> }} /></>;
+    if (event.kind === "member_added") return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.added" components={{ subject: <bdi>{subject}</bdi> }} /></>;
+    if (event.kind === "member_role_changed") return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.changed" components={{ subject: <bdi>{subject}</bdi> }} /></>;
+    if (event.kind === "access_issued") return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.granted" components={{ subject: <bdi>{subject}</bdi> }} /></>;
+    if (event.kind === "access_revoked") return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.revoked" components={{ subject: <bdi>{subject}</bdi> }} /></>;
   }
 
   if (reviewerEventKinds.has(event.kind) && event.auditItemId !== null) {
@@ -234,7 +234,7 @@ function activityText(
     const key = primaryTarget
       ? invited ? "activity.inviteTo" : "activity.removeFrom"
       : invited ? "activity.invite" : "activity.remove";
-    return <>{actorNode} <Trans t={t} i18nKey={key} components={{
+    return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey={key} components={{
       person: <bdi>{reviewer}</bdi>,
       target: <>{primaryTarget && renderTarget(primaryTarget, access)}</>,
     }} /></>;
@@ -245,14 +245,14 @@ function activityText(
     const testNode = link && canOpenTarget(access, "test")
       ? <Link href={link.href} color="inherit"><bdi>{event.testTitle}</bdi></Link>
       : <bdi>{event.testTitle}</bdi>;
-    return <>{actorNode} <Trans t={t} i18nKey="activity.settings" components={{ item: testNode }} /></>;
+    return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.settings" components={{ item: testNode }} /></>;
   }
 
   if (event.githubRepositoryName !== null) {
     const repo = <MachineText as="span"><bdi>{event.githubRepositoryName}</bdi></MachineText>;
-    if (event.kind === "github_repository_selected") return <>{actorNode} <Trans t={t} i18nKey="activity.selected" components={{ item: repo }} /></>;
+    if (event.kind === "github_repository_selected") return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.selected" components={{ item: repo }} /></>;
     if (event.kind === "github_repository_out_of_scope") {
-      return <>{actorNode} <Trans t={t} i18nKey="activity.scope" components={{ item: repo }} /></>;
+      return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.scope" components={{ item: repo }} /></>;
     }
   }
 
@@ -261,7 +261,7 @@ function activityText(
   }
 
   if (primaryTarget && i18n.exists(`shell-home:targeted.${event.kind}`)) {
-    return <>{actorNode} <Trans t={t} i18nKey={`targeted.${event.kind}`} components={{ target: <>{renderTarget(primaryTarget, access)}</> }} /></>;
+    return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey={`targeted.${event.kind}`} components={{ target: <>{renderTarget(primaryTarget, access)}</> }} /></>;
   }
   if (i18n.exists(`shell-home:event.${event.kind}`)) {
     return <>{actorNode} {t(`event.${event.kind}`)}</>;
@@ -286,7 +286,7 @@ function activityText(
   const fallback = lowerLeadWord(label);
   if (primaryTarget) {
     const recorded = fallback.startsWith("recorded ") ? fallback : t("activity.recorded", { label: fallback });
-    return <>{actorNode} <Trans t={t} i18nKey="activity.for" values={{ recorded }} components={{ target: <>{renderTarget(primaryTarget, access)}</> }} /></>;
+    return <>{actorNode} <Trans ns="shell-home" t={t} i18nKey="activity.for" values={{ recorded }} components={{ target: <>{renderTarget(primaryTarget, access)}</> }} /></>;
   }
   return <>{actorNode} {fallback}</>;
 }

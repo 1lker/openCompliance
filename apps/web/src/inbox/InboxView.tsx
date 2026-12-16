@@ -239,7 +239,7 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
       {items.length === 0 ? (
         <EmptyState
           variant="first-use"
-          hint={<Trans t={t} i18nKey="inbox.choose" components={{ settings: <Link href={viewPaths.notifications} /> }} />}
+          hint={<Trans ns="shell-home" t={t} i18nKey="inbox.choose" components={{ settings: <Link href={viewPaths.notifications}>{null}</Link> }} />}
         >
           {t("states.nothingHereYetEventsYouChose")}
         </EmptyState>
