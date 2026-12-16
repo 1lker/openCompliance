@@ -26,6 +26,7 @@ import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
 import { isPublicPagePath } from "./routes/paths";
 import { isSettingsDialogView, workspaceSectionId } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
+import { useSessionLanguage } from "./settings/language";
 import { PublicAppearanceProvider } from "./routes/publicAppearance";
 import { trustCenterSiteSlug } from "./trust-center/public/embedded";
 import { PublicTrustCenterShell } from "./trust-center/public/PublicTrustCenterShell";
@@ -67,6 +68,7 @@ function WorkspaceApp({
     access,
     overview,
     sessionResolved,
+    publicDemo,
     sessionKey,
     signOutState,
     verifyingNavigation,
@@ -79,6 +81,7 @@ function WorkspaceApp({
   } = session;
   useRouteSessionAccess(access);
   useQuerySessionScope(sessionKey, onAccessChange);
+  useSessionLanguage(publicDemo ? "demo" : access, sessionResolved && state.kind !== "loading");
   // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
   const [screenOwnsHeader, setScreenOwnsHeader] = useState(false);
   const refusedConnector = useRefusedForRole(notFound ? "" : view, access);
@@ -176,6 +179,9 @@ function WorkspaceApp({
   } else if (protectedView && state.kind === "loading") {
     // The role may change with this read: a view is denied only once the session has answered.
     content = <WorkspacePending view={notFound ? undefined : view} />;
+  } else if (publicDemo && !notFound && view === "settings") {
+    // Only the browser-local Account pane is public. All workspace routes keep their session gate.
+    content = <SettingsShell view="settings"><WorkspaceRouteOutlet view="settings" /></SettingsShell>;
   } else if (protectedView && state.kind === "denied") {
     content = (
       <Page type="register">
@@ -250,7 +256,7 @@ function WorkspaceApp({
   }
 
   // Settings is a dialog over the page the person was on: its sections, and the pending frame while one loads, open in it.
-  const settingsDialogView = !notFound && access && !needsStartRedirect && !roleRestricted
+  const settingsDialogView = !notFound && access && !publicDemo && !needsStartRedirect && !roleRestricted
     && !(protectedView && (state.kind === "denied" || state.kind === "error"))
     && isSettingsDialogView(view)
     ? view

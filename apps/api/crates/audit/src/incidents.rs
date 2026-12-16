@@ -4,12 +4,15 @@
 //! - Append-only immutable chronological timeline (DB trigger + no edit/delete routes).
 //! - Personal data breach assessment with server-computed GDPR Art. 33(1) 72-hour UTC notification
 //!   deadline, Art. 33/34 decisions & checklists, late delay-reason enforcement, and closing review.
+//! - Exercise records with recovery targets, measured results, approval and a schedule per type
+//!   (`exercise`).
 //! - Owned follow-up items created on incident close and audit engagement selection with restricted
 //!   breach fields redacted by default for external reviewers.
 
 pub mod bulk;
 pub mod clock;
 pub mod constants;
+pub mod exercise;
 pub mod routes;
 pub mod store;
 pub mod types;

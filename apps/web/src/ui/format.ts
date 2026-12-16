@@ -1,4 +1,4 @@
-import { formatDate as localizedDate, i18n } from "../i18n";
+import { formatDate as localizedDate, formatNumber, i18n } from "../i18n";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -22,15 +22,9 @@ export function isCalendarDate(value: string): boolean {
   return CALENDAR_DATE.test(value);
 }
 
-const counts = new Map<string, Intl.NumberFormat>();
-
+/** Counts use the same grouping as the member’s number preview. */
 export function formatCount(value: number): string {
-  let formatter = counts.get(i18n.language);
-  if (!formatter) {
-    formatter = new Intl.NumberFormat(i18n.language);
-    counts.set(i18n.language, formatter);
-  }
-  return formatter.format(value);
+  return formatNumber(value);
 }
 
 /** A figure passed as a node: a number is printed as a count, anything else as it is. */
@@ -52,7 +46,9 @@ export function parseInstant(value: string): Date | null {
 }
 
 function dayText(date: Date): string {
-  if (i18n.language === "tr") return localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  if (i18n.language !== "en") {
+    return localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  }
   return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""} ${date.getUTCFullYear()}`;
 }
 

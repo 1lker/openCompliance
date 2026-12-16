@@ -176,16 +176,6 @@
               }
             }
           },
-          "424": {
-            "description": "No review started. failedSources lists the systems to retry or omit.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccessReviewCollectionFailure"
-                }
-              }
-            }
-          },
           "500": {
             "description": "Access review could not be stored",
             "content": {
@@ -195,54 +185,13 @@
                 }
               }
             }
-          }
-        },
-        "x-required-capability": "program_management:workspace"
-      }
-    },
-    "/api/access-reviews/sources": {
-      "get": {
-        "tags": [
-          "access_reviews"
-        ],
-        "operationId": "accessReviewSystems",
-        "responses": {
-          "200": {
-            "description": "Available account sources",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccessReviewSystems"
-                }
-              }
-            }
           },
-          "401": {
-            "description": "Sign-in required; or a current session is required",
+          "424": {
+            "description": "No review started. failedSources lists the systems to retry or omit.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Program management required; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Sources could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
+                  "$ref": "#/components/schemas/AccessReviewCollectionFailure"
                 }
               }
             }
@@ -321,98 +270,6 @@
           },
           "500": {
             "description": "Access review could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "any_internal_member"
-      }
-    },
-    "/api/access-reviews/{id}/changes": {
-      "post": {
-        "tags": [
-          "access_reviews"
-        ],
-        "operationId": "recordAccessChange",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Access review ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecordAccessChange"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Change completed",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccessReviewDetail"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "Invalid completion date or reference",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Cannot confirm own account; or the route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Review or account unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Review or decision changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -515,88 +372,6 @@
           },
           "500": {
             "description": "Decision could not be stored",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "any_internal_member"
-      }
-    },
-    "/api/access-reviews/{id}/export": {
-      "post": {
-        "tags": [
-          "access_reviews"
-        ],
-        "operationId": "exportAccessReview",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "description": "Access review ID",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExportAccessReview"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Signed review and its decisions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AccessReviewDetail"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Review unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The review is not signed off",
             "content": {
               "application/json": {
                 "schema": {
@@ -44069,6 +43844,210 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/incidents/{id}/exercise": {
+      "put": {
+        "tags": [
+          "incidents::exercise"
+        ],
+        "operationId": "upsertIncidentExercise",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertExercise"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Exercise record saved: type, scenario, participants, dates, recovery targets and measured results, and restore proof",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid exercise record, or a result with both a measurement and a reason",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is not an exercise, is closed, or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Exercise record could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/incidents/{id}/exercise/approval": {
+      "post": {
+        "tags": [
+          "incidents::exercise"
+        ],
+        "operationId": "approveIncidentExercise",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Incident ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveExercise"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Closed exercise approved by a member other than its owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IncidentDetailResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid ID or note",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or capability refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Incident not found in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The record is not a closed exercise, is already approved, the approver owns it, or the request ID conflicts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Approval could not be recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/incidents/{id}/follow-ups/{follow_up_id}/complete": {
       "post": {
         "tags": [
@@ -47388,6 +47367,57 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/language-settings": {
+      "get": {
+        "tags": [
+          "language_settings"
+        ],
+        "operationId": "readLanguageSettings",
+        "responses": {
+          "200": {
+            "description": "The signed-in member's language and the workspace default",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The languages could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/management-reviews": {
       "get": {
         "tags": [
@@ -48435,6 +48465,87 @@
           },
           "500": {
             "description": "The inbox could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/me/language": {
+      "put": {
+        "tags": [
+          "language_settings"
+        ],
+        "operationId": "setMyLanguage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLanguage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The signed-in member's language saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Expected a language code or auto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The language could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -84923,6 +85034,87 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/workspace/language": {
+      "put": {
+        "tags": [
+          "language_settings"
+        ],
+        "operationId": "setWorkspaceLanguage",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLanguage"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The workspace default language saved by an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LanguageSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Expected a language code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The default language could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/logo": {
       "get": {
         "tags": [
@@ -86029,6 +86221,231 @@
         },
         "x-required-capability": "workspace_administration:workspace"
       }
+    },
+    "/api/access-reviews/sources": {
+      "get": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "accessReviewSystems",
+        "responses": {
+          "200": {
+            "description": "Available account sources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewSystems"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Sources could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/access-reviews/{id}/changes": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "recordAccessChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAccessChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid completion date or reference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cannot confirm own account; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Review or account unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Review or decision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/export": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "exportAccessReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportAccessReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed review and its decisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Review unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The review is not signed off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
     }
   },
   "components": {
@@ -86376,10 +86793,6 @@
           "id": {
             "type": "string"
           },
-          "openChangeCount": {
-            "type": "integer",
-            "format": "int64"
-          },
           "openRemovalCount": {
             "type": "integer",
             "format": "int64",
@@ -86431,6 +86844,10 @@
           },
           "systemName": {
             "type": "string"
+          },
+          "openChangeCount": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -86458,36 +86875,6 @@
           "account": {
             "type": "string",
             "description": "The account's identifier in the system: a member ID, a login or an email."
-          },
-          "changeRecordedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "changeRecordedBy": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/PersonRef"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "changeReference": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "changedOn": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date"
           },
           "decidedAt": {
             "type": [
@@ -86522,28 +86909,6 @@
               "null"
             ]
           },
-          "email": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "fetchedAt": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "groups": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
-          },
           "id": {
             "type": "string"
           },
@@ -86551,28 +86916,9 @@
             "type": "boolean",
             "description": "Whether the account belongs to a member of this workspace."
           },
-          "lastActivity": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "date-time"
-          },
-          "mfa": {
-            "type": [
-              "boolean",
-              "null"
-            ]
-          },
           "own": {
             "type": "boolean",
             "description": "The viewer's own account, which they may not decide."
-          },
-          "provider": {
-            "type": [
-              "string",
-              "null"
-            ]
           },
           "reason": {
             "type": [
@@ -86620,6 +86966,77 @@
           },
           "state": {
             "$ref": "#/components/schemas/AccessReviewAccountState"
+          },
+          "changeRecordedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "changeRecordedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changeReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "lastActivity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "mfa": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -86633,24 +87050,6 @@
           "removal_open",
           "removed"
         ]
-      },
-      "AccessReviewCollectionFailure": {
-        "type": "object",
-        "required": [
-          "error",
-          "failedSources"
-        ],
-        "properties": {
-          "error": {
-            "type": "string"
-          },
-          "failedSources": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
       },
       "AccessReviewDetail": {
         "type": "object",
@@ -86764,25 +87163,6 @@
           "in_review",
           "completed"
         ]
-      },
-      "AccessReviewSystems": {
-        "type": "object",
-        "description": "Only the systems available to this workspace, without connector settings or credentials.",
-        "required": [
-          "access",
-          "providers"
-        ],
-        "properties": {
-          "access": {
-            "$ref": "#/components/schemas/Member"
-          },
-          "providers": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
       },
       "AcknowledgeAllItem": {
         "type": "object",
@@ -89523,6 +89903,35 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApproveExercise": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "workspaceId": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -117043,7 +117452,11 @@
           "exception_pending",
           "exception_withdrawn",
           "exclusion_rationale_required",
+          "exercise_already_approved",
+          "exercise_approver_is_owner",
           "exercise_flag_immutable",
+          "exercise_not_closed",
+          "exercise_results_required",
           "expiry_beyond_maximum",
           "expiry_too_late",
           "export_too_large",
@@ -117287,6 +117700,7 @@
           "no_library_update",
           "nonconformity_already_closed",
           "nonconformity_already_exists",
+          "not_an_exercise",
           "not_acceptance_proposer",
           "not_exception_proposer",
           "not_found",
@@ -120226,6 +120640,29 @@
         },
         "additionalProperties": false
       },
+      "ExerciseApproval": {
+        "type": "object",
+        "required": [
+          "approvedBy",
+          "approvedAt",
+          "note"
+        ],
+        "properties": {
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "ExerciseFilter": {
         "type": "string",
         "enum": [
@@ -120234,21 +120671,155 @@
           "include"
         ]
       },
-      "ExportAccessReview": {
+      "ExerciseRecord": {
         "type": "object",
         "required": [
-          "workspaceId",
-          "memberId"
+          "exerciseType",
+          "scenario",
+          "participants",
+          "startedAt",
+          "endedAt",
+          "recoveryTime",
+          "recoveryPoint",
+          "restoredSummary",
+          "restoreVerificationOutput",
+          "approval"
         ],
         "properties": {
-          "memberId": {
+          "approval": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseApproval"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "exerciseType": {
+            "$ref": "#/components/schemas/ExerciseType"
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The people who took part, by name or role; they need not be workspace members."
+          },
+          "recoveryPoint": {
+            "$ref": "#/components/schemas/RecoveryResult"
+          },
+          "recoveryTime": {
+            "$ref": "#/components/schemas/RecoveryResult"
+          },
+          "restoreVerificationOutput": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Output of a restore verification, such as `open-compliance-api verify-recovery`."
+          },
+          "restoredSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "scenario": {
             "type": "string"
           },
-          "workspaceId": {
-            "type": "string"
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ExerciseScheduleSetting": {
+        "type": "object",
+        "description": "How often one exercise type is due; `intervalMonths` null means it has no schedule.",
+        "required": [
+          "exerciseType",
+          "intervalMonths"
+        ],
+        "properties": {
+          "exerciseType": {
+            "$ref": "#/components/schemas/ExerciseType"
+          },
+          "intervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
           }
         },
         "additionalProperties": false
+      },
+      "ExerciseScheduleState": {
+        "type": "string",
+        "enum": [
+          "not_scheduled",
+          "never_held",
+          "on_track",
+          "due_soon",
+          "overdue"
+        ]
+      },
+      "ExerciseScheduleStatus": {
+        "type": "object",
+        "description": "Where one exercise type stands against its schedule.",
+        "required": [
+          "exerciseType",
+          "intervalMonths",
+          "lastHeldAt",
+          "dueOn",
+          "state"
+        ],
+        "properties": {
+          "dueOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "exerciseType": {
+            "$ref": "#/components/schemas/ExerciseType"
+          },
+          "intervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "lastHeldAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the latest closed exercise of this type ended (or was closed, when it has no end time)."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ExerciseScheduleState"
+          }
+        }
+      },
+      "ExerciseType": {
+        "type": "string",
+        "enum": [
+          "tabletop",
+          "technical_restore",
+          "failover"
+        ]
       },
       "ExportDsrRequest": {
         "type": "object",
@@ -128550,6 +129121,7 @@
           "followUpItems",
           "engagements",
           "breachAssessment",
+          "exercise",
           "timeline",
           "timelineNextBefore",
           "createdAt",
@@ -128641,6 +129213,17 @@
             "items": {
               "$ref": "#/components/schemas/IncidentEngagementPin"
             }
+          },
+          "exercise": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseRecord",
+                "description": "The exercise record of an incident marked as an exercise, once it is added."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "followUpItems": {
             "type": "array",
@@ -128993,6 +129576,7 @@
           "hasMore",
           "summary",
           "settings",
+          "exerciseSchedule",
           "incidents"
         ],
         "properties": {
@@ -129002,6 +129586,13 @@
           "asOf": {
             "type": "string",
             "format": "date-time"
+          },
+          "exerciseSchedule": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExerciseScheduleStatus"
+            },
+            "description": "Each exercise type against its schedule: last held, next due, and due or overdue state."
           },
           "hasMore": {
             "type": "boolean",
@@ -129174,6 +129765,8 @@
           "openFollowUpCount",
           "engagementCount",
           "breach",
+          "exerciseType",
+          "exerciseApproved",
           "createdAt",
           "updatedAt"
         ],
@@ -129230,6 +129823,21 @@
           "engagementCount": {
             "type": "integer",
             "format": "int64"
+          },
+          "exerciseApproved": {
+            "type": "boolean",
+            "description": "Whether a closed exercise has been approved."
+          },
+          "exerciseType": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ExerciseType",
+                "description": "The type of an exercise that has its exercise record; null otherwise."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -129409,7 +130017,8 @@
           "breachDueSoonHours",
           "severityTiers",
           "art33Checklist",
-          "art34Checklist"
+          "art34Checklist",
+          "exerciseSchedule"
         ],
         "properties": {
           "art33Checklist": {
@@ -129433,6 +130042,13 @@
             ],
             "format": "int32",
             "description": "Hours before the 72-hour GDPR Art. 33(1) deadline that count as due soon; null disables\ndue-soon warnings."
+          },
+          "exerciseSchedule": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExerciseScheduleSetting"
+            },
+            "description": "How often each exercise type is due (every type, in a fixed order)."
           },
           "severityTiers": {
             "type": "array",
@@ -136791,6 +137407,27 @@
           }
         },
         "additionalProperties": false
+      },
+      "LanguageSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "language",
+          "workspaceDefault"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "language": {
+            "type": "string",
+            "description": "The member's choice, or `auto` to follow the browser."
+          },
+          "workspaceDefault": {
+            "type": "string",
+            "description": "Used only on Auto when no browser language is available."
+          }
+        }
       },
       "LegalHold": {
         "type": "object",
@@ -160227,35 +160864,6 @@
           }
         }
       },
-      "RecordAccessChange": {
-        "type": "object",
-        "required": [
-          "workspaceId",
-          "memberId",
-          "accountId",
-          "changedOn",
-          "reference"
-        ],
-        "properties": {
-          "accountId": {
-            "type": "string"
-          },
-          "changedOn": {
-            "type": "string",
-            "format": "date"
-          },
-          "memberId": {
-            "type": "string"
-          },
-          "reference": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
       "RecordAccessDecision": {
         "type": "object",
         "description": "Changes and revocations require a reason.",
@@ -161519,6 +162127,46 @@
           "unverified",
           "not_checked"
         ]
+      },
+      "RecoveryResult": {
+        "type": "object",
+        "description": "One recovery objective of an exercise: the target from the continuity plan and what the exercise measured.",
+        "required": [
+          "targetMinutes",
+          "measuredMinutes",
+          "notMeasuredReason",
+          "met"
+        ],
+        "properties": {
+          "measuredMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "met": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the measured result is within the target; null without both figures."
+          },
+          "notMeasuredReason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why the exercise did not measure this objective."
+          },
+          "targetMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          }
+        }
       },
       "RecoveryTransientSignIn": {
         "type": "string",
@@ -172941,6 +173589,28 @@
         },
         "additionalProperties": false
       },
+      "SetLanguage": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "language"
+        ],
+        "properties": {
+          "language": {
+            "type": "string",
+            "description": "A registered language code, or `auto` for the member's own setting only."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string",
+            "description": "The workspace and member expected by the caller, checked against the current session."
+          }
+        },
+        "additionalProperties": false
+      },
       "SetSuggestionDismissed": {
         "type": "object",
         "required": [
@@ -173303,18 +173973,18 @@
           "memberId"
         ],
         "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          },
           "confirmedKeepIds": {
             "type": "array",
             "items": {
               "type": "string"
             },
             "description": "The independent signer's explicit second decision for each unlinked account kept."
-          },
-          "memberId": {
-            "type": "string"
-          },
-          "workspaceId": {
-            "type": "string"
           }
         },
         "additionalProperties": false
@@ -176138,27 +176808,12 @@
             },
             "description": "The pasted list; required for a pasted list, absent otherwise."
           },
-          "csv": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "dueOn": {
             "type": "string",
             "format": "date"
           },
           "memberId": {
             "type": "string"
-          },
-          "providers": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
           },
           "requestId": {
             "type": "string"
@@ -176181,6 +176836,21 @@
           },
           "workspaceId": {
             "type": "string"
+          },
+          "csv": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "providers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
@@ -182529,6 +183199,16 @@
             ],
             "format": "int32"
           },
+          "exerciseSchedule": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ExerciseScheduleSetting"
+            },
+            "description": "The exercise schedule to save; left out, the schedule stays as it is."
+          },
           "memberId": {
             "type": "string"
           },
@@ -183753,6 +184433,107 @@
                 "type": "null"
               }
             ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpsertExercise": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "exerciseType",
+          "scenario",
+          "startedAt"
+        ],
+        "properties": {
+          "endedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "exerciseType": {
+            "$ref": "#/components/schemas/ExerciseType"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "participants": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "restoreVerificationOutput": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "restoredSummary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rpoMeasuredMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "rpoNotMeasuredReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rpoTargetMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "rtoMeasuredMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "rtoNotMeasuredReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rtoTargetMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "scenario": {
+            "type": "string"
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
           },
           "workspaceId": {
             "type": "string"
@@ -188158,6 +188939,88 @@
             "$ref": "#/components/schemas/IsmsRegisterStatus"
           },
           "title": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccessReviewCollectionFailure": {
+        "type": "object",
+        "required": [
+          "error",
+          "failedSources"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "failedSources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "AccessReviewSystems": {
+        "type": "object",
+        "description": "Only the systems available to this workspace, without connector settings or credentials.",
+        "required": [
+          "access",
+          "providers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ExportAccessReview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "RecordAccessChange": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountId",
+          "changedOn",
+          "reference"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "changedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reference": {
             "type": "string"
           },
           "workspaceId": {

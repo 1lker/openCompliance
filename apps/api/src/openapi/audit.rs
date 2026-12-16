@@ -174,6 +174,8 @@ define_openapi! {
         incidents::routes::append_timeline,
         incidents::routes::upsert_breach,
         incidents::routes::close,
+        incidents::exercise::upsert_exercise,
+        incidents::exercise::approve_exercise,
         incidents::routes::complete_follow_up,
         incidents::routes::pin_engagement,
         incidents::routes::unpin_engagement,

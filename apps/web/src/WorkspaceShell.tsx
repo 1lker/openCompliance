@@ -266,7 +266,7 @@ export default function WorkspaceShell({
 }) {
   const [aboutOpen, setAboutOpen] = useState(false);
   const pageHeadingId = useId();
-  const { locationHref, search } = useWorkspaceRoute();
+  const { locationHref, search, publicDemo } = useWorkspaceRoute();
   notePacksNavigation(locationHref);
   const identity = useExampleIdentity(access);
   const rememberedRail = access ? readRememberedRail(access) : {};
@@ -402,7 +402,13 @@ export default function WorkspaceShell({
     isSelected: view === "inbox",
     count: inboxUnread,
   } : undefined;
-  const pinnedFooterNav = access ? resolvePinnedSettingsItem(access, view) : undefined;
+  const pinnedFooterNav = publicDemo ? {
+    key: "settings",
+    label: views.settings.label,
+    href: workspaceHref("settings", { section: "account" }),
+    icon: viewIcons.settings,
+    isSelected: view === "settings",
+  } : access ? resolvePinnedSettingsItem(access, view) : undefined;
   const publicLinks = !access ? publicViewKeys.map((key) => ({
     key,
     label: views[key].label,

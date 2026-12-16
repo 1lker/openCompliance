@@ -6,7 +6,7 @@ use crate::{
     incidents, installation_identity, limits, members, my_work, oidc_routes, ops_health,
     ops_metrics, setup_check, vendors, workspace_activity, workspace_brand, workspace_name,
 };
-use open_compliance_identity::{roles, scim};
+use open_compliance_identity::{language_settings, roles, scim};
 
 define_openapi! {
     pub(super) struct SystemApi("system");
@@ -20,6 +20,9 @@ define_openapi! {
         approval_example::switch::roster_list,
         approval_example::switch::switch,
         assignment_members::list,
+        language_settings::read,
+        language_settings::set_mine,
+        language_settings::set_default,
         workspace_name::rename,
         workspace_brand::read,
         workspace_brand::set_website,

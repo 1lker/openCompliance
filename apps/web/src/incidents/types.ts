@@ -86,6 +86,16 @@ export const FOLLOW_UP_STATUSES = ["open", "completed"] as const satisfies reado
 type Classification = Schemas["Classification"];
 const CLASSIFICATIONS = ["internal", "confidential", "restricted"] as const satisfies readonly Classification[];
 
+export type ExerciseType = Schemas["ExerciseType"];
+export const EXERCISE_TYPES = ["tabletop", "technical_restore", "failover"] as const satisfies readonly ExerciseType[];
+export type ExerciseRecord = Schemas["ExerciseRecord"];
+export type RecoveryResult = Schemas["RecoveryResult"];
+export type ExerciseScheduleSetting = Schemas["ExerciseScheduleSetting"];
+export type ExerciseScheduleStatus = Schemas["ExerciseScheduleStatus"];
+export type ExerciseScheduleState = Schemas["ExerciseScheduleState"];
+const EXERCISE_SCHEDULE_STATES = ["not_scheduled", "never_held", "on_track", "due_soon", "overdue"] as const satisfies readonly ExerciseScheduleState[];
+export type UpsertExerciseInput = Omit<Schemas["UpsertExercise"], WriteEnvelopeKeys>;
+
 export type PersonRef = Schemas["PersonRef"];
 export type SeverityTierSetting = Schemas["SeverityTierSetting"];
 export type ChecklistStep = Schemas["ChecklistStep"];
@@ -273,6 +283,67 @@ export function decodeIncidentSettings(value: unknown): IncidentWorkspaceSetting
     severityTiers: value.severityTiers.map(decodeSeverityTierSetting),
     art33Checklist: value.art33Checklist.map(decodeChecklistItem),
     art34Checklist: value.art34Checklist.map(decodeChecklistItem),
+    exerciseSchedule: decodeExerciseSchedule(value.exerciseSchedule),
+  };
+}
+
+/** Every exercise type with its interval; a payload without a schedule reads as no type scheduled. */
+function decodeExerciseSchedule(value: unknown): ExerciseScheduleSetting[] {
+  const items = Array.isArray(value) ? value : [];
+  return EXERCISE_TYPES.map((exerciseType) => {
+    const item = items.find((candidate) => isRecord(candidate) && candidate.exerciseType === exerciseType);
+    return {
+      exerciseType,
+      intervalMonths: isRecord(item) ? asOptionalCount(item.intervalMonths, "intervalMonths") : null,
+    };
+  });
+}
+
+function decodeExerciseScheduleStatus(value: unknown): ExerciseScheduleStatus[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    if (!isRecord(item)) throw new Error("Invalid exercise schedule status");
+    return {
+      exerciseType: asOneOf(item.exerciseType, EXERCISE_TYPES, "exerciseType"),
+      intervalMonths: asOptionalCount(item.intervalMonths, "intervalMonths"),
+      lastHeldAt: asOptionalTimestamp(item.lastHeldAt, "lastHeldAt"),
+      dueOn: asOptionalString(item.dueOn, "dueOn"),
+      state: asOneOf(item.state, EXERCISE_SCHEDULE_STATES, "schedule state"),
+    };
+  });
+}
+
+function decodeRecoveryResult(value: unknown, field: string): RecoveryResult {
+  if (!isRecord(value)) throw new Error(`Invalid ${field}`);
+  return {
+    targetMinutes: asOptionalCount(value.targetMinutes, `${field} targetMinutes`),
+    measuredMinutes: asOptionalCount(value.measuredMinutes, `${field} measuredMinutes`),
+    notMeasuredReason: asOptionalString(value.notMeasuredReason, `${field} notMeasuredReason`),
+    met: value.met === null || value.met === undefined ? null : asBoolean(value.met, `${field} met`),
+  };
+}
+
+export function decodeExerciseRecord(value: unknown): ExerciseRecord | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value)) throw new Error("Invalid exercise record payload");
+  const approval = value.approval;
+  return {
+    exerciseType: asOneOf(value.exerciseType, EXERCISE_TYPES, "exerciseType"),
+    scenario: asNonEmptyString(value.scenario, "scenario"),
+    participants: asStringArray(value.participants, "participants"),
+    startedAt: asTimestamp(value.startedAt, "startedAt"),
+    endedAt: asOptionalTimestamp(value.endedAt, "endedAt"),
+    recoveryTime: decodeRecoveryResult(value.recoveryTime, "recoveryTime"),
+    recoveryPoint: decodeRecoveryResult(value.recoveryPoint, "recoveryPoint"),
+    restoredSummary: asOptionalString(value.restoredSummary, "restoredSummary"),
+    restoreVerificationOutput: asOptionalString(value.restoreVerificationOutput, "restoreVerificationOutput"),
+    approval: isRecord(approval)
+      ? {
+        approvedBy: decodeRequiredPerson(approval.approvedBy, "approvedBy"),
+        approvedAt: asTimestamp(approval.approvedAt, "approvedAt"),
+        note: asOptionalString(approval.note, "approval note"),
+      }
+      : null,
   };
 }
 
@@ -337,6 +408,8 @@ export function decodeIncidentSummary(value: unknown): IncidentSummary {
     openFollowUpCount: asCount(value.openFollowUpCount, "openFollowUpCount"),
     engagementCount: asCount(value.engagementCount, "engagementCount"),
     breach: decodeBreachSummary(value.breach),
+    exerciseType: asOptionalOneOf(value.exerciseType, EXERCISE_TYPES, "exerciseType"),
+    exerciseApproved: value.exerciseApproved === true,
     createdAt: asTimestamp(value.createdAt, "createdAt"),
     updatedAt: asTimestamp(value.updatedAt, "updatedAt"),
   };
@@ -471,6 +544,7 @@ export function decodeIncidentDetail(value: unknown): IncidentDetail {
       };
     }),
     breachAssessment: decodeBreachAssessment(value.breachAssessment),
+    exercise: decodeExerciseRecord(value.exercise),
     timeline: value.timeline.map(decodeTimelineEntry),
     timelineNextBefore: asOptionalString(value.timelineNextBefore, "timelineNextBefore"),
     createdBy: decodeRequiredPerson(value.createdBy, "createdBy"),
@@ -489,6 +563,7 @@ export function decodeIncidentPage(value: unknown): IncidentPage {
     hasMore: value.hasMore === undefined ? nextBefore !== null : asBoolean(value.hasMore, "hasMore"),
     summary: decodeIncidentRegisterSummary(value.summary),
     settings: decodeIncidentSettings(value.settings),
+    exerciseSchedule: decodeExerciseScheduleStatus(value.exerciseSchedule),
     incidents: value.incidents.map(decodeIncidentSummary),
   };
 }

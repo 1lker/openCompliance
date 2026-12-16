@@ -10,3 +10,5 @@ export {
   type SingleFactDialogsProps,
 } from "./SingleFactDialogs";
 export { TimelineEntryDrawer, type TimelineEntryDrawerProps } from "./TimelineEntryDrawer";
+export { ExerciseRecordDrawer } from "./ExerciseRecordDrawer";
+export { ApproveExerciseDialog } from "./ApproveExerciseDialog";

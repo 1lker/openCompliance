@@ -256,6 +256,8 @@ function toSummary(detail: IncidentDetail): IncidentSummary {
     openFollowUpCount: detail.openFollowUpCount,
     engagementCount: detail.engagementCount,
     breach: detail.breach,
+    exerciseType: detail.exercise?.exerciseType ?? null,
+    exerciseApproved: Boolean(detail.exercise?.approval),
     createdAt: detail.createdAt,
     updatedAt: detail.updatedAt,
   };

@@ -64,7 +64,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 227] {
+fn writers() -> [Writer; 229] {
     [
         Writer {
             name: "start an access review",
@@ -542,6 +542,20 @@ fn writers() -> [Writer; 227] {
                 })
             },
             event: Some("external_finding_updated"),
+        },
+        Writer {
+            name: "set my language",
+            method: Method::PUT,
+            path: "/api/me/language",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "language": "tr"}),
+            event: Some("member_language_changed"),
+        },
+        Writer {
+            name: "set the workspace language",
+            method: Method::PUT,
+            path: "/api/workspace/language",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "language": "tr"}),
+            event: Some("workspace_language_changed"),
         },
         Writer {
             name: "rename the workspace",
