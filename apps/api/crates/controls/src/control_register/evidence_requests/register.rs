@@ -37,6 +37,7 @@ use crate::{
         revisions::require_control,
     },
     errors::{self, conflict, invalid, invalid_code},
+    framework_packs::Origin,
     people::{self, NamesPeople},
     valid_id,
     validation::{positive_id, single_line_text, text},
@@ -209,6 +210,10 @@ struct RegisterRequirement {
     pack_id: String,
     /// The framework's name, as its pack records it.
     framework: String,
+    /// The pack's framework identifier and origin: the parts of a framework shipped in parts
+    /// (SOC 2) are shown as one framework.
+    slug: String,
+    origin: Origin,
     identifier: String,
 }
 
@@ -269,6 +274,9 @@ struct RegisterControl {
 struct RegisterFramework {
     id: String,
     name: String,
+    /// The pack's framework identifier and origin, as on a request's requirements.
+    slug: String,
+    origin: Origin,
 }
 
 #[derive(FromRow)]
@@ -427,7 +435,7 @@ fn register_sql() -> String {
                 'total',count(*)) FROM filtered) AS counts,
             COALESCE((SELECT jsonb_agg(projection ORDER BY projection.due_on,projection.control_id::bigint,projection.id::bigint) FROM (
                 SELECT {fields},{assignee} AS assignee,page.state,page.awaiting_submission,
-                    COALESCE((SELECT jsonb_agg(jsonb_build_object('packId',pack.id::text,'framework',pack.name,
+                    COALESCE((SELECT jsonb_agg(jsonb_build_object('packId',pack.id::text,'framework',pack.name,'slug',pack.framework,'origin',pack.origin,
                                     'identifier',requirement.identifier) ORDER BY pack.name,pack.id,requirement.position)
                         FROM framework_requirement_mappings mapping
                         JOIN framework_pack_requirements requirement
@@ -449,7 +457,7 @@ fn register_sql() -> String {
             COALESCE((SELECT jsonb_agg(jsonb_build_object('id',control.id::text,'title',control.title)
                           ORDER BY control.title,control.id)
                 FROM control_freshness control),'[]'::jsonb) AS controls,
-            COALESCE((SELECT jsonb_agg(jsonb_build_object('id',pack.id::text,'name',pack.name) ORDER BY pack.name,pack.id)
+            COALESCE((SELECT jsonb_agg(jsonb_build_object('id',pack.id::text,'name',pack.name,'slug',pack.framework,'origin',pack.origin) ORDER BY pack.name,pack.id)
                 FROM framework_packs pack WHERE pack.workspace_id=$1 AND {PACK_ACTIVE}),'[]'::jsonb) AS frameworks
          FROM input",
         ctes = register_ctes(),

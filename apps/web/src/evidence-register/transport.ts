@@ -1,3 +1,4 @@
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { ControlScopeError, isControlDate, requestControlResponse } from "../controls/transport";
@@ -25,6 +26,8 @@ import {
 type Schemas = components["schemas"];
 export type RegisterCounts = Schemas["RegisterCounts"];
 export type RegisterOption = { id: string; label: string };
+/** An active framework pack for the filter, with the framework it belongs to when it is one part of a framework. */
+export type RegisterFrameworkOption = RegisterOption & { group: { key: string; name: string } };
 export type RegisterRequest = Omit<Schemas["RegisterRequest"], "assignee"> & { assignee: PersonRecord };
 export type EvidenceRegister = {
   asOf: string;
@@ -36,7 +39,7 @@ export type EvidenceRegister = {
   nextAfter: Schemas["RegisterCursor"] | null;
   owners: PersonRecord[];
   controls: RegisterOption[];
-  frameworks: RegisterOption[];
+  frameworks: RegisterFrameworkOption[];
 };
 export type RequestKey = Schemas["RegisterRequestKey"];
 export type BulkOutcome = Pick<Schemas["BulkOutcome"], "updated" | "skipped" | "remaining" | "nextAfter" | "fingerprint">;
@@ -103,9 +106,12 @@ function decodeRequest(value: unknown): RegisterRequest {
     assigneeMemberId, assigneeActive, assignee, dueOn, state: state as RegisterState, awaitingSubmission,
     lastSubmittedAt,
     requirements: row.requirements.map((requirement) => {
-      const { packId, framework, identifier } = record(requirement);
+      const { packId, framework, slug, origin, identifier } = record(requirement);
       if (!isProgramRecordId(packId)) throw new ControlScopeError();
-      return { packId, framework: text(framework, TITLE_MAX), identifier: text(identifier, EXTERNAL_CODE_MAX) };
+      return {
+        packId, framework: text(framework, TITLE_MAX), slug: typeof slug === "string" ? slug : "",
+        origin: origin === "shipped" ? "shipped" : "custom", identifier: text(identifier, EXTERNAL_CODE_MAX),
+      };
     }),
   };
 }
@@ -155,7 +161,11 @@ export async function listEvidenceRegister(access: WorkspaceAccess, route: Regis
       return person;
     }),
     controls: decodeOptions(payload.controls, "title"),
-    frameworks: decodeOptions(payload.frameworks, "name"),
+    frameworks: decodeOptions(payload.frameworks, "name").map((option, index) => {
+      const { slug, origin } = record((payload.frameworks as unknown[])[index]);
+      const group = origin === "shipped" && typeof slug === "string" ? frameworkGroup(slug, option.label) : undefined;
+      return { ...option, group: group?.part ? { key: group.key, name: group.name } : { key: option.id, name: option.label } };
+    }),
   };
 }
 
