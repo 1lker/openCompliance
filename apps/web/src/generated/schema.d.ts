@@ -46328,8 +46328,8 @@ export interface operations {
                  *     page).
                  */
                 after?: string;
-                /** @description Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc. */
-                sort?: "newest" | "title_asc" | "title_desc" | "date_desc" | "date_asc";
+                /** @description Order of the page: newest (default), title_asc, title_desc, date_desc, date_asc or needs_action. */
+                sort?: "newest" | "title_asc" | "title_desc" | "date_desc" | "date_asc" | "needs_action";
                 /** @description 1-based page number; cannot be combined with after. */
                 page?: string;
             };

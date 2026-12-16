@@ -6,7 +6,11 @@ export type ChangeRecordTab = "overview" | "implementation" | "history";
 
 export const CHANGE_RECORD_TABS: readonly ChangeRecordTab[] = ["overview", "implementation", "history"];
 
+/** The order of a register address that names none: who must act first. */
+export const DEFAULT_CHANGE_SORT: ChangeSort = "needs_action";
+
 export const CHANGE_SORT_OPTIONS: { value: ChangeSort; label: string }[] = [
+  { value: "needs_action", label: "Needs action first" },
   { value: "newest", label: "Newest first" },
   { value: "title_asc", label: "Title (A–Z)" },
   { value: "title_desc", label: "Title (Z–A)" },
@@ -59,7 +63,7 @@ function parsePeekId(value: string | null): string | null {
 }
 
 function parseSort(value: string | null): ChangeSort {
-  return CHANGE_SORT_OPTIONS.find((option) => option.value === value)?.value ?? "newest";
+  return CHANGE_SORT_OPTIONS.find((option) => option.value === value)?.value ?? DEFAULT_CHANGE_SORT;
 }
 
 function parseSortedPage(value: string | null): number {
@@ -94,10 +98,10 @@ export function parseChangeRegisterRoute(search: string): ChangeRegisterRoute {
   };
 }
 
-/** Sets the order and page of a register route on search params: the cursor in newest order, a page number otherwise. */
+/** Sets a picked order and the page of a register route on search params: the cursor in newest order, a page number otherwise. */
 function setPaging(params: URLSearchParams, route: Pick<ChangeRegisterRoute, "sort" | "after" | "page">) {
+  if (route.sort !== DEFAULT_CHANGE_SORT) params.set("sort", route.sort);
   if (route.sort !== "newest") {
-    params.set("sort", route.sort);
     if (route.page >= 2) params.set("page", String(route.page));
   } else if (route.after) {
     params.set("after", route.after);
@@ -165,7 +169,7 @@ export function changeRecordHref(
     type: null,
     category: null,
     source: null,
-    sort: "newest",
+    sort: DEFAULT_CHANGE_SORT,
     after: null,
     page: 1,
   };

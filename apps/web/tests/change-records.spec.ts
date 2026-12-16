@@ -1254,6 +1254,7 @@ test("orders changes on the server from the sort menu, keeps the order in the ad
 
   await page.goto("/changes");
   await expect(firstRow).toContainText(awaitingApprovalOtherRequester.title);
+  expect(listRequests.at(-1)?.get("sort")).toBe("needs_action");
 
   await page.getByRole("button", { name: /^Sort: / }).click();
   await page.getByRole("menuitemradio", { name: "Title (A–Z)", exact: true }).click();
@@ -1272,16 +1273,24 @@ test("orders changes on the server from the sort menu, keeps the order in the ad
   expect(listRequests.at(-1)?.get("page")).toBe("2");
   expect(listRequests.at(-1)?.get("after")).toBeNull();
 
-  // The order survives a reload, and newest first leaves the address without an order or page.
+  // The order survives a reload. Newest first is a picked order too: it stays in the address and survives a reload.
   await page.reload();
   await expect(page.getByRole("link", { name: secondPageChange.title })).toBeVisible();
   expect(listRequests.at(-1)?.get("sort")).toBe("title_asc");
   await page.getByRole("button", { name: /^Sort: / }).click();
   await page.getByRole("menuitemradio", { name: "Newest first", exact: true }).click();
-  await expect(page).toHaveURL("/changes");
+  await expect(page).toHaveURL((url) => url.searchParams.get("sort") === "newest" && !url.searchParams.has("page"));
   await expect(firstRow).toContainText(awaitingApprovalOtherRequester.title);
   expect(listRequests.at(-1)?.get("sort")).toBeNull();
   expect(listRequests.at(-1)?.get("page")).toBeNull();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sort: Newest first" })).toBeVisible();
+
+  // The order that puts changes needing action first is the one an address without an order means.
+  await page.getByRole("button", { name: /^Sort: / }).click();
+  await page.getByRole("menuitemradio", { name: "Needs action first", exact: true }).click();
+  await expect(page).toHaveURL("/changes");
+  expect(listRequests.at(-1)?.get("sort")).toBe("needs_action");
 });
 
 test("a cached first page of a sorted list keeps its Next link when the page is read again after a visit to the second", async ({ page }) => {

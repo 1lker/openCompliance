@@ -8932,7 +8932,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "Order of the page: newest (default), title_asc, title_desc, date_desc or date_asc.",
+            "description": "Order of the page: newest (default), title_asc, title_desc, date_desc, date_asc or needs_action.",
             "required": false,
             "schema": {
               "type": "string",
@@ -8942,7 +8942,8 @@
                 "title_asc",
                 "title_desc",
                 "date_desc",
-                "date_asc"
+                "date_asc",
+                "needs_action"
               ]
             }
           },
