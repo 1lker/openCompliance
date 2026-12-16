@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
@@ -17,10 +18,11 @@ interface Props {
 }
 
 export function RecordRegression(props: Props) {
+  const { t } = useTranslation("audit-review");
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button label="Record regression" variant="secondary" onClick={() => setOpen(true)} />
+      <Button label={t("recordRegression")} variant="secondary" onClick={() => setOpen(true)} />
       <OverlayPresence value={open}>
         <RegressionDrawer {...props} close={() => setOpen(false)} />
       </OverlayPresence>
@@ -29,6 +31,7 @@ export function RecordRegression(props: Props) {
 }
 
 function RegressionDrawer({ access, previous, close }: Props & { close: () => void }) {
+  const { t } = useTranslation("audit-review");
   const { onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const toast = useActionToast();
   const [title, setTitle] = useState(previous.title);
@@ -73,7 +76,7 @@ function RegressionDrawer({ access, previous, close }: Props & { close: () => vo
       submitted={submitted}
       busy={save.isPending}
       error={save.error instanceof ApiError && save.error.status === 400
-        ? "Check the fields and confirm the earlier finding is still resolved or verified."
+        ? t("checkTheFieldsAndConfirmTheEarlierFinding")
         : save.isError ? createErrorMessage(save.error) : ""}
       validation={validation}
       onAuthFailure={onAccessChange}
@@ -84,7 +87,7 @@ function RegressionDrawer({ access, previous, close }: Props & { close: () => vo
           onSuccess: (finding) => {
             if (finding.workspaceId !== access.workspaceId) return onAccessChange();
             close();
-            toast.done("Regression recorded.");
+            toast.done(t("regressionRecorded"));
             const narrow = window.matchMedia("(width < 40rem)").matches;
             onNavigateSearch(buildFindingsRouteSearch(narrow ? { findingId: finding.id } : { peekId: finding.id }), { replace: false });
           },

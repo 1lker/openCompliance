@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -11,7 +13,7 @@ import { Facts, ListRow, PageFailure, Rows } from "../ui/layout";
 import { OriginScope } from "../ui/layout/OriginScope";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
-import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { useStatementDetail } from "./queries";
 import { statementPageHref } from "./route";
@@ -55,6 +57,7 @@ export default function StatementPeek({
   onScopeError: (failure: unknown) => void;
   recordHref?: (id: string) => string;
 }) {
+  const { t } = useTranslation("audit-review");
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
   const isNarrow = useIsNarrow();
   const resolveRecordHref = recordHref ?? statementPageHref;
@@ -78,8 +81,8 @@ export default function StatementPeek({
 
   return (
     <PeekPanel
-      title={statement?.title ?? "Applicability statement"}
-      subtitle="Applicability statement"
+      title={statement?.title ?? t("applicabilityStatement")}
+      subtitle={t("applicabilityStatement")}
       isOpen
       wholeTimes
       focusKey={statementId}
@@ -90,7 +93,7 @@ export default function StatementPeek({
       footer={statement && !detail.notFound && !detail.unavailable ? (
         <>
           <Button
-            label="Open full record"
+            label={t("openFullRecord")}
             variant="secondary"
             href={resolveRecordHref(statement.id)}
             onClick={(event) => handleOpenRecord(event, statement.id)}
@@ -110,55 +113,55 @@ export default function StatementPeek({
         <EmptyState
           isCompact
           headingLevel={3}
-          title="Statement not found"
-          description="It may not exist in this workspace, or it may not be shared with you."
+          title={t("statementNotFound")}
+          description={t("itMayNotExistInThisWorkspaceOr")}
         />
       ) : detail.unavailable ? (
         <PageFailure
           kind="denied"
-          title="Statement unavailable"
-          description="Your access to this workspace changed while this page was open."
-          action={<Button label="Recheck access" variant="secondary" onClick={() => onAccessChange()} />}
+          title={t("statementUnavailable")}
+          description={t("yourAccessToThisWorkspaceChangedWhileThis")}
+          action={<Button label={t("recheckAccess")} variant="secondary" onClick={() => onAccessChange()} />}
         />
       ) : loadingControls && !statement ? (
-        <PeekSkeleton label="Loading statement" />
+        <PeekSkeleton label={t("loadingStatement")} />
       ) : detail.failure && !statement ? (
         <PageFailure
           kind="load"
-          title="Could not load this statement."
+          title={t("couldNotLoadThisStatement")}
           onRetry={detail.retry}
         />
       ) : statement ? (
         <>
           <Facts placement="peek">
-            <MetadataListItem label="Recorded by">
+            <MetadataListItem label={t("recordedBy")}>
               {statement.createdBy
                 ? <Person person={statement.createdBy} />
                 : <Text color="secondary">{UNKNOWN_MEMBER_LABEL}</Text>}
             </MetadataListItem>
-            <MetadataListItem label="Recorded">
+            <MetadataListItem label={t("recorded")}>
               <DateText value={statement.createdAt} withTime />
             </MetadataListItem>
-            <MetadataListItem label="Controls">
-              <Text hasTabularNumbers>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Text>
+            <MetadataListItem label={t("controls")}>
+              <Text hasTabularNumbers>{t("controlCount", { count: statement.entryCount, total: formatCount(statement.entryCount) })}</Text>
             </MetadataListItem>
           </Facts>
-          <PeekBlock title="Controls">
+          <PeekBlock title={t("controls")}>
             {detail.failure && (
               <PageFailure
                 kind={entries ? "refresh" : "load"}
-                title={entries ? "Could not refresh statement controls." : "Could not load statement controls."}
-                description={entries && !detail.loadedAt ? "Showing the last loaded controls." : undefined}
+                title={entries ? t("couldNotRefreshStatementControls") : t("couldNotLoadStatementControls")}
+                description={entries && !detail.loadedAt ? t("showingTheLastLoadedControls") : undefined}
                 loadedAt={entries ? detail.loadedAt : undefined}
                 onRetry={detail.retry}
               />
             )}
             {loadingControls ? (
-              <PeekSkeleton label="Loading statement" />
+              <PeekSkeleton label={t("loadingStatement")} />
             ) : entries && (
               <>
                 <OriginScope origin={statement.title}>
-                  <Rows aria-label="Pinned controls preview">
+                  <Rows aria-label={t("pinnedControlsPreview")}>
                     {entries.map((entry) => (
                       <ListRow
                         key={entry.controlId}
@@ -174,7 +177,7 @@ export default function StatementPeek({
                 {detail.hasMore && (
                   <ActionLink isFlush
                     href={resolveRecordHref(statement.id)}
-                    label={`View all ${statement.entryCount} controls`}
+                    label={t("allControls", { total: formatCount(statement.entryCount) })}
                     onClick={(event) => handleOpenRecord(event, statement.id)}
                   />
                 )}

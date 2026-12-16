@@ -1,3 +1,6 @@
+import { formatCount } from "../ui/format";
+import { auditText } from "../i18n/audit-review";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -56,12 +59,12 @@ function toDateValue(value: string): DateInputProps["value"] {
 }
 
 const INPUT_STATUS_OPTIONS = (Object.keys(REVIEW_INPUT_STATUS_LABELS) as ManagementReviewInputStatus[]).map(
-  (value) => ({ value, label: REVIEW_INPUT_STATUS_LABELS[value] }),
+  (value) => ({ value, get label() { return REVIEW_INPUT_STATUS_LABELS[value]; } }),
 );
 
 const DECISION_CATEGORY_OPTIONS = (
   Object.keys(DECISION_CATEGORY_LABELS) as ManagementReviewDecisionCategory[]
-).map((value) => ({ value, label: DECISION_CATEGORY_LABELS[value] }));
+).map((value) => ({ value, get label() { return DECISION_CATEGORY_LABELS[value]; } }));
 
 function initialInputs(existing: ManagementReviewDetail | null): ManagementReviewInputItem[] {
   const byKey = new Map(existing?.review.inputs.map((item) => [item.key, item]) ?? []);
@@ -137,6 +140,7 @@ export function ManagementReviewFormDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const initialReview = existing?.review;
   const initialStateRef = useRef({
     title: initialReview?.title ?? "",
@@ -236,41 +240,41 @@ export function ManagementReviewFormDrawer({
   const attendeesTooMany = attendees.length > GOVERNANCE_MAX_SELECTIONS;
   const decisionsTooMany = decisions.length > GOVERNANCE_MAX_SELECTIONS;
   const linkedAuditsError = internalAuditIds.length > GOVERNANCE_MAX_SELECTIONS
-    ? `Select ${GOVERNANCE_MAX_SELECTIONS} or fewer internal audits.`
+    ? t("auditLimit", { limit: GOVERNANCE_MAX_SELECTIONS })
     : null;
   const linkedNonconformitiesError = nonconformityIds.length > GOVERNANCE_MAX_SELECTIONS
-    ? `Select ${GOVERNANCE_MAX_SELECTIONS} or fewer corrective actions.`
+    ? t("correctionLimit", { limit: GOVERNANCE_MAX_SELECTIONS })
     : null;
 
   const missing = (() => {
-    if (!title.trim()) return "Enter a management review title.";
-    if (titleTooLong) return `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`;
-    if (!ISO_DATE.test(reviewDate)) return "Choose the meeting date.";
-    if (attendeesTooMany) return `Record ${GOVERNANCE_MAX_SELECTIONS} or fewer attendees.`;
+    if (!title.trim()) return t("enterAManagementReviewTitle");
+    if (titleTooLong) return t("titleLimit", { limit: GOVERNANCE_TITLE_MAX });
+    if (!ISO_DATE.test(reviewDate)) return t("chooseTheMeetingDate");
+    if (attendeesTooMany) return t("attendeeLimit", { limit: GOVERNANCE_MAX_SELECTIONS });
     for (const entry of attendees) {
       if (entry.name.trim().length > GOVERNANCE_TITLE_MAX) {
-        return `Keep each attendee name within ${GOVERNANCE_TITLE_MAX} characters.`;
+        return t("nameLimit", { limit: GOVERNANCE_TITLE_MAX });
       }
       if (entry.roleTitle.trim().length > GOVERNANCE_TITLE_MAX) {
-        return `Keep each attendee role within ${GOVERNANCE_TITLE_MAX} characters.`;
+        return t("roleLimit", { limit: GOVERNANCE_TITLE_MAX });
       }
     }
     for (const entry of validAttendees) {
-      if (!entry.roleTitle) return `Enter a role title for ${entry.name}.`;
+      if (!entry.roleTitle) return t("enterRole", { name: entry.name });
     }
     for (const item of inputs) {
       if (item.status === "addressed" && !(item.summary ?? "").trim()) {
-        return "Addressed review topics require a summary.";
+        return t("addressedReviewTopicsRequireASummary");
       }
       if (item.status === "not_applicable" && !(item.notApplicableReason ?? "").trim()) {
-        return "Review topics marked not applicable require a reason.";
+        return t("reviewTopicsMarkedNotApplicableRequireAReason");
       }
     }
     if (linkedAuditsError) return linkedAuditsError;
     if (linkedNonconformitiesError) return linkedNonconformitiesError;
-    if (decisionsTooMany) return `Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`;
+    if (decisionsTooMany) return t("decisionLimit", { limit: GOVERNANCE_MAX_SELECTIONS });
     for (const decision of decisions) {
-      if (!decision.summary.trim()) return "Enter a summary for each recorded decision, or remove empty rows.";
+      if (!decision.summary.trim()) return t("enterASummaryForEachRecordedDecisionOr");
     }
     return null;
   })();
@@ -317,7 +321,7 @@ export function ManagementReviewFormDrawer({
         : await createManagementReview(access, input, requestIdRef.current, signal);
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("mrev");
-      onSaved(saved, existing ? "Management review draft saved." : "Management review created.");
+      onSaved(saved, existing ? t("managementReviewDraftSaved") : t("managementReviewCreated"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -326,17 +330,17 @@ export function ManagementReviewFormDrawer({
       }
       if (failure instanceof GovernanceApiError) {
         if (failure.code === "stale_revision") {
-          setError("This management review changed since you opened it. Close this panel and refresh.");
+          setError(t("thisManagementReviewChangedSinceYouOpenedIt"));
           onRefresh?.();
           return;
         }
         if (failure.code === "management_review_completed") {
-          setError("This management review is already completed and cannot be edited.");
+          setError(t("thisManagementReviewIsAlreadyCompletedAndCannot"));
           onRefresh?.();
           return;
         }
       }
-      setError("Could not save the management review. Try again.");
+      setError(t("couldNotSaveTheManagementReviewTryAgain"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -344,35 +348,35 @@ export function ManagementReviewFormDrawer({
 
   return (
     <FormDrawer
-      title={existing ? "Edit management review" : "New management review"}
+      title={existing ? t("editManagementReview") : t("newManagementReview")}
       subtitle={existing
-        ? `Saves draft revision ${existing.review.revision + 1} of ${existing.review.title}`
-        : "Record meeting details and attendees. Add topics and decisions on the review page."}
+        ? t("draftRevision", { revision: formatCount(existing.review.revision + 1), title: existing.review.title })
+        : t("recordMeetingDetailsAndAttendeesAddTopicsAnd")}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={existing ? "Save draft" : "Create review"}
+      submitLabel={existing ? t("saveDraft") : t("createReview")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
       <TextInput
-        label="Review title"
+        label={t("reviewTitle")}
         value={title}
         onChange={setTitle}
-        status={titleTooLong ? { type: "error", message: `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined}
+        status={titleTooLong ? { type: "error", message: t("titleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
         isDisabled={busy}
       />
       <DateField
-        label="Meeting date (UTC)"
+        label={t("meetingDateUTC")}
         value={toDateValue(reviewDate)}
         onChange={(value) => setReviewDate(value ?? "")}
         isDisabled={busy}
       />
       <TextArea
-        label="Meeting summary"
+        label={t("meetingSummary")}
         value={summary}
         onChange={setSummary}
         rows={3}
@@ -383,10 +387,10 @@ export function ManagementReviewFormDrawer({
 
       <Divider />
       <PeekBlock
-        title="Attendees"
+        title={t("attendees")}
         actions={(
           <Button
-            label="Add attendee"
+            label={t("addAttendee")}
             variant="secondary"
             isDisabled={busy}
             onClick={() => setAttendees((prev) => [...prev, { name: "", roleTitle: "" }])}
@@ -397,7 +401,7 @@ export function ManagementReviewFormDrawer({
           {attendeesTooMany && (
             <Notice
               status="error"
-              title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer attendees.`}
+              title={t("attendeeLimit", { limit: GOVERNANCE_MAX_SELECTIONS })}
             />
           )}
           {attendees.map((attendee, index) => {
@@ -407,22 +411,22 @@ export function ManagementReviewFormDrawer({
               <TightStack key={index}>
                 <FormRow>
                   <TextInput
-                    label={`Attendee ${index + 1} name`}
+                    label={t("attendeeName", { number: formatCount(index + 1) })}
                     value={attendee.name}
                     onChange={(name) => updateAttendee(index, { name })}
                     status={nameTooLong
-                      ? { type: "error", message: `Keep each attendee name within ${GOVERNANCE_TITLE_MAX} characters.` }
+                      ? { type: "error", message: t("nameLimit", { limit: GOVERNANCE_TITLE_MAX }) }
                       : undefined}
                     isOptional
                     isDisabled={busy}
                   />
                   <TextInput
-                    label={`Attendee ${index + 1} role`}
-                    placeholder="Executive sponsor, compliance lead…"
+                    label={t("attendeeRole", { number: formatCount(index + 1) })}
+                    placeholder={t("executiveSponsorComplianceLead")}
                     value={attendee.roleTitle}
                     onChange={(roleTitle) => updateAttendee(index, { roleTitle })}
                     status={roleTooLong
-                      ? { type: "error", message: `Keep each attendee role within ${GOVERNANCE_TITLE_MAX} characters.` }
+                      ? { type: "error", message: t("roleLimit", { limit: GOVERNANCE_TITLE_MAX }) }
                       : undefined}
                     isOptional
                     isDisabled={busy}
@@ -431,7 +435,7 @@ export function ManagementReviewFormDrawer({
                 {attendees.length > 1 && (
                   <Actions align="end">
                     <Button
-                      label="Remove"
+                      label={t("remove")}
                       variant="ghost"
                       isDisabled={busy}
                       onClick={() => setAttendees((prev) => prev.filter((_, idx) => idx !== index))}
@@ -447,7 +451,7 @@ export function ManagementReviewFormDrawer({
       {existing !== null && (
         <>
           <Divider />
-          <PeekBlock title="Required review topics">
+          <PeekBlock title={t("requiredReviewTopics")}>
             <ContentStack>
               {MANAGEMENT_REVIEW_INPUTS.map((canonical) => {
                 const current = inputs.find((item) => item.key === canonical.key) ?? {
@@ -458,10 +462,10 @@ export function ManagementReviewFormDrawer({
                 };
                 return (
                   <TightStack key={canonical.key}>
-                    <Text type="label">{canonical.order}. {canonical.topic}</Text>
+                    <Text type="label">{t("numberedTitle", { number: formatCount(canonical.order), title: canonical.topic })}</Text>
                     <Text color="secondary">{canonical.guidance}</Text>
                     <Selector
-                      label={`Status for ${canonical.topic}`}
+                      label={t("topicStatusLabel", { topic: canonical.topic })}
                       isLabelHidden
                       options={INPUT_STATUS_OPTIONS}
                       value={current.status}
@@ -474,7 +478,7 @@ export function ManagementReviewFormDrawer({
                     />
                     {current.status === "addressed" && (
                       <TextArea
-                        label={`Summary for ${canonical.topic}`}
+                        label={t("topicSummary", { topic: canonical.topic })}
                         value={current.summary ?? ""}
                         onChange={(value) => updateInput(canonical.key, { summary: value })}
                         rows={2}
@@ -484,7 +488,7 @@ export function ManagementReviewFormDrawer({
                     )}
                     {current.status === "not_applicable" && (
                       <TextArea
-                        label={`Reason not applicable for ${canonical.topic}`}
+                        label={t("topicReason", { topic: canonical.topic })}
                         value={current.notApplicableReason ?? ""}
                         onChange={(value) => updateInput(canonical.key, { notApplicableReason: value })}
                         rows={2}
@@ -499,12 +503,12 @@ export function ManagementReviewFormDrawer({
             </ContentStack>
           </PeekBlock>
 
-          <PeekBlock title="Linked audits and corrective actions">
+          <PeekBlock title={t("linkedAuditsAndCorrectiveActions")}>
             <ContentStack>
               <MultiSelector
                 triggerDisplay="labels"
-                label="Internal audits reviewed"
-                placeholder={loadingLinks ? "Loading internal audits" : "Choose internal audits"}
+                label={t("internalAuditsReviewed")}
+                placeholder={loadingLinks ? t("loadingInternalAudits") : t("chooseInternalAudits")}
                 formatValue={formatMultiFilterValue}
                 options={auditOptions}
                 value={internalAuditIds}
@@ -516,8 +520,8 @@ export function ManagementReviewFormDrawer({
               />
               <MultiSelector
                 triggerDisplay="labels"
-                label="Corrective actions reviewed"
-                placeholder={loadingLinks ? "Loading corrective actions" : "Choose corrective actions"}
+                label={t("correctiveActionsReviewed")}
+                placeholder={loadingLinks ? t("loadingCorrectiveActions") : t("chooseCorrectiveActions")}
                 formatValue={formatMultiFilterValue}
                 options={nonconformityOptions}
                 value={nonconformityIds}
@@ -532,10 +536,10 @@ export function ManagementReviewFormDrawer({
 
           <Divider />
           <PeekBlock
-            title="Decisions"
+            title={t("decisions")}
             actions={(
               <Button
-                label="Add decision"
+                label={t("addDecision")}
                 variant="secondary"
                 isDisabled={busy}
                 onClick={() => setDecisions((prev) => [...prev, { category: "continual_improvement", summary: "" }])}
@@ -546,13 +550,13 @@ export function ManagementReviewFormDrawer({
               {decisionsTooMany && (
                 <Notice
                   status="error"
-                  title={`Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`}
+                  title={t("decisionLimit", { limit: GOVERNANCE_MAX_SELECTIONS })}
                 />
               )}
               {decisions.map((decision, index) => (
                 <TightStack key={index}>
                   <Selector
-                    label={`Decision ${index + 1} category`}
+                    label={t("decisionCategory", { number: formatCount(index + 1) })}
                     options={DECISION_CATEGORY_OPTIONS}
                     value={decision.category}
                     onChange={(value) => {
@@ -568,7 +572,7 @@ export function ManagementReviewFormDrawer({
                     isDisabled={busy}
                   />
                   <TextArea
-                    label={`Decision ${index + 1} summary`}
+                    label={t("numberedSummary", { number: formatCount(index + 1) })}
                     value={decision.summary}
                     onChange={(value) => updateDecision(index, { summary: value })}
                     rows={2}
@@ -577,7 +581,7 @@ export function ManagementReviewFormDrawer({
                   />
                   <Actions align="end">
                     <Button
-                      label="Remove decision"
+                      label={t("removeDecision")}
                       variant="ghost"
                       isDisabled={busy}
                       onClick={() => setDecisions((prev) => prev.filter((_, idx) => idx !== index))}
@@ -640,6 +644,7 @@ export function EditReviewInputDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const canonical = MANAGEMENT_REVIEW_INPUT_BY_KEY[inputKey];
   const existingEntry = detail.review.inputs.find((item) => item.key === inputKey);
   const initialRef = useRef({
@@ -657,9 +662,9 @@ export function EditReviewInputDrawer({
   useEffect(() => () => controllerRef.current?.abort(), []);
 
   const missing = status === "addressed" && !summary.trim()
-    ? "Enter a summary for this topic."
+    ? t("enterASummaryForThisTopic")
     : status === "not_applicable" && !notApplicableReason.trim()
-      ? "Enter a reason why this topic is not applicable."
+      ? t("enterAReasonWhyThisTopicIsNot")
       : null;
 
   const isDirty = status !== initialRef.current.status
@@ -699,7 +704,7 @@ export function EditReviewInputDrawer({
       );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("mrev-in");
-      onSaved(saved, "Review topic updated.");
+      onSaved(saved, t("reviewTopicUpdated"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -708,17 +713,17 @@ export function EditReviewInputDrawer({
       }
       if (failure instanceof GovernanceApiError) {
         if (failure.code === "management_review_completed") {
-          setError("This management review is already completed and cannot be edited.");
+          setError(t("thisManagementReviewIsAlreadyCompletedAndCannot"));
           onRefresh?.();
           return;
         }
         if (failure.code === "stale_revision") {
-          setError("This management review changed since you opened it. Close this panel and refresh.");
+          setError(t("thisManagementReviewChangedSinceYouOpenedIt"));
           onRefresh?.();
           return;
         }
       }
-      setError("Could not update this review topic. Try again.");
+      setError(t("couldNotUpdateThisReviewTopicTryAgain"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -726,13 +731,13 @@ export function EditReviewInputDrawer({
 
   return (
     <FormDrawer
-      title="Edit review topic"
-      subtitle={`${canonical.order}. ${canonical.topic}`}
+      title={t("editReviewTopic")}
+      subtitle={t("numberedTitle", { number: formatCount(canonical.order), title: canonical.topic })}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Save topic"
+      submitLabel={t("saveTopic")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing ?? undefined}
@@ -740,7 +745,7 @@ export function EditReviewInputDrawer({
     >
       <Text color="secondary">{canonical.guidance}</Text>
       <Selector
-        label="Topic status"
+        label={t("topicStatus")}
         options={INPUT_STATUS_OPTIONS}
         value={status}
         onChange={(value) => {
@@ -750,7 +755,7 @@ export function EditReviewInputDrawer({
       />
       {status === "addressed" && (
         <TextArea
-          label="Summary"
+          label={t("summary")}
           value={summary}
           onChange={setSummary}
           rows={4}
@@ -760,7 +765,7 @@ export function EditReviewInputDrawer({
       )}
       {status === "not_applicable" && (
         <TextArea
-          label="Reason not applicable"
+          label={t("reasonNotApplicable")}
           value={notApplicableReason}
           onChange={setNotApplicableReason}
           rows={3}
@@ -788,6 +793,7 @@ export function AddReviewDecisionDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const [category, setCategory] = useState<ManagementReviewDecisionCategory>("continual_improvement");
   const [summary, setSummary] = useState("");
   const [busy, setBusy] = useState(false);
@@ -798,9 +804,9 @@ export function AddReviewDecisionDrawer({
 
   const atLimit = detail.review.decisions.length >= GOVERNANCE_MAX_SELECTIONS;
   const missing = atLimit
-    ? `Record ${GOVERNANCE_MAX_SELECTIONS} or fewer decisions.`
+    ? t("decisionLimit", { limit: GOVERNANCE_MAX_SELECTIONS })
     : !summary.trim()
-      ? "Enter a decision summary."
+      ? t("enterADecisionSummary")
       : null;
   const isDirty = category !== "continual_improvement" || summary !== "";
 
@@ -825,7 +831,7 @@ export function AddReviewDecisionDrawer({
       );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId("mrev-dec");
-      onSaved(saved, "Decision recorded.");
+      onSaved(saved, t("decisionRecorded"));
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
@@ -834,17 +840,17 @@ export function AddReviewDecisionDrawer({
       }
       if (failure instanceof GovernanceApiError) {
         if (failure.code === "management_review_completed") {
-          setError("This management review is already completed and cannot be edited.");
+          setError(t("thisManagementReviewIsAlreadyCompletedAndCannot"));
           onRefresh?.();
           return;
         }
         if (failure.code === "stale_revision") {
-          setError("This management review changed since you opened it. Close this panel and refresh.");
+          setError(t("thisManagementReviewChangedSinceYouOpenedIt"));
           onRefresh?.();
           return;
         }
       }
-      setError("Could not record the decision. Try again.");
+      setError(t("couldNotRecordTheDecisionTryAgain"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -852,20 +858,20 @@ export function AddReviewDecisionDrawer({
 
   return (
     <FormDrawer
-      title="Add decision"
+      title={t("addDecision")}
       subtitle={detail.review.title}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Add decision"
+      submitLabel={t("addDecision")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
       <Selector
-        label="Category"
+        label={t("category")}
         options={DECISION_CATEGORY_OPTIONS}
         value={category}
         onChange={(value) => {
@@ -881,7 +887,7 @@ export function AddReviewDecisionDrawer({
         isDisabled={busy}
       />
       <TextArea
-        label="Decision summary"
+        label={t("decisionSummary")}
         value={summary}
         onChange={setSummary}
         rows={4}
@@ -897,12 +903,12 @@ type ReviewActionField = "title" | "owner" | "dueOn";
 /** What the action still needs, by field. The form says it for a field once the person leaves it, and for every field on submit. */
 function reviewActionProblems(title: string, ownerMemberId: string, dueOn: string): FieldProblems<ReviewActionField> {
   const problems: FieldProblems<ReviewActionField> = {};
-  if (!title.trim()) problems.title = "Enter an action title.";
+  if (!title.trim()) problems.title = auditText("enterAnActionTitle");
   else if (title.trim().length > GOVERNANCE_TITLE_MAX) {
-    problems.title = `Keep the action title within ${GOVERNANCE_TITLE_MAX} characters.`;
+    problems.title = auditText("actionLimit", { limit: GOVERNANCE_TITLE_MAX });
   }
-  if (!ownerMemberId) problems.owner = "Choose an owner.";
-  if (!ISO_DATE.test(dueOn)) problems.dueOn = "Choose a due date.";
+  if (!ownerMemberId) problems.owner = auditText("chooseAnOwner");
+  if (!ISO_DATE.test(dueOn)) problems.dueOn = auditText("chooseADueDate");
   return problems;
 }
 
@@ -920,6 +926,7 @@ export function AddReviewActionDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const initialDueOnRef = useRef(todayUtcDate());
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -976,7 +983,7 @@ export function AddReviewActionDrawer({
         onAccessChange(failure);
         return;
       }
-      setError("Could not add the review action. Try again.");
+      setError(t("couldNotAddTheReviewActionTryAgain"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -984,28 +991,28 @@ export function AddReviewActionDrawer({
 
   return (
     <FormDrawer
-      title="Add review action"
+      title={t("addReviewAction")}
       subtitle={review.review.title}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Add action"
+      submitLabel={t("addAction")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
     >
       <TextInput
-        label="Action title"
+        label={t("actionTitle")}
         value={title}
         onChange={(value) => { setTitle(value); clear("title"); }}
         onBlur={checkTitle}
         status={fieldStatus(problems, "title")
-          ?? (titleTooLong ? { type: "error", message: `Keep the action title within ${GOVERNANCE_TITLE_MAX} characters.` } : undefined)}
+          ?? (titleTooLong ? { type: "error", message: t("actionLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined)}
         isDisabled={busy}
       />
       <TextArea
-        label="Details"
+        label={t("details")}
         value={description}
         onChange={setDescription}
         rows={3}
@@ -1016,7 +1023,7 @@ export function AddReviewActionDrawer({
       <PersonPicker
         access={access}
         role="operator"
-        label="Owner"
+        label={t("owner")}
         value={ownerMemberId}
         onChange={(value) => { setOwnerMemberId(value); clear("owner"); }}
         onAuthFailure={onAccessChange}
@@ -1025,7 +1032,7 @@ export function AddReviewActionDrawer({
         isDisabled={busy}
       />
       <DateField
-        label="Due date (UTC)"
+        label={t("dueDateUTC")}
         value={toDateValue(dueOn)}
         onChange={(value) => { setDueOn(value ?? ""); clear("dueOn"); }}
         status={fieldStatus(problems, "dueOn")}

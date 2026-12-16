@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -44,7 +46,7 @@ import { Pager } from "../ui/states";
 
 const STATUS_OPTIONS = (Object.keys(REVIEW_STATUS_LABELS) as ManagementReviewStatus[]).map((value) => ({
   value,
-  label: REVIEW_STATUS_LABELS[value],
+  get label() { return REVIEW_STATUS_LABELS[value]; },
 }));
 
 function matchesReview(review: ManagementReview, term: string): boolean {
@@ -73,6 +75,7 @@ function ReviewPeek({
   onOpenFull: (id: string) => void;
   onEdit: (id: string) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const detailQuery = useQuery(managementReviewDetailQuery(access, reviewId));
 
   const detail = detailQuery.data;
@@ -82,8 +85,8 @@ function ReviewPeek({
 
   return (
     <PeekPanel
-      title={review?.title ?? "Management review"}
-      subtitle={review ? `MR-${review.id} · Revision ${review.revision}` : undefined}
+      title={review?.title ?? t("managementReview")}
+      subtitle={review ? t("reviewRevision", { id: review.id, revision: formatCount(review.revision) }) : undefined}
       isOpen
       focusKey={reviewId}
       hasNavigation={hasNavigation}
@@ -93,7 +96,7 @@ function ReviewPeek({
       footer={review ? (
         <>
           <Button
-            label="Open full record"
+            label={t("openFullRecord")}
             variant="secondary"
             href={fullHref}
             onClick={(event) => {
@@ -103,18 +106,18 @@ function ReviewPeek({
             }}
           />
           {operator && review.status === "draft" && (
-            <Button label="Edit draft" variant="primary" onClick={() => onEdit(review.id)} />
+            <Button label={t("editDraft")} variant="primary" onClick={() => onEdit(review.id)} />
           )}
         </>
       ) : undefined}
     >
       {detailQuery.isLoading && !detail ? (
-        <PeekSkeleton label="Loading management review" />
+        <PeekSkeleton label={t("loadingManagementReview")} />
       ) : detailQuery.isError && !detail ? (
         <PageFailure
           kind="load"
-          title="Could not load management review"
-          description="It may not exist or may not be shared with you."
+          title={t("couldNotLoadManagementReview")}
+          description={t("itMayNotExistOrMayNotBe")}
           onRetry={() => void detailQuery.refetch()}
         />
       ) : detail && review ? (
@@ -122,7 +125,7 @@ function ReviewPeek({
           <ContentStack>
             <ReviewStatusText status={review.status} />
             <Facts placement="peek">
-              <MetadataListItem label="Meeting date">
+              <MetadataListItem label={t("meetingDate")}>
                 {review.status === "completed" ? (
                   <DateText value={review.reviewDate} />
                 ) : (
@@ -132,22 +135,22 @@ function ReviewPeek({
                   />
                 )}
               </MetadataListItem>
-              <MetadataListItem label="Topics covered">
-                <Text hasTabularNumbers>{completedInputs} of {MANAGEMENT_REVIEW_INPUTS.length}</Text>
+              <MetadataListItem label={t("topicsCovered")}>
+                <Text hasTabularNumbers>{t("topicRatio", { covered: formatCount(completedInputs), total: formatCount(MANAGEMENT_REVIEW_INPUTS.length) })}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Attendees">
-                <Text hasTabularNumbers>{review.attendees.length}</Text>
+              <MetadataListItem label={t("attendees")}>
+                <Text hasTabularNumbers>{formatCount(review.attendees.length)}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Decisions">
-                <Text hasTabularNumbers>{review.decisions.length}</Text>
+              <MetadataListItem label={t("decisions")}>
+                <Text hasTabularNumbers>{formatCount(review.decisions.length)}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Actions">
-                <Text hasTabularNumbers>{detail.actions.length}</Text>
+              <MetadataListItem label={t("actions")}>
+                <Text hasTabularNumbers>{formatCount(detail.actions.length)}</Text>
               </MetadataListItem>
             </Facts>
           </ContentStack>
           {review.summary && (
-            <PeekBlock title="Summary">
+            <PeekBlock title={t("summary")}>
               <WrittenText as="p">{review.summary}</WrittenText>
             </PeekBlock>
           )}
@@ -181,6 +184,7 @@ export default function ManagementReviewsSection({
   onCreateReview: () => void;
   onEditReview: (id: string) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const narrow = useIsNarrow();
   const serverStatus = route.status.length === 1 ? (route.status[0] ?? "") : "";
   const statusFilterSet = useMemo(() => new Set(route.status), [route.status]);
@@ -261,7 +265,7 @@ export default function ManagementReviewsSection({
   // line, over reference, topics covered and attendees, with the meeting date at the end of that line, under the status.
   const columns: TableColumn<ManagementReview>[] = [{
     key: "review",
-    header: "Management review",
+    header: t("managementReview"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (review) => (
       <RowSummary
@@ -271,8 +275,8 @@ export default function ManagementReviewsSection({
           <InlineFacts
             items={[
               `MR-${review.id}`,
-              `${review.addressedCount + review.notApplicableCount} of ${MANAGEMENT_REVIEW_INPUTS.length} topics`,
-              `${review.attendees.length} ${review.attendees.length === 1 ? "attendee" : "attendees"}`,
+              t("topicsTotal", { covered: formatCount(review.addressedCount + review.notApplicableCount), total: formatCount(MANAGEMENT_REVIEW_INPUTS.length) }),
+              t("attendeeCount", { count: review.attendees.length, total: formatCount(review.attendees.length) }),
             ]}
           />
         )}
@@ -283,27 +287,27 @@ export default function ManagementReviewsSection({
 
   const hasFilters = route.status.length > 0 || Boolean(route.q.trim());
   const statusSummary = !list.loaded
-    ? "Loading management reviews"
+    ? t("loadingManagementReviews")
     : list.isDraining
-      ? (list.isSearching ? "Searching management reviews" : "Loading management review page")
+      ? (list.isSearching ? t("searchingManagementReviews") : t("loadingManagementReviewPage"))
       : list.totalCount > list.items.length && list.rangeStart > 0
-        ? `${list.rangeStart}–${list.rangeEnd} of ${list.totalCount} reviews`
-        : `${list.totalCount} ${list.totalCount === 1 ? "review" : "reviews"}`;
+        ? t("reviewRange", { start: formatCount(list.rangeStart), end: formatCount(list.rangeEnd), total: formatCount(list.totalCount) })
+        : t("reviewCount", { count: list.totalCount, total: formatCount(list.totalCount) });
 
   const filterBar = (
     <FilterBar count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
       <TextInput
-        label="Search management reviews"
+        label={t("searchManagementReviews")}
         isLabelHidden
-        placeholder="Search reviews"
+        placeholder={t("searchReviews")}
         type="search"
         value={route.q}
         onChange={(q) => onNavigate({ q, page: 1, before: null }, true)}
       />
       <MultiSelector
-        label="Status"
+        label={t("status")}
         isLabelHidden
-        placeholder="Status"
+        placeholder={t("status")}
         hasClear
         options={STATUS_OPTIONS}
         value={route.status}
@@ -327,7 +331,7 @@ export default function ManagementReviewsSection({
         {list.status === "unavailable" ? (
           <PageFailure
             kind="denied"
-            title="Management reviews are not available in this workspace"
+            title={t("managementReviewsAreNotAvailableInThisWorkspace")}
           />
         ) : (
           <>
@@ -335,18 +339,18 @@ export default function ManagementReviewsSection({
               <PageFailure
                 kind={list.loaded ? "refresh" : "load"}
                 announcement="alert"
-                title="Management reviews could not be loaded"
-                description={list.loaded ? "Showing the last loaded list." : undefined}
+                title={t("managementReviewsCouldNotBeLoaded")}
+                description={list.loaded ? t("showingTheLastLoadedList") : undefined}
                 onRetry={list.retry}
               />
             )}
 
             {(!list.loaded && list.busy) || (list.isDraining && list.items.length === 0) ? (
-              <RegionSkeleton label="Loading management reviews" rows={3} />
+              <RegionSkeleton label={t("loadingManagementReviews")} rows={3} />
             ) : list.items.length > 0 ? (
               <RegisterTable
                 kind="records"
-                aria-label="Management reviews"
+                aria-label={t("managementReviews")}
                 aria-busy={list.busy}
                 data={list.items}
                 idKey="id"
@@ -356,7 +360,7 @@ export default function ManagementReviewsSection({
                 onRecentlySavedEnd={onRecentlySavedEnd}
                 pagination={(route.page > 1 || list.hasMore) ? (
                   <Pager
-                    label="Management review pages"
+                    label={t("managementReviewPages")}
                     page={route.page}
                     pageSize={list.pageSize}
                     itemCount={list.items.length}
@@ -371,18 +375,18 @@ export default function ManagementReviewsSection({
               <EmptyState
                 isCompact
                 headingLevel={2}
-                title="No management reviews on this page"
-                description="The register changed since this page was read."
-                actions={<Button label="Go to first page" variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
+                title={t("noManagementReviewsOnThisPage")}
+                description={t("theRegisterChangedSinceThisPageWasRead")}
+                actions={<Button label={t("goToFirstPage")} variant="secondary" onClick={() => onNavigate({ page: 1 })} />}
               />
             ) : list.loaded && hasFilters ? (
               <EmptyState
                 headingLevel={2}
-                title="No management reviews match"
-                description="Change or clear the filters to see more reviews."
+                title={t("noManagementReviewsMatch")}
+                description={t("filterReviewsHint")}
                 actions={
                   <Button
-                    label="Clear filters"
+                    label={t("clearFilters")}
                     variant="secondary"
                     onClick={() => onNavigate({ status: [], q: "", page: 1, before: null }, true)}
                   />
@@ -391,11 +395,11 @@ export default function ManagementReviewsSection({
             ) : list.loaded ? (
               <EmptyState
                 headingLevel={2}
-                title="No management reviews recorded"
+                title={t("noManagementReviewsRecorded")}
                 description={operator
-                  ? "Record a management review with attendees, required review topics, decisions, and assigned actions."
-                  : "Management reviews selected in your audit engagements appear here."}
-                actions={operator ? <Button label="New management review" variant="secondary" onClick={onCreateReview} /> : undefined}
+                  ? t("recordAManagementReviewWithAttendeesRequiredReview")
+                  : t("managementReviewsSelectedInYourAuditEngagementsAppear")}
+                actions={operator ? <Button label={t("newManagementReview")} variant="secondary" onClick={onCreateReview} /> : undefined}
               />
             ) : null}
           </>

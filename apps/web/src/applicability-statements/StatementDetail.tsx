@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -13,7 +15,7 @@ import { ContentStack, Facts, Page, PageFailure, Region } from "../ui/layout";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { Person } from "../ui/Person";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { useStatementDetail } from "./queries";
@@ -52,6 +54,7 @@ export default function StatementDetail({
   controlPeekId?: string | null;
   onNavigateSearch?: (nextSearch: string, options?: NavigateSearchOptions) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const detail = useStatementDetail(access, statementId, onAccessChange, initialStatement);
   const host = usePageHostContext();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -60,7 +63,7 @@ export default function StatementDetail({
   const statement = loaded?.statement;
   const ready = Boolean(statement && !detail.unavailable && !detail.notFound);
   const resolvedListHref = listHref ?? statementListHref();
-  const resolvedListLabel = listLabel ?? "Applicability statements";
+  const resolvedListLabel = listLabel ?? t("applicabilityStatements");
 
   // Own the page header once the statement is loaded so the page has one h1 (the statement title).
   useOwnPageHeader(ready);
@@ -74,7 +77,7 @@ export default function StatementDetail({
   }, [ready, statement]);
 
   const crumbs = (label: string) => breadcrumbs ?? (
-    <Breadcrumbs label="Statement navigation">
+    <Breadcrumbs label={t("statementNavigation")}>
       <BreadcrumbItem href={resolvedListHref}>{resolvedListLabel}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{label}</BreadcrumbItem>
     </Breadcrumbs>
@@ -82,16 +85,16 @@ export default function StatementDetail({
 
   if (detail.unavailable) {
     return (
-      <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
-        <PageUnavailable back={{ href: resolvedListHref, label: "Back to statements" }} />
+      <Page type="record" title={t("statement")} breadcrumbs={crumbs(t("statement"))}>
+        <PageUnavailable back={{ href: resolvedListHref, label: t("backToStatements") }} />
       </Page>
     );
   }
 
   if (detail.notFound) {
     return (
-      <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
-        <RecordNotFound title="Statement not found" back={{ href: resolvedListHref, label: "Back to statements" }} />
+      <Page type="record" title={t("statement")} breadcrumbs={crumbs(t("statement"))}>
+        <RecordNotFound title={t("statementNotFound")} back={{ href: resolvedListHref, label: t("backToStatements") }} />
       </Page>
     );
   }
@@ -99,10 +102,10 @@ export default function StatementDetail({
   if (!loaded || !statement) {
     if (detail.failure) {
       return (
-        <Page type="record" title="Statement" breadcrumbs={crumbs("Statement")}>
+        <Page type="record" title={t("statement")} breadcrumbs={crumbs(t("statement"))}>
           <PageFailure
             kind="load"
-            title="Could not load this statement."
+            title={t("couldNotLoadThisStatement")}
             onRetry={detail.retry}
           />
         </Page>
@@ -113,9 +116,9 @@ export default function StatementDetail({
         <ContentStack>
           <WayfindingBreadcrumbs
             areaBreadcrumbs={host?.areaBreadcrumbs}
-            screenBreadcrumbs={crumbs("Statement")}
+            screenBreadcrumbs={crumbs(t("statement"))}
           />
-          <PageSkeleton kind="record" label="Loading applicability statement" />
+          <PageSkeleton kind="record" label={t("loadingApplicabilityStatement")} />
         </ContentStack>
       </Page>
     );
@@ -126,7 +129,7 @@ export default function StatementDetail({
   const end = loaded.pageStart + pageCount;
   const isPaged = detail.page > 1 || detail.hasMore || loaded.pageStart > 0 || loaded.nextBefore !== null;
   const controlsMeta = isPaged
-    ? `Showing ${start}–${end} of ${statement.entryCount} ${statement.entryCount === 1 ? "control" : "controls"}`
+    ? t("showingControls", { start: formatCount(start), end: formatCount(end), count: statement.entryCount, total: formatCount(statement.entryCount) })
     : undefined;
 
   const peekIndex = controlPeekId ? loaded.items.findIndex((item) => item.controlId === controlPeekId) : -1;
@@ -154,16 +157,16 @@ export default function StatementDetail({
 
   const facts = (
     <Facts placement="page">
-      <MetadataListItem label="Recorded by">
+      <MetadataListItem label={t("recordedBy")}>
         {statement.createdBy
           ? <Person person={statement.createdBy} />
           : <Text color="secondary">{UNKNOWN_MEMBER_LABEL}</Text>}
       </MetadataListItem>
-      <MetadataListItem label="Recorded">
+      <MetadataListItem label={t("recorded")}>
         <DateText value={statement.createdAt} withTime />
       </MetadataListItem>
-      <MetadataListItem label="Controls">
-        <Text hasTabularNumbers>{statement.entryCount} {statement.entryCount === 1 ? "control" : "controls"}</Text>
+      <MetadataListItem label={t("controls")}>
+        <Text hasTabularNumbers>{t("controlCount", { count: statement.entryCount, total: formatCount(statement.entryCount) })}</Text>
       </MetadataListItem>
     </Facts>
   );
@@ -211,13 +214,13 @@ export default function StatementDetail({
       facts={facts}
       overlays={overlays}
     >
-      <Region title="Controls" meta={controlsMeta}>
+      <Region title={t("controls")} meta={controlsMeta}>
         {detail.failure && (
           <PageFailure
             kind={detail.page === 1 ? "refresh" : "load"}
             announcement="alert"
-            title={detail.page === 1 ? "Could not refresh statement controls." : "Could not load older statement controls."}
-            description={detail.page === 1 && detail.loadedAt ? undefined : "Showing the last loaded page."}
+            title={detail.page === 1 ? t("couldNotRefreshStatementControls") : t("couldNotLoadOlderStatementControls")}
+            description={detail.page === 1 && detail.loadedAt ? undefined : t("showingTheLastLoadedPage")}
             loadedAt={detail.page === 1 ? detail.loadedAt : undefined}
             onRetry={detail.retry}
           />
@@ -232,7 +235,7 @@ export default function StatementDetail({
           originLabel={statement.title}
           pagination={isPaged ? (
             <Pager
-              label="Statement control pages"
+              label={t("statementControlPages")}
               page={detail.page}
               pageSize={REGISTER_PAGE_SIZE}
               totalItems={statement.entryCount}

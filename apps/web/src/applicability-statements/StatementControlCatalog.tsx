@@ -1,3 +1,6 @@
+import { formatCount } from "../ui/format";
+import { auditText } from "../i18n/audit-review";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -27,11 +30,10 @@ export type StatementControlsTab = "controls" | "notes";
 type ControlApplicability = Control["applicability"];
 
 const APPLICABILITY_FILTER: readonly { value: ControlApplicability; label: string }[] = [
-  { value: "applicable", label: applicabilityLabels.applicable },
-  { value: "excluded", label: applicabilityLabels.excluded },
+  { value: "applicable", get label() { return applicabilityLabels.applicable; } },
+  { value: "excluded", get label() { return applicabilityLabels.excluded; } },
 ];
 
-const STATUS_OPTIONS = Object.entries(implementationLabels).map(([value, label]) => ({ value, label }));
 
 function isControlApplicability(value: string): value is ControlApplicability {
   return value === "applicable" || value === "excluded";
@@ -110,6 +112,7 @@ function SelectedControlEditor({
   onBlurRationale: (id: string) => void;
   onAccessError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const [showOlder, setShowOlder] = useState(entry.control.revision < latestControl.revision);
   const canChooseEarlier = latestControl.revision > 1;
 
@@ -128,20 +131,20 @@ function SelectedControlEditor({
               disabled={disabled}
             />
             <Facts placement="stack">
-              <MetadataListItem label="Control title">
+              <MetadataListItem label={t("controlTitle")}>
                 <WrittenText>{entry.control.title}</WrittenText>
               </MetadataListItem>
-              <MetadataListItem label="Objective">
+              <MetadataListItem label={t("objective")}>
                 <WrittenText>{entry.control.objective}</WrittenText>
               </MetadataListItem>
-              <MetadataListItem label="Scope">
+              <MetadataListItem label={t("scope")}>
                 <WrittenText>{entry.control.scope}</WrittenText>
               </MetadataListItem>
-              <MetadataListItem label="Source applicability">
+              <MetadataListItem label={t("sourceApplicability")}>
                 {applicabilityLabels[entry.control.applicability]}
               </MetadataListItem>
               {entry.control.applicabilityRationale && (
-                <MetadataListItem label="Control rationale">
+                <MetadataListItem label={t("controlRationale")}>
                   <WrittenText>{entry.control.applicabilityRationale}</WrittenText>
                 </MetadataListItem>
               )}
@@ -151,7 +154,7 @@ function SelectedControlEditor({
           <Actions>
             <Button
               type="button"
-              label="Choose an earlier revision"
+              label={t("chooseAnEarlierRevision")}
               variant="ghost"
               isDisabled={disabled}
               onClick={() => setShowOlder(true)}
@@ -160,7 +163,7 @@ function SelectedControlEditor({
         )
       )}
       <TextArea
-        label="Statement rationale"
+        label={t("statementRationale")}
         value={entry.rationale}
         onChange={(value) => onEditEntry(entry.control.id, { rationale: value })}
         onBlur={() => onBlurRationale(entry.control.id)}
@@ -170,9 +173,9 @@ function SelectedControlEditor({
         status={fieldStatus(problem, `rationale:${entry.control.id}`)}
       />
       <Selector
-        label="Implementation status"
+        label={t("implementationStatus")}
         value={entry.implementationStatus}
-        options={STATUS_OPTIONS}
+        options={Object.entries(implementationLabels).map(([value, label]) => ({ value, label }))}
         hasClear
         isOptional
         isDisabled={disabled}
@@ -221,6 +224,7 @@ export default function StatementControlCatalog({
   onBlurRationale: (id: string) => void;
   onSelectEditing: (id: string | undefined) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const baseId = useId();
   const controlsTabId = `${baseId}-controls-tab`;
   const notesTabId = `${baseId}-notes-tab`;
@@ -243,8 +247,8 @@ export default function StatementControlCatalog({
     const pinned = selected.get(control.id);
     const active = pinned?.control ?? control;
     const revisionText = pinned && pinned.control.revision !== control.revision
-      ? `Revision ${pinned.control.revision} of ${control.revision}`
-      : `Revision ${active.revision}`;
+      ? auditText("revisionOf", { revision: formatCount(pinned.control.revision), total: formatCount(control.revision) })
+      : auditText("revisionNumber", { revision: formatCount(active.revision) });
     return {
       key: control.id,
       title: active.title,
@@ -265,10 +269,10 @@ export default function StatementControlCatalog({
     value: control.id,
     label: control.title,
     description: [
-      `Revision ${control.revision}`,
+      auditText("revisionNumber", { revision: formatCount(control.revision) }),
       applicabilityLabels[control.applicability],
       implementationStatus ? implementationLabels[implementationStatus] : null,
-      rationale.trim() ? "Rationale added" : null,
+      rationale.trim() ? auditText("rationaleAdded") : null,
     ].filter(Boolean).join(" · "),
   })), [selectedEntries]);
 
@@ -277,7 +281,7 @@ export default function StatementControlCatalog({
   const loading = !catalog.hasPage && catalog.status === "loading";
   const loadingMore = catalog.hasPage && catalog.status === "loading";
   const loadError = catalog.status === "error"
-    ? (catalog.hasPage ? "Could not load more controls." : "Could not load controls.")
+    ? (catalog.hasPage ? t("couldNotLoadMoreControls") : t("couldNotLoadControls"))
     : undefined;
 
   return (
@@ -286,21 +290,21 @@ export default function StatementControlCatalog({
         role="tablist"
         value={activeTab}
         onChange={(value) => onTabChange(value === "notes" ? "notes" : "controls")}
-        aria-label="Statement controls"
+        aria-label={t("statementControls")}
       >
-        <Tab id={controlsTabId} value="controls" label="Select controls" panelId={controlsPanelId} />
+        <Tab id={controlsTabId} value="controls" label={t("selectControls")} panelId={controlsPanelId} />
         <Tab
           id={notesTabId}
           value="notes"
-          label={selected.size > 0 ? `Notes & revisions (${selected.size})` : "Notes & revisions"}
+          label={selected.size > 0 ? t("notesCount", { total: formatCount(selected.size) }) : t("notesRevisions")}
           panelId={notesPanelId}
         />
       </TabList>
       {activeTab === "controls" ? (
         <ContentStack id={controlsPanelId} role="tabpanel" aria-labelledby={controlsTabId}>
           <RecordPicker
-            label="Controls"
-            columns={{ record: "Control", result: "Applicability", date: "Revised" }}
+            label={t("controls")}
+            columns={{ record: t("control"), result: t("applicability"), date: t("revised") }}
             records={records}
             selectedKeys={selectedKeys}
             count={selected.size}
@@ -322,10 +326,10 @@ export default function StatementControlCatalog({
             }}
             search={catalog.search}
             onSearch={catalog.setSearch}
-            searchLabel="Search controls"
-            searchDescription="Matches control title or scope. Press Enter to search."
+            searchLabel={t("searchControls")}
+            searchDescription={t("matchesControlTitleOrScopePressEnterTo")}
             filters={[{
-              label: "Applicability",
+              label: t("applicability"),
               options: APPLICABILITY_FILTER,
               value: catalog.applicabilities,
               onChange: (values) => catalog.setApplicabilities(values.filter(isControlApplicability)),
@@ -337,10 +341,10 @@ export default function StatementControlCatalog({
             loadingMore={loadingMore}
             onLoadMore={catalog.loadMore}
             isDisabled={disabled}
-            emptyText="No controls are available in this workspace yet."
+            emptyText={t("noControlsAreAvailableInThisWorkspaceYet")}
             noMatchText={catalog.hasMore
-              ? "No loaded controls match this search. Load more controls to search further."
-              : "No controls match this search."}
+              ? t("noLoadedControlsMatchThisSearchLoadMore")
+              : t("noControlsMatchThisSearch")}
           />
         </ContentStack>
       ) : (
@@ -348,8 +352,8 @@ export default function StatementControlCatalog({
           {editingEntry && latestEditingControl ? (
             <>
               <Selector
-                label="Selected control"
-                placeholder="Choose a selected control"
+                label={t("selectedControl")}
+                placeholder={t("chooseASelectedControl")}
                 options={selectedOptions}
                 value={editingEntry.control.id}
                 hasSearch
@@ -373,9 +377,9 @@ export default function StatementControlCatalog({
             <EmptyState
               isCompact
               headingLevel={3}
-              title="No controls selected yet"
-              description="Select controls first to add a rationale, implementation status, or earlier revision."
-              actions={<Button type="button" label="Select controls" variant="secondary" onClick={() => onTabChange("controls")} />}
+              title={t("noControlsSelectedYet")}
+              description={t("selectControlsFirstToAddARationaleImplementation")}
+              actions={<Button type="button" label={t("selectControls")} variant="secondary" onClick={() => onTabChange("controls")} />}
             />
           )}
         </ContentStack>

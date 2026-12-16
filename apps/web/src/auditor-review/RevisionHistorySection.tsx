@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -38,30 +40,31 @@ export function HistoricalSnapshotBody({
   receipt: ReviewedEvidenceReceipt;
   headingLevel?: 2 | 3;
 }) {
+  const { t } = useTranslation("audit-review");
   const { evidence } = receipt;
   return (
     <ContentStack>
       <Facts placement="page">
-        <MetadataListItem label="Recorded outcome">
+        <MetadataListItem label={t("recordedOutcome")}>
           <CheckResultBadge result={evidence.status} />
         </MetadataListItem>
         <SnapshotSource evidence={evidence} />
-        <MetadataListItem label="Checked">
+        <MetadataListItem label={t("checked")}>
           <CheckTimestamp value={evidence.checkedAt} />
         </MetadataListItem>
       </Facts>
 
-      <Region title="Rule at review time" level={headingLevel}>
+      <Region title={t("ruleAtReviewTime")} level={headingLevel}>
         <Text as="p">{evidence.rule}</Text>
       </Region>
 
-      <Region title="Observations in snapshot" level={headingLevel} meta={String(evidence.observations.length)}>
+      <Region title={t("observationsInSnapshot")} level={headingLevel} meta={formatCount(evidence.observations.length)}>
         {evidence.observations.length > 0 ? (
-          <DividerRows kind="log" aria-label="Observations in snapshot">
+          <DividerRows kind="log" aria-label={t("observationsInSnapshot")}>
             {evidence.observations.map((observation, index) => (
               <TimelineEntry
                 key={observation.id}
-                title={`${index + 1}. ${observation.label}`}
+                title={t("numberedTitle", { number: formatCount(index + 1), title: observation.label })}
                 meta={[
                   <bdi key="source">{observation.source}</bdi>,
                   <CheckTimestamp key="at" value={observation.recordedAt} />,
@@ -72,18 +75,18 @@ export function HistoricalSnapshotBody({
             ))}
           </DividerRows>
         ) : (
-          <Text as="p" color="secondary">No observations were recorded in this snapshot.</Text>
+          <Text as="p" color="secondary">{t("noObservationsWereRecordedInThisSnapshot")}</Text>
         )}
       </Region>
 
-      <FoldedRows label="Details">
+      <FoldedRows label={t("details")}>
         <Facts placement="page">
-          <MetadataListItem label="Revision fingerprint">
-            <Identifier value={receipt.evidenceRevisionDigest} label="revision fingerprint" />
+          <MetadataListItem label={t("revisionFingerprint")}>
+            <Identifier value={receipt.evidenceRevisionDigest} label={t("revisionFingerprintLabel")} />
           </MetadataListItem>
           {receipt.captureDigest && (
-            <MetadataListItem label="Capture fingerprint">
-              <Identifier value={receipt.captureDigest} label="capture fingerprint" />
+            <MetadataListItem label={t("captureFingerprint")}>
+              <Identifier value={receipt.captureDigest} label={t("captureFingerprintLabel")} />
             </MetadataListItem>
           )}
           {observationIdentifierItems(evidence.observations)}
@@ -105,23 +108,24 @@ export function HistoricalSnapshotPanel({
   onClose?: () => void;
   onRetry: (digest: string) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   return (
     <>
       <Region
-        title="Historical evidence snapshot"
+        title={t("historicalEvidenceSnapshot")}
         level={3}
         headingId="historical-snapshot-heading"
         aria-busy={snapshot.kind === "loading"}
-        actions={onClose ? <Button label="Close snapshot" variant="secondary" onClick={onClose} /> : undefined}
+        actions={onClose ? <Button label={t("closeSnapshot")} variant="secondary" onClick={onClose} /> : undefined}
       >
         {snapshot.kind === "loading" && (
-          <RegionSkeleton label="Loading historical evidence snapshot" rows={3} />
+          <RegionSkeleton label={t("loadingHistoricalEvidenceSnapshot")} rows={3} />
         )}
 
         {snapshot.kind === "error" && (
           <PageFailure
             kind="load"
-            title="Could not load historical evidence snapshot"
+            title={t("couldNotLoadHistoricalEvidenceSnapshot")}
             description={snapshot.message}
             onRetry={() => onRetry(snapshot.digest)}
           />
@@ -153,23 +157,24 @@ export function RevisionHistorySection({
   onCloseSnapshot: () => void;
   onRetrySnapshot: (digest: string) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const people = useMemberPeople(viewer);
   return (
     <>
       {history.length > 0 && (
-        <FoldedRows label={`Disposition history (${history.length} ${history.length === 1 ? "revision" : "revisions"})`}>
-          <DividerRows kind="log" aria-label="Disposition history">
+        <FoldedRows label={t("historyCount", { count: history.length, total: formatCount(history.length) })}>
+          <DividerRows kind="log" aria-label={t("dispositionHistory")}>
             {history.map((revision) => (
               <TimelineEntry
                 key={revision.id}
-                title={`Revision ${revision.revisionNumber}`}
+                title={t("revisionNumber", { revision: formatCount(revision.revisionNumber) })}
                 status={<DispositionText disposition={revision.disposition} />}
                 actions={
                   <Button
                     label={
                       inspectedDigest === revision.evidenceRevisionDigest
-                        ? "Hide snapshot"
-                        : "Inspect snapshot"
+                        ? t("hideSnapshot")
+                        : t("inspectSnapshot")
                     }
                     aria-expanded={inspectedDigest === revision.evidenceRevisionDigest}
                     variant="ghost"
@@ -183,7 +188,7 @@ export function RevisionHistorySection({
                 }
                 meta={[
                   <InlineRow key="by" as="span">
-                    <Text as="span" type="supporting" color="secondary">Reviewer</Text>
+                    <Text as="span" type="supporting" color="secondary">{t("reviewer")}</Text>
                     {people(revision.reviewer)}
                   </InlineRow>,
                   <CheckTimestamp key="at" value={revision.recordedAt} />,
