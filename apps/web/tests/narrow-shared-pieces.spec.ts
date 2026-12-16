@@ -407,13 +407,11 @@ async function expectActionsResponsive(
   viewportWidth: number,
   label: string,
   layout: "stacked" | "row" = viewportWidth < 640 ? "stacked" : "row",
+  inlineEnd?: number,
 ) {
   const containerBox = await container.boundingBox();
   expect(containerBox, `${label} actions container box`).not.toBeNull();
-  const containerInlineEnd = await container.evaluate((node) => {
-    const style = getComputedStyle(node);
-    return node.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
-  });
+  const containerInlineEnd = inlineEnd ?? containerBox!.x + containerBox!.width;
   const boxes = await Promise.all(buttons.map((button) => button.boundingBox()));
   for (const [index, box] of boxes.entries()) {
     expect(box, `${label} button[${index}] box`).not.toBeNull();
@@ -471,6 +469,18 @@ async function expectRegionActionsReachable(
   }
 }
 
+/** The content edge of the row that holds a region's title and its actions (a card header pads its row). */
+async function titleRowInlineEnd(region: Locator, buttons: Locator[]) {
+  const buttonHandle = await buttons.at(-1)!.elementHandle();
+  return region.getByRole("heading").first().evaluate((node, button) => {
+    let row: HTMLElement | null = node.parentElement;
+    while (row && button && !row.contains(button)) row = row.parentElement;
+    const target = row ?? node;
+    const style = getComputedStyle(target);
+    return target.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+  }, buttonHandle);
+}
+
 /**
  * Below 640 px a region's actions sit at the end of the title's row when they fit there, and otherwise on their own
  * line under the title, start-aligned. The title keeps one line and no action label is cut.
@@ -479,14 +489,7 @@ async function expectRegionActionsFitOrWrap(region: Locator, buttons: Locator[],
   const heading = region.getByRole("heading").first();
   const lineHeight = await heading.evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
   const titleBox = (await heading.boundingBox())!;
-  const buttonHandle = await buttons.at(-1)!.elementHandle();
-  const regionInlineEnd = await heading.evaluate((node, button) => {
-    let row: HTMLElement | null = node.parentElement;
-    while (row && button && !row.contains(button)) row = row.parentElement;
-    const target = row ?? node;
-    const style = getComputedStyle(target);
-    return target.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
-  }, buttonHandle);
+  const regionInlineEnd = await titleRowInlineEnd(region, buttons);
   expect(titleBox.height, `${label} title stays on one line`).toBeLessThanOrEqual(lineHeight + 1);
 
   const boxes = await Promise.all(buttons.map((button) => button.boundingBox()));
@@ -517,9 +520,7 @@ async function expectRegionActions(
   if (viewportWidth < 640) {
     await expectRegionActionsFitOrWrap(region, buttons, label);
   } else {
-    const heading = region.getByRole("heading").first();
-    const titleRow = region.locator("*").filter({ has: heading }).filter({ has: buttons.at(-1)! }).last();
-    await expectActionsResponsive(titleRow, buttons, viewportWidth, label, "row");
+    await expectActionsResponsive(region, buttons, viewportWidth, label, "row", await titleRowInlineEnd(region, buttons));
   }
 }
 
