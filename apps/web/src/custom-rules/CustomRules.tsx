@@ -97,16 +97,16 @@ function subjectsFact(results: CustomResultCounts): string | undefined {
  */
 function ReportFact({ entry }: { entry: CustomCatalogEntry }) {
   const { t } = useTranslation("policies-risks-checks");
-  if (entry.rule.retirement) return <Trans t={t} i18nKey="rules.retiredOn" components={{ date: <DateText value={entry.rule.retirement.retiredAt} /> }} />;
+  if (entry.rule.retirement) return <Trans ns="policies-risks-checks" i18nKey="rules.retiredOn" components={{ date: <DateText value={entry.rule.retirement.retiredAt} /> }} />;
   if (entry.state === "reported") {
     return entry.latestReportedAt
-      ? <Trans t={t} i18nKey="rules.reportedOn" components={{ date: <DateText value={entry.latestReportedAt} withTime /> }} />
+      ? <Trans ns="policies-risks-checks" i18nKey="rules.reportedOn" components={{ date: <DateText value={entry.latestReportedAt} withTime /> }} />
       : t("rules.reported");
   }
   return (
     <Text type="supporting" color="primary">
       {entry.latestReportedAt
-        ? <Trans t={t} i18nKey="rules.notReportedSince" components={{ date: <DateText value={entry.latestReportedAt} withTime /> }} />
+        ? <Trans ns="policies-risks-checks" i18nKey="rules.notReportedSince" components={{ date: <DateText value={entry.latestReportedAt} withTime /> }} />
         : t("rules.neverReported")}
     </Text>
   );

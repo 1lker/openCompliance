@@ -620,6 +620,7 @@ export default function PolicyRecord({
           )}
           {main && !retired && (
             <Button
+              data-create-action={main.action === "revise" ? "true" : undefined}
               label={main.label}
               variant="primary"
               isDisabled={disabled}

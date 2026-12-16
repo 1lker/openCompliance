@@ -25,7 +25,7 @@ export function CoveredBy({ covering, linked = true }: { covering: CoveringExcep
       <Text type="label" id={headingId}>{t("exceptions.covered")}</Text>
       <Text as="p">
         {covering.state === "approved"
-          ? <Trans t={t} i18nKey="exceptions.coveredUntil" components={{ date: <DateText value={covering.expiresAt} withTime /> }} />
+          ? <Trans ns="policies-risks-checks" i18nKey="exceptions.coveredUntil" components={{ date: <DateText value={covering.expiresAt} withTime /> }} />
           : t("exceptions.previouslyCovered")}
       </Text>
       <Facts placement="page">

@@ -138,10 +138,10 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
               meta={(
                 <InlineFacts
                   items={[
-                    <Trans key="proposed" t={t} i18nKey="exceptions.proposedOn" components={{ date: <DateText value={item.proposedAt} /> }} />,
+                    <Trans key="proposed" ns="policies-risks-checks" i18nKey="exceptions.proposedOn" components={{ date: <DateText value={item.proposedAt} /> }} />,
                     expiry ? <Fragment key="expiry">{expiry} <DateText value={item.expiresAt} /></Fragment> : null,
                     item.withdrawal ? (
-                      <Trans key="withdrawn" t={t} i18nKey="exceptions.withdrawnOn" components={{ date: <DateText value={item.withdrawal.withdrawnAt} /> }} />
+                      <Trans key="withdrawn" ns="policies-risks-checks" i18nKey="exceptions.withdrawnOn" components={{ date: <DateText value={item.withdrawal.withdrawnAt} /> }} />
                     ) : null,
                     item.riskTitle ? t("exceptions.riskTitle", { title: item.riskTitle }) : null,
                   ]}

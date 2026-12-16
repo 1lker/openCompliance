@@ -228,7 +228,7 @@ export default function CustomRuleRecord({ access, ruleId, onAccessChange }: {
         <PageFailure
           kind="refresh"
           title={t("rules.refreshRuleFailed")}
-          description={<Trans t={t} i18nKey="rules.showingLoaded"
+          description={<Trans ns="policies-risks-checks" i18nKey="rules.showingLoaded"
             components={{ time: <CheckTimestamp value={new Date(detail.loadedAt ?? Date.now()).toISOString()} /> }} />}
           onRetry={detail.retry}
         />
