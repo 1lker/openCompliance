@@ -1,7 +1,9 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { sessionScopeKey } from "../shared/access";
 import { apiErrorCode } from "../shared/apiError";
@@ -11,6 +13,7 @@ import { InfoDialog } from "../ui/overlay/Dialogs";
 import {
   decideAuthorization,
   readAuthorization,
+  type AuthorizationDecision,
   type AuthorizationRequest,
 } from "./transport";
 
@@ -24,8 +27,9 @@ const accessNames: Record<WorkspaceAccess["role"], string> = {
 
 /**
  * An AI assistant's sign-in (OAuth): the member allows ChatGPT, claude.ai or another client to read the workspace as
- * them, and the browser returns to it with a one-time code. DESIGN.md pattern 12's required dialog: it closes only by
- * allowing or refusing, because the assistant waits for one or the other.
+ * them, and, when the client asks for it, to make changes as them, and the browser returns to it with a one-time code.
+ * DESIGN.md pattern 12's required dialog: it closes only by allowing or refusing, because the assistant waits for one
+ * or the other.
  */
 export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, isTurningOn, onDone }: {
   access: WorkspaceAccess;
@@ -42,8 +46,11 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
     queryFn: ({ signal }) => readAuthorization(access, authorization, signal),
     retry: false,
   });
+  // Reading only is the default: the member opts in to changes.
+  const [allowChanges, setAllowChanges] = useState(false);
   const decide = useMutation({
-    mutationFn: (allow: boolean) => decideAuthorization(access, authorization, allow, withRequestTimeout()),
+    mutationFn: (decision: AuthorizationDecision) =>
+      decideAuthorization(access, authorization, decision, withRequestTimeout()),
     onSuccess: (redirectTo) => {
       window.location.assign(redirectTo);
       // A desktop app's own scheme opens the app and leaves this page where it is: close the request.
@@ -75,7 +82,8 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
     );
   }
 
-  const { clientName, returnsTo, enabled, problem } = prompt.data;
+  const { clientName, returnsTo, enabled, requestsChanges, problem } = prompt.data;
+  const allowAs = { allow: true, allowChanges: requestsChanges && allowChanges };
   const decideError = decide.error
     ? apiErrorCode(decide.error) === "ai_assistant_access_off"
       ? "An administrator turned AI assistant access off."
@@ -83,17 +91,17 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
     : undefined;
   const refuse = (
     <Button label={problem ? `Return to ${clientName}` : "Cancel"} variant="secondary" isDisabled={leaving}
-      onClick={() => decide.mutate(false)} />
+      onClick={() => decide.mutate({ allow: false, allowChanges: false })} />
   );
   let allow;
   if (problem) {
     allow = null;
   } else if (enabled) {
-    allow = <Button label="Allow" variant="primary" isLoading={leaving} onClick={() => decide.mutate(true)} />;
+    allow = <Button label="Allow" variant="primary" isLoading={leaving} onClick={() => decide.mutate(allowAs)} />;
   } else if (canTurnOn) {
     allow = (
       <Button label="Turn on and allow" variant="primary" isLoading={isTurningOn || leaving}
-        onClick={() => void onTurnOn().then(() => decide.mutate(true), () => undefined)} />
+        onClick={() => void onTurnOn().then(() => decide.mutate(allowAs), () => undefined)} />
     );
   } else {
     allow = <Button label="Allow" variant="primary" isDisabled />;
@@ -120,15 +128,35 @@ export function AuthorizeDialog({ access, authorization, canTurnOn, onTurnOn, is
               : "An administrator of this workspace has to turn it on first."} />
         )}
         {decideError && <Banner status="error" title={decideError} />}
-        <ItemLines>
-          <Text as="p">
-            <bdi>{clientName}</bdi> will read this workspace as you, with {accessNames[access.role]}.
-          </Text>
-          <Text as="p" color="secondary">
-            It cannot change anything, and Activity records every read. Disconnect it here at any time: it is listed
-            under Your tokens.
-          </Text>
-        </ItemLines>
+        {!problem && requestsChanges ? (
+          <>
+            <Text as="p">
+              <bdi>{clientName}</bdi> asks to read this workspace and make changes as you, with {accessNames[access.role]}.
+            </Text>
+            <RadioList
+              label="What to allow"
+              value={allowChanges ? "changes" : "read"}
+              isDisabled={leaving}
+              onChange={(value) => setAllowChanges(value === "changes")}
+            >
+              <RadioListItem value="read" label="Read only" description="It cannot change anything." />
+              <RadioListItem value="changes" label="Read and make changes" description="It can also add comments as you." />
+            </RadioList>
+            <Text as="p" color="secondary">
+              Activity records every read and change. Disconnect it here at any time: it is listed under Your tokens.
+            </Text>
+          </>
+        ) : (
+          <ItemLines>
+            <Text as="p">
+              <bdi>{clientName}</bdi> will read this workspace as you, with {accessNames[access.role]}.
+            </Text>
+            <Text as="p" color="secondary">
+              It cannot change anything, and Activity records every read. Disconnect it here at any time: it is listed
+              under Your tokens.
+            </Text>
+          </ItemLines>
+        )}
       </ContentStack>
     </InfoDialog>
   );

@@ -13,7 +13,6 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import type { ApiTokenRow } from "../api-tokens/transport";
 import { apiErrorCode } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
@@ -59,6 +58,8 @@ import {
   revokeAiAssistantToken,
   setAiAssistantAccess,
   type AiAssistantAccess,
+  type AiAssistantTokenRow,
+  type NewAiAssistantToken,
 } from "./transport";
 
 /** The assistants the setup steps cover, in the order the picker lists them. */
@@ -160,7 +161,7 @@ export function SetupSteps({ url, token }: { url: string; token?: string }) {
   );
 }
 
-function TokenState({ token }: { token: ApiTokenRow }) {
+function TokenState({ token }: { token: AiAssistantTokenRow }) {
   const lastUse = token.lastUsedAt
     ? <>Last used <DateText value={token.lastUsedAt} withTime /></>
     : token.state === "active" ? "Not used yet" : "Never used";
@@ -170,8 +171,8 @@ function TokenState({ token }: { token: ApiTokenRow }) {
   return <LifecycleText kind="api_token" state={token.state} date={token.revokedAt ?? token.expiresAt} detail={lastUse} />;
 }
 
-function TokenTable({ tokens, onRevoke }: { tokens: ApiTokenRow[]; onRevoke: (token: ApiTokenRow) => void }) {
-  const menu = (token: ApiTokenRow) => token.state !== "revoked" && (
+function TokenTable({ tokens, onRevoke }: { tokens: AiAssistantTokenRow[]; onRevoke: (token: AiAssistantTokenRow) => void }) {
+  const menu = (token: AiAssistantTokenRow) => token.state !== "revoked" && (
     <RowHoverActions>
       <MoreMenu
         data-ai-token-actions={token.id}
@@ -181,24 +182,25 @@ function TokenTable({ tokens, onRevoke }: { tokens: ApiTokenRow[]; onRevoke: (to
       />
     </RowHoverActions>
   );
-  const identity = (token: ApiTokenRow, stacked: boolean) => (
+  const identity = (token: AiAssistantTokenRow, stacked: boolean) => (
     <ItemLines>
       <WrittenText><bdi>{token.name}</bdi></WrittenText>
       <InlineFacts
         items={[
           <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
           <>Created <DateText value={token.createdAt} /></>,
+          token.allowsChanges ? "Can make changes" : "Read-only",
         ]}
       />
       {stacked && <TokenState token={token} />}
     </ItemLines>
   );
-  const columns: TableColumn<ApiTokenRow>[] = [
+  const columns: TableColumn<AiAssistantTokenRow>[] = [
     { key: "token", header: "Token", width: proportional(2, { minWidth: 0 }), renderCell: (token) => identity(token, false) },
     { key: "state", header: "Status", width: proportional(1.5, { minWidth: 0 }), renderCell: (token) => <TokenState token={token} /> },
     { key: "actions", header: <VisuallyHidden>Actions</VisuallyHidden>, width: pixel(56), align: "end", renderCell: menu },
   ];
-  const narrowColumns: TableColumn<ApiTokenRow>[] = [{
+  const narrowColumns: TableColumn<AiAssistantTokenRow>[] = [{
     key: "token",
     header: "Token",
     width: proportional(1, { minWidth: 0 }),
@@ -234,10 +236,11 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
   busy: boolean;
   error?: string;
   onClose: () => void;
-  onSubmit: (input: { name: string; expiresOn: string }) => void;
+  onSubmit: (input: NewAiAssistantToken) => void;
 }) {
   const { expiry } = settings;
   const [name, setName] = useState("");
+  const [allowChanges, setAllowChanges] = useState(false);
   const [expiresOn, setExpiresOn] = useState<string | undefined>(expiry.defaultExpiresOn);
   const [problem, setProblem] = useState<{ name?: string; expiresOn?: string }>({});
   const range = `Choose a date from ${formatDate(expiry.earliestExpiresOn)} to ${formatDate(expiry.latestExpiresOn)}.`;
@@ -251,7 +254,7 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
       setProblem({ name: nameMessage, expiresOn: dateMessage });
       return;
     }
-    onSubmit({ name: name.trim(), expiresOn });
+    onSubmit({ name: name.trim(), expiresOn, allowChanges });
   }
 
   return (
@@ -262,7 +265,7 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
       onSubmit={submit}
       submitLabel="Create token"
       isSubmitting={busy}
-      isDirty={Boolean(name.trim()) || expiresOn !== expiry.defaultExpiresOn}
+      isDirty={Boolean(name.trim()) || expiresOn !== expiry.defaultExpiresOn || allowChanges}
       error={error}
     >
       <TextInput
@@ -285,13 +288,20 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
         onChange={(value) => { setExpiresOn(value); setProblem((current) => ({ ...current, expiresOn: undefined })); }}
         status={problem.expiresOn ? { type: "error", message: problem.expiresOn } : undefined}
       />
+      <CheckboxInput
+        label="Allow changes"
+        description="It can add comments as you. Activity records each one."
+        value={allowChanges}
+        isDisabled={busy}
+        onChange={setAllowChanges}
+      />
     </FormDrawer>
   );
 }
 
 /** DESIGN.md pattern 12: the new token's value, shown once, with the steps that use it. */
 function TokenValueDialog({ token, value, url, onClose }: {
-  token: ApiTokenRow;
+  token: AiAssistantTokenRow;
   value: string;
   url: string;
   onClose: () => void;
@@ -324,7 +334,8 @@ function TokenValueDialog({ token, value, url, onClose }: {
         />
       </SecretCard>
       <Text as="p" color="secondary">
-        It reads this workspace as you, with your access, until the start of <DateText value={token.expiresAt} /> (UTC).
+        It {token.allowsChanges ? "reads this workspace and makes changes" : "reads this workspace"} as you, with your
+        access, until the start of <DateText value={token.expiresAt} /> (UTC).
       </Text>
       <SetupSteps url={url} token={value} />
       <CheckboxInput label="I stored this token" value={stored} onChange={setStored} />
@@ -334,11 +345,11 @@ function TokenValueDialog({ token, value, url, onClose }: {
 
 type Task =
   | { kind: "create"; error?: string }
-  | { kind: "revoke"; token: ApiTokenRow; error?: string }
-  | { kind: "value"; token: ApiTokenRow; value: string };
+  | { kind: "revoke"; token: AiAssistantTokenRow; error?: string }
+  | { kind: "value"; token: AiAssistantTokenRow; value: string };
 
 /**
- * Settings, AI assistants (IAN-930): whether the workspace's read-only MCP server is on, its address, the member's own
+ * Settings, AI assistants (IAN-930): whether the workspace's MCP server is on, its address, the member's own
  * AI assistant tokens and the steps that connect Claude or Cursor. DESIGN.md pattern 2 (create in a form drawer),
  * pattern 11 (revoke from the row's menu, confirmed) and pattern 12 (the new value, shown once).
  */
@@ -369,7 +380,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
     onError: () => toast.failed("Could not change AI assistant access. Try again."),
   });
   const create = useMutation({
-    mutationFn: (input: { name: string; expiresOn: string }) => {
+    mutationFn: (input: NewAiAssistantToken) => {
       const same = JSON.stringify(input);
       if (requestId.current?.input !== same) requestId.current = { id: createRequestId(), input: same };
       return createAiAssistantToken(access, input, requestId.current.id, withRequestTimeout());
@@ -401,7 +412,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
     },
   });
   const revoke = useMutation({
-    mutationFn: (token: ApiTokenRow) => revokeAiAssistantToken(access, token.id, withRequestTimeout()),
+    mutationFn: (token: AiAssistantTokenRow) => revokeAiAssistantToken(access, token.id, withRequestTimeout()),
     onSuccess: (revoked) => {
       queryClient.setQueryData<AiAssistantAccess>(key, (current) => current && {
         ...current,
@@ -469,7 +480,9 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
           <ConfirmDialog
             onClose={() => setTask(undefined)}
             title={`Revoke ${active.token.name}?`}
-            description="The assistant that uses it cannot read this workspace from now on. What it read stays in Activity."
+            description={active.token.allowsChanges
+              ? "The assistant that uses it cannot read or change this workspace from now on. What it read and changed stays in Activity."
+              : "The assistant that uses it cannot read this workspace from now on. What it read stays in Activity."}
             error={active.error}
             actionLabel={active.error ? "Retry" : "Revoke token"}
             isBusy={revoke.isPending}
@@ -488,10 +501,10 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
       <Region title="MCP server">
         <SettingRows aria-label="MCP server">
           <SettingRow
-            label="Read-only access for AI assistants"
+            label="Access for AI assistants"
             description={settings.changedBy && settings.changedAt
               ? <>Turned {settings.enabled ? "on" : "off"} by <bdi>{personName(settings.changedBy)}</bdi>, <DateText value={settings.changedAt} /></>
-              : "Assistants see only what their member's role can see, and cannot change anything."}
+              : "Assistants see only what their member's role can see, and change nothing unless the member allows it."}
             value={(
               <InlineRow justify="end">
                 <Text>{settings.enabled ? "On" : "Off"}</Text>
