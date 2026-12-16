@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { IconButton } from "@astryxdesign/core/IconButton";
@@ -119,6 +120,7 @@ function focusableIn(container: HTMLElement): HTMLElement[] {
 export type SettingsDialogProps = {
   /** The sections the signed-in member may open, in list order. */
   sections: readonly SettingsDialogSection[];
+  language?: string;
   /** The list's groups, in order. */
   groups: readonly SettingsDialogGroup[];
   /** The section on show; undefined while the address resolves to a section. */
@@ -162,6 +164,7 @@ function hasOpenLayerOver(): boolean {
 export function SettingsDialog({
   sections,
   groups: groupList,
+  language,
   activeId,
   pageBehind,
   liveBehind,
@@ -169,6 +172,8 @@ export function SettingsDialog({
   onClose,
   children,
 }: SettingsDialogProps) {
+  const { t, i18n } = useTranslation(undefined, { lng: language });
+  const locale = language ?? i18n.language;
   const isSheet = useIsNarrow();
   const titleId = useId();
   const layerRef = useRef<HTMLDivElement>(null);
@@ -179,7 +184,7 @@ export function SettingsDialog({
   const [paneElement, setPaneElement] = useState<HTMLDivElement | null>(null);
   // A record open in the pane has its own back row to the section; the sheet then shows no second one.
   const [isPeekOpen, setIsPeekOpen] = useState(false);
-  const activeLabel = sections.find((section) => section.id === activeId)?.label ?? "Settings";
+  const activeLabel = sections.find((section) => section.id === activeId)?.label ?? t("settings.title");
   const [sheetLevel, setSheetLevel] = useState<"list" | "section">(initialSheetLevel);
   const [shownSection, setShownSection] = useState(activeId);
   if (shownSection !== activeId) {
@@ -202,9 +207,9 @@ export function SettingsDialog({
   }, []);
 
   const filtered = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
-    return needle ? sections.filter((section) => section.label.toLocaleLowerCase().includes(needle)) : sections;
-  }, [query, sections]);
+    const needle = query.trim().toLocaleLowerCase(locale);
+    return needle ? sections.filter((section) => section.label.toLocaleLowerCase(locale).includes(needle)) : sections;
+  }, [query, sections, locale]);
 
   const groups = useMemo(
     () =>
@@ -264,25 +269,25 @@ export function SettingsDialog({
   const showsSection = !isSheet || sheetLevel === "section";
 
   const closeButton = (
-    <IconButton label="Close settings" icon={<Icon icon="close" />} variant="ghost" onClick={onClose} />
+    <IconButton label={t("settings.close")} icon={<Icon icon="close" />} variant="ghost" onClick={onClose} />
   );
 
   const title = (
     <Text as="h2" type="large" id={titleId}>
-      Settings
+      {t("settings.title")}
     </Text>
   );
 
   const nav = showsList ? (
     <SideNav
-      aria-label="Settings sections"
+      aria-label={t("settings.navigation")}
       className="oc-settings-dialog-nav"
       topContent={(
         <TextInput
           type="search"
-          label="Search settings"
+          label={t("settings.search")}
           isLabelHidden
-          placeholder="Search"
+          placeholder={t("settings.placeholder")}
           startIcon="search"
           value={query}
           onChange={(value) => setQuery(value)}
@@ -306,7 +311,7 @@ export function SettingsDialog({
     >
       {groups.length === 0 && pages.length === 0 ? (
         <div className="oc-settings-dialog-nav-empty">
-          <Text color="secondary">No settings match</Text>
+          <Text color="secondary">{t("settings.empty")}</Text>
         </div>
       ) : (
         groups.map(({ group, items }, index) => (
@@ -358,6 +363,7 @@ export function SettingsDialog({
         <div
           ref={dialogRef}
           role="dialog"
+          lang={locale}
           aria-modal="true"
           aria-labelledby={titleId}
           tabIndex={-1}
@@ -367,7 +373,7 @@ export function SettingsDialog({
           <div className="oc-settings-dialog-header">
             {isSheet && sheetLevel === "section" && !isPeekOpen ? (
               <Button
-                label="Settings"
+                label={t("settings.title")}
                 variant="ghost"
                 icon={<Icon icon="chevronLeft" />}
                 onClick={() => setSheetLevel("list")}

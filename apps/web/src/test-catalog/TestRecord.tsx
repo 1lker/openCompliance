@@ -17,6 +17,7 @@ import { providerDisplay } from "../connectors/providerDisplay";
 import { evidenceTypeLabel } from "../controls/evidenceType";
 import { controlHref } from "../controls/links";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
+import { frameworkGroup } from "../framework-packs/frameworkFamilies";
 import { peopleJoinsQuery } from "../people-joins/queries";
 import { viewForPath } from "../routes/paths";
 import { PageUnavailable } from "../routes/ViewUnavailable";
@@ -406,7 +407,7 @@ function Mappings({
             <InlineFact><RequirementCode>{requirement.identifier}</RequirementCode></InlineFact>
             <InlineFact>
               <Mark kind="framework" id={requirement.framework}>
-                <Text as="span" type="supporting" color="secondary">{requirement.frameworkName}</Text>
+                <Text as="span" type="supporting" color="secondary">{frameworkGroup(requirement.framework, requirement.frameworkName).name}</Text>
               </Mark>
             </InlineFact>
           </InlineFacts>
@@ -445,7 +446,7 @@ function Mappings({
                 <TightStack>
                   <Text><RequirementCode>{requirement.identifier}</RequirementCode></Text>
                   <Mark kind="framework" id={requirement.framework}>
-                    <Text color="secondary">{requirement.frameworkName}</Text>
+                    <Text color="secondary">{frameworkGroup(requirement.framework, requirement.frameworkName).name}</Text>
                   </Mark>
                 </TightStack>
               ),
@@ -800,7 +801,7 @@ export default function TestRecord({
       title={entry.title}
       mark={{ kind: "connector", id: entry.provider }}
       status={reviewer ? undefined : <LifecycleText kind="test" state={entry.state === "disabled" ? "disabled" : "enabled"} />}
-      description={summary || undefined}
+      summary={summary || undefined}
       primaryAction={connectorAction}
       headingRef={heading}
       notice={detail.status === "error" ? (

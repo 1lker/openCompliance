@@ -1,12 +1,18 @@
+import { familyOfFramework } from "../framework-packs/frameworkFamilies";
 import type { RegisterRequest } from "./transport";
 
-/** Groups mapped framework requirements by pack, so the framework name shows once per pack: "SOC 2 … CC5.2, CC8.1". */
+/**
+ * Groups mapped framework requirements by framework, so its name shows once: "SOC 2 CC5.2, A1.2". A framework shipped
+ * in parts (SOC 2) is one group; any other framework is grouped by its pack.
+ */
 export function groupRequirements(requirements: RegisterRequest["requirements"]): string[] {
-  const grouped: Array<{ packId: string; framework: string; identifiers: string[] }> = [];
+  const grouped: Array<{ key: string; framework: string; identifiers: string[] }> = [];
   for (const requirement of requirements) {
-    const existing = grouped.find((entry) => entry.packId === requirement.packId);
+    const family = requirement.origin === "shipped" ? familyOfFramework(requirement.slug) : undefined;
+    const key = family ? `family:${family.family.id}` : requirement.packId;
+    const existing = grouped.find((entry) => entry.key === key);
     if (existing) existing.identifiers.push(requirement.identifier);
-    else grouped.push({ packId: requirement.packId, framework: requirement.framework, identifiers: [requirement.identifier] });
+    else grouped.push({ key, framework: family?.family.name ?? requirement.framework, identifiers: [requirement.identifier] });
   }
   return grouped.map((entry) => `${entry.framework} ${entry.identifiers.join(", ")}`);
 }

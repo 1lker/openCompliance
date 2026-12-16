@@ -613,7 +613,7 @@ async fn the_site_approves_a_request_from_an_approved_domain_and_emails_its_link
         "upload-report",
         "SOC 2",
         "soc2.pdf",
-        b"%PDF-1.7 synthetic",
+        &one_page_pdf("SOC 2"),
     )
     .await;
     let (status, published) = call_json(

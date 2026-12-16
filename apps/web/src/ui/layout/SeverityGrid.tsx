@@ -12,12 +12,14 @@ export type SeverityGridRow = {
 /**
  * A grid ranked by severity (the risk matrix; a tier or severity grid elsewhere may reuse it): a real table whose
  * first column names each row and whose other columns share the rest equally, with the cells a short gap apart and
- * each drawn as a `SeverityCell` (DESIGN.md, "Severity colour"). `corner` names the two axes; `isCompact` narrows the
- * row-name column for a phone, where the row headers should say only their score.
+ * each drawn as a `SeverityCell` (DESIGN.md, "Severity colour"). `corner` names the rows' axis (`Likelihood`) and
+ * `columnAxis`, when given, names the columns' axis in a header over them (`Impact`), so neither axis is a riddle of
+ * bare numbers; `isCompact` narrows the row-name column for a phone, where the row headers should say only their score.
  */
-export function SeverityGrid({ label, corner, columns, rows, isCompact = false }: {
+export function SeverityGrid({ label, corner, columnAxis, columns, rows, isCompact = false }: {
   label: string;
   corner: ReactNode;
+  columnAxis?: ReactNode;
   columns: { key: string; header: ReactNode }[];
   rows: SeverityGridRow[];
   isCompact?: boolean;
@@ -29,6 +31,12 @@ export function SeverityGrid({ label, corner, columns, rows, isCompact = false }
         {columns.map((column) => <col key={column.key} />)}
       </colgroup>
       <thead>
+        {columnAxis !== undefined && (
+          <tr className="oc-severity-grid-axis-row">
+            <td />
+            <th scope="colgroup" colSpan={columns.length}>{columnAxis}</th>
+          </tr>
+        )}
         <tr>
           <th scope="col">{corner}</th>
           {columns.map((column) => <th key={column.key} scope="col">{column.header}</th>)}

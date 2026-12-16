@@ -34,7 +34,6 @@ export type PageHeaderProps = {
   mark?: MarkRef;
   /** Status shown beside the title, such as a connector's connection health (DESIGN.md pattern 18). */
   status?: ReactNode;
-  description?: string;
   /** Cross-area arrival back link shown above breadcrumbs when arriving from another area (IAN-601). */
   arrivalBack?: ReactNode;
   /** Breadcrumbs row shown above the title on record and connection pages (LAYOUT-SPEC §2, §3). */
@@ -47,7 +46,7 @@ export type PageHeaderProps = {
   headingId?: string;
   /** A record view passes a ref so opening the record can move focus to its heading. */
   headingRef?: Ref<HTMLHeadingElement>;
-  /** `"section"` draws the `<h1>` at the section-heading step (the `label` step a `Region` title uses), for a page hosted in a pane (the Settings dialog). */
+  /** `"section"` draws the `<h1>` at the pane-title step (20 / 28 semibold, `ui.css`), for a page hosted in a pane (the Settings dialog). */
   titleSize?: "page" | "section";
 };
 
@@ -64,10 +63,17 @@ const TOUCH_MEDIA_QUERY = "(pointer: coarse)";
  */
 const SMALL_CONTROLS = { "--size-element-md": "var(--size-element-sm)" } as CSSProperties;
 
-/** The actions sit level with the first line of the title: a box as tall as that line, their own height centred in it. */
-const FIRST_LINE = { blockSize: "calc(var(--text-heading-1-size) * var(--text-heading-1-leading))" } as CSSProperties;
-/** The same for a title drawn at the section-heading step, whose first line is a label line. */
-const SECTION_FIRST_LINE = { blockSize: "calc(var(--text-label-size) * var(--text-label-leading))" } as CSSProperties;
+/**
+ * The actions sit level with the first line of the title: a box as tall as that line, their own height centred in it.
+ * `ui.css` sets the page title's line (`--oc-page-title-leading`) on `.oc-page-header`.
+ */
+const FIRST_LINE = {
+  blockSize: "var(--oc-page-title-leading, calc(var(--text-heading-1-size) * var(--text-heading-1-leading)))",
+} as CSSProperties;
+/** The same for a pane title (`titleSize="section"`), whose line `ui.css` sets as `--oc-pane-title-leading`. */
+const SECTION_FIRST_LINE = {
+  blockSize: "var(--oc-pane-title-leading, calc(var(--text-label-size) * var(--text-label-leading)))",
+} as CSSProperties;
 
 function useSmallHeaderControls(): boolean {
   const narrow = useIsNarrow();
@@ -93,8 +99,9 @@ function collectActionNodes(node: ReactNode, slot: ActionNode["slot"], keyPrefix
 }
 
 /**
- * The one header every view opens with (page-header.md; LAYOUT-SPEC §1, §2, §3 and §6): the title at weight 500, and
- * on its row, at the right, one primary, at most one secondary and one "..." holding the rest.
+ * The one header every view opens with (page-header.md; LAYOUT-SPEC §1, §2, §3 and §6): the page title (28 / 34
+ * semibold, 24 / 30 below 640 px, `ui.css`; the same on every page type), and on its row, at the right, one primary, at
+ * most one secondary and one "..." holding the rest.
  * From 640 px the row reads, left to right: title, secondary, "...", primary, all level with the title.
  * Below 640 px the title, the "..." and a lone primary share the first line, and the actions wrap under a title that
  * does not leave them room; a primary with other buttons has the line under the title with them, full width.
@@ -103,7 +110,6 @@ export function PageHeader({
   title,
   mark,
   status,
-  description,
   arrivalBack,
   breadcrumbs,
   primaryAction,
@@ -127,14 +133,14 @@ export function PageHeader({
       id={headingId}
       ref={headingRef as Ref<HTMLElement> | undefined}
       tabIndex={headingRef ? -1 : undefined}
-      className="oc-header-heading"
+      className="oc-header-heading oc-header-heading-section"
     >
       {title}
     </Text>
   ) : (
     <Heading
       level={1}
-      weight="medium"
+      weight="semibold"
       id={headingId}
       ref={headingRef}
       tabIndex={headingRef ? -1 : undefined}
@@ -166,9 +172,6 @@ export function PageHeader({
       {status}
     </HStack>
   );
-  const descriptionLine = description
-    ? <Text color="secondary" className="oc-header-description">{description}</Text>
-    : null;
   const actionsBesideTitle = (
     <HStack
       gap={narrow ? 2 : 4}
@@ -192,12 +195,7 @@ export function PageHeader({
       )}
     </HStack>
   );
-  const titleBlock = (
-    <VStack gap={1} className="oc-header-title">
-      {actionsBesideTitle}
-      {descriptionLine}
-    </VStack>
-  );
+  const titleBlock = <div className="oc-header-title">{actionsBesideTitle}</div>;
 
   const row = narrow ? (
     <VStack gap={2} className="oc-page-header-row">

@@ -28,9 +28,6 @@ export function formatMegabytes(bytes: number): string {
   return `${Number.isInteger(mb) ? mb : mb.toFixed(1)} MB`;
 }
 
-export const MIGRATIONS_DESCRIPTION =
-  "Preview and run imports from another compliance platform, and review past reports.";
-
 export const PROVENANCE_BOUNDARY_NOTE =
   "Source passed tests, compliant assessments, and ready flags are recorded as provenance only. They never create passing checks or linked check evidence.";
 

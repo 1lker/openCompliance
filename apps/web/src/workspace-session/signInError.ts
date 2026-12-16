@@ -1,3 +1,4 @@
+import { formatNumber, i18n } from "../i18n";
 import { ApiError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
 
@@ -56,37 +57,37 @@ export function parseRetryAfterSeconds(
   return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : null;
 }
 
-function unit(count: number, singular: string, plural: string): string {
-  return `${count} ${count === 1 ? singular : plural}`;
+function unit(count: number, unit: string): string {
+  return i18n.t(`signIn.${unit}`, { count, value: formatNumber(count) });
 }
 
 /**
- * Formats a positive wait duration in seconds into plain English without raw timestamps.
+ * Formats a positive wait duration in seconds into the active language without raw timestamps.
  * Rounds up to whole minutes (or whole hours past a day) so a person is never told to try
  * again before the server's throttle window ends.
  */
 export function formatRetryWait(seconds: number): string | null {
   if (!Number.isSafeInteger(seconds) || seconds <= 0) return null;
   if (seconds < 60) {
-    return unit(seconds, "second", "seconds");
+    return unit(seconds, "second");
   }
   const totalMinutes = Math.ceil(seconds / 60);
   if (totalMinutes < 60) {
-    return unit(totalMinutes, "minute", "minutes");
+    return unit(totalMinutes, "minute");
   }
   if (totalMinutes < 24 * 60) {
     const hours = Math.floor(totalMinutes / 60);
     const minutes = totalMinutes % 60;
     return minutes === 0
-      ? unit(hours, "hour", "hours")
-      : `${unit(hours, "hour", "hours")} and ${unit(minutes, "minute", "minutes")}`;
+      ? unit(hours, "hour")
+      : i18n.t("signIn.pair", { first: unit(hours, "hour"), second: unit(minutes, "minute") });
   }
   const totalHours = Math.ceil(seconds / 3600);
   const days = Math.floor(totalHours / 24);
   const hours = totalHours % 24;
   return hours === 0
-    ? unit(days, "day", "days")
-    : `${unit(days, "day", "days")} and ${unit(hours, "hour", "hours")}`;
+    ? unit(days, "day")
+    : i18n.t("signIn.pair", { first: unit(days, "day"), second: unit(hours, "hour") });
 }
 
 function throttleHeadersFromPayload(payload: unknown): { retryAfter: string | null; responseDate: string | null } {
@@ -105,17 +106,17 @@ export function signInErrorNotice(failure: unknown, nowMs: number = Date.now()):
     const wait = seconds !== null ? formatRetryWait(seconds) : null;
     return {
       kind: "throttled",
-      title: wait ? `Try again in ${wait}.` : "Try again later.",
+      title: wait ? i18n.t("signIn.wait", { wait }) : i18n.t("signIn.later"),
     };
   }
   if (failure instanceof ApiError && failure.status === 401) {
     return {
       kind: "error",
-      title: "This access code is invalid or expired.",
+      title: i18n.t("signIn.invalid"),
     };
   }
   return {
     kind: "error",
-    title: "Could not sign in. Try again.",
+    title: i18n.t("signIn.failed"),
   };
 }

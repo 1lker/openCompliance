@@ -1337,7 +1337,7 @@ export default function IncidentDetailPage({
       type="record"
       breadcrumbs={crumbs(incident.reference)}
       title={incident.title}
-      description={summaryLine}
+      summary={summaryLine}
       headingRef={headingRef}
       primaryAction={primaryAction}
       secondaryActions={secondaryActions}

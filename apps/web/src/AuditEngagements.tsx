@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -454,7 +455,7 @@ export default function AuditEngagements({
       label="Filter audit engagements"
       count={filterCount}
       endContent={hasActiveFilters ? (
-        <Button label="Clear filters" variant="ghost" onClick={clearFilters} />
+        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={clearFilters} />
       ) : undefined}
     >
       <TextInput

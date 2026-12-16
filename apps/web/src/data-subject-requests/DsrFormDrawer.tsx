@@ -553,6 +553,7 @@ function DsrFormDrawerBody({
       )}
 
       <MultiSelector
+        triggerDisplay="labels"
         label="Affected systems"
         isOptional
         description="Program scope systems that must be searched, updated, or erased for this request."

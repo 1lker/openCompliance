@@ -250,6 +250,7 @@ export default function RiskForm({
           status={fieldStatus(problems, "residualImpact")}
         />
         {asksAnnexA && <MultiSelector
+          triggerDisplay="labels"
           label="ISO 27001 Annex A codes"
           description="ISO/IEC 27001:2022 Annex A control identifiers (A.5.1–A.8.34)."
           placeholder="Choose Annex A codes"

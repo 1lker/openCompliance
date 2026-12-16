@@ -1,7 +1,6 @@
 import { Heading } from "@astryxdesign/core/Heading";
-import { HStack } from "@astryxdesign/core/HStack";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useId } from "react";
 import type { WorkspaceAccess } from "../api";
 import { viewForPath } from "../routes/paths";
@@ -125,16 +124,21 @@ export function NotSetUp({
       ? <Heading level={headingLevel} id={nameId}>{capability}</Heading>
       : <Text type="label" id={nameId}>{capability}</Text>
   ) : null;
+  // One panel (`states.css`): a quiet plug tile, the name and its `Not connected` status, what cannot be done and who
+  // sets it up as one block of text, and the one way forward as a link with no underline at rest.
   return (
-    <VStack gap={2} role="group" aria-labelledby={externalHeadingId ?? nameId}>
-      <HStack gap={2} vAlign="center" wrap="wrap">
-        {renderedTitle}
-        <ConnectorHealthText state="not_configured" />
-      </HStack>
-      <Text color="secondary">{consequence}</Text>
-      <Text color="secondary">{advice}</Text>
-      {offerGuide && <ActionLink isFlush href={setupGuideHref} label="Open setup guide" isExternal />}
-      {offerSetupCheck && <ActionLink isFlush href={serverHealthHref} label="Open Workspace settings" />}
-    </VStack>
+    <div className="oc-not-set-up" role="group" aria-labelledby={externalHeadingId ?? nameId}>
+      <span className="oc-not-set-up-tile" aria-hidden="true"><Icon icon="oc:notConnected" size="sm" /></span>
+      <div className="oc-not-set-up-body">
+        <div className="oc-not-set-up-head">
+          {renderedTitle}
+          <ConnectorHealthText state="not_configured" />
+        </div>
+        <Text color="primary">{consequence}</Text>
+        <Text color="secondary">{advice}</Text>
+        {offerGuide && <ActionLink isFlush href={setupGuideHref} label="Open setup guide" isExternal />}
+        {offerSetupCheck && <ActionLink isFlush href={serverHealthHref} label="Open Workspace settings" />}
+      </div>
+    </div>
   );
 }

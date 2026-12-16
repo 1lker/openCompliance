@@ -54,6 +54,13 @@ jobs:
           (cd deploy/cloud/oracle && zip -q -r "$GITHUB_WORKSPACE/dist/opencompliance-oracle-stack.zip" . -x '.gitignore' -x 'terraform.tfvars.example')
           cp deploy/cloud/aws/opencompliance.yaml dist/opencompliance-aws.yaml
           unzip -l dist/opencompliance-oracle-stack.zip
+      - name: Package the Helm chart for this image release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          helm package deploy/helm/open-compliance --destination dist \
+            --version "$version" --app-version "$version"
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
