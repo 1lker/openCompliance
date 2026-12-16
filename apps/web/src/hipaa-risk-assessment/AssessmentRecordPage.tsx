@@ -1,3 +1,4 @@
+import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -266,6 +267,11 @@ function LoadedAssessment({
     />
   );
 
+  const totals = {
+    safeguards: catalogue.safeguards.length,
+    threats: catalogue.threats.length,
+    versions: assessment.versions.length,
+  };
   const tabs = (
     <TabList
       role="tablist"
@@ -274,7 +280,7 @@ function LoadedAssessment({
       aria-label="Assessment sections"
     >
       {(Object.keys(TAB_LABELS) as RecordTab[]).map((tab) => (
-        <Tab key={tab} id={tabId(tab)} panelId={panelId(tab)} value={tab} label={TAB_LABELS[tab]} />
+        <Tab key={tab} id={tabId(tab)} panelId={panelId(tab)} value={tab} label={TAB_LABELS[tab]} endContent={<TabCount value={totals[tab]} />} />
       ))}
     </TabList>
   );
@@ -419,7 +425,7 @@ function LoadedAssessment({
             <EmptyState
               variant="no-results"
               headingLevel={2}
-              action={<Button label="Clear filter" variant="ghost" onClick={() => go({ answer: "all" }, { replace: true })} />}
+              action={<Button label="Clear filter" variant="secondary" onClick={() => go({ answer: "all" }, { replace: true })} />}
             >
               No safeguards match.
             </EmptyState>
@@ -437,7 +443,7 @@ function LoadedAssessment({
             <EmptyState
               variant="no-results"
               headingLevel={2}
-              action={<Button label="Clear filter" variant="ghost" onClick={() => go({ rating: "all" }, { replace: true })} />}
+              action={<Button label="Clear filter" variant="secondary" onClick={() => go({ rating: "all" }, { replace: true })} />}
             >
               No threats match.
             </EmptyState>

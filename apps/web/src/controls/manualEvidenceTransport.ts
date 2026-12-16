@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { translate } from "../i18n/controlsFrameworks";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import type { components, paths } from "../generated/schema";
@@ -69,17 +71,17 @@ export type EvidenceMetadataField = keyof EvidenceMetadata;
 
 export function validateEvidenceMetadata(metadata: EvidenceMetadata): FieldProblem<EvidenceMetadataField> | undefined {
   if (!isValidText(metadata.title, TITLE_MAX)) {
-    return { field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` };
+    return { field: "title", message: translate("enterATitleOfUpTo1Characters", { value: formatCount(TITLE_MAX) }) };
   }
-  if (!isControlDate(metadata.evidenceOn)) return { field: "evidenceOn", message: "Enter a valid evidence date." };
+  if (!isControlDate(metadata.evidenceOn)) return { field: "evidenceOn", message: translate("enterAValidEvidenceDate") };
   if (!isValidDocumentReference(metadata.documentReference)) {
     return {
       field: "documentReference",
-      message: `Enter a document reference or location of up to ${TITLE_MAX} characters.`,
+      message: translate("enterADocumentReferenceOrLocationOfUp", { value: formatCount(TITLE_MAX) }),
     };
   }
   if (metadata.documentDigest != null && !digest.test(metadata.documentDigest)) {
-    return { field: "documentDigest", message: "Enter 64 hexadecimal characters, optionally prefixed with sha256:." };
+    return { field: "documentDigest", message: translate("enter64HexadecimalCharactersOptionallyPrefixedWithSha256") };
   }
   return undefined;
 }

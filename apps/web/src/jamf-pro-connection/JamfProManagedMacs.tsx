@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -26,17 +28,17 @@ type ComputerIdentity = {
 };
 
 function daysText(days: number | null): string {
-  if (days === null) return "Not set";
-  return days === 1 ? "1 day" : `${days} days`;
+  if (days === null) return connectorText("providers.common.notSet");
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 function groupIdsText(groupIds: readonly string[]): string {
-  return groupIds.length === 0 ? "None" : groupIds.join(", ");
+  return groupIds.length === 0 ? connectorText("providers.common.none") : groupIds.join(", ");
 }
 
 function approvedAppsText(apps: readonly string[] | null): string {
-  if (apps === null) return "Not set";
-  return apps.length === 0 ? "None" : apps.join(", ");
+  if (apps === null) return connectorText("providers.common.notSet");
+  return apps.length === 0 ? connectorText("providers.common.none") : apps.join(", ");
 }
 
 function computerTitle(computer: ComputerIdentity): string {
@@ -86,21 +88,23 @@ function ComputerCell({ computer }: { computer: ComputerIdentity }) {
 }
 
 function UserCell({ email }: { email: string | null }) {
+  const { t } = useTranslation("evidence-connectors");
   const value = userEmailText(email);
-  return value ? <BreakAtSeparators value={value} /> : <Text color="secondary">Not assigned</Text>;
+  return value ? <BreakAtSeparators value={value} /> : <Text color="secondary">{t("providers.common.notAssigned")}</Text>;
 }
 
 function FileVaultComputersTable({ computers }: { computers: readonly JamfProFileVaultComputer[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const userCell = (item: JamfProFileVaultComputer) => <UserCell email={item.userEmail} />;
   const reportedCell = (item: JamfProFileVaultComputer) => (
-    item.reportDate ? <DateText value={item.reportDate} withTime /> : <Text color="secondary">Never</Text>
+    item.reportDate ? <DateText value={item.reportDate} withTime /> : <Text color="secondary">{t("providers.common.never")}</Text>
   );
   const standingCell = (item: JamfProFileVaultComputer) => (
     <LifecycleText kind="jamf_pro_filevault" state={item.standing} detail={filevaultDetail(item)} />
   );
   const narrowColumns: TableColumn<JamfProFileVaultComputer>[] = [{
     key: "computerId",
-    header: "Computer",
+    header: t("providers.common.computer"),
     width: proportional(1),
     renderCell: (item) => {
       const subtitle = computerSubtitle(item);
@@ -111,8 +115,8 @@ function FileVaultComputersTable({ computers }: { computers: readonly JamfProFil
           <InlineFacts
             items={[
               subtitle ? <MachineText type="supporting" color="secondary">{subtitle}</MachineText> : null,
-              email ? <BreakAtSeparators value={email} /> : "Not assigned",
-              item.reportDate ? <>Reported <DateText value={item.reportDate} withTime /></> : "Never reported",
+              email ? <BreakAtSeparators value={email} /> : t("providers.common.notAssigned"),
+              item.reportDate ? <>{t("providers.common.reported")} <DateText value={item.reportDate} withTime /></> : t("providers.common.neverReported"),
             ]}
           />
           {standingCell(item)}
@@ -121,15 +125,15 @@ function FileVaultComputersTable({ computers }: { computers: readonly JamfProFil
     },
   }];
   const columns: TableColumn<JamfProFileVaultComputer>[] = [
-    { key: "computerId", header: "Computer", width: proportional(1.3, { minWidth: 0 }), renderCell: (item) => <ComputerCell computer={item} /> },
-    { key: "userEmail", header: "User", width: proportional(1.4, { minWidth: 0 }), renderCell: userCell },
-    { key: "reportDate", header: "Last report", width: proportional(1.1, { minWidth: 0 }), renderCell: reportedCell },
-    { key: "standing", header: "FileVault", width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
+    { key: "computerId", header: t("providers.common.computer"), width: proportional(1.3, { minWidth: 0 }), renderCell: (item) => <ComputerCell computer={item} /> },
+    { key: "userEmail", header: t("providers.common.user"), width: proportional(1.4, { minWidth: 0 }), renderCell: userCell },
+    { key: "reportDate", header: t("providers.jamfPro.lastReport"), width: proportional(1.1, { minWidth: 0 }), renderCell: reportedCell },
+    { key: "standing", header: t("providers.common.filevault"), width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Jamf Pro FileVault computers"
+      aria-label={t("providers.jamfPro.jamfProFileVaultComputers")}
       data={computers}
       idKey="computerId"
       columns={columns}
@@ -139,16 +143,17 @@ function FileVaultComputersTable({ computers }: { computers: readonly JamfProFil
 }
 
 function AntimalwareComputersTable({ computers }: { computers: readonly JamfProAntimalwareComputer[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const userCell = (item: JamfProAntimalwareComputer) => <UserCell email={item.userEmail} />;
   const reportedCell = (item: JamfProAntimalwareComputer) => (
-    item.reportDate ? <DateText value={item.reportDate} withTime /> : <Text color="secondary">Never</Text>
+    item.reportDate ? <DateText value={item.reportDate} withTime /> : <Text color="secondary">{t("providers.common.never")}</Text>
   );
   const standingCell = (item: JamfProAntimalwareComputer) => (
     <LifecycleText kind="jamf_pro_antimalware" state={item.standing} detail={matchedApplicationText(item.matchedApplication)} />
   );
   const narrowColumns: TableColumn<JamfProAntimalwareComputer>[] = [{
     key: "computerId",
-    header: "Computer",
+    header: t("providers.common.computer"),
     width: proportional(1),
     renderCell: (item) => {
       const subtitle = computerSubtitle(item);
@@ -159,8 +164,8 @@ function AntimalwareComputersTable({ computers }: { computers: readonly JamfProA
           <InlineFacts
             items={[
               subtitle ? <MachineText type="supporting" color="secondary">{subtitle}</MachineText> : null,
-              email ? <BreakAtSeparators value={email} /> : "Not assigned",
-              item.reportDate ? <>Reported <DateText value={item.reportDate} withTime /></> : "Never reported",
+              email ? <BreakAtSeparators value={email} /> : t("providers.common.notAssigned"),
+              item.reportDate ? <>{t("providers.common.reported")} <DateText value={item.reportDate} withTime /></> : t("providers.common.neverReported"),
             ]}
           />
           {standingCell(item)}
@@ -169,15 +174,15 @@ function AntimalwareComputersTable({ computers }: { computers: readonly JamfProA
     },
   }];
   const columns: TableColumn<JamfProAntimalwareComputer>[] = [
-    { key: "computerId", header: "Computer", width: proportional(1.3, { minWidth: 0 }), renderCell: (item) => <ComputerCell computer={item} /> },
-    { key: "userEmail", header: "User", width: proportional(1.4, { minWidth: 0 }), renderCell: userCell },
-    { key: "reportDate", header: "Last report", width: proportional(1.1, { minWidth: 0 }), renderCell: reportedCell },
-    { key: "standing", header: "Anti-malware", width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
+    { key: "computerId", header: t("providers.common.computer"), width: proportional(1.3, { minWidth: 0 }), renderCell: (item) => <ComputerCell computer={item} /> },
+    { key: "userEmail", header: t("providers.common.user"), width: proportional(1.4, { minWidth: 0 }), renderCell: userCell },
+    { key: "reportDate", header: t("providers.jamfPro.lastReport"), width: proportional(1.1, { minWidth: 0 }), renderCell: reportedCell },
+    { key: "standing", header: t("providers.jamfPro.antiMalware"), width: proportional(1.2, { minWidth: 0 }), renderCell: standingCell },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Jamf Pro anti-malware computers"
+      aria-label={t("providers.jamfPro.jamfProAntiMalwareComputers")}
       data={computers}
       idKey="computerId"
       columns={columns}
@@ -206,38 +211,39 @@ export default function JamfProManagedMacs({
   hasRun: boolean;
   disconnected: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const filevaultInScope = filevault?.computers.filter((computer) => computer.standing !== "out_of_scope") ?? [];
   const antimalwareInScope = antimalware?.computers.filter((computer) => computer.standing !== "out_of_scope") ?? [];
 
   return (
     <Region
-      title="Managed Macs"
-      description="Managed Macs outside excluded computer groups. FileVault and anti-malware settings are configured independently on each test's Settings page."
+      title={t("providers.common.managedMacs")}
+      description={t("providers.jamfPro.managedMacsOutsideExcludedComputerGroupsFileVaultAnd")}
     >
       {!hasRun && (
         <Text as="p" color="secondary">
           {disconnected
-            ? "No run yet. Reconnect Jamf Pro to read managed Macs."
-            : "No run yet. Choose Run now to read managed Macs from Jamf Pro."}
+            ? t("providers.jamfPro.noRunYetReconnectJamfProToRead")
+            : t("providers.jamfPro.noRunYetChooseRunNowToRead")}
         </Text>
       )}
 
       <Region
         level={3}
-        title="FileVault"
-        description="Boot volume FileVault state on managed Macs. Report window and excluded groups come from FileVault Settings."
-        actions={<ActionLink href={testHref(FILEVAULT_RULE_ID)} label="FileVault Settings" />}
+        title={t("providers.common.filevault")}
+        description={t("providers.jamfPro.bootVolumeFileVaultStateOnManagedMacsReport")}
+        actions={<ActionLink href={testHref(FILEVAULT_RULE_ID)} label={t("providers.common.filevaultSettings")} />}
       >
-        <Facts placement="page" aria-label="FileVault parameters">
-          <MetadataListItem label="Inventory report age window">
+        <Facts placement="page" aria-label={t("providers.common.filevaultParameters")}>
+          <MetadataListItem label={t("providers.jamfPro.inventoryReportAgeWindow")}>
             {daysText(filevaultParameters.maxDaysSinceInventoryReport)}
           </MetadataListItem>
-          <MetadataListItem label="Excluded computer groups">
+          <MetadataListItem label={t("providers.jamfPro.excludedComputerGroups")}>
             {groupIdsText(filevaultParameters.excludedComputerGroupIds)}
           </MetadataListItem>
           {filevault && (
-            <MetadataListItem label="Encrypted">
-              {`${filevault.encrypted} of ${filevault.inScope}`}
+            <MetadataListItem label={t("providers.common.encrypted")}>
+              {t("providers.common.of2", { v0: connectorCount(filevault.encrypted), v1: connectorCount(filevault.inScope) })}
             </MetadataListItem>
           )}
         </Facts>
@@ -245,30 +251,30 @@ export default function JamfProManagedMacs({
           filevaultInScope.length > 0 ? (
             <FileVaultComputersTable computers={filevaultInScope} />
           ) : (
-            <Text as="p" color="secondary">No managed Macs in scope in the latest run.</Text>
+            <Text as="p" color="secondary">{t("providers.common.noManagedMacsInScopeInTheLatest")}</Text>
           )
         )}
       </Region>
 
       <Region
         level={3}
-        title="Anti-malware"
-        description="Installed approved anti-malware or EDR applications on managed Macs. Report window, approved applications and excluded groups come from Anti-malware Settings."
-        actions={<ActionLink href={testHref(ANTIMALWARE_RULE_ID)} label="Anti-malware Settings" />}
+        title={t("providers.jamfPro.antiMalware")}
+        description={t("providers.jamfPro.installedApprovedAntiMalwareOrEDRApplicationsOn")}
+        actions={<ActionLink href={testHref(ANTIMALWARE_RULE_ID)} label={t("providers.jamfPro.antiMalwareSettings")} />}
       >
-        <Facts placement="page" aria-label="Anti-malware parameters">
-          <MetadataListItem label="Inventory report age window">
+        <Facts placement="page" aria-label={t("providers.jamfPro.antiMalwareParameters")}>
+          <MetadataListItem label={t("providers.jamfPro.inventoryReportAgeWindow")}>
             {daysText(antimalwareParameters.maxDaysSinceInventoryReport)}
           </MetadataListItem>
-          <MetadataListItem label="Approved anti-malware applications">
+          <MetadataListItem label={t("providers.jamfPro.approvedAntiMalwareApplications")}>
             {approvedAppsText(antimalwareParameters.approvedApplications)}
           </MetadataListItem>
-          <MetadataListItem label="Excluded computer groups">
+          <MetadataListItem label={t("providers.jamfPro.excludedComputerGroups")}>
             {groupIdsText(antimalwareParameters.excludedComputerGroupIds)}
           </MetadataListItem>
           {antimalware && (
-            <MetadataListItem label="Installed">
-              {`${antimalware.installed} of ${antimalware.inScope}`}
+            <MetadataListItem label={t("providers.jamfPro.installed")}>
+              {t("providers.common.of2", { v0: connectorCount(antimalware.installed), v1: connectorCount(antimalware.inScope) })}
             </MetadataListItem>
           )}
         </Facts>
@@ -276,7 +282,7 @@ export default function JamfProManagedMacs({
           antimalwareInScope.length > 0 ? (
             <AntimalwareComputersTable computers={antimalwareInScope} />
           ) : (
-            <Text as="p" color="secondary">No managed Macs in scope in the latest run.</Text>
+            <Text as="p" color="secondary">{t("providers.common.noManagedMacsInScopeInTheLatest")}</Text>
           )
         )}
       </Region>

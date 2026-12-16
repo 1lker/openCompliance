@@ -328,7 +328,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
   const askAdministrator = <Text type="supporting" color="secondary">Ask an administrator to set this up</Text>;
 
   return (
-    <Page type="form" notice={banner} description="Your answers suggest the frameworks and connectors that fit.">
+    <Page type="form" notice={banner}>
       {stepper}
       {active < NEXT_STEPS_INDEX ? (
         <form noValidate onSubmit={submit}>

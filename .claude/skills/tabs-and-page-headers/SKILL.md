@@ -1,0 +1,60 @@
+---
+name: tabs-and-page-headers
+description: Use when you change a page's frame, title, header actions, breadcrumbs or back link, tabs, regions or page width in apps/web, or add a new page.
+---
+
+# Page frame: header, wayfinding, tabs, regions
+
+Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas with section tabs", "Wayfinding rules",
+"Settings sections". Code: `apps/web/src/ui/layout/Page.tsx`, `ui/PageHeader.tsx`, `layout/WayfindingBreadcrumbs.tsx`,
+`layout/ArrivalBackLink.tsx`, `layout/ViewTabs.tsx`, `layout/AreaNav.tsx`, `ui/Region.tsx`, `layout/page.css`,
+`layout/inner-nav.css`, `layout/record-page.css`, `ui/ui.css` (`--oc-page-title-size`).
+
+## Page
+
+- Every screen renders `Page type="register|record|connection|settings|form|overview|split|dashboard"` and passes
+  `title`, `breadcrumbs`, `status`, `actions`, `tabs`, `facts`, `notice`; never spacing, width or a frame of its own.
+- Column: 960 (640 for short forms); 1200 only with a Properties panel or on Home's dashboard. Page inset 24 px.
+- Page-type looks are CSS on `oc-page-type-<type>` in `src/ui` only.
+
+## Title and header
+
+- `PageHeader` alone draws the one `h1`: 28 / 34 semibold, tight tracking, balanced; 24 / 30 below 640 px. A Settings
+  pane title is 20 / 28 semibold. Never `Text as="h1"`–`"h3"` or a `Heading` with `weight`/`size`/`type` in a screen
+  (lint); `Heading level={1}` stays inside `PageHeader`.
+- Header actions: `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; below 640 px the title and `⋯` share the first
+  line and the primary fills the line under it. No page has a description line under its title, on any page type (product owner, 16 Dec 2026); `PageHeader` and `Page` have no `description` prop. A record's own text (objective, risk statement, purpose) goes in `Page`'s `summary`, drawn as the first line of the content.
+
+## Wayfinding line
+
+- One quiet line above the title at every width: `‹ Origin` (`ArrivalBackLink`, only after a cross-area link), a short
+  hairline, then the ancestors joined by `›` (`Breadcrumbs`). Secondary ink, never underlined, primary on hover.
+- Ancestors only: the trail ends at the parent and never repeats the `h1`. No `separator` prop (lint). No Back buttons
+  on pages; `Back` exists only between steps of a stepped drawer or setup page.
+
+## Tabs: one style
+
+- Primary rows (`Page tabs` / `TabList`, `AreaNav`, header `ViewTabs`): 28 px pills (`--size-element-sm`, min width
+  `--spacing-12`, `--spacing-3` padding) in secondary ink at regular weight on a hairline. The current tab is a
+  filled pill in primary ink with surface-coloured text at medium weight (direction B, chosen 16 Dec 2026); its count at 70% opacity.
+- The row starts at the content edge and fades at an overflowing end. On touch and below 640 px tabs are 32 px with a
+  44 px hit area.
+- Secondary rows (`ViewTabs level="secondary"` or inside the page's regions) are a segmented control: muted track,
+  current segment on the surface with a shadow.
+- A `TabList` in a drawer or the content: the same quieter pills, at least 32 px.
+- Never underline-only tabs, never a hand-made `role="tablist"` (lint), never per-screen tab CSS.
+- A tab and a heading with the same words never sit together: the region passes `isTitleHidden`.
+
+## Regions
+
+- `Region`: title 15 / 20 semibold `h2` (`h3` for `level={3}`), count beside it, actions at the end of the title row
+  (default `md` controls, 32 px at a fine pointer, as in the header; DESIGN.md §4.8), `gap={3}` to the content.
+- Flat pages: regions 32 px apart, no dividers. Record and connection pages: each titled region a card with a tinted
+  title bar, 16 px apart (connection tint dropped below 640 px). Nothing bordered inside a card.
+- `SplitView` only for the Evidence inspector, audit evidence review and the requirement tree (no `ResizeHandle` or
+  `useResizable` in screens, lint).
+
+## Check
+
+Open the page at 1440 and 360: one title size on every page type, the wayfinding line quiet and on one line, the first
+tab aligned with the title, the current tab muted. New page: also add it to the navigation map (DESIGN-GATE Check 16).

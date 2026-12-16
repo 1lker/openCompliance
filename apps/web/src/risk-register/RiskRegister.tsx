@@ -1,5 +1,8 @@
+import { useTranslation } from "react-i18next";
+import { HistoricalRatings, RatingsDateDialog } from "./HistoricalRatings";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Heading } from "@astryxdesign/core/Heading";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TableSelectionToolbar, useTableSelection, useTableSelectionState } from "@astryxdesign/core/Table";
@@ -11,7 +14,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { WorkspaceAccess } from "../api";
 import { OwnerBatchDialog, type OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem, type SkippedOwnerNotice } from "../controls/ownerBatch";
-import { ControlScopeError } from "../controls/transport";
+import { ControlScopeError, isControlDate } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { ScopePageActions } from "../program-scope/ScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
@@ -121,12 +124,31 @@ const SORT_OPTIONS: { value: RiskSort; label: string }[] = [
   { value: "rating_asc", label: "Lowest rating" },
 ];
 
-export default function RiskRegister({ access, search, onNavigateSearch: navigate, onAccessChange }: {
+type RegisterProps = {
   access: WorkspaceAccess;
   search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
-}) {
+};
+
+function showRatings(day: string) {
+  return `?view=risk-register&asOf=${day}`;
+}
+
+export default function RiskRegister(props: RegisterProps) {
+  const day = new URLSearchParams(props.search).get("asOf");
+  if (day !== null) {
+    if (!reachesSection(props.access, "riskHistory") || !isControlDate(day)) return <PageUnavailable />;
+    return <HistoricalRatings key={day} access={props.access} asOf={day} onWithdraw={props.onAccessChange}
+      onPick={(next) => props.onNavigateSearch(showRatings(next))}
+      onExit={() => props.onNavigateSearch(buildRiskSearch({}))} />;
+  }
+  return <CurrentRegister {...props} />;
+}
+
+function CurrentRegister({ access, search, onNavigateSearch: navigate, onAccessChange }: RegisterProps) {
+  const { t } = useTranslation();
+  const [choosingDate, setChoosingDate] = useState(false);
   const route = useMemo(() => parseRiskRoute(search), [search]);
   const matrix = readMatrixCell(search);
   const onNavigateSearch = useCallback((next: string, options?: NavigateSearchOptions) => {
@@ -747,7 +769,7 @@ export default function RiskRegister({ access, search, onNavigateSearch: navigat
 </NarrowFilters>
       ) : secondaryFilterControls}
       {(isFiltered || hasNonDefaultSort) && items.length > 0 && (
-        <Button label="Clear filters" variant="ghost" onClick={handleClearFilters} />
+        <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={handleClearFilters} />
       )}
     </FilterBar>
   ) : undefined;
@@ -823,6 +845,8 @@ export default function RiskRegister({ access, search, onNavigateSearch: navigat
 
   const overlays = (
     <>
+      {choosingDate && <RatingsDateDialog onClose={() => setChoosingDate(false)}
+        onPick={(day) => navigate(showRatings(day))} />}
       <OverlayPresence value={canBulkReassign ? bulkTargetIds : null}>
         {(activeTargetIds) => (
           <OwnerBatchDialog
@@ -898,6 +922,7 @@ export default function RiskRegister({ access, search, onNavigateSearch: navigat
     >
       {canManage && hasLoadedOnce && (
         <PageHeaderActions>
+          <Button label={t("riskHistory.past")} variant="secondary" onClick={() => setChoosingDate(true)} />
           <PageHeaderMenu
             label="More risk register actions"
             items={[{ label: "Add common risks", onClick: () => setStarterOpen(true) }]}

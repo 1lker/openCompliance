@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 import type { ConnectorHealth } from "../connectors/transport";
 import { apiErrorCode } from "../shared/apiError";
 import {
@@ -197,22 +198,22 @@ export async function decideRepository(
   return decodeReport(await connectorRequest(`${REPOSITORIES_PATH}/decisions`, post(body, signal)), scope);
 }
 
-const listingMessages = new Map([
-  ["connector_disconnected", "GitHub is disconnected. Reconnect it on Connectors to list repositories."],
-  ["source_timeout", "GitHub did not respond in time. Try again."],
-  ["source_unavailable", "GitHub could not list the repositories. Try again later."],
-  ["source_scope_unavailable", "The GitHub App could not list repositories with the permissions it was granted."],
-  ["source_authentication_failed", "GitHub App authentication failed."],
-  ["source_rate_limited", "GitHub rate limited the request. Try again later."],
+const listingMessages = () => new Map([
+  ["connector_disconnected", connectorText("providers.github.githubIsDisconnectedReconnectItOnConnectorsTo")],
+  ["source_timeout", connectorText("providers.github.githubDidNotRespondInTimeTryAgain")],
+  ["source_unavailable", connectorText("providers.github.githubCouldNotListTheRepositoriesTryAgain")],
+  ["source_scope_unavailable", connectorText("providers.github.theGitHubAppCouldNotListRepositoriesWith")],
+  ["source_authentication_failed", connectorText("providers.github.githubAppAuthenticationFailed")],
+  ["source_rate_limited", connectorText("providers.github.githubRateLimitedTheRequestTryAgainLater")],
 ]);
 
 export function listingFailureMessage(failure: unknown): string {
   const code = apiErrorCode(failure);
-  if (code && listingMessages.has(code)) {
-    return listingMessages.get(code) as string;
+  if (code && listingMessages().has(code)) {
+    return listingMessages().get(code) as string;
   }
-  if (failure instanceof DOMException && failure.name === "TimeoutError") return "Listing timed out. Try again.";
-  return "Could not list the repositories. Try again.";
+  if (failure instanceof DOMException && failure.name === "TimeoutError") return connectorText("providers.github.listingTimedOutTryAgain");
+  return connectorText("providers.github.couldNotListTheRepositoriesTryAgain");
 }
 
 /** Why a decision was refused: `scopeEntry` belongs under the scope entry field, the rest to the form. */
@@ -222,14 +223,14 @@ export function decisionFailure(failure: unknown): DecisionFailure {
   const code = apiErrorCode(failure);
   switch (code) {
     case "invalid_scope_entry":
-      return { field: "scopeEntry", message: "Choose an entry that is in scope today." };
+      return { field: "scopeEntry", message: connectorText("providers.github.chooseAnEntryThatIsInScopeToday") };
     case "repository_not_accessible":
-      return { message: "GitHub no longer lists this repository, so it cannot be selected. Verify repositories again, or mark it out of scope." };
+      return { message: connectorText("providers.github.githubNoLongerListsThisRepositorySoIt") };
     case "not_found":
-      return { message: "This repository is no longer listed. Verify repositories to refresh the list." };
+      return { message: connectorText("providers.github.thisRepositoryIsNoLongerListedVerifyRepositories") };
     case "invalid_request":
-      return { message: "The decision was not valid. Check what you entered and try again." };
+      return { message: connectorText("providers.github.theDecisionWasNotValidCheckWhatYou") };
     default:
-      return { message: "Could not save this decision. Try again." };
+      return { message: connectorText("providers.github.couldNotSaveThisDecisionTryAgain") };
   }
 }

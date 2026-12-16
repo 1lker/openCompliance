@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,15 +12,15 @@ import type { LinearAuthMode, LinearScope } from "./transport";
 const REQUIRED_LINEAR_SCOPES: readonly LinearScope[] = [
   {
     scope: "read",
-    purpose: "Read-only GraphQL access to workspace identity, accessible teams, active and archived issues in configured teams, workflow state transitions, and pull request attachments.",
+    get purpose() { return connectorText("providers.linear.readOnlyGraphQLAccessToWorkspaceIdentityAccessible"); },
     granted: null,
   },
 ];
 
 function authModeLabel(authMode: LinearAuthMode | null): string {
-  if (authMode === "oauth_app") return "OAuth 2.0 client credentials";
-  if (authMode === "token_file") return "OAuth 2.0 bearer token";
-  return "Not configured";
+  if (authMode === "oauth_app") return connectorText("providers.linear.oauth20ClientCredentials");
+  if (authMode === "token_file") return connectorText("providers.common.oauth20BearerToken");
+  return connectorText("providers.common.notConfigured");
 }
 
 /**
@@ -35,22 +37,23 @@ export default function LinearAccessRegion({
   configured: boolean;
   authMode: LinearAuthMode | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const displayedScopes = scopes.length > 0 ? scopes : REQUIRED_LINEAR_SCOPES;
 
   return (
     <Region
-      title="Access"
-      meta={displayedScopes.length === 1 ? "1 scope" : `${displayedScopes.length} scopes`}
+      title={t("providers.common.access")}
+      meta={t("providers.common.scopes", { count: displayedScopes.length, amount: connectorCount(displayedScopes.length) })}
       description={description}
     >
       {configured && (
-        <Facts placement="page" aria-label="Credential model">
-          <MetadataListItem label="Signs in with">{authModeLabel(authMode)}</MetadataListItem>
-          <MetadataListItem label="Plan support">Every Linear plan, including Free</MetadataListItem>
+        <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+          <MetadataListItem label={t("providers.common.signsInWith")}>{authModeLabel(authMode)}</MetadataListItem>
+          <MetadataListItem label={t("providers.linear.planSupport")}>{t("providers.linear.everyLinearPlanIncludingFree")}</MetadataListItem>
         </Facts>
       )}
-      <Rows aria-label="Linear scopes">
+      <Rows aria-label={t("providers.linear.linearScopes")}>
         {displayedScopes.map((item) => {
           const status = (
             <LifecycleText
@@ -75,10 +78,10 @@ export default function LinearAccessRegion({
       </Rows>
       <Text color="secondary">
         {authMode === "oauth_app"
-          ? "Grant the OAuth app access to each configured private team on its Linear app settings page."
+          ? t("providers.linear.grantTheOAuthAppAccessToEachConfigured")
           : authMode === "token_file"
-            ? "Grant the token access to each configured private team; switch to an OAuth client credentials app to avoid manual token renewal."
-            : "Works on every Linear plan, including Free. Private teams must be granted to the OAuth app or token."}
+            ? t("providers.linear.grantTheTokenAccessToEachConfiguredPrivate")
+            : t("providers.linear.worksOnEveryLinearPlanIncludingFreePrivate")}
       </Text>
     </Region>
   );

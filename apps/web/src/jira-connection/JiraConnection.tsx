@@ -1,9 +1,11 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import {
   hasCompleteCollection,
@@ -74,11 +76,11 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const SHIPPED_TESTS = [
   {
     ruleId: JIRA_RULE_ID,
-    title: "Jira Cloud change approvals",
+    get title() { return connectorText("providers.jira.jiraCloudChangeApprovals"); },
   },
   {
     ruleId: JIRA_ACCESS_RULE_ID,
-    title: "Jira Cloud access request approvals",
+    get title() { return connectorText("providers.jira.jiraCloudAccessRequestApprovals"); },
   },
 ] as const;
 
@@ -243,9 +245,10 @@ function buildTestRows(
 }
 
 function JiraTestsTable({ rows, running }: { rows: readonly JiraTestRow[]; running: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: JiraTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">Not available</Text>;
+    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     return (
       <TightStack>
         <CheckResultBadge result={row.result} />
@@ -273,18 +276,18 @@ function JiraTestsTable({ rows, running }: { rows: readonly JiraTestRow[]; runni
 
   const checkedCell = (row: JiraTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">Not available</Text>;
+    if (row.status === "unavailable") return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
   };
 
   const narrowColumns: TableColumn<JiraTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -294,7 +297,7 @@ function JiraTestsTable({ rows, running }: { rows: readonly JiraTestRow[]; runni
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -304,7 +307,7 @@ function JiraTestsTable({ rows, running }: { rows: readonly JiraTestRow[]; runni
   const columns: TableColumn<JiraTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -313,14 +316,14 @@ function JiraTestsTable({ rows, running }: { rows: readonly JiraTestRow[]; runni
         </TightStack>
       ),
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="Jira Cloud tests"
+      aria-label={t("providers.jira.jiraCloudTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -331,19 +334,20 @@ function JiraTestsTable({ rows, running }: { rows: readonly JiraTestRow[]; runni
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   if (error instanceof ApiError) {
-    if (error.code === "connector_disconnected") return "Jira Cloud is disconnected.";
-    if (error.code === "invalid_schedule_interval") return "Enter a whole number from 1 to 168 hours.";
+    if (error.code === "connector_disconnected") return connectorText("providers.jira.jiraCloudIsDisconnected");
+    if (error.code === "invalid_schedule_interval") return connectorText("providers.common.enterAWholeNumberFrom1To1682");
     if (error.status === 404 || error.code === "not_found") {
-      return "Jira Cloud is not configured for this workspace.";
+      return connectorText("providers.jira.jiraCloudIsNotConfiguredForThisWorkspace");
     }
   }
-  return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
+  return enabled ? connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain") : connectorText("providers.common.theScheduleCouldNotBeTurnedOffTry");
 }
 
 /** The Jira Cloud site this workspace reads: its approval tests, sampled tickets, and read-only scopes. */
 export default function JiraConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -413,24 +417,24 @@ export default function JiraConnection({ access }: {
   const runNow = useCallback(() => {
     toast.clearFailures();
     startRun(undefined, {
-      onSuccess: () => toast.done("Jira Cloud check started"),
+      onSuccess: () => toast.done(t("providers.jira.jiraCloudCheckStarted")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
           const message = error.code === "jira_run_in_progress"
-            ? "A Jira Cloud run is already in progress."
+            ? t("providers.jira.aJiraCloudRunIsAlreadyInProgress")
             : error.code === "connector_disconnected"
-              ? "Jira Cloud is disconnected."
+              ? t("providers.jira.jiraCloudIsDisconnected")
               : error.code === "collection_paused"
-                ? "Collection is paused until an administrator confirms this restored installation."
-                : "The Jira Cloud check could not start right now.";
+                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis")
+                : t("providers.jira.theJiraCloudCheckCouldNotStartRight");
           toast.failed(message);
           refresh();
         } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed("Jira Cloud is not configured for this workspace.");
+          toast.failed(t("providers.jira.jiraCloudIsNotConfiguredForThisWorkspace"));
           refresh();
         } else {
-          toast.failed("The Jira Cloud check could not run.", { retry: runNow });
+          toast.failed(t("providers.jira.theJiraCloudCheckCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -447,7 +451,7 @@ export default function JiraConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -464,31 +468,28 @@ export default function JiraConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Jira Cloud is disconnected.");
+        toast.done(t("providers.jira.jiraCloudIsDisconnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("Jira Cloud could not be disconnected. Try again.");
+        setDisconnectError(t("providers.jira.jiraCloudCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Jira Cloud is connected again."),
+      onSuccess: () => toast.done(t("providers.jira.jiraCloudIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("Jira Cloud could not be reconnected. Try again.");
+        toast.failed(t("providers.jira.jiraCloudCouldNotBeReconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" && load.connection.configured
-      ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
-      : []),
-    [load, testsQuery.data, catalogState],
-  );
+  const testRows = load.kind === "ready" && load.connection.configured
+    ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
+    : [];
 
   if (load.kind === "loading") return <WorkspacePending view="jira" />;
 
@@ -506,8 +507,8 @@ export default function JiraConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Jira Cloud connection"
-          description="The connection and the latest results could not be read. Try again."
+          title={t("providers.jira.couldNotLoadTheJiraCloudConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
           onRetry={() => void query.refetch()}
         />
       </Page>
@@ -522,7 +523,7 @@ export default function JiraConnection({ access }: {
           provider="jira"
           labelledBy={headingId}
           access={access}
-          consequence="Change and access approval checks cannot run until a Jira Cloud site is connected."
+          consequence={t("providers.jira.changeAndAccessApprovalChecksCannotRunUntil")}
           permissions={(
             <JiraAccessRegion
               scopes={connection.scopes}
@@ -530,7 +531,7 @@ export default function JiraConnection({ access }: {
               cloudId={connection.cloudId}
               siteUrl={connection.siteUrl}
               configured={false}
-              description="Read-only Atlassian Cloud API scopes required to read Jira projects, changelogs, and approvals."
+              description={t("providers.jira.readOnlyAtlassianCloudAPIScopesRequiredTo")}
             />
           )}
         />
@@ -541,13 +542,13 @@ export default function JiraConnection({ access }: {
   const { running, disconnected, schedule } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={savingSchedule || disconnected}
           onClick={openSchedule}
@@ -561,12 +562,12 @@ export default function JiraConnection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="Jira Cloud connection actions"
+        label={t("providers.jira.jiraCloudConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -575,9 +576,9 @@ export default function JiraConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -606,31 +607,31 @@ export default function JiraConnection({ access }: {
 
   const siteHost = jiraSiteHost(connection.siteUrl);
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Site">
+        <MetadataListItem label={t("providers.jira.site")}>
           {siteHost ? (
             <MachineText><BreakAtSeparators value={siteHost} /></MachineText>
           ) : connection.cloudId ? (
-            <Identifier value={connection.cloudId} label="cloud ID" />
+            <Identifier value={connection.cloudId} label={t("providers.jira.cloudID2")} />
           ) : (
-            "Not available"
+            t("providers.common.notAvailable")
           )}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : connection.latestRun
               ? <DateText value={connection.latestRun.finishedAt} withTime />
-              : "No run yet"}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
-            : disconnected ? "Stopped" : "Not scheduled"}
+            : disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -644,7 +645,7 @@ export default function JiraConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read Jira Cloud at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.jira.scheduledRunsReadJiraCloudAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -653,9 +654,9 @@ export default function JiraConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Jira Cloud?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.jira.disconnectJiraCloud")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -675,9 +676,9 @@ export default function JiraConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The Jira Cloud checks that run on this site. Open a test to inspect its history and configure its settings."
+        description={t("providers.jira.theJiraCloudChecksThatRunOnThis")}
       >
         <JiraTestsTable rows={testRows} running={running} />
       </Region>
@@ -692,7 +693,7 @@ export default function JiraConnection({ access }: {
         cloudId={connection.cloudId}
         siteUrl={connection.siteUrl}
         configured
-        description="Read-only Atlassian Cloud API scopes used on each run."
+        description={t("providers.jira.readOnlyAtlassianCloudAPIScopesUsedOn")}
       />
     </Page>
   );

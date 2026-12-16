@@ -1,6 +1,8 @@
 name: Cancel closed pull request runs
 # When a pull request closes or merges, its unfinished runs are no longer useful. Cancelling them
-# frees the account's concurrent job slots for main, image and release runs.
+# frees the account's concurrent job slots for main, image and release runs. Only runs for the
+# closed pull request's last commit are cancelled: a branch reused after a merge can already carry
+# the next pull request, and this job (often queued for minutes) must not cancel that one's runs.
 on:
   pull_request:
     types: [closed]
@@ -20,10 +22,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           BRANCH: ${{ github.head_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           SELF: ${{ github.run_id }}
         run: |
           for status in queued in_progress waiting pending requested; do
-            gh api "repos/$REPO/actions/runs?event=pull_request&status=$status&branch=$BRANCH&per_page=100" \
+            gh api "repos/$REPO/actions/runs?event=pull_request&status=$status&branch=$BRANCH&head_sha=$HEAD_SHA&per_page=100" \
               --jq ".workflow_runs[] | select(.id != $SELF) | select(.head_repository.full_name == env.REPO) | .id"
           done | sort -u | while read -r id; do
             echo "cancel run $id"

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
-import { navigationToggle } from "./support/workspaceNavigation";
+import { followRailLink, navigationToggle } from "./support/workspaceNavigation";
 import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import type { components } from "../src/generated/schema";
 import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPicker";
@@ -36,6 +36,7 @@ const AVAILABLE_STEPS: readonly StepKey[] = [
   "scope_recorded",
   "applicability_recorded",
   "requirements_mapped",
+  "responsibilities_assigned",
   "owners_assigned",
   "reviews_scheduled",
   "policies_in_force",
@@ -131,7 +132,7 @@ async function openNavigation(page: Page): Promise<Locator> {
 
 async function navigateTo(page: Page, label: string, expectedUrl: RegExp) {
   const nav = await openNavigation(page);
-  await nav.getByRole("link", { name: label, exact: true }).click();
+  await followRailLink(nav, label);
   await expect(page).toHaveURL(expectedUrl);
 }
 
@@ -293,7 +294,6 @@ async function openRecord(page: Page, title: string) {
 
 test(
   "a new workspace completes every setup checklist stage through the real API to its first audit engagement",
-  { tag: "@matrix" },
   async ({ browser, baseURL, viewport }, info) => {
     test.setTimeout(180_000);
     const runId = randomBytes(4).toString("hex");
@@ -443,6 +443,26 @@ test(
 
       const afterMapping = await goHomeAndReadChecklist(page);
       expect(stepOf(afterMapping, "requirements_mapped").state).toBe("done");
+      expect(stepOf(afterMapping, "responsibilities_assigned").state).toBe("to_do");
+
+      // 2c. Controls and owners -> name a holder for every program responsibility via the checklist's stage link.
+      await clickStageAction(page, "Controls and owners", /\/settings\/responsibilities$/);
+      const responsibilities = page.getByRole("table", { name: "Program responsibilities", exact: true });
+      const unheld = responsibilities.getByRole("combobox", { name: "Holder: No holder", exact: true });
+      await expect(unheld).toHaveCount(5);
+      for (let left = 4; left >= 0; left -= 1) {
+        // A toast from the previous save can cover the next row on a narrow screen, as it would for a person.
+        await dismissToasts(page);
+        await unheld.first().click();
+        const holder = page.getByRole("option").first();
+        await expect(holder).toBeVisible();
+        await holder.click();
+        await expect(unheld).toHaveCount(left);
+      }
+
+      const afterResponsibilities = await goHomeAndReadChecklist(page);
+      expect(stepOf(afterResponsibilities, "responsibilities_assigned").state).toBe("done");
+      expect(stepOf(afterResponsibilities, "responsibilities_assigned").counts).toEqual([{ done: 5, total: 5 }]);
       await expectStageDone(page, "Controls and owners");
 
       // 1c. Frameworks and scope -> record Statement of Applicability covering the control.
@@ -476,7 +496,7 @@ test(
       await expect(policyDrawer).toBeHidden();
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
 
-      await page.getByRole("tab", { name: "Controls", exact: true }).click();
+      await page.getByRole("tab", { name: /^Controls\b/ }).click();
       await page.getByRole("button", { name: "Link controls", exact: true }).click();
       const linkControlsDrawer = page.getByRole("dialog", { name: "Link controls", exact: true });
       await expect(linkControlsDrawer).toBeVisible();
@@ -575,7 +595,7 @@ test(
         await page.getByRole("dialog", { name: policyTitle }).getByRole("link", { name: "Open full record", exact: true }).click();
       }
       await expect(page.getByRole("heading", { level: 1, name: policyTitle, exact: true })).toBeVisible();
-      await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
+      await page.getByRole("tab", { name: /^Acknowledgements\b/ }).click();
       // Below 640 px the header keeps only its primary action ("New draft revision") on the page; Assign is an item of "...".
       const assignInMenu = (page.viewportSize()?.width ?? 1440) < 640;
       if (assignInMenu) await page.getByRole("button", { name: "More policy actions", exact: true }).click();
@@ -707,7 +727,7 @@ test(
       // 8b. Audit -> invite the auditor to the engagement; every stage except Systems is now done.
       await clickStageAction(page, "Audit", /\/audits\/engagements$/);
       await openRecord(page, engagementTitle);
-      await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
+      await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Audit team\b/ }).click();
       await page.getByRole("button", { name: "Invite reviewer", exact: true }).click();
       const inviteDrawer = page.getByRole("dialog", { name: "Invite reviewer", exact: true });
       await expect(inviteDrawer).toBeVisible();

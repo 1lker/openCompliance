@@ -19,7 +19,7 @@ import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { HIPAA_PACK_ID, RISK_ASSESSMENT_TAB } from "../hipaa-risk-assessment/route";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
 import { notePageBehindNavigation } from "../settings/pageBehind";
-import { firstAllowedSettingsHref } from "../settings/sections";
+import { firstAllowedSettingsHref, isAccountSection } from "../settings/sections";
 import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
 import { PageFailure } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -180,13 +180,14 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const settingsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.settings,
-    validateSearch: searchParams(),
+    validateSearch: searchParams("section"),
     ...screenOptions("settings", () => import("./screens/SettingsIndexScreen")),
-    beforeLoad: ({ context }) => {
+    beforeLoad: ({ context, location }) => {
       const { access } = context.session;
       if (!access) return;
       const target = firstAllowedSettingsHref(access);
       if (!target) throw new ViewRestrictedError("settings");
+      if (isAccountSection(location.searchStr)) return;
       throw redirect({ href: target, replace: true });
     },
   });
@@ -317,7 +318,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const riskRegisterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["risk-register"],
-    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "page"),
+    validateSearch: searchParams("q", "peek", "risk", "tab", "list", "owner", "treatment", "status", "rating", "matrix", "sort", "page", "asOf"),
     ...screenOptions("risk-register", () => import("./screens/RiskRegisterScreen")),
   });
   const incidentsRoute = createRoute({
@@ -397,7 +398,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const myWorkRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["my-work"],
-    validateSearch: searchParams("scope", "kind", "urgency", "pages", "peek"),
+    validateSearch: searchParams("scope", "q", "kind", "urgency", "pages", "peek"),
     ...screenOptions("my-work", START_SCREEN_LOADERS["my-work"]),
   });
   const vendorsRoute = createRoute({
@@ -823,7 +824,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const trustCenterRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["trust-center"],
-    validateSearch: searchParams("document", "status"),
+    validateSearch: searchParams("document", "status", "section"),
     ...screenOptions("trust-center", () => import("./screens/TrustCenterScreen")),
   });
   // Legacy moved paths: every bookmark and email link redirects with `replace: true`, preserving query params and hash.

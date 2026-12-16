@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
+import { i18n } from "../i18n";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { ReactNode } from "react";
 import { PageFailure, SettingCode } from "../ui/layout";
@@ -10,7 +13,7 @@ export type RefreshFailure = {
 
 const API_KEY_FILE_SETTING = "OPEN_COMPLIANCE_PAGERDUTY_API_KEY_FILE";
 const OAUTH_SECRET_FILE_SETTING = "OPEN_COMPLIANCE_PAGERDUTY_CLIENT_SECRET_FILE";
-const listFormat = new Intl.ListFormat("en", { type: "conjunction" });
+const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction" });
 
 function secretSettingFor(authMode: PagerdutyAuthMode | null): string {
   return authMode === "oauth_app" ? OAUTH_SECRET_FILE_SETTING : API_KEY_FILE_SETTING;
@@ -25,36 +28,34 @@ function failureNotice(
     case "secret_unreadable":
       return {
         status: "error",
-        title: "The PagerDuty credential file could not be read",
+        title: connectorText("providers.pagerduty.thePagerDutyCredentialFileCouldNotBeRead"),
         description: (
           <>
-            Nothing was read from PagerDuty. Check that <SettingCode value={setting} /> names a readable server secret
-            file holding the {authMode === "oauth_app" ? "OAuth client secret" : "read-only API key"}, then run again.
+            {connectorText("providers.pagerduty.nothingWasReadFromPagerDutyCheckThat")} <SettingCode value={setting} /> {connectorText("providers.pagerduty.namesAReadableServerSecretFileHoldingThe")} {authMode === "oauth_app" ? connectorText("providers.pagerduty.oauthClientSecret") : connectorText("providers.pagerduty.readOnlyAPIKey")}{connectorText("providers.common.thenRunAgain")}
           </>
         ),
       };
     case "token_refused":
       return {
         status: "error",
-        title: "PagerDuty refused the credentials",
+        title: connectorText("providers.pagerduty.pagerdutyRefusedTheCredentials"),
         description: (
           <>
-            Nothing was read from PagerDuty. The credential may have been rotated or revoked: replace the server secret
-            file at <SettingCode value={setting} /> and run again.
+            {connectorText("providers.pagerduty.nothingWasReadFromPagerDutyTheCredentialMay")} <SettingCode value={setting} /> {connectorText("providers.common.andRunAgain")}
           </>
         ),
       };
     case "rate_limited":
       return {
         status: "warning",
-        title: "PagerDuty rate-limited token issuance",
-        description: "Nothing was read because PagerDuty throttled requests beyond the retry budget. Run again later.",
+        title: connectorText("providers.pagerduty.pagerdutyRateLimitedTokenIssuance"),
+        description: connectorText("providers.pagerduty.nothingWasReadBecausePagerDutyThrottledRequestsBeyond"),
       };
     case "token_unavailable":
       return {
         status: "warning",
-        title: "PagerDuty could not be reached",
-        description: "Nothing was read from PagerDuty. Check network reachability to PagerDuty and run again.",
+        title: connectorText("providers.pagerduty.pagerdutyCouldNotBeReached"),
+        description: connectorText("providers.pagerduty.nothingWasReadFromPagerDutyCheckNetworkReachability"),
       };
   }
 }
@@ -68,13 +69,14 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
   connection: PagerdutyConnection;
   refreshFailure: RefreshFailure | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
     return (
       <PageFailure
         kind="refresh"
-        title="PagerDuty data could not be refreshed"
+        title={t("providers.pagerduty.pagerdutyDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt ?? undefined}
-        description={refreshFailure.loadedAt ? undefined : "Try again."}
+        description={refreshFailure.loadedAt ? undefined : t("providers.common.tryAgain")}
         onRetry={refreshFailure.retry}
       />
     );
@@ -84,8 +86,8 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
     return (
       <Banner
         status="warning"
-        title="PagerDuty is disconnected"
-        description="Scheduled and manual runs are stopped. Every earlier run, check and receipt stays readable and exportable."
+        title={t("providers.pagerduty.pagerdutyIsDisconnected2")}
+        description={t("providers.pagerduty.scheduledAndManualRunsAreStoppedEveryEarlier2")}
       />
     );
   }
@@ -109,10 +111,10 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
       <Banner
         status="error"
         role="alert"
-        title="PagerDuty credentials were refused"
+        title={t("providers.pagerduty.pagerdutyCredentialsWereRefused")}
         description={(
           <>
-            Replace the credential in <SettingCode value={setting} /> on the server, then run again.
+            {t("providers.pagerduty.replaceTheCredentialIn")} <SettingCode value={setting} /> {t("providers.common.onTheServerThenRunAgain")}
           </>
         )}
       />
@@ -127,8 +129,8 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="alert"
-        title="PagerDuty refused a read scope"
-        description={`Grant ${listFormat.format(missingScopes)} (read-only; no write scope is needed), then run again.`}
+        title={t("providers.pagerduty.pagerdutyRefusedAReadScope")}
+        description={t("providers.pagerduty.grantReadOnlyNoWriteScopeIsNeeded", { v0: listFormat().format(missingScopes) })}
       />
     );
   }
@@ -146,8 +148,8 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="PagerDuty rate-limited the latest run"
-          description="One or more PagerDuty listings stopped after hitting rate limits and recorded insufficient evidence. Run again later."
+          title={t("providers.pagerduty.pagerdutyRateLimitedTheLatestRun")}
+          description={t("providers.pagerduty.oneOrMorePagerDutyListingsStoppedAfterHitting")}
         />
       );
     }
@@ -157,8 +159,8 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="A PagerDuty listing ended before all pages were read"
-          description="Incomplete pagination recorded insufficient evidence rather than passing partial data. Run again to verify full coverage."
+          title={t("providers.pagerduty.aPagerDutyListingEndedBeforeAllPagesWere")}
+          description={t("providers.pagerduty.incompletePaginationRecordedInsufficientEvidenceRatherThanPassing")}
         />
       );
     }
@@ -168,24 +170,24 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
         <Banner
           status="warning"
           role="status"
-          title="PagerDuty could not be read completely"
-          description="One or more PagerDuty endpoints returned an error or incomplete data in the latest run and recorded insufficient evidence. Run again."
+          title={t("providers.pagerduty.pagerdutyCouldNotBeReadCompletely")}
+          description={t("providers.pagerduty.oneOrMorePagerDutyEndpointsReturnedAnError")}
         />
       );
     }
 
     const planGatedFeatures: string[] = [];
-    if (run.postIncidentReviews.planGated) planGatedFeatures.push("Post-Incident Reviews");
-    if (run.auditTrail.planGated) planGatedFeatures.push("Audit Trail");
+    if (run.postIncidentReviews.planGated) planGatedFeatures.push(t("providers.pagerduty.postIncidentReviews"));
+    if (run.auditTrail.planGated) planGatedFeatures.push(t("providers.pagerduty.auditTrail2"));
     if (planGatedFeatures.length > 0) {
-      const joined = listFormat.format(planGatedFeatures);
-      const plural = planGatedFeatures.length > 1;
+      const joined = listFormat().format(planGatedFeatures);
+      const count = planGatedFeatures.length;
       return (
         <Banner
           status="warning"
           role="status"
-          title={`${joined} ${plural ? "are" : "is"} not on this plan`}
-          description={`${joined} ${plural ? "are" : "is"} not on this PagerDuty plan, so ${plural ? "those checks record" : "that check records"} insufficient evidence and never pass by default.`}
+          title={t("providers.pagerduty.notOnThisPlan2", { features: joined, count })}
+          description={t("providers.pagerduty.notOnThisPagerDutyPlanSoInsufficientEvidence", { features: joined, count })}
         />
       );
     }
@@ -196,8 +198,8 @@ export default function PagerDutyNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="PagerDuty needs attention"
-        description="The latest attempt did not complete cleanly. Run again or inspect the latest checks for details."
+        title={t("providers.pagerduty.pagerdutyNeedsAttention")}
+        description={t("providers.pagerduty.theLatestAttemptDidNotCompleteCleanlyRun2")}
       />
     );
   }

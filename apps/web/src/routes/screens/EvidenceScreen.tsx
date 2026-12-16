@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import EvidenceDocuments from "../../evidence-documents/EvidenceDocuments";
 import { EvidenceSections } from "../../evidence-documents/EvidenceSections";
@@ -23,6 +24,7 @@ import OverviewFallback from "./OverviewFallback";
 import { ActionLink } from "../../ui/layout/ActionLink";
 
 export default function EvidenceScreen() {
+  const { t } = useTranslation("evidence-connectors");
   const session = useWorkspaceRoute();
   const { access, sessionKey, search, verifyingNavigation, onNavigateSearch, onAccessChange } = session;
   // A member whose work is only what is assigned to them reads the checks their tasks name, and no documents.
@@ -131,13 +133,13 @@ export default function EvidenceScreen() {
     return (
       <Page type="register" tabs={checksTabs}>
         <EmptyState
-          title="No checks yet"
+          title={t("evidence.noChecksYet")}
           description={access?.role === "reviewer"
-            ? "Check results selected for your audit engagements appear here. An operator of this workspace shares them in an engagement."
-            : "Checks come from a connected source, such as GitHub or a cloud account. Results appear here after its first run."}
+            ? t("evidence.checkResultsSelectedForYourAuditEngagements")
+            : t("evidence.checksComeFromAConnectedSourceSuch")}
           headingLevel={2}
           actions={access && !isRoleRestricted(access, "connectors")
-            ? <ActionLink href={views.connectors.href} label="Set up a connector" />
+            ? <ActionLink href={views.connectors.href} label={t("evidence.setUpAConnector")} />
             : undefined}
         />
       </Page>

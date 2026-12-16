@@ -2348,7 +2348,7 @@ function assetOf(
   return { file, kind, id, theme, width, height, owner, sourceUrl, guidelinesUrl, rule, checkedOn };
 }
 
-/** The files in `./assets`, one entry per mark file. Standards from the same owner (ISO, EU, NIST) may share one file. `marks.spec.ts` fails on a file without an entry or an entry without a file. */
+/** The files in `./assets`, one entry per mark file. Standards from the same owner (ISO, EU, NIST) may share one file. Every file has an entry and every entry a file. */
 export const markAssets: MarkAsset[] = [
   assetOf("connector", "github", connectorMarks.github, "github-invertocat-black.svg", "light", 98, 96),
   assetOf("connector", "github", connectorMarks.github, "github-invertocat-white.svg", "dark", 98, 96),

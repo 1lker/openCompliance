@@ -1,3 +1,4 @@
+import { ScenarioEditor } from "./Scenarios";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { FieldStatus } from "@astryxdesign/core/FieldStatus";
@@ -56,6 +57,7 @@ export default function RiskForm({
   cancel: () => void;
 }) {
   const defaultOwnerId = initial ? (initial.ownerActive ? initial.ownerMemberId : "") : access.memberId;
+  const [scenarios, setScenarios] = useState(initial?.scenarios ?? []);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [riskStatement, setRiskStatement] = useState(initial?.riskStatement ?? "");
   const [ownerMemberId, setOwnerMemberId] = useState(defaultOwnerId);
@@ -102,6 +104,7 @@ export default function RiskForm({
     const input = normalizeRisk({
       title,
       riskStatement,
+      scenarios,
       ownerMemberId: keptDefaultOwner || owners.has(ownerMemberId) ? ownerMemberId : "",
       scopeEntryIds: scopeEntries.map(({ id }) => id),
       likelihood,
@@ -121,7 +124,8 @@ export default function RiskForm({
     save(input.value);
   }
 
-  const isDirty = title !== (initial?.title ?? "")
+  const isDirty = JSON.stringify(scenarios) !== JSON.stringify(initial?.scenarios ?? [])
+    || title !== (initial?.title ?? "")
     || riskStatement !== (initial?.riskStatement ?? "")
     || ownerMemberId !== defaultOwnerId
     || !sameScopeIds(scopeEntries, initial?.scopeEntries ?? [])
@@ -181,6 +185,8 @@ export default function RiskForm({
         isDisabled={locked}
         status={fieldStatus(problems, "riskStatement")}
       />
+      <ScenarioEditor scenarios={scenarios} locked={locked} error={problems.scenarios}
+        onChange={(next) => { setScenarios(next); clearProblem("scenarios"); }} />
       <PersonPicker
         access={access}
         role="operator"
@@ -250,6 +256,7 @@ export default function RiskForm({
           status={fieldStatus(problems, "residualImpact")}
         />
         {asksAnnexA && <MultiSelector
+          triggerDisplay="labels"
           label="ISO 27001 Annex A codes"
           description="ISO/IEC 27001:2022 Annex A control identifiers (A.5.1–A.8.34)."
           placeholder="Choose Annex A codes"

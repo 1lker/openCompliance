@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -25,6 +26,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
   tabs?: ReactNode;
   onAccessChange: (failure?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [state, setState] = useState<State>({ kind: "loading" });
   const [attempt, setAttempt] = useState(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -78,31 +80,31 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
 
   if (!allowed || state.kind === "unavailable") {
     const unavailableDescription = !target
-      ? "This link does not name a valid exception."
+      ? t("evidence.thisLinkDoesNotNameAValid")
       : access.workspaceId === "demo"
-        ? "Exception evidence is not available in the public demo."
-        : "This exception could not be found in the current workspace.";
+        ? t("evidence.exceptionEvidenceIsNotAvailableInThe")
+        : t("evidence.thisExceptionCouldNotBeFoundIn");
     return (
       <Page type="register" tabs={tabs}>
         <EmptyState
-          title="Exception evidence unavailable"
+          title={t("evidence.exceptionEvidenceUnavailable")}
           description={unavailableDescription}
           headingLevel={2}
-          actions={<Button label="Back to checks" href={views.evidence.href} variant="secondary" />}
+          actions={<Button label={t("evidence.backToChecks")} href={views.evidence.href} variant="secondary" />}
         />
       </Page>
     );
   }
 
-  const pageTitle = state.kind === "ready" ? state.receipt.evidence.title : "Exception evidence";
+  const pageTitle = state.kind === "ready" ? state.receipt.evidence.title : t("evidence.exceptionEvidence");
 
   return (
     <Page
       type="record"
       breadcrumbs={(
-        <Breadcrumbs label="Exception evidence navigation">
-          <BreadcrumbItem href={views.evidence.href}>Evidence</BreadcrumbItem>
-          <BreadcrumbItem isCurrent>Exception evidence</BreadcrumbItem>
+        <Breadcrumbs label={t("evidence.exceptionEvidenceNavigation")}>
+          <BreadcrumbItem href={views.evidence.href}>{t("evidence.evidence")}</BreadcrumbItem>
+          <BreadcrumbItem isCurrent>{t("evidence.exceptionEvidence")}</BreadcrumbItem>
         </Breadcrumbs>
       )}
       title={pageTitle}
@@ -112,8 +114,8 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
       {state.kind === "error" ? (
         <PageFailure
           kind="load"
-          title="Could not load exception evidence."
-          description="Try again."
+          title={t("evidence.couldNotLoadExceptionEvidence")}
+          description={t("evidence.tryAgain")}
           onRetry={retry}
         />
       ) : state.kind === "ready" && target ? (
@@ -136,7 +138,7 @@ export default function FocusedCheckException({ access, target, tabs, onAccessCh
           />
         </>
       ) : (
-        <PageSkeleton kind="record" label="Loading exception evidence" />
+        <PageSkeleton kind="record" label={t("evidence.loadingExceptionEvidence")} />
       )}
     </Page>
   );

@@ -2,6 +2,7 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { useCallback, useLayoutEffect, useState, type ReactNode, type Ref } from "react";
 import { useIsCompact, useIsNarrow } from "../breakpoints";
 import "../ui.css";
+import "./actions.css";
 
 const COMPACT_ACTION_SELECTOR = '[aria-haspopup="menu"], [role="radiogroup"]';
 const INLINE_WITH_COMPACT_ATTR = "data-oc-inline-with-compact";

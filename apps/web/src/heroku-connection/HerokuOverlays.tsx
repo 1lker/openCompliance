@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -22,15 +24,15 @@ import type { HerokuConnectRequest, HerokuParameters } from "./transport";
 export type HerokuConnectDialogMode = "connect" | "reconnect" | "plan";
 
 const CONNECT_TITLES: Record<HerokuConnectDialogMode, string> = {
-  connect: "Connect Heroku",
-  reconnect: "Reconnect Heroku",
-  plan: "Change Heroku plan",
+  get connect() { return connectorText("providers.heroku.connectHeroku"); },
+  get reconnect() { return connectorText("providers.heroku.reconnectHeroku"); },
+  get plan() { return connectorText("providers.heroku.changeHerokuPlan"); },
 };
 
 const CONNECT_SUBMIT_LABELS: Record<HerokuConnectDialogMode, string> = {
-  connect: "Connect Heroku",
-  reconnect: "Reconnect Heroku",
-  plan: "Save plan",
+  get connect() { return connectorText("providers.heroku.connectHeroku"); },
+  get reconnect() { return connectorText("providers.heroku.reconnectHeroku"); },
+  get plan() { return connectorText("providers.heroku.savePlan"); },
 };
 
 /**
@@ -52,12 +54,13 @@ export function HerokuConnectDialog({
   onConnect: (request: HerokuConnectRequest) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [plan, setPlan] = useState<SelectableHerokuPlan | null>(initialPlan);
 
   return (
     <FormDialog
       title={CONNECT_TITLES[mode]}
-      subtitle="Reads the server's read-only Heroku OAuth token file, verifies account access, and seals the token for collection."
+      subtitle={t("providers.heroku.readsTheServerSReadOnlyHerokuOAuth")}
       onClose={onClose}
       onSubmit={() => {
         if (!busy) onConnect(plan ? { plan } : {});
@@ -67,8 +70,8 @@ export function HerokuConnectDialog({
       error={error || undefined}
     >
       <Selector
-        label="Plan tier"
-        description="Leave empty to detect the Heroku plan automatically when connecting."
+        label={t("providers.heroku.planTier")}
+        description={t("providers.heroku.leaveEmptyToDetectTheHerokuPlanAutomatically")}
         value={plan}
         options={SELECTABLE_PLAN_OPTIONS}
         hasClear
@@ -99,6 +102,7 @@ export function HerokuParametersDrawer({
   onSave: (next: HerokuParameters) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [wasOpen, setWasOpen] = useState(isOpen);
   const [openedParams, setOpenedParams] = useState<HerokuParameters>(parameters);
   const [openedDraft, setOpenedDraft] = useState<ParameterDraft>(() => parameterDraftFrom(parameters));
@@ -132,10 +136,10 @@ export function HerokuParametersDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title="Edit rule parameters"
-      subtitle="Optional thresholds and allowlists stored on this connection and copied into every run receipt."
+      title={t("providers.heroku.editRuleParameters")}
+      subtitle={t("providers.heroku.optionalThresholdsAndAllowlistsStoredOnThisConnection")}
       size="wide"
-      submitLabel="Save parameters"
+      submitLabel={t("providers.heroku.saveParameters")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={problem?.message}
@@ -146,8 +150,8 @@ export function HerokuParametersDrawer({
       }}
     >
       <TextArea
-        label="Production apps"
-        description="Comma- or newline-separated Heroku app names treated as production."
+        label={t("providers.heroku.productionApps")}
+        description={t("providers.heroku.commaOrNewlineSeparatedHerokuAppNamesTreated")}
         value={draft.productionApps}
         onChange={(value) => setField("productionApps", value)}
         rows={2}
@@ -155,8 +159,8 @@ export function HerokuParametersDrawer({
         isDisabled={busy}
       />
       <TextArea
-        label="Allowed email domains"
-        description="Organisation domains allowed for Enterprise and Team members."
+        label={t("providers.heroku.allowedEmailDomains")}
+        description={t("providers.heroku.organisationDomainsAllowedForEnterpriseAndTeamMembers")}
         value={draft.allowedEmailDomains}
         onChange={(value) => setField("allowedEmailDomains", value)}
         rows={2}
@@ -164,8 +168,8 @@ export function HerokuParametersDrawer({
         isDisabled={busy}
       />
       <TextInput
-        label="Leaver grace days"
-        description="Days after an HR end date before remaining Heroku access fails."
+        label={t("providers.heroku.leaverGraceDays")}
+        description={t("providers.heroku.daysAfterAnHREndDateBeforeRemaining")}
         type="text"
         inputMode="numeric"
         value={draft.leaverGraceDays}
@@ -175,7 +179,7 @@ export function HerokuParametersDrawer({
         status={fieldStatus(problem, "leaverGraceDays")}
       />
       <TextInput
-        label="Min team admins"
+        label={t("providers.heroku.minTeamAdmins")}
         type="text"
         inputMode="numeric"
         value={draft.minTeamAdmins}
@@ -185,7 +189,7 @@ export function HerokuParametersDrawer({
         status={fieldStatus(problem, "minTeamAdmins")}
       />
       <TextInput
-        label="Max team admins"
+        label={t("providers.heroku.maxTeamAdmins")}
         type="text"
         inputMode="numeric"
         value={draft.maxTeamAdmins}
@@ -195,7 +199,7 @@ export function HerokuParametersDrawer({
         status={fieldStatus(problem, "maxTeamAdmins")}
       />
       <TextInput
-        label="Min enterprise managers"
+        label={t("providers.heroku.minEnterpriseManagers")}
         type="text"
         inputMode="numeric"
         value={draft.minEnterpriseManagers}
@@ -205,7 +209,7 @@ export function HerokuParametersDrawer({
         status={fieldStatus(problem, "minEnterpriseManagers")}
       />
       <TextInput
-        label="Max enterprise managers"
+        label={t("providers.heroku.maxEnterpriseManagers")}
         type="text"
         inputMode="numeric"
         value={draft.maxEnterpriseManagers}
@@ -215,7 +219,7 @@ export function HerokuParametersDrawer({
         status={fieldStatus(problem, "maxEnterpriseManagers")}
       />
       <TextInput
-        label="Max invitation age (days)"
+        label={t("providers.heroku.maxInvitationAgeDays")}
         type="text"
         inputMode="numeric"
         value={draft.maxPendingInvitationDays}
@@ -225,7 +229,7 @@ export function HerokuParametersDrawer({
         status={fieldStatus(problem, "maxPendingInvitationDays")}
       />
       <TextInput
-        label="Max OAuth token age (days)"
+        label={t("providers.heroku.maxOAuthTokenAgeDays")}
         type="text"
         inputMode="numeric"
         value={draft.maxTokenAgeDays}
@@ -235,7 +239,7 @@ export function HerokuParametersDrawer({
         status={fieldStatus(problem, "maxTokenAgeDays")}
       />
       <TextInput
-        label="Min archive retention (months)"
+        label={t("providers.heroku.minArchiveRetentionMonths")}
         type="text"
         inputMode="numeric"
         value={draft.minArchiveMonths}
@@ -245,7 +249,7 @@ export function HerokuParametersDrawer({
         status={fieldStatus(problem, "minArchiveMonths")}
       />
       <TextInput
-        label="Min SNI cert days remaining"
+        label={t("providers.heroku.minSNICertDaysRemaining")}
         type="text"
         inputMode="numeric"
         value={draft.minCertDaysRemaining}
@@ -255,8 +259,8 @@ export function HerokuParametersDrawer({
         status={fieldStatus(problem, "minCertDaysRemaining")}
       />
       <TextInput
-        label="Min IPv4 CIDR prefix length"
-        description="Prefix length from 0 to 32 for Private Space inbound rulesets."
+        label={t("providers.heroku.minIPv4CIDRPrefixLength")}
+        description={t("providers.heroku.prefixLengthFrom0To32ForPrivate")}
         type="text"
         inputMode="numeric"
         value={draft.minIpv4PrefixLength}
@@ -266,36 +270,36 @@ export function HerokuParametersDrawer({
         status={fieldStatus(problem, "minIpv4PrefixLength")}
       />
       <CheckboxInput
-        label="Require OAuth token expiry"
-        description="Fail when any calling-account OAuth authorization has no expiry."
+        label={t("providers.heroku.requireOAuthTokenExpiry")}
+        description={t("providers.heroku.failWhenAnyCallingAccountOAuthAuthorizationHas")}
         value={draft.requireTokenExpiry}
         onChange={(value) => setField("requireTokenExpiry", value)}
         isDisabled={busy}
       />
       <CheckboxInput
-        label="Require Shield Private Space"
-        description="Require production apps to run in a Shield Private Space where available."
+        label={t("providers.heroku.requireShieldPrivateSpace")}
+        description={t("providers.heroku.requireProductionAppsToRunInAShield")}
         value={draft.requireShieldSpace}
         onChange={(value) => setField("requireShieldSpace", value)}
         isDisabled={busy}
       />
       <CheckboxInput
-        label="Require production Postgres HA"
-        description="Fail when a production Postgres database runs below a High Availability tier."
+        label={t("providers.heroku.requireProductionPostgresHA")}
+        description={t("providers.heroku.failWhenAProductionPostgresDatabaseRunsBelow")}
         value={draft.requireProductionHa}
         onChange={(value) => setField("requireProductionHa", value)}
         isDisabled={busy}
       />
       <CheckboxInput
-        label="Fail on deprecated stacks"
-        description="Treat active apps on deprecated Heroku stacks as failed instead of insufficient evidence."
+        label={t("providers.heroku.failOnDeprecatedStacks")}
+        description={t("providers.heroku.treatActiveAppsOnDeprecatedHerokuStacksAs")}
         value={draft.failOnDeprecatedStack}
         onChange={(value) => setField("failOnDeprecatedStack", value)}
         isDisabled={busy}
       />
       <CheckboxInput
-        label="Fail on add-on allowlist exceptions"
-        description="Fail when a team runs active add-ons outside its allowed add-on services list."
+        label={t("providers.heroku.failOnAddOnAllowlistExceptions")}
+        description={t("providers.heroku.failWhenATeamRunsActiveAddOns")}
         value={draft.failOnAllowlistExceptions}
         onChange={(value) => setField("failOnAllowlistExceptions", value)}
         isDisabled={busy}

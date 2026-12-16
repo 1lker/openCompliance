@@ -74,6 +74,9 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     update["ownerMemberId"] = json!("editor");
     update["scopeEntryIds"] = json!([second_scope["entry"]["id"]]);
     update["impact"] = json!("low");
+    update["scenarios"] = json!([{
+        "threat":"Outage","vulnerability":"Single provider","asset":"Payment gateway"
+    }]);
     update["treatment"] =
         json!({"strategy":"mitigate","rationale":" Add a secondary settlement path. "});
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
@@ -144,6 +147,8 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     assert_eq!(left.1, right.1);
     let second = &left.1["risk"];
     assert_eq!(second["revision"], 2);
+    assert_eq!(first["scenarios"], json!([]));
+    assert_eq!(second["scenarios"], update["scenarios"]);
     assert_eq!(second["ownerMemberId"], "editor");
     assert_eq!(second["impact"], "low");
     assert_eq!(
@@ -175,6 +180,7 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
         _ => panic!("expected one winner and one stale reassessment: {left_next:?} {right_next:?}"),
     };
     assert_eq!(third["revision"], 3);
+    assert_eq!(third["scenarios"], second["scenarios"]);
     assert_eq!(third["createdByMemberId"], "recorder");
     assert_eq!(third["revisedByMemberId"], "editor");
     assert_eq!(third["scopeEntries"], json!([]));
@@ -249,6 +255,32 @@ async fn risk_reassessments_preserve_scoped_history_and_replay_original_revision
     let (_, older) = call(&app, &format!("{path}?before=4"), Some(&recorder), None).await;
     assert_eq!(older["revisions"], expected);
     assert!(older["nextBefore"].is_null());
+
+    // The next revision lands exactly at midnight and must not leak into the previous day.
+    let risk_id = id.parse::<i64>().unwrap();
+    sqlx::query("UPDATE program_risks SET created_at='2020-01-01 23:59:59+00' WHERE workspace_id=$1 AND id=$2")
+        .bind(&workspace)
+        .bind(risk_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE program_risk_revisions SET revised_at='2020-01-02 00:00:00+00' WHERE workspace_id=$1 AND risk_id=$2 AND revision=2")
+        .bind(&workspace)
+        .bind(risk_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let day = format!("{RISKS}/ratings?asOf=2020-01-01");
+    let (status, past) = call(&app, &day, Some(&recorder), None).await;
+    assert_eq!(status, StatusCode::OK, "{past}");
+    assert_eq!(past["ratings"][0]["revision"], 1);
+    assert_eq!(past["ratings"][0]["impactScore"], 5);
+    let tomorrow = format!("{RISKS}/ratings?asOf=2020-01-02");
+    let (_, changed) = call(&app, &tomorrow, Some(&recorder), None).await;
+    assert_eq!(changed["ratings"][0]["impactScore"], 1);
+    let (_, other) = call(&app, &day, Some(&foreign), None).await;
+    assert_eq!(other["ratings"], json!([]));
+    assert_eq!(call(&app, &day, Some(&reviewer), None).await, wrong_role);
 }
 
 #[tokio::test]

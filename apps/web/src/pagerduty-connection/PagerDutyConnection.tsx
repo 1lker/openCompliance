@@ -1,9 +1,11 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -69,19 +71,19 @@ type ScheduleChange = { intervalHours: number; enabled: boolean };
 const SHIPPED_TESTS = [
   {
     ruleId: SERVICE_ONCALL_COVERAGE_RULE_ID,
-    title: "PagerDuty services have active on-call schedules and escalation policies",
+    get title() { return connectorText("providers.pagerduty.pagerdutyServicesHaveActiveOnCallSchedulesAnd"); },
   },
   {
     ruleId: INCIDENT_TIMINGS_RULE_ID,
-    title: "PagerDuty incidents record acknowledgement and resolution times",
+    get title() { return connectorText("providers.pagerduty.pagerdutyIncidentsRecordAcknowledgementAndResolutionTimes"); },
   },
   {
     ruleId: POST_INCIDENT_REVIEWS_RULE_ID,
-    title: "PagerDuty major incidents have completed post-incident reviews and follow-ups",
+    get title() { return connectorText("providers.pagerduty.pagerdutyMajorIncidentsHaveCompletedPostIncidentReviews"); },
   },
   {
     ruleId: AUDIT_TRAIL_RULE_ID,
-    title: "PagerDuty account audit trail is enabled and readable",
+    get title() { return connectorText("providers.pagerduty.pagerdutyAccountAuditTrailIsEnabledAndReadable"); },
   },
 ] as const;
 
@@ -104,12 +106,12 @@ const COVERAGE_KINDS: Record<PagerdutyTestSummary["coverage"], Coverage> = {
 function pagerDutyReasonText(reasons: readonly CoverageReason[]): string | undefined {
   if (reasons.length === 0) return undefined;
   return reasons
-    .map((reason) => (reason === "out_of_licence" ? "Not on this plan" : reasonText([reason])))
+    .map((reason) => (reason === "out_of_licence" ? connectorText("providers.pagerduty.notOnThisPlan") : reasonText([reason])))
     .join(", ");
 }
 
 function accountLabel(connection: Connection): string {
-  const region = connection.region === "eu" ? "EU" : "US";
+  const region = connection.region === "eu" ? connectorText("providers.common.eu") : connectorText("providers.common.us");
   if (connection.subdomain) {
     const host = connection.region === "eu"
       ? `${connection.subdomain}.eu.pagerduty.com`
@@ -119,7 +121,7 @@ function accountLabel(connection: Connection): string {
   if (connection.targetId) {
     return `${connection.targetId.replace(/^https?:\/\//, "")} (${region})`;
   }
-  return `PagerDuty (${region})`;
+  return connectorText("providers.pagerduty.pagerduty", { v0: region });
 }
 
 function buildTestRows(connection: Connection): PagerDutyTestRow[] {
@@ -171,6 +173,7 @@ function buildTestRows(connection: Connection): PagerDutyTestRow[] {
 }
 
 function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRow[]; running: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: PagerDutyTestRow) => (
     <TightStack>
       <CheckResultBadge result={row.result} />
@@ -195,14 +198,14 @@ function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRo
     row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
 
   const narrowColumns: TableColumn<PagerDutyTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -212,7 +215,7 @@ function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRo
           {time && <InlineFacts items={[time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -222,18 +225,18 @@ function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRo
   const columns: TableColumn<PagerDutyTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="PagerDuty tests"
+      aria-label={t("providers.pagerduty.pagerdutyTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -244,17 +247,18 @@ function PagerDutyTestsTable({ rows, running }: { rows: readonly PagerDutyTestRo
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   if (error instanceof ApiError) {
-    if (error.code === "connector_disconnected") return "PagerDuty is disconnected.";
-    if (error.code === "invalid_schedule_interval") return "Enter a whole number from 1 to 168 hours.";
+    if (error.code === "connector_disconnected") return connectorText("providers.pagerduty.pagerdutyIsDisconnected");
+    if (error.code === "invalid_schedule_interval") return connectorText("providers.common.enterAWholeNumberFrom1To1682");
     if (error.status === 404 || error.code === "not_found") {
-      return "PagerDuty is not configured for this workspace.";
+      return connectorText("providers.pagerduty.pagerdutyIsNotConfiguredForThisWorkspace");
     }
   }
-  return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
+  return enabled ? connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain") : connectorText("providers.common.theScheduleCouldNotBeTurnedOffTry");
 }
 
 /** The PagerDuty account this workspace reads: its four checks, service on-call coverage, incidents, audit trail, and read-only scopes. */
 export default function PagerDutyConnection({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -301,24 +305,24 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
   const runNow = useCallback(() => {
     toast.clearFailures();
     startRun(undefined, {
-      onSuccess: () => toast.done("PagerDuty check started"),
+      onSuccess: () => toast.done(t("providers.pagerduty.pagerdutyCheckStarted")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
           const message = error.code === "pagerduty_run_in_progress"
-            ? "A PagerDuty run is already in progress."
+            ? t("providers.pagerduty.aPagerDutyRunIsAlreadyInProgress")
             : error.code === "connector_disconnected"
-              ? "PagerDuty is disconnected."
+              ? t("providers.pagerduty.pagerdutyIsDisconnected")
               : error.code === "collection_paused"
-                ? "Collection is paused until an administrator confirms this restored installation."
-                : "The PagerDuty check could not start right now.";
+                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis")
+                : t("providers.pagerduty.thePagerDutyCheckCouldNotStartRightNow");
           toast.failed(message);
           refresh();
         } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed("PagerDuty is not configured for this workspace.");
+          toast.failed(t("providers.pagerduty.pagerdutyIsNotConfiguredForThisWorkspace"));
           refresh();
         } else {
-          toast.failed("The PagerDuty check could not run.", { retry: runNow });
+          toast.failed(t("providers.pagerduty.thePagerDutyCheckCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -335,7 +339,7 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -352,29 +356,26 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("PagerDuty is disconnected.");
+        toast.done(t("providers.pagerduty.pagerdutyIsDisconnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("PagerDuty could not be disconnected. Try again.");
+        setDisconnectError(t("providers.pagerduty.pagerdutyCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("PagerDuty is connected again."),
+      onSuccess: () => toast.done(t("providers.pagerduty.pagerdutyIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("PagerDuty could not be reconnected.", { retry: reconnect });
+        toast.failed(t("providers.pagerduty.pagerdutyCouldNotBeReconnected"), { retry: reconnect });
       },
     });
   }, [mutateConnection, toast]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" && load.connection.configured ? buildTestRows(load.connection) : []),
-    [load],
-  );
+  const testRows = load.kind === "ready" && load.connection.configured ? buildTestRows(load.connection) : [];
 
   if (load.kind === "loading") return <WorkspacePending view="pagerduty" />;
 
@@ -392,8 +393,8 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the PagerDuty connection"
-          description="The connection and the latest results could not be read. Try again."
+          title={t("providers.pagerduty.couldNotLoadThePagerDutyConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
           onRetry={() => void query.refetch()}
         />
       </Page>
@@ -408,7 +409,7 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
           provider="pagerduty"
           labelledBy={headingId}
           access={access}
-          consequence="On-call coverage, incident lifecycle, post-incident review and audit trail checks cannot run until an administrator connects a PagerDuty account with an operator-managed API key or OAuth client secret file."
+          consequence={t("providers.pagerduty.onCallCoverageIncidentLifecyclePostIncidentReview")}
           permissions={(
             <PagerDutyAccessRegion
               scopes={connection.scopes}
@@ -425,13 +426,13 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
   const { running, disconnected, schedule } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={savingSchedule || disconnected}
           onClick={openSchedule}
@@ -445,12 +446,12 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="PagerDuty connection actions"
+        label={t("providers.pagerduty.pagerdutyConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -459,9 +460,9 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -482,25 +483,25 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Account">
+        <MetadataListItem label={t("providers.common.account")}>
           <BreakAtSeparators value={accountLabel(connection)} />
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : connection.latestRun
               ? <DateText value={connection.latestRun.finishedAt} withTime />
-              : "No run yet"}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
-            : disconnected ? "Stopped" : "Not scheduled"}
+            : disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -514,7 +515,7 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read PagerDuty at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.pagerduty.scheduledRunsReadPagerDutyAtThisIntervalIn")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -523,9 +524,9 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect PagerDuty?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.pagerduty.disconnectPagerDuty")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -545,9 +546,9 @@ export default function PagerDutyConnection({ access }: { access: WorkspaceAcces
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The four PagerDuty checks that run on this account. Open a test to inspect its history or change its settings."
+        description={t("providers.pagerduty.theFourPagerDutyChecksThatRunOnThis")}
       >
         <PagerDutyTestsTable rows={testRows} running={running} />
       </Region>

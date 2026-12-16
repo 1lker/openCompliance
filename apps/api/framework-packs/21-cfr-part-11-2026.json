@@ -1,0 +1,178 @@
+{
+  "formatVersion": 2,
+  "framework": "21-cfr-part-11",
+  "name": "21 CFR Part 11",
+  "edition": "2026",
+  "sourceEdition": "21 CFR Part 11, 2026 edition",
+  "sourceNote": "FDA electronic records and signatures, §§ 11.1–11.300. Check the underlying recordkeeping rules, definitions in § 11.3 and applicable FDA guidance before mapping. See https://www.ecfr.gov/current/title-21/chapter-I/subchapter-A/part-11 Uncaptioned paragraphs use their section heading.",
+  "licenceNote": "Original summaries of U.S. federal regulations. The underlying federal text is in the public domain in the United States.",
+  "requirements": [
+    {
+      "identifier": "11.1",
+      "title": "Scope",
+      "description": "Identify electronic records maintained under FDA rules or submitted under covered statutes. Document relevant exclusions and make systems and records available for inspection."
+    },
+    {
+      "identifier": "11.2",
+      "title": "Implementation",
+      "description": "For records kept electronically, apply Part 11. Before submitting electronically, check that FDA accepts the document type and destination."
+    },
+    {
+      "identifier": "11.10",
+      "title": "Controls for closed systems"
+    },
+    {
+      "identifier": "11.10(a)",
+      "title": "Controls for closed systems",
+      "parent": "11.10",
+      "description": "Demonstrate consistent operation for the intended use and detection of invalid or altered records."
+    },
+    {
+      "identifier": "11.10(b)",
+      "title": "Controls for closed systems",
+      "parent": "11.10",
+      "description": "Be able to supply complete, accurate copies in both human-readable and electronic form for FDA review."
+    },
+    {
+      "identifier": "11.10(c)",
+      "title": "Controls for closed systems",
+      "parent": "11.10",
+      "description": "Protect records and keep them retrievable throughout the required retention period."
+    },
+    {
+      "identifier": "11.10(d)",
+      "title": "Controls for closed systems",
+      "parent": "11.10",
+      "description": "Restrict system entry to approved users."
+    },
+    {
+      "identifier": "11.10(e)",
+      "title": "Controls for closed systems",
+      "parent": "11.10",
+      "description": "Independently record when operators create, change or delete entries without hiding previous values. Keep the audit trail for at least the record lifetime and make it available for inspection."
+    },
+    {
+      "identifier": "11.10(f)",
+      "title": "Controls for closed systems",
+      "parent": "11.10",
+      "description": "Where sequence matters, enforce the permitted order of steps and events."
+    },
+    {
+      "identifier": "11.10(g)",
+      "title": "Controls for closed systems",
+      "parent": "11.10",
+      "description": "Check permission to sign, alter records, use devices and perform the requested operation."
+    },
+    {
+      "identifier": "11.10(h)",
+      "title": "Controls for closed systems",
+      "parent": "11.10",
+      "description": "Where appropriate, verify that incoming data and instructions come from valid devices or sources."
+    },
+    {
+      "identifier": "11.10(i)",
+      "title": "Controls for closed systems",
+      "parent": "11.10",
+      "description": "Document the education, training and experience needed by developers, maintainers and users."
+    },
+    {
+      "identifier": "11.10(j)",
+      "title": "Controls for closed systems",
+      "parent": "11.10",
+      "description": "Enforce written rules holding individuals accountable for actions taken under their electronic signatures."
+    },
+    {
+      "identifier": "11.10(k)",
+      "title": "Controls for closed systems",
+      "parent": "11.10",
+      "description": "Control access to operational and maintenance documents and keep a chronological record of approved revisions."
+    },
+    {
+      "identifier": "11.30",
+      "title": "Controls for open systems",
+      "description": "Apply relevant closed-system safeguards across transmission. Add protections such as encryption and digital signatures where needed to preserve authenticity, integrity and confidentiality."
+    },
+    {
+      "identifier": "11.50",
+      "title": "Signature manifestations",
+      "description": "Include the signer’s printed name, signing date and time, and purpose of signing in the controlled record and every readable rendering."
+    },
+    {
+      "identifier": "11.70",
+      "title": "Signature/record linking",
+      "description": "Link handwritten and electronic signatures to their records so ordinary means cannot transplant a signature to falsify another record."
+    },
+    {
+      "identifier": "11.100",
+      "title": "General requirements"
+    },
+    {
+      "identifier": "11.100(a)",
+      "title": "General requirements",
+      "parent": "11.100",
+      "description": "Give each signer a unique electronic signature and never reassign it."
+    },
+    {
+      "identifier": "11.100(b)",
+      "title": "General requirements",
+      "parent": "11.100",
+      "description": "Verify the individual’s identity before authorizing any part of the signature."
+    },
+    {
+      "identifier": "11.100(c)",
+      "title": "General requirements",
+      "parent": "11.100",
+      "description": "By first use, submit a hand-signed certification of legal equivalence to FDA. Provide further confirmation for particular signatures on request."
+    },
+    {
+      "identifier": "11.200",
+      "title": "Electronic signature components and controls"
+    },
+    {
+      "identifier": "11.200(a)",
+      "title": "Electronic signature components and controls",
+      "parent": "11.200",
+      "description": "Use at least two distinct components. Require all for the first signing in a continuous controlled session and each separate signing, then at least one owner-only component for repeats in-session. Limit use to the owner and require collusion for misuse by others."
+    },
+    {
+      "identifier": "11.200(b)",
+      "title": "Electronic signature components and controls",
+      "parent": "11.200",
+      "description": "Design biometric signing so only the assigned individual can use it."
+    },
+    {
+      "identifier": "11.300",
+      "title": "Controls for identification codes/passwords"
+    },
+    {
+      "identifier": "11.300(a)",
+      "title": "Controls for identification codes/passwords",
+      "parent": "11.300",
+      "description": "Prevent two people from sharing the same identification code and password combination."
+    },
+    {
+      "identifier": "11.300(b)",
+      "title": "Controls for identification codes/passwords",
+      "parent": "11.300",
+      "description": "Periodically check and revise credentials, including password aging where appropriate."
+    },
+    {
+      "identifier": "11.300(c)",
+      "title": "Controls for identification codes/passwords",
+      "parent": "11.300",
+      "description": "Invalidate missing or compromised credentials and issue replacements under controlled procedures."
+    },
+    {
+      "identifier": "11.300(d)",
+      "title": "Controls for identification codes/passwords",
+      "parent": "11.300",
+      "description": "Prevent unauthorized transactions and urgently report attempted misuse to security and, where appropriate, management."
+    },
+    {
+      "identifier": "11.300(e)",
+      "title": "Controls for identification codes/passwords",
+      "parent": "11.300",
+      "description": "Test tokens and cards initially and periodically for proper function and signs of tampering."
+    }
+  ]
+}

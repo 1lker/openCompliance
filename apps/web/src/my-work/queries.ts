@@ -14,8 +14,9 @@ function normalizedKinds(kinds?: readonly WorkKind[]): readonly WorkKind[] {
 /** Query keys for the My work queue, scoped to the current session. */
 export const myWorkKeys = {
   all: (access: WorkspaceAccess) => ["my-work", ...sessionScopeKey(access)] as const,
-  queue: (access: WorkspaceAccess, scope: WorkScope = "mine", kinds?: readonly WorkKind[]) => {
+  queue: (access: WorkspaceAccess, scope: WorkScope = "mine", kinds?: readonly WorkKind[], q = "") => {
     const sorted = normalizedKinds(kinds);
+    if (q) return [...myWorkKeys.all(access), "queue", { scope, q }, ...sorted] as const;
     return scope === "mine" && sorted.length === 0
       ? ([...myWorkKeys.all(access), "queue"] as const)
       : ([...myWorkKeys.all(access), "queue", scope, ...sorted] as const);
@@ -51,16 +52,16 @@ export function assignedPolicyProgressQuery(access: WorkspaceAccess) {
     queryKey: [...myWorkKeys.all(access), "assigned-policy-progress"] as const,
     queryFn: async ({ signal }) => {
       const { listAssignedPolicies } = await import("../policy-acknowledgements/transport");
-      let done = 0;
+      const pending: Assignment[] = [];
       let total = 0;
       let before: string | null = null;
       do {
         const page: ScopePage<Assignment> = await listAssignedPolicies(access, before, withRequestTimeout(signal));
+        pending.push(...page.items.filter((assignment) => assignment.acknowledgedAt === null));
         total += page.items.length;
-        done += page.items.filter((assignment) => assignment.acknowledgedAt !== null).length;
         before = page.nextBefore;
       } while (before !== null);
-      return { done, total };
+      return { done: total - pending.length, total, pending };
     },
     retry: false,
     meta: { shellBackground: true },
@@ -71,11 +72,12 @@ export function myWorkQuery(
   access: WorkspaceAccess,
   scope: WorkScope = "mine",
   kinds?: readonly WorkKind[],
+  q = "",
 ) {
   const sorted = normalizedKinds(kinds);
   return queryOptions({
-    queryKey: myWorkKeys.queue(access, scope, sorted),
-    queryFn: ({ signal }) => loadMyWork(access, withRequestTimeout(signal), { scope, kinds: sorted }),
+    queryKey: myWorkKeys.queue(access, scope, sorted, q),
+    queryFn: ({ signal }) => loadMyWork(access, withRequestTimeout(signal), { scope, kinds: sorted, q }),
     retry: false,
   });
 }

@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { useToast } from "@astryxdesign/core/Toast";
 import { createElement, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { afterClickHandled } from "./layout/NavigationLink";
@@ -108,6 +109,19 @@ export interface ActionToast {
   clearFailures: () => void;
 }
 
+/**
+ * A failure toast's body: the same inverted card as a success, told apart by the error icon before the message
+ * (`states.css`), never by a red card. The icon is decorative; the message is what is announced.
+ */
+export function failedToastBody(message: string) {
+  return createElement(
+    "span",
+    { className: "oc-toast-body" },
+    createElement("span", { className: "oc-toast-icon", "aria-hidden": "true" }, createElement(Icon, { icon: "error", size: "sm" })),
+    createElement("span", null, message),
+  );
+}
+
 /** Dismiss functions of the error toasts on screen, by toast ID. Error toasts never hide on their own. */
 const failures = new Map<string, () => void>();
 
@@ -197,7 +211,7 @@ export function useActionToast(): ActionToast {
             ? action("Reload", options.reload, dismiss)
             : undefined;
         const hide = showToast({
-          body: message,
+          body: failedToastBody(message),
           type: "error",
           endContent,
           uniqueID,

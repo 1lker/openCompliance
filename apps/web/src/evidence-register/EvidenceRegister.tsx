@@ -1,5 +1,9 @@
+import { evidenceText, evidenceCount } from "../evidence/messages";
+import { formatNumber } from "../i18n";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
@@ -97,8 +101,8 @@ import {
 import { Pager } from "../ui/states";
 
 const SKIP_REASONS = {
-  not_open: "It no longer waits for evidence.",
-  unchanged: "It already had that value.",
+  get not_open() { return evidenceText("evidence.itNoLongerWaitsForEvidence"); },
+  get unchanged() { return evidenceText("evidence.itAlreadyHadThatValue"); },
 } as const;
 
 /** A request a bulk action left as it was, named as the register showed it when the action ran. */
@@ -107,7 +111,7 @@ type MenuItem = NonNullable<MoreMenuProps["items"]>[number];
 type FacetKey = "state" | "owner" | "framework" | "control";
 
 function requestCount(count: number) {
-  return `${count} ${count === 1 ? "request" : "requests"}`;
+  return evidenceCount("requests", count);
 }
 
 /** The row's muted line: control, owner, and the requirement codes short (the peek lists them in full). */
@@ -136,12 +140,13 @@ function requestMetaTitle(request: RegisterRequest, openThreads: number | undefi
  * there is one. The due date is in ink only while the request is overdue (waiting for a submission past it).
  */
 function DueFact({ request }: { request: RegisterRequest }) {
+  const { t } = useTranslation("evidence-connectors");
   const due = request.lastSubmittedAt
-    ? <>due <DateText value={request.dueOn} /></>
-    : <>Due <DateText value={request.dueOn} /></>;
+    ? <>{t("evidence.dueLower")} <DateText value={request.dueOn} /></>
+    : <>{t("evidence.due")} <DateText value={request.dueOn} /></>;
   const dueText = request.state === "overdue" ? <Text as="span" type="supporting" color="primary">{due}</Text> : due;
   return request.lastSubmittedAt
-    ? <>Submitted <DateText value={request.lastSubmittedAt} />, {dueText}</>
+    ? <>{t("evidence.submitted")} <DateText value={request.lastSubmittedAt} />, {dueText}</>
     : dueText;
 }
 
@@ -167,10 +172,6 @@ function startRun(total: number): MatchingRun {
   return { total, expected: total, cursor: null, updated: [], skipped: [] };
 }
 
-function changedWords(input: BulkInput) {
-  return "assigneeMemberId" in input ? "reassigned" : "given the new due date";
-}
-
 /**
  * Whether a call that failed may still have been saved: its answer never arrived (a network failure, its time limit, a
  * gateway) or arrived in a shape the register cannot read.
@@ -188,29 +189,31 @@ function retryable(failure: unknown) {
 }
 
 function failureMessage(failure: unknown, input: BulkInput, run: MatchingRun | null) {
-  const left = run && run.skipped.length > 0 ? ` and ${run.skipped.length} left as they were` : "";
+  const left = run && run.skipped.length > 0 ? evidenceText("evidence.andLeftAsTheyWere", { value: formatNumber(run.skipped.length) }) : "";
   const done = run && run.expected < run.total
-    ? `${run.updated.length} of ${requestCount(run.total)} ${run.updated.length === 1 ? "was" : "were"} ${changedWords(input)}${left}`
+    ? evidenceText("assigneeMemberId" in input ? "evidence.updatedAssignee" : "evidence.updatedDue", {
+      count: run.updated.length, amount: formatNumber(run.updated.length), requests: requestCount(run.total), left,
+    })
     : null;
   if (outcomeUnknown(failure)) {
     return done
-      ? `${done}; the answer to the last step did not arrive, so it may have changed more. Continue to finish.`
-      : "The answer did not arrive, so the change may or may not have been saved. The list was read again; try again to finish.";
+      ? evidenceText("evidence.theAnswerToTheLastStepDid", { done })
+      : evidenceText("evidence.theAnswerDidNotArriveSoThe");
   }
   const code = apiErrorCode(failure);
   if (code === "evidence_requests_changed") {
     return done
-      ? `${done} before the matching requests changed. Try again to act on the requests that match now.`
-      : "The matching requests changed since the list was read. Nothing was changed; try again with the new count.";
+      ? evidenceText("evidence.beforeTheMatchingRequestsChangedTryAgain", { done })
+      : evidenceText("evidence.theMatchingRequestsChangedSinceTheList");
   }
   // A refusal that sending the same call again cannot clear keeps how far the run got, and offers no Continue.
   const reason = retryable(failure) ? null
-    : code === "invalid_due_date" ? "Choose today or a later UTC date."
-      : failure instanceof ApiError && failure.status === 422 ? "That member may not be asked for evidence."
+    : code === "invalid_due_date" ? evidenceText("evidence.chooseTodayOrALaterUTCDate")
+      : failure instanceof ApiError && failure.status === 422 ? evidenceText("evidence.thatMemberMayNotBeAskedFor")
         : null;
-  if (!done) return reason ?? "The change could not be saved. Nothing was changed; try again.";
-  if (retryable(failure)) return `${done} before this stopped. Continue to act on the rest.`;
-  return `${done} before this stopped. ${reason ?? "Try again to act on the requests that match now."}`;
+  if (!done) return reason ?? evidenceText("evidence.theChangeCouldNotBeSavedNothing");
+  if (retryable(failure)) return evidenceText("evidence.beforeThisStoppedContinueToActOn", { done });
+  return evidenceText("evidence.beforeThisStopped", { done, second: reason ?? evidenceText("evidence.tryMatching") });
 }
 
 /** The filter row (DESIGN.md 4.3, R4): search plus ghost `MultiSelector` facets, collapsing secondary facets on narrow viewports. */
@@ -229,9 +232,17 @@ function Filters({
   onSearchChange: (value: string) => void;
   onFilter: (facet: FacetKey, values: string[]) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrowed = hasActiveRegisterFilters(filters);
+  // A framework shipped in parts (SOC 2) is one option standing for every part's pack.
+  const frameworkOptions: { value: string; label: string; ids: string[] }[] = [];
+  for (const framework of page.frameworks) {
+    const listed = frameworkOptions.find((option) => option.value === framework.group.key);
+    if (listed) listed.ids.push(framework.id);
+    else frameworkOptions.push({ value: framework.group.key, label: framework.group.name, ids: [framework.id] });
+  }
   const countText = narrowed
-    ? `${page.matching} of ${requestCount(page.counts.total)}`
+    ? t("evidence.matchingRequests", { matching: formatNumber(page.matching, { useGrouping: false }), second: requestCount(page.counts.total) })
     : requestCount(page.matching);
   const activeFacetCount = (filters.state.length > 0 ? 1 : 0)
     + (filters.owner.length > 0 ? 1 : 0)
@@ -246,39 +257,41 @@ function Filters({
   };
   const facetControls = (
     <>
-      <MultiSelector label="State" isLabelHidden placeholder="All states" hasClear value={filters.state}
+      <MultiSelector label={t("evidence.state")} isLabelHidden placeholder={t("evidence.allStates")} hasClear value={filters.state}
         formatValue={(items) => (
           items.length === 1
             ? (EVIDENCE_REQUEST_STATE_LABELS[items[0]!.value as RegisterState] ?? items[0]!.label)
-            : `${items.length} selected`
+            : t("evidence.selected", { value: formatNumber(items.length) })
         )}
         options={REGISTER_STATES.map((state) => ({
           value: state,
-          label: `${EVIDENCE_REQUEST_STATE_LABELS[state]} (${stateCounts[state]})`,
+          label: t("evidence.stateTotal", { state: EVIDENCE_REQUEST_STATE_LABELS[state], total: formatNumber(stateCounts[state]) }),
         }))}
         onChange={(values) => onFilter("state", values)} />
-      <MultiSelector label="Owner" isLabelHidden placeholder="All owners" hasClear value={filters.owner}
+      <MultiSelector label={t("evidence.owner")} isLabelHidden placeholder={t("evidence.allOwners")} hasClear value={filters.owner}
         options={[{ value: NO_OWNER, label: NO_OWNER_LABEL },
           ...page.owners.map((owner) => ({ value: owner.id, label: personName(owner) }))
             .sort((left, right) => left.label.localeCompare(right.label))]}
         onChange={(values) => onFilter("owner", values)} />
-      <MultiSelector label="Framework" isLabelHidden placeholder="All frameworks" hasClear value={filters.framework}
-        options={page.frameworks.map((framework) => ({ value: framework.id, label: framework.label }))}
-        onChange={(values) => onFilter("framework", values)} />
-      <MultiSelector label="Control" isLabelHidden placeholder="All controls" hasClear value={filters.control}
+      <MultiSelector label={t("evidence.framework")} isLabelHidden placeholder={t("evidence.allFrameworks")} hasClear
+        value={frameworkOptions.filter((option) => option.ids.some((id) => filters.framework.includes(id))).map((option) => option.value)}
+        options={frameworkOptions.map(({ value, label }) => ({ value, label }))}
+        onChange={(values) => onFilter("framework", frameworkOptions
+          .filter((option) => values.includes(option.value)).flatMap((option) => option.ids))} />
+      <MultiSelector label={t("evidence.control")} isLabelHidden placeholder={t("evidence.allControls")} hasClear value={filters.control}
         options={page.controls.map((control) => ({ value: control.id, label: control.label }))}
         onChange={(values) => onFilter("control", values)} />
     </>
   );
   return (
-    <FilterBar label="Filter evidence requests" count={countText}>
+    <FilterBar label={t("evidence.filterEvidenceRequests")} count={countText}>
       <TextInput
-        label="Search requests"
+        label={t("evidence.searchRequests")}
         isLabelHidden
         type="search"
         enterKeyHint="search"
         startIcon="search"
-        placeholder="Search requests"
+        placeholder={t("evidence.searchRequests")}
         hasClear
         value={searchDraft}
         onChange={onSearchChange}
@@ -301,6 +314,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const isAutoHeight = useIsAutoHeightViewport();
   const route = useMemo(() => parseRegisterRoute(search), [search]);
@@ -388,7 +402,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const offersAllMatching = allMatching || (pageSelected && awaitingMatching > selectableOnPage);
   const targets = dialog?.requests ?? [];
   const targetCount = dialog?.matching?.count ?? targets.length;
-  const subtitle = targetCount === 1 && targets.length === 1 ? targets[0]!.controlTitle : `${requestCount(targetCount)} selected`;
+  const subtitle = targetCount === 1 && targets.length === 1 ? targets[0]!.controlTitle : t("evidence.selectedRequests", { requests: requestCount(targetCount) });
 
   const peekKey = route.peek ? requestKey(route.peek) : null;
   const peekIndex = peekKey ? rows.findIndex((row) => requestKey(row) === peekKey) : -1;
@@ -448,7 +462,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         prompt: named.find((row) => row.controlId === key.controlId && row.id === key.id)?.prompt,
       })));
       if (outcome.updated.length > 0) {
-        toast.done(`${requestCount(outcome.updated.length)} ${"assigneeMemberId" in input ? "reassigned" : "given a new due date"}`);
+        toast.done(t("assigneeMemberId" in input ? "evidence.reassigned" : "evidence.newDeadline", { requests: requestCount(outcome.updated.length) }));
       }
       void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
       for (const target of requests.length > 0 ? requests : outcome.updated) {
@@ -486,8 +500,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const runDone = run ? run.total - run.expected : 0;
   const resume = Boolean(run && !mutation.isPending && runDone > 0 && run.expected > 0);
   const progress = run && run.total > REGISTER_PAGE_SIZE && (mutation.isPending || resume) ? (
-    <ProgressBar label="Progress" value={runDone} max={run.total} hasValueLabel
-      formatValueLabel={() => `${runDone} of ${requestCount(run.total)}`} />
+    <ProgressBar label={t("evidence.progress")} value={runDone} max={run.total} hasValueLabel
+      formatValueLabel={() => t("evidence.runProgress", { runDone: formatNumber(runDone), second: requestCount(run.total) })} />
   ) : undefined;
 
   function runBulk(input: BulkInput) {
@@ -531,7 +545,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       (loaded) => {
         if (controller.signal.aborted) return;
         if (!awaitsSubmission(loaded) || !loaded.assigneeActive || loaded.assigneeMemberId !== access.memberId) {
-          toast.failed("This request no longer waits for your submission.");
+          toast.failed(evidenceText("evidence.thisRequestNoLongerWaitsForYour"));
           void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
           void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, row.controlId, row.id) });
           return;
@@ -542,7 +556,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         if (controller.signal.aborted) return;
         if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
         else if (failure instanceof ControlScopeError) onAccessChange();
-        else toast.failed("Could not open the evidence request. Try again.");
+        else toast.failed(evidenceText("evidence.couldNotOpenTheEvidenceRequestTry"));
       },
     ).finally(() => {
       if (rowSubmitInflight.current === controller) rowSubmitInflight.current = null;
@@ -562,7 +576,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         if (controller.signal.aborted) return;
         rowSubmissionKeys.current = undefined;
         setSubmittingRequest(null);
-        toast.done("Evidence submitted.");
+        toast.done(evidenceText("evidence.evidenceSubmitted"));
         queryClient.setQueryData(evidenceRequestKeys.detail(access, current.controlId, current.id), saved);
         void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, current.controlId, current.id) });
         void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
@@ -573,7 +587,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         if (code === "evidence_request_assignee_required" || code === "evidence_request_already_submitted" || code === "evidence_request_covered") {
           setSubmittingRequest(null);
           toast.failed(code === "evidence_request_assignee_required"
-            ? "Only the assigned member can submit evidence."
+            ? evidenceText("evidence.onlyTheAssignedMemberCanSubmitEvidence")
             : closedRequestMessage(code === "evidence_request_covered"));
           void queryClient.invalidateQueries({ queryKey: evidenceRequestKeys.detail(access, current.controlId, current.id) });
           void queryClient.invalidateQueries({ queryKey: evidenceRegisterKeys.all(access) });
@@ -587,9 +601,9 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           setSubmitError(submissionFailure(code));
         } else if (code === "request_id_reused") {
           rowSubmissionKeys.current = undefined;
-          setSubmitError("This request conflicts with a saved operation. Review the details before retrying.");
+          setSubmitError(evidenceText("evidence.thisRequestConflictsWithASavedOperation"));
         } else {
-          setSubmitError("Could not submit evidence. Try again.");
+          setSubmitError(evidenceText("evidence.couldNotSubmitEvidenceTryAgain"));
         }
       },
     ).finally(() => {
@@ -602,11 +616,11 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     if (!request.awaitingSubmission) return [];
     const items: MenuItem[] = [];
     if (request.assigneeActive && request.assigneeMemberId === access.memberId) {
-      items.push({ label: "Submit evidence", onClick: () => openRowSubmit(request) });
+      items.push({ label: evidenceText("evidence.submitEvidence"), onClick: () => openRowSubmit(request) });
     }
     if (canManage) {
-      items.push({ label: "Reassign", onClick: () => openForRequests("reassign", [request]) });
-      items.push({ label: "Change due date", onClick: () => openForRequests("due", [request]) });
+      items.push({ label: evidenceText("evidence.reassign"), onClick: () => openForRequests("reassign", [request]) });
+      items.push({ label: evidenceText("evidence.changeDueDate"), onClick: () => openForRequests("due", [request]) });
     }
     return items;
   }
@@ -617,7 +631,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const columns: TableColumn<RegisterRequest>[] = [
     {
       key: "request",
-      header: "Request",
+      header: t("evidence.request"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (request) => {
         const target = { controlId: request.controlId, id: request.id };
@@ -643,7 +657,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
             metaTitle={requestMetaTitle(request, openThreads?.get(request.id))}
             date={<DueFact request={request} />}
             menu={items.length > 0
-              ? <MoreMenu label={`More actions for ${request.prompt}`} alignment="end" items={items} />
+              ? <MoreMenu label={t("evidence.moreActionsFor", { prompt: request.prompt })} alignment="end" items={items} />
               : undefined}
             keepsMenuSlot
           />
@@ -669,7 +683,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     : selectionState;
   const allMatchingToggle = offersAllMatching ? (
     <Button
-      label={allMatching ? "Select only this page" : `Select all ${awaitingMatching} matching`}
+      label={allMatching ? t("evidence.selectOnlyThisPage") : t("evidence.selectAllMatching", { awaitingMatching: formatNumber(awaitingMatching) })}
       variant="ghost"
       onClick={() => setAllMatching(!allMatching)}
     />
@@ -678,18 +692,18 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     <SelectionToolbarFrame>
       <TableSelectionToolbar
         selection={toolbarSelection}
-        label="Selected requests"
-        clearLabel="Unselect all"
-        renderSelectionLabel={(count) => (allMatching ? `All ${count} matching selected` : `${count} selected`)}
+        label={t("evidence.selectedRequestsLabel")}
+        clearLabel={t("evidence.unselectAll")}
+        renderSelectionLabel={(count) => (allMatching ? t("evidence.allMatchingSelected", { value: formatNumber(count) }) : t("evidence.selected", { value: formatNumber(count) }))}
         startContent={narrow ? (
           <>
-            <Button label="Reassign" variant="secondary" onClick={() => openForSelection("reassign")} />
-            <MoreMenu label="More actions for the selected requests"
+            <Button label={t("evidence.reassign")} variant="secondary" onClick={() => openForSelection("reassign")} />
+            <MoreMenu label={t("evidence.moreActionsForTheSelectedRequests")}
               items={[
-                { label: "Change due date", onClick: () => openForSelection("due") },
+                { label: t("evidence.changeDueDate"), onClick: () => openForSelection("due") },
                 ...(offersAllMatching
                   ? [{
-                    label: allMatching ? "Select only this page" : `Select all ${awaitingMatching} matching`,
+                    label: allMatching ? t("evidence.selectOnlyThisPage") : t("evidence.selectAllMatching", { awaitingMatching: formatNumber(awaitingMatching) }),
                     onClick: () => setAllMatching(!allMatching),
                   }]
                   : []),
@@ -697,8 +711,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           </>
         ) : (
           <>
-            <Button label="Reassign" variant="secondary" onClick={() => openForSelection("reassign")} />
-            <Button label="Change due date" variant="secondary" onClick={() => openForSelection("due")} />
+            <Button label={t("evidence.reassign")} variant="secondary" onClick={() => openForSelection("reassign")} />
+            <Button label={t("evidence.changeDueDate")} variant="secondary" onClick={() => openForSelection("due")} />
             {allMatchingToggle}
           </>
         )}
@@ -710,7 +724,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
   const onFirstPage = route.page === 1;
   const totalPages = Math.max(1, Math.ceil((page?.matching ?? 0) / REGISTER_PAGE_SIZE));
   const pagination = (totalPages > 1 || !onFirstPage) ? (
-    <Pager label="Evidence request pages" page={route.page} pageSize={REGISTER_PAGE_SIZE}
+    <Pager label={t("evidence.evidenceRequestPages")} page={route.page} pageSize={REGISTER_PAGE_SIZE}
       totalItems={page?.matching ?? 0} itemCount={rows.length} totalPages={Math.max(totalPages, route.page)}
       isDisabled={register.isFetching}
       getPageHref={(target) => hrefForViewSearch(registerSearch(filters, Math.max(1, target)))} />
@@ -722,14 +736,14 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
         <PageFailure
           kind={page ? "refresh" : "load"}
           announcement="alert"
-          title={page ? "The evidence requests could not be refreshed." : "The evidence requests could not be loaded."}
-          description={page ? "Showing the last loaded list." : undefined}
+          title={page ? t("evidence.theEvidenceRequestsCouldNotBeRefreshed") : t("evidence.theEvidenceRequestsCouldNotBeLoaded")}
+          description={page ? t("evidence.showingTheLastLoadedList") : undefined}
           onRetry={() => void register.refetch()}
         />
       )}
       {skipped.length > 0 && (
-        <Banner status="warning" title={`${requestCount(skipped.length)} left as they were`}
-          description={skipped.map(({ prompt, reason }) => `${prompt ?? "A request"}: ${SKIP_REASONS[reason]}`).join(" ")}
+        <Banner status="warning" title={t("evidence.leftAsTheyWere", { value: requestCount(skipped.length) })}
+          description={skipped.map(({ prompt, reason }) => t("evidence.skippedPrompt", { prompt: prompt ?? t("evidence.requestFallback"), reason: SKIP_REASONS[reason] })).join(" ")}
           isDismissable onDismiss={() => setSkipped([])} />
       )}
     </ContentStack>
@@ -831,7 +845,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
     <Page
       type="register"
       toolbar={filterToolbar}
-      primaryAction={canManage ? <Button label="Request evidence" variant="primary" onClick={() => setCreating(true)} /> : undefined}
+      primaryAction={canManage ? <Button label={t("evidence.requestEvidence")} variant="primary" onClick={() => setCreating(true)} /> : undefined}
       notice={notice}
       overlays={overlays}
     >
@@ -840,25 +854,26 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           {rows.length === 0 ? (
             !onFirstPage && page.matching > 0 ? (
               <InlineRow role="status">
-                <Text color="secondary">No requests on this page.</Text>
-                <Link href={hrefForViewSearch(registerSearch(filters))}>Go to the first page</Link>
+                <Text color="secondary">{t("evidence.noRequestsOnThisPage")}</Text>
+                <Link href={hrefForViewSearch(registerSearch(filters))}>{t("evidence.goToTheFirstPage")}</Link>
               </InlineRow>
             ) : narrowed ? (
               <InlineRow role="status">
-                <Text color="secondary">No requests match.</Text>
+                <Text color="secondary">{t("evidence.noRequestsMatch")}</Text>
                 <Button
-                  label="Clear filters"
+                  label={t("evidence.clearFilters")}
                   variant="ghost"
+                  icon={<Icon icon="close" />}
                   onClick={() => onNavigateSearch(registerSearch(EMPTY_REGISTER_FILTERS), { settled: true })}
                 />
               </InlineRow>
             ) : (
-              <Text as="p" role="status" color="secondary">No evidence requests yet.</Text>
+              <Text as="p" role="status" color="secondary">{t("evidence.noEvidenceRequestsYet")}</Text>
             )
           ) : (
             <RegisterTable
               kind="records"
-              aria-label="Evidence requests"
+              aria-label={t("evidence.evidenceRequests")}
               aria-busy={register.isFetching}
               data={rows}
               idKey={requestKey}
@@ -871,7 +886,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
           {isAutoHeight && toolbar}
           {rows.length === 0 && pagination}
         </ContentStack>
-      ) : !register.isError && <PageSkeleton kind="register" label="Loading evidence requests" rows={3} />}
+      ) : !register.isError && <PageSkeleton kind="register" label={t("evidence.loadingEvidenceRequests")} rows={3} />}
     </Page>
   );
 }

@@ -1,3 +1,4 @@
+import { translate } from "../../i18n/controlsFrameworks";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { pixel, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -624,11 +625,11 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const dropsSelectAll = Boolean(plugins) && !hasSelectAll;
   const density = kind === "log" ? "compact" : "balanced";
   const controlSize = kind === "log" ? "sm" : null;
-  // With a fine pointer on a wide screen the checkbox sits in the gutter left of the titles (ui.css): the column holds
-  // the row's start edge and padding (--spacing-3 each) and the checkbox (--spacing-6) only, and shows the checkbox on
-  // hover, on focus and once a row is selected.
+  // With a fine pointer on a wide screen the checkbox sits in the gutter left of the titles, outside the row's fill and
+  // hairlines (ui.css): the column holds the checkbox (--spacing-6) with --spacing-1-5 either side only, and shows the
+  // checkbox on hover, on focus and once a row is selected.
   const gutterSelection = useMediaQuery(GUTTER_SELECTION_QUERY);
-  const selectionWidth = gutterSelection ? 48 : kind === "log" ? 52 : 56;
+  const selectionWidth = gutterSelection ? 36 : kind === "log" ? 52 : 56;
 
   const hasSavedRow =
     recentlySavedRowId !== undefined
@@ -801,7 +802,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
             content: (
               <>
                 <VisuallyHidden>{props.content}</VisuallyHidden>
-                <span className="oc-select-all-label" aria-hidden="true" onClick={clickSelectAll}>Select all</span>
+                <span className="oc-select-all-label" aria-hidden="true" onClick={clickSelectAll}>{translate("selectAll")}</span>
               </>
             ),
           }),
@@ -839,6 +840,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         className="oc-whole-times oc-register-table"
         data-oc-kind={kind}
         data-oc-gutter-selection={gutterSelection ? "true" : undefined}
+        data-oc-select-all-only={hidesHeaderLabel ? "true" : undefined}
         data-oc-row-hover={hasHover ? "true" : undefined}
         data-oc-whole-words={keepsWholeWords ? "true" : undefined}
         data-oc-empty={data.length === 0 && emptyState ? "true" : undefined}

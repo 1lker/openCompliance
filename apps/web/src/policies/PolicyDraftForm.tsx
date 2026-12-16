@@ -1,15 +1,19 @@
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useState, type RefObject } from "react";
-import { MarkdownEditor } from "../ui/forms/MarkdownEditor";
+import { lazy, Suspense, useState, type RefObject } from "react";
+import type { WorkspaceAccess } from "../api";
+import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { normalizePolicyDraft, normalizePolicyReason, type PolicyChange, type PolicyDraft, type PolicyRevision } from "./transport";
 import { LONG_CONTENT_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
+const PolicyEditor = lazy(() => import("../ui/forms/PolicyEditor"));
+
 type Errors = { title?: string; content?: string; changeClass?: string; reason?: string };
 
 export default function PolicyDraftForm({
+  access,
   initial,
   mode = initial ? "revise" : "create",
   requiresChangeClass = Boolean(initial) && mode === "revise",
@@ -20,6 +24,7 @@ export default function PolicyDraftForm({
   returnFocusFallbackRef,
   placeholders,
 }: {
+  access: WorkspaceAccess;
   initial?: PolicyRevision;
   mode?: "create" | "edit" | "revise";
   /** True once a revision of this policy has been published, so Material vs. Minor applies. */
@@ -35,6 +40,7 @@ export default function PolicyDraftForm({
   const initialChangeClass = mode === "edit" ? initial?.change?.class : undefined;
   const initialChangeReason = mode === "edit" ? (initial?.change?.reason ?? "") : "";
   const [title, setTitle] = useState(initial?.title ?? "");
+  const [unsafe, setUnsafe] = useState(false);
   const [content, setContent] = useState(initial?.content ?? "");
   const [changeClass, setChangeClass] = useState<PolicyChange["changeClass"] | undefined>(initialChangeClass);
   const [reason, setReason] = useState(initialChangeReason);
@@ -44,7 +50,7 @@ export default function PolicyDraftForm({
   const contentValid = Boolean(normalizePolicyDraft("x", content));
   const changeReason = normalizePolicyReason(reason);
   const needsChangeClass = Boolean(initial) && requiresChangeClass;
-  const disabledReason = !titleValid
+  const disabledReason = unsafe ? "Resolve the formatting issue before saving." : !titleValid
     ? (title.trim() ? `Enter a title of up to ${TITLE_MAX} characters.` : "Enter a policy title.")
     : !contentValid
       ? (content.trim() ? `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.` : "Enter policy text.")
@@ -55,6 +61,7 @@ export default function PolicyDraftForm({
           : undefined;
 
   function submit() {
+    if (unsafe) return;
     const found: Errors = {};
     if (!titleValid) found.title = `Enter a title of up to ${TITLE_MAX} characters.`;
     if (!contentValid) found.content = `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.`;
@@ -83,7 +90,7 @@ export default function PolicyDraftForm({
       submitLabel="Save draft" isSubmitting={busy} error={error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
       returnFocusFallbackRef={returnFocusFallbackRef}
       isDirty={
-        title !== (initial?.title ?? "")
+        unsafe || title !== (initial?.title ?? "")
         || content !== (initial?.content ?? "")
         || changeClass !== initialChangeClass
         || reason !== initialChangeReason
@@ -92,10 +99,12 @@ export default function PolicyDraftForm({
         onChange={(value) => { setTitle(value); setErrors((current) => ({ ...current, title: undefined })); }}
         onBlur={() => { if (!titleValid) setErrors((current) => ({ ...current, title: `Enter a title of up to ${TITLE_MAX} characters.` })); }}
         status={errors.title ? { type: "error", message: errors.title } : undefined} />
-      <MarkdownEditor label="Policy text" value={content} rows={12} isDisabled={busy} placeholders={placeholders}
-        onChange={(value) => { setContent(value); setErrors((current) => ({ ...current, content: undefined })); }}
-        onBlur={() => { if (!contentValid) setErrors((current) => ({ ...current, content: `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.` })); }}
-        status={errors.content ? { type: "error", message: errors.content } : undefined} />
+      <Suspense fallback={<InlineTextSkeleton label="Loading policy editor" />}>
+        <PolicyEditor access={access} onUnsafe={setUnsafe} value={content} isDisabled={busy} placeholders={placeholders}
+          onChange={(value) => { setContent(value); setErrors((current) => ({ ...current, content: undefined })); }}
+          onBlur={() => { if (!contentValid) setErrors((current) => ({ ...current, content: `Enter policy text of up to ${LONG_CONTENT_MAX.toLocaleString("en")} characters.` })); }}
+          status={errors.content ? { type: "error", message: errors.content } : undefined} />
+      </Suspense>
       {needsChangeClass && (
         <RadioList label="Change class" value={changeClass ?? ""} isDisabled={busy}
           status={errors.changeClass ? { type: "error", message: errors.changeClass } : undefined}

@@ -1,0 +1,378 @@
+/*
+ * The state components (DESIGN.md 4.5, "States"; redesign of 16 Dec 2026). One file for every way a screen says
+ * that nothing is there, something is loading, something went wrong or something is not set up, so each looks
+ * the same wherever a screen draws it. Astryx draws its components inside `@layer astryx-base`; these rules are
+ * unlayered, so they win over Astryx's own without `!important`. They reach Astryx only through its stable theme
+ * targets (`.astryx-<part>` and the `data-*` attributes Astryx sets for theming), never its atomic classes or its DOM
+ * structure. `src/main.tsx` loads this file once.
+ */
+
+/* ── Banner and Notice ──────────────────────────────────────────────────────────────────────────────────────────
+ * Every Astryx `Banner` (Notice, PageFailure, a form's error and the screens' own banners) is one calm callout,
+ * as shadcn's Alert and Stripe's dashboard draw it: a hairline in the tone's border colour, a faint tint of the
+ * tone, the tone only in the icon, the title in primary ink at medium weight and the description in secondary
+ * ink. Info is neutral: it states a fact, it is not a warning. 12 px corners (one and a half control radii). */
+.astryx-banner-frame {
+  --oc-callout-radius: calc(var(--oc-radius-control, 8px) * 1.5);
+  --oc-callout-border: color-mix(in srgb, var(--color-text-primary) 13%, transparent);
+  --oc-callout-fill: color-mix(in srgb, var(--color-text-primary) 2.5%, var(--color-background-surface));
+  --oc-callout-icon: var(--color-icon-secondary);
+}
+
+.astryx-banner-frame:has(> .astryx-banner[data-status="warning"]) {
+  --oc-callout-border: light-dark(color-mix(in srgb, var(--color-border-yellow) 70%, transparent), color-mix(in srgb, var(--color-border-yellow) 45%, transparent));
+  --oc-callout-fill: light-dark(rgb(251 179 21 / 7%), rgb(251 179 21 / 6%));
+  --oc-callout-icon: var(--color-icon-warning);
+}
+
+.astryx-banner-frame:has(> .astryx-banner[data-status="error"]) {
+  --oc-callout-border: light-dark(color-mix(in srgb, var(--color-border-red) 75%, transparent), color-mix(in srgb, var(--color-border-red) 45%, transparent));
+  --oc-callout-fill: light-dark(rgb(200 56 57 / 4%), rgb(220 60 61 / 9%));
+  --oc-callout-icon: var(--color-icon-error);
+}
+
+/* The card container: one hairline around header and content, the corners clip both. A full-width `section`
+ * banner keeps its square edge. */
+.astryx-banner-frame[data-container="card"] {
+  --_banner-radius: 0px;
+  overflow: hidden;
+  border: 1px solid var(--oc-callout-border);
+  border-radius: var(--oc-callout-radius);
+}
+
+.astryx-banner {
+  column-gap: var(--spacing-3);
+  color: var(--color-text-primary);
+  background-color: var(--oc-callout-fill);
+}
+
+.astryx-banner > .astryx-banner-icon {
+  color: var(--oc-callout-icon);
+}
+
+.astryx-banner-title {
+  color: var(--color-text-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.astryx-banner-description {
+  color: var(--color-text-secondary);
+}
+
+/* Banners that stand together (a form's error over a page notice) keep one small step between them. */
+.astryx-banner-frame + .astryx-banner-frame {
+  margin-block-start: var(--spacing-2);
+}
+
+/* ── Empty state ───────────────────────────────────────────────────────────────────────────────────────────────
+ * Two placements, chosen by where the state stands, so the 350 call sites need no prop:
+ * - On the page (a register with no records, a search that matched nothing, a tab with nothing in it): a blank
+ *   slate, as shadcn's Empty (outline), Vercel and Polaris draw it. A dashed hairline frame at the container
+ *   radius, the text centred in a 26rem column, the title at the large step in medium weight, the description in
+ *   secondary ink, the one action under it.
+ * - Inside a region, a peek, a drawer or a dialog: no frame and no centring. The title in body size at medium
+ *   weight and the description start on the region's content line, the action under them, as Linear and Carbon
+ *   draw a small empty area.
+ * `EmptyState` (ours, `.oc-empty-state`) and Astryx's `EmptyState` (`.astryx-empty-state`) read the same. */
+:is(.astryx-empty-state, .oc-empty-state) {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-3);
+  box-sizing: border-box;
+  inline-size: 100%;
+  padding: var(--spacing-10) var(--spacing-6);
+  border: 1px dashed color-mix(in srgb, var(--color-text-primary) 20%, transparent);
+  border-radius: var(--radius-container);
+  text-align: center;
+}
+
+.oc-empty-state-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-1);
+  max-inline-size: 26rem;
+}
+
+:is(.astryx-empty-state-title, .oc-empty-state-title) {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: var(--text-large-size);
+  line-height: var(--text-large-leading);
+  font-weight: var(--font-weight-medium);
+  text-wrap: balance;
+}
+
+:is(.astryx-empty-state-description, .oc-empty-state-description) {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  text-wrap: pretty;
+}
+
+.oc-empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-2);
+}
+
+/* The quiet placement: inside a region, a peek, a drawer, a dialog or a popover, or asked for (`placement="region"`). */
+:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state, .oc-empty-state),
+.oc-empty-state[data-placement="region"] {
+  align-items: flex-start;
+  gap: var(--spacing-2);
+  padding: var(--spacing-1) 0;
+  border: 0;
+  border-radius: 0;
+  text-align: start;
+}
+
+/* The title and description fill their column, so a short title starts on the description's edge. */
+:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state-title, .astryx-empty-state-description, .oc-empty-state-title, .oc-empty-state-description),
+.oc-empty-state[data-placement="region"] :is(.oc-empty-state-title, .oc-empty-state-description) {
+  align-self: stretch;
+}
+
+:is(.oc-region, dialog, [role="dialog"], [popover]) .oc-empty-state :is(.oc-empty-state-text, .oc-empty-state-actions),
+.oc-empty-state[data-placement="region"] :is(.oc-empty-state-text, .oc-empty-state-actions) {
+  align-items: flex-start;
+  justify-content: flex-start;
+  max-inline-size: 40rem;
+}
+
+:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state-title, .oc-empty-state-title),
+.oc-empty-state[data-placement="region"] .oc-empty-state-title {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+}
+
+/* A region's empty state that is one line and nothing else reads as a muted line, not as a heading. */
+:is(.oc-region, dialog, [role="dialog"], [popover]) :is(.astryx-empty-state, .oc-empty-state):not(:has(:is(.astryx-empty-state-description, .oc-empty-state-description))) :is(.astryx-empty-state-title, .oc-empty-state-title),
+.oc-empty-state[data-placement="region"]:not(:has(.oc-empty-state-description)) .oc-empty-state-title {
+  color: var(--color-text-secondary);
+  font-weight: var(--font-weight-normal);
+}
+
+/*
+ * A settings pane is a page inside the settings dialog: an empty pane, or an empty group on it (API tokens, Message
+ * templates), takes the page's blank slate again (a dashed frame, the text centred), not the quiet inline line of a
+ * dialog. The frame is a little shorter than on a page.
+ */
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"]) {
+  align-items: center;
+  gap: var(--spacing-3);
+  padding: var(--spacing-8) var(--spacing-6);
+  border: 1px dashed color-mix(in srgb, var(--color-text-primary) 20%, transparent);
+  border-radius: var(--radius-container);
+  text-align: center;
+}
+
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"])
+  :is(.astryx-empty-state-title, .astryx-empty-state-description, .oc-empty-state-title, .oc-empty-state-description) {
+  align-self: center;
+  max-inline-size: 26rem;
+}
+
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) .oc-empty-state:not([data-placement="region"])
+  :is(.oc-empty-state-text, .oc-empty-state-actions) {
+  align-items: center;
+  justify-content: center;
+  max-inline-size: 26rem;
+}
+
+.oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"])
+  :is(.astryx-empty-state-title, .oc-empty-state-title) {
+  color: var(--color-text-primary);
+  font-size: var(--text-large-size);
+  line-height: var(--text-large-leading);
+  font-weight: var(--font-weight-medium);
+}
+
+@media (width < 40rem) {
+  .oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"]) {
+    padding: var(--spacing-6) var(--spacing-4);
+  }
+}
+
+/* A whole-page state (FullPageState) draws its own column; the blank-slate frame is not part of it. */
+.oc-full-page-state .astryx-empty-state {
+  padding: 0;
+  border: 0;
+}
+
+@media (width < 40rem) {
+  :is(.astryx-empty-state, .oc-empty-state) {
+    padding: var(--spacing-8) var(--spacing-4);
+  }
+}
+
+/* ── Whole-page state ──────────────────────────────────────────────────────────────────────────────────────────
+ * FullPageState and RecordNotFound sit in the middle of the content area, a third of the way down, so they read as
+ * the page and not as a line above an empty list. One mark above the title: the address's `404` as a quiet
+ * numeral, or a 40 px icon tile (a hairline on the muted fill, as shadcn's EmptyMedia draws it). */
+.oc-full-page-state {
+  display: flex;
+  justify-content: center;
+  padding-block: clamp(var(--spacing-8), 14vh, calc(var(--spacing-12) * 3)) var(--spacing-8);
+  text-align: center;
+}
+
+.oc-full-page-state .astryx-empty-state-title {
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-full-page-state-code {
+  display: block;
+  color: var(--color-text-secondary);
+  opacity: 0.45;
+  font-size: calc(var(--text-heading-1-size) * 2.25);
+  line-height: 1;
+  font-weight: var(--font-weight-medium);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  user-select: none;
+}
+
+.oc-full-page-state-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--size-element-lg);
+  block-size: var(--size-element-lg);
+  border-radius: calc(var(--oc-radius-control, 8px) * 1.5);
+  background: var(--color-background-muted);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-icon-secondary);
+}
+
+.oc-full-page-state-reference {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+
+/* ── Toast ─────────────────────────────────────────────────────────────────────────────────────────────────────
+ * One inverted card for every outcome, as Vercel and Sonner draw it: the same dark card for a failure as for a
+ * success, the failure told by its icon (`useActionToast` adds it), never by a red slab. 12 px corners. */
+.astryx-toast {
+  border-radius: calc(var(--oc-radius-control, 8px) * 1.5);
+}
+
+.astryx-toast[data-type="error"] {
+  background-color: var(--color-background-inverted);
+}
+
+.oc-toast-body {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: var(--spacing-2);
+}
+
+.oc-toast-body > .oc-toast-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  block-size: calc(var(--text-body-size) * var(--text-body-leading));
+  /* Inside the toast the theme follows the inverted card, so the error icon takes the ink that reads on it. */
+  color: var(--color-icon-error);
+}
+
+/* ── Not set up ────────────────────────────────────────────────────────────────────────────────────────────────
+ * A capability the server is not set up for: one bordered panel with a quiet plug tile, the name and its
+ * `Not connected` status on the first line, what cannot be done and who sets it up under them, and the one way
+ * forward as a link (no underline at rest). Inside a region or a dialog the panel drops its frame. */
+.oc-not-set-up {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--spacing-3);
+  align-items: start;
+  padding: var(--spacing-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background-color: var(--color-background-surface);
+}
+
+:is(.oc-region, dialog, [role="dialog"]) .oc-not-set-up {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+}
+
+.oc-not-set-up-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--size-element-md);
+  block-size: var(--size-element-md);
+  border-radius: var(--oc-radius-control, 8px);
+  background-color: var(--color-background-muted);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+  color: var(--color-icon-secondary);
+}
+
+.oc-not-set-up-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+}
+
+.oc-not-set-up-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+  min-block-size: var(--size-element-md);
+}
+
+.oc-not-set-up-head :is(h2, h3) {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-not-set-up-link {
+  margin-block-start: var(--spacing-2);
+}
+
+.oc-not-set-up-link a {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  text-decoration: none;
+}
+
+.oc-not-set-up-link a:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* ── Skeletons ─────────────────────────────────────────────────────────────────────────────────────────────────
+ * A line of text while it loads (`Line` in PageSkeleton.tsx): the body line box with a 12 px bar centred in it, so a
+ * placeholder is as tall as its text and reads as words, not as a field. A peek's facts load as label and value
+ * pairs in the peek's own two columns. */
+.oc-skeleton-line {
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  block-size: var(--spacing-5);
+}
+
+.oc-skeleton-inline {
+  display: inline-flex;
+  vertical-align: middle;
+  inline-size: 8.5rem;
+}
+
+.oc-skeleton-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+  gap: var(--spacing-3);
+}

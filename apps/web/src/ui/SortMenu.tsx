@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { useIsNarrow } from "./breakpoints";
@@ -5,9 +6,11 @@ import { useIsNarrow } from "./breakpoints";
 export type SortMenuOption<V extends string> = { value: V; label: string };
 
 /**
- * A list's order (toolbar spec, "Sort"): a quiet button with the sort icon and the current order's short
- * name, so the order reads without hovering, opening a menu of radio items. No chevron: the icon says
- * it opens. Its accessible name says that it sorts ("Sort: Due first"). Placed in `FilterBar`'s `endContent`.
+ * A list's order (toolbar spec, "Sort"; actions spec): the outlined secondary button with the sort icon and the
+ * current order's short name, so the order reads without hovering, opening a menu of radio items, as shadcn's data
+ * table draws its `View` button and Linear its `Display` button. A quiet (ghost) button here read as a line of text at
+ * the end of the toolbar. No chevron: the icon says it opens. Its accessible name says that it sorts ("Sort: Due
+ * first"). Placed in `FilterBar`'s `endContent`.
  */
 export function SortMenu<V extends string>({
   options,
@@ -26,17 +29,17 @@ export function SortMenu<V extends string>({
     <DropdownMenu
       button={{
         label: currentLabel,
-        "aria-label": `Sort: ${currentLabel}`,
-        variant: "ghost",
+        "aria-label": translate("sortBy", { order: currentLabel }),
+        variant: "secondary",
         icon: <Icon icon="arrowsUpDown" size="sm" />,
         isIconOnly: narrow,
-        tooltip: narrow ? `Sort: ${currentLabel}` : undefined,
+        tooltip: narrow ? translate("sortBy", { order: currentLabel }) : undefined,
       }}
       alignment="end"
       hasChevron={false}
     >
       <DropdownMenuRadioGroup
-        label="Sort"
+        label={translate("sort")}
         value={value}
         onChange={(next) => {
           const chosen = options.find((option) => option.value === next);

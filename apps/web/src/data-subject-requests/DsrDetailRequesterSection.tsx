@@ -60,7 +60,7 @@ export function DsrDetailRequesterSection({
         </Facts>
 
         <TightStack>
-          <Heading level={3} weight="semibold">Restricted identifying details</Heading>
+          <Heading level={3}>Restricted identifying details</Heading>
           {request.anonymisedAt ? (
             <Text color="secondary">
               Identifying details were permanently anonymized on <DateText value={request.anonymisedAt} withTime />.
