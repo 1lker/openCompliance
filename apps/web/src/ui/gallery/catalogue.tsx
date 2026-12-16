@@ -65,6 +65,15 @@ export const CATALOGUE: readonly CatalogueCategory[] = [
     ],
   },
   {
+    id: "actions",
+    title: "Actions",
+    entries: [
+      { id: "gallery-buttons", title: "Buttons" },
+      { id: "gallery-action-links", title: "Action links" },
+      { id: "gallery-menus", title: "Menus and toggles" },
+    ],
+  },
+  {
     id: "lists",
     title: "Lists and tables",
     entries: [

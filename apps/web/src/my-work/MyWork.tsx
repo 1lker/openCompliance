@@ -957,7 +957,7 @@ export default function MyWork({
   const emptyState = hasFilters ? (
     <EmptyState
       variant="no-results"
-      action={<Button label="Clear filters" variant="ghost" onClick={clearFilters} />}
+      action={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
     >
       No items match the filters.
     </EmptyState>

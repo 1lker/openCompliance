@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -275,6 +276,7 @@ export function ProwlerExpectedScopeRegion({
               <Button
                 label="Clear filters"
                 variant="ghost"
+                icon={<Icon icon="close" />}
                 onClick={() => {
                   setStateFilter("all");
                   setKindFilter(null);

@@ -7,6 +7,8 @@ import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
 import {
+  ActionLink,
+  Actions,
   ContentStack,
   EmptyState,
   FilterBar,
@@ -298,7 +300,9 @@ export default function PolicyRegister({
                   onRecentlySavedEnd={onRecentlySavedEnd}
                 />
                 {section.rows.length < section.count && (
-                  <Link color="secondary" onClick={section.onShowAll}>{`Show all ${section.count}`}</Link>
+                  <Actions isFlush>
+                    <ActionLink label={`Show all ${section.count}`} onClick={section.onShowAll} />
+                  </Actions>
                 )}
               </RowSection>
             ))}

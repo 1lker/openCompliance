@@ -1,5 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { useIsCompact, useIsNarrow } from "../ui/breakpoints";
 import { formatDateTime } from "../ui/format";
 import { Actions, FilterBar, ViewTabs, NarrowFilters } from "../ui/layout";
@@ -191,13 +193,12 @@ export function MyWorkFilterBar({
     const count = keys.reduce((sum, key) => sum + groupRecords(groups[key]), 0);
     const active = selectedUrgencies.length === keys.length && keys.every((key) => selectedUrgencies.includes(key));
     return (
-      <Button
+      <ToggleButton
         key={label}
         label={`${label} ${count}`}
         tooltip={`${detail ? detail + ". " : ""}As of ${formatDateTime(asOf)}`}
-        variant={active ? "secondary" : "ghost"}
-        aria-pressed={active}
-        onClick={() => onUrgenciesChange(active ? [] : keys)}
+        isPressed={active}
+        onPressedChange={() => onUrgenciesChange(active ? [] : keys)}
       />
     );
   }) : undefined;
@@ -242,7 +243,7 @@ export function MyWorkFilterBar({
           {secondaryControls}
         </NarrowFilters>
       ) : secondaryControls)}
-      {hasFilters && <Button label="Clear filters" variant="ghost" onClick={onClearFilters} />}
+      {hasFilters && <Button label="Clear filters" variant="ghost" icon={<Icon icon="close" />} onClick={onClearFilters} />}
     </FilterBar>
   ) : null;
 

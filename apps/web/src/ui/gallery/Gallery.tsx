@@ -33,6 +33,7 @@ import { LIFECYCLES, LifecycleText, type LifecycleKind, type LifecycleState } fr
 import { OC_ICON_NAMES } from "../icons";
 import { CatalogueNav } from "./CatalogueNav";
 import { Group, Specimen } from "./catalogue";
+import { ActionGroups } from "./ActionSections";
 import { FormGroups, MarksGroup, OverlayGroups } from "./FormSections";
 import { InlineFactsGroup, ListGroups, PageLayoutGroups } from "./LayoutSections";
 import { MoreStatusGroups } from "./StatusSections";
@@ -226,6 +227,8 @@ export default function Gallery() {
               </Region>
             </Specimen>
           </Group>
+
+          <ActionGroups />
 
           <ListGroups />
 

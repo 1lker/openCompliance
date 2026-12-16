@@ -1,4 +1,5 @@
 import { Button } from "@astryxdesign/core/Button";
+import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
@@ -371,6 +372,7 @@ export function CheckFilters({
         <Button
           label="Clear filters"
           variant="ghost"
+          icon={<Icon icon="close" />}
           onClick={() => {
             searchBridge.current?.cancel();
             commit(EMPTY_EVIDENCE_FILTERS);

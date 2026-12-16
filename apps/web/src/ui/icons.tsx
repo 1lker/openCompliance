@@ -48,6 +48,7 @@ import {
   PanelLeft,
   PencilLine,
   Plug,
+  Plus,
   Replace,
   Settings,
   Shapes,
@@ -132,6 +133,8 @@ const ocIcons = {
   "oc:sidebar": <PanelLeft {...iconProps} />,
   "oc:locked": <Lock {...iconProps} />,
   "oc:download": <Download {...iconProps} />,
+  /** Before the label of an action that creates a record (`New control`, `Add risk`), as shadcn's and Linear's create buttons draw it. */
+  "oc:create": <Plus {...iconProps} />,
 } as const;
 
 export type OcIconName = keyof typeof ocIcons;

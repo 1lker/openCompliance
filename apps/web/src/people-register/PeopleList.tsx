@@ -252,7 +252,7 @@ export default function PeopleList({
         hasFilters ? (
           <EmptyState
             variant="no-results"
-            action={<Button label="Clear filters" variant="ghost"
+            action={<Button label="Clear filters" variant="secondary"
               onClick={() => onNavigate({ q: "", status: "active", overdue: false, group: null, ...FIRST_PAGE })} />}
           >
             No people match the filters.
