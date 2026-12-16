@@ -6,6 +6,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ItemLines } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { readInvitationList, skippedReasons, type InvitedPerson } from "./bulkInvite";
 import PresetChoices from "./PresetChoices";
@@ -132,16 +133,17 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
   );
   return (
     <FormDrawer isOpen={isOpen} title={mode === "many" ? "Add members" : "Add member"} size={draft.role === "operator" ? "wide" : "default"}
-      subtitle={mode === "many"
-        ? "Each person gets their own invitation link. It works once, for 7 days."
-        : method === "accessCode"
-          ? "You get an invitation link to send them. It works once, for 7 days."
-          : "You get an invitation link to send them. Their first sign-in through your identity provider links their account."}
       onClose={onClose} onSubmit={submit}
       submitLabel={mode === "many"
         ? progress ? `Adding ${progress.done + 1} of ${progress.total}` : list.people.length > 1 ? `Add ${list.people.length} members` : "Add member"
         : "Add member"}
       isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
+      <FormSection title="Invitation"
+        description={mode === "many"
+          ? "Each person gets their own invitation link. It works once, for 7 days."
+          : method === "accessCode"
+            ? "You get an invitation link to send them. It works once, for 7 days."
+            : "You get an invitation link to send them. Their first sign-in through your identity provider links their account."}>
       <SegmentedControl label="How many people" value={mode} isDisabled={busy}
         onChange={(next) => { setMode(next === "many" ? "many" : "one"); setErrors({}); setListError(""); }}>
         <SegmentedControlItem value="one" label="One person" />
@@ -149,10 +151,12 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
       </SegmentedControl>
       {mode === "one" ? (
         <>
+          <FieldPair>
           <TextInput label="Display name" value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired
             hasAutoFocus isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
           <TextInput label="Contact email" type="email" value={draft.contactEmail} onChange={update("contactEmail")} onBlur={check("contactEmail")}
             isOptional isDisabled={busy} autoComplete="off" inputMode="email" status={fieldStatus(errors.contactEmail)} />
+          </FieldPair>
         </>
       ) : (
         <>
@@ -176,17 +180,20 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
           )}
         </>
       )}
-      <Selector label="Role" options={roleOptions} value={draft.role} onChange={update("role")} isRequired
-        isDisabled={busy} status={fieldStatus(errors.role)} />
-      {draft.role === "operator" && (
-        <PresetChoices value={draft.presets} error={errors.presets} busy={busy} onChange={choosePresets} />
-      )}
       {mode === "one" && method === "oidc" && (
         <TextInput label="Identity provider subject" value={draft.oidcSubject} onChange={update("oidcSubject")} onBlur={check("oidcSubject")}
           isOptional isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
           description="Only when you know it. Without it, their first sign-in links their account."
           status={fieldStatus(errors.oidcSubject)} />
       )}
+      </FormSection>
+      <FormSection title="Access">
+      <Selector label="Role" options={roleOptions} value={draft.role} onChange={update("role")} isRequired
+        isDisabled={busy} status={fieldStatus(errors.role)} />
+      {draft.role === "operator" && (
+        <PresetChoices value={draft.presets} error={errors.presets} busy={busy} onChange={choosePresets} />
+      )}
+      </FormSection>
     </FormDrawer>
   );
 }
