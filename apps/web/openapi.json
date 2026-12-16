@@ -44917,11 +44917,20 @@
             "schema": {
               "$ref": "#/components/schemas/IsmsRegisterKind"
             }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The register's latest approval and what changed since",
+            "description": "The register's latest approval and a page of what changed since",
             "content": {
               "application/json": {
                 "schema": {
@@ -44931,7 +44940,7 @@
             }
           },
           "400": {
-            "description": "Unknown register",
+            "description": "Unknown register or invalid page cursor",
             "content": {
               "application/json": {
                 "schema": {
@@ -45010,7 +45019,7 @@
             }
           },
           "400": {
-            "description": "Invalid approval",
+            "description": "Invalid approval, or a singleOperator mark from an independent approver",
             "content": {
               "application/json": {
                 "schema": {
@@ -45030,7 +45039,7 @@
             }
           },
           "403": {
-            "description": "Access denied; or the route does not admit the member's role",
+            "description": "Access denied, or an approver who made the latest edit to a record of the register without singleOperator (independent_approver_required); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -84870,6 +84879,10 @@
             "maxLength": 64,
             "minLength": 1,
             "pattern": "^[a-z0-9_-]+$"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Required when you made the latest edit to a record the register holds (`editedByYou`);\nrejected when the approver is independent."
           },
           "workspaceId": {
             "type": "string"
@@ -126558,6 +126571,7 @@
           "contentDigest",
           "note",
           "approvedBy",
+          "singleOperator",
           "approvedAt"
         ],
         "properties": {
@@ -126593,6 +126607,10 @@
             "type": "integer",
             "format": "int32",
             "description": "1 for the register's first approval, one more for each approval after it."
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The approver recorded the current revision of a record the approval froze, so no\nindependent approver signed the register off."
           }
         }
       },
@@ -126619,7 +126637,10 @@
           "state",
           "approval",
           "changes",
+          "changeCount",
+          "nextAfter",
           "recordCount",
+          "editedByYou",
           "currentDigest"
         ],
         "properties": {
@@ -126637,19 +126658,35 @@
               }
             ]
           },
+          "changeCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Every change since the latest approval, on this page and the others."
+          },
           "changes": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/IsmsRegisterChange"
             },
-            "description": "What changed since the latest approval: one entry per record added, edited or retired."
+            "description": "What changed since the latest approval, in record order: one entry per record added,\nedited or retired, a page at a time after the record `after`."
           },
           "currentDigest": {
             "type": "string",
             "description": "SHA-256 of the register's canonical JSON as it is now. An approval sends it back as\n`expectedDigest`, so it approves exactly what was read."
           },
+          "editedByYou": {
+            "type": "boolean",
+            "description": "You recorded the current revision of a record the register holds, so you made its latest\nedit: your approval then needs `singleOperator`."
+          },
           "kind": {
             "$ref": "#/components/schemas/IsmsRegisterKind"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The record to read the next page of changes after; null on the last page."
           },
           "recordCount": {
             "type": "integer",
