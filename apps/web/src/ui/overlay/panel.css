@@ -345,3 +345,24 @@
 .oc-panel .astryx-layout-footer > div {
   padding: var(--spacing-4) var(--oc-panel-inset);
 }
+
+/*
+ * Floating shell (direction D = A's shell + B's cards): from 640 px the panel is a card 8 px clear of the top, end and
+ * bottom edges with the dialog radius; its bars and tinted body are clipped to that radius. Below 640 px it fills the
+ * screen as before. A form's scrim is soft so the page stays readable behind the card.
+ */
+@media (width >= 40rem) {
+  .astryx-drawer.astryx-drawer.oc-panel:not(.oc-peek-in-pane) {
+    inset-block: var(--spacing-2);
+    inset-inline-end: var(--spacing-2);
+    block-size: calc(100dvh - 2 * var(--spacing-2));
+    max-inline-size: calc(100dvw - 2 * var(--spacing-2));
+    border: 1px solid var(--color-border);
+    border-radius: var(--oc-radius-dialog);
+    overflow: hidden;
+  }
+}
+
+.astryx-drawer.astryx-drawer.oc-panel:modal::backdrop {
+  background-color: color-mix(in srgb, var(--color-overlay) 60%, transparent);
+}
