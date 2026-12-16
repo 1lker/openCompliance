@@ -321,7 +321,9 @@ export function HomeChecks({ access, overview }: { access: WorkspaceAccess; over
 
 /**
  * The Frameworks card: each active framework's readiness, a percentage only beside its count, never a score over all
- * of them. Left out where the member's scope offers no packs, or none is active and the member cannot activate one.
+ * of them, then under the name `People` the policy acknowledgements and training completion, each a count of the
+ * assigned ones done. The people figures are a card of their own where this card is left out: where the member's
+ * scope offers no packs, or none is active and the member cannot activate one.
  */
 export function HomeFrameworks({ access, onAccessChange }: {
   access: WorkspaceAccess;
@@ -331,7 +333,8 @@ export function HomeFrameworks({ access, onAccessChange }: {
   const canActivate = !isRoleRestricted(access, "frameworks");
   const showsFrameworks = access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts") && !withdrawn
     && !(loaded && active.length === 0 && !canActivate);
-  if (!showsFrameworks) return null;
+  const shares = usePeopleShares(access);
+  if (!showsFrameworks) return <PeopleShares shares={shares} isAlone />;
   return (
     <HomeCard
       title={t("nav.frameworks")}
@@ -355,12 +358,7 @@ export function HomeFrameworks({ access, onAccessChange }: {
           })}
         </MeterList>
       )}
+      <PeopleShares shares={shares} />
     </HomeCard>
   );
-}
-
-/** The People card: policy acknowledgements and training completion, each a count of the assigned ones done. */
-export function HomePeople({ access }: { access: WorkspaceAccess }) {
-  const shares = usePeopleShares(access);
-  return <PeopleShares shares={shares} />;
 }

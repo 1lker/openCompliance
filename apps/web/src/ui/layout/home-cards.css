@@ -511,6 +511,16 @@
   gap: var(--spacing-5);
 }
 
+/* A named list under other content of the same card: a hairline on the card's content edge, then its name. */
+.oc-home-meters[data-headed="true"] {
+  gap: var(--spacing-3);
+}
+
+.oc-home-meters[data-headed="true"]:not(:first-child) {
+  padding-block-start: var(--spacing-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
 .oc-home-meter {
   display: flex;
   flex-direction: column;
