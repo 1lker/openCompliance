@@ -161,10 +161,13 @@ test("an import that skips a file says so in one toast, and Show skipped lists t
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
   await page.getByRole("menuitem", { name: "Import policies", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Import policies", exact: true });
+  await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
   await dialog.locator("input[type=file]").setInputFiles([
     { name: "clean-desk.md", mimeType: "text/markdown", buffer: Buffer.from("# Clean desk policy\n\nDesks are cleared.\n") },
     { name: "handbook.docx", mimeType: "application/octet-stream", buffer: Buffer.from("not a word file") },
   ]);
+  await expect(dialog.getByRole("list", { name: "Chosen files", exact: true }).getByRole("listitem"))
+    .toHaveText(["clean-desk.md", "handbook.docx"]);
   await dialog.getByRole("button", { name: "Import 2 files", exact: true }).click();
 
   const toast = notifications(page);

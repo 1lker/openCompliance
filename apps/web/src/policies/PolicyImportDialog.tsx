@@ -1,11 +1,12 @@
 import { FileInput } from "@astryxdesign/core/FileInput";
-import { Text } from "@astryxdesign/core/Text";
+import { ListItem } from "@astryxdesign/core/List";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
 import { BODY_LIMIT_2M } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { Rows } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { batchMessage, policyCount, type SkippedItems } from "./SkippedItemsDialog";
 import { importPolicyFile, type PolicyRevision } from "./transport";
@@ -120,16 +121,20 @@ export default function PolicyImportDialog({
       isSubmitDisabled={count === 0}
       returnFocusFallbackRef={returnFocusFallbackRef}
     >
-      <Text color="secondary">Each file becomes a draft, titled by its first heading or its file name.</Text>
       <FileInput
         label="Policy files"
-        description="Markdown (.md) or Word (.docx) files."
+        description="Markdown or Word files. Each becomes a draft."
         accept={ACCEPTED}
         isMultiple
         value={files}
         isDisabled={busy}
         onChange={(chosen) => setFiles(chosen === null ? [] : Array.isArray(chosen) ? chosen : [chosen])}
       />
+      {count > 0 && (
+        <Rows kind="log" aria-label="Chosen files">
+          {files.map((file, index) => <ListItem key={`${index}:${file.name}`} label={<bdi>{file.name}</bdi>} />)}
+        </Rows>
+      )}
     </FormDialog>
   );
 }
