@@ -9,7 +9,7 @@ const problems = [];
 const titles = new Map();
 const descriptions = new Map();
 
-// Decodes the entities esc() writes, in one pass so "&amp;quot;" stays "&quot;".
+// Decodes the entities the `markup` tag (lib/html.mjs) writes, in one pass so "&amp;quot;" stays "&quot;".
 const entities = { "&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": '"' };
 function unescape(value) {
   return value.replace(/&(?:amp|lt|gt|quot);/g, (entity) => entities[entity]);
@@ -40,7 +40,7 @@ for (const file of pages) {
   descriptions.set(description, file);
 
   const h1s = text.match(/<h1[\s>]/g) ?? [];
-  if (h1s.length !== 1) say(`${h1s.length} <h1> elements`);
+  if (h1s.length !== 1) say(`${h1s.length} h1 headings (a page needs exactly one)`);
   if (file !== "404.html" && !text.includes('<link rel="canonical" href="https://')) say("no canonical URL");
   if (!text.includes('property="og:image"')) say("no og:image");
 
@@ -66,10 +66,11 @@ for (const file of pages) {
 }
 
 const sitemap = readFileSync(join(dist, "sitemap.xml"), "utf8");
+const listed = new Set([...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map(([, loc]) => new URL(unescape(loc)).pathname));
 for (const file of pages) {
   if (file === "404.html") continue;
   const path = file === "index.html" ? "/" : `/${file.replace(/\.html$/, "")}`;
-  if (!sitemap.includes(`${path === "/" ? "/" : path}</loc>`)) problems.push(`sitemap.xml: missing ${path}`);
+  if (!listed.has(path)) problems.push(`sitemap.xml: missing ${path}`);
 }
 
 if (problems.length) {
