@@ -2,7 +2,7 @@
 use axum::{
     Json,
     extract::{Path, Query, State, rejection::JsonRejection},
-    http::{HeaderMap, StatusCode},
+    http::HeaderMap,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -125,7 +125,7 @@ pub async fn list(
     post, path = "/api/vendors/{id}/transfer-assessments", operation_id = "recordTransferAssessment",
     params(("id" = String, Path)), request_body = RecordTransferAssessment,
     responses(
-        (status = 204, description = "Decision recorded or identical request replayed"),
+        (status = 200, description = "ID of the recorded or replayed decision", body = String),
         (status = 400, description = "Invalid transfer assessment", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Access denied", body = ApiError),
@@ -138,13 +138,16 @@ pub async fn record(
     headers: HeaderMap,
     Path(id): Path<String>,
     payload: Result<Json<RecordTransferAssessment>, JsonRejection>,
-) -> Result<StatusCode, AppError> {
+) -> Result<Json<String>, AppError> {
     let (mut tx, member) = writer(&state, &headers).await?;
     let id = positive_id(&id)?;
     let Json(mut input) = payload.map_err(|_| invalid())?;
     let binding = &input.revision.binding;
     binding.bind(&member)?;
-    if !DESTINATIONS.split_ascii_whitespace().any(|d| d == input.destination) {
+    if !DESTINATIONS
+        .split_ascii_whitespace()
+        .any(|d| d == input.destination)
+    {
         return Err(invalid());
     }
     input.description = text(&input.description, TEXT_MAX)?;
@@ -162,8 +165,8 @@ pub async fn record(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    let saved = sqlx::query_scalar::<_, Vec<u8>>(
-        "SELECT request_digest FROM vendor_transfer_assessments
+    let saved = sqlx::query_as::<_, (i64, Vec<u8>)>(
+        "SELECT id,request_digest FROM vendor_transfer_assessments
          WHERE (workspace_id,vendor_id,recorded_by_member_id,request_id)=($1,$2,$3,$4)",
     )
     .bind(&member.workspace_id)
@@ -173,10 +176,11 @@ pub async fn record(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if let Some(saved) = saved {
+    let assessment = if let Some((existing, saved)) = saved {
         if saved != digest {
             return Err(conflict(ErrorCode::RequestIdReused));
         }
+        existing
     } else {
         let (revision, status) = sqlx::query_as::<_, (i32, VendorStatus)>(
             "SELECT revision,status FROM vendor_current WHERE (workspace_id,vendor_id)=($1,$2)",
@@ -189,11 +193,11 @@ pub async fn record(
         if revision != input.revision.expected_revision || status == VendorStatus::Ended {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
-        sqlx::query(
+        sqlx::query_scalar::<_, i64>(
             "INSERT INTO vendor_transfer_assessments
              (workspace_id,vendor_id,vendor_revision,destination,description,mechanism,risks,
               safeguards,residual_risk,decision,recorded_by_member_id,request_id,request_digest)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id",
         )
         .bind(&member.workspace_id)
         .bind(id)
@@ -211,10 +215,10 @@ pub async fn record(
         .bind(&member.member_id)
         .bind(&binding.request_id)
         .bind(digest.as_slice())
-        .execute(&mut *tx)
+        .fetch_one(&mut *tx)
         .await
-        .map_err(errors::database_input)?;
-    }
+        .map_err(errors::database_input)?
+    };
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(assessment.to_string()))
 }
