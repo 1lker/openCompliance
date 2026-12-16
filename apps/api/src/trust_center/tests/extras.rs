@@ -471,13 +471,15 @@ async fn check_subscription_boundary(fx: &Fixture, app: &Router) {
     .await;
     assert_eq!(status, StatusCode::CREATED);
     let issue = |digest: [u8; 32]| async move {
-        sqlx::query("UPDATE trust_center_mail SET token_digests = ARRAY[$2::bytea] WHERE workspace_id = $1")
-            .bind(&fx.workspace)
-            .bind(digest.as_slice())
-            .execute(&fx.pool)
-            .await
-            .unwrap()
-            .rows_affected()
+        sqlx::query(
+            "UPDATE trust_center_mail SET token_digests = ARRAY[$2::bytea] WHERE workspace_id = $1",
+        )
+        .bind(&fx.workspace)
+        .bind(digest.as_slice())
+        .execute(&fx.pool)
+        .await
+        .unwrap()
+        .rows_affected()
     };
     // One confirmation despite casing and retries. No update goes to an unverified address.
     let token = access::random_token().unwrap();
