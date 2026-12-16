@@ -17,16 +17,24 @@ ALTER TABLE oauth_authorization_codes ADD COLUMN allows_changes boolean NOT NULL
 -- event kinds added by intervening migrations stay.
 DO $$
 DECLARE
-    existing text;
-    tool_check name;
+    previous_check text;
 BEGIN
-    SELECT pg_get_expr(conbin, conrelid) INTO STRICT existing
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT previous_check
     FROM pg_constraint
     WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
     ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
-    EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check
-        CHECK ((%s) OR kind = ''ai_assistant_write'')', existing);
+    EXECUTE format(
+        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind IN (%L))',
+        previous_check, 'ai_assistant_write'
+    );
+END;
+$$;
 
+DO $$
+DECLARE
+    existing text;
+    tool_check name;
+BEGIN
     SELECT pg_get_expr(conbin, conrelid) INTO STRICT existing
     FROM pg_constraint
     WHERE conrelid = 'access_events'::regclass
