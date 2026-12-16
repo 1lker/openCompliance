@@ -4,7 +4,7 @@ import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import RecordComments from "../comments/RecordComments";
 import { MemberPerson } from "../people/useMemberPeople";
 import AudienceDirectoryDrawer from "../policy-acknowledgements/AudienceDirectoryDrawer";
@@ -15,6 +15,8 @@ import { ContentStack, DetailRegion, Facts, InlineFacts, Page, PageHeaderMenu, u
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { OwnerField } from "../ui/people/OwnerField";
 import { MarkdownText } from "../ui/forms/MarkdownEditorPreview";
+import { withRequestTimeout } from "../shared/timeouts";
+import { useActionToast } from "../ui/feedback";
 import { reachesSection } from "../workspace-session/capabilities";
 import { PolicyDate } from "./dates";
 import { usePolicyOwnerSave } from "./ownerSave";
@@ -37,7 +39,14 @@ import { shippedPlaceholders } from "./templatePlaceholders";
 import { listPolicyTemplates } from "./templatesTransport";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { PolicyRecordTab } from "./policyRoute";
-import { hasNewerTemplate, policyExportPath, policyPdfPath, type PolicyDetail, type PolicyRecipientState } from "./transport";
+import {
+  downloadPolicyPdf,
+  hasNewerTemplate,
+  policyExportPath,
+  triggerBlobDownload,
+  type PolicyDetail,
+  type PolicyRecipientState,
+} from "./transport";
 import type { PolicyAction, PolicyRecordController } from "./usePolicyRecord";
 
 export type { PolicyRecordTab };
@@ -107,6 +116,8 @@ export default function PolicyRecord({
   const [rosterTarget, setRosterTarget] = useState<RosterTarget | null>(null);
   const [distributionVersion, setDistributionVersion] = useState(0);
   const [preferredRoundId, setPreferredRoundId] = useState<string | undefined>(undefined);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const toast = useActionToast();
 
   const heading = useRef<HTMLHeadingElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -241,6 +252,21 @@ export default function PolicyRecord({
     else vm.start(next);
   }
 
+  /** Reads the PDF before saving it, so a failure is told in a toast and the record stays on screen. */
+  async function downloadPdf() {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const file = await downloadPolicyPdf(currentRevision, withRequestTimeout());
+      triggerBlobDownload(file.blob, file.filename);
+    } catch (failure: unknown) {
+      if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) vm.rejectScope(failure);
+      else toast.failed("Could not download the policy. Try again.", { retry: () => void downloadPdf() });
+    } finally {
+      setDownloadingPdf(false);
+    }
+  }
+
   function openMenuDialog(openDialog: () => void) {
     clearOverlays();
     overlayOpener.current = captureOverlayTrigger(headerMenuButton());
@@ -282,7 +308,7 @@ export default function PolicyRecord({
     items.push(
       ...(items.length > 0 ? [{ type: "divider" as const }] : []),
       { label: "Download Markdown", href: policyExportPath(currentRevision) },
-      { label: "Download PDF", href: policyPdfPath(currentRevision) },
+      { label: "Download PDF", isDisabled: downloadingPdf, onClick: () => void downloadPdf() },
     );
   }
   if (canManage) {

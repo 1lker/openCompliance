@@ -543,6 +543,14 @@ export function policyPdfPath(revision: PolicyRevision) {
   return `${policiesPath}/${encodeURIComponent(revision.policyId)}/revisions/${revision.revision}/pdf`;
 }
 
+/** A revision's PDF, read first so a failure is reported on the page instead of replacing it. */
+export async function downloadPolicyPdf(revision: PolicyRevision, signal: AbortSignal): Promise<DownloadedExport> {
+  const response = await fetch(policyPdfPath(revision), { method: "GET", cache: "no-store", signal });
+  if (!response.ok) throw await readApiError(response, { includePayload: true });
+  const blob = await response.blob();
+  return { blob, filename: parseContentDispositionFilename(response.headers.get("content-disposition"), "policy.pdf") };
+}
+
 /** One PDF of every policy in force, each at its in-force revision. */
 export const policiesInForcePdfPath = `${policiesPath}/in-force/pdf`;
 

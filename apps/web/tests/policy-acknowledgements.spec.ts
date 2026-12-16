@@ -150,6 +150,20 @@ test("an assigned policy downloads as the PDF of the assigned revision", { tag: 
   expect((await saved).suggestedFilename()).toBe("production-custody-policy-revision-1.pdf");
 });
 
+test("an assigned policy's PDF that the server fails to make leaves the assigned revision on screen and says so", async ({ page }) => {
+  await mockSession(page);
+  await page.route(listPath, (route) => route.fulfill({ json: { access: participant, assignments: [assignment], nextBefore: null } }));
+  await page.route(detailPath, (route) => route.fulfill({ json: { access: participant, assignment, policy: text } }));
+  await page.route(`${detailPath}/pdf`, (route) => route.fulfill({ status: 500, json: { error: "internal_error" } }));
+
+  await page.goto(assignedView);
+  const detail = await openAssigned(page);
+  await detail.getByRole("button", { name: "Download PDF", exact: true }).click();
+  await expect(notifications(page).getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(detail).toBeVisible();
+  await expect(page).toHaveURL(`${assignedView}?assignment=${assignment.id}`);
+});
+
 test("acknowledge all records every outstanding assignment with its listed digest and clears the list", async ({ page }) => {
   const second: Assignment = { ...assignment, id: "38", policyId: "48", title: "Clean desk policy", revisionDigest: `sha256:${"a".repeat(64)}` };
   // Lists come newest first.

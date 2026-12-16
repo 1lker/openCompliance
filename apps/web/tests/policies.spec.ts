@@ -6,7 +6,7 @@ import { memberPage } from "./support/personPicker";
 import { refusedSave } from "./support/refusedSave";
 import { expectSelectedTabPanel } from "./support/tabs";
 import { clippedButtons, clippedStatuses, clippedText, doubleTextSize, horizontalOverflow, splitWords } from "./support/textZoom";
-import { expectOneToastOnly } from "./support/toast";
+import { expectOneToastOnly, notifications } from "./support/toast";
 
 type Revision = components["schemas"]["PolicyRevision"];
 type Policy = components["schemas"]["PolicySummary"];
@@ -918,11 +918,37 @@ test("with text at 200%, a policy record's menu scrolls to its last item on a ph
   await page.getByRole("button", { name: "More policy actions", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Download Markdown", exact: true }))
     .toHaveAttribute("href", "/api/program/policies/12/revisions/3/export");
-  await expect(page.getByRole("menuitem", { name: "Download PDF", exact: true }))
-    .toHaveAttribute("href", "/api/program/policies/12/revisions/3/pdf");
+  await expect(page.getByRole("menuitem", { name: "Download PDF", exact: true })).toBeEnabled();
   const last = page.getByRole("menuitem", { name: "Audience directory & exclusions", exact: true });
   await last.scrollIntoViewIfNeeded();
   await expect(last).toBeInViewport({ ratio: 1 });
+});
+
+test("a policy record's PDF downloads from its menu, and a server error keeps the record and says so", { tag: "@webkit" }, async ({ page }) => {
+  await fixture(page);
+  let failing = true;
+  await page.route("**/api/program/policies/12/revisions/3/pdf", (route) => failing
+    ? route.fulfill({ status: 500, json: { error: "internal_error" } })
+    : route.fulfill({
+      status: 200,
+      headers: { "content-type": "application/pdf", "content-disposition": 'attachment; filename="acceptable-use-policy-revision-3.pdf"' },
+      body: Buffer.from("%PDF-1.7\n%synthetic\n"),
+    }));
+  await page.goto("/policies/12");
+  const heading = page.getByRole("heading", { name: overdue.title, level: 1 });
+  await expect(heading).toBeVisible();
+
+  await page.getByRole("button", { name: "More policy actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Download PDF", exact: true }).click();
+  await expect(notifications(page).getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+  await expect(heading).toBeVisible();
+  await expect(page).toHaveURL("/policies/12");
+
+  failing = false;
+  const saved = page.waitForEvent("download");
+  await notifications(page).getByRole("button", { name: "Retry", exact: true }).click();
+  expect((await saved).suggestedFilename()).toBe("acceptable-use-policy-revision-3.pdf");
+  await expect(heading).toBeVisible();
 });
 
 test("the policy text editor previews Markdown and moves to a chosen section in either view", { tag: ["@webkit", "@narrow"] }, async ({ page }) => {
