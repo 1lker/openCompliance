@@ -117,6 +117,9 @@ pub struct MemberRow {
     /// The presets of an internal member; empty for an external or deactivated member.
     #[schema(required = false)]
     pub(crate) presets: Vec<Preset>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub(crate) custom_role_name: Option<String>,
     #[schema(required = true)]
     pub(crate) deactivated_at: Option<DateTime<Utc>>,
     pub(crate) identity_linked: bool,

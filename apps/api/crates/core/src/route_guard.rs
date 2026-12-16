@@ -131,66 +131,54 @@ impl Admits {
     /// matrix as [`Admits::admits`], for a query that asks who may hold or answer a record.
     pub fn member_sql(&self, alias: &str) -> String {
         let mut alternatives = Vec::new();
-        let presets_for = |capability, reach| -> Vec<String> {
-            PRESETS
-                .into_iter()
-                .filter(|preset| {
-                    capabilities::reach(&[*preset], capability).is_some_and(|held| held >= reach)
-                })
-                .map(|preset| format!("'{}'", snake(&format!("{preset:?}"))))
-                .collect()
+        // Derive the acceptable custom cells from the same matrix as the preset list.
+        let holds = |capability: Capability, reach: Reach| {
+            let mut cells = Vec::new();
+            let mut presets = Vec::new();
+            for preset in PRESETS {
+                for grant in capabilities::grants(preset) {
+                    if grant.capability == capability && grant.reach >= reach {
+                        presets.push(format!("'{}'", snake(&format!("{preset:?}"))));
+                        let cell = serde_json::to_string(&[grant]).expect("static permission cell");
+                        if !cells.contains(&cell) {
+                            cells.push(cell);
+                        }
+                    }
+                }
+            }
+            if presets.is_empty() {
+                return "FALSE".to_owned();
+            }
+            let mut clauses = vec![format!(
+                "{alias}.presets && ARRAY[{}]::member_preset[]",
+                presets.join(",")
+            )];
+            for cell in cells {
+                clauses.push(format!("COALESCE(custom_role_grants({alias}.workspace_id, {alias}.custom_role_id) @> '{cell}'::jsonb, FALSE)"));
+            }
+            format!("({})", clauses.join(" OR "))
         };
-        match self.internal {
-            Internal::Nobody => {}
-            Internal::Anyone => alternatives.push(format!("{alias}.role='operator'")),
-            Internal::Holding(capability, reach) => {
-                let presets = presets_for(capability, reach);
-                if !presets.is_empty() {
-                    alternatives.push(format!(
-                        "({alias}.role='operator' AND {alias}.presets && ARRAY[{}]::member_preset[])",
-                        presets.join(",")
-                    ));
-                }
+        let condition = match self.internal {
+            Internal::Nobody | Internal::HoldingAny(&[]) | Internal::HoldingAll(&[]) => None,
+            Internal::Anyone => Some("TRUE".to_owned()),
+            Internal::Holding(capability, reach) => Some(holds(capability, reach)),
+            Internal::HoldingAny(grants) | Internal::HoldingAll(grants) => {
+                let join = if matches!(self.internal, Internal::HoldingAll(_)) {
+                    " AND "
+                } else {
+                    " OR "
+                };
+                Some(
+                    grants
+                        .iter()
+                        .map(|&(c, r)| holds(c, r))
+                        .collect::<Vec<_>>()
+                        .join(join),
+                )
             }
-            Internal::HoldingAny(grants) => {
-                let presets: Vec<String> = PRESETS
-                    .into_iter()
-                    .filter(|preset| {
-                        grants.iter().any(|(capability, reach)| {
-                            capabilities::reach(&[*preset], *capability)
-                                .is_some_and(|held| held >= *reach)
-                        })
-                    })
-                    .map(|preset| format!("'{}'", snake(&format!("{preset:?}"))))
-                    .collect();
-                if !presets.is_empty() {
-                    alternatives.push(format!(
-                        "({alias}.role='operator' AND {alias}.presets && ARRAY[{}]::member_preset[])",
-                        presets.join(",")
-                    ));
-                }
-            }
-            Internal::HoldingAll(grants) if !grants.is_empty() => {
-                let clauses: Option<Vec<String>> = grants
-                    .iter()
-                    .map(|(capability, reach)| {
-                        let presets = presets_for(*capability, *reach);
-                        (!presets.is_empty()).then(|| {
-                            format!(
-                                "{alias}.presets && ARRAY[{}]::member_preset[]",
-                                presets.join(",")
-                            )
-                        })
-                    })
-                    .collect();
-                if let Some(clauses) = clauses {
-                    alternatives.push(format!(
-                        "({alias}.role='operator' AND {})",
-                        clauses.join(" AND ")
-                    ));
-                }
-            }
-            Internal::HoldingAll(_) => {}
+        };
+        if let Some(condition) = condition {
+            alternatives.push(format!("({alias}.role='operator' AND ({condition}))"));
         }
         if !self.external.is_empty() {
             alternatives.push(format!(

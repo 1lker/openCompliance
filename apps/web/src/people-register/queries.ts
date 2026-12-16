@@ -10,6 +10,7 @@ import {
   type PeopleQuery,
   type TrainingDetail,
 } from "./transport";
+import { listDevices, listMyDevices, type DevicesQuery } from "./devicesTransport";
 import { listOffboarding, type OffboardingQuery, type OffboardingRecord } from "./offboardingTransport";
 
 /** Query keys of the People page and of a member's own trainings, all scoped to the signed-in session. */
@@ -22,7 +23,26 @@ export const peopleKeys = {
   mine: (access: WorkspaceAccess) => ["my-trainings", ...sessionScopeKey(access)] as const,
   leavers: (access: WorkspaceAccess) => [...peopleKeys.all(access), "leavers"] as const,
   leaversPage: (access: WorkspaceAccess, query: OffboardingQuery) => [...peopleKeys.leavers(access), query] as const,
+  devices: (access: WorkspaceAccess) => [...peopleKeys.all(access), "devices"] as const,
+  devicesPage: (access: WorkspaceAccess, query: DevicesQuery) => [...peopleKeys.devices(access), query] as const,
+  myDevices: (access: WorkspaceAccess) => ["my-devices", ...sessionScopeKey(access)] as const,
 };
+
+export function devicesPageQuery(access: WorkspaceAccess, query: DevicesQuery) {
+  return queryOptions({
+    queryKey: peopleKeys.devicesPage(access, query),
+    queryFn: ({ signal }) => listDevices(access, query, withRequestTimeout(signal)),
+    placeholderData: keepPreviousData,
+  });
+}
+
+export function myDevicesQuery(access: WorkspaceAccess) {
+  return queryOptions({
+    queryKey: peopleKeys.myDevices(access),
+    queryFn: ({ signal }) => listMyDevices(access, withRequestTimeout(signal)),
+    retry: false,
+  });
+}
 
 export function leaversPageQuery(access: WorkspaceAccess, query: OffboardingQuery) {
   return queryOptions({

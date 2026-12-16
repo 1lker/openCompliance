@@ -65,17 +65,23 @@ impl fmt::Debug for BasicCredentials {
 }
 
 impl BasicCredentials {
-    /// Validates `username` (non-empty after trim, no `:`, CR/LF, NUL, or control chars) and
-    /// `password` (non-empty, no CR/LF or NUL), Base64-encodes `"{username}:{password}"` into a
-    /// redacted `Basic` header token, and wipes intermediate buffers immediately.
-    pub fn new(username: &str, password: &str) -> Option<Self> {
+    /// Whether `username` can go into a `Basic` header: non-empty after trim, with no `:` and no
+    /// control characters (CR/LF and NUL included).
+    pub fn accepts_username(username: &str) -> bool {
         let user = username.trim();
-        if user.is_empty()
-            || user.contains(':')
-            || user.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
-        {
+        !user.is_empty()
+            && !user.contains(':')
+            && !user.bytes().any(|byte| byte < 0x20 || byte == 0x7f)
+    }
+
+    /// Validates `username` ([`Self::accepts_username`]) and `password` (non-empty, no CR/LF or
+    /// NUL), Base64-encodes `"{username}:{password}"` into a redacted `Basic` header token, and
+    /// wipes intermediate buffers immediately.
+    pub fn new(username: &str, password: &str) -> Option<Self> {
+        if !Self::accepts_username(username) {
             return None;
         }
+        let user = username.trim();
         let pass = password.trim_end_matches(['\r', '\n']);
         if pass.is_empty()
             || pass

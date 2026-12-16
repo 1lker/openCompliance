@@ -1,0 +1,14 @@
+# Code scanning reads the code we ship. Test modules hold synthetic secrets on purpose (to prove
+# they never reach a log, a receipt or an export), and every such secret flagged as a hard-coded
+# key or a logged password buried the findings in shipped code. Tests inside a shipped file
+# (`#[cfg(test)] mod tests { ... }`) are still scanned; their alerts are dismissed as used in tests.
+name: Open Compliance code scanning
+paths-ignore:
+  # Rust test modules and the helpers only tests and the `test-support` feature compile.
+  - "**/tests.rs"
+  - "**/tests/**"
+  - "**/test_support.rs"
+  - "**/test_support/**"
+  - "**/client_tests.rs"
+  # Playwright tests.
+  - "apps/web/tests/**"

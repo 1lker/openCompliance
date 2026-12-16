@@ -39,6 +39,7 @@ export function ConnectorNotSetUp({
   access,
   consequence,
   permissions,
+  exampleInHeader,
 }: {
   provider: ConnectorProvider;
   /** The page heading's id, which names the connector. */
@@ -48,11 +49,13 @@ export function ConnectorNotSetUp({
   consequence: string;
   /** The connector's scope, role or policy sections, shown folded. */
   permissions?: ReactNode;
+  /** The page spreads `useExampleConnectorHeader` into its header, which then holds the example's health and notice. */
+  exampleInHeader?: boolean;
 }) {
   const { isExampleWorkspace, settled } = useExampleIdentity(access);
   // The example workspace's server answers every connector as connected to a synthetic account: show that
   // connection and its tests, not the steps that turn the connector on.
-  if (isExampleWorkspace && access) return <ExampleConnectorSummary provider={provider} access={access} />;
+  if (isExampleWorkspace && access) return <ExampleConnectorSummary provider={provider} access={access} inHeader={exampleInHeader} />;
   const isOperator = access !== undefined && access.workspaceId !== "demo" && !isRoleRestricted(access, "setup-check");
   return (
     <>
