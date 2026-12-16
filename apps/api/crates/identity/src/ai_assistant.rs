@@ -64,6 +64,9 @@ pub struct AiAssistantAccess {
     expiry: ExpiryChoice,
     /// How many requests one token may make in a minute before it is refused with 429.
     requests_per_minute: i32,
+    /// Whether the member's role may use at least one of the MCP server's tools that change the
+    /// workspace, and so may allow a connection to make changes.
+    may_allow_changes: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -140,6 +143,7 @@ async fn view(
     .map(ApiTokenRow::from)
     .collect();
     let expiry = expiry_choice(connection, settings).await?.choice;
+    let may_allow_changes = write_tools::may_change(&member);
     Ok(AiAssistantAccess {
         access: member,
         enabled: switch.enabled,
@@ -149,6 +153,7 @@ async fn view(
         tokens,
         expiry,
         requests_per_minute: settings.requests_per_minute,
+        may_allow_changes,
     })
 }
 

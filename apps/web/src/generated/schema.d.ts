@@ -12433,6 +12433,11 @@ export interface components {
             enabled: boolean;
             expiry: components["schemas"]["ApiTokenExpiryChoice"];
             /**
+             * @description Whether the member's role may use at least one of the MCP server's tools that change the
+             *     workspace, and so may allow a connection to make changes.
+             */
+            mayAllowChanges: boolean;
+            /**
              * Format: int32
              * @description How many requests one token may make in a minute before it is refused with 429.
              */

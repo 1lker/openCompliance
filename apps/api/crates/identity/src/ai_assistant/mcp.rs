@@ -35,7 +35,7 @@ const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
-const INSTRUCTIONS: &str = "Open Compliance is a compliance program workspace: frameworks, controls, automated tests, policies, risks, vendors, incidents and vulnerabilities. These tools act as the member who connected this assistant, with that member's role: a register the role cannot open answers that the role cannot read it. Most tools only read. Only when the member allowed this connection to make changes does tools/list also offer a few that change the workspace, such as add_comment; each change is made as the member and recorded in Activity. Nothing else changes the workspace. Lists are paged: pass nextBefore from an answer as before for the next page. To find failing tests, call list_check_results with result=failed. To check evidence, call list_controls with freshness=stale, then list_control_evidence for one control; list_evidence_documents reads the document library and get_connector_coverage what the connectors cover.";
+const INSTRUCTIONS: &str = "Open Compliance is a compliance program workspace: frameworks, controls, automated tests, policies, risks, vendors, incidents and vulnerabilities. These tools act as the member who connected this assistant, with that member's role: a register the role cannot open answers that the role cannot read it. Most tools only read. Only when the member allowed this connection to make changes does tools/list also offer the few that change the workspace that the member's role may use: add_comment, resolve_comment_thread and reopen_comment_thread, and for a member who manages the program create_task; each change is made as the member and recorded in Activity. Nothing else changes the workspace. Lists are paged: pass nextBefore from an answer as before for the next page. To find failing tests, call list_check_results with result=failed. To check evidence, call list_controls with freshness=stale, then list_control_evidence for one control; list_evidence_documents reads the document library and get_connector_coverage what the connectors cover. To find the discussion on a record, call list_comments with its kind and ID; a thread's opening comment id is what a reply, resolve or reopen names. create_task assigns a free-form task to one member with a due date: use the member's own memberId from an answer's access, or the id of a person an earlier answer names.";
 
 fn json_response(status: StatusCode, message: &Value) -> Response {
     (
@@ -420,16 +420,22 @@ mod tests {
             names(&list_tools(Some(&member(Role::Reviewer)))),
             names(&list_tools(None))
         );
-        let listed = list_tools(Some(&member(Role::Participant)));
+        let listed = list_tools(Some(&member(Role::Operator)));
         let names = names(&listed);
         assert_eq!(names.len(), tools::TOOLS.len() + write_tools::TOOLS.len());
         let (reads, changes) = names.split_at(tools::TOOLS.len());
         assert!(reads.iter().all(|name| tools::find(name).is_some()));
-        assert!(changes.contains(&"add_comment"));
+        assert!(changes.contains(&"add_comment") && changes.contains(&"create_task"));
         for tool in &listed["tools"].as_array().unwrap()[tools::TOOLS.len()..] {
             assert_eq!(tool["annotations"]["readOnlyHint"], false);
             assert_eq!(tool["annotations"]["destructiveHint"], false);
         }
+        // A participant takes part in discussions and does not manage the program.
+        let participant = list_tools(Some(&member(Role::Participant)));
+        let offered = self::names(&participant);
+        let changes = &offered[tools::TOOLS.len()..];
+        assert!(changes.contains(&"add_comment"), "{changes:?}");
+        assert!(!changes.contains(&"create_task"), "{changes:?}");
     }
 
     #[test]

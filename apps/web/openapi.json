@@ -81104,7 +81104,8 @@
           "serverPath",
           "tokens",
           "expiry",
-          "requestsPerMinute"
+          "requestsPerMinute",
+          "mayAllowChanges"
         ],
         "properties": {
           "access": {
@@ -81134,6 +81135,10 @@
           },
           "expiry": {
             "$ref": "#/components/schemas/ApiTokenExpiryChoice"
+          },
+          "mayAllowChanges": {
+            "type": "boolean",
+            "description": "Whether the member's role may use at least one of the MCP server's tools that change the\nworkspace, and so may allow a connection to make changes."
           },
           "requestsPerMinute": {
             "type": "integer",

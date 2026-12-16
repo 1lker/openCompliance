@@ -10,7 +10,10 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use super::{TOKENS, call, create_token_allowing, rpc, sign_in, token, turn};
+use super::{
+    ACCESS, TOKENS, call, control_with_missing_evidence, create_token_allowing, rpc, sign_in,
+    token, turn,
+};
 use crate::{
     access::{self, Role, assistant::Assistant},
     api_tokens::tests::{Credentials, app, database, send},
@@ -236,9 +239,20 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
             .is_empty()
     );
 
-    // A member whose role may make no change cannot allow one; a grant from a role the member no
-    // longer holds offers and makes no change.
+    // A member whose role may make no change cannot allow one, and Settings says so; a grant from
+    // a role the member no longer holds offers and makes no change.
     let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
+    for (cookie, may) in [(&manager, true), (&participant, true), (&tester, false)] {
+        let read = send(
+            &app,
+            Method::GET,
+            ACCESS,
+            Credentials::Session(cookie),
+            None,
+        )
+        .await;
+        assert_eq!(read.body["mayAllowChanges"], may, "{}", read.text);
+    }
     let refused = create_token_allowing(&app, &tester, "tester-writer", Some(true)).await;
     assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.text);
     let (_, testers) = token(&app, &tester, "tester-reader").await;
@@ -380,4 +394,227 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
             .await
             .unwrap();
     assert_eq!(made, 1);
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_assistant_creates_a_task_only_for_a_member_who_manages_the_program() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let presets = [Preset::Administrator, Preset::ComplianceManager];
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator, &presets).await;
+    let owner = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "owner",
+        Role::Operator,
+        &[Preset::ControlOwner],
+    )
+    .await;
+    assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
+    let today = chrono::Utc::now().date_naive();
+    let due_on = (today + chrono::Days::new(14)).to_string();
+    let task = |title: &str| {
+        json!({
+            "title": title,
+            "details": "Both keys.\nThen the runbook.",
+            "owner_member_id": "owner",
+            "due_on": due_on,
+            "repeat": "quarterly",
+        })
+    };
+
+    // Without the grant, no tool that changes the workspace is offered, and a call of one is
+    // refused before anything is recorded.
+    let (_, reader) = token(&app, &manager, "reader").await;
+    let names = tool_names(&app, &reader).await;
+    assert!(
+        names.iter().any(|name| name == "list_comments"),
+        "{names:?}"
+    );
+    for tool in ["create_task", "add_comment"] {
+        assert!(!names.iter().any(|name| name == tool), "{tool}: {names:?}");
+    }
+    let refused = rpc(
+        &app,
+        &reader,
+        4,
+        "tools/call",
+        json!({"name": "create_task", "arguments": task("From a reader")}),
+    )
+    .await;
+    assert_eq!(refused.body["error"]["code"], -32602, "{}", refused.text);
+
+    // A member who comments but does not manage the program is offered add_comment and not
+    // create_task, and a call of it is refused the same way.
+    let (_, owners) = changing_token(&app, &owner, "owner-writer").await;
+    let names = tool_names(&app, &owners).await;
+    assert!(names.iter().any(|name| name == "add_comment"), "{names:?}");
+    assert!(!names.iter().any(|name| name == "create_task"), "{names:?}");
+    let refused = rpc(
+        &app,
+        &owners,
+        5,
+        "tools/call",
+        json!({"name": "create_task", "arguments": task("From the owner")}),
+    )
+    .await;
+    assert_eq!(refused.body["error"]["code"], -32602, "{}", refused.text);
+    assert!(
+        events(&pool, &workspace, "ai_assistant_write")
+            .await
+            .is_empty()
+    );
+
+    // A program manager's connection with the grant creates the task as the member.
+    let (writer_id, writer) = changing_token(&app, &manager, "writer").await;
+    let writer_id: i64 = writer_id.parse().unwrap();
+    let names = tool_names(&app, &writer).await;
+    assert!(names.iter().any(|name| name == "create_task"), "{names:?}");
+    let (failed, text) = call(&app, &writer, "create_task", task("Rotate the deploy keys")).await;
+    assert!(!failed, "{text}");
+    let created: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(created["createdBy"]["id"], "manager", "{text}");
+    assert_eq!(created["owner"]["id"], "owner");
+    assert_eq!(created["title"], "Rotate the deploy keys");
+    assert_eq!(created["details"], "Both keys.\nThen the runbook.");
+    assert_eq!(created["dueOn"], due_on);
+    assert_eq!(created["repeat"], "quarterly");
+
+    // Fields the tool does not name, such as who creates it, never reach the route, and the
+    // route still refuses what it refuses in the browser.
+    let mut smuggled = task("As the owner");
+    smuggled["memberId"] = json!("owner");
+    let (failed, text) = call(&app, &writer, "create_task", smuggled).await;
+    assert!(failed && text.contains("memberId"), "{text}");
+    let mut late = task("Already late");
+    late["due_on"] = json!((today - chrono::Days::new(1)).to_string());
+    let (failed, text) = call(&app, &writer, "create_task", late).await;
+    assert!(
+        failed && text.contains("invalid_due_date") && text.contains("Nothing changed"),
+        "{text}"
+    );
+
+    // One task, the member's, under a request ID of its own.
+    let saved: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT created_by, owner_member_id, request_id FROM ad_hoc_tasks WHERE workspace_id = $1",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(saved.len(), 1, "{saved:?}");
+    assert_eq!(
+        (saved[0].0.as_str(), saved[0].1.as_str()),
+        ("manager", "owner")
+    );
+    assert!(saved[0].2.as_deref().unwrap().starts_with("mcp-"));
+
+    // Activity names both calls that reached the route under the token, and records the task
+    // under the member as in the browser.
+    let calls = events(&pool, &workspace, "ai_assistant_write").await;
+    assert_eq!(
+        calls,
+        vec![
+            (
+                "manager".to_owned(),
+                Some("create_task".to_owned()),
+                Some(writer_id)
+            );
+            2
+        ]
+    );
+    let recorded = events(&pool, &workspace, "ad_hoc_task_recorded").await;
+    assert_eq!(recorded.len(), 1, "{recorded:?}");
+    assert_eq!(recorded[0].0, "manager");
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_assistant_reads_the_comment_threads_of_its_own_workspace_only() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let presets = [Preset::Administrator, Preset::ComplianceManager];
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator, &presets).await;
+    assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
+    let (_, writer) = changing_token(&app, &manager, "writer").await;
+    let control = control_with_missing_evidence(&app, &manager, &workspace, "manager").await;
+    let mut opened = Vec::new();
+    for (kind, id) in [("test", RULE), ("control", control.as_str())] {
+        let (failed, text) = call(
+            &app,
+            &writer,
+            "add_comment",
+            json!({"record_kind": kind, "record_id": id, "body": "Checked the failing runs."}),
+        )
+        .await;
+        assert!(!failed, "{text}");
+        opened.push(serde_json::from_str::<Value>(&text).unwrap()["id"].clone());
+    }
+
+    // The member's own assistant reads each thread, named by its opening comment.
+    let (_, reader) = token(&app, &manager, "reader").await;
+    let (failed, text) = call(
+        &app,
+        &reader,
+        "list_comments",
+        json!({"record_kind": "control", "record_id": control}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let read: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(read["total"], 1, "{text}");
+    assert_eq!(read["threads"][0]["comment"]["id"], opened[1], "{text}");
+    assert_eq!(
+        read["threads"][0]["comment"]["body"],
+        "Checked the failing runs."
+    );
+    let (failed, text) = call(
+        &app,
+        &reader,
+        "list_comments",
+        json!({"record_kind": "test"}),
+    )
+    .await;
+    assert!(failed && text.contains("record_id: required"), "{text}");
+
+    // Another workspace's assistant reads none of it: its own test carries no thread, and the
+    // control reads exactly as one that does not exist.
+    let other = access::random_token().unwrap();
+    let other_manager = sign_in(&pool, &app, &other, "manager", Role::Operator, &presets).await;
+    assert_eq!(
+        turn(&app, &other_manager, true).await.status,
+        StatusCode::OK
+    );
+    let (_, others) = token(&app, &other_manager, "reader").await;
+    let (failed, text) = call(
+        &app,
+        &others,
+        "list_comments",
+        json!({"record_kind": "test", "record_id": RULE}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let read: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(read["total"], 0, "{text}");
+    assert_eq!(read["threads"], json!([]), "{text}");
+    let (failed, foreign) = call(
+        &app,
+        &others,
+        "list_comments",
+        json!({"record_kind": "control", "record_id": control}),
+    )
+    .await;
+    let (_, missing) = call(
+        &app,
+        &others,
+        "list_comments",
+        json!({"record_kind": "control", "record_id": "999999999"}),
+    )
+    .await;
+    assert!(failed && foreign.contains("Not found"), "{foreign}");
+    assert_eq!(foreign, missing);
 }

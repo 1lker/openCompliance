@@ -5,8 +5,10 @@
 //! the server adds the member's own workspace and member IDs and a request ID it draws, and nothing
 //! else reaches the route.
 
+use chrono::NaiveDate;
 use open_compliance_core::{
     access::Member,
+    limits::{TEXT_MAX, TITLE_MAX},
     route_guard::{self, Admits},
 };
 use serde_json::{Map, Value, json};
@@ -16,10 +18,12 @@ use super::tools::{ArgumentError, encode};
 /// What an argument holds.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Kind {
-    /// One line of text, at most [`LINE_MAX`] characters.
-    Line,
-    /// A comment's text, line breaks included, at most [`COMMENT_MAX`] characters.
-    Comment,
+    /// One line of text, at most this many characters.
+    Line(usize),
+    /// Text, line breaks included, at most this many characters.
+    Text(usize),
+    /// A calendar date, written YYYY-MM-DD.
+    Date,
     /// One of these values.
     OneOf(&'static [&'static str]),
 }
@@ -78,15 +82,15 @@ pub(crate) struct WriteTool {
     pub admits: &'static Admits,
 }
 
-/// The longest one-line argument.
+/// The longest identifier an argument names.
 const LINE_MAX: usize = 160;
 /// The longest comment: the comment route's own limit, `record_comments::BODY_MAX`.
 const COMMENT_MAX: usize = 4000;
 
 const THREAD: Argument = Argument {
     name: "comment_id",
-    description: "The ID of the comment that opened the thread: the id add_comment answered, or one whose replyToId is null.",
-    kind: Kind::Line,
+    description: "The ID of the comment that opened the thread: the id add_comment answered, or a thread's comment id from list_comments.",
+    kind: Kind::Line(LINE_MAX),
     place: Place::Path,
     required: true,
 };
@@ -116,21 +120,21 @@ pub(crate) const TOOLS: &[WriteTool] = &[
             Argument {
                 name: "record_id",
                 description: "The record's ID, from the tool that read it, such as get_risk; for a test, its rule identifier from list_tests.",
-                kind: Kind::Line,
+                kind: Kind::Line(LINE_MAX),
                 place: Place::Body("recordId"),
                 required: true,
             },
             Argument {
                 name: "body",
                 description: "The comment, up to 4,000 characters of plain text; line breaks are kept.",
-                kind: Kind::Comment,
+                kind: Kind::Text(COMMENT_MAX),
                 place: Place::Body("body"),
                 required: true,
             },
             Argument {
                 name: "reply_to_id",
                 description: "To reply in a thread: the ID of the comment that opened it, on the same record. Leave it out to open a thread.",
-                kind: Kind::Line,
+                kind: Kind::Line(LINE_MAX),
                 place: Place::Body("replyToId"),
                 required: false,
             },
@@ -159,6 +163,52 @@ pub(crate) const TOOLS: &[WriteTool] = &[
         idempotent: true,
         admits: &route_guard::COMMENTERS,
     },
+    WriteTool {
+        name: "create_task",
+        title: "Create a task",
+        description: "Creates a task as the member: work outside any check, finding or review, for one owner, with a due date and an optional repeat. The owner finds it in My work and completes it there. Recorded in Activity.",
+        path: "/work-items/ad-hoc",
+        arguments: &[
+            Argument {
+                name: "title",
+                description: "What is to be done, in one line.",
+                kind: Kind::Line(TITLE_MAX),
+                place: Place::Body("title"),
+                required: true,
+            },
+            Argument {
+                name: "details",
+                description: "More about the task, in plain text; line breaks are kept.",
+                kind: Kind::Text(TEXT_MAX),
+                place: Place::Body("details"),
+                required: false,
+            },
+            Argument {
+                name: "owner_member_id",
+                description: "The member ID of who owns and completes it: the member's own memberId from an answer's access, or the id of a person an earlier answer names, such as a control's owner. They must be able to hold assigned work.",
+                kind: Kind::Line(LINE_MAX),
+                place: Place::Body("ownerMemberId"),
+                required: true,
+            },
+            Argument {
+                name: "due_on",
+                description: "The due date, today or later.",
+                kind: Kind::Date,
+                place: Place::Body("dueOn"),
+                required: true,
+            },
+            Argument {
+                name: "repeat",
+                description: "How often the task comes back once it is completed; none for a task done once.",
+                kind: Kind::OneOf(&["none", "weekly", "monthly", "quarterly", "yearly"]),
+                place: Place::Body("repeat"),
+                required: true,
+            },
+        ],
+        filled: &[Filled::Workspace, Filled::Member, Filled::Request],
+        idempotent: false,
+        admits: &route_guard::MANAGE_PROGRAM,
+    },
 ];
 
 pub(crate) fn find(name: &str) -> Option<&'static WriteTool> {
@@ -182,8 +232,8 @@ pub(crate) fn describe(tool: &WriteTool) -> Value {
     let mut required = Vec::new();
     for argument in tool.arguments {
         let mut schema = match argument.kind {
-            Kind::Line => json!({"type": "string", "maxLength": LINE_MAX}),
-            Kind::Comment => json!({"type": "string", "maxLength": COMMENT_MAX}),
+            Kind::Line(max) | Kind::Text(max) => json!({"type": "string", "maxLength": max}),
+            Kind::Date => json!({"type": "string", "format": "date"}),
             Kind::OneOf(values) => json!({"type": "string", "enum": values}),
         };
         schema["description"] = Value::from(argument.description);
@@ -216,30 +266,41 @@ pub(crate) fn describe(tool: &WriteTool) -> Value {
 fn value(argument: &Argument, given: &Value) -> Result<String, ArgumentError> {
     let refuse = |why: &str| Err(ArgumentError(format!("{}: {why}", argument.name)));
     match (argument.kind, given) {
-        (Kind::Line, Value::String(text)) => {
+        (Kind::Line(max), Value::String(text)) => {
             let text = text.trim();
             if text.is_empty() {
                 refuse("must not be empty")
-            } else if text.chars().count() > LINE_MAX || text.chars().any(char::is_control) {
-                refuse(&format!(
-                    "must be one line of at most {LINE_MAX} characters"
-                ))
+            } else if text.chars().count() > max || text.chars().any(char::is_control) {
+                refuse(&format!("must be one line of at most {max} characters"))
             } else {
                 Ok(text.to_owned())
             }
         }
-        (Kind::Comment, Value::String(text)) => {
+        (Kind::Text(max), Value::String(text)) => {
             let text = text.trim();
             if text.is_empty() {
                 refuse("must not be empty")
-            } else if text.chars().count() > COMMENT_MAX
+            } else if text.chars().count() > max
                 || text
                     .chars()
                     .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
             {
-                refuse(&format!("must be text of at most {COMMENT_MAX} characters"))
+                refuse(&format!("must be text of at most {max} characters"))
             } else {
                 Ok(text.to_owned())
+            }
+        }
+        (Kind::Date, Value::String(text)) => {
+            let text = text.trim();
+            let written = text.len() == 10
+                && text.bytes().enumerate().all(|(index, byte)| match index {
+                    4 | 7 => byte == b'-',
+                    _ => byte.is_ascii_digit(),
+                });
+            if written && NaiveDate::parse_from_str(text, "%Y-%m-%d").is_ok() {
+                Ok(text.to_owned())
+            } else {
+                refuse("must be a date written YYYY-MM-DD")
             }
         }
         (Kind::OneOf(values), Value::String(text)) => {
@@ -249,7 +310,9 @@ fn value(argument: &Argument, given: &Value) -> Result<String, ArgumentError> {
                 refuse(&format!("must be one of {}", values.join(", ")))
             }
         }
-        (Kind::Line | Kind::Comment | Kind::OneOf(_), _) => refuse("must be a string"),
+        (Kind::Line(_) | Kind::Text(_) | Kind::Date | Kind::OneOf(_), _) => {
+            refuse("must be a string")
+        }
     }
 }
 
@@ -378,14 +441,107 @@ mod tests {
     fn only_a_role_that_takes_part_in_discussions_may_allow_changes() {
         use open_compliance_core::{access::Role, capabilities::Preset};
 
-        let member = |role| Member::new("w", "m", role, &[Preset::ComplianceManager]);
-        for role in [Role::Operator, Role::Participant] {
-            assert!(may_change(&member(role)), "{role:?}");
-            assert_eq!(usable_by(&member(role)).count(), TOOLS.len());
+        let member = |role, presets: &[Preset]| Member::new("w", "m", role, presets);
+        let manager = member(Role::Operator, &[Preset::ComplianceManager]);
+        assert!(may_change(&manager));
+        assert_eq!(usable_by(&manager).count(), TOOLS.len());
+        // A member who takes part in discussions but does not manage the program comments, and
+        // creates no task.
+        for commenter in [
+            member(Role::Operator, &[Preset::ControlOwner]),
+            member(Role::Participant, &[]),
+        ] {
+            assert!(may_change(&commenter), "{:?}", commenter.role);
+            let usable: Vec<&str> = usable_by(&commenter).map(|tool| tool.name).collect();
+            assert!(usable.contains(&"add_comment"), "{usable:?}");
+            assert!(!usable.contains(&"create_task"), "{usable:?}");
         }
         for role in [Role::Reviewer, Role::Tester] {
-            assert!(!may_change(&member(role)), "{role:?}");
+            assert!(!may_change(&member(role, &[])), "{role:?}");
         }
+    }
+
+    #[test]
+    fn a_task_is_sent_with_the_fields_a_person_fills_in_and_the_server_fills_the_rest() {
+        let create = find("create_task").unwrap();
+        let task = json!({
+            "title": " Rotate the deploy keys ",
+            "details": "Two\nlines",
+            "owner_member_id": "owner",
+            "due_on": "2027-01-31",
+            "repeat": "monthly",
+        });
+        let sent = request(create, Some(&task), &CALLER).unwrap();
+        assert_eq!(sent.path, "/work-items/ad-hoc");
+        assert_eq!(
+            sent.body,
+            json!({
+                "title": "Rotate the deploy keys",
+                "details": "Two\nlines",
+                "ownerMemberId": "owner",
+                "dueOn": "2027-01-31",
+                "repeat": "monthly",
+                "workspaceId": "w",
+                "memberId": "m",
+                "requestId": "mcp-0123456789abcdef",
+            })
+        );
+        let mut without_details = task.clone();
+        without_details.as_object_mut().unwrap().remove("details");
+        let sent = request(create, Some(&without_details), &CALLER).unwrap();
+        assert!(sent.body.get("details").is_none());
+
+        let refused = |field: &str, given: Value| {
+            let mut changed = task.clone();
+            changed[field] = given;
+            request(create, Some(&changed), &CALLER).unwrap_err().0
+        };
+        for field in ["expectedVersion", "createdBy", "memberId", "ownerMemberId"] {
+            assert!(
+                refused(field, json!("other")).contains("not an argument"),
+                "{field}"
+            );
+        }
+        for date in [
+            "2027-02-30",
+            "2027-1-31",
+            "31/01/2027",
+            "+202-01-31",
+            "tomorrow",
+        ] {
+            assert!(
+                refused("due_on", json!(date)).contains("YYYY-MM-DD"),
+                "{date}"
+            );
+        }
+        assert!(refused("repeat", json!("daily")).contains("one of"));
+        assert!(refused("title", json!("a\nb")).contains("one line"));
+        assert!(
+            refused("title", json!("x".repeat(TITLE_MAX + 1))).contains(&TITLE_MAX.to_string())
+        );
+        assert!(
+            refused("details", json!("x".repeat(TEXT_MAX + 1))).contains(&TEXT_MAX.to_string())
+        );
+        for field in ["title", "owner_member_id", "due_on", "repeat"] {
+            let mut missing = task.clone();
+            missing.as_object_mut().unwrap().remove(field);
+            assert!(
+                request(create, Some(&missing), &CALLER)
+                    .unwrap_err()
+                    .0
+                    .contains("required"),
+                "{field}"
+            );
+        }
+        let described = describe(create);
+        assert_eq!(
+            described["inputSchema"]["required"],
+            json!(["title", "owner_member_id", "due_on", "repeat"])
+        );
+        assert_eq!(
+            described["inputSchema"]["properties"]["due_on"]["format"],
+            "date"
+        );
     }
 
     #[test]

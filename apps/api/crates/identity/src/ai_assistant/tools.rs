@@ -24,6 +24,8 @@ pub(crate) enum Place {
     Path,
     /// The query parameter of this name.
     Query(&'static str),
+    /// The query parameter of this name, which must be set.
+    RequiredQuery(&'static str),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -471,6 +473,34 @@ pub(crate) const TOOLS: &[Tool] = &[
         ],
     },
     Tool {
+        name: "list_comments",
+        title: "Comments",
+        description: "The comment threads on one control, policy, risk, evidence request, vendor or test, newest first: each thread's opening comment, its replies, and who resolved it, if anyone. The opening comment's id names the thread to the tools that reply to, resolve or reopen it.",
+        path: "/comments",
+        arguments: &[
+            Argument {
+                name: "record_kind",
+                description: "The kind of the record.",
+                kind: Kind::OneOf(&[
+                    "control",
+                    "policy",
+                    "risk",
+                    "evidence_request",
+                    "vendor",
+                    "test",
+                ]),
+                place: Place::RequiredQuery("recordKind"),
+            },
+            Argument {
+                name: "record_id",
+                description: "The record's ID, from the tool that read it, such as get_risk; for a test, its rule identifier from list_tests.",
+                kind: Kind::Text,
+                place: Place::RequiredQuery("recordId"),
+            },
+            BEFORE,
+        ],
+    },
+    Tool {
         name: "list_evidence_documents",
         title: "Evidence documents",
         description: "The private evidence document library, newest first: each document's title, classification, owner, current version and retention date. Metadata only; the file itself is not returned.",
@@ -539,7 +569,7 @@ pub(crate) fn describe(tool: &Tool) -> Value {
         let mut schema = schema;
         schema["description"] = Value::from(argument.description);
         properties.insert(argument.name.to_owned(), schema);
-        if matches!(argument.place, Place::Path) {
+        if matches!(argument.place, Place::Path | Place::RequiredQuery(_)) {
             required.push(argument.name);
         }
     }
@@ -647,10 +677,10 @@ pub(crate) fn address(tool: &Tool, arguments: Option<&Value>) -> Result<String, 
                 let value = value(argument, given)?;
                 path = path.replace(&format!("{{{}}}", argument.name), &encode(&value));
             }
-            (Place::Path, None) => {
+            (Place::Path | Place::RequiredQuery(_), None) => {
                 return Err(ArgumentError(format!("{}: required", argument.name)));
             }
-            (Place::Query(name), Some(given)) => {
+            (Place::Query(name) | Place::RequiredQuery(name), Some(given)) => {
                 query.push(format!("{name}={}", encode(&value(argument, given)?)));
             }
             (Place::Query(_), None) => {}
@@ -741,7 +771,7 @@ mod tests {
     }
 
     #[test]
-    fn the_evidence_tools_read_the_evidence_routes_and_name_only_their_own_arguments() {
+    fn the_evidence_and_comment_tools_read_their_routes_and_name_only_their_own_arguments() {
         let evidence = find("list_control_evidence").unwrap();
         assert_eq!(
             address(evidence, Some(&json!({"id": "12", "after": "30"}))).unwrap(),
@@ -776,6 +806,38 @@ mod tests {
                 .unwrap_err()
                 .0
                 .contains("one of")
+        );
+
+        let comments = find("list_comments").unwrap();
+        assert_eq!(
+            address(
+                comments,
+                Some(&json!({"record_kind": "test", "record_id": "github.change-approval", "before": "9"}))
+            )
+            .unwrap(),
+            "/comments?recordKind=test&recordId=github%2Echange-approval&before=9"
+        );
+        assert_eq!(
+            describe(comments)["inputSchema"]["required"],
+            json!(["record_kind", "record_id"])
+        );
+        for arguments in [json!({"record_kind": "risk"}), json!({"record_id": "1"})] {
+            assert!(
+                address(comments, Some(&arguments))
+                    .unwrap_err()
+                    .0
+                    .contains("required"),
+                "{arguments}"
+            );
+        }
+        assert!(
+            address(
+                comments,
+                Some(&json!({"record_kind": "member", "record_id": "1"}))
+            )
+            .unwrap_err()
+            .0
+            .contains("one of")
         );
 
         let coverage = find("get_connector_coverage").unwrap();

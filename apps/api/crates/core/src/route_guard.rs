@@ -327,8 +327,9 @@ pub const ANY_MEMBER: Admits = Admits {
 };
 /// Who may write comments at all: every internal member, and participants (who read the evidence
 /// requests assigned to them). Each record is then checked by `record_comments::readable_by`. The
-/// MCP server's tools that change the workspace call the comment routes, so these are also the
-/// members whose AI assistants may be allowed changes.
+/// MCP server's tools that change the workspace call the comment routes, and for program
+/// management, which only internal members hold, the task route, so these are also the members
+/// whose AI assistants may be allowed changes.
 pub const COMMENTERS: Admits = Admits {
     internal: Internal::Anyone,
     external: &[Role::Participant],
