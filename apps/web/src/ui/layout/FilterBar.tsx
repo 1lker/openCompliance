@@ -284,7 +284,8 @@ function filterSignature(items: readonly ReactNode[]): string {
  * overflow, opening the controls in a popover. It sits on the search's line instead of taking a line of its own, and the
  * list stays where it was while the filters open. `activeCount` counts the filters that narrow the list.
  */
-export function NarrowFilters({ activeCount, label = translate("moreFilters"), children }: {
+export function NarrowFilters({ activeCount, label = translate("moreFilters"), triggerLabel, children }: {
+  triggerLabel?: string;
   activeCount: number;
   label?: string;
   children: ReactNode;
@@ -314,7 +315,7 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), c
       )}
     >
       <Button
-        label={activeCount > 0 ? translate("activeFilters", { value: formatCount(activeCount) }) : translate("filters")}
+        label={triggerLabel ?? (activeCount > 0 ? translate("activeFilters", { value: formatCount(activeCount) }) : translate("filters"))}
         variant="ghost"
         className="oc-filter-overflow-trigger"
         data-active={activeCount > 0 ? "true" : undefined}
@@ -325,6 +326,7 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), c
 }
 
 export type FilterBarProps = {
+  overflowLabels?: { more: string; trigger: (activeCount: number) => string };
   /** Accessible name for `role="search"`. */
   label?: string;
   /** Result count text shown at the trailing end (for example `30 controls`). */
@@ -346,7 +348,7 @@ export type FilterBarProps = {
  * - Scope pickers (every `SegmentedControl`, and `FilterSelector` with `isScope`) always stay
  *   inline and never count toward `"Filters (N)"`.
  */
-export function FilterBar({ label, count, endContent, children }: FilterBarProps) {
+export function FilterBar({ label, count, endContent, children, overflowLabels }: FilterBarProps) {
   const narrow = useIsNarrow();
   const insideFilterBar = useContext(InsideFilterBarContext);
 
@@ -612,7 +614,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
               data-oc-filter-slot="overflow"
             >
               <Popover
-                label={translate("moreFilters")}
+                label={overflowLabels?.more ?? translate("moreFilters")}
                 isOpen={filtersOpen}
                 onOpenChange={setFiltersOpen}
                 isModal={false}
@@ -636,7 +638,7 @@ export function FilterBar({ label, count, endContent, children }: FilterBarProps
                 )}
               >
                 <Button
-                  label={activeOverflowCount > 0 ? translate("activeFilters", { value: formatCount(activeOverflowCount) }) : translate("filters")}
+                  label={overflowLabels?.trigger(activeOverflowCount) ?? (activeOverflowCount > 0 ? translate("activeFilters", { value: formatCount(activeOverflowCount) }) : translate("filters"))}
                   variant="ghost"
                   className="oc-filter-overflow-trigger"
                   data-active={activeOverflowCount > 0 ? "true" : undefined}

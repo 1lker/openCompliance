@@ -10428,6 +10428,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/trust-center/{slug}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getTrustCenterLogo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/questionnaire-answers": {
         parameters: {
             query?: never;
@@ -32846,6 +32862,8 @@ export interface components {
             /** @description Active frameworks, listed only when the workspace chose to show them. */
             frameworks: components["schemas"]["PublicFramework"][];
             links: components["schemas"]["TrustCenterLink"][];
+            /** @description Where the workspace's logo is served; null when none is uploaded. */
+            logoUrl: string | null;
             /** @description Whether a visitor must accept confidentiality terms before opening documents shared on request. */
             ndaRequired: boolean;
             /** @description The organisation's privacy notice. */
@@ -96327,6 +96345,38 @@ export interface operations {
                 };
             };
             /** @description No favicon is set */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getTrustCenterLogo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The workspace's logo, a PNG, JPEG or WebP image, while its Trust Center page is public */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": number[];
+                };
+            };
+            /** @description No logo is uploaded, or the Trust Center is not public */
             404: {
                 headers: {
                     [name: string]: unknown;

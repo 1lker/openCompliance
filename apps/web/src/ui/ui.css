@@ -8,6 +8,34 @@ body {
   letter-spacing: -0.006em;
 }
 
+/*
+ * Scrollbars, app-wide: thin, no track, in the control-edge colour (3:1 on the surface in both themes). Where a pointer
+ * can hover, a bar stays out of sight until the pointer is over its scroller or the scroller moves (`data-oc-scrolling`,
+ * set by `ui/scrollbars.ts`), so two panes that scroll side by side do not stand as grey columns. A touch screen draws
+ * its own bar while a finger scrolls, and forced colours keep the system's bar.
+ */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-emphasized) transparent;
+}
+
+@media (hover: hover) {
+  * {
+    scrollbar-color: transparent transparent;
+  }
+
+  :hover,
+  [data-oc-scrolling] {
+    scrollbar-color: var(--color-border-emphasized) transparent;
+  }
+}
+
+@media (forced-colors: active) {
+  * {
+    scrollbar-color: auto;
+  }
+}
+
 .workspace-app,
 .oc-page-root {
   display: contents;
@@ -458,6 +486,19 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 .oc-split-embedded-list {
   padding-inline-end: var(--spacing-6);
+}
+
+/*
+ * Embedded and side by side: the list scrolls with the page and the reading pane stays in view beside it, so a row
+ * picked far down the list is read where it was picked. A pane taller than what the page shows (`SplitView` measures
+ * it) scrolls on its own.
+ */
+.oc-split-embedded .oc-split-panes:not(.oc-split-panes-compact) > [role="complementary"] {
+  position: sticky;
+  inset-block-start: 0;
+  align-self: flex-start;
+  max-block-size: var(--oc-split-visible-block, none);
+  overflow-y: auto;
 }
 
 .oc-split-embedded-detail {

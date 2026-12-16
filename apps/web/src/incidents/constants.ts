@@ -1,3 +1,4 @@
+import { translate } from "../i18n/incidents-actions-registers";
 import type {
   Art34ExemptionBasis,
   BreachCiaType,
@@ -15,108 +16,108 @@ import type {
 } from "./types";
 
 export const INCIDENT_KIND_LABELS: Record<IncidentKind, string> = {
-  security: "Security incident",
-  personal_data_breach: "Personal data breach",
-  both: "Security & personal data breach",
+  get security() { return translate("securityIncident"); },
+  get personal_data_breach() { return translate("personalDataBreach"); },
+  get both() { return translate("securityPersonalDataBreach"); },
 };
 
 export const INCIDENT_STATE_LABELS: Record<IncidentState, string> = {
-  open: "Open",
-  investigating: "Investigating",
-  contained: "Contained",
-  resolved: "Resolved",
-  closed: "Closed",
+  get open() { return translate("open"); },
+  get investigating() { return translate("investigating"); },
+  get contained() { return translate("contained"); },
+  get resolved() { return translate("resolved"); },
+  get closed() { return translate("closed"); },
 };
 
 export const INCIDENT_SEVERITY_LABELS: Record<IncidentSeverity, string> = {
-  critical: "Critical",
-  high: "High",
-  medium: "Medium",
-  low: "Low / Security Event",
+  get critical() { return translate("critical"); },
+  get high() { return translate("high"); },
+  get medium() { return translate("medium"); },
+  get low() { return translate("lowSecurityEvent"); },
 };
 
 export const CSF_FUNCTION_LABELS: Record<CsfFunction, string> = {
-  govern: "Govern",
-  identify: "Identify",
-  protect: "Protect",
-  detect: "Detect",
-  respond: "Respond",
-  recover: "Recover",
+  get govern() { return translate("govern"); },
+  get identify() { return translate("identify"); },
+  get protect() { return translate("protect"); },
+  get detect() { return translate("detect"); },
+  get respond() { return translate("respond"); },
+  get recover() { return translate("recover"); },
 };
 
 export const TIMELINE_KIND_LABELS: Record<TimelineEntryKind, string> = {
-  detection: "Detection",
-  triage: "Triage",
-  containment: "Containment",
-  investigation: "Investigation",
-  breach_assessment: "Breach assessment",
-  notification: "Notification",
-  eradication: "Eradication",
-  recovery: "Recovery",
-  communication: "Communication",
-  correction: "Correction",
-  state_change: "Status change",
-  closure: "Closure",
-  note: "Note",
+  get detection() { return translate("detection"); },
+  get triage() { return translate("triage"); },
+  get containment() { return translate("containment"); },
+  get investigation() { return translate("investigation"); },
+  get breach_assessment() { return translate("breachAssessment"); },
+  get notification() { return translate("notification"); },
+  get eradication() { return translate("eradication"); },
+  get recovery() { return translate("recovery"); },
+  get communication() { return translate("communication"); },
+  get correction() { return translate("correction"); },
+  get state_change() { return translate("statusChange"); },
+  get closure() { return translate("closure"); },
+  get note() { return translate("note"); },
 };
 
 export const PROCESSING_ROLE_LABELS: Record<BreachProcessingRole, string> = {
-  controller: "Controller",
-  processor: "Processor",
-  both: "Controller and processor",
+  get controller() { return translate("controller"); },
+  get processor() { return translate("processor"); },
+  get both() { return translate("controllerAndProcessor"); },
 };
 
 export const BREACH_CIA_LABELS: Record<BreachCiaType, string> = {
-  confidentiality: "Confidentiality",
-  integrity: "Integrity",
-  availability: "Availability",
+  get confidentiality() { return translate("confidentiality"); },
+  get integrity() { return translate("integrity"); },
+  get availability() { return translate("availability"); },
 };
 
 export const BREACH_RISK_LABELS: Record<BreachRiskLevel, string> = {
-  unlikely: "Unlikely to risk rights and freedoms",
-  likely: "Likely to result in risk",
-  high_risk: "Likely to result in high risk",
+  get unlikely() { return translate("unlikelyToRiskRightsAndFreedoms"); },
+  get likely() { return translate("likelyToResultInRisk"); },
+  get high_risk() { return translate("likelyToResultInHighRisk"); },
 };
 
 export const NOTIFICATION_DECISION_LABELS: Record<NotificationDecision, string> = {
-  pending: "Decision pending",
-  notify: "Notify",
-  not_required: "Not required",
+  get pending() { return translate("decisionPending"); },
+  get notify() { return translate("notify"); },
+  get not_required() { return translate("notRequired"); },
 };
 
 export const ART34_EXEMPTION_LABELS: Record<Art34ExemptionBasis, string> = {
-  encryption_unintelligible: "Data encrypted or otherwise unintelligible (GDPR Art. 34(3)(a))",
-  risk_mitigated: "Subsequent measures eliminated high risk (GDPR Art. 34(3)(b))",
-  disproportionate_effort_public_notice: "Disproportionate effort; public communication used (GDPR Art. 34(3)(c))",
+  get encryption_unintelligible() { return translate("dataEncryptedOrOtherwiseUnintelligibleGDPRArt"); },
+  get risk_mitigated() { return translate("subsequentMeasuresEliminatedHighRiskGDPRArt"); },
+  get disproportionate_effort_public_notice() { return translate("disproportionateEffortPublicCommunicationUsedGDPRArt"); },
 };
 
 export const DEFAULT_SEVERITY_TIERS: readonly SeverityTierSetting[] = [
   {
     severity: "critical",
     code: "sev-1",
-    label: "Critical",
-    criteria: "Confirmed production compromise, unauthorized access to customer or sensitive personal data, active ransomware/destructive event, or total critical service outage.",
+    get label() { return translate("critical"); },
+    get criteria() { return translate("confirmedProductionCompromiseUnauthorizedAccessToCustomer"); },
     initialResponseSlaMinutes: null,
   },
   {
     severity: "high",
     code: "sev-2",
-    label: "High",
-    criteria: "Single non-root account compromise, lost or stolen endpoint with unconfirmed encryption, partial-impact exploitation, or degraded security controls.",
+    get label() { return translate("high"); },
+    get criteria() { return translate("singleNonRootAccountCompromiseLostOr"); },
     initialResponseSlaMinutes: null,
   },
   {
     severity: "medium",
     code: "sev-3",
-    label: "Medium",
-    criteria: "Isolated policy violation, contained malware on a single managed device with no lateral movement, or misconfiguration caught before confirmed unauthorized access.",
+    get label() { return translate("medium"); },
+    get criteria() { return translate("isolatedPolicyViolationContainedMalwareOnA"); },
     initialResponseSlaMinutes: null,
   },
   {
     severity: "low",
     code: "sev-4",
-    label: "Low / Security Event",
-    criteria: "Blocked phishing, noisy scanning, false positive, or minor operational anomaly with no unauthorized access or data impact.",
+    get label() { return translate("lowSecurityEvent"); },
+    get criteria() { return translate("blockedPhishingNoisyScanningFalsePositiveOr"); },
     initialResponseSlaMinutes: null,
   },
 ];
@@ -124,81 +125,94 @@ export const DEFAULT_SEVERITY_TIERS: readonly SeverityTierSetting[] = [
 export const DEFAULT_ART33_CHECKLIST: readonly ChecklistItemDefinition[] = [
   {
     id: "art33_nature_and_counts",
-    label: "Nature of breach, categories and approximate counts of data subjects and personal data records",
-    citation: "GDPR Art. 33(3)(a)",
+    get label() { return translate("natureOfBreachCategoriesAndApproximateCounts"); },
+    get citation() { return translate("gdprArt333A"); },
   },
   {
     id: "art33_dpo_contact",
-    label: "Name and contact details of the Data Protection Officer or other contact point",
-    citation: "GDPR Art. 33(3)(b)",
+    get label() { return translate("nameAndContactDetailsOfTheData"); },
+    get citation() { return translate("gdprArt333B"); },
   },
   {
     id: "art33_likely_consequences",
-    label: "Likely consequences of the personal data breach",
-    citation: "GDPR Art. 33(3)(c)",
+    get label() { return translate("likelyConsequencesOfThePersonalDataBreach"); },
+    get citation() { return translate("gdprArt333C"); },
   },
   {
     id: "art33_measures_taken",
-    label: "Measures taken or proposed to address the breach and mitigate adverse effects",
-    citation: "GDPR Art. 33(3)(d)",
+    get label() { return translate("measuresTakenOrProposedToAddressThe"); },
+    get citation() { return translate("gdprArt333D"); },
   },
   {
     id: "art33_delay_reasons",
-    label: "Explicit written reasons for delay when submitted after 72 hours",
-    citation: "GDPR Art. 33(1)",
+    get label() { return translate("explicitWrittenReasonsForDelayWhenSubmitted"); },
+    get citation() { return translate("gdprArt331"); },
   },
   {
     id: "art33_phased_scope",
-    label: "Initial versus follow-up scope when providing information in phases",
-    citation: "GDPR Art. 33(4)",
+    get label() { return translate("initialVersusFollowUpScopeWhenProviding"); },
+    get citation() { return translate("gdprArt334"); },
   },
 ];
 
 export const DEFAULT_ART34_CHECKLIST: readonly ChecklistItemDefinition[] = [
   {
     id: "art34_plain_language_nature",
-    label: "Clear and plain-language description of the nature of the personal data breach",
-    citation: "GDPR Art. 34(2)",
+    get label() { return translate("clearAndPlainLanguageDescriptionOfThe"); },
+    get citation() { return translate("gdprArt342"); },
   },
   {
     id: "art34_dpo_contact",
-    label: "Name and contact details of the DPO or other contact point",
-    citation: "GDPR Art. 34(2)",
+    get label() { return translate("nameAndContactDetailsOfTheDPO"); },
+    get citation() { return translate("gdprArt342"); },
   },
   {
     id: "art34_likely_consequences",
-    label: "Likely consequences of the breach for the affected individual",
-    citation: "GDPR Art. 34(2)",
+    get label() { return translate("likelyConsequencesOfTheBreachForThe"); },
+    get citation() { return translate("gdprArt342"); },
   },
   {
     id: "art34_measures_and_advice",
-    label: "Measures taken or proposed and practical steps individuals can take to protect themselves",
-    citation: "GDPR Art. 34(2)",
+    get label() { return translate("measuresTakenOrProposedAndPracticalSteps"); },
+    get citation() { return translate("gdprArt342"); },
   },
 ];
 
 export function severityLabel(severity: IncidentSeverity, settings?: IncidentSettings): string {
   const configured = settings?.severityTiers.find((tier) => tier.severity === severity);
-  return configured ? configured.label : INCIDENT_SEVERITY_LABELS[severity];
+  const key = { critical: "critical", high: "high", medium: "medium", low: "lowSecurityEvent" }[severity];
+  return configured && configured.label !== translate(key, { lng: "en" })
+    ? configured.label
+    : INCIDENT_SEVERITY_LABELS[severity];
 }
 
 const ACTIVITY_KIND_LABELS: Record<string, string> = {
-  incident_created: "Recorded the incident",
-  incident_updated: "Updated incident details",
-  incident_state_changed: "Changed incident status",
-  incident_owner_changed: "Changed incident owner",
-  incident_severity_changed: "Changed incident severity",
-  incident_timeline_recorded: "Recorded a timeline entry",
-  incident_timeline_appended: "Recorded a timeline entry",
-  incident_breach_updated: "Updated the breach assessment",
-  incident_closed: "Closed the incident",
-  incident_reopened: "Reopened the incident",
-  incident_follow_up_completed: "Completed a follow-up item",
-  incident_engagement_pinned: "Pinned incident to an audit engagement",
-  incident_engagement_unpinned: "Removed incident from an audit engagement",
-  audit_incident_read: "Read the incident in an audit engagement",
+  get incident_created() { return translate("recordedTheIncident"); },
+  get incident_updated() { return translate("updatedIncidentDetails"); },
+  get incident_state_changed() { return translate("changedIncidentStatus"); },
+  get incident_owner_changed() { return translate("changedIncidentOwner"); },
+  get incident_severity_changed() { return translate("changedIncidentSeverity"); },
+  get incident_timeline_recorded() { return translate("recordedATimelineEntry"); },
+  get incident_timeline_appended() { return translate("recordedATimelineEntry"); },
+  get incident_breach_updated() { return translate("updatedTheBreachAssessment"); },
+  get incident_closed() { return translate("closedTheIncident"); },
+  get incident_reopened() { return translate("reopenedTheIncident"); },
+  get incident_follow_up_completed() { return translate("completedAFollowUpItem"); },
+  get incident_engagement_pinned() { return translate("pinnedIncidentToAnAuditEngagement"); },
+  get incident_engagement_unpinned() { return translate("removedIncidentFromAnAuditEngagement"); },
+  get audit_incident_read() { return translate("readTheIncidentInAnAuditEngagement"); },
 };
 
 export function activityKindLabel(kind: string): string {
   return ACTIVITY_KIND_LABELS[kind] ?? kind.replaceAll("_", " ");
+}
+
+
+export function checklistItems(items: readonly ChecklistItemDefinition[] | undefined, defaults: readonly ChecklistItemDefinition[]) {
+  if (!items?.length) return defaults;
+  return items.map(item => ({
+    ...item,
+    label: translate(item.id, { defaultValue: item.label }),
+    citation: translate(`${item.id}Citation`, { defaultValue: item.citation }),
+  }));
 }

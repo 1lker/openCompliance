@@ -62,6 +62,8 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
   Properties, notices, rows, tab scroll arrows, empty states) no shadow: a hairline or a surface step.
 - No custom `box-shadow` except focus rings and halos, inset hairline rings (chips, outlined buttons) and a control's
   1 px contact shadow (buttons, the chosen segment).
+- Scrollbars have one style, in `ui/ui.css`: thin, no track, `--color-border-emphasized`, shown while the pointer is
+  over the scroller or it moves. Never style a scrollbar in a screen or another stylesheet.
 
 ## Focus
 
