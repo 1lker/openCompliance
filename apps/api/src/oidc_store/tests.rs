@@ -1597,7 +1597,7 @@ async fn the_member_list_pages_through_members_who_need_an_action_then_active_th
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL"]
 async fn saml_enforcement_rechecks_oidc_sessions_and_audits_only_recovery_callbacks() {
-    let _serial = PURGE_POLICY_DB.lock().await;
+    let _serial = purge_policy_turn().await;
     let pool = crate::test_support::connect_and_migrate_env(
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
