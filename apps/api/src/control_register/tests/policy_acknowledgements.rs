@@ -79,6 +79,8 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             || template == "/api/my-work"
             // A participant lists the trainings assigned to them and completes their own.
             || template == "/api/trainings/mine"
+            // A participant reads the managed devices assigned to their own work email.
+            || template == "/api/devices/mine"
         {
             continue;
         }

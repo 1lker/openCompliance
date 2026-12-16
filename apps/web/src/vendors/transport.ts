@@ -16,6 +16,9 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { postOwnerBatch, type OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 
 export type Vendor = components["schemas"]["Vendor"];
+export type VendorRisk = components["schemas"]["VendorRisk"];
+export type VendorRiskScores = components["schemas"]["RiskScores"];
+export type VendorRiskTreatment = components["schemas"]["RiskTreatmentStrategy"];
 export type VendorOwnerRef = components["schemas"]["PersonRef"];
 export type VendorPage = Omit<components["schemas"]["VendorPage"], "owners" | "hasMore"> & {
   owners?: VendorOwnerRef[];
@@ -207,6 +210,39 @@ function decodeTierAnswers(value: unknown): Record<string, string> | null {
   return answers;
 }
 
+const VALID_RISK_LEVELS = new Set(["low", "medium", "high"]);
+const VALID_RISK_TREATMENTS = new Set(["mitigate", "accept", "avoid", "transfer"]);
+const levelScore = { low: 1, medium: 3, high: 5 } as const;
+
+function isScore(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 5;
+}
+
+function decodeRiskScores(value: unknown): VendorRiskScores | null {
+  if (value === undefined || value === null) return null;
+  if (!isRecord(value) || !isScore(value.likelihood) || !isScore(value.impact)) throw new ApiError(500);
+  return { likelihood: value.likelihood, impact: value.impact };
+}
+
+/** The vendor's risk; a server from before scores existed sends only the bands, which read as both scores 1, 3 or 5. */
+function decodeVendorRisk(value: unknown): VendorRisk | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value)
+    || (value.inherent !== null && !isOneOf(VALID_RISK_LEVELS, value.inherent))
+    || (value.residual !== null && !isOneOf(VALID_RISK_LEVELS, value.residual))
+    || (value.treatment != null && !isOneOf(VALID_RISK_TREATMENTS, value.treatment))) throw new ApiError(500);
+  const inherent = value.inherent as VendorRisk["inherent"];
+  const residual = value.residual as VendorRisk["residual"];
+  const fallback = (level: VendorRisk["inherent"]) => (level ? { likelihood: levelScore[level], impact: levelScore[level] } : null);
+  return {
+    inherent,
+    residual,
+    inherentScores: decodeRiskScores(value.inherentScores) ?? fallback(inherent),
+    residualScores: decodeRiskScores(value.residualScores) ?? fallback(residual),
+    treatment: (value.treatment ?? null) as VendorRiskTreatment | null,
+  };
+}
+
 function decodeVendor(value: unknown): Vendor {
   if (
     !isRecord(value)
@@ -303,6 +339,7 @@ function decodeVendor(value: unknown): Vendor {
     trustPageUrl: value.trustPageUrl,
     website: value.website,
     ...(value.publicSignals != null ? { publicSignals: decodeSignalSummary(value.publicSignals) } : {}),
+    ...(value.risk !== undefined ? { risk: decodeVendorRisk(value.risk) } : {}),
   };
 }
 
@@ -1058,6 +1095,38 @@ export async function changeVendor(
   }, signal);
   if (!isRecord(payload)) throw new ApiError(500);
   return { vendor: decodeVendor(payload.vendor) };
+}
+
+export type VendorRiskInput = {
+  inherentScores: VendorRiskScores | null;
+  residualScores: VendorRiskScores | null;
+  treatment: VendorRiskTreatment | null;
+};
+
+/** Records the vendor's inherent and residual scores and its treatment in a new revision that keeps every other field. */
+export async function assessVendorRisk(
+  access: WorkspaceAccess, vendor: Vendor, requestId: string, risk: VendorRiskInput, signal: AbortSignal,
+): Promise<{ vendor: Vendor }> {
+  const fields: VendorFields = {
+    name: vendor.name,
+    service: vendor.service,
+    ownerMemberId: vendor.ownerMemberId,
+    dataShared: vendor.dataShared,
+    processingRole: vendor.processingRole,
+    country: vendor.country,
+    contractReference: vendor.contractReference,
+    contractSignedOn: vendor.contractSignedOn,
+    dpaReference: vendor.dpaReference,
+    dpaSignedOn: vendor.dpaSignedOn,
+    legalEntity: vendor.legalEntity,
+    website: vendor.website,
+    trustPageUrl: vendor.trustPageUrl,
+    securityPageUrl: vendor.securityPageUrl,
+    dpaUrl: vendor.dpaUrl,
+    subprocessorsUrl: vendor.subprocessorsUrl,
+    risk,
+  };
+  return changeVendor(access, vendor, "revisions", requestId, { ...fields, dpaExemptionReason: vendor.dpaExemptionReason }, signal);
 }
 
 /** Moves up to one page of vendors to one owner, each in a new revision; ended vendors and ones already theirs are skipped. */

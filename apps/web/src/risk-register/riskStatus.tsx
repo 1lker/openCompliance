@@ -3,13 +3,24 @@ import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
-import { riskLevels, treatmentStrategies, type Risk } from "./transport";
+import { impactScores, likelihoodScores, riskLevels, riskScoresOf, treatmentStrategies, type Risk } from "./transport";
 
 /**
- * Formats a likelihood × impact rating pair for record facts, naming each side so "Low × Medium" never leaves the
- * reader guessing which is which, or null when neither level is set.
+ * Formats one likelihood × impact assessment for record facts, naming each side and its score so "Likely (4) ×
+ * Minor (2)" never leaves the reader guessing which is which, or null when neither side is scored.
  */
-export function formatRatingPair(
+export function formatRatingPair(risk: Partial<Risk>, assessment: "inherent" | "residual" = "inherent"): string | null {
+  const scores = riskScoresOf(risk);
+  const likelihood = assessment === "inherent" ? scores.likelihood : scores.residualLikelihood;
+  const impact = assessment === "inherent" ? scores.impact : scores.residualImpact;
+  if (!likelihood && !impact) return null;
+  const left = likelihood ? `${likelihoodScores[likelihood]} (${likelihood})` : "Likelihood not assessed";
+  const right = impact ? `${impactScores[impact]} (${impact})` : "impact not assessed";
+  return `${left} × ${right}`;
+}
+
+/** A frozen snapshot's rating, which records the low, medium or high levels only. */
+export function formatLevelPair(
   likelihood: Risk["likelihood"] | undefined,
   impact: Risk["impact"] | undefined,
 ): string | null {
@@ -19,11 +30,12 @@ export function formatRatingPair(
   return `${left} × ${right}`;
 }
 
-/** Concise rating phrase for single-fact slots, in the peek's `Likelihood × Impact` form. */
-export function riskRatingCompact(risk: Pick<Risk, "likelihood" | "impact">): string | null {
-  if (risk.likelihood && risk.impact) return `${riskLevels[risk.likelihood]} × ${riskLevels[risk.impact]}`;
-  if (risk.likelihood) return `Likelihood ${riskLevels[risk.likelihood]}`;
-  if (risk.impact) return `Impact ${riskLevels[risk.impact]}`;
+/** Concise rating phrase for single-fact slots: the likelihood and impact scores, `3 × 4`, as the matrix reads them. */
+export function riskRatingCompact(risk: Partial<Risk>): string | null {
+  const { likelihood, impact } = riskScoresOf(risk);
+  if (likelihood && impact) return `${likelihood} × ${impact}`;
+  if (likelihood) return `Likelihood ${likelihood}`;
+  if (impact) return `Impact ${impact}`;
   return null;
 }
 

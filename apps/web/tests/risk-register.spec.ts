@@ -85,6 +85,7 @@ function recorded(input: CreateRisk, entries: ScopeEntry[], overrides: Partial<R
     ownerActive: true, createdAt: original.createdAt, createdByMemberId: input.memberId,
     revision: 1, revisedAt: original.createdAt, revisedByMemberId: input.memberId,
     likelihood: input.likelihood ?? null, impact: input.impact ?? null, treatment: input.treatment ?? null,
+    likelihoodScore: input.likelihoodScore ?? null, impactScore: input.impactScore ?? null,
     scopeEntries: entries.map(({ id, kind, name }) => ({ id, kind, name })), ...overrides,
   };
 }
@@ -143,7 +144,7 @@ test("opens a risk in a side peek from the table, closes it, and navigates to th
   await expect(table).not.toContainText(publicEntry.id);
   await expect(table).toContainText("Lena Fischer");
   await expect(table).toContainText("High");
-  await expect(table).toContainText("Medium");
+  await expect(table).toContainText("5 × 3");
   await expect(table).toContainText("Mitigate");
 
   // At 640 px and wider, clicking the row title opens the peek beside the list and pushes URL state.
@@ -258,8 +259,8 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   await pickerRegion.getByRole("checkbox", { name: "Select all 2 shown" }).check();
   await expect(form.getByRole("region", { name: "Selected items" })).toContainText("2 of 30 selected");
 
-  await selectOption(page, form, /^Likelihood/, "High");
-  await selectOption(page, form, /^Impact/, "Medium");
+  await selectOption(page, form, /^Likelihood/, "4 Likely");
+  await selectOption(page, form, /^Impact/, "3 Moderate");
   await selectOption(page, form, /^Treatment strategy/, "Mitigate");
   const submit = form.getByRole("button", { name: "Save risk", exact: true });
   await submit.click();
@@ -278,6 +279,7 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
     title: "Payments outage", riskStatement: "Late failover can interrupt settlements.", ownerMemberId: owner,
     workspaceId: operator.workspaceId, memberId: operator.memberId, requestId: expect.stringMatching(/^[a-f0-9]{32}$/),
     scopeEntryIds: [internalEntry.id, publicEntry.id], likelihood: "high", impact: "medium",
+    likelihoodScore: 4, impactScore: 3,
     treatment: { strategy: "mitigate", rationale: "Add a failover exercise." },
   });
   expect(writes[1]).toEqual(writes[0]);
@@ -288,7 +290,7 @@ test("records qualitative risk and treatment in a FormDrawer with RecordPicker s
   await expect(saved).toContainText("Lena Fischer");
   await expect(saved).not.toContainText(owner);
   await expect(saved).toContainText("High");
-  await expect(saved).toContainText("Medium");
+  await expect(saved).toContainText("4 × 3");
   await expect(saved).toContainText("Mitigate");
   await expect(table.getByRole("row").filter({ hasText: original.title })).toContainText("No longer an operator");
   const pages = page.getByRole("navigation", { name: "Risk pages" });
@@ -769,8 +771,8 @@ test("prefills existing choices in Reassess FormDrawer, reloads a stale risk and
   // The risk names no owner and the member read does not return them: "Unknown member", never the member ID.
   await expect(chosenPerson(form, "Risk owner")).toHaveText("Unknown member");
   await expect(form.getByRole("region", { name: "Selected items" })).toContainText(internalEntry.name);
-  await expect(form.getByRole("combobox", { name: /^Likelihood/ })).toContainText("High");
-  await expect(form.getByRole("combobox", { name: /^Impact/ })).toContainText("Medium");
+  await expect(form.getByRole("combobox", { name: /^Likelihood/ })).toContainText("5 Almost certain");
+  await expect(form.getByRole("combobox", { name: /^Impact/ })).toContainText("3 Moderate");
   await expect(form.getByRole("textbox", { name: /^Treatment rationale/ })).toHaveValue("Exercise the backup path.");
   expect(memberReads).toBe(1);
   expect(catalogReads).toBe(0);
@@ -1627,7 +1629,10 @@ test("sends expectedRevision on treatment item cancel, withdraws on ControlScope
 test("filter risks by likelihood and impact across reloads", async ({ page }) => {
   await mockSession(page);
   const risks: Risk[] = [
-    { ...original, likelihood: "medium", impact: "high" },
+    {
+      ...original, likelihood: "medium", impact: "high", likelihoodScore: 3, impactScore: 4,
+      residualLikelihood: "low", residualImpact: "low", residualLikelihoodScore: 2, residualImpactScore: 1,
+    },
     { ...original, id: "28", title: "Archive retention can lapse", likelihood: "medium", impact: "low" },
     { ...original, id: "27", title: "Backup can fail", impact: "high" },
     { ...original, id: "26", title: "Certificates can expire" },
@@ -1635,13 +1640,27 @@ test("filter risks by likelihood and impact across reloads", async ({ page }) =>
   await page.route(riskPath, (route) => route.fulfill({ json: { access: operator, risks, nextBefore: null } }));
   await page.goto("/risk-register");
   const table = page.getByRole("table", { name: "Recorded risks" });
-  const cell = page.getByRole("button", { name: "Medium likelihood, High impact, 1 risk", exact: true });
-  await cell.press("Enter");
-  await expect(page).toHaveURL(/matrix=medium-high/);
+  // The matrix stays closed until asked for.
+  const inherentEmpty = page.getByRole("button", { name: "Inherent: Possible likelihood, Negligible impact, Medium risk, 1 risk", exact: true });
+  await expect(inherentEmpty).toHaveCount(0);
+  await page.getByRole("button", { name: /^Risk matrix/ }).click();
+  // A risk from before scores existed reads at its band's score: medium 3, low 1.
+  await inherentEmpty.click();
   await expect(table.getByRole("link")).toHaveCount(1);
+  await expect(table).toContainText("Archive retention can lapse");
+  const residual = page.getByRole("button", { name: "Residual: Unlikely likelihood, Negligible impact, Low risk, 1 risk", exact: true });
+  await residual.click();
+  await expect(page).toHaveURL(/matrix=residual-2-1/);
+  await expect(table.getByRole("link")).toHaveCount(1);
+  await expect(table).toContainText(original.title);
+  const cell = page.getByRole("button", { name: "Inherent: Possible likelihood, Major impact, High risk, 1 risk", exact: true });
+  await cell.press("Enter");
+  await expect(page).toHaveURL(/matrix=inherent-3-4/);
+  await expect(table.getByRole("link")).toHaveCount(1);
+  // A filtered matrix opens on reload.
   await page.reload();
   await expect(cell).toHaveAttribute("aria-pressed", "true");
-  await expect(page).toHaveURL(/matrix=medium-high/);
+  await expect(page).toHaveURL(/matrix=inherent-3-4/);
   await expect(table.getByRole("link")).toHaveCount(1);
   await expect(table).toContainText(original.title);
   await page.getByRole("button", { name: "Unassessed 2", exact: true }).click();

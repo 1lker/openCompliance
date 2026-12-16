@@ -1508,3 +1508,33 @@ pub fn device_roster(inputs: &Inputs) -> device_roster::Roster {
         devices,
     }
 }
+
+/// What the Kandji (Iru) run read about each managed device of [`device_roster`]: its assigned
+/// user, FileVault status, OS version and last check-in. A device with no FileVault record, or a
+/// FileVault listing that failed, reports no encryption.
+pub fn device_postures(inputs: &Inputs) -> Vec<device_roster::DevicePosture> {
+    let excluded_blueprint_ids =
+        normalize_blueprint_ids(inputs.parameters.excluded_blueprint_ids.clone());
+    let filevault = latest_filevault_by_id(&inputs.filevault);
+    latest_devices_by_id(&inputs.devices)
+        .into_values()
+        .map(|device| device_roster::DevicePosture {
+            device_id: device.device_id.clone(),
+            user_email: device.user_email.clone(),
+            disk_encrypted: match kandji_filevault_standing(
+                device,
+                filevault.get(device.device_id.as_str()).copied(),
+                inputs,
+                &excluded_blueprint_ids,
+            )
+            .0
+            {
+                FileVaultStanding::Encrypted => Some(true),
+                FileVaultStanding::NotEncrypted => Some(false),
+                _ => None,
+            },
+            os_version: device.os_version.clone(),
+            last_seen_at: device.last_checkin,
+        })
+        .collect()
+}

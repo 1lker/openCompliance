@@ -153,6 +153,7 @@ pub(super) fn task_select() -> String {
                      WHEN task.fixed_at IS NOT NULL THEN 'fixed' ELSE 'open' END AS status,
                 CASE WHEN task.source_kind = 'nonconformity' AND task.verified_at IS NOT NULL THEN 'effectiveness_review'
                      WHEN task.source_kind IN ('connector_check', 'github_scheduled_check') AND task.closed_connector_disconnected_at IS NOT NULL THEN 'without_proof'
+                     WHEN task.closed_not_relevant THEN 'not_relevant'
                      WHEN task.closure_note IS NOT NULL THEN 'decision'
                      WHEN task.fix_document_id IS NOT NULL AND task.verified_at IS NOT NULL THEN 'evidence'
                      WHEN task.verified_at IS NOT NULL OR closure.proof_id IS NOT NULL THEN 'run' END AS closed_by,

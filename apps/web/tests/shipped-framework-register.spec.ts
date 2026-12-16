@@ -6,6 +6,7 @@ import type { WorkspaceAccess } from "../src/api";
 import { packAttributions } from "../src/framework-packs/packAttributions";
 import type { components } from "../src/generated/schema";
 import { mockConnectorCoverage } from "./support/connectorCoverage";
+import { previewFramework } from "./support/frameworkCatalogue";
 import { mockReadiness } from "./support/readiness";
 import { clippedButtons, doubleTextSize, horizontalOverflow } from "./support/textZoom";
 import { notifications } from "./support/toast";
@@ -118,22 +119,31 @@ test("framework register identifies official vs Open Compliance identifiers and 
   await expect(page.getByRole("status").filter({ hasText: `${files.length} frameworks` })).toBeVisible();
 
   const catalogue = page.getByRole("group", { name: "Available frameworks" });
+  for (const section of await catalogue.getByRole("button", { name: /^\S+ \d+$/ }).all()) {
+    if (await section.getAttribute("aria-expanded") !== "true") await section.click();
+  }
   await expect(catalogue.getByText("Official identifiers", { exact: true })).toHaveCount(0);
   for (const file of files) {
-    await expect(catalogue.getByRole("button", { name: `View ${file.name}`, exact: true })).toBeVisible();
+    await expect(catalogue.getByRole("button", { name: `View ${file.name}`, exact: true }).first()).toBeVisible();
   }
-  await expect(catalogue.getByText("Open Compliance identifiers", { exact: true })).toHaveCount(1);
+  // The one framework with assigned codes says so on each row that lists it: under Security and under Regional.
   const assignedPack = files.find((file) => file.framework === assigned)!;
+  const marked = catalogue.getByRole("listitem").filter({ hasText: "Open Compliance identifiers" });
+  await expect(marked).toHaveCount(2);
+  for (const row of await marked.all()) await expect(row).toContainText(assignedPack.name);
   await page.getByRole("textbox", { name: "Search frameworks" }).fill(assignedPack.name);
-  await expect(catalogue.getByRole("button")).toHaveCount(1);
-  await expect(catalogue.getByText("Open Compliance identifiers", { exact: true })).toBeVisible();
+  await expect(catalogue.getByRole("button", { name: /^View / })).toHaveCount(2);
+  await expect(catalogue.getByRole("button", { name: `View ${assignedPack.name}`, exact: true })).toHaveCount(2);
+  await expect(marked.first()).toBeVisible();
 
   await page.getByRole("textbox", { name: "Search frameworks" }).fill("UK");
   const wanted = files.filter((file) => file.framework.startsWith("uk-"));
   expect(wanted.length).toBe(2);
   await expect(page.getByRole("status").filter({ hasText: `${wanted.length} of ${files.length} frameworks` })).toBeVisible();
   for (const file of files) {
-    await expect(page.getByRole("button", { name: `View ${file.name}`, exact: true })).toHaveCount(wanted.includes(file) ? 1 : 0);
+    const view = page.getByRole("button", { name: `View ${file.name}`, exact: true });
+    if (wanted.includes(file)) await expect(view.first()).toBeVisible();
+    else await expect(view).toHaveCount(0);
   }
 });
 
@@ -179,7 +189,8 @@ test("activates shipped packs with mappable parents and assigned identifiers and
     const parents = mappable.filter((item) => file.requirements.some((other) => other.parent === item.identifier));
 
     await page.goto("/?view=frameworks");
-    await page.getByRole("button", { name: `View ${file.name}`, exact: true }).click();
+    // Both frameworks are regional ones.
+    await previewFramework(page, "Regional", file.name);
     await page.getByRole("dialog", { name: `${file.name}`, exact: true }).getByRole("button", { name: `Activate ${file.name}`, exact: true }).click();
     await page.getByRole("alertdialog", { name: `Activate ${file.name}?` }).getByRole("button", { name: `Activate ${file.name}` }).click();
     await notifications(page).getByRole("link", { name: "View" }).click();

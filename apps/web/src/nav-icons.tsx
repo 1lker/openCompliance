@@ -1,8 +1,10 @@
 export {
+  AccessReviewsIcon,
   AuditsIcon,
   ChangesIcon,
   ConnectorsIcon,
   FrameworksIcon,
+  HomeIcon,
   IncidentsIcon,
   InboxIcon,
   PoliciesIcon,
