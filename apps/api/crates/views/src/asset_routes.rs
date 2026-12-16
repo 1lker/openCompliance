@@ -168,7 +168,7 @@ pub struct Asset {
     description: Option<String>,
     /// When a member reviews a manual asset next.
     review_due_on: Option<NaiveDate>,
-    /// Whether the review day of an active manual asset has passed, by the server's clock.
+    /// Whether the review day of an active asset has passed, by the server's clock.
     review_overdue: bool,
     first_seen_at: DateTime<Utc>,
     last_seen_at: DateTime<Utc>,

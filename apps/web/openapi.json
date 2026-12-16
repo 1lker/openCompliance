@@ -81409,7 +81409,7 @@
           },
           "reviewOverdue": {
             "type": "boolean",
-            "description": "Whether the review day of an active manual asset has passed, by the server's clock."
+            "description": "Whether the review day of an active asset has passed, by the server's clock."
           },
           "scopeEntry": {
             "oneOf": [
