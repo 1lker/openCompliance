@@ -1,50 +1,77 @@
 import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
-import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../shared/access";
+import { withDestructiveLast } from "../ui/layout/menuOrder";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Facts, FormRow, InlineRow, Notice, SettingRow, SettingsGroup } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
-import { readSaml, saveSaml, startSaml, type SamlSettings } from "./saml";
+import { deleteSaml, readSaml, samlKey, saveSaml, testSaml, type SamlSettings } from "./saml";
 
 export function SamlRow({ access }: { access: WorkspaceAccess }) {
-  const [editing, setEditing] = useState(false);
-  const query = useQuery({
-    queryKey: ["workspace-saml", ...sessionScopeKey(access)],
-    queryFn: ({ signal }) => readSaml(signal),
+  const [edit, setEdit] = useState<SamlSettings | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const client = useQueryClient();
+  const toast = useActionToast();
+  const queryKey = samlKey(access);
+  const query = useQuery({ queryKey, queryFn: ({ signal }) => readSaml(access, signal) });
+  const test = useMutation({ mutationFn: () => testSaml(access) });
+  function saved(settings: SamlSettings) {
+    void client.cancelQueries({ queryKey, exact: true });
+    client.setQueryData(queryKey, settings);
+    setEdit(null);
+    setDeleting(null);
+  }
+  const remove = useMutation({
+    mutationFn: (revision: string) => deleteSaml(access, { revision }),
+    onSuccess: (settings) => {
+      saved(settings);
+      toast.done("SAML connection deleted");
+    },
   });
-  const test = useMutation({ mutationFn: () => startSaml() });
   const current = query.data?.connection;
   const description = !current ? "Connect your identity provider and require SSO for selected email domains."
-    : [current.enforced ? "Required" : current.testedAt ? "Tested · Optional" : "Test required", current.domains.join(", ")].join(" · ");
+    : !current.testedAt ? "Test your connection to enable SAML sign-in."
+      : `${current.enforced ? "Required" : "Available"} for ${current.domains.join(", ")}`;
   return (
     <>
       <SettingRow label="SAML single sign-on" description={description} value={
         query.isPending ? <InlineTextSkeleton label="Loading SAML" />
           : query.isError ? <Button variant="secondary" label="Retry SAML" onClick={() => void query.refetch()} />
             : <InlineRow justify="end">
-              {current && <Button label="Test connection" variant="secondary" isDisabled={test.isPending} onClick={() => test.mutate()} />}
-              <Button label={current ? "Manage SAML" : "Set up SAML"} variant="secondary" onClick={() => setEditing(true)} />
+              <Button label={current ? "Manage SAML" : "Set up SAML"} variant="secondary" onClick={() => setEdit(query.data)} />
+              {current && <MoreMenu label="SAML actions" alignment="end" items={withDestructiveLast([
+                { id: "test", label: "Test connection", onClick: () => test.mutate() },
+                { id: "delete", label: "Delete connection", variant: "destructive",
+                  onClick: () => { remove.reset(); setDeleting(current.revision); } },
+              ])} />}
             </InlineRow>
       } />
       {test.isError && <SettingRow label="Could not start the test" description="Check the identity provider settings and try again." />}
-      {editing && query.data && <SamlDrawer settings={query.data} member={access.memberId}
-        close={() => setEditing(false)} saved={() => { setEditing(false); void query.refetch(); }} />}
+      {edit && <SamlDrawer settings={edit} access={access} close={() => setEdit(null)} saved={saved} />}
+      {deleting && <ConfirmDialog title="Delete SAML connection?"
+        description="This ends all SAML sessions, cancels pending sign-ins and removes domain enforcement. Members can use the server’s existing sign-in method."
+        actionLabel="Delete connection" actionVariant="destructive" isBusy={remove.isPending}
+        onClose={() => setDeleting(null)} onConfirm={() => remove.mutate(deleting)}
+        error={remove.isError ? "Could not delete the connection. Reload settings and try again." : undefined} />}
     </>
   );
 }
 
-function SamlDrawer({ settings, member, close, saved }: {
-  settings: SamlSettings; member: string; close: () => void; saved: () => void;
+function SamlDrawer({ settings, access, close, saved }: {
+  settings: SamlSettings; access: WorkspaceAccess; close: () => void; saved: (settings: SamlSettings) => void;
 }) {
+  const member = access.memberId;
   const c = settings.connection;
   const toast = useActionToast();
   const [step, setStep] = useState(1);
@@ -55,6 +82,7 @@ function SamlDrawer({ settings, member, close, saved }: {
   const [name, setName] = useState(c?.nameAttribute ?? "name");
   const [domains, setDomains] = useState(c?.domains.join(", ") ?? "");
   const [recovery, setRecovery] = useState(c?.recoveryMember ?? member);
+  const [allowIdpInitiated, setAllowIdpInitiated] = useState(c?.allowIdpInitiated ?? false);
   const [enforced, setEnforced] = useState(c?.enforced ?? false);
   const domainList = domains.split(",").map((item) => item.trim().toLowerCase()).filter(Boolean);
   const upload = source === "file" ? file : null;
@@ -71,18 +99,18 @@ function SamlDrawer({ settings, member, close, saved }: {
         : !settings.administrators.some((admin) => admin.memberId === recovery) ? "Choose an administrator."
           : enforced && !canEnforce ? "Switch to optional sign-in to save and test this connection." : undefined;
   const save = useMutation({
-    mutationFn: async () => saveSaml({
+    mutationFn: async () => saveSaml(access, {
       revision: c?.revision, metadataUrl: metadataUrl || undefined, metadataXml: await upload?.text(),
-      emailAttribute: email.trim(), nameAttribute: name.trim(), domains: domainList, recoveryMember: recovery, enforced,
+      emailAttribute: email.trim(), nameAttribute: name.trim(), domains: domainList, recoveryMember: recovery, enforced, allowIdpInitiated,
     }),
-    onSuccess: () => { toast.done(enforced ? "SAML required for selected domains" : "SAML connection saved"); saved(); },
+    onSuccess: (result) => { toast.done(enforced ? "SAML required for selected domains" : "SAML connection saved"); saved(result); },
   });
 
   return (
-    <FormDrawer title={step === 1 ? "SAML connection" : "Identity and access"} stepKey={String(step)}
+    <FormDrawer size="wide" title={step === 1 ? "SAML connection" : "Identity and access"} stepKey={String(step)}
       submitLabel={step === 1 ? "Continue" : "Save settings"} onClose={close}
       onBack={step === 2 ? () => setStep(1) : undefined}
-      isSubmitting={save.isPending} isDirty={changed || recovery !== (c?.recoveryMember ?? member) || enforced !== !!c?.enforced}
+      isSubmitting={save.isPending} isDirty={changed || allowIdpInitiated !== !!c?.allowIdpInitiated || recovery !== (c?.recoveryMember ?? member) || enforced !== !!c?.enforced}
       disabledReason={problem} isSubmitDisabled={!!problem}
       error={save.isError ? "Could not save SAML. Check the metadata, domain names and administrator’s sign-in access, then try again." : undefined}
       onSubmit={() => { if (!problem) { if (step === 1) setStep(2); else save.mutate(); } }}
@@ -97,10 +125,10 @@ function SamlDrawer({ settings, member, close, saved }: {
         </SettingsGroup>
         <SettingsGroup title="Identity provider" asForm>
           {c && <Facts placement="stack" items={[{ label: "Current issuer", value: <Identifier isWhole label="issuer" value={c.issuer} /> }]} />}
-          <SegmentedControl label="Metadata source" value={source} onChange={(value) => setSource(value ?? "url")}>
-            <SegmentedControlItem value="url" label="Metadata URL" />
-            <SegmentedControlItem value="file" label="Upload XML" />
-          </SegmentedControl>
+          <RadioList label="Metadata source" value={source} onChange={(value) => setSource(value ?? "url")}>
+            <RadioListItem value="url" label="Metadata URL" />
+            <RadioListItem value="file" label="Upload XML" />
+          </RadioList>
           {source === "url"
             ? <TextInput label={c ? "Replacement metadata URL" : "Metadata URL"} type="url" value={url} onChange={setUrl}
                 placeholder="https://idp.example.com/metadata" isOptional={!!c} description="Imported once when you save." />
@@ -121,13 +149,15 @@ function SamlDrawer({ settings, member, close, saved }: {
           <Selector label="Break-glass administrator" value={recovery} isRequired
             options={settings.administrators.map((a) => ({ value: a.memberId, label: a.displayName ?? "Unnamed administrator" }))}
             onChange={(value) => setRecovery(value ?? "")} />
-          <Text color="secondary">This administrator can use the existing sign-in method. Each use is logged and alerts the other administrators.</Text>
-          <SegmentedControl label="SAML sign-in" value={enforced ? "required" : "optional"} onChange={(value) => setEnforced(value === "required")}>
-            <SegmentedControlItem value="optional" label="Optional" />
-            <SegmentedControlItem value="required" label="Required" isDisabled={!canEnforce} />
-          </SegmentedControl>
+          <Text color="secondary">When this administrator bypasses required SAML, the activity log records it and other administrators receive an inbox alert.</Text>
+          <CheckboxInput label="Allow sign-in from the identity provider" value={allowIdpInitiated} onChange={setAllowIdpInitiated}
+            description="Members can launch this workspace from their provider and confirm their account here." />
+          <RadioList label="SAML sign-in" value={enforced ? "required" : "optional"} onChange={(value) => setEnforced(value === "required")}>
+            <RadioListItem value="optional" label="Optional" />
+            <RadioListItem value="required" label="Required" isDisabled={!canEnforce} />
+          </RadioList>
           {!canEnforce && <Text color="secondary">Save, then test with your own account before requiring SAML.</Text>}
-          {enforced && <Notice status="warning" title="Members on these domains will need SAML to sign back in." />}
+          {enforced && <Notice status="warning" title="Members on these domains must use SAML. Members without a contact email cannot sign in unless designated for recovery." />}
         </SettingsGroup>
       </>}
     </FormDrawer>

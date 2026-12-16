@@ -1,38 +1,53 @@
-import type { components } from "../generated/schema";
-import { ApiError } from "../shared/apiError";
+import type { WorkspaceAccess } from "../api";
+import { requestControlPayload } from "../controls/transport";
+import type { components, paths } from "../generated/schema";
+import { sessionScopeKey } from "../shared/access";
 import { isRecord } from "../shared/decoders";
 import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
-export type SamlSettings = components["schemas"]["SamlSettings"];
+const path = "/api/workspace/saml";
+type Endpoint = paths[typeof path];
+export type SamlSettings = Endpoint["get"]["responses"][200]["content"]["application/json"];
+export const samlKey = (access: WorkspaceAccess) => ["workspace-saml", ...sessionScopeKey(access)] as const;
 
-async function send(path: string, method: string, data?: unknown, signal?: AbortSignal) {
-  const response = await fetch(path, {
-    method, signal: withRequestTimeout(signal, VERIFICATION_TIMEOUT_MS), cache: "no-store",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
-  if (!response.ok) throw new ApiError(response.status);
-  if (response.status === 204) return null;
-  const payload: unknown = await response.json();
-  return payload;
-}
-
-export async function readSaml(signal: AbortSignal): Promise<SamlSettings> {
-  const data = await send("/api/workspace/saml", "GET", undefined, signal);
-  if (!isRecord(data) || typeof data.entityId !== "string" || typeof data.acsUrl !== "string"
-    || !Array.isArray(data.administrators) || (data.connection !== null && (!isRecord(data.connection)
-      || !Array.isArray(data.connection.domains) || typeof data.connection.revision !== "string"))) {
+async function settings(access: WorkspaceAccess, options: RequestInit): Promise<SamlSettings> {
+  const data = await requestControlPayload(path, access, options);
+  const connection = data.connection;
+  if (typeof data.entityId !== "string" || typeof data.acsUrl !== "string"
+    || !Array.isArray(data.administrators) || !data.administrators.every((a) => isRecord(a) && typeof a.memberId === "string")
+    || (connection !== null && (!isRecord(connection) || !Array.isArray(connection.domains)
+      || !connection.domains.every((domain) => typeof domain === "string")
+      || typeof connection.enforced !== "boolean" || typeof connection.allowIdpInitiated !== "boolean"
+      || typeof connection.emailAttribute !== "string" || typeof connection.nameAttribute !== "string"
+      || typeof connection.recoveryMember !== "string" || typeof connection.issuer !== "string"
+      || typeof connection.revision !== "string"))) {
     throw new Error("Invalid SAML settings");
   }
   return data as SamlSettings;
 }
 
-export async function saveSaml(input: components["schemas"]["SamlUpdate"]) {
-  await send("/api/workspace/saml", "PUT", input);
+export function readSaml(access: WorkspaceAccess, signal: AbortSignal) {
+  return settings(access, { signal: withRequestTimeout(signal) });
 }
 
-export async function startSaml(input?: components["schemas"]["SamlStart"]) {
-  const target = await send(input ? "/api/saml/start" : "/api/workspace/saml/test", "POST", input);
-  if (typeof target !== "string" || new URL(target).protocol !== "https:") throw new Error("Invalid sign-in address");
-  window.location.assign(target);
+export function saveSaml(access: WorkspaceAccess, input: components["schemas"]["SamlUpdate"]) {
+  return settings(access, {
+    method: "PUT", signal: withRequestTimeout(undefined, VERIFICATION_TIMEOUT_MS),
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
+  });
+}
+
+export function deleteSaml(access: WorkspaceAccess, input: components["schemas"]["DeleteSaml"]) {
+  return settings(access, {
+    method: "DELETE", signal: withRequestTimeout(),
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify(input),
+  });
+}
+
+export async function testSaml(access: WorkspaceAccess) {
+  const { location } = await requestControlPayload("/api/workspace/saml/test", access, {
+    method: "POST", signal: withRequestTimeout(),
+  });
+  if (typeof location !== "string" || new URL(location).protocol !== "https:") throw new Error("Invalid sign-in address");
+  window.location.assign(location);
 }

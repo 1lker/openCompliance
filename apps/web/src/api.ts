@@ -514,6 +514,19 @@ export async function loadSignInOptions(signal?: AbortSignal): Promise<SignInOpt
   return { oidc: configuration.oidc, saml: configuration.saml === true, workspaceId };
 }
 
+export async function startSaml(input: components["schemas"]["SamlStart"], signal: AbortSignal) {
+  const response = await fetch("/api/saml/start", {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify(input),
+  });
+  if (response.status === 429) throw createSignInThrottledError(response.headers.get("Retry-After"), response.headers.get("Date"));
+  if (!response.ok) throw new ApiError(response.status);
+  const data: unknown = await response.json();
+  if (!isRecord(data) || typeof data.location !== "string" || new URL(data.location).protocol !== "https:") {
+    throw new Error("Invalid sign-in address");
+  }
+  window.location.assign(data.location);
+}
+
 export async function changeSession(code?: string): Promise<void> {
   const response = await fetch("/api/session", code === undefined
     ? { method: "DELETE" }

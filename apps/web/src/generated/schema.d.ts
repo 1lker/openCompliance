@@ -12199,7 +12199,7 @@ export interface paths {
         get: operations["readSaml"];
         put: operations["saveSaml"];
         post?: never;
-        delete?: never;
+        delete: operations["deleteSaml"];
         options?: never;
         head?: never;
         patch?: never;
@@ -19188,6 +19188,9 @@ export interface components {
         DeleteMessageTemplate: components["schemas"]["FindingRequestBinding"] & {
             /** Format: int32 */
             revision: number;
+        };
+        DeleteSaml: {
+            revision: string;
         };
         /**
          * @description What triggered a deletion tombstone or retention run.
@@ -35913,6 +35916,7 @@ export interface components {
          */
         SafeguardStatus: "implemented" | "partial" | "not_implemented" | "not_applicable";
         SamlConnection: {
+            allowIdpInitiated: boolean;
             domains: string[];
             emailAttribute: string;
             enforced: boolean;
@@ -35928,7 +35932,12 @@ export interface components {
             SAMLResponse: string;
             confirm?: string | null;
         };
+        SamlRedirect: {
+            access?: components["schemas"]["Member"] | null;
+            location: string;
+        };
         SamlSettings: {
+            access: components["schemas"]["Member"];
             acsUrl: string;
             administrators: components["schemas"]["Member"][];
             connection?: components["schemas"]["SamlConnection"] | null;
@@ -35939,6 +35948,7 @@ export interface components {
             workspaceId: string;
         };
         SamlUpdate: {
+            allowIdpInitiated: boolean;
             domains: string[];
             emailAttribute: string;
             enforced: boolean;
@@ -97527,7 +97537,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": string;
+                    "application/json": components["schemas"]["SamlRedirect"];
                 };
             };
         };
@@ -106074,12 +106084,54 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Connection saved */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SamlSettings"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteSaml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteSaml"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SamlSettings"];
+                };
             };
             /** @description A current session is required */
             401: {
@@ -106115,7 +106167,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "text/plain": string;
+                    "application/json": components["schemas"]["SamlRedirect"];
                 };
             };
             /** @description A current session is required */

@@ -70926,9 +70926,9 @@
         "responses": {
           "200": {
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/SamlRedirect"
                 }
               }
             }
@@ -81822,8 +81822,62 @@
           "required": true
         },
         "responses": {
-          "204": {
-            "description": "Connection saved"
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamlSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "deleteSaml",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteSaml"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamlSettings"
+                }
+              }
+            }
           },
           "401": {
             "description": "A current session is required",
@@ -81858,9 +81912,9 @@
         "responses": {
           "200": {
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/SamlRedirect"
                 }
               }
             }
@@ -105122,6 +105176,17 @@
             }
           }
         ]
+      },
+      "DeleteSaml": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string"
+          }
+        }
       },
       "DeletionTrigger": {
         "type": "string",
@@ -165070,9 +165135,13 @@
           "nameAttribute",
           "domains",
           "enforced",
+          "allowIdpInitiated",
           "recoveryMember"
         ],
         "properties": {
+          "allowIdpInitiated": {
+            "type": "boolean"
+          },
           "domains": {
             "type": "array",
             "items": {
@@ -165129,14 +165198,39 @@
           }
         }
       },
+      "SamlRedirect": {
+        "type": "object",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Member"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
       "SamlSettings": {
         "type": "object",
         "required": [
+          "access",
           "entityId",
           "acsUrl",
           "administrators"
         ],
         "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
           "acsUrl": {
             "type": "string"
           },
@@ -165185,9 +165279,13 @@
           "nameAttribute",
           "domains",
           "enforced",
+          "allowIdpInitiated",
           "recoveryMember"
         ],
         "properties": {
+          "allowIdpInitiated": {
+            "type": "boolean"
+          },
           "domains": {
             "type": "array",
             "items": {
