@@ -135,7 +135,7 @@
     "kiB": "{{value}} KiB",
     "miB": "{{value}} MiB",
     "document": "文書",
-    "recordKeptAsWorkHappens": "業務の都度作成する記録",
+    "recordKeptAsWorkHappens": "都度記録",
     "recurringEvidence": "定期的な証拠",
     "automatedTest": "自動テスト",
     "whenItHappens": "発生時",

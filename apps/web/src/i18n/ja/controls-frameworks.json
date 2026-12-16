@@ -546,7 +546,7 @@
   "offlineWithoutDatabaseOrNetworkAccess": "をデータベースやネットワークに接続せずにオフラインで実行してください。",
   "loadingControlDetail": "管理策の詳細を読み込み中",
   "unknownMemberNoLongerAnOperator": "不明なメンバー（元運用担当者）",
-  "reviewOverdue": "レビュー期限超過：",
+  "reviewOverdue": "レビュー遅延",
   "reviewDue": "レビュー期限",
   "review": "レビュー",
   "controlSaved": "管理策を保存しました。",
