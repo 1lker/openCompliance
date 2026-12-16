@@ -34,7 +34,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use open_compliance_core::api_tokens::{self, Settings};
 
-use super::{SERVER_PATH, enabled, token_scopes};
+use super::{SERVER_PATH, enabled, token_scopes, write_tools};
 use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -452,8 +452,9 @@ pub struct AuthorizationPrompt {
     client_name: String,
     /// Where the browser returns: the redirect URI's scheme and host.
     returns_to: String,
-    /// Whether the client also asks to change the workspace (the `write` scope). The member allows
-    /// that separately, with `allowChanges`; without it the connection only reads.
+    /// Whether the client also asks to change the workspace (the `write` scope) and the member's
+    /// role may make a change through it. The member allows that separately, with `allowChanges`;
+    /// without it the connection only reads.
     requests_changes: bool,
     /// Whether the workspace's MCP server is on. While it is off, the client cannot be allowed.
     enabled: bool,
@@ -494,11 +495,12 @@ pub async fn read_authorization(
         .await
         .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
+    let requests_changes = checked.requests_changes && write_tools::may_change(&member);
     Ok(Json(AuthorizationPrompt {
         access: member,
         client_name: checked.client_name,
         returns_to: returns_to(&checked.redirect_uri),
-        requests_changes: checked.requests_changes,
+        requests_changes,
         enabled,
         problem: checked.problem,
     }))
@@ -513,7 +515,7 @@ pub struct AuthorizationDecision {
     allow: bool,
     /// With `allow`, the member also allows the client to change the workspace, as it asked
     /// (`requestsChanges`). False unless set: the connection only reads. Refused as an invalid
-    /// request when the client did not ask.
+    /// request unless `requestsChanges` is true.
     #[serde(default)]
     allow_changes: bool,
 }
@@ -532,7 +534,7 @@ pub struct AuthorizationAnswer {
     request_body = AuthorizationDecision,
     responses(
         (status = 200, description = "Allowed: the return address carries a one-time code for the client, minutes long. Refused, or a request the client got wrong: it carries the error. Nothing is recorded until the client trades the code", body = AuthorizationAnswer),
-        (status = 400, description = "Invalid request (allowChanges for a client that did not ask to change the workspace among them), an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered)", body = crate::ApiError),
+        (status = 400, description = "Invalid request (also allowChanges when requestsChanges is false), an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered)", body = crate::ApiError),
         (status = 403, description = "Request origin is not allowed", body = crate::ApiError),
         (status = 404, description = "Sign-in for AI assistants is unavailable in this mode", body = crate::ApiError),
         (status = 409, description = "The workspace's MCP server is off (ai_assistant_access_off)", body = crate::ApiError),
@@ -552,7 +554,7 @@ pub async fn decide_authorization(
     } else if !input.allow {
         returning(&state, &checked, &[("error", "access_denied")])
     } else {
-        if input.allow_changes && !checked.requests_changes {
+        if input.allow_changes && !(checked.requests_changes && write_tools::may_change(&member)) {
             return Err(errors::invalid());
         }
         if !enabled(&mut tx, &member.workspace_id)

@@ -235,6 +235,46 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
             .await
             .is_empty()
     );
+
+    // A member whose role may make no change cannot allow one; a grant from a role the member no
+    // longer holds offers and makes no change.
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
+    let refused = create_token_allowing(&app, &tester, "tester-writer", Some(true)).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.text);
+    let (_, testers) = token(&app, &tester, "tester-reader").await;
+    assert!(
+        !tool_names(&app, &testers)
+            .await
+            .iter()
+            .any(|name| name == "add_comment")
+    );
+    sqlx::query(
+        "UPDATE workspace_members SET role = 'tester'
+         WHERE workspace_id = $1 AND member_id = 'participant'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        !tool_names(&app, &participants)
+            .await
+            .iter()
+            .any(|name| name == "add_comment")
+    );
+    let demoted = rpc(
+        &app,
+        &participants,
+        5,
+        "tools/call",
+        json!({"name": "add_comment", "arguments": comment("After the role changed")}),
+    )
+    .await;
+    assert_eq!(demoted.body["error"]["code"], -32602, "{}", demoted.text);
+    assert_eq!(
+        events(&pool, &workspace, "ai_assistant_write").await.len(),
+        calls.len()
+    );
 }
 
 #[tokio::test]

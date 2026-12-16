@@ -2,7 +2,7 @@
 //! message per POST and no event stream. It is stateless: no session is kept between calls, and
 //! every call proves its AI assistant token again. It offers tools only. Every tool reads, except
 //! the few in `write_tools`, which change the workspace and are listed and answered only for a
-//! token whose member allowed changes.
+//! token whose member allowed changes, each only while the member's role may use it.
 
 use axum::{
     Extension,
@@ -14,7 +14,7 @@ use axum::{
 use serde_json::{Value, json};
 
 use open_compliance_core::{
-    access::assistant::Assistant,
+    access::{Member, assistant::Assistant},
     api_tokens::{self, ApiToken},
     route_guard::{InternalAnswer, InternalApi},
 };
@@ -81,12 +81,12 @@ fn initialize(params: Option<&Value>) -> Value {
     })
 }
 
-/// The tools the token's connection may call: the reads, and the changes when its member allowed
-/// them.
-fn list_tools(allows_changes: bool) -> Value {
+/// The tools a connection may call: the reads, and when its member allowed changes (`changer`),
+/// the changes that member's role may make.
+fn list_tools(changer: Option<&Member>) -> Value {
     let mut listed: Vec<Value> = tools::TOOLS.iter().map(tools::describe).collect();
-    if allows_changes {
-        listed.extend(write_tools::TOOLS.iter().map(write_tools::describe));
+    if let Some(member) = changer {
+        listed.extend(write_tools::usable_by(member).map(write_tools::describe));
     }
     json!({"tools": listed})
 }
@@ -271,7 +271,10 @@ pub async fn serve(
     let answer = match method {
         "initialize" => result(&id, initialize(params)),
         "ping" => result(&id, json!({})),
-        "tools/list" => result(&id, list_tools(assistant.allows_changes())),
+        "tools/list" => result(
+            &id,
+            list_tools(assistant.allows_changes().then_some(&token.creator)),
+        ),
         "tools/call" => {
             let name = params
                 .and_then(|params| params.get("name"))
@@ -303,15 +306,20 @@ pub async fn serve(
                     &error(&id, INVALID_PARAMS, &format!("Unknown tool: {name}")),
                 ));
             };
-            if !assistant.allows_changes() {
+            let refused = if !assistant.allows_changes() {
+                Some("the member did not allow this connection to make changes")
+            } else if !tool.admits.admits(&token.creator) {
+                Some("the member's role may not use it")
+            } else {
+                None
+            };
+            if let Some(why) = refused {
                 return Ok(json_response(
                     StatusCode::OK,
                     &error(
                         &id,
                         INVALID_PARAMS,
-                        &format!(
-                            "{name} changes the workspace, and the member did not allow this connection to make changes"
-                        ),
+                        &format!("{name} changes the workspace, and {why}"),
                     ),
                 ));
             }
@@ -352,6 +360,7 @@ pub async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use open_compliance_core::{access::Role, capabilities::Preset};
 
     #[test]
     fn initialize_answers_the_clients_version_when_it_is_spoken_and_the_newest_otherwise() {
@@ -374,9 +383,18 @@ mod tests {
             .collect()
     }
 
+    fn member(role: Role) -> Member {
+        Member::new(
+            "w",
+            "m",
+            role,
+            &[Preset::Administrator, Preset::ComplianceManager],
+        )
+    }
+
     #[test]
     fn a_read_only_connection_lists_only_tools_that_read() {
-        let listed = list_tools(false);
+        let listed = list_tools(None);
         for tool in listed["tools"].as_array().unwrap() {
             assert_eq!(
                 tool["annotations"]["readOnlyHint"], true,
@@ -395,8 +413,14 @@ mod tests {
     }
 
     #[test]
-    fn a_connection_allowed_to_change_lists_the_reads_and_then_the_changes() {
-        let listed = list_tools(true);
+    fn a_connection_allowed_to_change_lists_the_reads_and_then_the_changes_its_role_may_make() {
+        // A reviewer whose connection holds the grant, from a role they no longer hold, still
+        // only reads.
+        assert_eq!(
+            names(&list_tools(Some(&member(Role::Reviewer)))),
+            names(&list_tools(None))
+        );
+        let listed = list_tools(Some(&member(Role::Participant)));
         let names = names(&listed);
         assert_eq!(names.len(), tools::TOOLS.len() + write_tools::TOOLS.len());
         let (reads, changes) = names.split_at(tools::TOOLS.len());

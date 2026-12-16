@@ -746,7 +746,7 @@
             }
           },
           "400": {
-            "description": "Invalid name, request ID or expiry: the expiry must be after today",
+            "description": "Invalid name, request ID or expiry: the expiry must be after today. Or allowChanges from a member whose role may make no change through the MCP server",
             "content": {
               "application/json": {
                 "schema": {
@@ -49840,7 +49840,7 @@
             }
           },
           "400": {
-            "description": "Invalid request (allowChanges for a client that did not ask to change the workspace among them), an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered)",
+            "description": "Invalid request (also allowChanges when requestsChanges is false), an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered)",
             "content": {
               "application/json": {
                 "schema": {
@@ -84308,7 +84308,7 @@
           },
           "allowChanges": {
             "type": "boolean",
-            "description": "With `allow`, the member also allows the client to change the workspace, as it asked\n(`requestsChanges`). False unless set: the connection only reads. Refused as an invalid\nrequest when the client did not ask."
+            "description": "With `allow`, the member also allows the client to change the workspace, as it asked\n(`requestsChanges`). False unless set: the connection only reads. Refused as an invalid\nrequest unless `requestsChanges` is true."
           },
           "request": {
             "$ref": "#/components/schemas/AuthorizationRequest",
@@ -84349,7 +84349,7 @@
           },
           "requestsChanges": {
             "type": "boolean",
-            "description": "Whether the client also asks to change the workspace (the `write` scope). The member allows\nthat separately, with `allowChanges`; without it the connection only reads."
+            "description": "Whether the client also asks to change the workspace (the `write` scope) and the member's\nrole may make a change through it. The member allows that separately, with `allowChanges`;\nwithout it the connection only reads."
           },
           "returnsTo": {
             "type": "string",
@@ -94772,7 +94772,7 @@
         "properties": {
           "allowChanges": {
             "type": "boolean",
-            "description": "Whether the assistant may also call the MCP server's tools that change the workspace, as\nthe member and only where the member's role may. False unless set: the token only reads."
+            "description": "Whether the assistant may also call the MCP server's tools that change the workspace, as\nthe member and only where the member's role may. False unless set: the token only reads.\nRefused as an invalid request when the member's role may make no change through them (a\nreviewer's or a tester's)."
           },
           "expiresOn": {
             "type": "string",

@@ -13584,7 +13584,7 @@ export interface components {
             /**
              * @description With `allow`, the member also allows the client to change the workspace, as it asked
              *     (`requestsChanges`). False unless set: the connection only reads. Refused as an invalid
-             *     request when the client did not ask.
+             *     request unless `requestsChanges` is true.
              */
             allowChanges?: boolean;
             /** @description The authorization request as the browser's address carried it. */
@@ -13603,8 +13603,9 @@ export interface components {
              */
             problem: string | null;
             /**
-             * @description Whether the client also asks to change the workspace (the `write` scope). The member allows
-             *     that separately, with `allowChanges`; without it the connection only reads.
+             * @description Whether the client also asks to change the workspace (the `write` scope) and the member's
+             *     role may make a change through it. The member allows that separately, with `allowChanges`;
+             *     without it the connection only reads.
              */
             requestsChanges: boolean;
             /** @description Where the browser returns: the redirect URI's scheme and host. */
@@ -16646,6 +16647,8 @@ export interface components {
             /**
              * @description Whether the assistant may also call the MCP server's tools that change the workspace, as
              *     the member and only where the member's role may. False unless set: the token only reads.
+             *     Refused as an invalid request when the member's role may make no change through them (a
+             *     reviewer's or a tester's).
              */
             allowChanges?: boolean;
             /**
@@ -40136,7 +40139,7 @@ export interface operations {
                     "application/json": components["schemas"]["CreatedAiAssistantToken"];
                 };
             };
-            /** @description Invalid name, request ID or expiry: the expiry must be after today */
+            /** @description Invalid name, request ID or expiry: the expiry must be after today. Or allowChanges from a member whose role may make no change through the MCP server */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -79633,7 +79636,7 @@ export interface operations {
                     "application/json": components["schemas"]["AuthorizationAnswer"];
                 };
             };
-            /** @description Invalid request (allowChanges for a client that did not ask to change the workspace among them), an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered) */
+            /** @description Invalid request (also allowChanges when requestsChanges is false), an unknown client (oauth_client_unknown), or a return address it did not register (oauth_redirect_unregistered) */
             400: {
                 headers: {
                     [name: string]: unknown;

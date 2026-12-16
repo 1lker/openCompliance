@@ -1,9 +1,14 @@
 //! The MCP server's tools that change the workspace, offered only to a connection whose member
-//! allowed changes. Each sends one of the workspace's own write routes as the member the AI
-//! assistant token belongs to, through the same guard and role checks as the browser. A tool names
-//! the route's path and the body fields an assistant may set; the server adds the member's own
-//! workspace and member IDs and a request ID it draws, and nothing else reaches the route.
+//! allowed changes, and only those the member's role may use. Each sends one of the workspace's own
+//! write routes as the member the AI assistant token belongs to, through the same guard and role
+//! checks as the browser. A tool names the route's path and the body fields an assistant may set;
+//! the server adds the member's own workspace and member IDs and a request ID it draws, and nothing
+//! else reaches the route.
 
+use open_compliance_core::{
+    access::Member,
+    route_guard::{self, Admits},
+};
 use serde_json::{Map, Value, json};
 
 use super::tools::{ArgumentError, encode};
@@ -69,6 +74,8 @@ pub(crate) struct WriteTool {
     pub filled: &'static [Filled],
     /// Calling it again with the same arguments changes nothing more.
     pub idempotent: bool,
+    /// Who the route admits, as it is registered.
+    pub admits: &'static Admits,
 }
 
 /// The longest one-line argument.
@@ -130,6 +137,7 @@ pub(crate) const TOOLS: &[WriteTool] = &[
         ],
         filled: &[Filled::WorkspaceId, Filled::MemberId, Filled::RequestId],
         idempotent: false,
+        admits: &route_guard::COMMENTERS,
     },
     WriteTool {
         name: "resolve_comment_thread",
@@ -139,6 +147,7 @@ pub(crate) const TOOLS: &[WriteTool] = &[
         arguments: &[THREAD],
         filled: &[Filled::WorkspaceId, Filled::MemberId],
         idempotent: true,
+        admits: &route_guard::COMMENTERS,
     },
     WriteTool {
         name: "reopen_comment_thread",
@@ -148,11 +157,23 @@ pub(crate) const TOOLS: &[WriteTool] = &[
         arguments: &[THREAD],
         filled: &[Filled::WorkspaceId, Filled::MemberId],
         idempotent: true,
+        admits: &route_guard::COMMENTERS,
     },
 ];
 
 pub(crate) fn find(name: &str) -> Option<&'static WriteTool> {
     TOOLS.iter().find(|tool| tool.name == name)
+}
+
+/// The tools `member`'s role may use, in [`TOOLS`] order.
+pub(crate) fn usable_by(member: &Member) -> impl Iterator<Item = &'static WriteTool> {
+    TOOLS.iter().filter(|tool| tool.admits.admits(member))
+}
+
+/// Whether `member`'s role may use at least one tool that changes the workspace: only then may a
+/// connection of theirs be allowed changes.
+pub(crate) fn may_change(member: &Member) -> bool {
+    usable_by(member).next().is_some()
 }
 
 /// The tool as `tools/list` describes it.
@@ -350,6 +371,20 @@ mod tests {
             let described = describe(tool);
             assert_eq!(described["annotations"]["readOnlyHint"], false);
             assert_eq!(described["annotations"]["destructiveHint"], false);
+        }
+    }
+
+    #[test]
+    fn only_a_role_that_takes_part_in_discussions_may_allow_changes() {
+        use open_compliance_core::{access::Role, capabilities::Preset};
+
+        let member = |role| Member::new("w", "m", role, &[Preset::ComplianceManager]);
+        for role in [Role::Operator, Role::Participant] {
+            assert!(may_change(&member(role)), "{role:?}");
+            assert_eq!(usable_by(&member(role)).count(), TOOLS.len());
+        }
+        for role in [Role::Reviewer, Role::Tester] {
+            assert!(!may_change(&member(role)), "{role:?}");
         }
     }
 

@@ -556,6 +556,30 @@ async fn a_client_changes_the_workspace_only_when_it_asks_and_the_member_allows_
         assert_eq!(prompt.body["requestsChanges"], requests_changes);
     }
 
+    // A member whose role may make no change is not asked, and cannot allow one.
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
+    let mut asking = authorization(&client, REDIRECT);
+    asking["scope"] = json!("read write");
+    let prompt = send(
+        &app,
+        Method::GET,
+        &query(&asking),
+        Credentials::Session(&tester),
+        None,
+    )
+    .await;
+    assert_eq!(prompt.status, StatusCode::OK, "{}", prompt.text);
+    assert_eq!(prompt.body["requestsChanges"], false);
+    let refused = send(
+        &app,
+        Method::POST,
+        "/api/oauth/authorize",
+        Credentials::Session(&tester),
+        Some(json!({"request": asking, "allow": true, "allowChanges": true})),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.text);
+
     // The member cannot allow changes the client did not ask for.
     let unasked = send(
         &app,

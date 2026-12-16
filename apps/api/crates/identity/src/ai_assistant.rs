@@ -245,6 +245,8 @@ pub struct CreateAiAssistantToken {
     expires_on: NaiveDate,
     /// Whether the assistant may also call the MCP server's tools that change the workspace, as
     /// the member and only where the member's role may. False unless set: the token only reads.
+    /// Refused as an invalid request when the member's role may make no change through them (a
+    /// reviewer's or a tester's).
     #[serde(default)]
     allow_changes: bool,
 }
@@ -266,7 +268,7 @@ pub struct CreatedAiAssistantToken {
     request_body = CreateAiAssistantToken,
     responses(
         (status = 200, description = "Token created for the signed-in member: it reads the workspace through the MCP server as that member, and changes nothing unless allowChanges was set. Its value is in this response once. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned", body = CreatedAiAssistantToken),
-        (status = 400, description = "Invalid name, request ID or expiry: the expiry must be after today", body = crate::ApiError),
+        (status = 400, description = "Invalid name, request ID or expiry: the expiry must be after today. Or allowChanges from a member whose role may make no change through the MCP server", body = crate::ApiError),
         (status = 403, description = "Request origin is not allowed", body = crate::ApiError),
         (status = 404, description = "AI assistant access is unavailable in this mode", body = crate::ApiError),
         (status = 409, description = "The workspace's MCP server is off (ai_assistant_access_off), the member already holds the most active AI assistant tokens (ai_assistant_token_limit: revoke one first), or the request ID was used for a different request", body = crate::ApiError),
@@ -287,6 +289,9 @@ pub async fn create_token(
     }
     let name =
         validation::single_line_text(&input.name, limits::TITLE_MAX).ok_or_else(errors::invalid)?;
+    if input.allow_changes && !write_tools::may_change(&actor) {
+        return Err(errors::invalid());
+    }
     let ExpiryAt { at, choice: expiry } = expiry_choice(&mut tx, settings(extension))
         .await
         .map_err(errors::database_unavailable)?;
