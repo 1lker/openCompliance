@@ -558,7 +558,7 @@ async fn an_assistant_creates_a_task_only_for_a_member_who_manages_the_program()
     for kind in ["ai_assistant_write", "ai_assistant_write_refused"] {
         assert_eq!(
             events(&pool, &workspace, kind).await,
-            [call.clone()],
+            std::slice::from_ref(&call),
             "{kind}"
         );
     }
