@@ -218,7 +218,6 @@ define_openapi! {
         change_records::routes::list,
         change_records::routes::create,
         change_records::routes::systems,
-        change_records::routes::read_settings,
         change_records::routes::update_settings,
         change_records::routes::detail,
         change_records::routes::update,

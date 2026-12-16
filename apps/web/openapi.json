@@ -9334,65 +9334,6 @@
       }
     },
     "/api/changes/settings": {
-      "get": {
-        "tags": [
-          "change_records::routes"
-        ],
-        "operationId": "getChangeSettings",
-        "responses": {
-          "200": {
-            "description": "Workspace emergency post-implementation approval window setting",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChangeSettingsResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A current session is required",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "The route does not admit the member's role",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Unavailable in the public demo",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "Settings could not be read",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "x-required-capability": "program_management:workspace | participant | reviewer"
-      },
       "put": {
         "tags": [
           "change_records::routes"
