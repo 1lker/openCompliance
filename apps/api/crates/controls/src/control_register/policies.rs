@@ -30,6 +30,7 @@ pub mod import;
 pub mod links;
 pub mod pdf;
 pub mod roster;
+pub mod signatures;
 pub mod timeline;
 pub mod transitions;
 
@@ -48,6 +49,22 @@ const REVISION_SELECT_BODY: &str = concat!("draft.policy_id::text AS policy_id,d
         FROM program_policy_draft_edits edit
         WHERE (edit.workspace_id,edit.policy_id,edit.revision)=(draft.workspace_id,draft.policy_id,draft.revision)
     ), '[]'::jsonb) AS edited_by_member_ids,
+    COALESCE((
+        SELECT jsonb_agg(jsonb_build_object(
+            'person',", person_sql!("participant.workspace_id", "participant.member_id"), ",
+            'duty',participant.duty,'decision',vote.decision,'decidedAt',vote.voted_at,
+            'reason',vote.reason,'singleOperator',vote.single_operator,
+            'requestId',request.id::text,'signedAt',signature.signed_at
+        ) ORDER BY participant.assigned_at,participant.member_id)
+        FROM policy_participants participant
+        LEFT JOIN policy_votes vote USING (workspace_id,policy_id,revision,duty,member_id)
+        LEFT JOIN document_signature_requests request ON participant.duty='signatory'
+          AND request.document_kind='policy' AND request.document_id=participant.policy_id::text
+          AND (request.workspace_id,request.revision,request.member_id)=
+              (participant.workspace_id,participant.revision,participant.member_id)
+        LEFT JOIN document_signatures signature ON (signature.workspace_id,signature.request_id)=(request.workspace_id,request.id)
+        WHERE (participant.workspace_id,participant.policy_id,participant.revision)=(draft.workspace_id,draft.policy_id,draft.revision)
+    ), '[]'::jsonb) AS participants,
     CASE WHEN draft.change_class IS NULL THEN 'null'::jsonb ELSE jsonb_build_object(
         'class',draft.change_class,'reason',draft.change_reason
     ) END AS change,
@@ -298,6 +315,9 @@ struct PolicyRevision {
     #[sqlx(json)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     edited_by_member_ids: Vec<String>,
+    #[sqlx(json)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    participants: Vec<signatures::Participant>,
     state: PolicyLifecycleState,
     #[sqlx(json)]
     #[schema(required = true)]
