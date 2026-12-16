@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -28,8 +31,8 @@ export function approvalSummary(
 ): string {
   const retrospective = assessment.retrospectivelyApproved ?? 0;
   const totalApproved = assessment.approved + retrospective;
-  const base = `${totalApproved} of ${assessment.sampledTickets} approved`;
-  return retrospective > 0 ? `${base} (${retrospective} retrospective)` : base;
+  const base = connectorText("providers.common.ofApproved", { v0: formatCount(totalApproved), v1: formatCount(assessment.sampledTickets) });
+  return retrospective > 0 ? connectorText("providers.common.retrospective", { v0: base, v1: retrospective }) : base;
 }
 
 function emergencyPolicyText(
@@ -38,36 +41,36 @@ function emergencyPolicyText(
 ): string | null {
   if (emergencyLabel === null && retrospectiveApprovalDays === null) return null;
   if (emergencyLabel !== null && retrospectiveApprovalDays !== null) {
-    return `Emergency changes labeled ${emergencyLabel} may be approved within ${daysText(retrospectiveApprovalDays)} after implementation.`;
+    return connectorText("providers.common.emergencyChangesLabeledMayBeApprovedWithinAfter", { v0: emergencyLabel, v1: daysText(retrospectiveApprovalDays) });
   }
   if (emergencyLabel !== null) {
-    return `Emergency change label ${emergencyLabel} is set; set a retrospective approval window to allow post-implementation emergency approvals.`;
+    return connectorText("providers.common.emergencyChangeLabelIsSetSetARetrospective", { v0: emergencyLabel });
   }
-  return `Retrospective approval window is ${daysText(retrospectiveApprovalDays)}; set an emergency change label to identify emergency changes.`;
+  return connectorText("providers.common.retrospectiveApprovalWindowIsSetAnEmergencyChange", { v0: daysText(retrospectiveApprovalDays) });
 }
 
 function daysText(days: number | null): string {
-  if (days === null) return "Not set";
-  return days === 1 ? "1 day" : `${days} days`;
+  if (days === null) return connectorText("providers.common.notSet");
+  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
 }
 
 function listText(values: readonly string[] | null, pluralLabel: string): string {
-  if (values === null) return "Not set";
-  if (values.length === 0) return "None";
+  if (values === null) return connectorText("providers.common.notSet");
+  if (values.length === 0) return connectorText("providers.common.none");
   if (values.length <= 3) return values.join(", ");
   return `${values.length} ${pluralLabel}`;
 }
 
 function issueTypesText(values: readonly string[] | null): string {
-  if (values === null) return "Not set";
-  if (values.length === 0) return "All issue types";
+  if (values === null) return connectorText("providers.common.notSet");
+  if (values.length === 0) return connectorText("providers.jira.allIssueTypes");
   if (values.length <= 2) return values.join(", ");
-  return `${values.length} issue types`;
+  return connectorText("providers.jira.issueTypes", { v0: formatCount(values.length) });
 }
 
 function approvalRuleLabel(rule: JiraApprovalRule | null): string | null {
-  if (rule === "jsm_approval_record") return "JSM approval";
-  if (rule === "workflow_status_transition") return "Workflow transition";
+  if (rule === "jsm_approval_record") return connectorText("providers.jira.jsmApproval");
+  if (rule === "workflow_status_transition") return connectorText("providers.jira.workflowTransition");
   return null;
 }
 
@@ -89,7 +92,7 @@ function pullRequestLabel(pr: JiraLinkedPullRequest, index: number): string {
   } catch {
     // Fall back to generic label below.
   }
-  return `Pull request ${index + 1}`;
+  return connectorText("providers.common.pullRequest", { v0: index + 1 });
 }
 
 function LinkedPullRequests({ links }: { links: readonly JiraLinkedPullRequest[] }) {
@@ -110,11 +113,11 @@ function changeEmptyReason(connection: JiraConnection): string {
   const run = connection.latestRun;
   if (!run) {
     return connection.disconnected
-      ? "No run yet. Reconnect Jira Cloud to sample change tickets."
-      : "No run yet. Configure settings on Tests, then choose Run now to read sampled change tickets from Jira Cloud.";
+      ? connectorText("providers.jira.noRunYetReconnectJiraCloudToSample")
+      : connectorText("providers.jira.noRunYetConfigureSettingsOnTestsThen");
   }
   if (run.failure !== null) {
-    return "The latest run could not read change tickets from Jira Cloud, so no tickets were evaluated. Fix the connection issue above and run again.";
+    return connectorText("providers.jira.theLatestRunCouldNotReadChangeTickets");
   }
   const overlapping = overlappingJiraStatuses(connection.parameters);
   const hasUnset = run.assessment.missingParameters.length > 0
@@ -126,53 +129,53 @@ function changeEmptyReason(connection: JiraConnection): string {
     && overlapping.length > 0;
   if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
     return overlapping.length > 0
-      ? `Approved and implemented statuses overlap (${overlapping.join(", ")}). Make them disjoint on the test's Settings page, then run again.`
-      : "Approved and implemented statuses overlapped during the latest run. Confirm they are disjoint on the test's Settings page, then run again.";
+      ? connectorText("providers.jira.approvedAndImplementedStatusesOverlapMakeThemDisjoint", { v0: overlapping.join(", ") })
+      : connectorText("providers.jira.approvedAndImplementedStatusesOverlappedDuringTheLatest2");
   }
   if (hasUnset && hasOverlap) {
     return overlapping.length > 0
-      ? `Set the missing Jira test settings and make approved and implemented statuses disjoint (${overlapping.join(", ")}) on the test's Settings page, then run again.`
-      : "Set the missing Jira test settings and confirm approved and implemented statuses are disjoint on the test's Settings page, then run again.";
+      ? connectorText("providers.jira.setTheMissingJiraTestSettingsAndMake", { v0: overlapping.join(", ") })
+      : connectorText("providers.jira.setTheMissingJiraTestSettingsAndConfirm");
   }
   if (hasUnset) {
     const missing = run.assessment.missingParameters;
     const emergencyOnly = missing.length > 0
       && missing.every((param) => param === "emergency_label" || param === "retrospective_approval_days");
     if (emergencyOnly) {
-      return "Set both the emergency change label and retrospective approval window (or clear both) on the test's Settings page, then run again.";
+      return connectorText("providers.common.setBothTheEmergencyChangeLabelAndRetrospective2");
     }
-    return "Set Jira project keys, issue types, approved statuses for non-Service Management projects, implemented statuses, and the audit period on the test's Settings page, then run again.";
+    return connectorText("providers.jira.setJiraProjectKeysIssueTypesApprovedStatuses");
   }
   if (connection.scopes.some((scope) => scope.granted === false)) {
-    return "Jira Cloud refused a required read scope, so no tickets were evaluated. Grant the missing scope and run again.";
+    return connectorText("providers.jira.jiraCloudRefusedARequiredReadScopeSo");
   }
   if (run.assessment.coverageReasons.includes("rate_limit")) {
-    return "Jira Cloud rate-limited the ticket listing before tickets could be evaluated. Run again later.";
+    return connectorText("providers.jira.jiraCloudRateLimitedTheTicketListingBefore");
   }
   if (run.assessment.coverageReasons.includes("pagination_gap")) {
-    return "The Jira Cloud ticket listing ended early due to a pagination gap. Run again to verify the full sample.";
+    return connectorText("providers.jira.theJiraCloudTicketListingEndedEarlyDue");
   }
   if (connection.health === "revoked") {
-    return "Jira Cloud refused the credentials. Ask the server administrator to update them, then run again.";
+    return connectorText("providers.jira.jiraCloudRefusedTheCredentialsAskTheServer");
   }
   if (run.assessment.coverage !== "complete") {
-    return "The latest run did not read Jira Cloud tickets in full. Run again or inspect the latest check for details.";
+    return connectorText("providers.jira.theLatestRunDidNotReadJiraCloud");
   }
-  return "No implemented change tickets matched the configured projects, issue types, statuses, and audit period in the latest run. Confirm Browse projects access, issue security levels, and test settings, then run again.";
+  return connectorText("providers.jira.noImplementedChangeTicketsMatchedTheConfiguredProjects");
 }
 
 function accessEmptyReason(connection: JiraConnection): string {
   const run = connection.latestRun;
   if (!run) {
     return connection.disconnected
-      ? "No run yet. Reconnect Jira Cloud to sample access-request tickets."
-      : "No run yet. Configure settings on Tests, then choose Run now to read sampled access-request tickets from Jira Cloud.";
+      ? connectorText("providers.jira.noRunYetReconnectJiraCloudToSample2")
+      : connectorText("providers.jira.noRunYetConfigureSettingsOnTestsThen2");
   }
   if (!run.accessRequests) {
-    return "The latest run predates separate access-request checks. Configure access-request test settings and choose Run again to evaluate access requests.";
+    return connectorText("providers.common.theLatestRunPredatesSeparateAccessRequestChecks");
   }
   if (run.failure !== null) {
-    return "The latest run could not read access-request tickets from Jira Cloud, so no tickets were evaluated. Fix the connection issue above and run again.";
+    return connectorText("providers.jira.theLatestRunCouldNotReadAccessRequest");
   }
   const { assessment } = run.accessRequests;
   const overlapping = overlappingJiraAccessStatuses(connection.accessRequestParameters);
@@ -185,40 +188,41 @@ function accessEmptyReason(connection: JiraConnection): string {
     && overlapping.length > 0;
   if ((hasOverlap && !hasUnset) || legacyOverlapOnly) {
     return overlapping.length > 0
-      ? `Approved and access granted statuses overlap (${overlapping.join(", ")}). Make them disjoint on the access-request test's Settings page, then run again.`
-      : "Approved and access granted statuses overlapped during the latest run. Confirm they are disjoint on the access-request test's Settings page, then run again.";
+      ? connectorText("providers.jira.approvedAndAccessGrantedStatusesOverlapMakeThem", { v0: overlapping.join(", ") })
+      : connectorText("providers.jira.approvedAndAccessGrantedStatusesOverlappedDuringThe2");
   }
   if (hasUnset && hasOverlap) {
     return overlapping.length > 0
-      ? `Set the missing Jira access-request test settings and make approved and access granted statuses disjoint (${overlapping.join(", ")}) on the access-request test's Settings page, then run again.`
-      : "Set the missing Jira access-request test settings and confirm approved and access granted statuses are disjoint on the access-request test's Settings page, then run again.";
+      ? connectorText("providers.jira.setTheMissingJiraAccessRequestTestSettings", { v0: overlapping.join(", ") })
+      : connectorText("providers.jira.setTheMissingJiraAccessRequestTestSettings2");
   }
   if (hasUnset) {
-    return "Set Jira access request project keys, issue types, approved statuses for non-Service Management projects, access granted statuses, and the audit period on the access-request test's Settings page, then run again.";
+    return connectorText("providers.jira.setJiraAccessRequestProjectKeysIssueTypes");
   }
   if (connection.scopes.some((scope) => scope.granted === false)) {
-    return "Jira Cloud refused a required read scope, so no access-request tickets were evaluated. Grant the missing scope and run again.";
+    return connectorText("providers.jira.jiraCloudRefusedARequiredReadScopeSo2");
   }
   if (assessment.coverageReasons.includes("rate_limit")) {
-    return "Jira Cloud rate-limited the ticket listing before access-request tickets could be evaluated. Run again later.";
+    return connectorText("providers.jira.jiraCloudRateLimitedTheTicketListingBefore2");
   }
   if (assessment.coverageReasons.includes("pagination_gap")) {
-    return "The Jira Cloud ticket listing ended early due to a pagination gap. Run again to verify the full sample.";
+    return connectorText("providers.jira.theJiraCloudTicketListingEndedEarlyDue");
   }
   if (connection.health === "revoked") {
-    return "Jira Cloud refused the credentials. Ask the server administrator to update them, then run again.";
+    return connectorText("providers.jira.jiraCloudRefusedTheCredentialsAskTheServer");
   }
   if (assessment.coverage !== "complete") {
-    return "The latest run did not read Jira Cloud access-request tickets in full. Run again or inspect the latest check for details.";
+    return connectorText("providers.jira.theLatestRunDidNotReadJiraCloud2");
   }
-  return "No granted access-request tickets matched the configured projects, issue types, statuses, and audit period in the latest run. Confirm Browse projects access, issue security levels, and test settings, then run again.";
+  return connectorText("providers.jira.noGrantedAccessRequestTicketsMatchedTheConfigured");
 }
 
 type TicketTableKind = "change" | "access";
 
 function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[]; kind: TicketTableKind }) {
+  const { t } = useTranslation("evidence-connectors");
   const isAccess = kind === "access";
-  const completionLabel = isAccess ? "Granted" : "Implemented";
+  const completionLabel = isAccess ? t("providers.common.granted") : t("providers.common.implemented");
 
   const ticketCell = (item: JiraTicketResult) => (
     <TightStack>
@@ -233,7 +237,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
 
   const requesterCell = (item: JiraTicketResult) => {
     const name = actorText(item.requester);
-    return name ? <Text>{name}</Text> : <Text color="secondary">Missing</Text>;
+    return name ? <Text>{name}</Text> : <Text color="secondary">{t("providers.common.missing")}</Text>;
   };
 
   const approvalCell = (item: JiraTicketResult) => {
@@ -241,19 +245,19 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
     const showDeadline = !isAccess
       && item.retrospectiveDeadline !== null
       && item.standing !== "retrospectively_approved";
-    const deadlineLabel = item.standing === "emergency_approval_pending" ? "Due" : "Deadline";
+    const deadlineLabel = item.standing === "emergency_approval_pending" ? t("providers.common.due") : t("providers.common.deadline");
     if (!approver && !item.approvalAt) {
       if (showDeadline && item.retrospectiveDeadline) {
         return (
           <TightStack>
-            <Text color="secondary">None recorded</Text>
+            <Text color="secondary">{t("providers.common.noneRecorded")}</Text>
             <Text type="supporting" color="secondary">
               {deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime />
             </Text>
           </TightStack>
         );
       }
-      return <Text color="secondary">None recorded</Text>;
+      return <Text color="secondary">{t("providers.common.noneRecorded")}</Text>;
     }
     return (
       <TightStack>
@@ -271,7 +275,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
   const completionCell = (item: JiraTicketResult) => (
     item.implementedAt
       ? <DateText value={item.implementedAt} withTime />
-      : <Text color="secondary">Not recorded</Text>
+      : <Text color="secondary">{t("providers.common.notRecorded")}</Text>
   );
 
   const standingCell = (item: JiraTicketResult) => (
@@ -279,14 +283,14 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
       kind="ticketing_approval"
       state={item.standing}
       detail={!isAccess && item.emergencyLabelMatched && item.standing !== "approved"
-        ? `Emergency: ${item.emergencyLabelMatched}`
+        ? t("providers.common.emergency", { v0: item.emergencyLabelMatched })
         : undefined}
     />
   );
 
   const narrowColumns: TableColumn<JiraTicketResult>[] = [{
     key: "ticket",
-    header: "Ticket",
+    header: t("providers.jira.ticket"),
     width: proportional(1),
     renderCell: (item) => {
       const requester = actorText(item.requester);
@@ -295,13 +299,13 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
       const showDeadline = !isAccess
         && item.retrospectiveDeadline !== null
         && item.standing !== "retrospectively_approved";
-      const deadlineLabel = item.standing === "emergency_approval_pending" ? "Due" : "Deadline";
+      const deadlineLabel = item.standing === "emergency_approval_pending" ? t("providers.common.due") : t("providers.common.deadline");
       const approvalFact = approver && item.approvalAt
-        ? <>Approved by {approver}, <DateText value={item.approvalAt} withTime /></>
+        ? <>{t("providers.common.approvedBy")} {approver}, <DateText value={item.approvalAt} withTime /></>
         : approver
-          ? `Approved by ${approver}`
+          ? t("providers.common.approvedBy2", { v0: approver })
           : item.approvalAt
-            ? <>Approved <DateText value={item.approvalAt} withTime /></>
+            ? <>{t("providers.common.approved")} <DateText value={item.approvalAt} withTime /></>
             : null;
       const deadlineFact = showDeadline && item.retrospectiveDeadline
         ? <>{deadlineLabel} <DateText value={item.retrospectiveDeadline} withTime /></>
@@ -314,7 +318,7 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
           </InlineRow>
           <InlineFacts
             items={[
-              requester ? `Requester ${requester}` : "Requester missing",
+              requester ? t("providers.jira.requester", { v0: requester }) : t("providers.jira.requesterMissing"),
               approvalFact,
               deadlineFact,
               item.implementedAt ? <>{completionLabel} <DateText value={item.implementedAt} withTime /></> : null,
@@ -334,17 +338,17 @@ function TicketsTable({ tickets, kind }: { tickets: readonly JiraTicketResult[];
   }];
 
   const columns: TableColumn<JiraTicketResult>[] = [
-    { key: "ticket", header: "Ticket", width: proportional(1.5, { minWidth: 0 }), renderCell: ticketCell },
-    { key: "requester", header: "Requester", width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
-    { key: "approval", header: "Approval", width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
+    { key: "ticket", header: t("providers.jira.ticket"), width: proportional(1.5, { minWidth: 0 }), renderCell: ticketCell },
+    { key: "requester", header: t("providers.jira.requester2"), width: proportional(0.85, { minWidth: 0 }), renderCell: requesterCell },
+    { key: "approval", header: t("providers.common.approval"), width: proportional(1.15, { minWidth: 0 }), renderCell: approvalCell },
     { key: "implemented", header: completionLabel, width: proportional(0.9, { minWidth: 0 }), renderCell: completionCell },
-    { key: "standing", header: "Status", width: proportional(1.5, { minWidth: 0 }), renderCell: standingCell },
+    { key: "standing", header: t("providers.common.status"), width: proportional(1.5, { minWidth: 0 }), renderCell: standingCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label={isAccess ? "Jira Cloud sampled access requests" : "Jira Cloud sampled change tickets"}
+      aria-label={isAccess ? t("providers.jira.jiraCloudSampledAccessRequests") : t("providers.jira.jiraCloudSampledChangeTickets")}
       data={tickets}
       idKey="key"
       columns={columns}
@@ -361,6 +365,7 @@ export default function JiraTicketsRegion({
 }: {
   connection: JiraConnection;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { parameters, latestRun: run } = connection;
   const assessment = run && (run.failure === null || run.assessment.tickets.length > 0)
     ? run.assessment
@@ -376,25 +381,25 @@ export default function JiraTicketsRegion({
 
   return (
     <Region
-      title="Change tickets"
+      title={t("providers.common.changeTickets")}
       meta={meta}
-      description="Implemented change tickets from configured Jira projects."
-      actions={<ActionLink href={testRecordHref(JIRA_RULE_ID, "settings")} label="Test settings" />}
+      description={t("providers.jira.implementedChangeTicketsFromConfiguredJiraProjects")}
+      actions={<ActionLink href={testRecordHref(JIRA_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />}
     >
-      <Facts placement="page" aria-label="Change approval check parameters">
-        <MetadataListItem label="Projects">
+      <Facts placement="page" aria-label={t("providers.common.changeApprovalCheckParameters")}>
+        <MetadataListItem label={t("providers.jira.projects")}>
           <BreakAtSeparators value={listText(parameters.projectKeys, "projects")} />
         </MetadataListItem>
-        <MetadataListItem label="Issue types">
+        <MetadataListItem label={t("providers.jira.issueTypes2")}>
           <BreakAtSeparators value={issueTypesText(parameters.issueTypes)} />
         </MetadataListItem>
-        <MetadataListItem label="Approved statuses">
+        <MetadataListItem label={t("providers.jira.approvedStatuses")}>
           <BreakAtSeparators value={listText(parameters.approvedStatuses, "statuses")} />
         </MetadataListItem>
-        <MetadataListItem label="Implemented statuses">
+        <MetadataListItem label={t("providers.jira.implementedStatuses")}>
           <BreakAtSeparators value={listText(parameters.implementedStatuses, "statuses")} />
         </MetadataListItem>
-        <MetadataListItem label="Audit period">{daysText(parameters.lookbackDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.auditPeriod")}>{daysText(parameters.lookbackDays)}</MetadataListItem>
       </Facts>
 
       {emergencyPolicy && (
@@ -409,7 +414,7 @@ export default function JiraTicketsRegion({
 
       {assessment?.issueLinkingDisabled && (
         <Text color="secondary">
-          Jira Issue Linking is disabled on this site, so linked pull requests could not be read.
+          {t("providers.jira.jiraIssueLinkingIsDisabledOnThisSite")}
         </Text>
       )}
     </Region>
@@ -424,6 +429,7 @@ export function JiraAccessRequestsRegion({
 }: {
   connection: JiraConnection;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { accessRequestParameters: parameters, latestRun: run } = connection;
   const accessRun = run?.accessRequests ?? null;
   const assessment = accessRun && (run?.failure === null || accessRun.assessment.tickets.length > 0)
@@ -439,25 +445,25 @@ export function JiraAccessRequestsRegion({
 
   return (
     <Region
-      title="Access requests"
+      title={t("providers.common.accessRequests")}
       meta={meta}
-      description="Granted access requests from configured Jira projects."
-      actions={<ActionLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} label="Test settings" />}
+      description={t("providers.jira.grantedAccessRequestsFromConfiguredJiraProjects")}
+      actions={<ActionLink href={testRecordHref(JIRA_ACCESS_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />}
     >
-      <Facts placement="page" aria-label="Access request approval check parameters">
-        <MetadataListItem label="Projects">
+      <Facts placement="page" aria-label={t("providers.common.accessRequestApprovalCheckParameters")}>
+        <MetadataListItem label={t("providers.jira.projects")}>
           <BreakAtSeparators value={listText(parameters.projectKeys, "projects")} />
         </MetadataListItem>
-        <MetadataListItem label="Issue types">
+        <MetadataListItem label={t("providers.jira.issueTypes2")}>
           <BreakAtSeparators value={issueTypesText(parameters.issueTypes)} />
         </MetadataListItem>
-        <MetadataListItem label="Approved statuses">
+        <MetadataListItem label={t("providers.jira.approvedStatuses")}>
           <BreakAtSeparators value={listText(parameters.approvedStatuses, "statuses")} />
         </MetadataListItem>
-        <MetadataListItem label="Granted statuses">
+        <MetadataListItem label={t("providers.jira.grantedStatuses")}>
           <BreakAtSeparators value={listText(parameters.grantedStatuses, "statuses")} />
         </MetadataListItem>
-        <MetadataListItem label="Audit period">{daysText(parameters.lookbackDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.auditPeriod")}>{daysText(parameters.lookbackDays)}</MetadataListItem>
       </Facts>
 
       {tickets.length > 0 ? (

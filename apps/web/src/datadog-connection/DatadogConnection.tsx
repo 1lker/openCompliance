@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -74,7 +77,7 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const SHIPPED_TESTS = [
   {
     ruleId: DATADOG_RULE_ID,
-    title: "Datadog log retention, archives and detection rules",
+    get title() { return connectorText("providers.datadog.datadogLogRetentionArchivesAndDetectionRules"); },
   },
 ] as const;
 
@@ -114,10 +117,10 @@ function latestScope(entry: TestCatalogEntry | undefined, site: string | null): 
 function runPostureSummary(run: DatadogRun): string {
   const { assessment } = run;
   const indexPart = assessment.requiredRetentionDays !== null
-    ? `${assessment.indexesMeetingRetention} of ${assessment.indexesTotal} indexes`
-    : `${assessment.indexesTotal} ${assessment.indexesTotal === 1 ? "index" : "indexes"}`;
-  const archivePart = `${assessment.workingArchives} working ${assessment.workingArchives === 1 ? "archive" : "archives"}`;
-  const rulePart = `${assessment.enabledDetectionRulesTotal} active ${assessment.enabledDetectionRulesTotal === 1 ? "rule" : "rules"}`;
+    ? connectorText("providers.datadog.ofIndexes", { v0: assessment.indexesMeetingRetention, v1: assessment.indexesTotal })
+    : connectorText("providers.datadog.indexesTotal", { count: assessment.indexesTotal, amount: formatCount(assessment.indexesTotal) });
+  const archivePart = connectorText("providers.datadog.workingArchivesCount", { count: assessment.workingArchives, amount: formatCount(assessment.workingArchives) });
+  const rulePart = connectorText("providers.datadog.enabledRules", { count: assessment.enabledDetectionRulesTotal, amount: formatCount(assessment.enabledDetectionRulesTotal) });
   return `${indexPart} · ${archivePart} · ${rulePart}`;
 }
 
@@ -223,9 +226,10 @@ function buildTestRows(
 }
 
 function DatadogTestsTable({ rows, running }: { rows: readonly DatadogTestRow[]; running: boolean }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const resultCell = (row: DatadogTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">Not available</Text>;
+    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">{tProvider("providers.common.notAvailable")}</Text>;
     return (
       <TightStack>
         <CheckResultBadge result={row.result} />
@@ -251,18 +255,18 @@ function DatadogTestsTable({ rows, running }: { rows: readonly DatadogTestRow[];
 
   const checkedCell = (row: DatadogTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">Not available</Text>;
+    if (row.status === "unavailable") return <Text color="secondary">{tProvider("providers.common.notAvailable")}</Text>;
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={tProvider("providers.common.openCheck2")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
+    ) : checkedTime(row) ?? <Text color="secondary">{tProvider("providers.common.notRunYet")}</Text>;
   };
 
   const narrowColumns: TableColumn<DatadogTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: tProvider("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -272,7 +276,7 @@ function DatadogTestsTable({ rows, running }: { rows: readonly DatadogTestRow[];
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={tProvider("providers.common.openCheck2")} />}
           </InlineRow>
         </TightStack>
       );
@@ -282,7 +286,7 @@ function DatadogTestsTable({ rows, running }: { rows: readonly DatadogTestRow[];
   const columns: TableColumn<DatadogTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: tProvider("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -291,14 +295,14 @@ function DatadogTestsTable({ rows, running }: { rows: readonly DatadogTestRow[];
         </TightStack>
       ),
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: tProvider("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: tProvider("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="Datadog tests"
+      aria-label={tProvider("providers.datadog.datadogTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -309,19 +313,20 @@ function DatadogTestsTable({ rows, running }: { rows: readonly DatadogTestRow[];
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   if (error instanceof ApiError) {
-    if (error.code === "connector_disconnected") return "Datadog is disconnected.";
-    if (error.code === "invalid_schedule_interval") return "Enter a whole number from 1 to 168 hours.";
+    if (error.code === "connector_disconnected") return connectorText("providers.datadog.datadogIsDisconnected");
+    if (error.code === "invalid_schedule_interval") return connectorText("providers.common.enterAWholeNumberFrom1To168");
     if (error.status === 404 || error.code === "not_found") {
-      return "Datadog is not configured for this workspace.";
+      return connectorText("providers.datadog.datadogIsNotConfiguredForThisWorkspace");
     }
   }
-  return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
+  return enabled ? connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain") : connectorText("providers.common.theScheduleCouldNotBeTurnedOffTry");
 }
 
 /** The Datadog site this workspace reads: its test, observed log posture, and read-only permissions. */
 export default function DatadogConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -391,24 +396,24 @@ export default function DatadogConnection({ access }: {
   const runNow = useCallback(() => {
     toast.clearFailures();
     startRun(undefined, {
-      onSuccess: () => toast.done("Datadog check started"),
+      onSuccess: () => toast.done(tProvider("providers.datadog.datadogCheckStarted")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
           const message = error.code === "datadog_run_in_progress"
-            ? "A Datadog run is already in progress."
+            ? tProvider("providers.datadog.aDatadogRunIsAlreadyInProgress")
             : error.code === "connector_disconnected"
-              ? "Datadog is disconnected."
+              ? tProvider("providers.datadog.datadogIsDisconnected")
               : error.code === "collection_paused"
-                ? "Collection is paused until an administrator confirms this restored installation."
-                : "The Datadog check could not start right now.";
+                ? tProvider("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2")
+                : tProvider("providers.datadog.theDatadogCheckCouldNotStartRightNow");
           toast.failed(message);
           refresh();
         } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed("Datadog is not configured for this workspace.");
+          toast.failed(tProvider("providers.datadog.datadogIsNotConfiguredForThisWorkspace"));
           refresh();
         } else {
-          toast.failed("The Datadog check could not run.", { retry: runNow });
+          toast.failed(tProvider("providers.datadog.theDatadogCheckCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -425,7 +430,7 @@ export default function DatadogConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -442,21 +447,21 @@ export default function DatadogConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Datadog is disconnected.");
+        toast.done(tProvider("providers.datadog.datadogIsDisconnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("Datadog could not be disconnected. Try again.");
+        setDisconnectError(tProvider("providers.datadog.datadogCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Datadog is connected again."),
+      onSuccess: () => toast.done(tProvider("providers.datadog.datadogIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("Datadog could not be reconnected. Try again.");
+        toast.failed(tProvider("providers.datadog.datadogCouldNotBeReconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
@@ -484,8 +489,8 @@ export default function DatadogConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Datadog connection"
-          description="The connection and the latest results could not be read. Try again."
+          title={tProvider("providers.datadog.couldNotLoadTheDatadogConnection")}
+          description={tProvider("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
           onRetry={() => void query.refetch()}
         />
       </Page>
@@ -500,12 +505,12 @@ export default function DatadogConnection({ access }: {
           provider="datadog"
           labelledBy={headingId}
           access={access}
-          consequence="Log retention, archive, and detection rule checks cannot run until an administrator connects a Datadog site with operator-managed API and application key files."
+          consequence={tProvider("providers.datadog.logRetentionArchiveAndDetectionRuleChecksCannot")}
           permissions={(
             <DatadogAccessRegion
               permissions={connection.permissions}
               configured={false}
-              description="Use a custom role with only the four read permissions below, or scope the Application Key to them. The built-in Datadog Read Only Role includes logs_read_data and logs_read_index_data by default, so never pair it with an unscoped Application Key."
+              description={tProvider("providers.datadog.useACustomRoleWithOnlyTheFour")}
             />
           )}
         />
@@ -516,13 +521,13 @@ export default function DatadogConnection({ access }: {
   const { running, disconnected, schedule } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={tProvider("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={savingSchedule || disconnected}
           onClick={openSchedule}
@@ -536,12 +541,12 @@ export default function DatadogConnection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="Datadog connection actions"
+        label={tProvider("providers.datadog.datadogConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: tProvider("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: tProvider("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -550,9 +555,9 @@ export default function DatadogConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: tProvider("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: tProvider("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -580,30 +585,30 @@ export default function DatadogConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Datadog site">
+        <MetadataListItem label={tProvider("providers.datadog.datadogSite")}>
           <BreakAtSeparators value={datadogSiteLabel(connection.site)} />
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+        <MetadataListItem label={tProvider("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : tProvider("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={tProvider("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : connection.latestRun
               ? <DateText value={connection.latestRun.finishedAt} withTime />
-              : "No run yet"}
+              : tProvider("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={tProvider("providers.common.nextRun")}>
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
-            : disconnected ? "Stopped" : "Not scheduled"}
+            : disconnected ? tProvider("providers.common.stopped") : tProvider("providers.common.notScheduled")}
         </MetadataListItem>
-        <MetadataListItem label="Required retention">
+        <MetadataListItem label={tProvider("providers.datadog.requiredRetention")}>
           {connection.parameters.minLogRetentionDays !== null
             ? retentionDaysText(connection.parameters.minLogRetentionDays)
-            : <TextLink href={testHref(DATADOG_RULE_ID)}>Not set</TextLink>}
+            : <TextLink href={testHref(DATADOG_RULE_ID)}>{tProvider("providers.common.notSet")}</TextLink>}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -617,7 +622,7 @@ export default function DatadogConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read Datadog at this interval, in UTC, until you turn the schedule off."
+          subtitle={tProvider("providers.datadog.scheduledRunsReadDatadogAtThisIntervalIn")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -626,9 +631,9 @@ export default function DatadogConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Datadog?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={tProvider("providers.datadog.disconnectDatadog")}
+          description={tProvider("providers.common.noNewRunStartsIncludingScheduledRunsEvery2")}
+          actionLabel={tProvider("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -648,9 +653,9 @@ export default function DatadogConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={tProvider("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The Datadog check that runs on this site. Open the test to inspect its history and configure the required log retention period."
+        description={tProvider("providers.datadog.theDatadogCheckThatRunsOnThisSite")}
       >
         <DatadogTestsTable rows={testRows} running={running} />
       </Region>
@@ -660,7 +665,7 @@ export default function DatadogConnection({ access }: {
       <DatadogAccessRegion
         permissions={connection.permissions}
         configured
-        description="Use a custom role with only the four read permissions below, or scope the Application Key to them (the built-in Datadog Read Only Role includes logs_read_data and logs_read_index_data by default). Each run reads both key files fresh on the server and never requests raw log data."
+        description={tProvider("providers.datadog.useACustomRoleWithOnlyTheFour2")}
       />
     </Page>
   );

@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -18,38 +21,39 @@ import type {
 } from "./transport";
 
 const capabilityLabels: Record<EntraCapability, string> = {
-  capable: "Capable",
-  registered_not_capable: "Registered, not capable",
-  not_registered: "Not registered",
-  not_read: "Not observed",
+  get capable() { return connectorText("providers.entra.capable"); },
+  get registered_not_capable() { return connectorText("providers.entra.registeredNotCapable"); },
+  get not_registered() { return connectorText("providers.entra.notRegistered"); },
+  get not_read() { return connectorText("providers.entra.notObserved"); },
 };
 
 const enforcementLabels: Record<EntraEnforcement, string> = {
-  enforced: "Enforced",
-  not_enforced: "Not enforced",
-  not_determined: "Not determined",
+  get enforced() { return connectorText("providers.entra.enforced"); },
+  get not_enforced() { return connectorText("providers.entra.notEnforced"); },
+  get not_determined() { return connectorText("providers.entra.notDetermined"); },
 };
 
 const enforcementSourceLabels: Record<EntraEnforcementSource, string> = {
-  security_defaults: "Security defaults",
-  conditional_access: "Conditional Access",
+  get security_defaults() { return connectorText("providers.entra.securityDefaults"); },
+  get conditional_access() { return connectorText("providers.entra.conditionalAccess"); },
 };
 
 const holderKindLabels: Record<EntraHolderKind, string> = {
-  guest: "Guest account",
-  service_principal: "Service principal",
-  not_selected: "Account not selected",
-  excluded: "Excluded from roster",
+  get guest() { return connectorText("providers.entra.guestAccount"); },
+  get service_principal() { return connectorText("providers.entra.servicePrincipal"); },
+  get not_selected() { return connectorText("providers.entra.accountNotSelected"); },
+  get excluded() { return connectorText("providers.entra.excludedFromRoster"); },
 };
 
 const exclusionLabels: Record<NonNullable<EntraAccount["excluded"]>, string> = {
-  disabled: "Excluded: disabled",
-  no_role: "Excluded: holds no role",
+  get disabled() { return connectorText("providers.entra.excludedDisabled"); },
+  get no_role() { return connectorText("providers.entra.excludedHoldsNoRole"); },
 };
 
 /** A fact's own read time, so a reader sees how old each one is. */
 function ObservedAt({ value }: { value: string }) {
-  return <Text type="supporting" color="secondary">Read <DateText value={value} withTime /></Text>;
+  const { t: tProvider } = useTranslation("evidence-connectors");
+  return <Text type="supporting" color="secondary">{tProvider("providers.entra.read2")} <DateText value={value} withTime /></Text>;
 }
 
 function Roles({ roles, empty }: { roles: EntraRoleHolding[]; empty: string }) {
@@ -73,16 +77,17 @@ function Roles({ roles, empty }: { roles: EntraRoleHolding[]; empty: string }) {
 }
 
 function RolesCell({ account }: { account: EntraAccount }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   return (
     <TightStack>
-      <Roles roles={account.roles} empty={account.excluded === "no_role" ? "Holds no role" : "No role observed"} />
+      <Roles roles={account.roles} empty={account.excluded === "no_role" ? tProvider("providers.entra.holdsNoRole") : tProvider("providers.entra.noRoleObserved")} />
       <ObservedAt value={account.rolesObservedAt} />
     </TightStack>
   );
 }
 
 const registeredLabel = (registered: boolean | null) =>
-  registered === null ? "Not observed" : registered ? "Registered" : "Not registered";
+  registered === null ? connectorText("providers.entra.notObserved") : registered ? connectorText("providers.entra.registered") : connectorText("providers.entra.notRegistered");
 
 /** Microsoft Graph names authentication methods in camelCase (`microsoftAuthenticatorPush`); allow wrapping between words. */
 function MethodList({ methods }: { methods: readonly string[] }) {
@@ -133,6 +138,7 @@ function RegisteredCell({ account }: { account: EntraAccount }) {
 }
 
 function EnforcementCell({ account }: { account: EntraAccount }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const { enforcement, enforcedBy, policies } = account;
   return (
     <TightStack>
@@ -140,8 +146,8 @@ function EnforcementCell({ account }: { account: EntraAccount }) {
       {enforcement === "not_determined" && (
         <Text type="supporting" color="secondary">
           {policies.length > 0
-            ? <>Conditional Access leaves it open: <bdi>{policies.join(", ")}</bdi></>
-            : "Policy conditions or unread data leave it open"}
+            ? <>{tProvider("providers.entra.conditionalAccessLeavesItOpen")} <bdi>{policies.join(", ")}</bdi></>
+            : tProvider("providers.entra.policyConditionsOrUnreadDataLeaveItOpen")}
         </Text>
       )}
       {enforcement === "enforced" && enforcedBy && (
@@ -156,10 +162,11 @@ function EnforcementCell({ account }: { account: EntraAccount }) {
 }
 
 function OutcomeCell({ account }: { account: EntraAccount }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   if (account.outcome === "excluded") {
     return (
       <TightStack>
-        <Text>{account.excluded ? exclusionLabels[account.excluded] : "Excluded"}</Text>
+        <Text>{account.excluded ? exclusionLabels[account.excluded] : tProvider("providers.common.excluded22")}</Text>
         {account.excluded === "disabled" && <ObservedAt value={account.accountObservedAt} />}
       </TightStack>
     );
@@ -168,6 +175,7 @@ function OutcomeCell({ account }: { account: EntraAccount }) {
 }
 
 function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const person = (account: EntraAccount) => (
     <EntraAccountIdentity
       objectId={account.objectId}
@@ -177,7 +185,7 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
   );
   const narrowColumns: TableColumn<EntraAccount>[] = [{
     key: "account",
-    header: "Account",
+    header: tProvider("providers.common.account"),
     width: proportional(1),
     renderCell: (account) => (
       // On a phone each fact is a "label value" pair beside its label, as a peek draws them, so an account takes about
@@ -187,33 +195,33 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
         <Facts
           placement="peek"
           items={[
-            { label: "Roles", value: <RolesCell account={account} /> },
-            { label: "MFA capable", value: <CapabilityCell account={account} /> },
-            { label: "MFA registered", value: <RegisteredCell account={account} /> },
-            { label: "Enforcement", value: <EnforcementCell account={account} /> },
-            { label: "Outcome", value: <OutcomeCell account={account} /> },
+            { label: tProvider("providers.entra.roles"), value: <RolesCell account={account} /> },
+            { label: tProvider("providers.entra.mfaCapable"), value: <CapabilityCell account={account} /> },
+            { label: tProvider("providers.entra.mfaRegistered"), value: <RegisteredCell account={account} /> },
+            { label: tProvider("providers.entra.enforcement"), value: <EnforcementCell account={account} /> },
+            { label: tProvider("providers.common.outcome"), value: <OutcomeCell account={account} /> },
           ]}
         />
       </ContentStack>
     ),
   }];
   const columns: TableColumn<EntraAccount>[] = [
-    { key: "account", header: "Account", width: proportional(2, { minWidth: 0 }), renderCell: person },
-    { key: "roles", header: "Roles", width: proportional(1.4, { minWidth: 0 }), renderCell: (account) => <RolesCell account={account} /> },
+    { key: "account", header: tProvider("providers.common.account"), width: proportional(2, { minWidth: 0 }), renderCell: person },
+    { key: "roles", header: tProvider("providers.entra.roles"), width: proportional(1.4, { minWidth: 0 }), renderCell: (account) => <RolesCell account={account} /> },
     {
       key: "capable",
-      header: "MFA capable",
+      header: tProvider("providers.entra.mfaCapable"),
       width: proportional(1.3, { minWidth: 0 }),
       renderCell: (account) => <CapabilityCell account={account} withRegistration />,
     },
-    { key: "enforcement", header: "Enforcement", width: proportional(1.3, { minWidth: 0 }), renderCell: (account) => <EnforcementCell account={account} /> },
+    { key: "enforcement", header: tProvider("providers.entra.enforcement"), width: proportional(1.3, { minWidth: 0 }), renderCell: (account) => <EnforcementCell account={account} /> },
     // Outcome is the last column, so RegisterTable's LayoutContent end bleed (--spacing-6) reduces its inner width.
-    { key: "outcome", header: "Outcome", width: pixel(CHECK_RESULT_COLUMN_WIDTH + 32), renderCell: (account) => <OutcomeCell account={account} /> },
+    { key: "outcome", header: tProvider("providers.common.outcome"), width: pixel(CHECK_RESULT_COLUMN_WIDTH + 32), renderCell: (account) => <OutcomeCell account={account} /> },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Selected accounts"
+      aria-label={tProvider("providers.common.selectedAccounts")}
       data={accounts}
       idKey="objectId"
       verticalAlign="top"
@@ -224,12 +232,13 @@ function AccountsTable({ accounts }: { accounts: EntraAccount[] }) {
 }
 
 function HolderKindCell({ item }: { item: EntraRoleHolder }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   return (
     <TightStack>
       <Text>{holderKindLabels[item.kind]}</Text>
       {item.exclusion && (
         <Text type="supporting" color="secondary">
-          Until <DateText value={item.exclusion.expiresOn} /> · <bdi>{item.exclusion.reason}</bdi>
+          {tProvider("providers.entra.until")} <DateText value={item.exclusion.expiresOn} /> · <bdi>{item.exclusion.reason}</bdi>
         </Text>
       )}
     </TightStack>
@@ -237,6 +246,7 @@ function HolderKindCell({ item }: { item: EntraRoleHolder }) {
 }
 
 function HoldersTable({ holders }: { holders: EntraRoleHolder[] }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const holder = (item: EntraRoleHolder) => (
     <EntraAccountIdentity
       objectId={item.objectId}
@@ -246,7 +256,7 @@ function HoldersTable({ holders }: { holders: EntraRoleHolder[] }) {
   );
   const narrowColumns: TableColumn<EntraRoleHolder>[] = [{
     key: "holder",
-    header: "Role holder",
+    header: tProvider("providers.entra.roleHolder"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
@@ -254,22 +264,22 @@ function HoldersTable({ holders }: { holders: EntraRoleHolder[] }) {
         <Text type="supporting" color="secondary">
           {holderKindLabels[item.kind]}
           {item.exclusion && (
-            <> · Until <DateText value={item.exclusion.expiresOn} /> · <bdi>{item.exclusion.reason}</bdi></>
+            <> {tProvider("providers.entra.until2")} <DateText value={item.exclusion.expiresOn} /> · <bdi>{item.exclusion.reason}</bdi></>
           )}
         </Text>
-        <Roles roles={item.roles} empty="No role observed" />
+        <Roles roles={item.roles} empty={tProvider("providers.entra.noRoleObserved")} />
       </TightStack>
     ),
   }];
   const columns: TableColumn<EntraRoleHolder>[] = [
-    { key: "holder", header: "Role holder", width: proportional(1.6), renderCell: holder },
-    { key: "kind", header: "Kind", width: proportional(1), renderCell: (item) => <HolderKindCell item={item} /> },
-    { key: "roles", header: "Roles", width: proportional(2), renderCell: (item) => <Roles roles={item.roles} empty="No role observed" /> },
+    { key: "holder", header: tProvider("providers.entra.roleHolder"), width: proportional(1.6), renderCell: holder },
+    { key: "kind", header: tProvider("providers.entra.kind"), width: proportional(1), renderCell: (item) => <HolderKindCell item={item} /> },
+    { key: "roles", header: tProvider("providers.entra.roles"), width: proportional(2), renderCell: (item) => <Roles roles={item.roles} empty={tProvider("providers.entra.noRoleObserved")} /> },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Other role holders"
+      aria-label={tProvider("providers.entra.otherRoleHolders")}
       data={holders}
       idKey="objectId"
       verticalAlign="top"
@@ -285,20 +295,21 @@ export function EntraAccounts({ accounts, lagHours, summary }: {
   lagHours: number;
   summary?: ReactNode;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   return (
     <Region
       level={2}
-      title="Selected accounts"
-      meta={accounts.length === 1 ? "1 account" : `${accounts.length} accounts`}
-      description={`Each fact shows when it was read. Registration details can lag a change by up to ${lagHours} hours, as Microsoft documents, so a recent change may not show yet.`}
+      title={tProvider("providers.common.selectedAccounts")}
+      meta={tProvider("providers.common.accountsCount", { count: accounts.length, amount: formatCount(accounts.length) })}
+      description={tProvider("providers.entra.eachFactShowsWhenItWasReadRegistration", { v0: lagHours })}
     >
       {accounts.length === 0 ? (
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="Add accounts to the administrator roster to evaluate them on the next run."
+          hint={tProvider("providers.entra.addAccountsToTheAdministratorRosterToEvaluate")}
         >
-          No selected account was read
+          {tProvider("providers.entra.noSelectedAccountWasRead")}
         </EmptyState>
       ) : (
         <>
@@ -312,20 +323,21 @@ export function EntraAccounts({ accounts, lagHours, summary }: {
 
 /** Guests, service principals, excluded accounts and unselected member role holders: listed, never evaluated. */
 export function EntraOtherHolders({ holders }: { holders: EntraRoleHolder[] }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   return (
     <Region
       level={2}
-      title="Other role holders, not evaluated"
-      meta={holders.length === 1 ? "1 holder" : `${holders.length} holders`}
-      description="Guests, service principals, excluded accounts and member role holders outside the roster."
+      title={tProvider("providers.entra.otherRoleHoldersNotEvaluated")}
+      meta={tProvider("providers.entra.holdersCount", { count: holders.length, amount: formatCount(holders.length) })}
+      description={tProvider("providers.entra.guestsServicePrincipalsExcludedAccountsAndMemberRole")}
     >
       {holders.length === 0 ? (
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="No guest, service principal, excluded account or member outside the roster held a role in this run."
+          hint={tProvider("providers.entra.noGuestServicePrincipalExcludedAccountOrMember")}
         >
-          No other role holders
+          {tProvider("providers.entra.noOtherRoleHolders")}
         </EmptyState>
       ) : (
         <HoldersTable holders={holders} />

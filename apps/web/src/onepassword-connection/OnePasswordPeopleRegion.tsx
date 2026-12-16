@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -21,46 +24,46 @@ import {
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const HR_STATUS_LABELS: Readonly<Record<OnepasswordPersonResult["hrStatus"], string>> = {
-  active: "Active",
-  not_started: "Not started",
-  leaver: "Leaver",
-  other: "Other status",
+  get active() { return connectorText("providers.common.active"); },
+  get not_started() { return connectorText("providers.common.notStarted"); },
+  get leaver() { return connectorText("providers.onepassword.leaver"); },
+  get other() { return connectorText("providers.onepassword.otherStatus"); },
 };
 
 const VAULT_STATE_LABELS: Readonly<Record<OnepasswordVaultState, string>> = {
-  active: "Active vault",
-  suspended: "Suspended vault",
-  unknown: "Vault state unknown",
+  get active() { return connectorText("providers.onepassword.activeVault"); },
+  get suspended() { return connectorText("providers.onepassword.suspendedVault"); },
+  get unknown() { return connectorText("providers.onepassword.vaultStateUnknown"); },
 };
 
 function daysText(days: number | null): string {
-  if (days === null) return "Not set";
-  return days === 1 ? "1 day" : `${days} days`;
+  if (days === null) return connectorText("providers.common.notSet");
+  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
 }
 
 function rosterFactText(run: OnepasswordRun | null): string {
-  if (!run) return "Read on next run";
-  if (run.failure !== null) return "Not read";
-  if (!run.assessment.rosterSource) return "None recorded";
+  if (!run) return connectorText("providers.common.readOnNextRun");
+  if (run.failure !== null) return connectorText("providers.common.notRead");
+  if (!run.assessment.rosterSource) return connectorText("providers.common.noneRecorded");
   return run.assessment.rosterComplete
     ? run.assessment.rosterSource
-    : `${run.assessment.rosterSource} (incomplete)`;
+    : connectorText("providers.common.incomplete", { v0: run.assessment.rosterSource });
 }
 
 function vaultStateText(state: OnepasswordVaultState | null, rawState: string | null): string {
-  if (!state) return "No vault account";
-  if (state === "unknown" && rawState) return `Unknown (${rawState})`;
+  if (!state) return connectorText("providers.onepassword.noVaultAccount");
+  if (state === "unknown" && rawState) return connectorText("providers.onepassword.unknown2", { v0: rawState });
   return VAULT_STATE_LABELS[state];
 }
 
 function unresolvedAccountLabel(standing: OnepasswordPersonResult["standing"]): string | null {
   switch (standing) {
     case "ambiguous":
-      return "Match ambiguous";
+      return connectorText("providers.onepassword.matchAmbiguous");
     case "no_work_email":
-      return "Not matched (no work email)";
+      return connectorText("providers.onepassword.notMatchedNoWorkEmail");
     case "roster_status_unknown":
-      return "Not checked (unknown HR status)";
+      return connectorText("providers.onepassword.notCheckedUnknownHRStatus");
     default:
       return null;
   }
@@ -71,22 +74,22 @@ function personTitle(person: OnepasswordPersonResult): string {
 }
 
 function accountTitle(person: OnepasswordPersonResult): string {
-  return person.vaultDisplayName?.trim() || person.vaultEmail?.trim() || person.matchedUserId || "No vault account";
+  return person.vaultDisplayName?.trim() || person.vaultEmail?.trim() || person.matchedUserId || connectorText("providers.onepassword.noVaultAccount");
 }
 
 function eventSummaryLine(events: OnepasswordUserEventMetadata): string | null {
   const parts: string[] = [];
   if (events.signInCount > 0) {
-    parts.push(`${events.signInCount} ${events.signInCount === 1 ? "sign-in" : "sign-ins"}`);
+    parts.push(connectorText("providers.onepassword.signIns", { count: events.signInCount, amount: formatCount(events.signInCount) }));
   }
   if (events.mfaSignInCount > 0) {
-    parts.push(`${events.mfaSignInCount} MFA`);
+    parts.push(connectorText("providers.onepassword.mfa2", { v0: events.mfaSignInCount }));
   }
   if (events.failedMfaSignInCount > 0) {
-    parts.push(`${events.failedMfaSignInCount} failed MFA`);
+    parts.push(connectorText("providers.onepassword.failedMFA", { v0: events.failedMfaSignInCount }));
   }
   if (events.mfaEventCount > 0) {
-    parts.push(`${events.mfaEventCount} MFA ${events.mfaEventCount === 1 ? "event" : "events"}`);
+    parts.push(connectorText("providers.onepassword.mfaEvents", { count: events.mfaEventCount, amount: formatCount(events.mfaEventCount) }));
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }
@@ -94,29 +97,30 @@ function eventSummaryLine(events: OnepasswordUserEventMetadata): string | null {
 function mfaEventActionLabel(action: string): string {
   switch (action) {
     case "user.mfa.create":
-      return "MFA set up";
+      return connectorText("providers.onepassword.mfaSetUp");
     case "user.mfa.disable":
-      return "MFA disabled";
+      return connectorText("providers.onepassword.mfaDisabled");
     case "user.mfa.update":
-      return "MFA updated";
+      return connectorText("providers.onepassword.mfaUpdated");
     case "account.mfa.disable":
-      return "Account-wide MFA disabled";
+      return connectorText("providers.onepassword.accountWideMFADisabled");
     default:
-      return "MFA event";
+      return connectorText("providers.onepassword.mfaEvent");
   }
 }
 
 function EventMetadataCell({ events }: { events: OnepasswordUserEventMetadata }) {
+  const { t } = useTranslation("evidence-connectors");
   const summary = eventSummaryLine(events);
   if (!summary) {
-    return <Text color="secondary">No events in window</Text>;
+    return <Text color="secondary">{t("providers.onepassword.noEventsInWindow")}</Text>;
   }
   const lastSeen = events.lastMfaSignInAt
-    ? <>Last MFA <DateText value={events.lastMfaSignInAt} withTime /></>
+    ? <>{t("providers.onepassword.lastMFA")} <DateText value={events.lastMfaSignInAt} withTime /></>
     : events.lastSignInAt
-      ? <>Last sign-in <DateText value={events.lastSignInAt} withTime /></>
+      ? <>{t("providers.onepassword.lastSignIn")} <DateText value={events.lastSignInAt} withTime /></>
       : events.lastMfaEventAt
-        ? <>Last MFA event <DateText value={events.lastMfaEventAt} withTime /></>
+        ? <>{t("providers.onepassword.lastMFAEvent")} <DateText value={events.lastMfaEventAt} withTime /></>
         : null;
   const action = events.lastMfaEventAction ? mfaEventActionLabel(events.lastMfaEventAction) : null;
 
@@ -132,43 +136,44 @@ function notEvaluatedReason(connection: OnepasswordConnection): string {
   const run = connection.latestRun;
   if (!run) {
     return connection.disconnected
-      ? "No run yet. Reconnect 1Password to compare vault accounts against the HR people roster."
-      : "No run yet. Choose Run now to read 1Password users and 120-day audit events and compare them against the HR people roster.";
+      ? connectorText("providers.onepassword.noRunYetReconnect1PasswordToCompareVault")
+      : connectorText("providers.onepassword.noRunYetChooseRunNowToRead3");
   }
   if (run.failure !== null) {
-    return "The latest run could not authenticate with 1Password, so workforce enrollment and leavers were not evaluated.";
+    return connectorText("providers.onepassword.theLatestRunCouldNotAuthenticateWith1Password2");
   }
   if (connection.health === "revoked") {
-    return "1Password refused the OAuth credentials, so workforce enrollment and leavers were not evaluated.";
+    return connectorText("providers.onepassword.1passwordRefusedTheOAuthCredentialsSoWorkforceEnrollment");
   }
   if (run.assessment.scimUnsupported) {
-    return "Automated account provisioning from your identity provider (SCIM) is active on this 1Password account, so 1Password cannot list accounts and workforce enrollment was not evaluated.";
+    return connectorText("providers.onepassword.automatedAccountProvisioningFromYourIdentityProviderSCIM2");
   }
   if (connection.scopes.some((scope) => scope.granted === false)) {
-    return "1Password refused a required read scope, so workforce enrollment and leavers were not evaluated.";
+    return connectorText("providers.onepassword.1passwordRefusedARequiredReadScopeSoWorkforce");
   }
   if (run.assessment.coverageReasons.includes("rate_limit")) {
-    return "1Password rate-limited the latest run, so workforce enrollment and leavers were not evaluated.";
+    return connectorText("providers.onepassword.1passwordRateLimitedTheLatestRunSoWorkforce");
   }
   if (run.assessment.coverageReasons.includes("pagination_gap")) {
-    return "The 1Password listing ended early, so workforce enrollment and leavers were not evaluated.";
+    return connectorText("providers.onepassword.the1PasswordListingEndedEarlySoWorkforceEnrollment");
   }
   if (isMissingOrIncompleteRoster(connection)) {
     return run.assessment.rosterSource
-      ? `The latest HR people roster from ${run.assessment.rosterSource} is incomplete, so workforce enrollment and leavers were not evaluated.`
-      : "No HR people roster is recorded for this workspace yet, so workforce enrollment and leavers were not evaluated.";
+      ? connectorText("providers.onepassword.theLatestHRPeopleRosterFromIsIncomplete2", { v0: run.assessment.rosterSource })
+      : connectorText("providers.onepassword.noHRPeopleRosterIsRecordedForThis");
   }
-  return "The latest run did not read 1Password users and audit events in full, so workforce enrollment and leavers were not evaluated.";
+  return connectorText("providers.onepassword.theLatestRunDidNotRead1PasswordUsers2");
 }
 
 function PeopleTable({ people }: { people: readonly OnepasswordPersonResult[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const personCell = (item: OnepasswordPersonResult) => (
     <TightStack>
       <Text weight="semibold"><BreakAtSeparators value={personTitle(item)} /></Text>
       <InlineFacts
         items={[
           HR_STATUS_LABELS[item.hrStatus],
-          item.endDate ? <>Left <DateText value={item.endDate} /></> : null,
+          item.endDate ? <>{t("providers.common.left")} <DateText value={item.endDate} /></> : null,
         ]}
       />
     </TightStack>
@@ -180,7 +185,7 @@ function PeopleTable({ people }: { people: readonly OnepasswordPersonResult[] })
       return <Text color="secondary">{unresolved}</Text>;
     }
     if (!item.matchedUserId) {
-      return <Text color="secondary">No vault account</Text>;
+      return <Text color="secondary">{t("providers.onepassword.noVaultAccount")}</Text>;
     }
     const title = accountTitle(item);
     const secondaryEmail = item.vaultEmail && item.vaultEmail !== title ? item.vaultEmail : null;
@@ -203,7 +208,7 @@ function PeopleTable({ people }: { people: readonly OnepasswordPersonResult[] })
 
   const narrowColumns: TableColumn<OnepasswordPersonResult>[] = [{
     key: "person",
-    header: "Person",
+    header: t("providers.common.person"),
     width: proportional(1),
     renderCell: (item) => (
       <TightStack>
@@ -221,21 +226,21 @@ function PeopleTable({ people }: { people: readonly OnepasswordPersonResult[] })
   }];
 
   const columns: TableColumn<OnepasswordPersonResult>[] = [
-    { key: "person", header: "Person", width: proportional(1.4, { minWidth: 0 }), renderCell: personCell },
-    { key: "account", header: "1Password account", width: proportional(1.2, { minWidth: 0 }), renderCell: accountCell },
+    { key: "person", header: t("providers.common.person"), width: proportional(1.4, { minWidth: 0 }), renderCell: personCell },
+    { key: "account", header: t("providers.onepassword.1passwordAccount"), width: proportional(1.2, { minWidth: 0 }), renderCell: accountCell },
     {
       key: "events",
-      header: "MFA and sign-in events",
+      header: t("providers.onepassword.mfaAndSignInEvents"),
       width: proportional(1.3, { minWidth: 0 }),
       renderCell: (item) => <EventMetadataCell events={item.events} />,
     },
-    { key: "standing", header: "Status", width: proportional(1.0, { minWidth: 0 }), renderCell: standingCell },
+    { key: "standing", header: t("providers.common.status"), width: proportional(1.0, { minWidth: 0 }), renderCell: standingCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="1Password workforce enrollment and leavers"
+      aria-label={t("providers.onepassword.1passwordWorkforceEnrollmentAndLeavers")}
       data={people}
       idKey="personId"
       columns={columns}
@@ -249,17 +254,18 @@ function unmatchedStandingCell(standing: OnepasswordUnmatchedStanding | undefine
 }
 
 function approvedFactText(approved: readonly string[] | null): string {
-  if (approved === null) return "Not set";
-  if (approved.length === 0) return "None";
-  return approved.length === 1 ? "1 account" : `${approved.length} accounts`;
+  if (approved === null) return connectorText("providers.common.notSet");
+  if (approved.length === 0) return connectorText("providers.common.none");
+  return connectorText("providers.onepassword.accounts", { count: approved.length, amount: formatCount(approved.length) });
 }
 
 function UnmatchedAccountsTable({ accounts }: { accounts: readonly OnepasswordUnmatchedAccount[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const titleOf = (account: OnepasswordUnmatchedAccount) => account.displayName?.trim() || account.email;
 
   const narrowColumns: TableColumn<OnepasswordUnmatchedAccount>[] = [{
     key: "account",
-    header: "1Password account",
+    header: t("providers.onepassword.1passwordAccount"),
     width: proportional(1),
     renderCell: (account) => (
       <TightStack>
@@ -268,7 +274,7 @@ function UnmatchedAccountsTable({ accounts }: { accounts: readonly OnepasswordUn
           items={[
             account.displayName?.trim() ? <BreakAtSeparators value={account.email} /> : null,
             vaultStateText(account.state, account.rawState),
-            eventSummaryLine(account.events) ?? "No events in window",
+            eventSummaryLine(account.events) ?? t("providers.onepassword.noEventsInWindow"),
           ]}
         />
         {unmatchedStandingCell(account.standing)}
@@ -279,7 +285,7 @@ function UnmatchedAccountsTable({ accounts }: { accounts: readonly OnepasswordUn
   const columns: TableColumn<OnepasswordUnmatchedAccount>[] = [
     {
       key: "account",
-      header: "1Password account",
+      header: t("providers.onepassword.1passwordAccount"),
       width: proportional(1.4, { minWidth: 0 }),
       renderCell: (account) => (
         <TightStack>
@@ -295,21 +301,21 @@ function UnmatchedAccountsTable({ accounts }: { accounts: readonly OnepasswordUn
     },
     {
       key: "created",
-      header: "Created",
+      header: t("providers.common.created"),
       width: proportional(0.85, { minWidth: 0 }),
       renderCell: (account) => (
-        account.createTime ? <DateText value={account.createTime} /> : <Text color="secondary">Not reported</Text>
+        account.createTime ? <DateText value={account.createTime} /> : <Text color="secondary">{t("providers.common.notReported")}</Text>
       ),
     },
     {
       key: "events",
-      header: "MFA and sign-in events",
+      header: t("providers.onepassword.mfaAndSignInEvents"),
       width: proportional(1.25, { minWidth: 0 }),
       renderCell: (account) => <EventMetadataCell events={account.events} />,
     },
     {
       key: "standing",
-      header: "Status",
+      header: t("providers.common.status"),
       width: proportional(1.0, { minWidth: 0 }),
       renderCell: (account) => unmatchedStandingCell(account.standing),
     },
@@ -318,7 +324,7 @@ function UnmatchedAccountsTable({ accounts }: { accounts: readonly OnepasswordUn
   return (
     <RegisterTable
       kind="log"
-      aria-label="Accounts with no HR roster match"
+      aria-label={t("providers.onepassword.accountsWithNoHRRosterMatch")}
       data={accounts}
       idKey="userId"
       columns={columns}
@@ -336,6 +342,7 @@ export default function OnePasswordPeopleRegion({
 }: {
   connection: OnepasswordConnection;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const { parameters, latestRun: run } = connection;
   const completedAssessment = run && run.failure === null && hasCompleteCollection(run.assessment)
     ? run.assessment
@@ -345,24 +352,24 @@ export default function OnePasswordPeopleRegion({
 
   return (
     <Region
-      title="Workforce enrollment and leavers"
-      description="HR people matched by work email against 1Password accounts."
-      actions={<ActionLink href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")} label="Test settings" />}
+      title={t("providers.onepassword.workforceEnrollmentAndLeavers")}
+      description={t("providers.onepassword.hrPeopleMatchedByWorkEmailAgainst1Password")}
+      actions={<ActionLink href={testRecordHref(ONEPASSWORD_RULE_ID, "settings")} label={t("providers.common.testSettings2")} />}
     >
-      <Facts placement="page" aria-label="Enrollment and leaver parameters">
-        <MetadataListItem label="HR people roster">{rosterFactText(run)}</MetadataListItem>
-        <MetadataListItem label="Leaver grace period">{daysText(parameters.leaverGraceDays)}</MetadataListItem>
-        <MetadataListItem label="Approved unmatched">
+      <Facts placement="page" aria-label={t("providers.onepassword.enrollmentAndLeaverParameters")}>
+        <MetadataListItem label={t("providers.onepassword.hrPeopleRoster")}>{rosterFactText(run)}</MetadataListItem>
+        <MetadataListItem label={t("providers.onepassword.leaverGracePeriod")}>{daysText(parameters.leaverGraceDays)}</MetadataListItem>
+        <MetadataListItem label={t("providers.onepassword.approvedUnmatched")}>
           {approvedFactText(parameters.approvedUnmatchedAccounts)}
         </MetadataListItem>
         {completedAssessment && (
-          <MetadataListItem label="Active enrolled">
-            {`${completedAssessment.activeEnrolled} of ${completedAssessment.activePeople}`}
+          <MetadataListItem label={t("providers.onepassword.activeEnrolled")}>
+            {t("providers.common.of2", { v0: formatCount(completedAssessment.activeEnrolled), v1: formatCount(completedAssessment.activePeople) })}
           </MetadataListItem>
         )}
         {completedAssessment && (
-          <MetadataListItem label="Leavers suspended or absent">
-            {`${completedAssessment.leaversSatisfied} of ${completedAssessment.leaversTotal}`}
+          <MetadataListItem label={t("providers.onepassword.leaversSuspendedOrAbsent")}>
+            {t("providers.common.of2", { v0: formatCount(completedAssessment.leaversSatisfied), v1: formatCount(completedAssessment.leaversTotal) })}
           </MetadataListItem>
         )}
       </Facts>
@@ -372,15 +379,15 @@ export default function OnePasswordPeopleRegion({
       ) : people.length > 0 ? (
         <PeopleTable people={people} />
       ) : (
-        <Text color="secondary">No active people or leavers in scope in the latest run.</Text>
+        <Text color="secondary">{t("providers.onepassword.noActivePeopleOrLeaversInScopeIn")}</Text>
       )}
 
       {unmatchedAccounts.length > 0 && (
         <Region
           level={3}
-          title="Accounts with no HR roster match"
-          meta={unmatchedAccounts.length === 1 ? "1 account" : `${unmatchedAccounts.length} accounts`}
-          description="Active accounts with no HR match fail unless approved."
+          title={t("providers.onepassword.accountsWithNoHRRosterMatch")}
+          meta={t("providers.onepassword.accounts", { count: unmatchedAccounts.length, amount: formatCount(unmatchedAccounts.length) })}
+          description={t("providers.onepassword.activeAccountsWithNoHRMatchFailUnless")}
         >
           <UnmatchedAccountsTable accounts={unmatchedAccounts} />
         </Region>

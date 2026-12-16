@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import type { RepositoriesState } from "./useRepositories";
 
@@ -27,10 +28,11 @@ export function RepositorySelect({ selected, value, onChange, isDisabled }: {
   onChange: (repositoryId: string) => void;
   isDisabled?: boolean;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   if (selected.length < 2) return null;
   return (
     <Selector
-      label="Repository"
+      label={tProvider("providers.common.repository")}
       value={selected.some((repository) => repository.repositoryId === value) ? value : undefined}
       options={selected.map((repository) => ({ value: repository.repositoryId, label: repository.fullName }))}
       onChange={onChange}

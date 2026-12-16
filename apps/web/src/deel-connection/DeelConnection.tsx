@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -73,18 +76,18 @@ type CatalogLoadState = "loading" | "error" | "forbidden" | "ready";
 const DEEL_TESTS = [
   {
     ruleId: ROSTER_COMPLETE_RULE_ID,
-    title: "Deel people roster is complete and current",
-    relation: "Runs on Deel",
+    get title() { return connectorText("providers.deel.deelPeopleRosterIsCompleteAndCurrent"); },
+    get relation() { return connectorText("providers.deel.runsOnDeel"); },
   },
   {
     ruleId: GOOGLE_LEAVERS_RULE_ID,
-    title: "Accounts of people who left are suspended",
-    relation: "Reads the people roster",
+    get title() { return connectorText("providers.common.accountsOfPeopleWhoLeftAreSuspended"); },
+    get relation() { return connectorText("providers.common.readsThePeopleRoster"); },
   },
   {
     ruleId: SLACK_LEAVERS_RULE_ID,
-    title: "Slack accounts of people who left are deactivated",
-    relation: "Reads the people roster",
+    get title() { return connectorText("providers.common.slackAccountsOfPeopleWhoLeftAreDeactivated"); },
+    get relation() { return connectorText("providers.common.readsThePeopleRoster"); },
   },
 ] as const;
 
@@ -133,7 +136,7 @@ function buildTestRows(
     const scope = latestScope(entry);
     const run = isOwnRule ? connection.latestRun : null;
     const summary = isOwnRule && run && run.failure === null && run.assessment.rosterComplete
-      ? `${run.assessment.totalPeople} ${run.assessment.totalPeople === 1 ? "person" : "people"} (${run.assessment.peopleWithMissingFields} with missing fields)`
+      ? connectorText("providers.common.peopleMissing", { count: run.assessment.totalPeople, amount: formatCount(run.assessment.totalPeople), missing: formatCount(run.assessment.peopleWithMissingFields) })
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
@@ -219,16 +222,17 @@ function buildTestRows(
   for (const entry of entries ?? []) {
     if (entry.provider === "deel" && !seen.has(entry.ruleId)) {
       seen.add(entry.ruleId);
-      rows.push(toRow(entry.ruleId, entry.title, "Runs on Deel"));
+      rows.push(toRow(entry.ruleId, entry.title, connectorText("providers.deel.runsOnDeel")));
     }
   }
   return rows;
 }
 
 function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; running: boolean }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const resultCell = (row: DeelTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">Not available</Text>;
+    if (row.status === "unavailable" || row.result === null) return <Text color="secondary">{tProvider("providers.common.notAvailable")}</Text>;
     return (
       <TightStack>
         <CheckResultBadge result={row.result} />
@@ -254,18 +258,18 @@ function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; runni
 
   const checkedCell = (row: DeelTestRow) => {
     if (row.status === "loading") return <CellPendingSkeleton />;
-    if (row.status === "unavailable") return <Text color="secondary">Not available</Text>;
+    if (row.status === "unavailable") return <Text color="secondary">{tProvider("providers.common.notAvailable")}</Text>;
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={tProvider("providers.common.openCheck2")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
+    ) : checkedTime(row) ?? <Text color="secondary">{tProvider("providers.common.notRunYet")}</Text>;
   };
 
   const narrowColumns: TableColumn<DeelTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: tProvider("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -275,7 +279,7 @@ function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; runni
           <InlineFacts items={[row.relation, row.summary, time]} />
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={tProvider("providers.common.openCheck2")} />}
           </InlineRow>
         </TightStack>
       );
@@ -285,7 +289,7 @@ function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; runni
   const columns: TableColumn<DeelTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: tProvider("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -294,14 +298,14 @@ function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; runni
         </TightStack>
       ),
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: tProvider("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: tProvider("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="Deel tests"
+      aria-label={tProvider("providers.deel.deelTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -312,27 +316,28 @@ function DeelTestsTable({ rows, running }: { rows: readonly DeelTestRow[]; runni
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   if (error instanceof ApiError) {
-    if (error.code === "connector_disconnected") return "Deel is disconnected.";
-    if (error.code === "invalid_schedule_interval") return "Enter a whole number from 1 to 168 hours.";
+    if (error.code === "connector_disconnected") return connectorText("providers.deel.deelIsDisconnected");
+    if (error.code === "invalid_schedule_interval") return connectorText("providers.common.enterAWholeNumberFrom1To168");
     if (error.status === 404 || error.code === "not_found") {
-      return "Deel is not configured for this workspace.";
+      return connectorText("providers.deel.deelIsNotConfiguredForThisWorkspace");
     }
   }
-  return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
+  return enabled ? connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain") : connectorText("providers.common.theScheduleCouldNotBeTurnedOffTry");
 }
 
 function peopleFactValue(connection: Connection): string {
   const run = connection.latestRun;
-  if (!run) return "No roster yet";
-  if (run.failure !== null || !run.assessment.rosterComplete) return "Roster incomplete";
+  if (!run) return connectorText("providers.common.noRosterYet");
+  if (run.failure !== null || !run.assessment.rosterComplete) return connectorText("providers.common.rosterIncomplete");
   const { active, leavers } = run.assessment;
-  return `${active} active · ${leavers} ${leavers === 1 ? "leaver" : "leavers"}`;
+  return connectorText("providers.common.activeLeavers", { count: leavers, amount: formatCount(leavers), active: formatCount(active) });
 }
 
 /** The Deel organization this workspace reads: its roster check, people roster, joiners/leavers, and scopes. */
 export default function DeelConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -422,24 +427,24 @@ export default function DeelConnection({ access }: {
   const runNow = useCallback(() => {
     toast.clearFailures();
     startRun(undefined, {
-      onSuccess: () => toast.done("Deel check started"),
+      onSuccess: () => toast.done(tProvider("providers.deel.deelCheckStarted")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
           const message = error.code === "deel_run_in_progress"
-            ? "A Deel run is already in progress."
+            ? tProvider("providers.deel.aDeelRunIsAlreadyInProgress")
             : error.code === "connector_disconnected"
-              ? "Deel is disconnected."
+              ? tProvider("providers.deel.deelIsDisconnected")
               : error.code === "collection_paused"
-                ? "Collection is paused until an administrator confirms this restored installation."
-                : "The Deel check could not start right now.";
+                ? tProvider("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis2")
+                : tProvider("providers.deel.theDeelCheckCouldNotStartRightNow");
           toast.failed(message);
           refresh();
         } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed("Deel is not configured for this workspace.");
+          toast.failed(tProvider("providers.deel.deelIsNotConfiguredForThisWorkspace"));
           refresh();
         } else {
-          toast.failed("The Deel check could not run.", { retry: runNow });
+          toast.failed(tProvider("providers.deel.theDeelCheckCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -456,7 +461,7 @@ export default function DeelConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -473,21 +478,21 @@ export default function DeelConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Deel is disconnected.");
+        toast.done(tProvider("providers.deel.deelIsDisconnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("Deel could not be disconnected. Try again.");
+        setDisconnectError(tProvider("providers.deel.deelCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Deel is connected again."),
+      onSuccess: () => toast.done(tProvider("providers.deel.deelIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("Deel could not be reconnected. Try again.");
+        toast.failed(tProvider("providers.deel.deelCouldNotBeReconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
@@ -515,8 +520,8 @@ export default function DeelConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Deel connection"
-          description="The connection and the latest results could not be read. Try again."
+          title={tProvider("providers.deel.couldNotLoadTheDeelConnection")}
+          description={tProvider("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
           onRetry={() => void query.refetch()}
         />
       </Page>
@@ -531,7 +536,7 @@ export default function DeelConnection({ access }: {
           provider="deel"
           labelledBy={headingId}
           access={access}
-          consequence="The Deel people roster check and downstream offboarding checks cannot read people from Deel until an administrator connects a Deel organization with an Organization API token file."
+          consequence={tProvider("providers.deel.theDeelPeopleRosterCheckAndDownstreamOffboarding")}
           permissions={(
             <DeelAccessRegion scopes={connection.scopes} configured={false} />
           )}
@@ -543,13 +548,13 @@ export default function DeelConnection({ access }: {
   const { running, disconnected, schedule } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={tProvider("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={savingSchedule || disconnected}
           onClick={openSchedule}
@@ -563,12 +568,12 @@ export default function DeelConnection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="Deel connection actions"
+        label={tProvider("providers.deel.deelConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: tProvider("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: tProvider("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -577,9 +582,9 @@ export default function DeelConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: tProvider("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: tProvider("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -608,25 +613,25 @@ export default function DeelConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Organization">Deel</MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+        <MetadataListItem label={tProvider("providers.common.organization")}>{tProvider("providers.deel.deelName")}</MetadataListItem>
+        <MetadataListItem label={tProvider("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : tProvider("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={tProvider("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : connection.latestRun
               ? <DateText value={connection.latestRun.finishedAt} withTime />
-              : "No run yet"}
+              : tProvider("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={tProvider("providers.common.nextRun")}>
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
-            : disconnected ? "Stopped" : "Not scheduled"}
+            : disconnected ? tProvider("providers.common.stopped") : tProvider("providers.common.notScheduled")}
         </MetadataListItem>
-        <MetadataListItem label="People">
+        <MetadataListItem label={tProvider("providers.common.people")}>
           {peopleFactValue(connection)}
         </MetadataListItem>
       </Facts>
@@ -641,7 +646,7 @@ export default function DeelConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read Deel at this interval, in UTC, until you turn the schedule off."
+          subtitle={tProvider("providers.deel.scheduledRunsReadDeelAtThisIntervalIn")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -650,9 +655,9 @@ export default function DeelConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Deel?"
-          description="No new run starts, including scheduled runs, and Deel stops supplying the active people roster. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={tProvider("providers.deel.disconnectDeel")}
+          description={tProvider("providers.deel.noNewRunStartsIncludingScheduledRunsAnd2")}
+          actionLabel={tProvider("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -672,9 +677,9 @@ export default function DeelConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={tProvider("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="The Deel roster test and related offboarding tests that read the workspace's people roster. Open a test to inspect its history and details."
+        description={tProvider("providers.deel.theDeelRosterTestAndRelatedOffboardingTests")}
       >
         <DeelTestsTable rows={testRows} running={running} />
       </Region>
@@ -682,7 +687,7 @@ export default function DeelConnection({ access }: {
       <HrRosterRegion
         providerName="Deel"
         peopleNoun="people"
-        rosterDescription="Each person's status, start and completion dates, work email, manager, department, and job title. Personal email, birth date, address, nationality, and pay are never stored."
+        rosterDescription={tProvider("providers.deel.eachPersonSStatusStartAndCompletionDates")}
         roster={connection.roster}
         latestRun={connection.latestRun}
         runLabel={runLabel}

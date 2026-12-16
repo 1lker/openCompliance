@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -7,19 +9,19 @@ import { truncateMiddle } from "../ui/truncate";
 import type { EntraRoleHeld, EntraRoleHolding, EntraRoleScope } from "./transport";
 
 /** Shown where Microsoft Graph returned no name: it is not a person with an avatar and not an empty name. */
-export const NAME_NOT_READ_LABEL = "Name not read";
+export const NAME_NOT_READ_LABEL = connectorText("providers.entra.nameNotRead");
 
 export const HELD_LABELS: Record<EntraRoleHeld, string> = {
-  active: "Active",
-  eligible: "Eligible through PIM",
-  group: "Through a group",
+  get active() { return connectorText("providers.common.active4"); },
+  get eligible() { return connectorText("providers.entra.eligibleThroughPIM"); },
+  get group() { return connectorText("providers.entra.throughAGroup"); },
 };
 
 /** A role scoped to part of the directory still makes the account an administrator there; a tenant-wide role needs no words. */
 export const SCOPE_LABELS: Record<Exclude<EntraRoleScope, "tenant">, string> = {
-  administrative_unit: "Scoped to an administrative unit",
-  object: "Scoped to one directory object",
-  other: "Scoped to part of the directory",
+  get administrative_unit() { return connectorText("providers.entra.scopedToAnAdministrativeUnit"); },
+  get object() { return connectorText("providers.entra.scopedToOneDirectoryObject"); },
+  get other() { return connectorText("providers.entra.scopedToPartOfTheDirectory"); },
 };
 
 export type EntraAccountIdentityInfo = {
@@ -43,8 +45,8 @@ export function entraAccountLabel(identity: EntraAccountIdentityInfo): string {
 export function formatEntraRoles(roles: readonly EntraRoleHolding[]): string {
   const formatted = roles.map((holding) => {
     const qualifiers: string[] = [];
-    if (holding.held === "eligible") qualifiers.push("eligible through PIM");
-    else if (holding.held === "group") qualifiers.push("through a group");
+    if (holding.held === "eligible") qualifiers.push(connectorText("providers.entra.eligibleThroughPIM2"));
+    else if (holding.held === "group") qualifiers.push(connectorText("providers.entra.throughAGroup2"));
     if (holding.scope !== "tenant") qualifiers.push(SCOPE_LABELS[holding.scope].toLowerCase());
     return qualifiers.length > 0 ? `${holding.role} (${qualifiers.join(", ")})` : holding.role;
   });
@@ -68,6 +70,7 @@ export function EntraAccountIdentity({
   compact?: boolean;
   supporting?: ReactNode;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const trimmedDisplay = displayName?.trim() || "";
   const trimmedUpn = userPrincipalName?.trim() || "";
   const name = trimmedDisplay || trimmedUpn;
@@ -92,7 +95,7 @@ export function EntraAccountIdentity({
       ) : (
         <Text color="secondary">{NAME_NOT_READ_LABEL}</Text>
       )}
-      {showIdLine && <Text type="supporting" color="secondary">ID {truncateMiddle(objectId)}</Text>}
+      {showIdLine && <Text type="supporting" color="secondary">{tProvider("providers.entra.id")} {truncateMiddle(objectId)}</Text>}
       {supporting}
     </TightStack>
   );

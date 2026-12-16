@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -31,6 +32,7 @@ export default function GoogleConnectionSection({
   access: WorkspaceAccess;
   showScheduledNotSetUp?: boolean;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const { grant } = status;
   const unattended = status.unattended === "available";
   const grantedSet = new Set(grant?.grantedScopes ?? []);
@@ -39,33 +41,33 @@ export default function GoogleConnectionSection({
 
   return (
     <Region
-      title="Access"
+      title={tProvider("providers.common.access")}
       description={unattended
-        ? "Open Compliance keeps an encrypted refresh token from an operator's consent so scheduled collections run without a browser. The token is never shown, logged or exported."
-        : "Each collection needs an operator to approve read-only access in Google. Open Compliance keeps no Google token."}
+        ? tProvider("providers.googleWorkspace.openComplianceKeepsAnEncryptedRefreshTokenFrom")
+        : tProvider("providers.googleWorkspace.eachCollectionNeedsAnOperatorToApproveRead")}
     >
       <Facts placement="page">
-        <MetadataListItem label="Stored access">
+        <MetadataListItem label={tProvider("providers.googleWorkspace.storedAccess")}>
           {grant ? (
             <Person
               person={grant.consentedBy}
-              secondary={<>Consented <DateText value={grant.consentedAt} withTime /></>}
+              secondary={<>{tProvider("providers.googleWorkspace.consented")} <DateText value={grant.consentedAt} withTime /></>}
             />
           ) : (
-            <Text as="span">No token stored</Text>
+            <Text as="span">{tProvider("providers.googleWorkspace.noTokenStored")}</Text>
           )}
         </MetadataListItem>
       </Facts>
       {showScheduledNotSetUp && (
         <NotSetUp
-          capability="Scheduled collection"
-          consequence="Scheduled collections without a browser cannot run yet."
+          capability={tProvider("providers.googleWorkspace.scheduledCollection")}
+          consequence={tProvider("providers.googleWorkspace.scheduledCollectionsWithoutABrowserCannotRunYet")}
           access={access}
           inSetupCheck={false}
         />
       )}
       {scopes.length > 0 && (
-        <Rows aria-label="Google Workspace permissions">
+        <Rows aria-label={tProvider("providers.googleWorkspace.googleWorkspacePermissions")}>
           {scopes.map((scope) => {
             const state = !grant
               ? "unchecked"
@@ -77,7 +79,7 @@ export default function GoogleConnectionSection({
             return (
               <ListItem
                 key={scope}
-                label={GOOGLE_SCOPE_NAMES[scope] ?? "Read-only access"}
+                label={GOOGLE_SCOPE_NAMES[scope] ?? tProvider("providers.googleWorkspace.readOnlyAccess")}
                 description={<ScopeUrl scope={scope} />}
                 endContent={<LifecycleText kind="connector_scope" state={state} />}
               />

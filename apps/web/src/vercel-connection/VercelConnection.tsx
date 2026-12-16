@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -5,7 +7,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useCallback, useId, useMemo, useState } from "react";
+import { Fragment, useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -69,23 +71,23 @@ function PermissionName({ value }: { value: string }) {
 }
 
 const COLLECTION_PAUSED_MESSAGE =
-  "Collection is paused until an administrator confirms this restored installation as production.";
+  connectorText("providers.vercel.collectionIsPausedUntilAnAdministratorConfirmsThis2");
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type ScheduleChange = { intervalHours: number; enabled: boolean };
 
 /** The ten Vercel security checks recorded by each run, shown before the first run and merged with the latest run. */
 const VERCEL_TESTS = [
-  { ruleId: "vercel-team-owner-count", title: "Vercel team Owner count within allowed range" },
-  { ruleId: "vercel-leavers-removed", title: "People who left are removed from the Vercel team" },
-  { ruleId: "vercel-saml-sso-enforced", title: "SAML Single Sign-On enforced on the Vercel team" },
-  { ruleId: "vercel-audit-log-drain-enabled-and-healthy", title: "Enterprise Audit Log Drain enabled and healthy" },
-  { ruleId: "vercel-waf-enabled", title: "Vercel Web Application Firewall enabled on every project" },
-  { ruleId: "vercel-preview-deployment-protection", title: "Preview deployments protected on every non-exempt project" },
-  { ruleId: "vercel-git-fork-protection", title: "Git Fork Protection enabled on every Git-connected project" },
-  { ruleId: "vercel-tls-certificates-valid", title: "Active TLS certificates valid for custom domains" },
-  { ruleId: "vercel-env-no-readable-secrets", title: "No secret environment variable stored readable or plaintext" },
-  { ruleId: "vercel-production-secrets-separated", title: "Production secrets separated from preview and development" },
+  { ruleId: "vercel-team-owner-count", get title() { return connectorText("providers.vercel.vercelTeamOwnerCountWithinAllowedRange"); } },
+  { ruleId: "vercel-leavers-removed", get title() { return connectorText("providers.vercel.peopleWhoLeftAreRemovedFromTheVercel"); } },
+  { ruleId: "vercel-saml-sso-enforced", get title() { return connectorText("providers.vercel.samlSingleSignOnEnforcedOnTheVercel"); } },
+  { ruleId: "vercel-audit-log-drain-enabled-and-healthy", get title() { return connectorText("providers.vercel.enterpriseAuditLogDrainEnabledAndHealthy"); } },
+  { ruleId: "vercel-waf-enabled", get title() { return connectorText("providers.vercel.vercelWebApplicationFirewallEnabledOnEveryProject"); } },
+  { ruleId: "vercel-preview-deployment-protection", get title() { return connectorText("providers.vercel.previewDeploymentsProtectedOnEveryNonExemptProject"); } },
+  { ruleId: "vercel-git-fork-protection", get title() { return connectorText("providers.vercel.gitForkProtectionEnabledOnEveryGitConnected"); } },
+  { ruleId: "vercel-tls-certificates-valid", get title() { return connectorText("providers.vercel.activeTLSCertificatesValidForCustomDomains"); } },
+  { ruleId: "vercel-env-no-readable-secrets", get title() { return connectorText("providers.vercel.noSecretEnvironmentVariableStoredReadableOrPlaintext"); } },
+  { ruleId: "vercel-production-secrets-separated", get title() { return connectorText("providers.vercel.productionSecretsSeparatedFromPreviewAndDevelopment"); } },
 ] as const;
 
 type VercelTestRow = {
@@ -101,12 +103,12 @@ type VercelTestRow = {
 /** Why a run read nothing, in the words the setup guide uses. */
 const FAILURES: Record<NonNullable<VercelRun["failure"]>, { title: string; description: string }> = {
   token_unreadable: {
-    title: "The API token could not be read",
-    description: "Nothing was read. Check that OPEN_COMPLIANCE_VERCEL_TOKEN_FILE names a readable file that holds the token, then run again.",
+    get title() { return connectorText("providers.common.theAPITokenCouldNotBeRead"); },
+    get description() { return connectorText("providers.vercel.nothingWasReadCheckThatOPENCOMPLIANCEVERCEL"); },
   },
   token_refused: {
-    title: "Vercel refused the API token",
-    description: "Nothing was read. The token may have expired or been revoked: create a new Team-scoped Access Token for the Viewer service account as the setup guide describes, then run again.",
+    get title() { return connectorText("providers.vercel.vercelRefusedTheAPIToken"); },
+    get description() { return connectorText("providers.vercel.nothingWasReadTheTokenMayHaveExpired3"); },
   },
 };
 
@@ -169,6 +171,7 @@ function PageNotice({ connection, refreshFailure }: {
   connection: Connection;
   refreshFailure: { loadedAt: string | null; retry: () => void } | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const run = connection.latestRun;
   const missingPermissions = connection.permissions
     .filter((item) => item.granted === false)
@@ -178,9 +181,9 @@ function PageNotice({ connection, refreshFailure }: {
     return (
       <PageFailure
         kind="refresh"
-        title="Vercel data could not be refreshed"
+        title={t("providers.vercel.vercelDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt ?? undefined}
-        description={refreshFailure.loadedAt ? undefined : "Try again."}
+        description={refreshFailure.loadedAt ? undefined : t("providers.common.tryAgain")}
         onRetry={refreshFailure.retry}
       />
     );
@@ -190,11 +193,11 @@ function PageNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Vercel is disconnected"
+        title={t("providers.vercel.vercelIsDisconnected")}
         description={(
           <>
-            Scheduled runs are stopped and earlier results stay. Reconnect Vercel on{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run the checks again.
+            {t("providers.vercel.scheduledRunsAreStoppedAndEarlierResultsStay12")}{" "}
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunTheChecksAgain")}
           </>
         )}
       />
@@ -209,8 +212,8 @@ function PageNotice({ connection, refreshFailure }: {
       <Banner
         status="error"
         role="alert"
-        title="Vercel refused the API token"
-        description="The token may have expired or been revoked: replace it with a new Team-scoped Access Token for the Viewer service account as the setup guide describes, then run again."
+        title={t("providers.vercel.vercelRefusedTheAPIToken")}
+        description={t("providers.vercel.theTokenMayHaveExpiredOrBeenRevoked")}
       />
     );
   }
@@ -219,8 +222,8 @@ function PageNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`Vercel did not grant ${missingPermissions.join(", ")}`}
-        description="Checks that need these permissions record insufficient evidence until the token's service account has the required read access."
+        title={t("providers.vercel.vercelDidNotGrant", { v0: missingPermissions.join(", ") })}
+        description={t("providers.vercel.checksThatNeedThesePermissionsRecordInsufficientEvidence")}
       />
     );
   }
@@ -228,6 +231,7 @@ function PageNotice({ connection, refreshFailure }: {
 }
 
 function VercelTestsTable({ rows, running }: { rows: readonly VercelTestRow[]; running: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: VercelTestRow) => (
     <TightStack>
       <CheckResultBadge result={row.result} />
@@ -250,13 +254,13 @@ function VercelTestsTable({ rows, running }: { rows: readonly VercelTestRow[]; r
     row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
   const narrowColumns: TableColumn<VercelTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -266,7 +270,7 @@ function VercelTestsTable({ rows, running }: { rows: readonly VercelTestRow[]; r
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -275,17 +279,17 @@ function VercelTestsTable({ rows, running }: { rows: readonly VercelTestRow[]; r
   const columns: TableColumn<VercelTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Vercel tests"
+      aria-label={t("providers.vercel.vercelTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -298,6 +302,7 @@ function VercelTestsTable({ rows, running }: { rows: readonly VercelTestRow[]; r
 export default function VercelConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const narrow = useIsNarrow();
   const toast = useActionToast();
@@ -341,24 +346,24 @@ export default function VercelConnection({ access }: {
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         // An ended session or a refusal goes to the sign-in or the refusal through the query client's session scope.
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.code === "vercel_run_in_progress") {
-          toast.failed("A run is already in progress");
+          toast.failed(t("providers.common.aRunIsAlreadyInProgress2"));
           refresh();
         } else if (error instanceof ApiError && error.code === "connector_disconnected") {
-          toast.failed("Vercel is disconnected");
+          toast.failed(t("providers.vercel.vercelIsDisconnected"));
           refresh();
         } else if (error instanceof ApiError && error.code === "collection_paused") {
           toast.failed(COLLECTION_PAUSED_MESSAGE);
           refresh();
         } else if (error instanceof ApiError && error.status === 404) {
-          toast.failed("Vercel is not configured for this workspace.");
+          toast.failed(t("providers.vercel.vercelIsNotConfiguredForThisWorkspace"));
           refresh();
         } else {
-          toast.failed("The Vercel checks could not run.", { retry: runNow });
+          toast.failed(t("providers.vercel.theVercelChecksCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -376,17 +381,17 @@ export default function VercelConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        let message = "The schedule could not be saved. Try again.";
+        let message = t("providers.common.theScheduleCouldNotBeSavedTryAgain");
         if (error instanceof ApiError && error.code === "connector_disconnected") {
-          message = "Vercel is disconnected";
+          message = t("providers.vercel.vercelIsDisconnected");
         } else if (error instanceof ApiError && error.code === "collection_paused") {
           message = COLLECTION_PAUSED_MESSAGE;
         } else if (error instanceof ApiError && error.status === 404) {
-          message = "Vercel is not configured for this workspace.";
+          message = t("providers.vercel.vercelIsNotConfiguredForThisWorkspace");
         }
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
@@ -400,14 +405,14 @@ export default function VercelConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Vercel is disconnected.");
+        toast.done(t("providers.vercel.vercelIsDisconnected2"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         setDisconnectError(
           error instanceof ApiError && error.code === "collection_paused"
             ? COLLECTION_PAUSED_MESSAGE
-            : "Vercel could not be disconnected. Try again.",
+            : t("providers.vercel.vercelCouldNotBeDisconnectedTryAgain"),
         );
       },
     });
@@ -415,24 +420,21 @@ export default function VercelConnection({ access }: {
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Vercel is connected again."),
+      onSuccess: () => toast.done(t("providers.vercel.vercelIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
         toast.failed(
           error instanceof ApiError && error.code === "collection_paused"
             ? COLLECTION_PAUSED_MESSAGE
-            : "Vercel could not be reconnected. Try again.",
+            : t("providers.vercel.vercelCouldNotBeReconnectedTryAgain"),
         );
       },
     });
   }, [mutateConnection, toast]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" && load.connection.configured
-      ? buildTestRows(load.connection.latestRun)
-      : []),
-    [load],
-  );
+  const testRows = load.kind === "ready" && load.connection.configured
+    ? buildTestRows(load.connection.latestRun)
+    : [];
 
   if (load.kind === "loading") return <WorkspacePending view="vercel" />;
   if (load.kind === "error") {
@@ -441,8 +443,8 @@ export default function VercelConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Vercel connection"
-          description="The connection and the latest result could not be read. Try again."
+          title={t("providers.vercel.couldNotLoadTheVercelConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -457,7 +459,7 @@ export default function VercelConnection({ access }: {
           provider="vercel"
           labelledBy={headingId}
           access={access}
-          consequence="Vercel security checks cannot run until an administrator connects a Vercel team with a read-only Team-scoped Access Token."
+          consequence={t("providers.vercel.vercelSecurityChecksCannotRunUntilAnAdministrator")}
         />
       </Page>
     );
@@ -467,12 +469,12 @@ export default function VercelConnection({ access }: {
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
       )}
       <Button
         label={runLabel}
@@ -482,12 +484,12 @@ export default function VercelConnection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="Vercel connection actions"
+        label={t("providers.vercel.vercelConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -496,9 +498,9 @@ export default function VercelConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -519,21 +521,21 @@ export default function VercelConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Team">
-          {connection.target ? <MachineText>{connection.target}</MachineText> : "Not available"}
+        <MetadataListItem label={t("providers.common.team")}>
+          {connection.target ? <MachineText>{connection.target}</MachineText> : t("providers.common.notAvailable")}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {connection.running ? <LifecycleText kind="connector_run" state="running" />
-            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : "No run yet"}
+            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-            : connection.disconnected ? "Stopped" : "Not scheduled"}
+            : connection.disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -547,7 +549,7 @@ export default function VercelConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read the team at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.common.scheduledRunsReadTheTeamAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -556,9 +558,9 @@ export default function VercelConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Vercel?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.vercel.disconnectVercel")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -570,11 +572,11 @@ export default function VercelConnection({ access }: {
   const run = connection.latestRun;
   const testsDescription = run === null
     ? running
-      ? "The first run is in progress. Results appear here when it finishes."
+      ? t("providers.common.theFirstRunIsInProgressResultsAppear")
       : scheduleOn
-        ? "No result yet. The first scheduled run records results for the team."
-        : "No result yet. Run now, or enable the schedule, to record results for the team."
-    : "The latest results for the team. Open a test to inspect its history and settings.";
+        ? t("providers.vercel.noResultYetTheFirstScheduledRunRecords5")
+        : t("providers.vercel.noResultYetRunNowOrEnableThe6")
+    : t("providers.vercel.theLatestResultsForTheTeamOpenA");
 
   return (
     <Page
@@ -587,7 +589,7 @@ export default function VercelConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={testsDescription}
       >
@@ -595,10 +597,10 @@ export default function VercelConnection({ access }: {
       </Region>
 
       <Region
-        title="Access"
-        description="The read-only permissions the Team-scoped Access Token needs, and whether the latest run was allowed each one."
+        title={t("providers.common.access")}
+        description={t("providers.vercel.theReadOnlyPermissionsTheTeamScopedAccess")}
       >
-        <Rows aria-label="Vercel access">
+        <Rows aria-label={t("providers.vercel.vercelAccess")}>
           {connection.permissions.map((item) => {
             const status = (
               <LifecycleText

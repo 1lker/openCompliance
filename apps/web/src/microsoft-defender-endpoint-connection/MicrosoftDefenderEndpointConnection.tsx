@@ -1,8 +1,10 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -56,34 +58,35 @@ type ScheduleChange = { intervalHours: number; enabled: boolean };
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   if (error instanceof ApiError) {
     if (error.code === "connector_disconnected") {
-      return "Microsoft Defender for Endpoint is disconnected.";
+      return connectorText("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointIsDisconnected");
     }
     if (error.code === "invalid_schedule_interval") {
-      return "Enter a whole number from 1 to 168 hours.";
+      return connectorText("providers.common.enterAWholeNumberFrom1To1682");
     }
     if (error.status === 404 || error.code === "not_found") {
-      return "Microsoft Defender for Endpoint is not configured for this workspace.";
+      return connectorText("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointIsNotConfiguredFor");
     }
   }
-  return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
+  return enabled ? connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain") : connectorText("providers.common.theScheduleCouldNotBeTurnedOffTry");
 }
 
 function rosterFactValue(connection: Connection): string {
   const run = connection.latestRun;
-  if (!run) return "Not read yet";
+  if (!run) return connectorText("providers.microsoftDefenderEndpoint.notReadYet");
   if (run.assessment.rosterSource) {
     return isMissingOrIncompleteRoster(connection)
-      ? `${run.assessment.rosterSource} (incomplete)`
+      ? connectorText("providers.common.incomplete", { v0: run.assessment.rosterSource })
       : run.assessment.rosterSource;
   }
-  if (run.failure !== null) return "Not read";
-  return "None recorded";
+  if (run.failure !== null) return connectorText("providers.common.notRead");
+  return connectorText("providers.common.noneRecorded");
 }
 
 /** The Microsoft Defender for Endpoint tenant this workspace reads: its checks, managed computers, and Entra app access. */
 export default function MicrosoftDefenderEndpointConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -165,24 +168,24 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
           const message = error.code === "microsoft_defender_endpoint_run_in_progress"
-            ? "A run is already in progress."
+            ? t("providers.common.aRunIsAlreadyInProgress")
             : error.code === "connector_disconnected"
-              ? "Microsoft Defender for Endpoint is disconnected."
+              ? t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointIsDisconnected")
               : error.code === "collection_paused"
-                ? "Collection is paused until an administrator confirms this restored installation."
-                : "Microsoft Defender for Endpoint checks could not start right now.";
+                ? t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis")
+                : t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointChecksCouldNotStart");
           toast.failed(message);
           refresh();
         } else if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed("Microsoft Defender for Endpoint is not configured for this workspace.");
+          toast.failed(t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointIsNotConfiguredFor"));
           refresh();
         } else {
-          toast.failed("Microsoft Defender for Endpoint checks could not run.", { retry: runNow });
+          toast.failed(t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointChecksCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -199,7 +202,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -216,29 +219,26 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Microsoft Defender for Endpoint is disconnected.");
+        toast.done(t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointIsDisconnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("Microsoft Defender for Endpoint could not be disconnected. Try again.");
+        setDisconnectError(t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointCouldNotBeDisconnected"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Microsoft Defender for Endpoint is connected again."),
+      onSuccess: () => toast.done(t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("Microsoft Defender for Endpoint could not be reconnected.", { retry: reconnect });
+        toast.failed(t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointCouldNotBeReconnected"), { retry: reconnect });
       },
     });
   }, [mutateConnection, toast]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" ? buildDefenderTestRows(load.connection, testsQuery.data?.entries, catalogState) : []),
-    [load, testsQuery.data, catalogState],
-  );
+  const testRows = load.kind === "ready" ? buildDefenderTestRows(load.connection, testsQuery.data?.entries, catalogState) : [];
 
   if (load.kind === "loading") return <WorkspacePending view="microsoft-defender-endpoint" />;
 
@@ -256,8 +256,8 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Microsoft Defender for Endpoint connection"
-          description="The connection and the latest results could not be read. Try again."
+          title={t("providers.microsoftDefenderEndpoint.couldNotLoadTheMicrosoftDefenderForEndpoint")}
+          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
           onRetry={() => void query.refetch()}
         />
       </Page>
@@ -283,14 +283,13 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
           provider="microsoft_defender_endpoint"
           labelledBy={headingId}
           access={access}
-          consequence="Defender checks cannot run until an administrator configures the tenant credentials on the server."
+          consequence={t("providers.microsoftDefenderEndpoint.defenderChecksCannotRunUntilAnAdministratorConfigures")}
           permissions={(
             <MicrosoftDefenderEndpointAccessRegion
               permissions={connection.permissions}
               description={(
                 <>
-                  Register an Entra app with admin consent for WindowsDefenderATP ({defenderScopeCode}) and Microsoft
-                  Graph ({graphScopeCode}).
+                  {t("providers.microsoftDefenderEndpoint.registerAnEntraAppWithAdminConsentFor")}{defenderScopeCode}{t("providers.microsoftDefenderEndpoint.andMicrosoftGraph")}{graphScopeCode}).
                 </>
               )}
             />
@@ -303,13 +302,13 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
   const { running, disconnected, schedule } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={savingSchedule || disconnected}
           onClick={openSchedule}
@@ -323,12 +322,12 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="Microsoft Defender for Endpoint connection actions"
+        label={t("providers.microsoftDefenderEndpoint.microsoftDefenderForEndpointConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -337,9 +336,9 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -367,27 +366,27 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Tenant">
-          {connection.tenantId ? <Identifier value={connection.tenantId} label="tenant ID" /> : "Not available"}
+        <MetadataListItem label={t("providers.common.tenant")}>
+          {connection.tenantId ? <Identifier value={connection.tenantId} label={t("providers.common.tenantID")} /> : t("providers.common.notAvailable")}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : connection.latestRun
               ? <DateText value={connection.latestRun.finishedAt} withTime />
-              : "No run yet"}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
-            : disconnected ? "Stopped" : "Not scheduled"}
+            : disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
-        <MetadataListItem label="Device roster">
+        <MetadataListItem label={t("providers.microsoftDefenderEndpoint.deviceRoster")}>
           {rosterFactValue(connection)}
         </MetadataListItem>
       </Facts>
@@ -402,7 +401,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read the tenant at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.common.scheduledRunsReadTheTenantAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -411,9 +410,9 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Microsoft Defender for Endpoint?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.microsoftDefenderEndpoint.disconnectMicrosoftDefenderForEndpoint")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -433,7 +432,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
       >
         <MicrosoftDefenderEndpointTestsTable rows={testRows} running={running} />
@@ -445,7 +444,7 @@ export default function MicrosoftDefenderEndpointConnection({ access }: {
         permissions={connection.permissions}
         description={(
           <>
-            Read-only application permissions for WindowsDefenderATP ({defenderScopeCode}) and Microsoft Graph (
+            {t("providers.microsoftDefenderEndpoint.readOnlyApplicationPermissionsForWindowsDefenderATP")}{defenderScopeCode}{t("providers.microsoftDefenderEndpoint.andMicrosoftGraph")}
             {graphScopeCode}).
           </>
         )}

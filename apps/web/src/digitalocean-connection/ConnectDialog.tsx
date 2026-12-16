@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { useState } from "react";
@@ -9,15 +11,15 @@ import type { DigitaloceanPlan } from "./transport";
 export type ConnectDialogMode = "connect" | "reconnect" | "plan";
 
 const TITLES: Record<ConnectDialogMode, string> = {
-  connect: "Connect DigitalOcean",
-  reconnect: "Reconnect DigitalOcean",
-  plan: "Change DigitalOcean plan",
+  get connect() { return connectorText("providers.digitalocean.connectDigitalOcean"); },
+  get reconnect() { return connectorText("providers.digitalocean.reconnectDigitalOcean"); },
+  get plan() { return connectorText("providers.digitalocean.changeDigitalOceanPlan"); },
 };
 
 const SUBMIT_LABELS: Record<ConnectDialogMode, string> = {
-  connect: "Connect DigitalOcean",
-  reconnect: "Reconnect DigitalOcean",
-  plan: "Save plan",
+  get connect() { return connectorText("providers.digitalocean.connectDigitalOcean"); },
+  get reconnect() { return connectorText("providers.digitalocean.reconnectDigitalOcean"); },
+  get plan() { return connectorText("providers.digitalocean.savePlan"); },
 };
 
 /**
@@ -41,12 +43,13 @@ export default function ConnectDialog({
   onSave: (plan: DigitaloceanPlan) => void;
   onClose: () => void;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const [plan, setPlan] = useState<DigitaloceanPlan>(initialPlan);
 
   return (
     <FormDialog
       title={TITLES[mode]}
-      subtitle="Open Compliance reads the custom-scoped read-only Personal Access Token from the server token file and verifies your team identity."
+      subtitle={tProvider("providers.digitalocean.openComplianceReadsTheCustomScopedReadOnly")}
       submitLabel={SUBMIT_LABELS[mode]}
       isSubmitting={busy}
       error={error || undefined}
@@ -54,8 +57,8 @@ export default function ConnectDialog({
       onSubmit={() => { if (!busy) onSave(plan); }}
     >
       <Selector
-        label="Plan"
-        description="Select CSPM Basic if this team subscribes to DigitalOcean CSPM Basic workload coverage; paid add-ons not enabled read as insufficient evidence."
+        label={tProvider("providers.digitalocean.plan")}
+        description={tProvider("providers.digitalocean.selectCSPMBasicIfThisTeamSubscribesTo")}
         value={plan}
         options={[...PLAN_OPTIONS]}
         isDisabled={busy}
@@ -63,7 +66,7 @@ export default function ConnectDialog({
       />
       {secretReference && (
         <Text color="secondary">
-          Token file on server: <MachineText as="span">{secretReference}</MachineText>
+          {tProvider("providers.digitalocean.tokenFileOnServer")} <MachineText as="span">{secretReference}</MachineText>
         </Text>
       )}
     </FormDialog>

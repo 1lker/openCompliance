@@ -1,3 +1,6 @@
+import { formatNumber } from "../i18n";
+import { evidenceText } from "../evidence/messages";
+import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useRef, useState } from "react";
@@ -36,6 +39,7 @@ export default function CreateRegisterRequestDrawer({
   onCreated: (request: EvidenceRequest) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [control, setControl] = useState<Control | null>(null);
   const [assigneeMemberId, setAssignee] = useState("");
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
@@ -65,10 +69,10 @@ export default function CreateRegisterRequestDrawer({
     if (mutation.current) return;
     const text = trimProgramText(prompt);
     const next: typeof problems = {};
-    if (!control) next.control = "Select a control.";
-    if (!returned.has(assigneeMemberId)) next.assignee = "Select an active operator or participant.";
-    if (!isValidText(text, TEXT_MAX)) next.prompt = `Enter a request of up to ${TEXT_MAX.toLocaleString("en")} characters.`;
-    if (!isControlDate(dueOn)) next.dueOn = "Enter a valid UTC due date.";
+    if (!control) next.control = evidenceText("evidence.selectAControl");
+    if (!returned.has(assigneeMemberId)) next.assignee = evidenceText("evidence.selectAnActiveOperatorOrParticipant");
+    if (!isValidText(text, TEXT_MAX)) next.prompt = evidenceText("evidence.enterARequestOfUpToCharacters", { value: formatNumber(TEXT_MAX) });
+    if (!isControlDate(dueOn)) next.dueOn = evidenceText("evidence.enterAValidUTCDueDate");
     setProblems(next);
     if (Object.keys(next).length || !control || !dueOn) return;
 
@@ -86,7 +90,7 @@ export default function CreateRegisterRequestDrawer({
       (saved) => {
         if (controller.signal.aborted) return;
         requestKey.current = undefined;
-        toast.done("Evidence request sent.");
+        toast.done(evidenceText("evidence.evidenceRequestSent"));
         onCreated(saved);
       },
       (failure: unknown) => {
@@ -99,19 +103,19 @@ export default function CreateRegisterRequestDrawer({
           onAuthFailure();
           onClose();
         } else if (failure instanceof ApiError && failure.status === 404) {
-          setError("The control or assignee is unavailable.");
+          setError(evidenceText("evidence.theControlOrAssigneeIsUnavailable"));
         } else if (code === "revision_changed") {
           requestKey.current = undefined;
-          setError("The control revision changed. Choose the control again before sending.");
+          setError(evidenceText("evidence.theControlRevisionChangedChooseTheControl"));
         } else if (code === "invalid_due_date") {
-          setError("Choose today or a later UTC date.");
+          setError(evidenceText("evidence.chooseTodayOrALaterUTCDate"));
         } else if (code === "evidence_request_assignee_role_not_allowed") {
-          setError("Only an operator or a participant can be asked for evidence.");
+          setError(evidenceText("evidence.onlyAnOperatorOrAParticipantCan"));
         } else if (code === "request_id_reused") {
           requestKey.current = undefined;
-          setError("This request conflicts with a saved operation. Review the details before retrying.");
+          setError(evidenceText("evidence.thisRequestConflictsWithASavedOperation"));
         } else {
-          setError("Could not send the evidence request. Try again.");
+          setError(evidenceText("evidence.couldNotSendTheEvidenceRequestTry"));
         }
       },
     ).finally(() => {
@@ -123,11 +127,11 @@ export default function CreateRegisterRequestDrawer({
   const status = (key: keyof typeof problems) => problems[key] ? { type: "error" as const, message: problems[key] } : undefined;
   return (
     <FormDrawer
-      title="Request evidence"
+      title={t("evidence.requestEvidence")}
       size="wide"
       onClose={() => { if (!mutation.current) onClose(); }}
       onSubmit={submit}
-      submitLabel="Send request"
+      submitLabel={t("evidence.sendRequest")}
       isSubmitting={busy}
       isDirty={Boolean(control || assigneeMemberId || prompt || dueOn)}
       error={serverError.shown}
@@ -135,7 +139,7 @@ export default function CreateRegisterRequestDrawer({
     >
       <ControlPicker
         access={access}
-        label="Control"
+        label={t("evidence.control")}
         value={control}
         onChange={setControl}
         status={status("control")}
@@ -147,7 +151,7 @@ export default function CreateRegisterRequestDrawer({
         roles={ASSIGNABLE_ROLES}
         capability={ASSIGNABLE_OPERATOR_CAPABILITY}
         reach={ASSIGNABLE_OPERATOR_REACH}
-        label="Assignee"
+        label={t("evidence.assignee")}
         value={assigneeMemberId}
         onChange={setAssignee}
         onReturnedIdsChange={setReturned}
@@ -155,8 +159,8 @@ export default function CreateRegisterRequestDrawer({
         status={status("assignee")}
         isDisabled={busy}
       />
-      <TextArea label="Evidence requested" value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={busy} />
-      <DateField label="Due date (UTC)" value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
+      <TextArea label={t("evidence.evidenceRequested")} value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={busy} />
+      <DateField label={t("evidence.dueDateUTC")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
     </FormDrawer>
   );
 }

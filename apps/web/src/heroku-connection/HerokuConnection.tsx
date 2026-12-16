@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -39,7 +42,7 @@ import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { TextLink } from "../ui/layout/TextLink";
 
 const HEROKU_MARK = { kind: "connector", id: "heroku" } as const;
-const SCHEDULE_SUBTITLE = "Scheduled runs read the Heroku account at this interval, in UTC, until you turn the schedule off.";
+const scheduleSubtitleText = () => connectorText("providers.heroku.scheduledRunsReadTheHerokuAccountAtThis");
 
 /**
  * The one notice the page shows (DESIGN.md pattern 18), most pressing first:
@@ -55,11 +58,12 @@ function PageNotice({
   refreshFailure: { loadedAt: string; retry: () => void } | null;
   verifyFailed: NoticeMessage | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
     return (
       <PageFailure
         kind="refresh"
-        title="Heroku data could not be refreshed"
+        title={t("providers.heroku.herokuDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt}
         onRetry={refreshFailure.retry}
       />
@@ -70,11 +74,11 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="Heroku is disconnected"
+        title={t("providers.heroku.herokuIsDisconnected")}
         description={(
           <>
-            Scheduled runs are stopped and earlier results stay. Reconnect Heroku here or manage connectors on{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run tests again.
+            {t("providers.heroku.scheduledRunsAreStoppedAndEarlierResultsStay")}{" "}
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.heroku.toRunTestsAgain")}
           </>
         )}
       />
@@ -106,8 +110,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="Not every Heroku check could be read in full"
-        description="Checks that hit a source limit or lacked an optional role permission recorded insufficient evidence."
+        title={t("providers.heroku.notEveryHerokuCheckCouldBeReadIn")}
+        description={t("providers.heroku.checksThatHitASourceLimitOrLacked")}
       />
     );
   }
@@ -116,6 +120,7 @@ function PageNotice({
 
 /** The Heroku account this workspace reads through a read-only OAuth token file, its tests, parameters and access. */
 export default function HerokuConnection({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const vm = useHerokuConnection(access);
 
@@ -127,10 +132,10 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
         <PageFailure
           kind="load"
           headingLevel={2}
-          title={unavailable ? "Heroku is not available" : "Could not load the Heroku connection"}
+          title={unavailable ? t("providers.heroku.herokuIsNotAvailable") : t("providers.heroku.couldNotLoadTheHerokuConnection")}
           description={unavailable
-            ? "The Heroku connector is only available in a private workspace with shared sign-in."
-            : "The connection and the latest results could not be read. Try again."}
+            ? t("providers.heroku.theHerokuConnectorIsOnlyAvailableInA")
+            : t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
           onRetry={vm.refresh}
         />
       </Page>
@@ -145,7 +150,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
           provider="heroku"
           labelledBy={headingId}
           access={access}
-          consequence="Heroku compliance tests cannot run until an administrator configures a read-only Heroku OAuth token file for this workspace."
+          consequence={t("providers.heroku.herokuComplianceTestsCannotRunUntilAnAdministrator")}
         />
       </Page>
     );
@@ -155,25 +160,25 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
   const { running, disconnected, schedule, latestRun } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = latestRun ? "Run again" : "Run now";
+  const runLabel = latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
   const busy = vm.busy;
 
   const headerActions = !connected ? (
     <>
       <Button
-        label={disconnected ? "Reconnect Heroku" : "Connect Heroku"}
+        label={disconnected ? t("providers.heroku.reconnectHeroku") : t("providers.heroku.connectHeroku")}
         variant="primary"
         isLoading={busy === "connect"}
         isDisabled={busy !== ""}
         onClick={vm.openConnect}
       />
-      <PageHeaderMenu label="Heroku connection actions" items={connectionHeaderLinks} />
+      <PageHeaderMenu label={t("providers.heroku.herokuConnectionActions")} items={connectionHeaderLinks} />
     </>
   ) : (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={busy !== "" || disconnected}
           onClick={vm.openSchedule}
@@ -187,27 +192,27 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
         onClick={vm.runNow}
       />
       <PageHeaderMenu
-        label="Heroku connection actions"
+        label={t("providers.heroku.herokuConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: busy !== "" || disconnected, onClick: vm.openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: busy !== "" || disconnected, onClick: vm.openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: busy !== "",
               onClick: () => vm.saveSchedule(intervalHours, false, false),
             },
             { type: "divider" as const },
           ] : []),
           ...(!disconnected ? [
-            { label: "Change plan", isDisabled: busy !== "" || running, onClick: vm.openConnect },
+            { label: t("providers.heroku.changePlan"), isDisabled: busy !== "" || running, onClick: vm.openConnect },
             { type: "divider" as const },
           ] : []),
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: busy !== "", onClick: vm.openConnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: busy !== "", onClick: vm.openConnect }]
             : [{
-              label: "Disconnect",
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: busy !== "",
               onClick: vm.openDisconnect,
@@ -218,27 +223,27 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
   );
 
   const facts = connected ? (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Account">{connected.targetName}</MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.account")}>{connected.targetName}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : latestRun
               ? <DateText value={latestRun.finishedAt} withTime />
-              : "No run yet"}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
             : disconnected
-              ? "Stopped"
-              : "Not scheduled"}
+              ? t("providers.common.stopped")
+              : t("providers.common.notScheduled")}
         </MetadataListItem>
-        <MetadataListItem label="Plan">{PLAN_LABELS[connected.plan]}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.plan")}>{PLAN_LABELS[connected.plan]}</MetadataListItem>
       </Facts>
     </ContentStack>
   ) : undefined;
@@ -271,7 +276,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
           intervalHours={intervalHours}
           busy={busy === "schedule"}
           error={vm.scheduleError}
-          subtitle={SCHEDULE_SUBTITLE}
+          subtitle={scheduleSubtitleText()}
           onSave={(hours) => vm.saveSchedule(hours, true, true)}
           onClose={vm.closeSchedule}
         />
@@ -294,9 +299,9 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
         {(activeConnected) => (
           <ConfirmDialog
             onClose={vm.closeDisconnect}
-            title={`Disconnect ${activeConnected.targetName}?`}
-            description="The sealed Heroku token is deleted and scheduled runs stop. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-            actionLabel="Disconnect"
+            title={t("providers.common.disconnect2", { v0: activeConnected.targetName })}
+            description={t("providers.heroku.theSealedHerokuTokenIsDeletedAndScheduled")}
+            actionLabel={t("providers.common.disconnect")}
             actionVariant="destructive"
             isBusy={busy === "disconnect"}
             error={vm.disconnectError || undefined}
@@ -309,11 +314,11 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
 
   const accessRegion = (
     <Region
-      title="Access"
-      description="Open Compliance reads Heroku through a server-side OAuth token file with strictly read-only scopes and writes nothing to Heroku."
+      title={t("providers.common.access")}
+      description={t("providers.heroku.openComplianceReadsHerokuThroughAServerSide")}
       actions={connected && !disconnected ? (
         <Button
-          label="Verify connection"
+          label={t("providers.common.verifyConnection")}
           variant="secondary"
           isLoading={busy === "verify"}
           isDisabled={busy !== "" || running}
@@ -323,17 +328,17 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
     >
       {connected && (
         <Facts placement="page">
-          <MetadataListItem label="Connected by">
+          <MetadataListItem label={t("providers.common.connectedBy")}>
             <Person person={connected.connectedBy} />
           </MetadataListItem>
-          <MetadataListItem label="Connected on">
+          <MetadataListItem label={t("providers.heroku.connectedOn")}>
             <DateText value={connected.connectedAt} withTime />
           </MetadataListItem>
-          <MetadataListItem label="Token source">Server token file</MetadataListItem>
+          <MetadataListItem label={t("providers.heroku.tokenSource")}>{t("providers.heroku.serverTokenFile")}</MetadataListItem>
         </Facts>
       )}
       {connection.scopes.length > 0 && (
-        <Rows aria-label="Heroku access">
+        <Rows aria-label={t("providers.heroku.herokuAccess")}>
           {connection.scopes.map((scope) => (
             <ListItem
               key={scope.scope}
@@ -365,15 +370,15 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
       {connected ? (
         <>
           <Region
-            title="Tests"
-            meta={running ? <LifecycleText kind="connector_run" state="running" /> : `${testCount} tests`}
+            title={t("providers.common.tests")}
+            meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: formatCount(testCount) })}
             description={latestRun === null
               ? running
-                ? "The first run is in progress. Results appear here when it finishes."
+                ? t("providers.common.theFirstRunIsInProgressResultsAppear")
                 : scheduleOn
-                  ? "No result yet. Run now, or wait for the first scheduled run, to record results for this account."
-                  : "No result yet. Run now, or enable the schedule, to record results for this account."
-              : "Latest results for this Heroku account. Open a test to inspect its history and rule versions."}
+                  ? t("providers.heroku.noResultYetRunNowOrWaitFor")
+                  : t("providers.heroku.noResultYetRunNowOrEnableThe")
+              : t("providers.heroku.latestResultsForThisHerokuAccountOpenA")}
           >
             <HerokuTestsTable
               results={latestRun?.checks ?? []}
@@ -383,11 +388,11 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
           </Region>
 
           <Region
-            title="Rule parameters"
-            description="Optional organisation thresholds and allowlists copied into every run receipt. Unset thresholds stay insufficient evidence."
+            title={t("providers.heroku.ruleParameters")}
+            description={t("providers.heroku.optionalOrganisationThresholdsAndAllowlistsCopiedIntoEvery")}
             actions={(
               <Button
-                label="Edit parameters"
+                label={t("providers.heroku.editParameters")}
                 variant="secondary"
                 isDisabled={busy !== "" || disconnected}
                 onClick={vm.openParameters}
@@ -395,7 +400,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
             )}
           >
             {paramRows.length > 0 ? (
-              <Rows aria-label="Heroku rule parameters">
+              <Rows aria-label={t("providers.heroku.herokuRuleParameters")}>
                 {paramRows.map((row) => (
                   <ListItem
                     key={row.key}
@@ -405,7 +410,7 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
                 ))}
               </Rows>
             ) : (
-              <Text color="secondary">No rule parameters set yet. Choose Edit parameters to configure production apps, domains, or threshold bounds.</Text>
+              <Text color="secondary">{t("providers.heroku.noRuleParametersSetYetChooseEditParameters")}</Text>
             )}
           </Region>
 
@@ -415,9 +420,9 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
         <>
           {latestRun ? (
             <Region
-              title="Tests"
-              meta={`${testCount} tests`}
-              description="Earlier results recorded before Heroku was disconnected. Reconnect Heroku to run tests again."
+              title={t("providers.common.tests")}
+              meta={t("providers.common.tests2", { v0: formatCount(testCount) })}
+              description={t("providers.heroku.earlierResultsRecordedBeforeHerokuWasDisconnectedReconnect")}
             >
               <HerokuTestsTable
                 results={latestRun.checks}
@@ -427,16 +432,16 @@ export default function HerokuConnection({ access }: { access: WorkspaceAccess }
             </Region>
           ) : (
             <Region
-              title="Tests"
-              meta={`${testCount} tests`}
-              description="Connect Heroku to verify the server token file and start running read-only compliance tests."
+              title={t("providers.common.tests")}
+              meta={t("providers.common.tests2", { v0: formatCount(testCount) })}
+              description={t("providers.heroku.connectHerokuToVerifyTheServerTokenFile")}
             >
               <EmptyState
                 variant="first-use"
                 placement="region"
-                hint="Connect verifies the read-only OAuth token file on the server, detects your Heroku plan, and seals the token so tests can run."
+                hint={t("providers.heroku.connectVerifiesTheReadOnlyOAuthTokenFile")}
               >
-                {disconnected ? "Reconnect Heroku" : "Connect Heroku"}
+                {disconnected ? t("providers.heroku.reconnectHeroku") : t("providers.heroku.connectHeroku")}
               </EmptyState>
             </Region>
           )}

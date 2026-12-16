@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
@@ -19,7 +20,8 @@ export default function GoogleAccountName({
   name: string | null;
   supporting?: ReactNode;
 }) {
-  const id = `ID ${truncateMiddle(userId)}`;
+  const { t: tProvider } = useTranslation("evidence-connectors");
+  const id = tProvider("providers.common.id2", { v0: truncateMiddle(userId) });
   const primary = name ?? email ?? id;
   const secondary = [name !== null ? email : null, primary === id ? null : id].filter(
     (line): line is string => line !== null,

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -28,6 +29,7 @@ export type AzureVerificationState =
   | { kind: "ready"; result: AzureVerification };
 
 export function useAzureConnection(access: WorkspaceAccess) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const queryKey = azureConnectionKeys.connection(access);
   const keyRef = useRef(queryKey);
@@ -117,15 +119,15 @@ export function useAzureConnection(access: WorkspaceAccess) {
     try {
       await runMutation.mutateAsync();
       if (signal.aborted) return;
-      toast.done("Run started. Results appear here when it finishes.");
+      toast.done(tProvider("providers.azure.runStartedResultsAppearHereWhenItFinishes"));
       await refresh();
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return;
       if (failure instanceof ApiError && failure.status === 409) {
-        toast.failed("A run is already in progress or the connector is disconnected.");
+        toast.failed(tProvider("providers.azure.aRunIsAlreadyInProgressOrThe"));
         await refresh();
       } else {
-        toast.failed("The run could not start. Try again.");
+        toast.failed(tProvider("providers.common.theRunCouldNotStartTryAgain"));
       }
     } finally {
       busy.current = false;
@@ -139,15 +141,15 @@ export function useAzureConnection(access: WorkspaceAccess) {
     busy.current = true;
     try {
       await scheduleMutation.mutateAsync({ schedule, signal });
-      if (!signal.aborted) toast.done(schedule.enabled ? "Schedule saved" : "Schedule turned off");
+      if (!signal.aborted) toast.done(schedule.enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.common.scheduleTurnedOff"));
       return undefined;
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return undefined;
       if (failure instanceof ApiError && failure.status === 409) {
         await refresh();
-        return "Azure is disconnected. Reconnect it on Connectors to schedule runs.";
+        return tProvider("providers.azure.azureIsDisconnectedReconnectItOnConnectorsTo");
       }
-      return "The schedule could not be saved. Try again.";
+      return tProvider("providers.common.theScheduleCouldNotBeSavedTryAgain");
     } finally {
       busy.current = false;
     }
@@ -161,14 +163,14 @@ export function useAzureConnection(access: WorkspaceAccess) {
     try {
       await connectionMutation.mutateAsync(connected);
       if (signal.aborted) return undefined;
-      toast.done(connected ? "Azure is connected again." : "Azure is disconnected.");
+      toast.done(connected ? tProvider("providers.azure.azureIsConnectedAgain") : tProvider("providers.azure.azureIsDisconnected"));
       await refresh();
       return undefined;
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return undefined;
       return connected
-        ? "Azure could not be reconnected. Try again."
-        : "Azure could not be disconnected. Try again.";
+        ? tProvider("providers.azure.azureCouldNotBeReconnectedTryAgain")
+        : tProvider("providers.azure.azureCouldNotBeDisconnectedTryAgain");
     } finally {
       busy.current = false;
     }

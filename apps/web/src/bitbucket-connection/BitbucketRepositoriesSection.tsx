@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -30,9 +33,9 @@ const NOT_COVERED_STATE: Record<BitbucketNotCoveredChange, "undecided" | "no_lon
 };
 
 function visibilityLabel(isPrivate: boolean | null): string {
-  if (isPrivate === true) return "Private";
-  if (isPrivate === false) return "Public";
-  return "Visibility unknown";
+  if (isPrivate === true) return connectorText("providers.bitbucket.private");
+  if (isPrivate === false) return connectorText("providers.bitbucket.public");
+  return connectorText("providers.bitbucket.visibilityUnknown");
 }
 
 function repoSummaryMeta(repositories: readonly BitbucketRepositoryView[]): string | undefined {
@@ -41,18 +44,19 @@ function repoSummaryMeta(repositories: readonly BitbucketRepositoryView[]): stri
   const outOfScope = repositories.filter((repo) => repo.decision === "out_of_scope").length;
   const undecided = repositories.length - selected - outOfScope;
   const parts: string[] = [];
-  if (selected > 0) parts.push(`${selected} selected`);
-  if (outOfScope > 0) parts.push(`${outOfScope} out of scope`);
-  if (undecided > 0) parts.push(`${undecided} undecided`);
+  if (selected > 0) parts.push(connectorText("providers.bitbucket.selected", { v0: selected }));
+  if (outOfScope > 0) parts.push(connectorText("providers.bitbucket.outOfScope2", { v0: outOfScope }));
+  if (undecided > 0) parts.push(connectorText("providers.bitbucket.undecided", { v0: undecided }));
   return parts.join(" · ");
 }
 
 function NotCoveredTag({ item }: { item: BitbucketRepositoryNotCovered | undefined }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   if (!item) return null;
   const detail = item.change === "renamed" && item.previousName
-    ? <>Previously <MachineText type="supporting">{item.previousName}</MachineText></>
+    ? <>{tProvider("providers.common.previously2")} <MachineText type="supporting">{item.previousName}</MachineText></>
     : item.change === "not_listed_for_token"
-      ? "Not listed for this token"
+      ? tProvider("providers.bitbucket.notListedForThisToken")
       : undefined;
   return <LifecycleText kind="repository_change" state={NOT_COVERED_STATE[item.change]} detail={detail} />;
 }
@@ -78,6 +82,7 @@ export function BitbucketRepositoriesSection({
   onRecordRetrospectiveApproval: (repository: BitbucketRepositoryView) => void;
   onRecordManualEvidence: (repository: BitbucketRepositoryView) => void;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const notCoveredById = new Map(notCovered.map((item) => [item.repositoryUuid, item]));
 
   const nameCell = (repo: BitbucketRepositoryView) => {
@@ -88,8 +93,8 @@ export function BitbucketRepositoriesSection({
         <InlineFacts
           items={[
             visibilityLabel(repo.isPrivate),
-            repo.mainBranch ? `Main branch: ${repo.mainBranch}` : null,
-            !repo.accessible ? "Not listed for this token" : null,
+            repo.mainBranch ? tProvider("providers.bitbucket.mainBranch", { v0: repo.mainBranch }) : null,
+            !repo.accessible ? tProvider("providers.bitbucket.notListedForThisToken") : null,
           ]}
         />
         {attention && attention.change !== "undecided" && <NotCoveredTag item={attention} />}
@@ -105,8 +110,8 @@ export function BitbucketRepositoriesSection({
         detail={
           repo.decision === "selected"
             ? repo.productionBranch
-              ? <>Production branch: <MachineText type="supporting">{repo.productionBranch}</MachineText></>
-              : "Production branch not confirmed"
+              ? <>{tProvider("providers.bitbucket.productionBranch3")} <MachineText type="supporting">{repo.productionBranch}</MachineText></>
+              : tProvider("providers.bitbucket.productionBranchNotConfirmed")
             : undefined
         }
       />
@@ -127,7 +132,7 @@ export function BitbucketRepositoriesSection({
   const rowMenu = (repo: BitbucketRepositoryView) => {
     const items: DropdownMenuOption[] = [
       {
-        label: repo.decision ? "Change decision" : "Decide repository",
+        label: repo.decision ? tProvider("providers.common.changeDecision") : tProvider("providers.common.decideRepository"),
         isDisabled: busy,
         onClick: () => onDecide(repo),
       },
@@ -135,12 +140,12 @@ export function BitbucketRepositoriesSection({
     if (repo.decision === "selected") {
       items.push(
         {
-          label: "Record retrospective approval",
+          label: tProvider("providers.common.recordRetrospectiveApproval"),
           isDisabled: busy,
           onClick: () => onRecordRetrospectiveApproval(repo),
         },
         {
-          label: "Record manual evidence",
+          label: tProvider("providers.bitbucket.recordManualEvidence"),
           isDisabled: busy,
           onClick: () => onRecordManualEvidence(repo),
         },
@@ -148,7 +153,7 @@ export function BitbucketRepositoriesSection({
     }
     return (
       <MoreMenu
-        label={`Actions for ${repo.fullName}`}
+        label={tProvider("providers.common.actionsFor", { v0: repo.fullName })}
         alignment="end"
         isDisabled={busy}
         items={items}
@@ -158,7 +163,7 @@ export function BitbucketRepositoriesSection({
 
   const actionsColumn: TableColumn<BitbucketRepositoryView> = {
     key: "actions",
-    header: "Actions",
+    header: tProvider("providers.common.actions"),
     width: pixel(96),
     align: "end",
     renderCell: (repo) => <Actions align="end">{rowMenu(repo)}</Actions>,
@@ -167,7 +172,7 @@ export function BitbucketRepositoriesSection({
   const narrowColumns: TableColumn<BitbucketRepositoryView>[] = [
     {
       key: "repository",
-      header: "Repository",
+      header: tProvider("providers.common.repository"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (repo) => (
         <TightStack>
@@ -182,13 +187,13 @@ export function BitbucketRepositoriesSection({
   const columns: TableColumn<BitbucketRepositoryView>[] = [
     {
       key: "repository",
-      header: "Repository",
+      header: tProvider("providers.common.repository"),
       width: proportional(1.5, { minWidth: 0 }),
       renderCell: nameCell,
     },
     {
       key: "decision",
-      header: "Decision",
+      header: tProvider("providers.common.decision"),
       width: proportional(1.5, { minWidth: 0 }),
       renderCell: decisionCell,
     },
@@ -197,22 +202,22 @@ export function BitbucketRepositoriesSection({
 
   return (
     <Region
-      title="Repositories"
+      title={tProvider("providers.common.repositories")}
       meta={repoSummaryMeta(repositories)}
-      description="Repositories discovered in this Bitbucket Cloud workspace. Select each in-scope repository with its confirmed production branch, or mark it out of scope with a reason."
+      description={tProvider("providers.bitbucket.repositoriesDiscoveredInThisBitbucketCloudWorkspaceSelect")}
     >
       {repositories.length === 0 ? (
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="Connect a Bitbucket Cloud workspace and run collection to list its repositories."
+          hint={tProvider("providers.bitbucket.connectABitbucketCloudWorkspaceAndRunCollection")}
         >
-          No repositories discovered
+          {tProvider("providers.bitbucket.noRepositoriesDiscovered")}
         </EmptyState>
       ) : (
         <RegisterTable
           kind="records"
-          aria-label="Bitbucket Cloud repositories"
+          aria-label={tProvider("providers.bitbucket.bitbucketCloudRepositories")}
           data={repositories}
           idKey="repositoryUuid"
           verticalAlign="top"
@@ -243,6 +248,7 @@ export function RepositoryDecisionDrawer({
   onSave: (input: BitbucketDecideRepositoryRequest) => void;
   onClose: () => void;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const initialDecision: BitbucketRepositoryDecision | "" = repository.decision ?? "";
   const initialBranch = repository.productionBranch ?? repository.mainBranch ?? "";
   const initialReason = repository.outOfScopeReason ?? "";
@@ -257,19 +263,19 @@ export function RepositoryDecisionDrawer({
   const reasonChars = codePointLength(trimmedReason);
 
   const branchError = decision === "selected" && trimmedBranch.length > 0 && !isValidBranchName(trimmedBranch)
-    ? "Enter a valid Git branch name without spaces or '..'."
+    ? tProvider("providers.bitbucket.enterAValidGitBranchNameWithoutSpaces")
     : undefined;
 
   const reasonError = decision === "out_of_scope"
     ? reasonChars === 0
-      ? "Enter a reason for marking this repository out of scope."
+      ? tProvider("providers.common.enterAReasonForMarkingThisRepositoryOut")
       : reasonChars > SHORT_REASON_MAX
-        ? `Use up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters.`
+        ? tProvider("providers.common.useUpToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })
         : undefined
     : undefined;
 
   const disabledReason = decision === ""
-    ? "Choose a scope decision."
+    ? tProvider("providers.bitbucket.chooseAScopeDecision")
     : branchError ?? reasonError;
 
   const dirty = decision !== initialDecision
@@ -277,10 +283,10 @@ export function RepositoryDecisionDrawer({
     || (decision === "out_of_scope" && trimmedReason !== initialReason.trim());
 
   const submitLabel = decision === "selected"
-    ? "Select repository"
+    ? tProvider("providers.common.selectRepository")
     : decision === "out_of_scope"
-      ? "Mark out of scope"
-      : "Save decision";
+      ? tProvider("providers.common.markOutOfScope")
+      : tProvider("providers.common.saveDecision");
 
   function handleSubmit() {
     setSubmitted(true);
@@ -301,8 +307,8 @@ export function RepositoryDecisionDrawer({
   return (
     <FormDrawer
       isOpen
-      title="Decide repository"
-      subtitle={`Saves your scope decision for ${repository.fullName}. Decisions are recorded in Activity log.`}
+      title={tProvider("providers.common.decideRepository")}
+      subtitle={tProvider("providers.bitbucket.savesYourScopeDecisionForDecisionsAreRecorded", { v0: repository.fullName })}
       size="wide"
       submitLabel={submitLabel}
       isSubmitting={busy}
@@ -314,40 +320,40 @@ export function RepositoryDecisionDrawer({
     >
       {notCovered && <Text color="secondary">{notCovered.detail}</Text>}
       <Facts placement="stack">
-        <MetadataListItem label="Repository">
+        <MetadataListItem label={tProvider("providers.common.repository")}>
           <MachineText>{repository.fullName}</MachineText>
         </MetadataListItem>
-        <MetadataListItem label="Visibility">
+        <MetadataListItem label={tProvider("providers.bitbucket.visibility")}>
           {visibilityLabel(repository.isPrivate)}
         </MetadataListItem>
         {repository.mainBranch && (
-          <MetadataListItem label="Main branch">
+          <MetadataListItem label={tProvider("providers.bitbucket.mainBranch2")}>
             <MachineText>{repository.mainBranch}</MachineText>
           </MetadataListItem>
         )}
       </Facts>
       <RadioList
-        label="Decision"
+        label={tProvider("providers.common.decision")}
         value={decision}
         isDisabled={busy}
         onChange={(value) => setDecision(value as BitbucketRepositoryDecision)}
       >
         <RadioListItem
           value="selected"
-          label="Select repository (in scope)"
-          description="Collect pull request approvals, visibility, and manual branch evidence for this repository."
+          label={tProvider("providers.bitbucket.selectRepositoryInScope")}
+          description={tProvider("providers.bitbucket.collectPullRequestApprovalsVisibilityAndManualBranch")}
         />
         <RadioListItem
           value="out_of_scope"
-          label="Mark out of scope"
-          description="Exclude this repository from compliance checks and record why."
+          label={tProvider("providers.common.markOutOfScope")}
+          description={tProvider("providers.bitbucket.excludeThisRepositoryFromComplianceChecksAndRecord")}
         />
       </RadioList>
       {decision === "selected" && (
         <TextInput
-          label="Production branch"
+          label={tProvider("providers.common.productionBranch")}
           isOptional
-          description="Confirmed branch name evaluated for merged pull request approvals and branch restrictions."
+          description={tProvider("providers.bitbucket.confirmedBranchNameEvaluatedForMergedPullRequest")}
           value={productionBranch}
           onChange={setProductionBranch}
           isDisabled={busy}
@@ -356,8 +362,8 @@ export function RepositoryDecisionDrawer({
       )}
       {decision === "out_of_scope" && (
         <TextArea
-          label="Reason"
-          description={`Up to ${SHORT_REASON_MAX.toLocaleString("en-US")} characters.`}
+          label={tProvider("providers.common.reason")}
+          description={tProvider("providers.common.upToCharacters", { v0: formatNumber(SHORT_REASON_MAX) })}
           value={reason}
           onChange={setReason}
           rows={3}

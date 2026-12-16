@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -5,7 +8,7 @@ import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -59,47 +62,47 @@ type ScheduleChange = { intervalHours: number; enabled: boolean };
 const SUPABASE_TESTS = [
   {
     ruleId: "supabase-org-admins-mfa",
-    title: "Supabase organization Owners and Administrators have MFA enabled",
+    get title() { return connectorText("providers.supabase.supabaseOrganizationOwnersAndAdministratorsHaveMFAEnabled"); },
   },
   {
     ruleId: "supabase-org-members-mfa",
-    title: "Every Supabase organization member has MFA enabled",
+    get title() { return connectorText("providers.supabase.everySupabaseOrganizationMemberHasMFAEnabled"); },
   },
   {
     ruleId: "supabase-org-leavers-removed",
-    title: "People recorded as having left in HR are removed from the Supabase organization",
+    get title() { return connectorText("providers.supabase.peopleRecordedAsHavingLeftInHRAre"); },
   },
   {
     ruleId: "supabase-network-restrictions-applied",
-    title: "Database network restrictions block unrestricted internet access",
+    get title() { return connectorText("providers.supabase.databaseNetworkRestrictionsBlockUnrestrictedInternetAccess"); },
   },
   {
     ruleId: "supabase-ssl-enforcement-enabled",
-    title: "Postgres SSL/TLS enforcement is enabled and applied",
+    get title() { return connectorText("providers.supabase.postgresSSLTLSEnforcementIsEnabledAndApplied"); },
   },
   {
     ruleId: "supabase-database-backups-enabled",
-    title: "Automated database backups are active and completing without failure",
+    get title() { return connectorText("providers.supabase.automatedDatabaseBackupsAreActiveAndCompletingWithout"); },
   },
   {
     ruleId: "supabase-security-advisor-rls-protected",
-    title: "Row Level Security and Data API exposure checks have no ERROR findings",
+    get title() { return connectorText("providers.supabase.rowLevelSecurityAndDataAPIExposureChecks"); },
   },
   {
     ruleId: "supabase-security-advisor-no-critical-findings",
-    title: "No unresolved ERROR-level Supabase Security Advisor findings remain open",
+    get title() { return connectorText("providers.supabase.noUnresolvedERRORLevelSupabaseSecurityAdvisorFindings"); },
   },
   {
     ruleId: "supabase-storage-buckets-not-public",
-    title: "No unapproved Supabase Storage bucket is publicly accessible",
+    get title() { return connectorText("providers.supabase.noUnapprovedSupabaseStorageBucketIsPubliclyAccessible"); },
   },
   {
     ruleId: "supabase-database-pitr-enabled",
-    title: "Point-in-Time Recovery (PITR) is active and healthy on provisioned projects",
+    get title() { return connectorText("providers.supabase.pointInTimeRecoveryPITRIsActiveAnd"); },
   },
   {
     ruleId: "supabase-auth-mfa-enabled",
-    title: "Project Supabase Auth enables MFA enrollment and verification",
+    get title() { return connectorText("providers.supabase.projectSupabaseAuthEnablesMFAEnrollmentAndVerification"); },
   },
 ] as const;
 
@@ -116,12 +119,12 @@ type SupabaseTestRow = {
 /** Why a run read nothing, in the words the setup guide uses. */
 const FAILURES: Record<NonNullable<SupabaseRun["failure"]>, { title: string; description: string }> = {
   token_unreadable: {
-    title: "The Scoped Personal Access Token could not be read",
-    description: "Nothing was read. Check that OPEN_COMPLIANCE_SUPABASE_TOKEN_FILE names a readable file that holds the token, then run again.",
+    get title() { return connectorText("providers.supabase.theScopedPersonalAccessTokenCouldNotBe"); },
+    get description() { return connectorText("providers.supabase.nothingWasReadCheckThatOPENCOMPLIANCESUPABASE"); },
   },
   token_refused: {
-    title: "Supabase refused the Scoped Personal Access Token",
-    description: "Nothing was read. The token may have expired or been revoked: create a new read-only Scoped Personal Access Token as the setup guide describes, then run again.",
+    get title() { return connectorText("providers.supabase.supabaseRefusedTheScopedPersonalAccessToken"); },
+    get description() { return connectorText("providers.supabase.nothingWasReadTheTokenMayHaveExpired2"); },
   },
 };
 
@@ -133,7 +136,7 @@ const COVERAGE_KINDS: Record<SupabaseCheckSummary["coverage"], Coverage> = {
 };
 
 const COLLECTION_PAUSED_MESSAGE =
-  "Collection is paused until an administrator confirms this restored installation.";
+  connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis");
 
 function buildTestRows(run: SupabaseRun | null): SupabaseTestRow[] {
   const byRule = new Map((run?.checks ?? []).map((check) => [check.ruleId, check]));
@@ -187,6 +190,7 @@ function PageNotice({ connection, refreshFailure }: {
   connection: Connection;
   refreshFailure: { loadedAt: string | null; retry: () => void } | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const run = connection.latestRun;
   const missingPermissions = connection.permissions
     .filter((item) => item.granted === false)
@@ -196,9 +200,9 @@ function PageNotice({ connection, refreshFailure }: {
     return (
       <PageFailure
         kind="refresh"
-        title="Supabase data could not be refreshed"
+        title={t("providers.supabase.supabaseDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt ?? undefined}
-        description={refreshFailure.loadedAt ? undefined : "Try again."}
+        description={refreshFailure.loadedAt ? undefined : t("providers.common.tryAgain")}
         onRetry={refreshFailure.retry}
       />
     );
@@ -208,11 +212,11 @@ function PageNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title="Supabase is disconnected"
+        title={t("providers.supabase.supabaseIsDisconnected")}
         description={
           <>
-            Scheduled runs are stopped and earlier results stay. Reconnect Supabase on{" "}
-            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run checks again.
+            {t("providers.supabase.scheduledRunsAreStoppedAndEarlierResultsStay11")}{" "}
+            <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunChecksAgain")}
           </>
         }
       />
@@ -227,8 +231,8 @@ function PageNotice({ connection, refreshFailure }: {
       <Banner
         status="warning"
         role="status"
-        title={`Supabase did not grant ${missingPermissions.join(", ")}`}
-        description="Checks that need it record insufficient evidence until an administrator grants the read-only permission to the Scoped Personal Access Token."
+        title={t("providers.supabase.supabaseDidNotGrant", { v0: missingPermissions.join(", ") })}
+        description={t("providers.supabase.checksThatNeedItRecordInsufficientEvidenceUntil")}
       />
     );
   }
@@ -236,6 +240,7 @@ function PageNotice({ connection, refreshFailure }: {
 }
 
 function SupabaseTestsTable({ rows, running }: { rows: readonly SupabaseTestRow[]; running: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: SupabaseTestRow) => (
     <TightStack>
       <CheckResultBadge result={row.result} />
@@ -258,13 +263,13 @@ function SupabaseTestsTable({ rows, running }: { rows: readonly SupabaseTestRow[
     row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
   const narrowColumns: TableColumn<SupabaseTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -274,7 +279,7 @@ function SupabaseTestsTable({ rows, running }: { rows: readonly SupabaseTestRow[
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -283,17 +288,17 @@ function SupabaseTestsTable({ rows, running }: { rows: readonly SupabaseTestRow[
   const columns: TableColumn<SupabaseTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Supabase tests"
+      aria-label={t("providers.supabase.supabaseTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -306,6 +311,7 @@ function SupabaseTestsTable({ rows, running }: { rows: readonly SupabaseTestRow[
 export default function SupabaseConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -347,24 +353,24 @@ export default function SupabaseConnection({ access }: {
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         // An ended session or a refusal goes to sign-in or refusal through the query client's session scope.
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.code === "supabase_run_in_progress") {
-          toast.failed("A run is already in progress");
+          toast.failed(t("providers.common.aRunIsAlreadyInProgress2"));
           refresh();
         } else if (error instanceof ApiError && error.code === "connector_disconnected") {
-          toast.failed("Supabase is disconnected");
+          toast.failed(t("providers.supabase.supabaseIsDisconnected"));
           refresh();
         } else if (error instanceof ApiError && error.code === "collection_paused") {
           toast.failed(COLLECTION_PAUSED_MESSAGE);
           refresh();
         } else if (error instanceof ApiError && error.status === 404) {
-          toast.failed("No Supabase organization is connected to this workspace.");
+          toast.failed(t("providers.supabase.noSupabaseOrganizationIsConnectedToThisWorkspace"));
           refresh();
         } else {
-          toast.failed("The Supabase checks could not run.", { retry: runNow });
+          toast.failed(t("providers.supabase.theSupabaseChecksCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -382,17 +388,17 @@ export default function SupabaseConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "connector_disconnected"
-          ? "Supabase is disconnected"
+          ? t("providers.supabase.supabaseIsDisconnected")
           : error instanceof ApiError && error.code === "collection_paused"
             ? COLLECTION_PAUSED_MESSAGE
             : error instanceof ApiError && error.status === 404
-              ? "No Supabase organization is connected to this workspace."
-              : "The schedule could not be saved. Try again.";
+              ? t("providers.supabase.noSupabaseOrganizationIsConnectedToThisWorkspace")
+              : t("providers.common.theScheduleCouldNotBeSavedTryAgain");
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
         refresh();
@@ -405,13 +411,13 @@ export default function SupabaseConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Supabase is disconnected.");
+        toast.done(t("providers.supabase.supabaseIsDisconnected2"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "collection_paused"
           ? COLLECTION_PAUSED_MESSAGE
-          : "Supabase could not be disconnected. Try again.";
+          : t("providers.supabase.supabaseCouldNotBeDisconnectedTryAgain");
         setDisconnectError(message);
         refresh();
       },
@@ -420,24 +426,21 @@ export default function SupabaseConnection({ access }: {
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Supabase is connected again."),
+      onSuccess: () => toast.done(t("providers.supabase.supabaseIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "collection_paused"
           ? COLLECTION_PAUSED_MESSAGE
-          : "Supabase could not be reconnected. Try again.";
+          : t("providers.supabase.supabaseCouldNotBeReconnectedTryAgain");
         toast.failed(message);
         refresh();
       },
     });
   }, [mutateConnection, toast, refresh]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" && load.connection.configured
-      ? buildTestRows(load.connection.latestRun)
-      : []),
-    [load],
-  );
+  const testRows = load.kind === "ready" && load.connection.configured
+    ? buildTestRows(load.connection.latestRun)
+    : [];
 
   if (load.kind === "loading") return <WorkspacePending view="supabase" />;
   if (load.kind === "error") {
@@ -446,8 +449,8 @@ export default function SupabaseConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Supabase connection"
-          description="The connection and the latest result could not be read. Try again."
+          title={t("providers.supabase.couldNotLoadTheSupabaseConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -462,7 +465,7 @@ export default function SupabaseConnection({ access }: {
           provider="supabase"
           labelledBy={headingId}
           access={access}
-          consequence="Supabase security checks cannot run until an administrator connects a Supabase organization with a read-only Scoped Personal Access Token."
+          consequence={t("providers.supabase.supabaseSecurityChecksCannotRunUntilAnAdministrator")}
         />
       </Page>
     );
@@ -472,13 +475,13 @@ export default function SupabaseConnection({ access }: {
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={savingSchedule || disconnected}
           onClick={openSchedule}
@@ -491,11 +494,11 @@ export default function SupabaseConnection({ access }: {
         isDisabled={starting || running || disconnected}
         onClick={runNow}
       />
-      <PageHeaderMenu label="Supabase connection actions" items={[
+      <PageHeaderMenu label={t("providers.supabase.supabaseConnectionActions")} items={[
         ...(scheduleOn ? [
-          { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+          { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
           {
-            label: "Disable schedule",
+            label: t("providers.common.disableSchedule"),
             isDisabled: savingSchedule,
             onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
           },
@@ -504,9 +507,9 @@ export default function SupabaseConnection({ access }: {
         ...connectionHeaderLinks,
         { type: "divider" as const },
         ...(disconnected
-          ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
           : [{
-            label: "Disconnect",
+            label: t("providers.common.disconnect"),
             variant: "destructive" as const,
             isDisabled: togglingConnection,
             onClick: () => {
@@ -527,21 +530,21 @@ export default function SupabaseConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Organization">
-          {connection.target ? <MachineText>{connection.target}</MachineText> : "Not available"}
+        <MetadataListItem label={t("providers.common.organization")}>
+          {connection.target ? <MachineText>{connection.target}</MachineText> : t("providers.common.notAvailable")}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {connection.running ? <LifecycleText kind="connector_run" state="running" />
-            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : "No run yet"}
+            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-            : connection.disconnected ? "Stopped" : "Not scheduled"}
+            : connection.disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -555,7 +558,7 @@ export default function SupabaseConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read the organization at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.common.scheduledRunsReadTheOrganizationAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -564,9 +567,9 @@ export default function SupabaseConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Supabase?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.supabase.disconnectSupabase")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -586,24 +589,24 @@ export default function SupabaseConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : `${testRows.length} tests`}
+        title={t("providers.common.tests")}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: formatCount(testRows.length) })}
         description={run === null
           ? running
-            ? "The first run is in progress. Results appear here when it finishes."
+            ? t("providers.common.theFirstRunIsInProgressResultsAppear")
             : scheduleOn
-              ? "No result yet. The first scheduled run records results for the organization."
-              : "No result yet. Run now, or enable the schedule, to record results for the organization."
-          : "The latest result for each Supabase security check. Open a test to inspect its history, rule versions and settings."}
+              ? t("providers.common.noResultYetTheFirstScheduledRunRecords2")
+              : t("providers.common.noResultYetRunNowOrEnableThe3")
+          : t("providers.supabase.theLatestResultForEachSupabaseSecurityCheck")}
       >
         <SupabaseTestsTable rows={testRows} running={running} />
       </Region>
 
       <Region
-        title="Access"
-        description="The read-only Scoped Personal Access Token permissions Supabase checks need, and whether the latest run was allowed each one."
+        title={t("providers.common.access")}
+        description={t("providers.supabase.theReadOnlyScopedPersonalAccessTokenPermissions")}
       >
-        <Rows aria-label="Supabase access">
+        <Rows aria-label={t("providers.supabase.supabaseAccess")}>
           {connection.permissions.map((item) => (
             <ListItem
               key={item.permission}

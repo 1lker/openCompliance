@@ -1,9 +1,12 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -33,7 +36,7 @@ import { useRenderConnection } from "./useRenderConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const RENDER_MARK = { kind: "connector", id: "render" } as const;
-const SCHEDULE_SUBTITLE = "Scheduled runs read the Render workspace at this interval, in UTC, until you turn the schedule off.";
+const scheduleSubtitleText = () => connectorText("providers.render.scheduledRunsReadTheRenderWorkspaceAtThis");
 
 /**
  * The single page notice (DESIGN.md pattern 18), most pressing first: failed refresh, disconnected
@@ -49,11 +52,12 @@ function PageNotice({
   verifyFailed: RenderNoticeFailure | null;
   refreshFailure: { loadedAt: string; retry: () => void } | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
     return (
       <PageFailure
         kind="refresh"
-        title="Render data could not be refreshed"
+        title={t("providers.render.renderDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt}
         onRetry={refreshFailure.retry}
       />
@@ -64,8 +68,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="Render is disconnected"
-        description="Scheduled runs are stopped and earlier results stay. Connect Render again to resume tests."
+        title={t("providers.render.renderIsDisconnected")}
+        description={t("providers.render.scheduledRunsAreStoppedAndEarlierResultsStay9")}
       />
     );
   }
@@ -96,8 +100,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={`Render did not grant ${missingScopes.length === 1 ? "1 required scope" : `${missingScopes.length} required scopes`}`}
-        description={`Tests that need ${missingScopes.join(", ")} record insufficient evidence until those read-only scopes are granted.`}
+        title={t("providers.render.renderDidNotGrant", { count: missingScopes.length, amount: formatCount(missingScopes.length) })}
+        description={t("providers.render.testsThatNeedRecordInsufficientEvidenceUntilThose", { v0: missingScopes.join(", ") })}
       />
     );
   }
@@ -106,8 +110,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="Render API key file is not ready"
-        description="Confirm the read-only Render API key file is configured and readable on the server before connecting."
+        title={t("providers.render.renderAPIKeyFileIsNotReady")}
+        description={t("providers.render.confirmTheReadOnlyRenderAPIKeyFile")}
       />
     );
   }
@@ -118,6 +122,7 @@ function PageNotice({
 export default function RenderConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const narrow = useIsNarrow();
   const toast = useActionToast();
@@ -160,7 +165,7 @@ export default function RenderConnection({ access }: {
   }, [toast]);
 
   const latestRun = load.kind === "ready" ? load.connection.latestRun : null;
-  const testRows = useMemo(() => buildTestRows(latestRun), [latestRun]);
+  const testRows = buildTestRows(latestRun);
 
   if (load.kind === "loading") return <WorkspacePending view="render" />;
 
@@ -171,8 +176,8 @@ export default function RenderConnection({ access }: {
           kind="refresh"
           announcement="status"
           headingLevel={2}
-          title="Render is not available here"
-          description="The Render connector is unavailable in this workspace."
+          title={t("providers.render.renderIsNotAvailableHere")}
+          description={t("providers.render.theRenderConnectorIsUnavailableInThisWorkspace")}
         />
       </Page>
     );
@@ -184,8 +189,8 @@ export default function RenderConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Render connection"
-          description="The connection and the latest results could not be read. Try again."
+          title={t("providers.render.couldNotLoadTheRenderConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
           onRetry={refresh}
         />
       </Page>
@@ -200,7 +205,7 @@ export default function RenderConnection({ access }: {
           provider="render"
           labelledBy={headingId}
           access={access}
-          consequence="Render security tests cannot run until an administrator sets up a read-only Render API key for this workspace."
+          consequence={t("providers.render.renderSecurityTestsCannotRunUntilAnAdministrator")}
         />
       </Page>
     );
@@ -211,7 +216,7 @@ export default function RenderConnection({ access }: {
   const isConnected = details !== null && !disconnected;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = latestRun ? "Run again" : "Run now";
+  const runLabel = latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   async function submitConnect(request: RenderConnectRequest) {
     setConnectError("");
@@ -237,18 +242,18 @@ export default function RenderConnection({ access }: {
   const headerActions = !isConnected ? (
     <>
       <Button
-        label={disconnected ? "Reconnect Render" : "Connect Render"}
+        label={disconnected ? t("providers.render.reconnectRender") : t("providers.render.connectRender")}
         variant="primary"
         isDisabled={busy !== ""}
         onClick={openConnect}
       />
-      <PageHeaderMenu label="Render connection actions" items={connectionHeaderLinks} />
+      <PageHeaderMenu label={t("providers.render.renderConnectionActions")} items={connectionHeaderLinks} />
     </>
   ) : (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={busy !== "" || running}
           onClick={openSchedule}
@@ -262,13 +267,13 @@ export default function RenderConnection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="Render connection actions"
+        label={t("providers.render.renderConnectionActions")}
         items={[
-          { label: "Edit connection", isDisabled: busy !== "" || running, onClick: openConnect },
+          { label: t("providers.common.editConnection"), isDisabled: busy !== "" || running, onClick: openConnect },
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: busy !== "" || running, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: busy !== "" || running, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: busy !== "",
               onClick: () => void submitSchedule(intervalHours, false, false),
             },
@@ -277,7 +282,7 @@ export default function RenderConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           {
-            label: "Disconnect",
+            label: t("providers.common.disconnect"),
             variant: "destructive" as const,
             isDisabled: busy !== "",
             onClick: openDisconnect,
@@ -296,27 +301,27 @@ export default function RenderConnection({ access }: {
   );
 
   const facts = details ? (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Workspace">{details.targetName}</MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {scheduleOn ? intervalText(schedule!.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.workspace")}>{details.targetName}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {scheduleOn ? intervalText(schedule!.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : latestRun
               ? <DateText value={latestRun.finishedAt} withTime />
-              : "No run yet"}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {disconnected
-            ? "Stopped"
+            ? t("providers.common.stopped")
             : connection.nextRunAt
               ? <DateText value={connection.nextRunAt} withTime />
-              : "Not scheduled"}
+              : t("providers.common.notScheduled")}
         </MetadataListItem>
-        <MetadataListItem label="Plan">{PLAN_LABELS[details.plan]}</MetadataListItem>
+        <MetadataListItem label={t("providers.common.plan")}>{PLAN_LABELS[details.plan]}</MetadataListItem>
       </Facts>
     </ContentStack>
   ) : undefined;
@@ -338,7 +343,7 @@ export default function RenderConnection({ access }: {
           intervalHours={intervalHours}
           busy={busy === "schedule"}
           error={scheduleError}
-          subtitle={SCHEDULE_SUBTITLE}
+          subtitle={scheduleSubtitleText()}
           onSave={(hours) => void submitSchedule(hours, true, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -347,9 +352,9 @@ export default function RenderConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={`Disconnect ${details?.targetName ?? "Render"}?`}
-          description="The sealed Render API key is removed and scheduled runs stop. Earlier runs, checks and receipts stay readable and exportable. You can connect again later."
-          actionLabel="Disconnect"
+          title={t("providers.common.disconnect2", { v0: details?.targetName ?? "Render" })}
+          description={t("providers.render.theSealedRenderAPIKeyIsRemovedAnd")}
+          actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={busy === "disconnect"}
           error={disconnectError || undefined}
@@ -360,16 +365,16 @@ export default function RenderConnection({ access }: {
   );
 
   const testsDescription = !isConnected && latestRun === null
-    ? "Connect a Render workspace to run automated security tests."
+    ? t("providers.render.connectARenderWorkspaceToRunAutomatedSecurity")
     : latestRun === null
       ? running
-        ? "The first run is in progress. Results appear here when it finishes."
+        ? t("providers.common.theFirstRunIsInProgressResultsAppear")
         : scheduleOn
-          ? "No result yet. The first scheduled run records results for the Render workspace."
-          : "No result yet. Run now, or enable the schedule, to collect evidence from Render."
+          ? t("providers.render.noResultYetTheFirstScheduledRunRecords4")
+          : t("providers.render.noResultYetRunNowOrEnableThe5")
       : running
-        ? "A run is in progress. Results update here when it finishes."
-        : "The latest result for each Render test. Open a test to inspect its history and rule versions.";
+        ? t("providers.render.aRunIsInProgressResultsUpdateHere")
+        : t("providers.render.theLatestResultForEachRenderTestOpen");
 
   return (
     <Page
@@ -382,17 +387,17 @@ export default function RenderConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : `${testRows.length} tests`}
+        title={t("providers.common.tests")}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: formatCount(testRows.length) })}
         description={testsDescription}
       >
         {!isConnected && latestRun === null ? (
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="Connect verifies the server's read-only Render API key and selects the Render workspace to collect evidence from."
+            hint={t("providers.render.connectVerifiesTheServerSReadOnlyRender")}
           >
-            {disconnected ? "Reconnect Render" : "Connect Render"}
+            {disconnected ? t("providers.render.reconnectRender") : t("providers.render.connectRender")}
           </EmptyState>
         ) : (
           <RenderTestsTable
@@ -404,13 +409,13 @@ export default function RenderConnection({ access }: {
       </Region>
 
       <Region
-        title="Access"
+        title={t("providers.common.access")}
         description={isConnected
-          ? "Read-only permissions the scoped API key needs, and whether the latest run held each one. Open Compliance never calls secret endpoints, though Render bundles View webhooks into the Workspaces Read row."
-          : "Grant only these specific Read rows rather than the Render Dashboard Read only preset. Open Compliance never calls secret endpoints, though Render bundles View webhooks into the Workspaces Read row."}
+          ? t("providers.render.readOnlyPermissionsTheScopedAPIKeyNeeds")
+          : t("providers.render.grantOnlyTheseSpecificReadRowsRatherThan")}
         actions={isConnected ? (
           <Button
-            label="Verify connection"
+            label={t("providers.common.verifyConnection")}
             variant="secondary"
             isLoading={busy === "verify"}
             isDisabled={busy !== "" || running}
@@ -421,29 +426,29 @@ export default function RenderConnection({ access }: {
         {(details || connection.secretReference) && (
           <Facts placement="page">
             {details && (
-              <MetadataListItem label="Connected by">
+              <MetadataListItem label={t("providers.common.connectedBy")}>
                 <Person person={details.connectedBy} />
               </MetadataListItem>
             )}
             {details && (
-              <MetadataListItem label="Connected">
+              <MetadataListItem label={t("providers.common.connected")}>
                 <DateText value={details.connectedAt} withTime />
               </MetadataListItem>
             )}
             {connection.secretReference && (
-              <MetadataListItem label="Key file">
-                <Identifier value={connection.secretReference} label="API key file path" isWhole />
+              <MetadataListItem label={t("providers.render.keyFile")}>
+                <Identifier value={connection.secretReference} label={t("providers.render.apiKeyFilePath")} isWhole />
               </MetadataListItem>
             )}
             {details?.orgId && (
-              <MetadataListItem label="Organization">
-                <Identifier value={details.orgId} label="Render organization ID" />
+              <MetadataListItem label={t("providers.common.organization")}>
+                <Identifier value={details.orgId} label={t("providers.render.renderOrganizationID")} />
               </MetadataListItem>
             )}
           </Facts>
         )}
         {connection.scopes.length > 0 && (
-          <Rows aria-label="Render access">
+          <Rows aria-label={t("providers.render.renderAccess")}>
             {connection.scopes.map((scope) => {
               const status = (
                 <LifecycleText

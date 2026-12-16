@@ -1,5 +1,8 @@
+import { evidenceText } from "./messages";
 /** How a recorded review names its author when the capture holds no GitHub login for them. */
-export const UNRECORDED_LOGIN_LABEL = "a GitHub account whose login was not recorded";
+function unrecordedLogin() {
+  return evidenceText("evidence.aGitHubAccountWhoseLoginWasNot");
+}
 
 /**
  * The review sentence of a capture made before reviewers' logins were stored, which names its
@@ -12,5 +15,5 @@ const BEFORE_LOGINS = /^(GitHub|The example) records review #\d+ by actor #\d+ a
  * review captured before logins were stored keeps its stored sentence and is shown in words here.
  */
 export function observationDetail(detail: string): string {
-  return detail.replace(BEFORE_LOGINS, `$1 records a review by ${UNRECORDED_LOGIN_LABEL} as `);
+  return detail.replace(BEFORE_LOGINS, evidenceText("evidence.recordedReview", { value: unrecordedLogin() }));
 }

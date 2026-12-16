@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
@@ -82,11 +84,12 @@ export function PageNotice({
   canReconnect: boolean;
   onReconnect: () => void;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   if (refreshFailure) {
     return (
       <PageFailure
         kind="refresh"
-        title="Azure DevOps data could not be refreshed"
+        title={tProvider("providers.azureDevops.azureDevOpsDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt}
         onRetry={refreshFailure.retry}
       />
@@ -97,9 +100,9 @@ export function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="Azure DevOps is disconnected"
-        description="Scheduled runs are stopped and earlier results stay readable. Reconnect Azure DevOps to verify credentials and collect again."
-        endContent={canReconnect ? <Button label="Reconnect" onClick={onReconnect} /> : undefined}
+        title={tProvider("providers.azureDevops.azureDevOpsIsDisconnected2")}
+        description={tProvider("providers.azureDevops.scheduledRunsAreStoppedAndEarlierResultsStay2")}
+        endContent={canReconnect ? <Button label={tProvider("providers.common.reconnect")} onClick={onReconnect} /> : undefined}
       />
     );
   }
@@ -111,8 +114,8 @@ export function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={`${notCoveredCount} ${notCoveredCount === 1 ? "repository needs" : "repositories need"} a scope decision or branch`}
-        description="Decide undecided repositories and set a production branch on every selected repository so coverage checks can pass."
+        title={tProvider("providers.azureDevops.needsBranch", { count: notCoveredCount, amount: formatCount(notCoveredCount) })}
+        description={tProvider("providers.azureDevops.decideUndecidedRepositoriesAndSetAProductionBranch")}
       />
     );
   }
@@ -127,6 +130,7 @@ export function TestsTable({
   rows: readonly AzureDevOpsTestRow[];
   running: boolean;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const resultCell = (row: AzureDevOpsTestRow) => {
     if (row.result === "not_run") return <CheckResultBadge result="not_run" />;
     return (
@@ -135,7 +139,7 @@ export function TestsTable({
         {row.coverage && (
           <CoverageText
             coverage={row.coverage}
-            detail={row.targetCount > 1 ? `${row.targetCount} targets` : undefined}
+            detail={row.targetCount > 1 ? tProvider("providers.common.targets", { v0: row.targetCount }) : undefined}
           />
         )}
       </TightStack>
@@ -154,14 +158,14 @@ export function TestsTable({
     row.finishedAt ? (
       <TightStack>
         <DateText value={row.finishedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={tProvider("providers.common.openCheck2")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{tProvider("providers.common.notRunYet")}</Text>
   );
 
   const narrowColumns: TableColumn<AzureDevOpsTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: tProvider("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -171,7 +175,7 @@ export function TestsTable({
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={tProvider("providers.common.openCheck2")} />}
           </InlineRow>
         </TightStack>
       );
@@ -181,19 +185,19 @@ export function TestsTable({
   const columns: TableColumn<AzureDevOpsTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: tProvider("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
     {
       key: "result",
-      header: "Result",
+      header: tProvider("providers.common.result"),
       width: pixel(CHECK_RESULT_COLUMN_WIDTH),
       renderCell: resultCell,
     },
     {
       key: "checked",
-      header: "Checked",
+      header: tProvider("providers.common.checked"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: checkedCell,
     },
@@ -202,7 +206,7 @@ export function TestsTable({
   return (
     <RegisterTable
       kind="log"
-      aria-label="Azure DevOps tests"
+      aria-label={tProvider("providers.azureDevops.azureDevOpsTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -225,20 +229,25 @@ export function RepositoriesSection({
   busy: boolean;
   onDecide: (repository: AzureDevopsRepository) => void;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const notCoveredById = new Map(notCovered.map((item) => [item.repositoryId, item]));
   const projectCount = distinctProjectCount(repositories);
   const selectedCount = repositories.filter((repo) => repo.decision === "selected").length;
 
   const description = repositories.length === 0
-    ? "Projects and repositories appear here after connecting or running Azure DevOps."
-    : `${projectCount} ${projectCount === 1 ? "project" : "projects"} · ${repositories.length} ${repositories.length === 1 ? "repository" : "repositories"} discovered (${selectedCount} selected). Decide scope and production branches for each repository.`;
+    ? tProvider("providers.azureDevops.projectsAndRepositoriesAppearHereAfterConnectingOr")
+    : tProvider("providers.azureDevops.repositoriesSummary", {
+      projects: tProvider("providers.azureDevops.projectCount", { count: projectCount, amount: formatCount(projectCount) }),
+      repositories: tProvider("providers.common.repositoryCount", { count: repositories.length, amount: formatCount(repositories.length) }),
+      selected: formatCount(selectedCount),
+    });
 
   const nameCell = (repo: AzureDevopsRepository) => {
     const flags: string[] = [];
-    if (!repo.accessible) flags.push("No longer accessible");
-    if (repo.isDisabled) flags.push("Disabled");
-    if (repo.isInMaintenance) flags.push("In maintenance");
-    if (repo.decidedName && repo.decidedName !== repo.name) flags.push(`Previously ${repo.decidedName}`);
+    if (!repo.accessible) flags.push(tProvider("providers.azureDevops.noLongerAccessible"));
+    if (repo.isDisabled) flags.push(tProvider("providers.azureDevops.disabled"));
+    if (repo.isInMaintenance) flags.push(tProvider("providers.azureDevops.inMaintenance"));
+    if (repo.decidedName && repo.decidedName !== repo.name) flags.push(tProvider("providers.azureDevops.previously", { v0: repo.decidedName }));
     return (
       <TightStack>
         <MachineText>{repoFullName(repo)}</MachineText>
@@ -260,9 +269,9 @@ export function RepositoriesSection({
   };
 
   const branchCell = (repo: AzureDevopsRepository) => {
-    if (repo.decision === "out_of_scope") return <Text color="secondary">Not applicable</Text>;
+    if (repo.decision === "out_of_scope") return <Text color="secondary">{tProvider("providers.azureDevops.notApplicable")}</Text>;
     if (repo.productionBranch) return <MachineText>{shortBranch(repo.productionBranch)}</MachineText>;
-    return <Text color="secondary">Not set yet</Text>;
+    return <Text color="secondary">{tProvider("providers.common.notSetYet")}</Text>;
   };
 
   const coverageCell = (repo: AzureDevopsRepository) => {
@@ -273,16 +282,16 @@ export function RepositoriesSection({
     if (repo.decision === "selected") {
       return <CoverageText coverage="covered" />;
     }
-    return <Text color="secondary">Out of scope</Text>;
+    return <Text color="secondary">{tProvider("providers.common.outOfScope")}</Text>;
   };
 
   const rowMenu = (repo: AzureDevopsRepository) => (
     <MoreMenu
-      label={`Repository actions for ${repoFullName(repo)}`}
+      label={tProvider("providers.azureDevops.repositoryActionsFor", { v0: repoFullName(repo) })}
       alignment="end"
       isDisabled={busy}
       items={[{
-        label: repo.decision ? "Change decision" : "Decide repository",
+        label: repo.decision ? tProvider("providers.common.changeDecision") : tProvider("providers.common.decideRepository"),
         onClick: () => onDecide(repo),
       }]}
     />
@@ -290,7 +299,7 @@ export function RepositoriesSection({
 
   const actionsColumn: TableColumn<AzureDevopsRepository> = {
     key: "actions",
-    header: "Actions",
+    header: tProvider("providers.common.actions"),
     width: pixel(96),
     align: "end",
     renderCell: (repo) => <Actions align="end">{rowMenu(repo)}</Actions>,
@@ -299,7 +308,7 @@ export function RepositoriesSection({
   const narrowColumns: TableColumn<AzureDevopsRepository>[] = [
     {
       key: "repository",
-      header: "Repository",
+      header: tProvider("providers.common.repository"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (repo) => (
         <TightStack>
@@ -310,7 +319,7 @@ export function RepositoriesSection({
           </InlineRow>
           {repo.decision !== "out_of_scope" && (
             <Text type="supporting" color="secondary">
-              Branch: {repo.productionBranch ? shortBranch(repo.productionBranch) : "Not set yet"}
+              {tProvider("providers.azureDevops.branch")} {repo.productionBranch ? shortBranch(repo.productionBranch) : tProvider("providers.common.notSetYet")}
             </Text>
           )}
         </TightStack>
@@ -320,27 +329,27 @@ export function RepositoriesSection({
   ];
 
   const columns: TableColumn<AzureDevopsRepository>[] = [
-    { key: "repository", header: "Repository", width: proportional(1.5, { minWidth: 0 }), renderCell: nameCell },
-    { key: "decision", header: "Decision", width: proportional(1.1, { minWidth: 0 }), renderCell: decisionCell },
-    { key: "branch", header: "Production branch", width: proportional(1, { minWidth: 0 }), renderCell: branchCell },
-    { key: "coverage", header: "Coverage", width: proportional(1.2, { minWidth: 0 }), renderCell: coverageCell },
+    { key: "repository", header: tProvider("providers.common.repository"), width: proportional(1.5, { minWidth: 0 }), renderCell: nameCell },
+    { key: "decision", header: tProvider("providers.common.decision"), width: proportional(1.1, { minWidth: 0 }), renderCell: decisionCell },
+    { key: "branch", header: tProvider("providers.common.productionBranch"), width: proportional(1, { minWidth: 0 }), renderCell: branchCell },
+    { key: "coverage", header: tProvider("providers.common.coverage"), width: proportional(1.2, { minWidth: 0 }), renderCell: coverageCell },
     ...(canDecide ? [actionsColumn] : []),
   ];
 
   return (
-    <Region title="Repositories" description={description}>
+    <Region title={tProvider("providers.common.repositories")} description={description}>
       {repositories.length === 0 ? (
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="Run Azure DevOps to discover projects and repositories in this organisation."
+          hint={tProvider("providers.azureDevops.runAzureDevOpsToDiscoverProjectsAndRepositories")}
         >
-          No repositories discovered yet
+          {tProvider("providers.azureDevops.noRepositoriesDiscoveredYet")}
         </EmptyState>
       ) : (
         <RegisterTable
           kind="records"
-          aria-label="Azure DevOps repositories"
+          aria-label={tProvider("providers.azureDevops.azureDevOpsRepositories")}
           data={repositories}
           idKey="repositoryId"
           verticalAlign="top"
@@ -353,10 +362,11 @@ export function RepositoriesSection({
 }
 
 function SettingOrigin({ setting }: { setting: TestSetting }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   if (setting.current.state === "unset") {
     return (
       <Text color="secondary">
-        No default: set a value before labelled emergency pull requests can pass.
+        {tProvider("providers.azureDevops.noDefaultSetAValueBeforeLabelledEmergency")}
       </Text>
     );
   }
@@ -409,15 +419,16 @@ export function EmergencyChangesSection({
   hasRepositories: boolean;
   onOpenApproval: (target?: { repositoryId?: string; pullRequestId?: number }) => void;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   function settingMenuItems(setting: TestSetting): DropdownMenuOption[] {
     const items: DropdownMenuOption[] = [{
-      label: `Change ${setting.label.toLowerCase()}`,
+      label: tProvider("providers.common.change", { v0: setting.label.toLowerCase() }),
       isDisabled: settingsBusy,
       onClick: () => onEditSetting(setting),
     }];
     if (setting.current.state === "operator") {
       items.push({
-        label: "Clear setting",
+        label: tProvider("providers.common.clearSetting"),
         isDisabled: settingsBusy,
         onClick: () => onClearSetting(setting),
       });
@@ -441,7 +452,7 @@ export function EmergencyChangesSection({
 
   const settingMenu = (setting: TestSetting) => (
     <MoreMenu
-      label={`More actions for ${setting.label.toLowerCase()}`}
+      label={tProvider("providers.azureDevops.moreActionsFor", { v0: setting.label.toLowerCase() })}
       alignment="end"
       items={settingMenuItems(setting)}
     />
@@ -449,7 +460,7 @@ export function EmergencyChangesSection({
 
   const settingActionsColumn: TableColumn<TestSetting> = {
     key: "actions",
-    header: "Actions",
+    header: tProvider("providers.common.actions"),
     width: pixel(96),
     align: "end",
     renderCell: (setting) => <Actions align="end">{settingMenu(setting)}</Actions>,
@@ -458,7 +469,7 @@ export function EmergencyChangesSection({
   const settingNarrowColumns: TableColumn<TestSetting>[] = [
     {
       key: "key",
-      header: "Setting",
+      header: tProvider("providers.common.setting"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (setting) => (
         <TightStack>
@@ -471,8 +482,8 @@ export function EmergencyChangesSection({
   ];
 
   const settingColumns: TableColumn<TestSetting>[] = [
-    { key: "label", header: "Setting", width: proportional(1.5, { minWidth: 0 }), renderCell: settingAbout },
-    { key: "value", header: "Value", width: proportional(1.3, { minWidth: 0 }), renderCell: settingValue },
+    { key: "label", header: tProvider("providers.common.setting"), width: proportional(1.5, { minWidth: 0 }), renderCell: settingAbout },
+    { key: "value", header: tProvider("providers.common.value"), width: proportional(1.3, { minWidth: 0 }), renderCell: settingValue },
     ...(canChangeSettings ? [settingActionsColumn] : []),
   ];
 
@@ -483,10 +494,10 @@ export function EmergencyChangesSection({
 
   const prTitle = (row: EmergencyPrRow) => (
     <TightStack>
-      <Text weight="semibold">Pull request #{row.pullRequestId}</Text>
+      <Text weight="semibold">{tProvider("providers.azureDevops.pullRequest")}{row.pullRequestId}</Text>
       <SupportingLine facts={[
         <MachineText key="repo" type="supporting">{row.repositoryName}</MachineText>,
-        row.emergencyLabelMatched ? `Label: ${row.emergencyLabelMatched}` : null,
+        row.emergencyLabelMatched ? tProvider("providers.azureDevops.label2", { v0: row.emergencyLabelMatched }) : null,
       ]} />
     </TightStack>
   );
@@ -496,14 +507,14 @@ export function EmergencyChangesSection({
       <CheckResultBadge result={normalizeCheckResult(row.outcome)} />
       <SupportingLine facts={[
         PR_VERDICT_LABELS[row.verdict],
-        row.retrospectiveDeadline ? <>Deadline <DateText value={row.retrospectiveDeadline} withTime /></> : null,
+        row.retrospectiveDeadline ? <>{tProvider("providers.azureDevops.deadline")} <DateText value={row.retrospectiveDeadline} withTime /></> : null,
       ]} />
     </TightStack>
   );
 
   const prApproval = (row: EmergencyPrRow) => {
     const approval = row.retrospectiveApproval;
-    if (!approval) return <Text color="secondary">None recorded</Text>;
+    if (!approval) return <Text color="secondary">{tProvider("providers.common.noneRecorded")}</Text>;
     const approverId = approval.approverAdoId?.trim();
     return (
       <TightStack>
@@ -511,7 +522,7 @@ export function EmergencyChangesSection({
         <SupportingLine facts={[
           approverId
             ? <MachineText key="approver" type="supporting">{approverId}</MachineText>
-            : "Approver recorded",
+            : tProvider("providers.azureDevops.approverRecorded"),
           approval.reason,
         ]} />
       </TightStack>
@@ -520,10 +531,10 @@ export function EmergencyChangesSection({
 
   const prMenu = (row: EmergencyPrRow) => (
     <MoreMenu
-      label={`Retrospective approval actions for pull request #${row.pullRequestId}`}
+      label={tProvider("providers.azureDevops.retrospectiveApprovalActionsForPullRequest", { v0: row.pullRequestId })}
       alignment="end"
       items={[{
-        label: row.retrospectiveApproval ? "Replace retrospective approval" : "Record retrospective approval",
+        label: row.retrospectiveApproval ? tProvider("providers.azureDevops.replaceRetrospectiveApproval") : tProvider("providers.common.recordRetrospectiveApproval"),
         onClick: () => onOpenApproval({ repositoryId: row.repositoryId, pullRequestId: row.pullRequestId }),
       }]}
     />
@@ -531,7 +542,7 @@ export function EmergencyChangesSection({
 
   const prActionsColumn: TableColumn<EmergencyPrRow> = {
     key: "actions",
-    header: "Actions",
+    header: tProvider("providers.common.actions"),
     width: pixel(96),
     align: "end",
     renderCell: (row) => <Actions align="end">{prMenu(row)}</Actions>,
@@ -540,7 +551,7 @@ export function EmergencyChangesSection({
   const prNarrowColumns: TableColumn<EmergencyPrRow>[] = [
     {
       key: "rowId",
-      header: "Pull request",
+      header: tProvider("providers.common.pullRequest2"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -554,15 +565,15 @@ export function EmergencyChangesSection({
   ];
 
   const prColumns: TableColumn<EmergencyPrRow>[] = [
-    { key: "pr", header: "Pull request", width: proportional(1.2, { minWidth: 0 }), renderCell: prTitle },
-    { key: "outcome", header: "Outcome", width: proportional(1.4, { minWidth: 0 }), renderCell: prOutcome },
-    { key: "approval", header: "Retrospective approval", width: proportional(1.3, { minWidth: 0 }), renderCell: prApproval },
+    { key: "pr", header: tProvider("providers.common.pullRequest2"), width: proportional(1.2, { minWidth: 0 }), renderCell: prTitle },
+    { key: "outcome", header: tProvider("providers.common.outcome"), width: proportional(1.4, { minWidth: 0 }), renderCell: prOutcome },
+    { key: "approval", header: tProvider("providers.common.retrospectiveApproval"), width: proportional(1.3, { minWidth: 0 }), renderCell: prApproval },
     ...(canRecordApproval ? [prActionsColumn] : []),
   ];
 
   const regionActions = canRecordApproval && hasRepositories ? (
     <Button
-      label="Record retrospective approval"
+      label={tProvider("providers.common.recordRetrospectiveApproval")}
       variant="secondary"
       onClick={() => onOpenApproval()}
     />
@@ -570,28 +581,28 @@ export function EmergencyChangesSection({
 
   return (
     <Region
-      title="Emergency changes"
-      description="Emergency-change settings for completed pull requests and independent retrospective approvals recorded in Open Compliance."
+      title={tProvider("providers.azureDevops.emergencyChanges")}
+      description={tProvider("providers.azureDevops.emergencyChangeSettingsForCompletedPullRequestsAnd")}
       actions={regionActions}
     >
       <ContentStack>
         {!canReadSettings ? (
           <Text color="secondary">
-            Emergency-change settings require test catalogue access. Ask an administrator or compliance manager to view or change them.
+            {tProvider("providers.azureDevops.emergencyChangeSettingsRequireTestCatalogueAccessAsk")}
           </Text>
         ) : settingsState === "loading" ? (
-          <RegionSkeleton label="Loading emergency-change settings" rows={2} />
+          <RegionSkeleton label={tProvider("providers.common.loadingEmergencyChangeSettings")} rows={2} />
         ) : settingsState === "error" ? (
           <PageFailure
             kind="load"
-            title="Emergency-change settings could not be loaded"
-            description="The emergency-change label and retrospective approval window could not be read from the test catalogue."
+            title={tProvider("providers.common.emergencyChangeSettingsCouldNotBeLoaded")}
+            description={tProvider("providers.azureDevops.theEmergencyChangeLabelAndRetrospectiveApprovalWindow")}
             onRetry={onRetrySettings}
           />
         ) : (
           <RegisterTable
             kind="records"
-            aria-label="Emergency change settings"
+            aria-label={tProvider("providers.azureDevops.emergencyChangeSettings")}
             data={settings}
             idKey="key"
             verticalAlign="top"
@@ -602,10 +613,10 @@ export function EmergencyChangesSection({
 
         {prRows.length > 0 ? (
           <ContentStack>
-            <Heading level={3}>Emergency pull requests from latest run</Heading>
+            <Heading level={3}>{tProvider("providers.azureDevops.emergencyPullRequestsFromLatestRun")}</Heading>
             <RegisterTable
               kind="log"
-              aria-label="Emergency pull requests"
+              aria-label={tProvider("providers.azureDevops.emergencyPullRequests")}
               data={prRows}
               idKey="rowId"
               verticalAlign="top"
@@ -615,8 +626,8 @@ export function EmergencyChangesSection({
           </ContentStack>
         ) : (
           <Text color="secondary">
-            No labelled emergency pull requests appeared in the latest run.
-            {canRecordApproval && hasRepositories ? " Use Record retrospective approval to stamp an independent approval for any discovered repository." : ""}
+            {tProvider("providers.azureDevops.noLabelledEmergencyPullRequestsAppearedInThe")}
+            {canRecordApproval && hasRepositories ? tProvider("providers.azureDevops.useRecordRetrospectiveApprovalToStampAnIndependent") : ""}
           </Text>
         )}
       </ContentStack>
@@ -632,13 +643,14 @@ export function AccessSection({
   scopes: readonly AzureDevopsScopePurpose[];
   auditingConfirmedOff: boolean;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const description = auditingConfirmedOff
-    ? "The read-only scopes and permissions the connector identity needs. Organisation auditing is currently confirmed off."
-    : "The read-only scopes and permissions the connector identity needs. No write scope or token-administration scope is requested.";
+    ? tProvider("providers.azureDevops.theReadOnlyScopesAndPermissionsTheConnector")
+    : tProvider("providers.azureDevops.theReadOnlyScopesAndPermissionsTheConnector2");
 
   return (
-    <Region title="Access" description={description}>
-      <Rows aria-label="Azure DevOps access">
+    <Region title={tProvider("providers.common.access")} description={description}>
+      <Rows aria-label={tProvider("providers.azureDevops.azureDevOpsAccess")}>
         {scopes.map((item) => (
           <ListItem
             key={item.scope}

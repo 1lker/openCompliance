@@ -1,21 +1,22 @@
+import { connectorText } from "../connectors/connectorText";
 import { CONNECTOR_RETURNS, ownReason, roleNotAllowedMessage, sessionEndedMessage } from "../connector-return/connectorReturn";
 
 const returned = CONNECTOR_RETURNS["google-workspace"];
 
 /** Why a consent that came back from Google was not completed, by the reason the server names. */
 const CONSENT_ERRORS: Record<string, string> = {
-  google_consent_cancelled: "Google Workspace approval cancelled",
-  invalid_google_consent: "Google Workspace approval expired. Connect again",
-  google_exchange_failed: "Google did not finish the connection. Connect again",
-  google_disconnected: "Google Workspace was disconnected before approval finished",
+  get google_consent_cancelled() { return connectorText("providers.googleWorkspace.googleWorkspaceApprovalCancelled"); },
+  get invalid_google_consent() { return connectorText("providers.googleWorkspace.googleWorkspaceApprovalExpiredConnectAgain"); },
+  get google_exchange_failed() { return connectorText("providers.googleWorkspace.googleDidNotFinishTheConnectionConnectAgain"); },
+  get google_disconnected() { return connectorText("providers.googleWorkspace.googleWorkspaceWasDisconnectedBeforeApprovalFinished"); },
   [returned.sessionEnded]: sessionEndedMessage(returned),
   [returned.roleNotAllowed]: roleNotAllowedMessage(returned),
-  google_origin_refused: "Google Workspace could not be connected from that page. Connect again from this screen",
+  get google_origin_refused() { return connectorText("providers.googleWorkspace.googleWorkspaceCouldNotBeConnectedFromThat"); },
 };
 
-const CONSENT_FAILED = "Google Workspace not connected. Connect again";
+const consentFailedText = () => connectorText("providers.googleWorkspace.googleWorkspaceNotConnectedConnectAgain");
 
 /** What to tell a person whose consent was not completed. A reason this screen does not know gets the general answer. */
 export function consentErrorMessage(reason: string): string {
-  return ownReason(CONSENT_ERRORS, reason) ?? CONSENT_FAILED;
+  return ownReason(CONSENT_ERRORS, reason) ?? consentFailedText();
 }

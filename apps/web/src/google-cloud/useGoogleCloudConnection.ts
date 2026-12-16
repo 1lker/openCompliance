@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -25,6 +26,7 @@ export type ScheduleChange = { intervalHours: number; enabled: boolean };
 
 /** Reads the Google Cloud connection and runs Verify connection, Run now and the schedule for an operator. */
 export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const key = useMemo(() => googleCloudKeys.connection(access), [access]);
@@ -44,7 +46,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
     onMutate: () => setVerification(null),
     onSuccess: (result) => {
       setVerification(result);
-      if (result.credential === "accepted") toast.done("Connection verified");
+      if (result.credential === "accepted") toast.done(tProvider("providers.googleCloud.connectionVerified2"));
       return queryClient.invalidateQueries({ queryKey: key, exact: true });
     },
   });
@@ -53,7 +55,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
       onError: (error) => {
         if (error instanceof ControlScopeError) onAccessChange();
         else if (apiErrorCode(error) === "connector_disconnected") toast.failed(collectionRefusals.get("connector_disconnected")!);
-        else toast.failed("Connection not verified", { retry: verify });
+        else toast.failed(tProvider("providers.googleCloud.connectionNotVerified"), { retry: verify });
       },
     });
   }, [mutateVerify, onAccessChange, toast]);
@@ -61,7 +63,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
   const { mutate: mutateRun, isPending: running } = useMutation({
     mutationFn: () => runNow(access),
     onSuccess: () => {
-      toast.done("Run started");
+      toast.done(tProvider("providers.common.runStarted"));
       return queryClient.invalidateQueries({ queryKey: key, exact: true });
     },
   });
@@ -70,8 +72,8 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
       onError: (error) => {
         if (error instanceof ControlScopeError) onAccessChange();
         else if (apiErrorCode(error) === "connector_disconnected") toast.failed(collectionRefusals.get("connector_disconnected")!);
-        else if (error instanceof ApiError && error.status === 409) toast.failed("A run is already in progress");
-        else toast.failed("Run not started", { retry: run });
+        else if (error instanceof ApiError && error.status === 409) toast.failed(tProvider("providers.common.aRunIsAlreadyInProgress2"));
+        else toast.failed(tProvider("providers.googleCloud.runNotStarted"), { retry: run });
       },
     });
   }, [mutateRun, onAccessChange, toast]);
@@ -80,7 +82,7 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
     mutationFn: (next: ScheduleChange) => saveSchedule(access, next),
     onSuccess: (saved) => {
       queryClient.setQueryData(key, saved);
-      toast.done(saved.schedule?.enabled ? "Schedule saved" : "Schedule disabled");
+      toast.done(saved.schedule?.enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.googleCloud.scheduleDisabled2"));
     },
   });
   const changeSchedule = useCallback(async (next: ScheduleChange, fromDialog = true) => {
@@ -90,8 +92,8 @@ export function useGoogleCloudConnection(access: WorkspaceAccess, onAccessChange
       return true;
     } catch (error) {
       if (error instanceof ControlScopeError) onAccessChange();
-      else if (fromDialog) setScheduleError("The schedule could not be saved. Try again.");
-      else toast.failed("The schedule could not be saved. Try again.");
+      else if (fromDialog) setScheduleError(tProvider("providers.common.theScheduleCouldNotBeSavedTryAgain"));
+      else toast.failed(tProvider("providers.common.theScheduleCouldNotBeSavedTryAgain"));
       return false;
     }
   }, [mutateSchedule, onAccessChange, toast]);

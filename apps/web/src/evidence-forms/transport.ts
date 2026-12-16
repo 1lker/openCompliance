@@ -1,13 +1,14 @@
+import { evidenceText } from "../evidence/messages";
 import type { components } from "../generated/schema";
 import type { WorkspaceAccess } from "../api";
 import { ControlScopeError, requestControlPayload } from "../controls/transport";
 import { withRequestTimeout } from "../shared/timeouts";
 
 export const titles = {
-  board_minutes: "Board meeting minutes",
-  incident_tabletop: "Incident response tabletop exercise",
-  access_request: "Access request",
-  access_review: "RBAC / access review matrix",
+  get board_minutes() { return evidenceText("evidence.boardMeetingMinutes"); },
+  get incident_tabletop() { return evidenceText("evidence.incidentResponseTabletopExercise"); },
+  get access_request() { return evidenceText("evidence.accessRequest"); },
+  get access_review() { return evidenceText("evidence.rBACAccessReviewMatrix"); },
 } satisfies Record<components["schemas"]["EvidenceFormKind"], string>;
 
 export type Kind = keyof typeof titles;

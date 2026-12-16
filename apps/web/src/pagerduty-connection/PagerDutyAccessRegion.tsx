@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -10,9 +13,9 @@ import type { PagerdutyAuthMode, PagerdutyScope } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 function authModeLabel(authMode: PagerdutyAuthMode | null): string {
-  if (authMode === "api_key") return "Read-only API key file";
-  if (authMode === "oauth_app") return "Scoped OAuth app";
-  return "Not configured";
+  if (authMode === "api_key") return connectorText("providers.pagerduty.readOnlyAPIKeyFile");
+  if (authMode === "oauth_app") return connectorText("providers.pagerduty.scopedOAuthApp");
+  return connectorText("providers.common.notConfigured");
 }
 
 /**
@@ -31,28 +34,29 @@ export default function PagerDutyAccessRegion({
   authMode: PagerdutyAuthMode | null;
   credentialSource: string | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
 
   return (
     <Region
-      title="Access"
-      meta={scopes.length === 1 ? "1 scope" : `${scopes.length} scopes`}
+      title={t("providers.common.access")}
+      meta={t("providers.common.scopes", { count: scopes.length, amount: formatCount(scopes.length) })}
       description={configured
-        ? "Read-only PagerDuty REST API v2 scopes checked by Open Compliance. Credentials are read fresh from a server secret file on each run and are never entered in the browser."
-        : "Configure either a read-only General Access REST API key file or a Scoped OAuth 2.0 Private App on the server. Every request is read-only GET; no secret is entered in the browser."}
+        ? t("providers.pagerduty.readOnlyPagerDutyRESTAPIV2ScopesChecked")
+        : t("providers.pagerduty.configureEitherAReadOnlyGeneralAccessREST")}
       actions={(
-        <ActionLink href={setupGuideHref("pagerduty")} label="Setup guide" isExternal />
+        <ActionLink href={setupGuideHref("pagerduty")} label={t("providers.pagerduty.setupGuide")} isExternal />
       )}
     >
       {configured && (
-        <Facts placement="page" aria-label="Credential model">
-          <MetadataListItem label="Authentication">{authModeLabel(authMode)}</MetadataListItem>
-          <MetadataListItem label="Credential source">{credentialSource ?? "Server secret file"}</MetadataListItem>
+        <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+          <MetadataListItem label={t("providers.pagerduty.authentication")}>{authModeLabel(authMode)}</MetadataListItem>
+          <MetadataListItem label={t("providers.pagerduty.credentialSource")}>{credentialSource ?? t("providers.pagerduty.serverSecretFile")}</MetadataListItem>
         </Facts>
       )}
 
       {scopes.length > 0 && (
-        <Rows aria-label="PagerDuty scopes">
+        <Rows aria-label={t("providers.pagerduty.pagerdutyScopes")}>
           {scopes.map((item) => {
             const status = <LifecycleText kind="pagerduty_scope" state={item.state} />;
             return (
@@ -63,7 +67,7 @@ export default function PagerDutyAccessRegion({
                   <TightStack>
                     <Text color="secondary">
                       {item.purpose}
-                      {item.planGated ? " Depends on PagerDuty plan tier." : ""}
+                      {item.planGated ? t("providers.pagerduty.dependsOnPagerDutyPlanTier") : ""}
                     </Text>
                     {narrow && status}
                   </TightStack>

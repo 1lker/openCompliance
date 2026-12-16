@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -76,24 +79,24 @@ const SEVERITY_ORDER: Record<string, number> = {
 };
 
 function daysText(days: number | null): string {
-  if (days === null) return "Not set";
-  return days === 1 ? "1 day" : `${days} days`;
+  if (days === null) return connectorText("providers.common.notSet");
+  return connectorText("providers.common.days2", { count: days, amount: formatCount(days) });
 }
 
 function severityLabel(severity: string): string {
   const lower = severity.trim().toLowerCase();
-  if (!lower) return "Unknown";
+  if (!lower) return connectorText("providers.common.unknown");
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
 
 function scopeSourceText(source: SnykScopeSource): string {
   switch (source) {
     case "parameter":
-      return "Selected in test settings";
+      return connectorText("providers.snyk.selectedInTestSettings");
     case "scm_connectors":
-      return "Connected code hosts";
+      return connectorText("providers.snyk.connectedCodeHosts");
     case "snyk_targets":
-      return "Repositories found in Snyk";
+      return connectorText("providers.snyk.repositoriesFoundInSnyk");
   }
 }
 
@@ -112,13 +115,13 @@ function formatProjectLabel(repository: string, projectName: string): string | n
 
 function projectCountItems(repo: SnykRepositoryStatus, listingUnavailable: boolean): string[] {
   if (repo.activeProjects > 0) {
-    const active = repo.activeProjects === 1 ? "1 active project" : `${repo.activeProjects} active projects`;
-    return repo.inactiveProjects > 0 ? [active, `${repo.inactiveProjects} inactive`] : [active];
+    const active = connectorText("providers.snyk.activeProjects", { count: repo.activeProjects, amount: formatCount(repo.activeProjects) });
+    return repo.inactiveProjects > 0 ? [active, connectorText("providers.snyk.inactive", { v0: repo.inactiveProjects })] : [active];
   }
   if (repo.inactiveProjects > 0) {
-    return [repo.inactiveProjects === 1 ? "1 inactive project" : `${repo.inactiveProjects} inactive projects`];
+    return [connectorText("providers.snyk.inactiveProjects", { count: repo.inactiveProjects, amount: formatCount(repo.inactiveProjects) })];
   }
-  return [listingUnavailable ? "Project status not available" : "No active projects"];
+  return [listingUnavailable ? connectorText("providers.snyk.projectStatusNotAvailable") : connectorText("providers.snyk.noActiveProjects")];
 }
 
 function staleProjectsText(repo: SnykRepositoryStatus): string | null {
@@ -127,16 +130,16 @@ function staleProjectsText(repo: SnykRepositoryStatus): string | null {
     .map((name) => formatProjectLabel(repo.displayName, name) ?? name.trim())
     .filter((label) => label.length > 0);
   if (labels.length === 0) return null;
-  return `Stale: ${labels.join(", ")}`;
+  return connectorText("providers.snyk.stale2", { v0: labels.join(", ") });
 }
 
 function repositoryFindingsItems(repo: SnykRepositoryStatus): string[] {
   const parts: string[] = [];
-  if (repo.openCritical > 0) parts.push(`${repo.openCritical} critical`);
-  if (repo.openHigh > 0) parts.push(`${repo.openHigh} high`);
-  if (repo.openMedium > 0) parts.push(`${repo.openMedium} medium`);
-  if (repo.openLow > 0) parts.push(`${repo.openLow} low`);
-  if (repo.ignoredCount > 0) parts.push(`${repo.ignoredCount} ignored`);
+  if (repo.openCritical > 0) parts.push(connectorText("providers.snyk.critical2", { v0: formatCount(repo.openCritical) }));
+  if (repo.openHigh > 0) parts.push(connectorText("providers.snyk.high", { v0: formatCount(repo.openHigh) }));
+  if (repo.openMedium > 0) parts.push(connectorText("providers.snyk.medium", { v0: formatCount(repo.openMedium) }));
+  if (repo.openLow > 0) parts.push(connectorText("providers.snyk.low", { v0: formatCount(repo.openLow) }));
+  if (repo.ignoredCount > 0) parts.push(connectorText("providers.snyk.ignored", { v0: formatCount(repo.ignoredCount) }));
   return parts;
 }
 
@@ -147,10 +150,10 @@ function repositoryFindingsText(repo: SnykRepositoryStatus): string | null {
 
 export function syncSummaryText(sync: VulnerabilityFeedSyncSummary): string {
   const parts: string[] = [];
-  if (sync.createdCount > 0) parts.push(`${sync.createdCount} added`);
-  if (sync.updatedCount > 0) parts.push(`${sync.updatedCount} updated`);
-  if (sync.closedAsFixedCount > 0) parts.push(`${sync.closedAsFixedCount} closed`);
-  if (parts.length === 0) return sync.unchangedCount > 0 ? `${sync.unchangedCount} unchanged` : "Up to date";
+  if (sync.createdCount > 0) parts.push(connectorText("providers.snyk.added", { v0: formatCount(sync.createdCount) }));
+  if (sync.updatedCount > 0) parts.push(connectorText("providers.snyk.updated", { v0: formatCount(sync.updatedCount) }));
+  if (sync.closedAsFixedCount > 0) parts.push(connectorText("providers.snyk.closed", { v0: formatCount(sync.closedAsFixedCount) }));
+  if (parts.length === 0) return sync.unchangedCount > 0 ? connectorText("providers.snyk.unchanged", { v0: formatCount(sync.unchangedCount) }) : connectorText("providers.snyk.upToDate");
   return parts.join(" · ");
 }
 
@@ -198,6 +201,7 @@ function sameStringList(a: readonly string[], b: readonly string[]): boolean {
 
 /** The two shipped Snyk checks with results, coverage reasons, and check links. */
 export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]; running: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: SnykTestRow) => (
     <TightStack>
       <CheckResultBadge result={row.result} />
@@ -222,14 +226,14 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
     row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
 
   const narrowColumns: TableColumn<SnykTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -239,7 +243,7 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -249,7 +253,7 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
   const columns: TableColumn<SnykTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -258,14 +262,14 @@ export function SnykTestsTable({ rows, running }: { rows: readonly SnykTestRow[]
         </TightStack>
       ),
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="Snyk tests"
+      aria-label={t("providers.snyk.snykTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -283,6 +287,7 @@ function RepositoriesTable({
   monitoredIncomplete: boolean;
   findingsIncomplete: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const isRowUnreadable = (item: SnykRepositoryStatus) =>
     item.standing === "not_decided" && (monitoredIncomplete || item.targetIds.length === 0);
   const standingCell = (item: SnykRepositoryStatus) => (
@@ -290,37 +295,37 @@ function RepositoriesTable({
   );
   const lastScanCell = (item: SnykRepositoryStatus) => {
     if (item.lastScannedAt) return <DateText value={item.lastScannedAt} withTime />;
-    if (isRowUnreadable(item)) return <Text color="secondary">Not available</Text>;
-    return <Text color="secondary">{item.activeProjects > 0 ? "Missing" : "Never"}</Text>;
+    if (isRowUnreadable(item)) return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
+    return <Text color="secondary">{item.activeProjects > 0 ? t("providers.common.missing") : t("providers.common.never")}</Text>;
   };
   const findingsCell = (item: SnykRepositoryStatus) => {
     const summary = repositoryFindingsText(item);
     if (summary !== null) return <Text>{summary}</Text>;
     const unavailable = findingsIncomplete || isRowUnreadable(item);
-    return <Text color="secondary">{unavailable ? "Not available" : "None"}</Text>;
+    return <Text color="secondary">{unavailable ? t("providers.common.notAvailable") : t("providers.common.none")}</Text>;
   };
 
   const narrowColumns: TableColumn<SnykRepositoryStatus>[] = [{
     key: "canonicalKey",
-    header: "Repository",
+    header: t("providers.snyk.repository"),
     width: proportional(1),
     renderCell: (item) => {
       const rowUnreadable = isRowUnreadable(item);
       const findingsUnavailable = findingsIncomplete || rowUnreadable;
       const scanLabel = item.lastScannedAt
-        ? <>Scanned <DateText value={item.lastScannedAt} withTime /></>
+        ? <>{t("providers.snyk.scanned")} <DateText value={item.lastScannedAt} withTime /></>
         : rowUnreadable
-          ? "Scan time not available"
+          ? t("providers.snyk.scanTimeNotAvailable")
           : item.activeProjects > 0
-            ? "Scan time missing"
+            ? t("providers.snyk.scanTimeMissing")
             : item.standing === "never_scanned"
               ? null
-              : "No scan recorded";
+              : t("providers.snyk.noScanRecorded");
       const findingItems = repositoryFindingsItems(item);
       const findingsPart = findingItems.length > 0
         ? findingItems
         : findingsUnavailable
-          ? ["Findings not available"]
+          ? [t("providers.snyk.findingsNotAvailable")]
           : [];
       return (
         <TightStack>
@@ -342,7 +347,7 @@ function RepositoriesTable({
   const columns: TableColumn<SnykRepositoryStatus>[] = [
     {
       key: "canonicalKey",
-      header: "Repository",
+      header: t("providers.snyk.repository"),
       width: proportional(1.8, { minWidth: 0 }),
       renderCell: (item) => (
         <TightStack>
@@ -356,15 +361,15 @@ function RepositoriesTable({
         </TightStack>
       ),
     },
-    { key: "standing", header: "Monitoring", width: proportional(1, { minWidth: 0 }), renderCell: standingCell },
-    { key: "lastScannedAt", header: "Last scan", width: proportional(1.2, { minWidth: 0 }), renderCell: lastScanCell },
-    { key: "findings", header: "Open findings", width: proportional(1.1, { minWidth: 0 }), renderCell: findingsCell },
+    { key: "standing", header: t("providers.snyk.monitoring"), width: proportional(1, { minWidth: 0 }), renderCell: standingCell },
+    { key: "lastScannedAt", header: t("providers.snyk.lastScan"), width: proportional(1.2, { minWidth: 0 }), renderCell: lastScanCell },
+    { key: "findings", header: t("providers.snyk.openFindings"), width: proportional(1.1, { minWidth: 0 }), renderCell: findingsCell },
   ];
 
   return (
     <RegisterTable
       kind="records"
-      aria-label="Snyk scanned repositories"
+      aria-label={t("providers.snyk.snykScannedRepositories")}
       data={repositories}
       idKey="canonicalKey"
       columns={columns}
@@ -387,41 +392,42 @@ export function SnykRepositoriesRegion({
   hasRun: boolean;
   disconnected: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const unreadable = isRepositoriesUnreadable(monitored);
   const monitoredIncomplete = monitored !== null && !hasCompleteCollection(monitored);
   const overrideCount = parameters.inScopeRepositories.length;
 
   return (
     <Region
-      title="Scanned repositories"
-      actions={<ActionLink href={testRecordHref(MONITORED_RULE_ID, "settings")} label="Monitoring settings" />}
+      title={t("providers.snyk.scannedRepositories")}
+      actions={<ActionLink href={testRecordHref(MONITORED_RULE_ID, "settings")} label={t("providers.snyk.monitoringSettings")} />}
     >
       {!hasRun && (
         <Text as="p" color="secondary">
           {disconnected
-            ? "No run yet. Reconnect Snyk to read scanned repositories."
-            : "No run yet. Choose Run now to read scanned repositories from Snyk."}
+            ? t("providers.snyk.noRunYetReconnectSnykToReadScanned")
+            : t("providers.snyk.noRunYetChooseRunNowToRead6")}
         </Text>
       )}
 
-      <Facts placement="page" aria-label="Repository monitoring settings">
-        <MetadataListItem label="Scan freshness window">
+      <Facts placement="page" aria-label={t("providers.snyk.repositoryMonitoringSettings")}>
+        <MetadataListItem label={t("providers.snyk.scanFreshnessWindow")}>
           {daysText(parameters.scanWindowDays)}
         </MetadataListItem>
-        <MetadataListItem label="Repository scope">
+        <MetadataListItem label={t("providers.snyk.repositoryScope")}>
           {monitored && !unreadable
             ? scopeSourceText(monitored.scopeSource)
             : overrideCount > 0
-              ? `${overrideCount} configured`
-              : "Automatic"}
+              ? t("providers.snyk.configured", { v0: formatCount(overrideCount) })
+              : t("providers.snyk.automatic")}
         </MetadataListItem>
         {monitored && !unreadable && monitored.neverScanned > 0 && (
-          <MetadataListItem label="Never scanned">
+          <MetadataListItem label={t("providers.snyk.neverScanned")}>
             {String(monitored.neverScanned)}
           </MetadataListItem>
         )}
         {monitored && !unreadable && monitored.staleScan > 0 && (
-          <MetadataListItem label="Stale scans">
+          <MetadataListItem label={t("providers.snyk.staleScans")}>
             {String(monitored.staleScan)}
           </MetadataListItem>
         )}
@@ -429,20 +435,20 @@ export function SnykRepositoriesRegion({
 
       {hasRun && monitored === null && (
         <Text as="p" color="secondary">
-          No repository data was read in the latest run. Resolve the connection error above and run again.
+          {t("providers.snyk.noRepositoryDataWasReadInTheLatest")}
         </Text>
       )}
 
       {monitored && (
         unreadable ? (
           <Text as="p" color="secondary">
-            Repositories could not be read completely in the latest run.
+            {t("providers.snyk.repositoriesCouldNotBeReadCompletelyInThe")}
           </Text>
         ) : monitored.repositories.length > 0 ? (
           <>
             {monitoredIncomplete && (
               <Text as="p" color="secondary">
-                Some Snyk repository or project lists did not finish loading; unverified repositories remain not decided.
+                {t("providers.snyk.someSnykRepositoryOrProjectListsDidNot")}
               </Text>
             )}
             <RepositoriesTable
@@ -452,7 +458,7 @@ export function SnykRepositoriesRegion({
             />
           </>
         ) : (
-          <Text as="p" color="secondary">No repositories in scope in the latest run.</Text>
+          <Text as="p" color="secondary">{t("providers.snyk.noRepositoriesInScopeInTheLatestRun")}</Text>
         )
       )}
     </Region>
@@ -508,27 +514,28 @@ function buildFindingRows(openFindings: readonly SnykFindingSummary[], ignoredIs
 }
 
 function FindingsTable({ rows }: { rows: readonly FindingRow[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const statusCell = (row: FindingRow) => <LifecycleText kind="snyk_finding" state={row.status} />;
 
   const timelineCell = (row: FindingRow) => {
     if (row.triageRecord) {
       return (
         <TightStack>
-          <Text>Opened <DateText value={row.createdAt} /></Text>
+          <Text>{t("providers.snyk.opened")} <DateText value={row.createdAt} /></Text>
           {row.status !== "ignored" && (
-            <Text type="supporting" color="secondary">Ignored in Snyk</Text>
+            <Text type="supporting" color="secondary">{t("providers.snyk.ignoredInSnyk")}</Text>
           )}
         </TightStack>
       );
     }
     return (
       <TightStack>
-        <Text>{`${daysText(row.ageDays)} open`}</Text>
+        <Text>{t("providers.snyk.open", { v0: daysText(row.ageDays) })}</Text>
         <InlineFacts
           items={[
-            row.deadlineDays !== null ? `${daysText(row.deadlineDays)} deadline` : "Deadline not set",
-            row.fixAvailable ? "Fix available" : null,
-            row.ignoredInSnyk ? "Ignored in Snyk" : null,
+            row.deadlineDays !== null ? t("providers.snyk.deadline2", { v0: daysText(row.deadlineDays) }) : t("providers.snyk.deadlineNotSet"),
+            row.fixAvailable ? t("providers.snyk.fixAvailable") : null,
+            row.ignoredInSnyk ? t("providers.snyk.ignoredInSnyk") : null,
           ]}
         />
       </TightStack>
@@ -537,7 +544,7 @@ function FindingsTable({ rows }: { rows: readonly FindingRow[] }) {
 
   const narrowColumns: TableColumn<FindingRow>[] = [{
     key: "rowKey",
-    header: "Finding",
+    header: t("providers.snyk.finding"),
     width: proportional(1),
     renderCell: (row) => (
       <TightStack>
@@ -547,16 +554,16 @@ function FindingsTable({ rows }: { rows: readonly FindingRow[] }) {
             severityLabel(row.severity),
             <MachineText type="supporting" color="secondary"><BreakAtSeparators value={row.repository} /></MachineText>,
             row.projectLabel,
-            <>Opened <DateText value={row.createdAt} /></>,
-            row.status !== "ignored" ? "Ignored in Snyk" : null,
+            <>{t("providers.snyk.opened")} <DateText value={row.createdAt} /></>,
+            row.status !== "ignored" ? t("providers.snyk.ignoredInSnyk") : null,
           ] : [
             severityLabel(row.severity),
             <MachineText type="supporting" color="secondary"><BreakAtSeparators value={row.repository} /></MachineText>,
             row.projectLabel,
-            `${daysText(row.ageDays)} open`,
-            row.deadlineDays !== null ? `${daysText(row.deadlineDays)} deadline` : null,
-            row.fixAvailable ? "Fix available" : null,
-            row.ignoredInSnyk ? "Ignored in Snyk" : null,
+            t("providers.snyk.open", { v0: daysText(row.ageDays) }),
+            row.deadlineDays !== null ? t("providers.snyk.deadline2", { v0: daysText(row.deadlineDays) }) : null,
+            row.fixAvailable ? t("providers.snyk.fixAvailable") : null,
+            row.ignoredInSnyk ? t("providers.snyk.ignoredInSnyk") : null,
           ]}
         />
         {statusCell(row)}
@@ -567,7 +574,7 @@ function FindingsTable({ rows }: { rows: readonly FindingRow[] }) {
   const columns: TableColumn<FindingRow>[] = [
     {
       key: "rowKey",
-      header: "Finding",
+      header: t("providers.snyk.finding"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -583,19 +590,19 @@ function FindingsTable({ rows }: { rows: readonly FindingRow[] }) {
     },
     {
       key: "severity",
-      header: "Severity",
+      header: t("providers.snyk.severity"),
       width: proportional(0.7, { minWidth: 0 }),
       renderCell: (row) => <Text>{severityLabel(row.severity)}</Text>,
     },
     {
       key: "timeline",
-      header: "Age and triage",
+      header: t("providers.snyk.ageAndTriage"),
       width: proportional(1.2, { minWidth: 0 }),
       renderCell: timelineCell,
     },
     {
       key: "status",
-      header: "Status",
+      header: t("providers.common.status"),
       width: proportional(1.1, { minWidth: 0 }),
       renderCell: statusCell,
     },
@@ -604,7 +611,7 @@ function FindingsTable({ rows }: { rows: readonly FindingRow[] }) {
   return (
     <RegisterTable
       kind="log"
-      aria-label="Snyk findings and triage"
+      aria-label={t("providers.snyk.snykFindingsAndTriage")}
       data={rows}
       idKey="rowKey"
       columns={columns}
@@ -625,22 +632,23 @@ export function SnykFindingsRegion({
   hasRun: boolean;
   disconnected: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const unreadable = isFindingsUnreadable(sla);
   const rows = sla && !unreadable ? buildFindingRows(sla.openFindings, sla.ignoredIssues) : [];
   const overdueCount = sla ? sla.overdueCritical + sla.overdueHigh : 0;
   const overdueSummary = sla && !unreadable
     ? overdueCount > 0
       ? [
-        sla.overdueCritical > 0 ? `${sla.overdueCritical} critical` : null,
-        sla.overdueHigh > 0 ? `${sla.overdueHigh} high` : null,
+        sla.overdueCritical > 0 ? t("providers.snyk.critical2", { v0: formatCount(sla.overdueCritical) }) : null,
+        sla.overdueHigh > 0 ? t("providers.snyk.high", { v0: formatCount(sla.overdueHigh) }) : null,
       ].filter(Boolean).join(" · ")
       : sla.inScopeRepositories === 0
         ? null
         : hasUnsetDeadlines(sla)
-          ? "Deadline not set"
+          ? t("providers.snyk.deadlineNotSet")
           : (!hasCompleteCollection(sla) || isScanCoverageIncompleteForSla(sla) || hasUnsetScanWindow(sla) || sla.outcome !== "passed")
-            ? "Not evaluated"
-            : "None"
+            ? t("providers.common.notEvaluated")
+            : t("providers.common.none")
     : null;
   const showSlaScanWindow = parameters.slaScanWindowDays !== parameters.scanWindowDays;
   const hasDistinctSlaScope = parameters.slaInScopeRepositories.length > 0
@@ -648,41 +656,41 @@ export function SnykFindingsRegion({
 
   return (
     <Region
-      title="Findings and triage"
+      title={t("providers.snyk.findingsAndTriage")}
       actions={(
         <>
-          <ActionLink href={testRecordHref(SLA_RULE_ID, "settings")} label="Deadline settings" />
-          <ActionLink href={views.vulnerabilities.href} label="Open vulnerabilities register" />
+          <ActionLink href={testRecordHref(SLA_RULE_ID, "settings")} label={t("providers.snyk.deadlineSettings")} />
+          <ActionLink href={views.vulnerabilities.href} label={t("providers.snyk.openVulnerabilitiesRegister")} />
         </>
       )}
     >
       {!hasRun && (
         <Text as="p" color="secondary">
           {disconnected
-            ? "No run yet. Reconnect Snyk to inspect findings and sync them to the vulnerabilities register."
-            : "No run yet. Choose Run now to read open Snyk findings and sync them to the vulnerabilities register."}
+            ? t("providers.snyk.noRunYetReconnectSnykToInspectFindings")
+            : t("providers.snyk.noRunYetChooseRunNowToRead7")}
         </Text>
       )}
 
-      <Facts placement="page" aria-label="Findings and remediation settings">
-        <MetadataListItem label="Critical deadline">
+      <Facts placement="page" aria-label={t("providers.snyk.findingsAndRemediationSettings")}>
+        <MetadataListItem label={t("providers.snyk.criticalDeadline")}>
           {daysText(parameters.criticalDays)}
         </MetadataListItem>
-        <MetadataListItem label="High deadline">
+        <MetadataListItem label={t("providers.snyk.highDeadline")}>
           {daysText(parameters.highDays)}
         </MetadataListItem>
         {showSlaScanWindow && (
-          <MetadataListItem label="Scan freshness window">
+          <MetadataListItem label={t("providers.snyk.scanFreshnessWindow")}>
             {daysText(parameters.slaScanWindowDays)}
           </MetadataListItem>
         )}
         {overdueSummary !== null && (
-          <MetadataListItem label="Overdue">
+          <MetadataListItem label={t("providers.snyk.overdue")}>
             {overdueSummary}
           </MetadataListItem>
         )}
         {sla && !unreadable && (sla.inScopeRepositories > 0 || sla.ignoredCount > 0) && (
-          <MetadataListItem label="Ignored in Snyk">
+          <MetadataListItem label={t("providers.snyk.ignoredInSnyk")}>
             {String(sla.ignoredCount)}
           </MetadataListItem>
         )}
@@ -690,49 +698,49 @@ export function SnykFindingsRegion({
 
       {hasDistinctSlaScope && (
         <Text as="p" color="secondary">
-          {`Deadline settings use a separate list of in-scope repositories (${parameters.slaInScopeRepositories.length} configured).`}
+          {t("providers.snyk.deadlineSettingsUseASeparateListOfIn", { v0: parameters.slaInScopeRepositories.length })}
         </Text>
       )}
 
       {hasRun && sla === null && (
         <Text as="p" color="secondary">
-          No finding data was read in the latest run. Resolve the connection error above and run again.
+          {t("providers.snyk.noFindingDataWasReadInTheLatest")}
         </Text>
       )}
 
       {sla && (
         unreadable ? (
           <Text as="p" color="secondary">
-            Open findings could not be read completely in the latest run.
+            {t("providers.snyk.openFindingsCouldNotBeReadCompletelyIn")}
           </Text>
         ) : rows.length > 0 ? (
           <>
             {!hasCompleteCollection(sla) && (
               <Text as="p" color="secondary">
-                Some Snyk lists did not finish loading; findings read so far are shown below, and incomplete coverage stays insufficient evidence.
+                {t("providers.snyk.someSnykListsDidNotFinishLoadingFindings")}
               </Text>
             )}
             <FindingsTable rows={rows} />
           </>
         ) : sla.inScopeRepositories === 0 ? (
-          <Text as="p" color="secondary">No repositories in scope in the latest run.</Text>
+          <Text as="p" color="secondary">{t("providers.snyk.noRepositoriesInScopeInTheLatestRun")}</Text>
         ) : hasUnsetScanWindow(sla) ? (
           <Text as="p" color="secondary">
-            Open findings could not be verified because Scan freshness window is not set in Deadline settings.
+            {t("providers.snyk.openFindingsCouldNotBeVerifiedBecauseScan")}
           </Text>
         ) : isScanCoverageIncompleteForSla(sla) || sla.outcome !== "passed" ? (
           <Text as="p" color="secondary">
-            Open findings could not be verified because one or more in-scope repositories lack a recent active Snyk scan.
+            {t("providers.snyk.openFindingsCouldNotBeVerifiedBecauseOne")}
           </Text>
         ) : (
-          <Text as="p" color="secondary">No open critical or high findings or ignored issues in scope in the latest run.</Text>
+          <Text as="p" color="secondary">{t("providers.snyk.noOpenCriticalOrHighFindingsOrIgnored")}</Text>
         )
       )}
     </Region>
   );
 }
 
-const ACCESS_DESCRIPTION = "Read-only Snyk Enterprise permissions checked on each run.";
+const accessDescriptionText = () => connectorText("providers.snyk.readOnlySnykEnterprisePermissionsCheckedOnEach");
 
 function splitPermissionLabel(permission: string): { name: string; code: string | null } {
   const trimmed = permission.trim();
@@ -760,14 +768,15 @@ function renderPermissionLabel(permission: string) {
 export function SnykAccessRegion({ permissions }: {
   permissions: readonly SnykPermission[];
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   return (
     <Region
-      title="Access"
-      meta={permissions.length === 1 ? "1 permission" : `${permissions.length} permissions`}
-      description={ACCESS_DESCRIPTION}
+      title={t("providers.common.access")}
+      meta={t("providers.common.permissions", { count: permissions.length, amount: formatCount(permissions.length) })}
+      description={accessDescriptionText()}
     >
-      <Rows kind="settings" aria-label="Snyk permissions">
+      <Rows kind="settings" aria-label={t("providers.snyk.snykPermissions")}>
         {permissions.map((item) => {
           const status = (
             <LifecycleText

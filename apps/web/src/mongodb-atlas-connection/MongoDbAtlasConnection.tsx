@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -56,7 +59,7 @@ import {
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const MONGODB_ATLAS_MARK = { kind: "connector", id: "mongodb_atlas" } as const;
-const SCHEDULE_SUBTITLE = "Scheduled runs read the organization at this interval, in UTC, until you turn the schedule off.";
+const scheduleSubtitleText = () => connectorText("providers.common.scheduledRunsReadTheOrganizationAtThisInterval");
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
 type ScheduleChange = { intervalHours: number; enabled: boolean };
@@ -76,11 +79,12 @@ function PageNotice({
   verifyFailed: VerifyFailure | null;
   refreshFailure: { loadedAt: string; retry: () => void } | null;
 }): ReactNode {
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
     return (
       <PageFailure
         kind="refresh"
-        title="MongoDB Atlas data could not be refreshed"
+        title={t("providers.mongodbAtlas.mongodbAtlasDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt}
         onRetry={refreshFailure.retry}
       />
@@ -91,8 +95,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="MongoDB Atlas is disconnected"
-        description="Scheduled runs are stopped and earlier results stay. Select Reconnect MongoDB Atlas to verify credentials and run tests again."
+        title={t("providers.mongodbAtlas.mongodbAtlasIsDisconnected")}
+        description={t("providers.mongodbAtlas.scheduledRunsAreStoppedAndEarlierResultsStay6")}
       />
     );
   }
@@ -109,8 +113,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="Not every MongoDB Atlas check read its full scope"
-        description="Checks that could not read all resources or permissions recorded insufficient evidence."
+        title={t("providers.mongodbAtlas.notEveryMongoDBAtlasCheckReadItsFull")}
+        description={t("providers.mongodbAtlas.checksThatCouldNotReadAllResourcesOr")}
       />
     );
   }
@@ -122,6 +126,7 @@ function PageNotice({
  * connection state, schedule, tests, and required read-only roles.
  */
 export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [connectMode, setConnectMode] = useState<ConnectDrawerMode | null>(null);
@@ -189,7 +194,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       onSuccess: () => {
         setVerifyFailed(null);
         setConnectMode(null);
-        toast.done(mode === "update" ? "MongoDB Atlas connection saved" : "MongoDB Atlas connected");
+        toast.done(mode === "update" ? t("providers.mongodbAtlas.mongodbAtlasConnectionSaved") : t("providers.mongodbAtlas.mongodbAtlasConnected"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) return;
@@ -205,7 +210,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
     toast.clearFailures();
     setVerifyFailed(null);
     mutateVerify(undefined, {
-      onSuccess: () => toast.done("MongoDB Atlas connection verified"),
+      onSuccess: () => toast.done(t("providers.mongodbAtlas.mongodbAtlasConnectionVerified")),
       onError: (error) => {
         if (isAccessFailure(error)) return;
         setVerifyFailed(verifyErrorDetails(error));
@@ -219,7 +224,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
     mutateRun(undefined, {
       onSuccess: () => {
         setVerifyFailed(null);
-        toast.done("MongoDB Atlas tests ran");
+        toast.done(t("providers.mongodbAtlas.mongodbAtlasTestsRan"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) return;
@@ -241,7 +246,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
     mutateSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) return;
@@ -259,7 +264,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       onSuccess: () => {
         setVerifyFailed(null);
         setConfirmingDisconnect(false);
-        toast.done("MongoDB Atlas is disconnected.");
+        toast.done(t("providers.mongodbAtlas.mongodbAtlasIsDisconnected2"));
       },
       onError: (error) => {
         if (isAccessFailure(error)) return;
@@ -282,8 +287,8 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the MongoDB Atlas connection"
-          description="The connection and the latest results could not be read. Try again."
+          title={t("providers.mongodbAtlas.couldNotLoadTheMongoDBAtlasConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -298,7 +303,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           provider="mongodb_atlas"
           labelledBy={headingId}
           access={access}
-          consequence="MongoDB Atlas tests cannot run until an administrator configures a read-only OAuth 2.0 Service Account client secret file for this workspace."
+          consequence={t("providers.mongodbAtlas.mongodbAtlasTestsCannotRunUntilAnAdministrator")}
         />
       </Page>
     );
@@ -309,24 +314,24 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   const { running, disconnected, schedule, latestRun } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = latestRun ? "Run again" : "Run now";
+  const runLabel = latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
   const anyBusy = connecting || verifying || starting || savingSchedule || disconnecting;
 
   const headerActions = !active ? (
     <>
       <Button
-        label={disconnected ? "Reconnect MongoDB Atlas" : "Connect MongoDB Atlas"}
+        label={disconnected ? t("providers.mongodbAtlas.reconnectMongoDBAtlas") : t("providers.mongodbAtlas.connectMongoDBAtlas")}
         variant="primary"
         isDisabled={anyBusy}
         onClick={() => openConnect(disconnected ? "reconnect" : "connect")}
       />
-      <PageHeaderMenu label="MongoDB Atlas connection actions" items={connectionHeaderLinks} />
+      <PageHeaderMenu label={t("providers.mongodbAtlas.mongodbAtlasConnectionActions")} items={connectionHeaderLinks} />
     </>
   ) : (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={anyBusy}
           onClick={openSchedule}
@@ -340,22 +345,22 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="MongoDB Atlas connection actions"
+        label={t("providers.mongodbAtlas.mongodbAtlasConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: anyBusy, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: anyBusy, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: anyBusy,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
             { type: "divider" as const },
           ] : []),
-          { label: "Edit connection", isDisabled: anyBusy, onClick: () => openConnect("update") },
+          { label: t("providers.common.editConnection"), isDisabled: anyBusy, onClick: () => openConnect("update") },
           ...connectionHeaderLinks,
           { type: "divider" as const },
           {
-            label: "Disconnect",
+            label: t("providers.common.disconnect"),
             variant: "destructive" as const,
             isDisabled: anyBusy,
             onClick: () => {
@@ -370,66 +375,66 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   );
 
   const connectionFacts: FactItem[] = active ? [
-    { label: "Organization", value: active.orgName || <MachineText>{active.orgId}</MachineText> },
-    { label: "Schedule", value: schedule?.enabled ? intervalText(schedule.intervalHours) : "Off" },
+    { label: t("providers.common.organization"), value: active.orgName || <MachineText>{active.orgId}</MachineText> },
+    { label: t("providers.common.schedule"), value: schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off") },
     {
-      label: "Latest run",
+      label: t("providers.common.latestRun"),
       value: running
         ? <LifecycleText kind="connector_run" state="running" />
-        : latestRun ? <DateText value={latestRun.finishedAt} withTime /> : "No run yet",
+        : latestRun ? <DateText value={latestRun.finishedAt} withTime /> : t("providers.common.noRunYet"),
     },
     {
-      label: "Next run",
-      value: connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime /> : "Not scheduled",
+      label: t("providers.common.nextRun"),
+      value: connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime /> : t("providers.common.notScheduled"),
     },
   ] : disconnected ? [
-    { label: "Schedule", value: "Off" },
+    { label: t("providers.common.schedule"), value: t("providers.common.off") },
     {
-      label: "Latest run",
-      value: latestRun ? <DateText value={latestRun.finishedAt} withTime /> : "No run yet",
+      label: t("providers.common.latestRun"),
+      value: latestRun ? <DateText value={latestRun.finishedAt} withTime /> : t("providers.common.noRunYet"),
     },
-    { label: "Next run", value: "Stopped" },
+    { label: t("providers.common.nextRun"), value: t("providers.common.stopped") },
   ] : [];
 
   const secretFile = details?.secretReference || connection.secretReference;
   const accessFacts: FactItem[] = details ? [
     {
-      label: "Organization ID",
+      label: t("providers.common.organizationID"),
       value: details.orgId
-        ? <Identifier value={details.orgId} label="MongoDB Atlas organization ID" />
-        : "Not available",
+        ? <Identifier value={details.orgId} label={t("providers.mongodbAtlas.mongodbAtlasOrganizationID")} />
+        : t("providers.common.notAvailable"),
     },
     {
-      label: "Client ID",
+      label: t("providers.mongodbAtlas.clientID"),
       value: details.clientId
-        ? <Identifier value={details.clientId} label="Service Account client ID" />
-        : "Not available",
+        ? <Identifier value={details.clientId} label={t("providers.mongodbAtlas.serviceAccountClientID2")} />
+        : t("providers.common.notAvailable"),
     },
     {
-      label: "Secret file",
+      label: t("providers.mongodbAtlas.secretFile"),
       value: secretFile
-        ? <Identifier value={secretFile} label="secret file path" isWhole />
-        : "Not available",
+        ? <Identifier value={secretFile} label={t("providers.mongodbAtlas.secretFilePath")} isWhole />
+        : t("providers.common.notAvailable"),
     },
-    { label: "Connected by", value: <Person person={details.connectedBy} /> },
-    { label: "Connected", value: <DateText value={details.connectedAt} withTime /> },
+    { label: t("providers.common.connectedBy"), value: <Person person={details.connectedBy} /> },
+    { label: t("providers.common.connected"), value: <DateText value={details.connectedAt} withTime /> },
   ] : [
     {
-      label: "Secret file",
+      label: t("providers.mongodbAtlas.secretFile"),
       value: secretFile
-        ? <Identifier value={secretFile} label="secret file path" isWhole />
-        : "Not configured",
+        ? <Identifier value={secretFile} label={t("providers.mongodbAtlas.secretFilePath")} isWhole />
+        : t("providers.common.notConfigured"),
     },
     ...(connection.defaultOrgId
       ? [{
-        label: "Default organization ID",
-        value: <Identifier value={connection.defaultOrgId} label="default organization ID" />,
+        label: t("providers.mongodbAtlas.defaultOrganizationID"),
+        value: <Identifier value={connection.defaultOrgId} label={t("providers.mongodbAtlas.defaultOrganizationID2")} />,
       }]
       : []),
   ];
 
   const facts = connectionFacts.length > 0 ? (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page" items={connectionFacts} />
     </ContentStack>
   ) : undefined;
@@ -443,14 +448,14 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
   );
 
   const testsDescription = disconnected && latestRun
-    ? "Results from the latest run before MongoDB Atlas was disconnected. Open any test to inspect its history and rule versions."
+    ? t("providers.mongodbAtlas.resultsFromTheLatestRunBeforeMongoDBAtlas")
     : latestRun
-      ? "The latest results for the organization. Open any test to inspect its history and rule versions."
+      ? t("providers.mongodbAtlas.theLatestResultsForTheOrganizationOpenAny")
       : running
-        ? "The first run is in progress. Results appear here when it finishes."
+        ? t("providers.common.theFirstRunIsInProgressResultsAppear")
         : scheduleOn
-          ? "No result yet. The first scheduled run records results for the organization."
-          : "No result yet. Run now, or enable the schedule, to record results for the organization.";
+          ? t("providers.common.noResultYetTheFirstScheduledRunRecords2")
+          : t("providers.common.noResultYetRunNowOrEnableThe3");
 
   const overlays = (
     <>
@@ -477,7 +482,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle={SCHEDULE_SUBTITLE}
+          subtitle={scheduleSubtitleText()}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -486,9 +491,9 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title={`Disconnect ${details?.orgName || "MongoDB Atlas"}?`}
-          description="The stored Service Account connection is deleted and scheduled runs stop. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.common.disconnect2", { v0: details?.orgName || "MongoDB Atlas" })}
+          description={t("providers.mongodbAtlas.theStoredServiceAccountConnectionIsDeletedAnd")}
+          actionLabel={t("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={disconnecting}
           error={disconnectError || undefined}
@@ -511,11 +516,11 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       overlays={overlays}
     >
       <Region
-        title="Tests"
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : `${testCount} tests`}
+        title={t("providers.common.tests")}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : t("providers.common.tests2", { v0: formatCount(testCount) })}
         description={active || latestRun !== null
           ? testsDescription
-          : "Connect a MongoDB Atlas organization to run automated compliance checks."}
+          : t("providers.mongodbAtlas.connectAMongoDBAtlasOrganizationToRunAutomated")}
       >
         {active || latestRun !== null ? (
           <TestsTable latestRun={latestRun} running={running} />
@@ -523,19 +528,19 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="Connect a MongoDB Atlas organization using a read-only OAuth 2.0 Service Account. The client secret stays in the server's secret file."
+            hint={t("providers.mongodbAtlas.connectAMongoDBAtlasOrganizationUsingARead")}
           >
-            {disconnected ? "Reconnect MongoDB Atlas" : "Connect MongoDB Atlas"}
+            {disconnected ? t("providers.mongodbAtlas.reconnectMongoDBAtlas") : t("providers.mongodbAtlas.connectMongoDBAtlas")}
           </EmptyState>
         )}
       </Region>
 
       <Region
-        title="Access"
-        description="Open Compliance authenticates through a strictly read-only OAuth 2.0 Service Account and writes nothing to MongoDB Atlas."
+        title={t("providers.common.access")}
+        description={t("providers.mongodbAtlas.openComplianceAuthenticatesThroughAStrictlyReadOnly")}
         actions={active ? (
           <Button
-            label="Verify connection"
+            label={t("providers.common.verifyConnection")}
             variant="secondary"
             isLoading={verifying}
             isDisabled={verifying || anyBusy}
@@ -545,7 +550,7 @@ export default function MongoDbAtlasConnection({ access }: { access: WorkspaceAc
       >
         <Facts placement="page" items={accessFacts} />
         {connection.permissions.length > 0 && (
-          <Rows aria-label="MongoDB Atlas access">
+          <Rows aria-label={t("providers.mongodbAtlas.mongodbAtlasAccess")}>
             {connection.permissions.map((permission) => (
               <ListItem
                 key={permission.roleName}

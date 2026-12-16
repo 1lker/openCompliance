@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -45,13 +47,14 @@ export function ConsentDrawer({
   onContinue: () => void;
   onClose: () => void;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={reconnecting ? "Reconnect Google Workspace" : "Connect Google Workspace"}
-      subtitle="Google asks you to approve read-only access, then the first collection runs."
+      title={reconnecting ? tProvider("providers.googleWorkspace.reconnectGoogleWorkspace") : tProvider("providers.googleWorkspace.connectGoogleWorkspace")}
+      subtitle={tProvider("providers.googleWorkspace.googleAsksYouToApproveReadOnlyAccess")}
       size="wide"
-      submitLabel="Continue to Google"
+      submitLabel={tProvider("providers.googleWorkspace.continueToGoogle")}
       isSubmitting={busy}
       isDirty={false}
       error={error || undefined}
@@ -61,13 +64,13 @@ export function ConsentDrawer({
       <ContentStack>
         <Text as="p">
           {unattended
-            ? "Open Compliance keeps an encrypted refresh token from this approval so scheduled collections run without a browser. The token is never shown, logged or exported. Disconnecting revokes it at Google and deletes it."
-            : "Scheduled collection is not set up on this server, so this approval is used for this collection only and Open Compliance keeps no token."}
+            ? tProvider("providers.googleWorkspace.openComplianceKeepsAnEncryptedRefreshTokenFrom2")
+            : tProvider("providers.googleWorkspace.scheduledCollectionIsNotSetUpOnThis")}
         </Text>
         <Text as="p" color="secondary">
-          Sign in with a Google Workspace administrator account. Google shows these read-only permissions:
+          {tProvider("providers.googleWorkspace.signInWithAGoogleWorkspaceAdministratorAccount")}
         </Text>
-        <ContentStack as="section" role="region" tabIndex={0} aria-label="Read-only permissions">
+        <ContentStack as="section" role="region" tabIndex={0} aria-label={tProvider("providers.common.readOnlyPermissions")}>
           <GoogleScopeList scopes={scopes} />
         </ContentStack>
       </ContentStack>
@@ -75,15 +78,16 @@ export function ConsentDrawer({
   );
 }
 
-const DECISION_RULE = "Choose accept or exclude.";
-const REASON_RULE = "Enter why, as Activity will record it.";
+const decisionRuleText = () => connectorText("providers.googleWorkspace.chooseAcceptOrExclude");
+const reasonRuleText = () => connectorText("providers.googleWorkspace.enterWhyAsActivityWillRecordIt");
 
 /** Every decision kept for the account, newest first: what was decided, why, who decided and when. */
 function EarlierDecisions({ decisions }: { decisions: readonly GoogleRosterDecisionEntry[] }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const headingId = useId();
   if (decisions.length === 0) return null;
   return (
-    <Region level={3} title="Earlier decisions" headingId={headingId}>
+    <Region level={3} title={tProvider("providers.googleWorkspace.earlierDecisions")} headingId={headingId}>
       <Rows aria-labelledby={headingId}>
         {decisions.map((record) => (
           <ListItem
@@ -124,6 +128,7 @@ export function RosterDecisionDrawer({
   onSave: (decision: GoogleRosterDecision, reason: string) => void;
   onClose: () => void;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const returning = target?.kind === "excluded";
   const [decision, setDecision] = useState<GoogleRosterDecision | "">("");
   const [reason, setReason] = useState("");
@@ -139,19 +144,19 @@ export function RosterDecisionDrawer({
 
   const difference = target?.kind === "difference" ? target.difference : null;
   const removed = difference?.kind === "removed";
-  const acceptLabel = removed ? "Remove from the roster" : "Add to the roster";
+  const acceptLabel = removed ? tProvider("providers.googleWorkspace.removeFromTheRoster2") : tProvider("providers.googleWorkspace.addToTheRoster");
   const acceptDescription = removed
-    ? "This account no longer holds an administrator role. It stays listed as removed with your reason."
-    : "Later collections check this administrator's 2-Step Verification.";
+    ? tProvider("providers.googleWorkspace.thisAccountNoLongerHoldsAnAdministratorRole")
+    : tProvider("providers.googleWorkspace.laterCollectionsCheckThisAdministratorS2Step");
   const chosen = returning ? "accept" : decision;
 
   function save() {
     if (chosen === "") {
-      setProblem({ field: "decision", message: DECISION_RULE });
+      setProblem({ field: "decision", message: decisionRuleText() });
       return;
     }
     if (reason.trim() === "") {
-      setProblem({ field: "reason", message: REASON_RULE });
+      setProblem({ field: "reason", message: reasonRuleText() });
       return;
     }
     setProblem(null);
@@ -167,12 +172,12 @@ export function RosterDecisionDrawer({
   return (
     <FormDrawer
       isOpen={target !== null}
-      title={returning ? "Return to roster" : "Review administrator difference"}
+      title={returning ? tProvider("providers.googleWorkspace.returnToRoster") : tProvider("providers.googleWorkspace.reviewAdministratorDifference")}
       subtitle={returning
-        ? "Later collections check this administrator again. The decision is kept and recorded in Activity log."
-        : "Saves a roster decision, keeps it and records it in Activity log."}
+        ? tProvider("providers.googleWorkspace.laterCollectionsCheckThisAdministratorAgainTheDecision")
+        : tProvider("providers.googleWorkspace.savesARosterDecisionKeepsItAndRecords")}
       size="wide"
-      submitLabel={returning ? "Return to roster" : "Save decision"}
+      submitLabel={returning ? tProvider("providers.googleWorkspace.returnToRoster") : tProvider("providers.common.saveDecision")}
       isSubmitting={busy}
       error={error || undefined}
       isDirty={decision !== "" || reason !== ""}
@@ -198,7 +203,7 @@ export function RosterDecisionDrawer({
       )}
       {!returning && (
         <RadioList
-          label="Decision"
+          label={tProvider("providers.common.decision")}
           value={decision}
           isDisabled={busy}
           status={fieldStatus(problem, "decision")}
@@ -210,13 +215,13 @@ export function RosterDecisionDrawer({
           <RadioListItem value="accept" label={acceptLabel} description={acceptDescription} />
           <RadioListItem
             value="exclude"
-            label="Exclude from the checked population"
-            description="The account stays listed as excluded with your reason. If it gains another administrator role, it is a difference again."
+            label={tProvider("providers.googleWorkspace.excludeFromTheCheckedPopulation")}
+            description={tProvider("providers.googleWorkspace.theAccountStaysListedAsExcludedWithYour")}
           />
         </RadioList>
       )}
       <TextArea
-        label="Reason"
+        label={tProvider("providers.common.reason")}
         value={reason}
         onChange={(value) => {
           setReason(value);

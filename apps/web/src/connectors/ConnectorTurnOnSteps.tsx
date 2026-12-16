@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { connectorCount, connectorText } from "./connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CodeBlock } from "@astryxdesign/core/CodeBlock";
@@ -22,11 +24,11 @@ import { testSetupConnection } from "./testSetupConnection";
 import type { ConnectorProvider } from "./transport";
 
 /** The heading of the steps a server administrator follows to turn a connector on. */
-export const TURN_ON_TITLE = "How to turn it on";
+export const TURN_ON_TITLE = connectorText("connectors.howToTurnItOn");
 
 /** How a connector's credentials are made, where the page itself offers the first step. */
 const CREDENTIAL_STEPS: Partial<Record<ConnectorProvider, string>> = {
-  github: "Choose Create GitHub App above, save the private key GitHub shows once, and install the App on the repositories in scope.",
+  get github() { return connectorText("connectors.chooseCreateGitHubAppAboveSaveThe"); },
 };
 
 type Instruction = { label: string; code?: string };
@@ -37,6 +39,7 @@ function SetupGuide({ access, provider, initialStep, steps }: {
   initialStep: number;
   steps: Instruction[];
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const label = providerDisplay[provider].label;
   const last = steps.length - 1;
   const [current, setCurrent] = useState(initialStep);
@@ -56,14 +59,14 @@ function SetupGuide({ access, provider, initialStep, steps }: {
   }
 
   return (
-    <Region title={TURN_ON_TITLE}>
-      <Rows listStyle="decimal" aria-label={`Steps to turn on ${label}`}>
+    <Region title={t("connectors.howToTurnItOn")}>
+      <Rows listStyle="decimal" aria-label={t("connectors.stepsFor", { name: label })}>
         {steps.map(({ label: instruction, code }, index) => (
           <ListItem key={instruction} align="start"
             label={(
               <Heading level={3} ref={(element) => { headings.current[index] = element; }} tabIndex={-1}
                 aria-current={current === index ? "step" : undefined}>
-                {current === index && `Step ${index + 1} of ${steps.length} · `}{instruction}
+                {current === index && t("connectors.stepProgress", { current: connectorCount(index + 1), total: connectorCount(steps.length) })}{instruction}
               </Heading>
             )}
             description={(
@@ -72,12 +75,12 @@ function SetupGuide({ access, provider, initialStep, steps }: {
                 {current === index && (
                   <Actions>
                     {current > 0 && (
-                      <Button label="Back" variant="secondary" isDisabled={test.isPending} onClick={() => move(index - 1)} />
+                      <Button label={t("connectors.back")} variant="secondary" isDisabled={test.isPending} onClick={() => move(index - 1)} />
                     )}
                     {current < last ? (
-                      <Button label="Continue" variant="secondary" onClick={() => move(index + 1)} />
+                      <Button label={t("connectors.continue")} variant="secondary" onClick={() => move(index + 1)} />
                     ) : (
-                      <Button label="Test connection" variant="secondary" isLoading={test.isPending} onClick={() => test.mutate()} />
+                      <Button label={t("connectors.testConnection")} variant="secondary" isLoading={test.isPending} onClick={() => test.mutate()} />
                     )}
                   </Actions>
                 )}
@@ -87,19 +90,19 @@ function SetupGuide({ access, provider, initialStep, steps }: {
         ))}
       </Rows>
       {test.isError && (
-        <Banner status="error" role="alert" title={`Could not verify ${label}`}
-          description="Check the server settings and read permissions, then test the connection again." />
+        <Banner status="error" role="alert" title={t("connectors.couldNotVerify", { name: label })}
+          description={t("connectors.checkTheServerSettingsAndReadPermissions")} />
       )}
       {test.data && (
         <TightStack>
           <InlineRow role="status">
             {test.data.state && <ConnectorHealthText state={test.data.state} />}
-            <Text>{test.data.detail ?? (test.data.state === "verified" ? "Connection verified."
-              : test.data.state === "not_configured" ? "Check the settings and restart the server, then try again."
-                : "Review the credentials and read permissions on the connection page.")}</Text>
+            <Text>{test.data.detail ?? (test.data.state === "verified" ? t("connectors.connectionVerified")
+              : test.data.state === "not_configured" ? t("connectors.checkTheSettingsAndRestartTheServer")
+                : t("connectors.reviewTheCredentialsAndReadPermissionsOn"))}</Text>
           </InlineRow>
           {(test.data.state === null || test.data.state === "verified") && (
-            <Actions><GuardedReloadButton label={`Reload ${label} connection`} /></Actions>
+            <Actions><GuardedReloadButton label={t("connectors.reloadConnection", { name: label })} /></Actions>
           )}
         </TightStack>
       )}
@@ -118,14 +121,15 @@ function SetupGuide({ access, provider, initialStep, steps }: {
  * guide; this page names only what a person copies.
  */
 export function ConnectorTurnOnSteps({ provider, access }: { provider: ConnectorProvider; access: WorkspaceAccess }) {
+  const { t } = useTranslation("evidence-connectors");
   const label = providerDisplay[provider].label;
   const server = useQuery(serverSetupQueryOptions(access));
   const settings = useQuery(connectorSettingsQueryOptions(access, provider));
-  if (server.isPending || settings.isPending) return <RegionSkeleton label="Loading server setup" />;
+  if (server.isPending || settings.isPending) return <RegionSkeleton label={t("connectors.loadingServerSetup")} />;
   if (server.isError) {
     return (
-      <Region title={TURN_ON_TITLE}>
-        <PageFailure kind="load" title="Could not load server setup" onRetry={() => void server.refetch()} />
+      <Region title={t("connectors.howToTurnItOn")}>
+        <PageFailure kind="load" title={t("connectors.couldNotLoadServerSetup")} onRetry={() => void server.refetch()} />
       </Region>
     );
   }
@@ -140,46 +144,46 @@ export function ConnectorTurnOnSteps({ provider, access }: { provider: Connector
 
   const steps: Instruction[] = [{
     label: refused
-      ? `${label} sends people back only to an HTTPS address, and this server answers on HTTP. Create a ${label} token instead, as the setup guide describes.`
-      : (CREDENTIAL_STEPS[provider] ?? `Create read-only ${label} credentials, as the setup guide describes.`),
+      ? t("connectors.sendsPeopleBackOnlyToAnHTTPS", { provider: label, tokenProvider: label })
+      : (CREDENTIAL_STEPS[provider] ?? t("connectors.createReadOnlyCredentialsAsTheSetup", { name: label })),
   }];
   if (redirectPath && !refused) {
-    steps.push({ label: `Add this redirect address to the ${label} app:`, code: origin + redirectPath });
+    steps.push({ label: t("connectors.addThisRedirectAddressToTheApp", { name: label }), code: origin + redirectPath });
   }
   const settingsStep = steps.length;
   if (hostInstall) {
     if (secretFile) {
       steps.push({
-        label: "Copy each secret file to the server, readable only by Open Compliance:",
+        label: t("connectors.copyEachSecretFileToTheServer"),
         code: `sudo install -o 10001 -g 10001 -m 0400 <file> ${HOST_SECRETS_DIRECTORY}`,
       });
     }
     steps.push({
       label: secretFile
-        ? `Add the ${label} settings the setup guide lists to the server's settings file, each file setting pointing at the copied file:`
-        : `Add the ${label} settings the setup guide lists to the server's settings file:`,
+        ? t("connectors.addFileSettings", { name: label })
+        : t("connectors.addSettings", { name: label }),
       code: HOST_SETTINGS_FILE,
     }, {
       label: choose
-        ? `In the same file, name ${label} with the line for the credentials you made. Add it to an existing OC_CONNECTORS line, separated by a space:`
-        : `In the same file, name ${label}. Add it to an existing OC_CONNECTORS line, separated by a space:`,
+        ? t("connectors.nameCredentials", { name: label })
+        : t("connectors.nameConnector", { name: label }),
       code: connectorSettingLines(provider, origin),
-    }, { label: "Apply the change:", code: "sudo opencompliance update" });
+    }, { label: t("connectors.applyTheChange"), code: "sudo opencompliance update" });
   } else {
     steps.push({
       label: secretFile
-        ? `Add the ${label} settings the setup guide lists to the server's settings, and keep each secret in a file outside the checkout.`
-        : `Add the ${label} settings the setup guide lists to the server's settings.`,
+        ? t("connectors.addSecretFiles", { name: label })
+        : t("connectors.addServerSettings", { name: label }),
     }, {
       label: choose
-        ? `Add these Compose files to the ones the server already starts with, keeping only the ${label} line for the credentials you made, then restart it:`
+        ? t("connectors.composeChoice", { name: label })
         : combine
-          ? `Add these Compose files to the ones the server already starts with, leaving out the ${label} lines you do not use, then restart it:`
-          : "Add these Compose files to the ones the server already starts with, then restart it:",
+          ? t("connectors.composeMultiple", { name: label })
+          : t("connectors.composeSingle"),
       code: connectorComposeLines(provider, origin),
     });
   }
-  steps.push({ label: `Test the ${label} connection after the server restarts.` });
+  steps.push({ label: t("connectors.testTheConnectionAfterTheServerRestarts", { name: label }) });
 
   // Only server-observable changes count as progress. Reading an instruction cannot prove
   // that an operator created a credential or restarted the server.

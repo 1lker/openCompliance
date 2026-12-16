@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -65,7 +68,7 @@ type RosterDecision = { account: Account; change: OktaRosterChange; exclusion?: 
 type ScheduleChange = { intervalHours: number; enabled: boolean };
 
 const ADMIN_MFA_RULE_ID = "okta.admin-mfa";
-const ADMIN_MFA_TITLE = "Administrator multi-factor authentication";
+const adminMfaTitleText = () => connectorText("providers.common.administratorMultiFactorAuthentication");
 
 const COVERAGE_KINDS: Record<OktaRun["receipt"]["assessment"]["coverage"], Coverage> = {
   complete: "covered",
@@ -82,71 +85,72 @@ type OktaTestRow = {
 /** Why a run read nothing, in the words the setup guide uses. */
 const FAILURES: Record<NonNullable<OktaRun["failure"]>, { title: string; description: string }> = {
   key_unreadable: {
-    title: "The private key could not be read",
-    description: "Nothing was read. Check that OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE names a readable PEM key, then run again.",
+    get title() { return connectorText("providers.okta.thePrivateKeyCouldNotBeRead"); },
+    get description() { return connectorText("providers.okta.nothingWasReadCheckThatOPENCOMPLIANCEOKTA"); },
   },
   key_refused: {
-    title: "Okta refused the service app's key",
-    description: "Nothing was read. The key may have expired or been deactivated: rotate it as the setup guide describes, then run again.",
+    get title() { return connectorText("providers.okta.oktaRefusedTheServiceAppSKey"); },
+    get description() { return connectorText("providers.okta.nothingWasReadTheKeyMayHaveExpired2"); },
   },
   no_scope: {
-    title: "Okta granted none of the scopes",
-    description: "Nothing was read. A super administrator grants the four read-only scopes to the service app.",
+    get title() { return connectorText("providers.okta.oktaGrantedNoneOfTheScopes"); },
+    get description() { return connectorText("providers.okta.nothingWasReadASuperAdministratorGrantsThe"); },
   },
   unavailable: {
-    title: "Okta could not be reached",
-    description: "Nothing was read. Run again; connection health shows when Okta answers.",
+    get title() { return connectorText("providers.okta.oktaCouldNotBeReached"); },
+    get description() { return connectorText("providers.okta.nothingWasReadRunAgainConnectionHealthShows2"); },
   },
 };
 
 /** Okta's own names for the standard admin roles; a custom role keeps the label Okta gives it. */
 const ROLE_NAMES: Record<string, string> = {
-  SUPER_ADMIN: "Super administrator",
-  ORG_ADMIN: "Organization administrator",
-  APP_ADMIN: "Application administrator",
-  USER_ADMIN: "Group administrator",
-  HELP_DESK_ADMIN: "Help desk administrator",
-  READ_ONLY_ADMIN: "Read-only administrator",
-  MOBILE_ADMIN: "Mobile administrator",
-  API_ACCESS_MANAGEMENT_ADMIN: "API access management administrator",
-  REPORT_ADMIN: "Report administrator",
-  GROUP_MEMBERSHIP_ADMIN: "Group membership administrator",
-  ACCESS_CERTIFICATIONS_ADMIN: "Access certifications administrator",
-  ACCESS_REQUESTS_ADMIN: "Access requests administrator",
+  get SUPER_ADMIN() { return connectorText("providers.okta.superAdministrator"); },
+  get ORG_ADMIN() { return connectorText("providers.okta.organizationAdministrator"); },
+  get APP_ADMIN() { return connectorText("providers.okta.applicationAdministrator"); },
+  get USER_ADMIN() { return connectorText("providers.okta.groupAdministrator"); },
+  get HELP_DESK_ADMIN() { return connectorText("providers.okta.helpDeskAdministrator"); },
+  get READ_ONLY_ADMIN() { return connectorText("providers.okta.readOnlyAdministrator"); },
+  get MOBILE_ADMIN() { return connectorText("providers.okta.mobileAdministrator"); },
+  get API_ACCESS_MANAGEMENT_ADMIN() { return connectorText("providers.okta.apiAccessManagementAdministrator"); },
+  get REPORT_ADMIN() { return connectorText("providers.okta.reportAdministrator"); },
+  get GROUP_MEMBERSHIP_ADMIN() { return connectorText("providers.okta.groupMembershipAdministrator"); },
+  get ACCESS_CERTIFICATIONS_ADMIN() { return connectorText("providers.okta.accessCertificationsAdministrator"); },
+  get ACCESS_REQUESTS_ADMIN() { return connectorText("providers.okta.accessRequestsAdministrator"); },
 };
 
 /** Okta's factor types as its Admin Console names them. */
 const FACTOR_NAMES: Record<string, string> = {
-  push: "Okta Verify push",
-  signed_nonce: "Okta FastPass",
-  "token:software:totp": "Authenticator app code",
-  "token:hotp": "Hardware code",
-  "token:hardware": "Hardware token",
-  token: "RSA or Symantec token",
-  webauthn: "Security key or biometric",
-  u2f: "Security key",
-  web: "Duo",
-  sms: "SMS",
-  call: "Voice call",
-  email: "Email",
-  question: "Security question",
+  get push() { return connectorText("providers.okta.oktaVerifyPush"); },
+  get signed_nonce() { return connectorText("providers.okta.oktaFastPass"); },
+  get "token:software:totp"() { return connectorText("providers.okta.authenticatorAppCode"); },
+  get "token:hotp"() { return connectorText("providers.okta.hardwareCode"); },
+  get "token:hardware"() { return connectorText("providers.okta.hardwareToken"); },
+  get token() { return connectorText("providers.okta.rsaOrSymantecToken"); },
+  get webauthn() { return connectorText("providers.okta.securityKeyOrBiometric"); },
+  get u2f() { return connectorText("providers.okta.securityKey"); },
+  get web() { return connectorText("providers.okta.duo"); },
+  get sms() { return connectorText("providers.okta.sms"); },
+  get call() { return connectorText("providers.okta.voiceCall"); },
+  get email() { return connectorText("providers.okta.email"); },
+  get question() { return connectorText("providers.okta.securityQuestion"); },
 };
 
 function roleNames(account: Account): string {
   const names = account.roles.map((role) => {
     const name = ROLE_NAMES[role.roleType] ?? role.label ?? role.roleType;
-    return role.groupId ? `${name} through a group` : name;
+    return role.groupId ? connectorText("providers.okta.throughAGroup", { v0: name }) : name;
   });
   return [...new Set(names)].join(", ");
 }
 
 function accountName(account: Account): string {
-  return account.login ?? "Account not read";
+  return account.login ?? connectorText("providers.okta.accountNotRead");
 }
 
 /** An account the run listed without evaluating it has no enrollment, enforcement or result of its own. */
 function NotEvaluated() {
-  return <Text type="supporting" color="secondary">Not evaluated</Text>;
+  const { t } = useTranslation("evidence-connectors");
+  return <Text type="supporting" color="secondary">{t("providers.common.notEvaluated")}</Text>;
 }
 
 /** Factor types Okta lists that never enroll an account: an active one is not what enrolled it. */
@@ -159,14 +163,14 @@ function countsAsEnrolled(type: string): boolean {
 
 /** What the enrollment cell says beside its state. */
 function enrollmentDetail(account: Account): string {
-  if (account.enrollment === "undetermined") return "Okta lists an authenticator but no factor that counts";
-  if (account.smsOrVoiceOnly) return "SMS or voice only";
+  if (account.enrollment === "undetermined") return connectorText("providers.okta.oktaListsAnAuthenticatorButNoFactorThat");
+  if (account.smsOrVoiceOnly) return connectorText("providers.okta.smsOrVoiceOnly");
   const factors = account.factorTypes.map((type) => FACTOR_NAMES[type] ?? type);
   if (account.enrollment === "enrolled") {
     // Identity Engine can enroll an account through authenticators its factor list does not show: a phone beside another one.
-    return account.factorTypes.some(countsAsEnrolled) ? factors.join(", ") : "Phone and another authenticator";
+    return account.factorTypes.some(countsAsEnrolled) ? factors.join(", ") : connectorText("providers.okta.phoneAndAnotherAuthenticator");
   }
-  return factors.length > 0 ? factors.join(", ") : "Password only";
+  return factors.length > 0 ? factors.join(", ") : connectorText("providers.okta.passwordOnly");
 }
 
 function EnrollmentCell({ account }: { account: Account }) {
@@ -175,11 +179,12 @@ function EnrollmentCell({ account }: { account: Account }) {
 }
 
 function EnforcementCell({ account }: { account: Account }) {
+  const { t } = useTranslation("evidence-connectors");
   if (!account.enforcement) return <NotEvaluated />;
-  const rule = account.appliedRuleName ? `Rule: ${account.appliedRuleName}` : undefined;
+  const rule = account.appliedRuleName ? t("providers.okta.rule", { v0: account.appliedRuleName }) : undefined;
   return (
     <LifecycleText kind="okta_enforcement" state={account.enforcement}
-      detail={account.enforcement === "undetermined" ? rule ?? "No Admin Console rule decides it" : rule} />
+      detail={account.enforcement === "undetermined" ? rule ?? t("providers.okta.noAdminConsoleRuleDecidesIt") : rule} />
   );
 }
 
@@ -189,19 +194,20 @@ function ResultCell({ account }: { account: Account }) {
 
 /** Why an account is listed without being evaluated. */
 function StandingText({ account }: { account: Account }) {
+  const { t } = useTranslation("evidence-connectors");
   switch (account.standing) {
     case "deactivated":
     case "suspended":
-      return <LifecycleText kind="okta_standing" state={account.standing} detail="Listed, not counted" />;
+      return <LifecycleText kind="okta_standing" state={account.standing} detail={t("providers.okta.listedNotCounted")} />;
     case "excluded":
       return (
         <LifecycleText kind="okta_standing" state="excluded"
-          detail={account.exclusion ? <>Until <DateText value={account.exclusion.expiresOn} />: {account.exclusion.reason}</> : undefined} />
+          detail={account.exclusion ? <>{t("providers.okta.until")} <DateText value={account.exclusion.expiresOn} />: {account.exclusion.reason}</> : undefined} />
       );
     case "outside_roster":
-      return <LifecycleText kind="okta_standing" state="outside_roster" detail="Add it to the roster or exclude it" />;
+      return <LifecycleText kind="okta_standing" state="outside_roster" detail={t("providers.okta.addItToTheRosterOrExcludeIt")} />;
     case "unread":
-      return <LifecycleText kind="okta_standing" state="unread" detail="Okta returned no account" />;
+      return <LifecycleText kind="okta_standing" state="unread" detail={t("providers.okta.oktaReturnedNoAccount")} />;
     default:
       return null;
   }
@@ -209,9 +215,9 @@ function StandingText({ account }: { account: Account }) {
 
 /** The operator's current decision for an account, which applies from the next run. */
 function decisionText(entry: OktaRosterEntry | undefined): ReactNode {
-  if (!entry) return "Not decided";
-  if (entry.decision === "expected") return "In the roster";
-  return <>Excluded{entry.expiresOn && <> until <DateText value={entry.expiresOn} /></>}</>;
+  if (!entry) return connectorText("providers.okta.notDecided");
+  if (entry.decision === "expected") return connectorText("providers.okta.inTheRoster");
+  return <>{connectorText("providers.okta.excluded2")}{entry.expiresOn && <> {connectorText("providers.okta.until2")} <DateText value={entry.expiresOn} /></>}</>;
 }
 
 /** The decision, only when it differs from where the latest run left the account. */
@@ -234,20 +240,21 @@ function SupportingLine({ facts }: { facts: readonly ReactNode[] }) {
 }
 
 function decisionItems(entry: OktaRosterEntry | undefined, decide: (change: OktaRosterChange) => void) {
-  const add = { label: "Add to roster", onClick: () => decide("expected") };
-  const exclude = { label: "Exclude", onClick: () => decide("excluded") };
+  const add = { label: connectorText("providers.okta.addToRoster"), onClick: () => decide("expected") };
+  const exclude = { label: connectorText("providers.okta.exclude"), onClick: () => decide("excluded") };
   if (!entry) return [add, exclude];
   return entry.decision === "expected"
-    ? [exclude, { label: "Remove from roster", onClick: () => decide("removed") }]
-    : [add, { label: "Change exclusion", onClick: () => decide("excluded") }, { label: "End exclusion", onClick: () => decide("removed") }];
+    ? [exclude, { label: connectorText("providers.okta.removeFromRoster"), onClick: () => decide("removed") }]
+    : [add, { label: connectorText("providers.okta.changeExclusion"), onClick: () => decide("excluded") }, { label: connectorText("providers.okta.endExclusion"), onClick: () => decide("removed") }];
 }
 
 function partText(part: { satisfied: number; total: number }, word: string): string {
-  return `${part.satisfied} of ${part.total} ${word}`;
+  return connectorText("providers.common.of", { v0: formatCount(part.satisfied), v1: formatCount(part.total), v2: word });
 }
 
 function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolean }) {
-  const rows: OktaTestRow[] = [{ ruleId: ADMIN_MFA_RULE_ID, title: ADMIN_MFA_TITLE, run }];
+  const { t } = useTranslation("evidence-connectors");
+  const rows: OktaTestRow[] = [{ ruleId: ADMIN_MFA_RULE_ID, title: adminMfaTitleText(), run }];
   const resultCell = (row: OktaTestRow) => {
     if (!row.run) return <CheckResultBadge result="not_run" />;
     const { assessment } = row.run.receipt;
@@ -272,13 +279,13 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
     row.run ? (
       <TightStack>
         <DateText value={row.run.finishedAt} withTime />
-        <ActionLink isFlush href={evidenceHref(row.run.checkId)} label="Open check" />
+        <ActionLink isFlush href={evidenceHref(row.run.checkId)} label={t("providers.common.openCheck")} />
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
   );
   const narrowColumns: TableColumn<OktaTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -288,7 +295,7 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
           {time && <Text type="supporting" color="secondary">{time}</Text>}
           <InlineRow>
             {resultCell(row)}
-            {row.run && <ActionLink href={evidenceHref(row.run.checkId)} label="Open check" />}
+            {row.run && <ActionLink href={evidenceHref(row.run.checkId)} label={t("providers.common.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -297,17 +304,17 @@ function OktaTestsTable({ run, running }: { run: OktaRun | null; running: boolea
   const columns: TableColumn<OktaTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => <TextLink href={testHref(row.ruleId)}>{row.title}</TextLink>,
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Okta tests"
+      aria-label={t("providers.okta.oktaTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -323,23 +330,24 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
   busy: boolean;
   onDecide: (account: Account, change: OktaRosterChange) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const entries = new Map(roster.map((entry) => [entry.userId, entry]));
   // Only a run that listed the roles can say an account holds none.
   const holdsNoRole = new Set(differences.filter((difference) => difference.kind === "removed").map((difference) => difference.userId));
   const name = (account: Account) => (
     <TightStack>
       <Text weight="semibold"><BreakAtSeparators value={accountName(account)} /></Text>
-      <SupportingLine facts={[roleNames(account) || (holdsNoRole.has(account.userId) && "No admin role"), pendingDecision(account, entries.get(account.userId))]} />
+      <SupportingLine facts={[roleNames(account) || (holdsNoRole.has(account.userId) && t("providers.okta.noAdminRole")), pendingDecision(account, entries.get(account.userId))]} />
       <StandingText account={account} />
     </TightStack>
   );
   const menu = (account: Account) => (
-    <MoreMenu label={`Roster actions for ${accountName(account)}`} alignment="end" isDisabled={busy}
+    <MoreMenu label={t("providers.okta.rosterActionsFor", { v0: accountName(account) })} alignment="end" isDisabled={busy}
       items={decisionItems(entries.get(account.userId), (change) => onDecide(account, change))} />
   );
   const narrowColumns: TableColumn<Account>[] = [{
     key: "userId",
-    header: "Administrator",
+    header: t("providers.common.administrator"),
     width: proportional(1),
     renderCell: (account) => (
       <TightStack>
@@ -358,16 +366,16 @@ function AccountsTable({ accounts, differences, roster, busy, onDecide }: {
     ),
   }];
   const columns: TableColumn<Account>[] = [
-    { key: "userId", header: "Administrator", width: proportional(1.6), renderCell: name },
-    { key: "enrollment", header: "Enrollment", renderCell: (account) => <EnrollmentCell account={account} /> },
-    { key: "enforcement", header: "Enforcement", renderCell: (account) => <EnforcementCell account={account} /> },
-    { key: "outcome", header: "Result", renderCell: (account) => <ResultCell account={account} /> },
-    { key: "actions", header: <VisuallyHidden>Actions</VisuallyHidden>, width: pixel(72), renderCell: menu },
+    { key: "userId", header: t("providers.common.administrator"), width: proportional(1.6), renderCell: name },
+    { key: "enrollment", header: t("providers.okta.enrollment"), renderCell: (account) => <EnrollmentCell account={account} /> },
+    { key: "enforcement", header: t("providers.okta.enforcement"), renderCell: (account) => <EnforcementCell account={account} /> },
+    { key: "outcome", header: t("providers.common.result"), renderCell: (account) => <ResultCell account={account} /> },
+    { key: "actions", header: <VisuallyHidden>{t("providers.okta.actions")}</VisuallyHidden>, width: pixel(72), renderCell: menu },
   ];
   return (
     <RegisterTable
       kind="log"
-      aria-label="Okta administrators"
+      aria-label={t("providers.okta.oktaAdministrators")}
       data={accounts}
       idKey="userId"
       columns={columns}
@@ -389,34 +397,35 @@ function PageNotice({ connection, failure, missing, differences, refreshFailure 
   /** When the result on screen was loaded, and the way to read it again. */
   refreshFailure: { loadedAt: string; retry: () => void } | null;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailure) {
     return (
       <PageFailure
         kind="refresh"
-        title="Okta data could not be refreshed"
-        description={<>Showing results loaded at <DateText value={refreshFailure.loadedAt} withTime />.</>}
+        title={t("providers.okta.oktaDataCouldNotBeRefreshed")}
+        description={<>{t("providers.okta.showingResultsLoadedAt")} <DateText value={refreshFailure.loadedAt} withTime />.</>}
         onRetry={refreshFailure.retry}
       />
     );
   }
   if (connection.disconnected) {
     return (
-      <Banner status="warning" role="status" title="Okta is disconnected"
-        description={<Text>Scheduled runs are stopped and earlier results stay. Reconnect Okta on <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> to run the check again.</Text>} />
+      <Banner status="warning" role="status" title={t("providers.okta.oktaIsDisconnected")}
+        description={<Text>{t("providers.okta.scheduledRunsAreStoppedAndEarlierResultsStay8")} <TextLink href={views.connectors.href}>{views.connectors.label}</TextLink> {t("providers.common.toRunTheCheckAgain")}</Text>} />
     );
   }
   if (failure) return <Banner status="error" role="alert" title={failure.title} description={failure.description} />;
   if (missing.length > 0) {
     return (
-      <Banner status="warning" role="status" title={`Okta did not grant ${missing.join(", ")}`}
-        description="The parts of the check that need it are insufficient evidence until a super administrator grants it to the service app." />
+      <Banner status="warning" role="status" title={t("providers.okta.oktaDidNotGrant", { v0: missing.join(", ") })}
+        description={t("providers.okta.thePartsOfTheCheckThatNeedIt")} />
     );
   }
   if (differences > 0) {
     return (
       <Banner status="warning" role="status"
-        title={`${differences} administrator${differences === 1 ? " differs" : "s differ"} from the roster`}
-        description="A run never passes while a difference is open. Add each one to the roster, exclude it or remove it; decisions apply from the next run." />
+        title={t("providers.okta.administratorFromTheRoster", { count: differences, amount: formatCount(differences) })}
+        description={t("providers.okta.aRunNeverPassesWhileADifferenceIs")} />
     );
   }
   return null;
@@ -426,6 +435,7 @@ function PageNotice({ connection, failure, missing, differences, refreshFailure 
 export default function OktaConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [excluding, setExcluding] = useState<Account | null>(null);
@@ -472,15 +482,15 @@ export default function OktaConnection({ access }: {
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         // An ended session or a refusal goes to the sign-in or the refusal through the query client's session scope.
         if (isAuthError(error)) return;
         if (error instanceof ApiError && (error.code === "okta_run_in_progress" || error.code === "connector_disconnected")) {
-          toast.failed(error.code === "okta_run_in_progress" ? "A run is already in progress" : "Okta is disconnected");
+          toast.failed(error.code === "okta_run_in_progress" ? t("providers.common.aRunIsAlreadyInProgress2") : t("providers.okta.oktaIsDisconnected"));
           refresh();
         } else {
-          toast.failed("The Okta check could not run.", { retry: runNow });
+          toast.failed(t("providers.okta.theOktaCheckCouldNotRun"), { retry: runNow });
         }
       },
     });
@@ -498,12 +508,12 @@ export default function OktaConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "connector_disconnected"
-          ? "Okta is disconnected" : "The schedule could not be saved. Try again.";
+          ? t("providers.okta.oktaIsDisconnected") : t("providers.common.theScheduleCouldNotBeSavedTryAgain");
         if (fromDialog) setScheduleError(message);
         else toast.failed(message);
         refresh();
@@ -516,21 +526,21 @@ export default function OktaConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Okta is disconnected.");
+        toast.done(t("providers.okta.oktaIsDisconnected2"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("Okta could not be disconnected. Try again.");
+        setDisconnectError(t("providers.okta.oktaCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Okta is connected again."),
+      onSuccess: () => toast.done(t("providers.okta.oktaIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("Okta could not be reconnected. Try again.");
+        toast.failed(t("providers.okta.oktaCouldNotBeReconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
@@ -545,12 +555,12 @@ export default function OktaConnection({ access }: {
     recordDecision({ account, change, exclusion }, {
       onSuccess: () => {
         setExcluding(null);
-        toast.done(change === "expected" ? "Added to the roster" : change === "excluded" ? "Excluded" : "Removed from the roster");
+        toast.done(change === "expected" ? connectorText("providers.okta.addedToTheRoster") : change === "excluded" ? connectorText("providers.okta.excluded2") : connectorText("providers.okta.removedFromTheRoster"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        if (exclusion) setExcludeError("The exclusion could not be saved. Try again.");
-        else toast.failed("The roster could not be changed. Try again.");
+        if (exclusion) setExcludeError(connectorText("providers.okta.theExclusionCouldNotBeSavedTryAgain"));
+        else toast.failed(connectorText("providers.okta.theRosterCouldNotBeChangedTryAgain"));
         refresh();
       },
     });
@@ -563,8 +573,8 @@ export default function OktaConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Okta connection"
-          description="The connection and the latest result could not be read. Try again."
+          title={t("providers.okta.couldNotLoadTheOktaConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -579,7 +589,7 @@ export default function OktaConnection({ access }: {
           provider="okta"
           labelledBy={headingId}
           access={access}
-          consequence="The administrator multi-factor check cannot run until an administrator connects an Okta org through a read-only API service app."
+          consequence={t("providers.okta.theAdministratorMultiFactorCheckCannotRunUntil")}
         />
       </Page>
     );
@@ -589,20 +599,20 @@ export default function OktaConnection({ access }: {
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
       )}
       <Button label={runLabel} variant="secondary" isLoading={starting || running}
         isDisabled={starting || running || disconnected} onClick={runNow} />
-      <PageHeaderMenu label="Okta connection actions" items={[
+      <PageHeaderMenu label={t("providers.okta.oktaConnectionActions")} items={[
         ...(scheduleOn ? [
-          { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+          { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
           {
-            label: "Disable schedule", isDisabled: savingSchedule,
+            label: t("providers.common.disableSchedule"), isDisabled: savingSchedule,
             onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
           },
           { type: "divider" as const },
@@ -610,9 +620,9 @@ export default function OktaConnection({ access }: {
         ...connectionHeaderLinks,
         { type: "divider" as const },
         ...(disconnected
-          ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+          ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
           : [{
-            label: "Disconnect", variant: "destructive" as const, isDisabled: togglingConnection,
+            label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: togglingConnection,
             onClick: () => {
               setDisconnectError("");
               setConfirmingDisconnect(true);
@@ -634,21 +644,21 @@ export default function OktaConnection({ access }: {
   );
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Org">
-          {connection.org ? <MachineText>{connection.org}</MachineText> : "Not available"}
+        <MetadataListItem label={t("providers.okta.org")}>
+          {connection.org ? <MachineText>{connection.org}</MachineText> : t("providers.common.notAvailable")}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {connection.running ? <LifecycleText kind="connector_run" state="running" />
-            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : "No run yet"}
+            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-            : connection.disconnected ? "Stopped" : "Not scheduled"}
+            : connection.disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -658,7 +668,7 @@ export default function OktaConnection({ access }: {
     <>
       <OverlayPresence value={editingSchedule}>
         <ScheduleDialog enabled={scheduleOn} intervalHours={intervalHours} busy={savingSchedule} error={scheduleError}
-          subtitle="Scheduled runs read the org at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.okta.scheduledRunsReadTheOrgAtThisInterval")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)} />
       </OverlayPresence>
@@ -666,9 +676,9 @@ export default function OktaConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Okta?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.okta.disconnectOkta")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -685,7 +695,7 @@ export default function OktaConnection({ access }: {
               editing={current?.decision === "excluded"}
               initialReason={current?.decision === "excluded" ? (current.reason ?? "") : ""}
               initialExpiresOn={current?.decision === "excluded" ? (current.expiresOn ?? "") : ""}
-              subtitle="The account is listed with your reason in every run until the end of the last day, UTC, and is not evaluated."
+              subtitle={t("providers.okta.theAccountIsListedWithYourReasonIn")}
               busy={deciding}
               error={excludeError}
               subject={(
@@ -713,24 +723,24 @@ export default function OktaConnection({ access }: {
       facts={facts}
       overlays={overlays}
     >
-      <Region title="Tests"
+      <Region title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
         description={run === null
           ? running
-            ? "The first run is in progress. The result appears here when it finishes."
+            ? t("providers.okta.theFirstRunIsInProgressTheResult")
             : scheduleOn
-              ? "No result yet. The first scheduled run records a result for the org."
-              : "No result yet. Run now, or enable the schedule, to record a result for the org."
-          : "The latest result for the org. Open the test to inspect its history and rule versions."}>
+              ? t("providers.okta.noResultYetTheFirstScheduledRunRecords3")
+              : t("providers.okta.noResultYetRunNowOrEnableThe4")
+          : t("providers.okta.theLatestResultForTheOrgOpenThe")}>
         <OktaTestsTable run={run} running={running} />
       </Region>
 
       {assessment && (
-        <Region title="Administrators"
-          description="Enrollment and enforcement are decided separately for every administrator in the roster.">
+        <Region title={t("providers.common.administrators")}
+          description={t("providers.okta.enrollmentAndEnforcementAreDecidedSeparatelyForEvery")}>
           <Facts placement="page">
-            <MetadataListItem label="Enrollment">{partText(assessment.enrollment, "enrolled")}</MetadataListItem>
-            <MetadataListItem label="Enforcement">{partText(assessment.enforcement, "enforced")}</MetadataListItem>
+            <MetadataListItem label={t("providers.okta.enrollment")}>{partText(assessment.enrollment, connectorText("providers.okta.scopeEnrolled"))}</MetadataListItem>
+            <MetadataListItem label={t("providers.okta.enforcement")}>{partText(assessment.enforcement, connectorText("providers.okta.scopeEnforced"))}</MetadataListItem>
           </Facts>
           {assessment.accounts.length > 0 && (
             <AccountsTable accounts={assessment.accounts} differences={assessment.differences} roster={connection.roster} busy={deciding}
@@ -739,8 +749,8 @@ export default function OktaConnection({ access }: {
         </Region>
       )}
 
-      <Region title="Access" description="The read-only scopes the service app needs, and whether the latest run's token held each one.">
-        <Rows aria-label="Okta access">
+      <Region title={t("providers.common.access")} description={t("providers.okta.theReadOnlyScopesTheServiceAppNeeds")}>
+        <Rows aria-label={t("providers.okta.oktaAccess")}>
           {connection.scopes.map((scope) => (
             <ListItem
               key={scope.scope}

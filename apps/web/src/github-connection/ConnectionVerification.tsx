@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -22,24 +23,25 @@ type State =
   | { kind: "error"; message: string };
 
 function RecordedCoverage({ coverage }: { coverage: VerificationResult["coverage"] }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const { checkpoint, lastWindow } = coverage;
   return (
     <Facts placement="page">
-      <MetadataListItem label="Connection">
-        <ConnectorHealthText state="verified" reason="Installation reachable" />
+      <MetadataListItem label={tProvider("providers.common.connection")}>
+        <ConnectorHealthText state="verified" reason={tProvider("providers.github.installationReachable")} />
       </MetadataListItem>
-      <MetadataListItem label="Last complete checkpoint">
-        {checkpoint ? <CheckTimestamp value={checkpoint} /> : "No complete checkpoint recorded."}
+      <MetadataListItem label={tProvider("providers.github.lastCompleteCheckpoint")}>
+        {checkpoint ? <CheckTimestamp value={checkpoint} /> : tProvider("providers.github.noCompleteCheckpointRecorded")}
       </MetadataListItem>
-      <MetadataListItem label="Latest collection window">
+      <MetadataListItem label={tProvider("providers.github.latestCollectionWindow")}>
         {lastWindow ? (
           <TightStack>
-            <Text as="p" weight="semibold">{lastWindow.complete ? "Complete" : "Incomplete"}</Text>
-            <Text as="p">From <CheckTimestamp value={lastWindow.from} /> until <CheckTimestamp value={lastWindow.until} /> (exclusive)</Text>
-            <Text as="p" color="secondary">Recorded <CheckTimestamp value={lastWindow.recordedAt} /></Text>
+            <Text as="p" weight="semibold">{lastWindow.complete ? tProvider("providers.github.complete") : tProvider("providers.github.incomplete2")}</Text>
+            <Text as="p">{tProvider("providers.github.from")} <CheckTimestamp value={lastWindow.from} /> {tProvider("providers.github.untilTime")} <CheckTimestamp value={lastWindow.until} /> {tProvider("providers.github.exclusive")}</Text>
+            <Text as="p" color="secondary">{tProvider("providers.common.recorded")} <CheckTimestamp value={lastWindow.recordedAt} /></Text>
             {!lastWindow.complete && <Text as="p">{collectionFailureMessage(lastWindow.reason)}</Text>}
           </TightStack>
-        ) : "No collection window has been recorded."}
+        ) : tProvider("providers.github.noCollectionWindowHasBeenRecorded")}
       </MetadataListItem>
     </Facts>
   );
@@ -58,6 +60,7 @@ export default function ConnectionVerification({
   onAccessFailure: (failure: unknown) => boolean;
   onHealthChanged?: () => void;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const [state, setState] = useState<State>({ kind: "idle" });
   const toast = useActionToast();
   const pending = useRef(false);
@@ -70,7 +73,7 @@ export default function ConnectionVerification({
       const result = await verifyConnection(scope, withRequestTimeout(signal, VERIFICATION_TIMEOUT_MS));
       if (!signal.aborted) {
         setState({ kind: "ready", result });
-        toast.done("Connection verified.");
+        toast.done(tProvider("providers.github.connectionVerified"));
         onHealthChanged?.();
       }
     } catch (failure) {
@@ -85,11 +88,11 @@ export default function ConnectionVerification({
 
   return (
     <Region
-      title="Connection verification"
-      description="Check live GitHub App reachability and inspect the latest recorded collection window."
+      title={tProvider("providers.github.connectionVerification")}
+      description={tProvider("providers.github.checkLiveGitHubAppReachabilityAndInspectThe")}
       actions={(
         <Button
-          label="Verify connection"
+          label={tProvider("providers.common.verifyConnection")}
           variant="secondary"
           isLoading={state.kind === "checking"}
           isDisabled={disconnected}
@@ -101,7 +104,7 @@ export default function ConnectionVerification({
         <Banner
           status="warning"
           role="alert"
-          title="GitHub connection could not be verified"
+          title={tProvider("providers.github.githubConnectionCouldNotBeVerified")}
           description={state.message}
         />
       )}

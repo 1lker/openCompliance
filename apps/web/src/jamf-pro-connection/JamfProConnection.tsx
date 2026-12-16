@@ -1,10 +1,13 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { resolveRunUnsetSettings } from "../connectors/runCoverage";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -71,11 +74,11 @@ type CatalogLoadState = "loading" | "error" | "ready";
 const JAMF_PRO_TESTS = [
   {
     ruleId: FILEVAULT_RULE_ID,
-    title: "FileVault enabled on managed Macs",
+    get title() { return connectorText("providers.jamfPro.filevaultEnabledOnManagedMacs"); },
   },
   {
     ruleId: ANTIMALWARE_RULE_ID,
-    title: "Approved anti-malware or EDR installed on managed Macs",
+    get title() { return connectorText("providers.jamfPro.approvedAntiMalwareOrEDRInstalledOnManaged"); },
   },
 ] as const;
 
@@ -130,9 +133,9 @@ function buildTestRows(
     const assessment = run ? (isFilevault ? run.filevault : isAntimalware ? run.antimalware : null) : null;
     const summary = run && !run.failure
       ? isFilevault
-        ? `${run.filevault.encrypted} of ${run.filevault.inScope} encrypted`
+        ? connectorText("providers.common.ofEncrypted", { v0: formatCount(run.filevault.encrypted), v1: formatCount(run.filevault.inScope) })
         : isAntimalware
-          ? `${run.antimalware.installed} of ${run.antimalware.inScope} installed`
+          ? connectorText("providers.jamfPro.ofInstalled", { v0: formatCount(run.antimalware.installed), v1: formatCount(run.antimalware.inScope) })
           : null
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
@@ -218,12 +221,13 @@ function buildTestRows(
 }
 
 function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[]; running: boolean }) {
+  const { t } = useTranslation("evidence-connectors");
   const resultCell = (row: JamfProTestRow) => {
     if (row.status === "loading") {
       return <CellPendingSkeleton />;
     }
     if (row.status === "unavailable" || row.result === null) {
-      return <Text color="secondary">Not available</Text>;
+      return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     }
     return (
       <TightStack>
@@ -253,19 +257,19 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
       return <CellPendingSkeleton />;
     }
     if (row.status === "unavailable") {
-      return <Text color="secondary">Not available</Text>;
+      return <Text color="secondary">{t("providers.common.notAvailable")}</Text>;
     }
     return row.checkedAt ? (
       <TightStack>
         <DateText value={row.checkedAt} withTime />
-        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label="Open check" />}
+        {row.checkId && <ActionLink isFlush href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
       </TightStack>
-    ) : checkedTime(row) ?? <Text color="secondary">Not run yet</Text>;
+    ) : checkedTime(row) ?? <Text color="secondary">{t("providers.common.notRunYet")}</Text>;
   };
 
   const narrowColumns: TableColumn<JamfProTestRow>[] = [{
     key: "test",
-    header: "Test",
+    header: t("providers.common.test"),
     width: proportional(1),
     renderCell: (row) => {
       const time = checkedTime(row);
@@ -275,7 +279,7 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
           {(row.summary || time) && <InlineFacts items={[row.summary, time]} />}
           <InlineRow>
             {resultCell(row)}
-            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label="Open check" />}
+            {row.checkId && <ActionLink href={evidenceHref(row.checkId)} label={t("providers.common.openCheck")} />}
           </InlineRow>
         </TightStack>
       );
@@ -285,7 +289,7 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
   const columns: TableColumn<JamfProTestRow>[] = [
     {
       key: "test",
-      header: "Test",
+      header: t("providers.common.test"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (row) => (
         <TightStack>
@@ -294,14 +298,14 @@ function JamfProTestsTable({ rows, running }: { rows: readonly JamfProTestRow[];
         </TightStack>
       ),
     },
-    { key: "result", header: "Result", width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
-    { key: "checked", header: "Checked", width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
+    { key: "result", header: t("providers.common.result"), width: pixel(CHECK_RESULT_COLUMN_WIDTH), renderCell: resultCell },
+    { key: "checked", header: t("providers.common.checked"), width: proportional(1.1, { minWidth: 0 }), renderCell: checkedCell },
   ];
 
   return (
     <RegisterTable
       kind="log"
-      aria-label="Jamf Pro tests"
+      aria-label={t("providers.jamfPro.jamfProTests")}
       data={rows}
       idKey="ruleId"
       columns={columns}
@@ -314,14 +318,15 @@ function AccessRegion({ privileges, description }: {
   privileges: readonly JamfProPrivilege[];
   description: string;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   return (
     <Region
-      title="Access"
-      meta={privileges.length === 1 ? "1 privilege" : `${privileges.length} privileges`}
+      title={t("providers.common.access")}
+      meta={t("providers.jamfPro.privileges", { count: privileges.length, amount: formatCount(privileges.length) })}
       description={description}
     >
-      <Rows aria-label="Jamf Pro privileges">
+      <Rows aria-label={t("providers.jamfPro.jamfProPrivileges")}>
         {privileges.map((item) => {
           const status = (
             <LifecycleText
@@ -350,17 +355,18 @@ function AccessRegion({ privileges, description }: {
 
 function scheduleErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.code === "connector_disconnected") return "Jamf Pro is disconnected.";
-    if (error.code === "invalid_schedule_interval") return "Enter a whole number from 1 to 168 hours.";
-    if (error.status === 404) return "Jamf Pro is not configured for this workspace.";
+    if (error.code === "connector_disconnected") return connectorText("providers.jamfPro.jamfProIsDisconnected");
+    if (error.code === "invalid_schedule_interval") return connectorText("providers.common.enterAWholeNumberFrom1To1682");
+    if (error.status === 404) return connectorText("providers.jamfPro.jamfProIsNotConfiguredForThisWorkspace");
   }
-  return "The schedule could not be saved. Try again.";
+  return connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain");
 }
 
 /** The Jamf Pro server this workspace reads through an API client: its tests, managed Macs and access. */
 export default function JamfProConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -432,29 +438,29 @@ export default function JamfProConnection({ access }: {
 
   const runNow = useCallback(() => {
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         // An ended session or a refusal goes to sign-in or refusal through the query client's session scope.
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
           if (error.code === "jamf_pro_run_in_progress") {
-            toast.failed("A run is already in progress");
+            toast.failed(t("providers.common.aRunIsAlreadyInProgress2"));
           } else if (error.code === "connector_disconnected") {
-            toast.failed("Jamf Pro is disconnected");
+            toast.failed(t("providers.jamfPro.jamfProIsDisconnected2"));
           } else if (error.code === "collection_paused") {
-            toast.failed("Collection is paused until an administrator confirms this restored installation.");
+            toast.failed(t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis"));
           } else {
-            toast.failed("The Jamf Pro checks could not run.");
+            toast.failed(t("providers.jamfPro.theJamfProChecksCouldNotRun"));
           }
           refresh();
           return;
         }
         if (error instanceof ApiError && error.status === 404) {
-          toast.failed("Jamf Pro is not configured for this workspace.");
+          toast.failed(t("providers.jamfPro.jamfProIsNotConfiguredForThisWorkspace"));
           refresh();
           return;
         }
-        toast.failed("The Jamf Pro checks could not run.", { retry: runNow });
+        toast.failed(t("providers.jamfPro.theJamfProChecksCouldNotRun"), { retry: runNow });
       },
     });
   }, [startRun, refresh, toast]);
@@ -471,7 +477,7 @@ export default function JamfProConnection({ access }: {
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -488,31 +494,28 @@ export default function JamfProConnection({ access }: {
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Jamf Pro is disconnected.");
+        toast.done(t("providers.jamfPro.jamfProIsDisconnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("Jamf Pro could not be disconnected. Try again.");
+        setDisconnectError(t("providers.jamfPro.jamfProCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Jamf Pro is connected again."),
+      onSuccess: () => toast.done(t("providers.jamfPro.jamfProIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("Jamf Pro could not be reconnected. Try again.");
+        toast.failed(t("providers.jamfPro.jamfProCouldNotBeReconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" && load.connection.configured
-      ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
-      : []),
-    [load, testsQuery.data, catalogState],
-  );
+  const testRows = load.kind === "ready" && load.connection.configured
+    ? buildTestRows(load.connection, testsQuery.data?.entries, catalogState)
+    : [];
 
   if (load.kind === "loading") return <WorkspacePending view="jamf-pro" />;
   if (load.kind === "unavailable") {
@@ -528,8 +531,8 @@ export default function JamfProConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Jamf Pro connection"
-          description="The connection and the latest result could not be read. Try again."
+          title={t("providers.jamfPro.couldNotLoadTheJamfProConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultCouldNot")}
           onRetry={() => refresh()}
         />
       </Page>
@@ -544,11 +547,11 @@ export default function JamfProConnection({ access }: {
           provider="jamf_pro"
           labelledBy={headingId}
           access={access}
-          consequence="The FileVault and anti-malware checks cannot run until an administrator connects a Jamf Pro 11.30.0 or later server with a read-only API client."
+          consequence={t("providers.jamfPro.theFileVaultAndAntiMalwareChecksCannotRun")}
           permissions={connection.privileges.length > 0 && (
             <AccessRegion
               privileges={connection.privileges}
-              description="The read-only API role privilege the API client needs. Grant it when the connection is set up."
+              description={t("providers.jamfPro.theReadOnlyAPIRolePrivilegeTheAPI")}
             />
           )}
         />
@@ -560,12 +563,12 @@ export default function JamfProConnection({ access }: {
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
   // DESIGN.md pattern 18: Run now before the first run, Run again after it.
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
-        <Button label="Enable schedule" variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
+        <Button label={t("providers.common.enableSchedule")} variant="secondary" isDisabled={savingSchedule || disconnected} onClick={openSchedule} />
       )}
       <Button
         label={runLabel}
@@ -575,12 +578,12 @@ export default function JamfProConnection({ access }: {
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="Jamf Pro connection actions"
+        label={t("providers.jamfPro.jamfProConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -589,9 +592,9 @@ export default function JamfProConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -622,21 +625,21 @@ export default function JamfProConnection({ access }: {
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Server">
-          {connection.serverHost ? <MachineText>{connection.serverHost}</MachineText> : "Not available"}
+        <MetadataListItem label={t("providers.jamfPro.server")}>
+          {connection.serverHost ? <MachineText>{connection.serverHost}</MachineText> : t("providers.common.notAvailable")}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {connection.schedule?.enabled ? intervalText(connection.schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {connection.running ? <LifecycleText kind="connector_run" state="running" />
-            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : "No run yet"}
+            : connection.latestRun ? <DateText value={connection.latestRun.finishedAt} withTime /> : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt ? <DateText value={connection.nextRunAt} withTime />
-            : connection.disconnected ? "Stopped" : "Not scheduled"}
+            : connection.disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
       </Facts>
     </ContentStack>
@@ -650,7 +653,7 @@ export default function JamfProConnection({ access }: {
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read the Jamf Pro server at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.jamfPro.scheduledRunsReadTheJamfProServerAt")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -659,9 +662,9 @@ export default function JamfProConnection({ access }: {
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Jamf Pro?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.jamfPro.disconnectJamfPro")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -681,9 +684,9 @@ export default function JamfProConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
-        description="Every test that runs on Jamf Pro. Open a test to inspect its history and settings."
+        description={t("providers.jamfPro.everyTestThatRunsOnJamfProOpen")}
       >
         <JamfProTestsTable rows={testRows} running={running} />
       </Region>
@@ -699,7 +702,7 @@ export default function JamfProConnection({ access }: {
 
       <AccessRegion
         privileges={connection.privileges}
-        description="The read-only API role privilege the API client needs, and whether the latest run was allowed to read computer inventory."
+        description={t("providers.jamfPro.theReadOnlyAPIRolePrivilegeTheAPI2")}
       />
     </Page>
   );

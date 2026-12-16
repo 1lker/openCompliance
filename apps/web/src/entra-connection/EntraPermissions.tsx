@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Code } from "@astryxdesign/core/Code";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -11,14 +14,15 @@ import type { NotObservedRead } from "./notObserved";
 import type { EntraCredentialSource, EntraPermission } from "./transport";
 
 const credentialLabels: Record<EntraCredentialSource, string> = {
-  client_secret: "Client secret file",
-  client_certificate: "Client certificate file",
+  get client_secret() { return connectorText("providers.common.clientSecretFile"); },
+  get client_certificate() { return connectorText("providers.common.clientCertificateFile"); },
 };
 
 function NotObservedState({ state }: { state: NotObservedRead["state"] }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   return state === "refused"
-    ? <CoverageText coverage="not_collected" detail="Microsoft refused the read: the permission or the licence is missing" />
-    : <CoverageText coverage="partly_collected" detail="Microsoft Graph did not answer in full" />;
+    ? <CoverageText coverage="not_collected" detail={tProvider("providers.entra.microsoftRefusedTheReadThePermissionOrThe")} />
+    : <CoverageText coverage="partly_collected" detail={tProvider("providers.entra.microsoftGraphDidNotAnswerInFull")} />;
 }
 
 /**
@@ -32,30 +36,31 @@ export default function EntraPermissions({ permissions, description, notObserved
   clientId?: string | null;
   credentialSource?: EntraCredentialSource | null;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
   const hasAppFacts = Boolean(clientId || credentialSource);
   return (
     <Region
-      title="Access"
-      meta={permissions.length === 1 ? "1 permission" : `${permissions.length} permissions`}
+      title={tProvider("providers.common.access")}
+      meta={tProvider("providers.common.permissionsCount", { count: permissions.length, amount: formatCount(permissions.length) })}
       description={description}
     >
       {hasAppFacts && (
         <Facts placement="page">
           {clientId && (
-            <MetadataListItem label="Application">
-              <Identifier value={clientId} label="application client ID" />
+            <MetadataListItem label={tProvider("providers.common.application")}>
+              <Identifier value={clientId} label={tProvider("providers.common.applicationClientID")} />
             </MetadataListItem>
           )}
           {credentialSource && (
-            <MetadataListItem label="Signs in with">{credentialLabels[credentialSource]}</MetadataListItem>
+            <MetadataListItem label={tProvider("providers.common.signsInWith")}>{credentialLabels[credentialSource]}</MetadataListItem>
           )}
         </Facts>
       )}
-      <Rows aria-label="Microsoft Entra ID permissions">
+      <Rows aria-label={tProvider("providers.entra.microsoftEntraIDPermissions")}>
         {permissions.map((item) => {
           const missed = notObserved.find((read) => read.permission === item.permission);
-          const licence = <Text type="supporting" color="secondary">{item.licence ?? "No licence needed"}</Text>;
+          const licence = <Text type="supporting" color="secondary">{item.licence ?? tProvider("providers.entra.noLicenceNeeded")}</Text>;
           return (
             <ListItem
               key={item.permission}

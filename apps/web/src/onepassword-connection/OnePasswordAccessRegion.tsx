@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -8,14 +11,14 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import type { OnepasswordScope } from "./transport";
 
 const OFFICIAL_ONEPASSWORD_REGIONS: Readonly<Record<string, string>> = {
-  "https://api.1password.com": "1Password.com (US)",
-  "https://api.1password.ca": "1Password.ca (CA)",
-  "https://api.1password.eu": "1Password.eu (EU)",
-  "https://api.ent.1password.com": "ent.1password.com (Enterprise)",
+  get "https://api.1password.com"() { return connectorText("providers.onepassword.1passwordComUS"); },
+  get "https://api.1password.ca"() { return connectorText("providers.onepassword.1passwordCaCA"); },
+  get "https://api.1password.eu"() { return connectorText("providers.onepassword.1passwordEuEU"); },
+  get "https://api.ent.1password.com"() { return connectorText("providers.onepassword.ent1passwordComEnterprise"); },
 };
 
 export function onePasswordRegionLabel(baseUrl: string | null): string {
-  if (!baseUrl) return "Not available";
+  if (!baseUrl) return connectorText("providers.common.notAvailable");
   return OFFICIAL_ONEPASSWORD_REGIONS[baseUrl] ?? baseUrl.replace(/^https?:\/\//, "");
 }
 
@@ -29,23 +32,24 @@ export default function OnePasswordAccessRegion({ scopes, description, configure
   description: string;
   configured: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
 
   return (
     <Region
-      title="Access"
-      meta={scopes.length === 1 ? "1 scope" : `${scopes.length} scopes`}
+      title={t("providers.common.access")}
+      meta={t("providers.common.scopes", { count: scopes.length, amount: formatCount(scopes.length) })}
       description={description}
     >
       {configured && (
-        <Facts placement="page" aria-label="Credential model">
-          <MetadataListItem label="Signs in with">Client secret file on the server</MetadataListItem>
-          <MetadataListItem label="Plan required">Business or Enterprise</MetadataListItem>
-          <MetadataListItem label="Supported regions">US, CA, EU, Enterprise</MetadataListItem>
+        <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+          <MetadataListItem label={t("providers.common.signsInWith")}>{t("providers.onepassword.clientSecretFileOnTheServer")}</MetadataListItem>
+          <MetadataListItem label={t("providers.onepassword.planRequired")}>{t("providers.onepassword.businessOrEnterprise")}</MetadataListItem>
+          <MetadataListItem label={t("providers.onepassword.supportedRegions")}>{t("providers.onepassword.usCAEUEnterprise")}</MetadataListItem>
         </Facts>
       )}
       {scopes.length > 0 && (
-        <Rows aria-label="1Password scopes">
+        <Rows aria-label={t("providers.onepassword.1passwordScopes")}>
           {scopes.map((item) => {
             const status = (
               <LifecycleText
@@ -70,9 +74,7 @@ export default function OnePasswordAccessRegion({ scopes, description, configure
         </Rows>
       )}
       <Text color="secondary">
-        Requires a 1Password Business or Enterprise account (not Teams). 1Password cannot list accounts when automated
-        provisioning from an identity provider (SCIM) is active, so runs record insufficient evidence. No vault item
-        contents or secrets are ever read or stored.
+        {t("providers.onepassword.requiresA1PasswordBusinessOrEnterpriseAccountNot")}
       </Text>
     </Region>
   );

@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { testHref } from "../test-catalog/display";
@@ -15,43 +18,43 @@ function notEvaluatedReason(connection: PagerdutyConnection): string {
   const run = connection.latestRun;
   if (!run) {
     return connection.disconnected
-      ? "No run yet. Reconnect PagerDuty to inspect services and active on-call coverage."
-      : "No run yet. Choose Run now to list PagerDuty services, escalation policies, schedules and current responders.";
+      ? connectorText("providers.pagerduty.noRunYetReconnectPagerDutyToInspectServices")
+      : connectorText("providers.pagerduty.noRunYetChooseRunNowToList");
   }
   if (run.failure !== null) {
     switch (run.failure) {
       case "rate_limited":
-        return "PagerDuty rate-limited token issuance, so services were not evaluated.";
+        return connectorText("providers.pagerduty.pagerdutyRateLimitedTokenIssuanceSoServicesWere");
       case "token_unavailable":
-        return "PagerDuty could not be reached, so services were not evaluated.";
+        return connectorText("providers.pagerduty.pagerdutyCouldNotBeReachedSoServicesWere");
       case "secret_unreadable":
       case "token_refused":
-        return "The latest run could not authenticate with PagerDuty, so services were not evaluated.";
+        return connectorText("providers.pagerduty.theLatestRunCouldNotAuthenticateWithPagerDuty2");
     }
   }
   const reasons = run.serviceCoverage.coverageReasons;
   if (reasons.includes("missing_permission")) {
-    return "PagerDuty refused a required read scope for services or on-call schedules, so coverage was not evaluated.";
+    return connectorText("providers.pagerduty.pagerdutyRefusedARequiredReadScopeForServices");
   }
   if (reasons.includes("rate_limit")) {
-    return "PagerDuty rate-limited the service or on-call listing, so coverage was not evaluated.";
+    return connectorText("providers.pagerduty.pagerdutyRateLimitedTheServiceOrOnCall");
   }
   if (reasons.includes("pagination_gap")) {
-    return "The service or on-call listing ended before all pages were read, so coverage was not evaluated.";
+    return connectorText("providers.pagerduty.theServiceOrOnCallListingEndedBefore");
   }
-  return "The latest run did not read PagerDuty services and on-call coverage in full.";
+  return connectorText("providers.pagerduty.theLatestRunDidNotReadPagerDutyServices");
 }
 
 function serviceStatusLabel(status: string): string {
   switch (status.toLowerCase()) {
     case "warning":
-      return "Warning";
+      return connectorText("providers.pagerduty.warning");
     case "critical":
-      return "Critical";
+      return connectorText("providers.pagerduty.critical");
     case "maintenance":
-      return "In maintenance";
+      return connectorText("providers.pagerduty.inMaintenance");
     case "disabled":
-      return "Disabled";
+      return connectorText("providers.common.disabled");
     default: {
       const cleaned = status.replace(/_/g, " ").trim();
       return cleaned ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1) : status;
@@ -60,9 +63,10 @@ function serviceStatusLabel(status: string): string {
 }
 
 function ServicesTable({ services }: { services: readonly PagerdutyServiceCoverageRow[] }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrowColumns: TableColumn<PagerdutyServiceCoverageRow>[] = [{
     key: "service",
-    header: "Service",
+    header: t("providers.pagerduty.service"),
     width: proportional(1),
     renderCell: (row) => (
       <TightStack>
@@ -72,9 +76,9 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
         )}
         <InlineFacts
           items={[
-            row.escalationPolicyName ?? "No escalation policy",
-            row.scheduleName ?? "No schedule",
-            row.currentResponderName ?? "No active responder",
+            row.escalationPolicyName ?? t("providers.pagerduty.noEscalationPolicy"),
+            row.scheduleName ?? t("providers.pagerduty.noSchedule"),
+            row.currentResponderName ?? t("providers.pagerduty.noActiveResponder"),
           ]}
         />
         <LifecycleText kind="pagerduty_service" state={row.status} />
@@ -85,7 +89,7 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
   const columns: TableColumn<PagerdutyServiceCoverageRow>[] = [
     {
       key: "service",
-      header: "Service",
+      header: t("providers.pagerduty.service"),
       width: proportional(1.4, { minWidth: 150 }),
       renderCell: (row) => (
         <TightStack>
@@ -98,37 +102,37 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
     },
     {
       key: "escalationPolicy",
-      header: "Escalation policy",
+      header: t("providers.pagerduty.escalationPolicy"),
       width: proportional(1.1, { minWidth: 120 }),
       renderCell: (row) => (
         row.escalationPolicyName
           ? <Text><BreakAtSeparators value={row.escalationPolicyName} /></Text>
-          : <Text color="secondary">None</Text>
+          : <Text color="secondary">{t("providers.common.none")}</Text>
       ),
     },
     {
       key: "schedule",
-      header: "Schedule",
+      header: t("providers.common.schedule"),
       width: proportional(1.1, { minWidth: 120 }),
       renderCell: (row) => (
         row.scheduleName
           ? <Text><BreakAtSeparators value={row.scheduleName} /></Text>
-          : <Text color="secondary">None</Text>
+          : <Text color="secondary">{t("providers.common.none")}</Text>
       ),
     },
     {
       key: "responder",
-      header: "Current responder",
+      header: t("providers.pagerduty.currentResponder"),
       width: proportional(1.0, { minWidth: 110 }),
       renderCell: (row) => (
         row.currentResponderName
           ? <Text>{row.currentResponderName}</Text>
-          : <Text color="secondary">None</Text>
+          : <Text color="secondary">{t("providers.common.none")}</Text>
       ),
     },
     {
       key: "coverage",
-      header: "Coverage",
+      header: t("providers.pagerduty.coverage"),
       width: pixel(204),
       renderCell: (row) => <LifecycleText kind="pagerduty_service" state={row.status} />,
     },
@@ -137,7 +141,7 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
   return (
     <RegisterTable
       kind="records"
-      aria-label="PagerDuty services"
+      aria-label={t("providers.pagerduty.pagerdutyServices")}
       data={services}
       idKey="serviceId"
       columns={columns}
@@ -151,20 +155,21 @@ function ServicesTable({ services }: { services: readonly PagerdutyServiceCovera
  * escalation policy, on-call schedule, current responder, and coverage status.
  */
 export default function PagerDutyServicesRegion({ connection }: { connection: PagerdutyConnection }) {
+  const { t } = useTranslation("evidence-connectors");
   const run = connection.latestRun;
   const completed = run && run.failure === null && run.serviceCoverage.coverage === "complete"
     ? run.serviceCoverage
     : null;
   const meta = completed
-    ? `${completed.coveredServices} of ${completed.enabledServices} covered`
+    ? t("providers.pagerduty.ofCovered", { v0: formatCount(completed.coveredServices), v1: formatCount(completed.enabledServices) })
     : undefined;
 
   return (
     <Region
-      title="Services and on-call coverage"
+      title={t("providers.pagerduty.servicesAndOnCallCoverage")}
       meta={meta}
-      description="Enabled PagerDuty services checked for an escalation policy, an active on-call schedule and a responder currently on call."
-      actions={<ActionLink href={testHref(SERVICE_ONCALL_COVERAGE_RULE_ID)} label="Test details" />}
+      description={t("providers.pagerduty.enabledPagerDutyServicesCheckedForAnEscalationPolicy")}
+      actions={<ActionLink href={testHref(SERVICE_ONCALL_COVERAGE_RULE_ID)} label={t("providers.pagerduty.testDetails")} />}
     >
       {!completed ? (
         <Text color="secondary">{notEvaluatedReason(connection)}</Text>
@@ -174,9 +179,9 @@ export default function PagerDutyServicesRegion({ connection }: { connection: Pa
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="The connected PagerDuty account reported zero enabled services in the latest run, so service on-call coverage recorded insufficient evidence."
+          hint={t("providers.pagerduty.theConnectedPagerDutyAccountReportedZeroEnabledServices")}
         >
-          No enabled PagerDuty services
+          {t("providers.pagerduty.noEnabledPagerDutyServices")}
         </EmptyState>
       )}
     </Region>

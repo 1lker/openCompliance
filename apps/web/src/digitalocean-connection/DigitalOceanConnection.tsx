@@ -1,3 +1,6 @@
+import { connectorText } from "../connectors/connectorText";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
@@ -43,7 +46,7 @@ import { useDigitalOceanConnection } from "./useDigitalOceanConnection";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 
 const DIGITALOCEAN_MARK = { kind: "connector", id: "digitalocean" } as const;
-const SCHEDULE_SUBTITLE = "Scheduled runs read the connected DigitalOcean team at this interval, in UTC, until you turn the schedule off.";
+const scheduleSubtitleText = () => connectorText("providers.digitalocean.scheduledRunsReadTheConnectedDigitalOceanTeamAt");
 
 type Load =
   | { kind: "loading" }
@@ -70,11 +73,12 @@ function PageNotice({
   missingPermissionCount: number;
   onReconnect: () => void;
 }): ReactNode {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   if (refreshFailure) {
     return (
       <PageFailure
         kind="refresh"
-        title="DigitalOcean data could not be refreshed"
+        title={tProvider("providers.digitalocean.digitaloceanDataCouldNotBeRefreshed")}
         loadedAt={refreshFailure.loadedAt}
         onRetry={refreshFailure.retry}
       />
@@ -85,8 +89,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title="DigitalOcean is disconnected"
-        description="Scheduled runs are stopped and earlier results stay. Reconnect DigitalOcean to run the tests again."
+        title={tProvider("providers.digitalocean.digitaloceanIsDisconnected")}
+        description={tProvider("providers.digitalocean.scheduledRunsAreStoppedAndEarlierResultsStay3")}
       />
     );
   }
@@ -96,9 +100,9 @@ function PageNotice({
       <Banner
         status="error"
         role="alert"
-        title="The token now resolves to a different DigitalOcean account"
-        description="Collection stopped so evidence from another team is never mixed with this connection. Reconnect DigitalOcean to switch accounts."
-        endContent={<Button label="Reconnect" variant="secondary" onClick={onReconnect} />}
+        title={tProvider("providers.digitalocean.theTokenNowResolvesToADifferentDigitalOcean")}
+        description={tProvider("providers.digitalocean.collectionStoppedSoEvidenceFromAnotherTeamIs")}
+        endContent={<Button label={tProvider("providers.common.reconnect")} variant="secondary" onClick={onReconnect} />}
       />
     );
   }
@@ -128,8 +132,8 @@ function PageNotice({
       <Banner
         status="warning"
         role="status"
-        title={`${missingPermissionCount} test${missingPermissionCount === 1 ? " is" : "s are"} missing read scopes`}
-        description="Tests that need missing custom read-only scopes record insufficient evidence until the Personal Access Token includes the scopes listed under Access."
+        title={tProvider("providers.digitalocean.missingScopes", { count: missingPermissionCount, amount: formatCount(missingPermissionCount) })}
+        description={tProvider("providers.digitalocean.testsThatNeedMissingCustomReadOnlyScopes")}
       />
     );
   }
@@ -140,6 +144,7 @@ function PageNotice({
 export default function DigitalOceanConnection({ access }: {
   access: WorkspaceAccess;
 }) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const headingId = useId();
   const state = useDigitalOceanConnection(access);
   const { query, refresh } = state;
@@ -164,7 +169,7 @@ export default function DigitalOceanConnection({ access }: {
           provider="digitalocean"
           labelledBy={headingId}
           access={access}
-          consequence="DigitalOcean posture tests are unavailable in this workspace."
+          consequence={tProvider("providers.digitalocean.digitaloceanPostureTestsAreUnavailableInThisWorkspace")}
         />
       </Page>
     );
@@ -176,8 +181,8 @@ export default function DigitalOceanConnection({ access }: {
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the DigitalOcean connection"
-          description="The connection and the latest results could not be read. Try again."
+          title={tProvider("providers.digitalocean.couldNotLoadTheDigitalOceanConnection")}
+          description={tProvider("providers.common.theConnectionAndTheLatestResultsCouldNot2")}
           onRetry={refresh}
         />
       </Page>
@@ -192,7 +197,7 @@ export default function DigitalOceanConnection({ access }: {
           provider="digitalocean"
           labelledBy={headingId}
           access={access}
-          consequence="DigitalOcean posture tests cannot run until an administrator configures a custom-scoped read-only Personal Access Token file for this workspace."
+          consequence={tProvider("providers.digitalocean.digitaloceanPostureTestsCannotRunUntilAnAdministrator")}
         />
       </Page>
     );
@@ -203,25 +208,25 @@ export default function DigitalOceanConnection({ access }: {
   const { running, disconnected, schedule } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = latestRun ? "Run again" : "Run now";
+  const runLabel = latestRun ? tProvider("providers.common.runAgain") : tProvider("providers.common.runNow");
   const busy = state.connecting || state.verifying || state.runningNow || state.savingSchedule || state.disconnecting;
 
   const headerActions = !isConnected ? (
     <>
       <Button
-        label={disconnected ? "Reconnect DigitalOcean" : "Connect DigitalOcean"}
+        label={disconnected ? tProvider("providers.digitalocean.reconnectDigitalOcean") : tProvider("providers.digitalocean.connectDigitalOcean")}
         variant="primary"
         isLoading={state.connecting}
         isDisabled={busy}
         onClick={() => state.openConnect(disconnected ? "reconnect" : "connect")}
       />
-      <PageHeaderMenu label="DigitalOcean connection actions" items={connectionHeaderLinks} />
+      <PageHeaderMenu label={tProvider("providers.digitalocean.digitaloceanConnectionActions")} items={connectionHeaderLinks} />
     </>
   ) : (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={tProvider("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={state.savingSchedule || disconnected}
           onClick={state.openSchedule}
@@ -235,19 +240,19 @@ export default function DigitalOceanConnection({ access }: {
         onClick={state.runNow}
       />
       <PageHeaderMenu
-        label="DigitalOcean connection actions"
+        label={tProvider("providers.digitalocean.digitaloceanConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: state.savingSchedule || disconnected, onClick: state.openSchedule },
+            { label: tProvider("providers.common.editSchedule"), isDisabled: state.savingSchedule || disconnected, onClick: state.openSchedule },
             {
-              label: "Disable schedule",
+              label: tProvider("providers.common.disableSchedule"),
               isDisabled: state.savingSchedule,
               onClick: () => state.changeSchedule({ intervalHours, enabled: false }, false),
             },
             { type: "divider" as const },
           ] : []),
           {
-            label: "Change plan",
+            label: tProvider("providers.digitalocean.changePlan"),
             isDisabled: busy,
             onClick: () => state.openConnect("plan"),
           },
@@ -255,7 +260,7 @@ export default function DigitalOceanConnection({ access }: {
           ...connectionHeaderLinks,
           { type: "divider" as const },
           {
-            label: "Disconnect",
+            label: tProvider("providers.common.disconnect"),
             variant: "destructive" as const,
             isDisabled: state.disconnecting,
             onClick: state.openDisconnect,
@@ -280,42 +285,42 @@ export default function DigitalOceanConnection({ access }: {
   const connectionFacts: FactItem[] = details
     ? [
       {
-        label: "Team",
+        label: tProvider("providers.digitalocean.team"),
         value: details.targetName || <MachineText>{details.targetId}</MachineText>,
       },
       {
-        label: "Schedule",
-        value: scheduleOn ? intervalText(intervalHours) : "Off",
+        label: tProvider("providers.common.schedule"),
+        value: scheduleOn ? intervalText(intervalHours) : tProvider("providers.common.off"),
       },
       {
-        label: "Latest run",
+        label: tProvider("providers.common.latestRun"),
         value: running ? (
           <LifecycleText kind="connector_run" state="running" />
         ) : latestRun ? (
           <DateText value={latestRun.finishedAt} withTime />
         ) : (
-          "No run yet"
+          tProvider("providers.common.noRunYet")
         ),
       },
       {
-        label: "Next run",
+        label: tProvider("providers.common.nextRun"),
         value: connection.nextRunAt ? (
           <DateText value={connection.nextRunAt} withTime />
         ) : disconnected ? (
-          "Stopped"
+          tProvider("providers.common.stopped")
         ) : (
-          "Not scheduled"
+          tProvider("providers.common.notScheduled")
         ),
       },
       {
-        label: "Plan",
+        label: tProvider("providers.digitalocean.plan"),
         value: PLAN_LABELS[details.plan],
       },
     ]
     : [];
 
   const facts = connectionFacts.length > 0 ? (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={tProvider("providers.common.connection")}>
       <Facts placement="page" items={connectionFacts} />
     </ContentStack>
   ) : undefined;
@@ -342,7 +347,7 @@ export default function DigitalOceanConnection({ access }: {
           intervalHours={intervalHours}
           busy={state.savingSchedule}
           error={state.scheduleError}
-          subtitle={SCHEDULE_SUBTITLE}
+          subtitle={scheduleSubtitleText()}
           onSave={(hours) => state.changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={state.closeSchedule}
         />
@@ -351,9 +356,9 @@ export default function DigitalOceanConnection({ access }: {
       <OverlayPresence value={state.confirmingDisconnect}>
         <ConfirmDialog
           onClose={state.closeDisconnect}
-          title={details?.targetName ? `Disconnect ${details.targetName}?` : "Disconnect DigitalOcean?"}
-          description="The sealed Personal Access Token is deleted and scheduled runs stop. Earlier runs, checks, and receipts stay readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={details?.targetName ? tProvider("providers.digitalocean.disconnect2", { v0: details.targetName }) : tProvider("providers.digitalocean.disconnectDigitalOcean")}
+          description={tProvider("providers.digitalocean.theSealedPersonalAccessTokenIsDeletedAnd")}
+          actionLabel={tProvider("providers.common.disconnect")}
           actionVariant="destructive"
           isBusy={state.disconnecting}
           error={state.disconnectError || undefined}
@@ -366,27 +371,27 @@ export default function DigitalOceanConnection({ access }: {
   const accessFacts: FactItem[] = [
     ...(connection.secretReference
       ? [{
-        label: "Token file",
-        value: <Identifier value={connection.secretReference} label="token file path" isWhole />,
+        label: tProvider("providers.digitalocean.tokenFile"),
+        value: <Identifier value={connection.secretReference} label={tProvider("providers.digitalocean.tokenFilePath")} isWhole />,
       }]
       : []),
     ...(details
       ? [
-        { label: "Connected by", value: <Person person={details.connectedBy} /> },
-        { label: "Connected", value: <DateText value={details.connectedAt} withTime /> },
+        { label: tProvider("providers.common.connectedBy"), value: <Person person={details.connectedBy} /> },
+        { label: tProvider("providers.digitalocean.connected"), value: <DateText value={details.connectedAt} withTime /> },
       ]
       : []),
   ];
 
   const testsDescription = !isConnected && latestRun === null
-    ? "Connect DigitalOcean to run all 32 automated security posture tests."
+    ? tProvider("providers.digitalocean.connectDigitalOceanToRunAll32AutomatedSecurity")
     : latestRun === null
       ? running
-        ? "The first run is in progress. Results appear here when it finishes."
+        ? tProvider("providers.common.theFirstRunIsInProgressResultsAppear")
         : scheduleOn
-          ? "No results yet. The first scheduled run records results for the connected team."
-          : "No results yet. Run now, or enable the schedule, to record results for the connected team."
-      : "Latest results for the connected team. Open a test to inspect its history and rule versions.";
+          ? tProvider("providers.digitalocean.noResultsYetTheFirstScheduledRunRecords")
+          : tProvider("providers.digitalocean.noResultsYetRunNowOrEnableThe")
+      : tProvider("providers.digitalocean.latestResultsForTheConnectedTeamOpenA");
 
   return (
     <Page
@@ -399,17 +404,17 @@ export default function DigitalOceanConnection({ access }: {
       overlays={overlays}
     >
       <Region
-        title="Tests"
-        meta={running ? <LifecycleText kind="connector_run" state="running" /> : `${testRows.length} tests`}
+        title={tProvider("providers.common.tests")}
+        meta={running ? <LifecycleText kind="connector_run" state="running" /> : tProvider("providers.common.tests22", { v0: testRows.length })}
         description={testsDescription}
       >
         {!isConnected && latestRun === null ? (
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="Connect verifies the server's custom-scoped read-only Personal Access Token against your DigitalOcean team and enables all 32 automated posture tests."
+            hint={tProvider("providers.digitalocean.connectVerifiesTheServerSCustomScopedRead")}
           >
-            {disconnected ? "Reconnect DigitalOcean" : "Connect DigitalOcean"}
+            {disconnected ? tProvider("providers.digitalocean.reconnectDigitalOcean") : tProvider("providers.digitalocean.connectDigitalOcean")}
           </EmptyState>
         ) : (
           <DigitalOceanTestsTable
@@ -421,11 +426,11 @@ export default function DigitalOceanConnection({ access }: {
       </Region>
 
       <Region
-        title="Access"
-        description="Open Compliance reads DigitalOcean through a custom-scoped read-only Personal Access Token file on the server and writes nothing to your account."
+        title={tProvider("providers.common.access")}
+        description={tProvider("providers.digitalocean.openComplianceReadsDigitalOceanThroughACustomScoped")}
         actions={isConnected ? (
           <Button
-            label="Verify connection"
+            label={tProvider("providers.common.verifyConnection")}
             variant="secondary"
             isLoading={state.verifying}
             isDisabled={state.verifying || state.runningNow || running}
@@ -435,7 +440,7 @@ export default function DigitalOceanConnection({ access }: {
       >
         {accessFacts.length > 0 && <Facts placement="page" items={accessFacts} />}
         {connection.scopes.length > 0 && (
-          <Rows aria-label="DigitalOcean scopes">
+          <Rows aria-label={tProvider("providers.digitalocean.digitaloceanScopes")}>
             {connection.scopes.map((scope) => (
               <ListItem
                 key={scope.scope}

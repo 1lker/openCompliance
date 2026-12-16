@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError } from "../shared/apiError";
 import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
@@ -40,6 +41,7 @@ export function useRepositories(
   onHealthChanged?: () => void,
   onDecisionSaved?: () => void,
 ): Repositories {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const [state, setState] = useState<RepositoriesState>({ kind: "loading" });
   const [verifying, setVerifying] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -84,7 +86,7 @@ export function useRepositories(
       );
       if (signal.aborted) return;
       setState({ kind: "ready", report });
-      toast.done("Repositories verified.");
+      toast.done(tProvider("providers.github.repositoriesVerified"));
       healthChanged.current?.();
     } catch (failure) {
       if (!signal.aborted && !accessFailure.current(failure)) {

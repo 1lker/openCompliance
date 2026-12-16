@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -30,6 +31,7 @@ type ScheduleChange = { intervalHours: number; enabled: boolean };
 
 /** Owns DigitalOcean connection queries, mutations, and dialog/notice state. */
 export function useDigitalOceanConnection(access: WorkspaceAccess) {
+  const { t: tProvider } = useTranslation("evidence-connectors");
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const [connectMode, setConnectMode] = useState<ConnectDialogMode | null>(null);
@@ -100,7 +102,7 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
         setConnectMode(null);
         setVerifyFailed(null);
         setTargetMismatch(null);
-        toast.done(mode === "plan" ? "Plan saved" : mode === "reconnect" ? "DigitalOcean reconnected" : "DigitalOcean connected");
+        toast.done(mode === "plan" ? tProvider("providers.digitalocean.planSaved") : mode === "reconnect" ? tProvider("providers.digitalocean.digitaloceanReconnected") : tProvider("providers.digitalocean.digitaloceanConnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -116,7 +118,7 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
     mutateVerify(undefined, {
       onSuccess: (connection) => {
         setConnection(connection);
-        toast.done("DigitalOcean connection verified");
+        toast.done(tProvider("providers.digitalocean.digitaloceanConnectionVerified"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -137,7 +139,7 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
       onSuccess: (connection) => {
         setConnection(connection);
         setTargetMismatch(null);
-        toast.done("DigitalOcean tests ran");
+        toast.done(tProvider("providers.digitalocean.digitaloceanTestsRan"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -174,7 +176,7 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
       onSuccess: (connection) => {
         setConnection(connection);
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? tProvider("providers.common.scheduleSaved") : tProvider("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -205,7 +207,7 @@ export function useDigitalOceanConnection(access: WorkspaceAccess) {
         setConfirmingDisconnect(false);
         setVerifyFailed(null);
         setTargetMismatch(null);
-        toast.done("DigitalOcean is disconnected.");
+        toast.done(tProvider("providers.digitalocean.digitaloceanIsDisconnected2"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
