@@ -21,8 +21,9 @@ export function RemediationStatusText({ status }: { status: RemediationDisplaySt
  * product uses. No person is an empty owner slot, which says `No owner`.
  */
 export function RemediationPerson({ person, viewer }: { person: PersonRecord | null; viewer: MemberViewer }) {
+  const { t } = useTranslation("security-operations");
   const people = useMemberPeople(viewer);
-  return person ? <>{people(person)}</> : <Person person={null} />;
+  return person ? <>{people(person)}</> : <Person person={null} emptyLabel={t("assignment.noOwner")} />;
 }
 
 export function TabularTimestamp({ value }: { value: string }) {

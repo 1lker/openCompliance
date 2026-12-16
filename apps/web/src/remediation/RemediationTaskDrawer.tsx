@@ -730,6 +730,7 @@ export default function RemediationTaskDrawer({
             <MetadataListItem label={t("common.assignee")}>
               <Person
                 person={open && task.unowned ? null : task.owner}
+                emptyLabel={t("assignment.noOwner")}
                 operator={active && task.unowned && operator ? false : undefined}
               />
             </MetadataListItem>

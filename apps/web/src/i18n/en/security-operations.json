@@ -588,6 +588,24 @@
     "notEnabled_other": "{{number}} connectors not enabled",
     "groupItems": "{{group}} items"
   },
+  "assignment": {
+    "noOwner": "No owner",
+    "updated": "{{label}} updated.",
+    "changed": "The record changed since you opened it.",
+    "failure": "The {{role}} could not be changed.",
+    "selection": "{{label}}: {{name}}",
+    "current": "Current {{role}}",
+    "unnamed": "Name not set",
+    "unknown": "Unknown member",
+    "member": "member",
+    "person": "person",
+    "loadError": "People could not be loaded.",
+    "noMembers": "No {{role}} members in this workspace yet. Add one in Members.",
+    "noEligible": "No eligible members in this workspace yet. Add one in Members.",
+    "search": "Search by name",
+    "noMatch": "No {{role}} matches this name",
+    "more": "More people match. Type more of the name to narrow the list."
+  },
   "vulnerabilities": {
     "selectionUnavailable": "One of the selected vulnerabilities is no longer available. Reload and try again.",
     "statusRequestReused": "This request ID was already used for another status change. Close and try again.",

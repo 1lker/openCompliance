@@ -588,6 +588,24 @@
     "notEnabled_other": "{{number}} entegrasyon etkinleştirilmemiş",
     "groupItems": "{{group}} öğeleri"
   },
+  "assignment": {
+    "noOwner": "Sorumlu yok",
+    "updated": "{{label}} güncellendi.",
+    "changed": "Siz açtıktan sonra kayıt değişti.",
+    "failure": "{{role}} değiştirilemedi.",
+    "selection": "{{label}}: {{name}}",
+    "current": "Mevcut {{role}}",
+    "unnamed": "Ad belirtilmedi",
+    "unknown": "Bilinmeyen üye",
+    "member": "üye",
+    "person": "kişi",
+    "loadError": "Kişiler yüklenemedi.",
+    "noMembers": "Bu çalışma alanında henüz {{role}} rolünde üye yok. Üyeler bölümünden bir üye ekleyin.",
+    "noEligible": "Bu çalışma alanında henüz uygun üye yok. Üyeler bölümünden bir üye ekleyin.",
+    "search": "Ada göre ara",
+    "noMatch": "Bu adla eşleşen {{role}} yok",
+    "more": "Bu aramayla eşleşen başka kişiler var. Listeyi daraltmak için adın birkaç harfini daha yazın."
+  },
   "vulnerabilities": {
     "selectionUnavailable": "Seçilen güvenlik açıklarından birine artık erişilemiyor. Sayfayı yenileyip tekrar deneyin.",
     "statusRequestReused": "Bu istek kimliği başka bir durum değişikliği için zaten kullanıldı. Pencereyi kapatıp tekrar deneyin.",
