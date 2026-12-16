@@ -225,3 +225,24 @@ export function HomeIcon(props: SVGProps<SVGSVGElement>) {
     </NavIcon>
   );
 }
+
+/** Design B section icon: an archive box, the evidence the workspace keeps. */
+export function EvidenceSectionIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <rect x="3" y="4" width="18" height="5" rx="1.5" />
+      <path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9" />
+      <path d="M10 13h4" />
+    </NavIcon>
+  );
+}
+
+/** Design B section icon: a shield with a check, the program of controls and policies. */
+export function ProgramSectionIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <NavIcon {...props}>
+      <path d="M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6l-7-3Z" />
+      <path d="m9 12 2 2 4-4" />
+    </NavIcon>
+  );
+}

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import type { components } from "../src/generated/schema";
 import { notifications } from "./support/toast";
+import { followRailLink } from "./support/workspaceNavigation";
 import { chooseAuditType } from "./support/engagementAssurance";
 import { chooseEvidenceTypes, continueToEvidence } from "./support/engagementPicker";
 
@@ -92,7 +93,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
     await expect(testerPage).toHaveURL("/my-work");
     await expect(testerPage.getByRole("heading", { name: "My work", exact: true, level: 1 })).toBeVisible();
     const testerNav = await openNavigation(testerPage);
-    await testerNav.getByRole("link", { name: "Audits", exact: true }).click();
+    await followRailLink(testerNav, "Audits");
     await expect(testerPage).toHaveURL("/audits/findings");
     await expect(testerPage.getByRole("heading", { name: "External findings", exact: true, level: 1 })).toBeVisible();
 
@@ -134,7 +135,7 @@ test("assigned tester reports and auditor reviews only selected evidence in Comp
 
     // 3. Operator navigates to Audit engagements and creates an engagement pinning a check + the new report
     const opNav = await openNavigation(opPage);
-    await opNav.getByRole("link", { name: "Audits", exact: true }).click();
+    await followRailLink(opNav, "Audits");
     await expect(opPage).toHaveURL("/audits/engagements");
     await expect(opPage.getByRole("heading", { name: "Audits", exact: true, level: 1 })).toBeVisible();
 

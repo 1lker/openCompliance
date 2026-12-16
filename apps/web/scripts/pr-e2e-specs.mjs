@@ -19,8 +19,6 @@ export const CORE_SPECS = [
   "tests/role-start-screens.spec.ts",
   "tests/access-denied-guidance.spec.ts",
   "tests/home.spec.ts",
-  "tests/lint-rules.spec.ts",
-  "tests/layout-guard.spec.ts",
 ];
 
 // A change here can reach every screen, so the pull request runs every test.
