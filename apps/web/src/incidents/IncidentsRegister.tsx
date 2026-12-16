@@ -1,7 +1,7 @@
 import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { Icon } from "@astryxdesign/core/Icon";
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -19,11 +19,14 @@ import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 import { useOwnerBatchSelection } from "../controls/useOwnerBatchSelection";
 import { myWorkKeys } from "../my-work/queries";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
+import { DateText } from "../ui/DateText";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
+  StatTile,
+  TileGrid,
   FilterBar,
   InlineFacts,
   MachineText,
@@ -54,6 +57,7 @@ import {
   IncidentStateText,
   severityLabel,
 } from "./display";
+import { EXERCISE_TYPE_LABELS, SCHEDULE_STATE_LABELS } from "./exercise";
 import {
   BreachAssessmentDrawer,
   CloseIncidentDrawer,
@@ -360,6 +364,7 @@ function IncidentsList({
   }
 
   const isExercises = route.mode === "exercises";
+  const scheduled = (page?.exerciseSchedule ?? []).filter((item) => item.state !== "not_scheduled");
 
   // Wide: the title opens the peek in place; narrow: it opens the record, as before.
   const titleLink = (incident: IncidentSummary) => {
@@ -401,6 +406,7 @@ function IncidentsList({
           <InlineFacts
             items={[
               <MachineText key="reference" as="span" type="supporting">{incident.reference}</MachineText>,
+              incident.exerciseType ? EXERCISE_TYPE_LABELS[incident.exerciseType] : false,
               personFact(incident.owner, [], incident.ownerActive ? undefined : false),
               <IncidentSeverityFact key="severity" severity={incident.severity} settings={page?.settings} />,
             ]}
@@ -408,7 +414,9 @@ function IncidentsList({
         )}
         date={isBreachKind(incident.kind)
           ? (incident.breach ? <BreachClockFact breach={incident.breach} /> : t("notABreach"))
-          : undefined}
+          : incident.isExercise && incident.state === "closed"
+            ? (incident.exerciseApproved ? t("approvedStatus") : t("waitingForApproval"))
+            : undefined}
         menu={(
           <MoreMenu
             label={t("moreActionsForRecord", { title: incident.title })}
@@ -773,6 +781,24 @@ function IncidentsList({
               onRetry={list.retry}
             />
           )
+        )}
+
+        {isExercises && scheduled.length > 0 && (
+          <TileGrid maxColumns={3} aria-label={t("exerciseSchedule")}>
+            {scheduled.map((item) => (
+              <StatTile
+                key={item.exerciseType}
+                label={EXERCISE_TYPE_LABELS[item.exerciseType]}
+                value={SCHEDULE_STATE_LABELS[item.state]}
+                facts={[
+                  item.dueOn
+                    ? <Trans key="due" ns="incidents-actions-registers" i18nKey="nextDueOn" components={{ date: <DateText value={item.dueOn} /> }} />
+                    : t("noClosedExerciseYet"),
+                  t("everyMonths", { count: item.intervalMonths ?? 0, total: formatCount(item.intervalMonths ?? 0) }),
+                ]}
+              />
+            ))}
+          </TileGrid>
         )}
 
         {page && incidents.length > 0 ? (

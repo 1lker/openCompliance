@@ -26,6 +26,7 @@ use crate::{
 use super::{
     clock::notification_deadline,
     constants::{MAX_SELECTIONS, PAGE_SIZE, TEXT_MAX, TITLE_MAX},
+    exercise::{normalize_schedule, require_closable, schedule_status, withdraw_approval},
     store::{
         INCIDENT_OWNERS, Idempotency, ListFilters, Reader, append_system_timeline_entry,
         check_readable, compute_summary, db_now, list_activity, list_follow_ups, list_incidents,
@@ -202,6 +203,18 @@ pub async fn list(
         settings.breach_due_soon_hours,
     )
     .await?;
+    // The schedule reads every closed exercise of the workspace, so it is the operator's alone.
+    let exercise_schedule = if reader == Reader::Operator {
+        schedule_status(
+            &mut tx,
+            &member.workspace_id,
+            &settings.exercise_schedule,
+            now,
+        )
+        .await?
+    } else {
+        Vec::new()
+    };
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, &mut incidents);
 
@@ -213,6 +226,7 @@ pub async fn list(
         has_more,
         summary,
         settings,
+        exercise_schedule,
         incidents,
     }))
 }
@@ -896,6 +910,11 @@ pub async fn change_state(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+
+    // Reopening an exercise lets its results change, so an approval of the closed record no longer stands.
+    if current_state == IncidentState::Closed {
+        withdraw_approval(&mut tx, &member.workspace_id, incident_id).await?;
+    }
 
     let summary = state_change_summary(current_state, input.state);
     let body = input
@@ -1891,8 +1910,8 @@ pub async fn close(
         }));
     }
 
-    let (current_state, kind) = sqlx::query_as::<_, (IncidentState, IncidentKind)>(
-        "SELECT state, kind FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
+    let (current_state, kind, is_exercise) = sqlx::query_as::<_, (IncidentState, IncidentKind, bool)>(
+        "SELECT state, kind, is_exercise FROM incidents WHERE workspace_id = $1 AND id = $2 FOR UPDATE",
     )
     .bind(&member.workspace_id)
     .bind(incident_id)
@@ -1903,6 +1922,18 @@ pub async fn close(
 
     if current_state == IncidentState::Closed {
         return Err(conflict(ErrorCode::IncidentAlreadyClosed));
+    }
+
+    // An exercise closes on its evidence: measured results, or why a target was not measured, and
+    // a corrective action for every exercise that missed a target.
+    if is_exercise {
+        require_closable(
+            &mut tx,
+            &member.workspace_id,
+            incident_id,
+            input.follow_up_items.len(),
+        )
+        .await?;
     }
 
     // Security-only incidents close cleanly with zero breach fields; personal-data breaches MUST
@@ -2588,10 +2619,22 @@ pub async fn update_settings(
         return Err(invalid());
     }
     let normalized_tiers = normalize_severity_tiers(&input.severity_tiers)?;
-    let digest = request_digest(
-        "update_incident_settings",
-        &(input.breach_due_soon_hours, &normalized_tiers),
-    )?;
+    let exercise_intervals = input
+        .exercise_schedule
+        .as_deref()
+        .map(normalize_schedule)
+        .transpose()?;
+    // A write without a schedule keeps the digest it had before schedules existed.
+    let digest = match &exercise_intervals {
+        Some(intervals) => request_digest(
+            "update_incident_settings",
+            &(input.breach_due_soon_hours, &normalized_tiers, intervals),
+        )?,
+        None => request_digest(
+            "update_incident_settings",
+            &(input.breach_due_soon_hours, &normalized_tiers),
+        )?,
+    };
 
     if record_idempotency(
         &mut tx,
@@ -2617,6 +2660,7 @@ pub async fn update_settings(
         &member,
         input.breach_due_soon_hours,
         &normalized_tiers,
+        exercise_intervals.as_ref(),
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
