@@ -1,9 +1,18 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { followRailLink, navigationToggle, railLink } from "./support/workspaceNavigation";
 
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import type { paths } from "../src/generated/schema";
 import { routeChecks } from "./support/checkRoutes";
+
+/** Home's check result links, each named by its result and count ("Failed: 2 of 12 checks"), in order. */
+async function expectCheckResultCounts(results: Locator, counts: readonly string[]) {
+  const links = results.getByRole("link");
+  await expect(links).toHaveCount(counts.length);
+  for (const [index, count] of counts.entries()) {
+    await expect(links.nth(index)).toHaveAccessibleName(new RegExp(`: ${count}$`));
+  }
+}
 
 type ReviewResponse =
   paths["/api/checks/{id}/review"]["get"]["responses"][200]["content"]["application/json"];
@@ -176,7 +185,7 @@ test("retains the authenticated workspace shell across native navigation links",
   };
 
   await expect(heading("Home")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByText("1 of 1 check")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByRole("link", { name: /: 1 of 1 check$/ })).toBeVisible();
   const spaInstance = await markSpaInstance(page);
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
   if (compact) {
@@ -292,7 +301,7 @@ test("verifies session scope on protected links and history transitions without 
   };
 
   await page.goto("/");
-  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByText("2 of 2 checks")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByRole("link", { name: /: 2 of 2 checks$/ })).toBeVisible();
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
 
   // Replace session with Reviewer B and hold /api/check-summaries during Overview -> Evidence.
@@ -617,7 +626,7 @@ test("ignores stale in-flight session monitor 401 after newer checks confirm the
   try {
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByText("1 of 1 check")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results").getByRole("link", { name: /: 1 of 1 check$/ })).toBeVisible();
     expect(overviewCallCount).toBeGreaterThanOrEqual(1);
     expect(checksCallCount).toBe(0);
     const spaInstance = await markSpaInstance(page);
@@ -1170,7 +1179,7 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
   expect(checksCalls).toBe(0);
 
   const results = page.getByRole("region", { name: "Coverage", exact: true }).getByLabel("Check results");
-  await expect(results.getByText(/^\d+ of 12 checks$/)).toHaveText(["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
+  await expectCheckResultCounts(results, ["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
 
   const spaInstance = await markSpaInstance(page);
   const originalSidebar = compact ? undefined : await sidebar.elementHandle();
@@ -1216,7 +1225,7 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
     holdOverview = undefined;
     releaseOverview?.();
   }
-  await expect(results.getByText(/^\d+ of 12 checks$/)).toHaveText(["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
+  await expectCheckResultCounts(results, ["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
   expect(checksCalls).toBe(checksAfterEvidence);
 
   // 5. Audit engagements -> Overview and Back/Forward into Overview also issue GET /api/overview ONLY (checksCalls unchanged).
@@ -1225,7 +1234,7 @@ test("renders Home from GET /api/overview without fetching GET /api/check-summar
   const overviewBeforeBack = overviewCalls;
   await page.goBack();
   await expect(page).toHaveURL("/");
-  await expect(results.getByText(/^\d+ of 12 checks$/)).toHaveText(["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
+  await expectCheckResultCounts(results, ["2 of 12 checks", "3 of 12 checks", "7 of 12 checks"]);
   expect(overviewCalls).toBeGreaterThan(overviewBeforeBack);
   expect(checksCalls).toBe(checksAfterEvidence);
   expect(await readSpaInstance(page)).toBe(spaInstance);
@@ -1246,7 +1255,7 @@ test("offers a retry when an Overview timestamp cannot be rendered", async ({ pa
   await expect(results).toHaveCount(0);
   valid = true;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(results.getByText("1 of 1 check")).toBeVisible();
+  await expect(results.getByRole("link", { name: /: 1 of 1 check$/ })).toBeVisible();
 });
 
 test("supersedes held broader GET /api/overview 200 after 401 then same-identity 200 session probes and handles Overview 503 Retry", async ({ page }) => {
@@ -1352,12 +1361,14 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     globalState.__stopLeakWatch?.();
     globalState.__leaks = leaks;
     const observer = new MutationObserver(() => {
-      const text = document.body.textContent ?? "";
+      // Home's check result links carry their counts ("Passed: 1 of 2 checks") in their accessible names.
+      const labels = Array.from(document.querySelectorAll("[aria-label]"), (element) => element.getAttribute("aria-label")).join(" ");
+      const text = `${document.body.textContent ?? ""} ${labels}`;
       if (text.includes("1 of 2 checks") || text.includes("Revoked overview check") || text.includes("example/revoked-overview")) {
         leaks.push("Revoked overview check");
       }
     });
-    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["aria-label"] });
     globalState.__stopLeakWatch = () => observer.disconnect();
   });
   const readLeaks = () => page.evaluate(() => {
@@ -1389,7 +1400,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
 
     overviewPlan = "broad_200";
     await evidenceLoadErrorRetry(page).click();
-    await expect(checkResults().getByText("1 of 2 checks")).toHaveCount(2);
+    await expect(checkResults().getByRole("link", { name: /: 1 of 2 checks$/ })).toHaveCount(2);
     expect(checksCalls).toBe(0);
 
     // 2. Evidence -> Home navigation 503 fails closed to error banner + Retry recovery.
@@ -1407,7 +1418,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
 
     overviewPlan = "broad_200";
     await evidenceLoadErrorRetry(page).click();
-    await expect(checkResults().getByText("1 of 2 checks")).toHaveCount(2);
+    await expect(checkResults().getByRole("link", { name: /: 1 of 2 checks$/ })).toHaveCount(2);
 
     // 3. Same-view Overview refresh 503 shows stale warning banner + Retry; then held broader Overview #1 is superseded after 401 -> 200!
     sessionBehavior = "503";
@@ -1422,7 +1433,7 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     await staleRetry.click();
     expect((await failedSameViewRefresh).status()).toBe(503);
     await expect(staleRetry).toBeVisible();
-    await expect(checkResults().getByText("1 of 2 checks")).toHaveCount(2);
+    await expect(checkResults().getByRole("link", { name: /: 1 of 2 checks$/ })).toHaveCount(2);
 
     sessionBehavior = "hold_401";
     const probe1Started = page.waitForRequest("**/api/session");
@@ -1463,9 +1474,10 @@ test("supersedes held broader GET /api/overview 200 after 401 then same-identity
     const freshOverview2Done = page.waitForResponse(overviewPath);
     await heldOverviews.shift()!.release();
     expect((await freshOverview2Done).status()).toBe(200);
-    await expect(checkResults().getByText("1 of 1 check")).toHaveCount(1);
-    await expect(checkResults().getByText("0 of 1 check")).toHaveCount(2);
+    await expect(checkResults().getByRole("link", { name: /: 1 of 1 check$/ })).toHaveCount(1);
+    await expect(checkResults().getByRole("link", { name: /: 0 of 1 check$/ })).toHaveCount(2);
     await expect(page.getByText("1 of 2 checks")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /1 of 2 checks/ })).toHaveCount(0);
     expect(checksCalls).toBe(checksAfterEvidence);
     expect(await readLeaks()).toEqual([]);
   } finally {
