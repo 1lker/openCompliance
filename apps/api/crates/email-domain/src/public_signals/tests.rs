@@ -70,8 +70,9 @@ async fn a_domain_that_resolves_to_a_private_address_is_never_contacted() {
     assert_eq!(signals.tls.problem.as_deref(), refused);
     assert_eq!(signals.security_txt.state, SignalState::Unknown);
     assert_eq!(signals.security_txt.problem.as_deref(), refused);
-    // One lookup for the handshake and one for the file; neither connected.
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert!(signals.website.is_none());
+    // The handshake, security.txt and website each refused the private address.
+    assert_eq!(calls.load(Ordering::SeqCst), 3);
 }
 
 #[tokio::test]
