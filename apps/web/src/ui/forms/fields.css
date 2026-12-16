@@ -11,7 +11,8 @@
  *
  * Targets are the class names Astryx documents for each component (`*.doc.mjs`, "parts"). `selector` and
  * `multi-selector` are filled only as a form field (`data-variant="input"`); the quiet filter dropdown (`ghost`) and the
- * ghost owner trigger keep their own look.
+ * ghost owner trigger keep their own look. A file field is filled where it is drawn by `FilesField`
+ * (`oc-files-field`).
  */
 
 @layer astryx-theme {
@@ -45,7 +46,8 @@
   .astryx-date-time-input,
   .astryx-number-input,
   .astryx-selector[data-variant="input"],
-  .astryx-multi-selector[data-variant="input"] {
+  .astryx-multi-selector[data-variant="input"],
+  .oc-files-field {
     --color-border-emphasized: transparent;
     background-color: var(--oc-field-fill);
   }
@@ -62,7 +64,8 @@
       .astryx-date-time-input,
       .astryx-number-input,
       .astryx-selector[data-variant="input"],
-      .astryx-multi-selector[data-variant="input"]
+      .astryx-multi-selector[data-variant="input"],
+      .oc-files-field
     ):not(.oc-filter-bar *) {
     min-height: var(--oc-field-height);
     padding-block: 0;

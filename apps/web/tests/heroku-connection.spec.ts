@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
 import type {
@@ -911,6 +912,7 @@ test("the Connectors table links Heroku to /heroku", async ({ page }) => {
     route.fulfill({ json: { access: operator, connectors: [herokuInventory] } }));
 
   await page.goto("/connectors");
-  const row = page.getByRole("table", { name: "Connectors" }).getByRole("row").filter({ hasText: "Heroku" });
+  await openConnectorGroups(page);
+  const row = connectorTables(page).getByRole("row").filter({ hasText: "Heroku" });
   await expect(row.getByRole("link", { name: "Heroku", exact: true })).toHaveAttribute("href", "/heroku");
 });

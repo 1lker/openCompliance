@@ -5,6 +5,7 @@ import type { MyWork, WorkGroup, WorkItem } from "../src/my-work/transport";
 import { releasedTeam } from "./support/auditTeam";
 import { routeChecks } from "./support/checkRoutes";
 import { person } from "./support/people";
+import { activeFramework } from "./support/frameworkCatalogue";
 import { emptyReadiness, TODAY_READING } from "./support/readiness";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -381,7 +382,7 @@ test("Home, the frameworks list and the framework page show the same readiness f
   expect([percent, count]).toEqual([`${soc2.readiness!.percent}%`, `${soc2.readiness!.met} of ${soc2.readiness!.applicable}`]);
 
   await page.goto("/frameworks");
-  const listed = page.getByRole("row").filter({ hasText: "SOC 2 Security" });
+  const listed = activeFramework(page, soc2.name);
   await expect(listed).toContainText(percent!);
   await expect(listed).toContainText(count!);
 

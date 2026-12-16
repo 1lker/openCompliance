@@ -37,7 +37,7 @@ import { shippedPlaceholders } from "./templatePlaceholders";
 import { listPolicyTemplates } from "./templatesTransport";
 import PolicyStatus, { PolicyNextReview } from "./PolicyStatus";
 import type { PolicyRecordTab } from "./policyRoute";
-import { hasNewerTemplate, policyExportPath, type PolicyDetail, type PolicyRecipientState } from "./transport";
+import { hasNewerTemplate, policyExportPath, policyPdfPath, type PolicyDetail, type PolicyRecipientState } from "./transport";
 import type { PolicyAction, PolicyRecordController } from "./usePolicyRecord";
 
 export type { PolicyRecordTab };
@@ -279,10 +279,15 @@ export default function PolicyRecord({
     }
   }
   if (approved) {
-    items.push({ label: `Export revision ${currentRevision.revision}`, href: policyExportPath(currentRevision) });
+    items.push(
+      ...(items.length > 0 ? [{ type: "divider" as const }] : []),
+      { label: "Download Markdown", href: policyExportPath(currentRevision) },
+      { label: "Download PDF", href: policyPdfPath(currentRevision) },
+    );
   }
   if (canManage) {
     items.push(
+      ...(approved ? [{ type: "divider" as const }] : []),
       {
         label: "Distribution settings",
         isDisabled: disabled || retired,

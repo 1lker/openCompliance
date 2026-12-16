@@ -34,7 +34,12 @@ pub(super) fn vendor_fields(due: &str, member: &Member) -> String {
          v.disposition_confirmation,v.reopen_reason,v.legal_entity,v.website,v.trust_page_url,
          v.security_page_url,v.dpa_url,v.subprocessors_url,created.catalog_vendor_id,
          {contacts} AS contacts,
-         jsonb_build_object('inherent',v.inherent_risk,'residual',v.residual_risk) AS risk,
+         jsonb_build_object('inherent',v.inherent_risk,'residual',v.residual_risk,
+             'inherentScores',CASE WHEN v.inherent_likelihood IS NULL THEN NULL ELSE
+                 jsonb_build_object('likelihood',v.inherent_likelihood,'impact',v.inherent_impact) END,
+             'residualScores',CASE WHEN v.residual_likelihood IS NULL THEN NULL ELSE
+                 jsonb_build_object('likelihood',v.residual_likelihood,'impact',v.residual_impact) END,
+             'treatment',v.risk_treatment) AS risk,
          certificate.certificate_name,certificate.certificate_expires_on,
          {certificate_state} AS certificate_state,
          COALESCE(certificate.certificate_documented,false) AS certificate_documented,

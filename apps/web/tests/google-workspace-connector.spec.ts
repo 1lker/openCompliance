@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import type { Check, Overview, WorkspaceAccess } from "../src/api";
 import {
   decodeGoogleConsentStart,
@@ -420,7 +421,8 @@ test.describe("Google Workspace Directory operator screen", () => {
     await expect(opNav.getByRole("link", { name: "Google Workspace", exact: true })).toHaveCount(0);
     await opNav.getByRole("link", { name: "Connectors", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Connectors", exact: true, level: 1 })).toBeVisible();
-    const gwsLink = page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "Google Workspace", exact: true });
+    await openConnectorGroups(page);
+    const gwsLink = connectorTables(page).getByRole("link", { name: "Google Workspace", exact: true });
     await expect(gwsLink).toBeVisible();
     await gwsLink.click();
 
