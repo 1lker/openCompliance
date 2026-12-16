@@ -66,8 +66,24 @@ mod tests {
     use super::*;
     use crate::framework_packs::catalogue;
 
+    /// The start every part's identifier shares, such as `aicpa-soc2-`.
+    fn shared_start(parts: &[&'static str]) -> &'static str {
+        let first = parts[0];
+        let length = (0..first.len())
+            .take_while(|&index| {
+                first.is_char_boundary(index + 1)
+                    && parts
+                        .iter()
+                        .all(|part| part.get(..=index) == first.get(..=index))
+            })
+            .count();
+        &first[..length]
+    }
+
+    /// Every part names a shipped pack, and every shipped pack whose identifier starts as the
+    /// family's parts do is listed among them, so no shipped part is shown on its own.
     #[test]
-    fn every_part_is_a_shipped_pack() {
+    fn the_parts_and_the_shipped_packs_agree() {
         for family in SHIPPED_FAMILIES {
             for part in family.parts {
                 assert!(
@@ -75,6 +91,16 @@ mod tests {
                         .iter()
                         .any(|pack| pack.file.framework == *part),
                     "{part} is not shipped"
+                );
+            }
+            let start = shared_start(family.parts);
+            assert!(!start.is_empty());
+            for pack in catalogue::all() {
+                let framework = pack.file.framework.as_str();
+                assert!(
+                    !framework.starts_with(start) || family.parts.contains(&framework),
+                    "{framework} is shipped but not a part of {}",
+                    family.name
                 );
             }
         }
