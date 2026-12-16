@@ -189,7 +189,8 @@ export default function LeaverList({
             action={<Button label={t("leaverList.clearFilters")} variant="secondary"
               onClick={() => onNavigate({ period: "all", leaverState: "all", ...FIRST_PAGE })} />}
           >
-            {t("leaverList.noLeaversMatchTheFilters")} </EmptyState>
+            {t("leaverList.noLeaversMatchTheFilters")}
+          </EmptyState>
         ) : (
           <EmptyState variant="first-use"
             action={<Button label={hasChecklist ? t("leaverList.offboardingSettings") : t("leaverList.systemsDeadline")} variant="secondary" onClick={onOpenSetup} />}>

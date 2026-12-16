@@ -24,7 +24,7 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { PeopleStatus } from "../people-register/PeopleStatus";
 import type {
   HrAssessment,
   HrJoinersAndLeavers,
@@ -95,7 +95,7 @@ function RosterPeopleTable({
   );
 
   const statusCell = (person: HrPersonResult) => (
-    <LifecycleText kind="hr_person" state={person.status} />
+    <PeopleStatus kind="hr_person" state={person.status} />
   );
 
   const startDateCell = (person: HrPersonResult) => (
@@ -174,7 +174,7 @@ function PeriodPeopleTable({
     return value ? <DateText value={value} /> : <Text color="secondary">{t("hrRosterRegion.notRecorded")}</Text>;
   };
   const role = (person: HrPerson) => [person.title, person.department].filter(Boolean).join(", ") || t("hrRosterRegion.notRecorded");
-  const status = (person: HrPerson) => <LifecycleText kind="hr_person" state={person.status} />;
+  const status = (person: HrPerson) => <PeopleStatus kind="hr_person" state={person.status} />;
 
   const narrowColumns: TableColumn<HrPerson>[] = [{
     key: "id",

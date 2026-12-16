@@ -271,7 +271,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
     ) : (
       <ContentStack>
         {activeNames.length > 0 && (
-          <Text color="secondary">{t("programProfileView.alreadyActive")} {activeNames.join(", ")}.</Text>
+          <Text color="secondary">{t("programProfileView.alreadyActive", { names: activeNames.join(", ") })}</Text>
         )}
         <CheckboxList label={t("programProfileView.frameworksToActivate")} isDisabled={busy} hasDividers value={selected} onChange={setChosen}>
           {[...inactive].sort((a, b) => Number(suggestedKeys.has(b.framework)) - Number(suggestedKeys.has(a.framework)))

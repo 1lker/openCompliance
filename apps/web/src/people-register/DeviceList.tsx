@@ -239,10 +239,13 @@ export default function DeviceList({
             action={<Button label={t("deviceList.clearFilters")} variant="secondary"
               onClick={() => onNavigate({ q: "", standing: "all", ...FIRST_PAGE })} />}
           >
-            {t("deviceList.noDevicesMatchTheFilters")} </EmptyState>
+            {t("deviceList.noDevicesMatchTheFilters")}
+          </EmptyState>
         ) : (
           <EmptyState variant="first-use">
-            <Trans ns="people" i18nKey="deviceList.connectDevices" components={{ connection: <TextLink href={workspaceHref("connectors")} /> }} /></EmptyState>
+            <Trans ns="people" i18nKey="deviceList.connectDevices"
+              components={{ connection: <TextLink href={workspaceHref("connectors")}>{null}</TextLink> }} />
+          </EmptyState>
         )
       ) : (
         <RegisterTable

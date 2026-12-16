@@ -57,12 +57,14 @@ export default function OrgChart({ access, route, onNavigate, onScopeError }: {
         )}>{t("orgChart.noPeopleOnThisPage")}</EmptyState>
       ) : !data.count && !route.q ? (
         <EmptyState variant="first-use">
-          {t("orgChart.noActivePeopleYetSyncAnHR")} </EmptyState>
+          {t("orgChart.noActivePeopleYetSyncAnHR")}
+        </EmptyState>
       ) : !data.count ? (
         <EmptyState variant="no-results" action={(
           <Button label={t("orgChart.clearSearch")} variant="ghost" onClick={() => search.onChange("")} />
         )}>
-          {t("orgChart.noPeopleMatchYourSearch")} </EmptyState>
+          {t("orgChart.noPeopleMatchYourSearch")}
+        </EmptyState>
       ) : (
         <ContentStack key={JSON.stringify([route.q, route.page])}>
           {data.groups.map(({ manager, departments, count: size }) => (

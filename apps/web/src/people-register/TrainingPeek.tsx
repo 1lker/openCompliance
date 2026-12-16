@@ -23,7 +23,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { personFact } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { PeopleStatus } from "./PeopleStatus";
 import { WrittenText } from "../ui/WrittenText";
 import { MaterialLink, materialLabels, renewalText } from "./MyTrainingPeek";
 import { refreshTraining, rememberTraining, trainingQuery } from "./queries";
@@ -205,7 +205,7 @@ export default function TrainingPeek({
                     <RowSummary
                       key={person.personId}
                       title={<Text><bdi>{person.displayName}</bdi></Text>}
-                      status={<LifecycleText kind="training" state={person.state} />}
+                      status={<PeopleStatus kind="training" state={person.state} />}
                       meta={<InlineFacts items={personFacts(person)} />}
                       menu={person.state === "excluded" ? undefined : (
                         <MoreMenu

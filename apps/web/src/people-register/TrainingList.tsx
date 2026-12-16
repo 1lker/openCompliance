@@ -98,7 +98,8 @@ export default function TrainingList({
           onRetry={() => void query.refetch()} />
       ) : trainings.length === 0 ? (
         <EmptyState variant="first-use" action={<Button label={t("trainingList.newTraining")} variant="secondary" onClick={onCreate} />}>
-          {t("trainingList.addATrainingAsALinkA")} </EmptyState>
+          {t("trainingList.addATrainingAsALinkA")}
+        </EmptyState>
       ) : (
         <>
           {query.isError && (

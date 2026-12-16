@@ -35,7 +35,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { PeopleStatus } from "./PeopleStatus";
 import { StatusMark } from "../ui/status/StatusMark";
 import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
 import { deviceKey } from "./devicesTransport";
@@ -69,7 +69,7 @@ const SECTIONS: Record<PeopleSection, { label: string; open: boolean }> = {
 
 export const sourceLabels: Record<RegisterPerson["source"], string> = {
   get member() { return translate("peopleList.workspaceMember"); },
-  get hr_roster() { return translate("peopleList.hRRoster"); },
+  get hr_roster() { return translate("peopleList.hrRoster"); },
   get manual() { return translate("peopleList.addedByHand"); },
 };
 
@@ -95,8 +95,8 @@ function askedText(counts: PersonTaskCounts, noun: "policy" | "training"): strin
 /** The state worth noticing at the end of a person's title line, for a list without section headings to say it. */
 function PersonState({ person }: { person: RegisterPerson }) {
   const { t } = useTranslation("people");
-  if (!person.active) return <LifecycleText kind="directory_person" state="left" />;
-  if (person.excludedReason) return <LifecycleText kind="directory_person" state="excluded" />;
+  if (!person.active) return <PeopleStatus kind="directory_person" state="left" />;
+  if (person.excludedReason) return <PeopleStatus kind="directory_person" state="excluded" />;
   const overdue = person.policies.overdue + person.trainings.overdue;
   if (overdue > 0) return <StatusMark form="attention" label={t("peopleList.overdueCount", { value: inlineCount(overdue) })} />;
   return null;
@@ -260,11 +260,13 @@ export default function PeopleList({
             action={<Button label={t("peopleList.clearFilters")} variant="secondary"
               onClick={() => onNavigate({ q: "", status: "active", overdue: false, group: null, ...FIRST_PAGE })} />}
           >
-            {t("peopleList.noPeopleMatchTheFilters")} </EmptyState>
+            {t("peopleList.noPeopleMatchTheFilters")}
+          </EmptyState>
         ) : (
           <EmptyState variant="first-use"
             action={<Button label={t("peopleList.groupsExclusions")} variant="secondary" onClick={onOpenDirectory} />}>
-            {t("peopleList.membersOfThisWorkspaceAppearHereAs")} </EmptyState>
+            {t("peopleList.membersOfThisWorkspaceAppearHereAs")}
+          </EmptyState>
         )
       ) : (
         <>
@@ -360,8 +362,8 @@ function PersonPeek({
             <Facts placement="peek">
               <MetadataListItem label={t("peopleList.status")}>
                 {person.active
-                  ? <LifecycleText kind="directory_person" state="active" detail={<>{t("peopleList.since")} <DateText value={person.joinedOn} /></>} />
-                  : <LifecycleText kind="directory_person" state="left" detail={person.leftOn ? <DateText value={person.leftOn} /> : undefined} />}
+                  ? <PeopleStatus kind="directory_person" state="active" detail={<>{t("peopleList.since")} <DateText value={person.joinedOn} /></>} />
+                  : <PeopleStatus kind="directory_person" state="left" detail={person.leftOn ? <DateText value={person.leftOn} /> : undefined} />}
               </MetadataListItem>
               <MetadataListItem label={t("peopleList.source")}>
                 <Text>{sourceLabels[person.source]}{person.memberRole ? t("peopleList.roleSuffix", { role: roleLabels[person.memberRole] }) : ""}</Text>
@@ -374,8 +376,8 @@ function PersonPeek({
               </MetadataListItem>
               <MetadataListItem label={t("peopleList.screening")}>
                 {person.screening === "completed" && person.screeningCompletedOn
-                  ? <LifecycleText kind="screening" state="completed" detail={<DateText value={person.screeningCompletedOn} />} />
-                  : <LifecycleText kind="screening" state={person.screening} />}
+                  ? <PeopleStatus kind="screening" state="completed" detail={<DateText value={person.screeningCompletedOn} />} />
+                  : <PeopleStatus kind="screening" state={person.screening} />}
               </MetadataListItem>
             </Facts>
           </ContentStack>

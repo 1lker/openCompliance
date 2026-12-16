@@ -21,7 +21,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { personFact } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { PeopleStatus } from "./PeopleStatus";
 import {
   confirmRemoval,
   removalText,
@@ -35,7 +35,7 @@ type Opened = { kind: "confirm"; item: OffboardingItem } | { kind: "withdraw"; i
 
 export function OffboardingStatus({ entry, detail }: { entry: OffboardingRecord | OffboardingItem; detail?: string }) {
   const checklist = "items" in entry ? entry.items.some((item) => item.kind === "checklist") : entry.kind === "checklist";
-  return <LifecycleText kind={checklist ? "offboarding_checklist" : "offboarding"} state={entry.state} detail={detail} />;
+  return <PeopleStatus kind={checklist ? "offboarding_checklist" : "offboarding"} state={entry.state} detail={detail} />;
 }
 
 function confirmLabel(item: OffboardingItem) {

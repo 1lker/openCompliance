@@ -152,7 +152,8 @@ export default function OffboardingSetupDrawer({
         <PeekBlock title={t("offboardingSetupDrawer.connectedCount", { value: inlineCount(connectors.length) })}>
           {connectors.length === 0 ? (
             <Text color="secondary">
-              {t("offboardingSetupDrawer.noConnectorWithALeaverCheckHas")} </Text>
+              {t("offboardingSetupDrawer.noConnectorWithALeaverCheckHas")}
+            </Text>
           ) : (
             <Rows aria-label={t("offboardingSetupDrawer.connectedSystems")}>
               {connectors.map((connector) => (
@@ -176,7 +177,8 @@ export default function OffboardingSetupDrawer({
         >
           {active.length === 0 ? (
             <Text color="secondary">
-              {t("offboardingSetupDrawer.addTheSystemsWithoutAConnectorThat")} </Text>
+              {t("offboardingSetupDrawer.addTheSystemsWithoutAConnectorThat")}
+            </Text>
           ) : (
             <Rows aria-label={hasChecklist ? t("offboardingSetupDrawer.trackedByHand") : t("offboardingSetupDrawer.systemsTrackedByHand")}>
               {active.map((system) => (

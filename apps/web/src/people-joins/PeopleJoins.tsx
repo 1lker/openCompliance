@@ -32,7 +32,7 @@ import {
 import { CHECK_RESULT_COLUMN_WIDTH, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText, type Coverage } from "../ui/status/CoverageText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { PeopleStatus } from "../people-register/PeopleStatus";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import ImportDrawer from "./ImportDrawer";
 import {
@@ -57,8 +57,6 @@ import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const PEOPLE_JOINS_MARK = { kind: "connector", id: "people_joins" } as const;
-
-
 
 const COVERAGES: Record<"complete" | "partial" | "unknown", Coverage> = {
   complete: "covered",
@@ -188,7 +186,7 @@ function RecordsRows({ label, sources }: { label: string; sources: readonly Reco
         <ListRow
           key={`${source.title}:${source.at}`}
           title={source.title}
-          status={source.complete ? undefined : <LifecycleText kind="people_joins_roster" state="partial_export" />}
+          status={source.complete ? undefined : <PeopleStatus kind="people_joins_roster" state="partial_export" />}
           meta={(
             <InlineFacts
               items={[
@@ -236,7 +234,7 @@ function rosterFact(status: PeopleJoinsStatus): ReactNode {
   return (
     <TightStack>
       <Text>{sources}</Text>
-      <LifecycleText kind="people_joins_roster" state="records_conflict" detail={peopleCount(roster.conflictCount)} />
+      <PeopleStatus kind="people_joins_roster" state="records_conflict" detail={peopleCount(roster.conflictCount)} />
     </TightStack>
   );
 }
@@ -336,7 +334,7 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
       ) : undefined}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label={t("peopleJoins.hRRoster")}>{rosterFact(state)}</MetadataListItem>
+          <MetadataListItem label={t("peopleJoins.hrRoster")}>{rosterFact(state)}</MetadataListItem>
           <MetadataListItem label={t("peopleJoins.rosterAsOf")}>
             {state.hrRosterSources ? <DateText value={state.hrRosterSources.asOf} withTime /> : null}
           </MetadataListItem>
@@ -378,7 +376,8 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
         )}
         {latestRun && !latestRun.complete && (
           <Text as="p" color="secondary" role="status">
-            {t("peopleJoins.someInputWasMissingOrPartialSo")} </Text>
+            {t("peopleJoins.someInputWasMissingOrPartialSo")}
+          </Text>
         )}
         <TestsTable rows={testRows(latestRun, lastRun)} />
       </Region>
@@ -398,7 +397,8 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
           <RecordsRows label={t("peopleJoins.screeningRecords")} sources={[fileSource(screening)]} />
         ) : (
           <EmptyState variant="first-use" placement="region" hint={t("peopleJoins.setup")}>
-            {t("peopleJoins.noScreeningFileImportedYet")} </EmptyState>
+            {t("peopleJoins.noScreeningFileImportedYet")}
+          </EmptyState>
         )}
       </Region>
 

@@ -647,7 +647,8 @@ export default function RecordComments({
     <TightStack>
       {threadComposer}
       <Text type="supporting" color="secondary">
-        {t("recordComments.reviewersInAnOpenEngagementThatSelects")} </Text>
+        {t("recordComments.reviewersInAnOpenEngagementThatSelects")}
+      </Text>
     </TightStack>
   ) : threadComposer;
 

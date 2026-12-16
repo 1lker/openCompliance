@@ -16,7 +16,7 @@ import { ContentStack, Facts, PageFailure } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { PeopleStatus } from "./PeopleStatus";
 import { WrittenText } from "../ui/WrittenText";
 import { myTrainingsQuery, peopleKeys } from "./queries";
 import { completeMyTraining, myTrainingMaterialHref, type MyTraining, type TrainingMaterialFile } from "./transport";
@@ -166,8 +166,8 @@ export default function MyTrainingPeek({
             <Facts placement="peek">
               <MetadataListItem label={t("myTrainingPeek.status")}>
                 {training.state === "complete" && training.completedOn
-                  ? <LifecycleText kind="training" state="complete" detail={<>{t("myTrainingPeek.on")} <DateText value={training.completedOn} /></>} />
-                  : <LifecycleText kind="training" state={training.state} />}
+                  ? <PeopleStatus kind="training" state="complete" detail={<>{t("myTrainingPeek.on")} <DateText value={training.completedOn} /></>} />
+                  : <PeopleStatus kind="training" state={training.state} />}
               </MetadataListItem>
               {training.dueOn && (
                 <MetadataListItem label={training.state === "complete" ? t("myTrainingPeek.dueAgain") : t("myTrainingPeek.due")}>

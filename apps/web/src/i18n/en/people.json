@@ -326,7 +326,7 @@
     "nothingAssigned": "Nothing assigned",
     "excluded": "Excluded",
     "workspaceMember": "Workspace member",
-    "hRRoster": "HR roster",
+    "hrRoster": "HR roster",
     "addedByHand": "Added by hand",
     "operator": "Operator",
     "auditor": "Auditor",
@@ -597,7 +597,7 @@
     "peopleJoinsActions": "People joins actions",
     "manageConnectors": "Manage connectors",
     "theLatestResultsCouldNotBeLoaded": "The latest results could not be loaded",
-    "hRRoster": "HR roster",
+    "hrRoster": "HR roster",
     "rosterAsOf": "Roster as of",
     "latestRun": "Latest run",
     "noRunYet": "No run yet",
@@ -671,7 +671,7 @@
     "whichOfTheseDoYouHandle": "Which of these do you handle?",
     "couldNotLoadTheFrameworks": "Could not load the frameworks",
     "loadingTheFrameworks": "Loading the frameworks…",
-    "alreadyActive": "Already active:",
+    "alreadyActive": "Already active: {{names}}.",
     "frameworksToActivate": "Frameworks to activate",
     "howDoesTheTeamSignInTo": "How does the team sign in to work tools?",
     "whereDoYouHostApplicationsAndData": "Where do you host applications and data?",
@@ -800,5 +800,46 @@
     "policy": "policy",
     "vendor": "vendor",
     "control": "control"
+  },
+  "status": {
+    "hr_person": {
+      "active": "Active",
+      "not_started": "Not started",
+      "leaver": "Left",
+      "other": "Other status"
+    },
+    "directory_person": {
+      "active": "Active",
+      "left": "Left",
+      "excluded": "Excluded"
+    },
+    "training": {
+      "complete": "Complete",
+      "due": "Due",
+      "overdue": "Overdue",
+      "excluded": "Excluded"
+    },
+    "screening": {
+      "completed": "Screened",
+      "pending": "Screening pending",
+      "unknown": "Screening unknown",
+      "not_recorded": "Not recorded"
+    },
+    "offboarding": {
+      "on_time": "Removed on time",
+      "late": "Removed late",
+      "open": "Open",
+      "overdue": "Overdue"
+    },
+    "offboarding_checklist": {
+      "on_time": "On time",
+      "late": "Late",
+      "open": "Open",
+      "overdue": "Overdue"
+    },
+    "people_joins_roster": {
+      "partial_export": "Partial export",
+      "records_conflict": "Records conflict"
+    }
   }
 }
