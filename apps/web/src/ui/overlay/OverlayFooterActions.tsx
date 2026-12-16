@@ -174,12 +174,15 @@ function foldFooterNodes(ordered: KeyedActionNode[]): { kept: KeyedActionNode[];
 }
 
 /**
- * A footer's `Cancel` is the outlined secondary button (actions spec; shadcn's dialog and sheet footers, Vercel's and
- * Stripe's modals), whatever variant the overlay passed: a quiet (ghost) `Cancel` beside the filled primary read as a
- * stray word, not as the way out.
+ * A footer's `Cancel`, `Back` and other text buttons are the outlined secondary button (actions spec; shadcn's dialog
+ * and sheet footers, Vercel's and Stripe's modals), whatever variant the overlay passed: a quiet (ghost) `Cancel` or
+ * `Back` beside the filled primary read as a stray word, not as a way out. Icon-only buttons stay as they are.
  */
-function outlinedCancel(node: ReactNode): ReactNode {
-  if (isValidElement<ButtonProps>(node) && node.type === Button && node.props.variant === "ghost") {
+function outlinedFooterButtons(node: ReactNode): ReactNode {
+  if (isValidElement<{ children?: ReactNode }>(node) && node.type === Fragment) {
+    return Children.map(node.props.children, outlinedFooterButtons);
+  }
+  if (isValidElement<ButtonProps>(node) && node.type === Button && node.props.variant === "ghost" && !node.props.isIconOnly) {
     return cloneElement(node, { variant: "secondary" });
   }
   return node;
@@ -217,8 +220,8 @@ export type OverlayFooterActionsProps =
  * Shared overlay footer action row for `FormDrawer`, `FormDialog`, `ReasonDialog`, `InfoDialog`,
  * `InfoDrawer`, and `PeekPanel`.
  *
- * - From 640 px up: end-aligned horizontal row (`[Cancel, secondary, Primary]`); `Cancel` is always the outlined
- *   secondary button (`outlinedCancel`).
+ * - From 640 px up: end-aligned horizontal row (`[Cancel, secondary, Primary]`); `Cancel`, `Back` and any other
+ *   text button are the outlined secondary button (`outlinedFooterButtons`).
  * - Below 640 px: full-width stacked actions in DOM and Tab order matching `ConfirmDialog`
  *   (`AlertDialog`): primary or destructive action on top, secondary actions below it, Cancel last.
  *   With `foldBelowNarrow` (peek footers), two actions keep the row from 640 px up instead, and three or
@@ -294,11 +297,11 @@ export function OverlayFooterActions(props: OverlayFooterActionsProps) {
         ) : null,
       ] : structuredPrimaryFirst ? [
         <Fragment key="primary">{props.primaryAction}</Fragment>,
-        <Fragment key="secondary">{props.secondaryActions}</Fragment>,
-        <Fragment key="cancel">{outlinedCancel(props.cancelAction)}</Fragment>,
+        <Fragment key="secondary">{outlinedFooterButtons(props.secondaryActions)}</Fragment>,
+        <Fragment key="cancel">{outlinedFooterButtons(props.cancelAction)}</Fragment>,
       ] : [
-        <Fragment key="cancel">{outlinedCancel(props.cancelAction)}</Fragment>,
-        <Fragment key="secondary">{props.secondaryActions}</Fragment>,
+        <Fragment key="cancel">{outlinedFooterButtons(props.cancelAction)}</Fragment>,
+        <Fragment key="secondary">{outlinedFooterButtons(props.secondaryActions)}</Fragment>,
         <Fragment key="primary">{props.primaryAction}</Fragment>,
       ]}
     </Actions>
