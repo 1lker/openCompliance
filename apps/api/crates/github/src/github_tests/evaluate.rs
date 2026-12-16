@@ -640,19 +640,30 @@ pub fn organization_two_factor(facts: &OrganizationFacts) -> Evaluation {
     decide(finding, &[finding], detail)
 }
 
+impl CodeScanning {
+    /// Historical analyses cannot override an explicit feature or plan refusal.
+    /// Unconfigured default setup alone still allows advanced setup.
+    pub fn on(self) -> Source<bool> {
+        use CodeScanningState::{AdvancedSecurityDisabled, Disabled, On};
+        match (self.default_setup, self.analyses) {
+            (Err(gap), _) | (_, Some(Err(gap))) if gap.reason == CoverageReason::OutOfLicence => {
+                Err(gap)
+            }
+            (Ok(Disabled | AdvancedSecurityDisabled), _)
+            | (_, Some(Ok(Disabled | AdvancedSecurityDisabled))) => Ok(false),
+            (Ok(On), _) | (_, Some(Ok(On))) => Ok(true),
+            (Err(gap), _) | (_, Some(Err(gap))) => Err(gap),
+            _ => Ok(false),
+        }
+    }
+}
+
 pub fn code_scanning(facts: &RepositoryFacts) -> Evaluation {
     let CodeScanning {
         default_setup,
         analyses,
     } = facts.code_scanning;
     let branch = &facts.default_branch;
-    let to_finding = |source: Source<CodeScanningState>| -> Finding {
-        source.map(|s| s == CodeScanningState::On)
-    };
-    let findings: Vec<Finding> = [Some(to_finding(default_setup)), analyses.map(to_finding)]
-        .into_iter()
-        .flatten()
-        .collect();
     let mut detail = vec![fact(
         "code-scanning-default-setup",
         "Code scanning default setup",
@@ -685,7 +696,23 @@ pub fn code_scanning(facts: &RepositoryFacts) -> Evaluation {
             },
         ));
     }
-    decide(any_on(&findings), &findings, detail)
+    let on = facts.code_scanning.on();
+    let mut gaps = Vec::new();
+    if on.is_err() {
+        gaps.extend(default_setup.err());
+        gaps.extend(analyses.and_then(Result::err));
+        gaps.dedup();
+    }
+    Evaluation {
+        outcome: if on == Ok(true) {
+            Outcome::Passed
+        } else {
+            Outcome::InsufficientEvidence
+        },
+        gaps,
+        facts: detail,
+        named: None,
+    }
 }
 
 /// The filter of the unfiltered listing, and the two-factor filters GitHub applies to the

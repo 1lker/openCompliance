@@ -393,7 +393,7 @@ fn organization_two_factor_never_fails_on_a_hidden_or_defaulted_value() {
 }
 
 #[test]
-fn code_scanning_passes_on_default_setup_or_an_analysis_and_fails_only_when_github_shows_neither() {
+fn code_scanning_needs_positive_evidence_without_a_feature_or_plan_refusal() {
     use CodeScanningState::{Off, On};
     use Outcome::*;
     let with = |default_setup, analyses| RepositoryFacts {
@@ -411,7 +411,14 @@ fn code_scanning_passes_on_default_setup_or_an_analysis_and_fails_only_when_gith
     // Advanced setup: default setup off, or not readable, and an analysis of the default branch.
     assert_eq!(decided(Ok(Off), Some(Ok(On))), Passed);
     assert_eq!(decided(no_administration, Some(Ok(On))), Passed);
-    assert_eq!(decided(Ok(Off), Some(Ok(Off))), Failed);
+    assert_eq!(decided(Ok(Off), Some(Ok(Off))), InsufficientEvidence);
+    for refused in [
+        Ok(CodeScanningState::Disabled),
+        Ok(CodeScanningState::AdvancedSecurityDisabled),
+        Err(Gap::because(CoverageReason::OutOfLicence)),
+    ] {
+        assert_eq!(decided(refused, Some(Ok(On))), InsufficientEvidence);
+    }
     // Either source unread while the other shows nothing on: never a failure, and the gap names
     // what was not read.
     for (default_setup, analyses, gaps) in [
@@ -2230,10 +2237,8 @@ async fn the_two_factor_listings_read_every_page_of_each_filter_with_a_members_t
     let read = read_accounts(&source).await;
     let members = evaluate::two_factor_accounts(&read[0]);
     assert_eq!(members.outcome, InsufficientEvidence);
-    assert_eq!(
-        members.gaps,
-        vec![Gap::because(CoverageReason::MissingPermission)]
-    );
+    assert_eq!(members.gaps[0].reason, CoverageReason::MissingPermission);
+    assert!(members.facts[0].2.contains("Members (read)"));
     assert_eq!(account_outcomes(&read)[1], Failed);
     source.with(|github| {
         github.refused.clear();
@@ -2414,7 +2419,10 @@ async fn code_scanning_reads_default_setup_then_the_default_branch_analyses() {
         facts.code_scanning.analyses,
         Some(Ok(CodeScanningState::Off))
     );
-    assert_eq!(evaluate::code_scanning(&facts).outcome, Outcome::Failed);
+    assert_eq!(
+        evaluate::code_scanning(&facts).outcome,
+        Outcome::InsufficientEvidence
+    );
     // Default setup refused, for example without GitHub Code Security on a private repository,
     // and no analysis: insufficient.
     source.with(|github| {
@@ -2828,6 +2836,10 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
 async fn the_two_factor_and_code_scanning_results_are_recorded_and_replay_offline() {
     let source = Synthetic::new(&EVERY);
     source.with(|github| {
+        github.refused.insert(
+            "/orgs/northwind/outside_collaborators?filter=2fa_disabled&page=1".to_owned(),
+            StatusCode::FORBIDDEN,
+        );
         github.members[1].2 = "disabled";
         github.default_setup = "not-configured";
         github.analyses = 0;
@@ -2840,11 +2852,21 @@ async fn the_two_factor_and_code_scanning_results_are_recorded_and_replay_offlin
     let organization = outcome_by_rule(&report["organization"]);
     assert_eq!(organization[rules::ORGANIZATION_TWO_FACTOR.id], "passed");
     assert_eq!(organization[rules::MEMBERS_TWO_FACTOR.id], "failed");
-    assert_eq!(organization[rules::COLLABORATORS_TWO_FACTOR.id], "passed");
-    assert_eq!(
-        outcome_by_rule(&report["repositories"][0])[rules::CODE_SCANNING.id],
-        "failed"
-    );
+    // Replay the refused owner-only filter and the disabled feature without contacting GitHub.
+    for (target, rule) in [
+        (&report["organization"], rules::COLLABORATORS_TWO_FACTOR),
+        (&report["repositories"][0], rules::CODE_SCANNING),
+    ] {
+        let entry = target["tests"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["ruleId"] == rule.id)
+            .unwrap();
+        assert_eq!(entry["outcome"], "insufficient_evidence", "{entry}");
+        let verified = alerts::replay_export(&test, entry["checkId"].as_str().unwrap()).await;
+        assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+    }
     assert_eq!(report["missingPermissions"], json!([]));
 
     // The failing members result exports as a receipt that replays offline to its outcome,

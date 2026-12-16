@@ -424,9 +424,9 @@ pub const CATALOG: [CatalogRule; 22] = [
         versions: &[RuleVersion {
             version: CODE_SCANNING.version,
             checks: "Whether code scanning default setup is configured on the repository, read with Administration (read), and whether any code scanning analysis of the default branch exists, as advanced setup uploads them, listed with Code scanning alerts (read).",
-            passes_when: "Default setup is configured, or at least one code scanning analysis of the default branch exists.",
-            fails_when: "Default setup is not configured and GitHub reports no code scanning analysis of the default branch, or GitHub reports that code scanning is not enabled for the repository.",
-            insufficient_when: "Neither passes and default setup or the analyses could not be read, for example because the GitHub App has not been granted Administration (read) or Code scanning alerts (read) or GitHub limited requests.",
+            passes_when: "Default setup is configured or a default branch analysis exists, and GitHub does not report scanning disabled or unavailable on the plan.",
+            fails_when: "Never. This test requires evidence that code scanning is on.",
+            insufficient_when: "Code scanning is off, unavailable on the plan or cannot be confirmed, for example because the GitHub App has not been granted Administration (read) or Code scanning alerts (read) or GitHub limited requests.",
         }],
     },
     CatalogRule {
