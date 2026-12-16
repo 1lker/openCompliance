@@ -1,6 +1,21 @@
-// Small helpers for building the pages as HTML strings.
+// Small helpers for building the pages as HTML.
+//
+// `markup` is a template tag that escapes every value it interpolates, unless the value is markup
+// already: the result of another `markup` template, of `raw`, or of a helper below. So a
+// name, a label or a number from the page data can never turn into a tag. Text written as HTML on
+// purpose in this repository (a page's lead, a FAQ answer, a rendered doc) goes in through `raw`.
 
-export function esc(value) {
+class Markup {
+  #value;
+  constructor(value) {
+    this.#value = value;
+  }
+  toString() {
+    return this.#value;
+  }
+}
+
+function escapeText(value) {
   return String(value)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -8,18 +23,26 @@ export function esc(value) {
     .replaceAll('"', "&quot;");
 }
 
-// Joins template parts, dropping false, null and undefined so conditionals read cleanly.
-export function html(strings, ...values) {
-  let out = "";
-  strings.forEach((part, index) => {
-    out += part;
-    if (index < values.length) {
-      const value = values[index];
-      if (Array.isArray(value)) out += value.filter((v) => v !== false && v != null).join("");
-      else if (value !== false && value != null) out += value;
-    }
+// HTML written in this repository, trusted as is.
+export function raw(value) {
+  return value instanceof Markup ? value : new Markup(String(value));
+}
+
+function part(value) {
+  if (value === false || value == null) return "";
+  if (Array.isArray(value)) return value.map(part).join("");
+  if (value instanceof Markup) return value.toString();
+  return escapeText(value);
+}
+
+// Joins template parts, escaping each value and dropping false, null and undefined so conditionals
+// read cleanly. Arrays are joined without separators.
+export function markup(strings, ...values) {
+  let out = strings[0];
+  values.forEach((value, index) => {
+    out += part(value) + strings[index + 1];
   });
-  return out;
+  return new Markup(out);
 }
 
 const paths = {
@@ -53,23 +76,23 @@ const paths = {
 export function icon(name, { size = 20, label } = {}) {
   const body = paths[name];
   if (!body) throw new Error(`Unknown icon: ${name}`);
-  const a11y = label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"';
-  return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" ${a11y}>${body}</svg>`;
+  const a11y = label ? markup`role="img" aria-label="${label}"` : raw('aria-hidden="true"');
+  return markup`<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" ${a11y}>${raw(body)}</svg>`;
 }
 
-export const logo = `<svg class="logo-mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="var(--logo-check)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+export const logo = raw(`<svg class="logo-mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="var(--logo-check)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
 
 // Crops of the screenshots without the sidebar (see scripts/images.py), as [width, height].
 const details = { home: [940, 605], evidence: [940, 600], controls: [940, 530], frameworks: [940, 585] };
 
 // A screenshot of the app inside a light browser frame. `name` is a file stem in assets/images.
 export function screenshot(name, alt, { eager = false, caption, sizes = "(min-width: 1200px) 1120px, 94vw" } = {}) {
-  const load = eager ? 'fetchpriority="high"' : 'loading="lazy"';
-  let img = `<img src="/assets/images/${name}-1440.webp" srcset="/assets/images/${name}-1440.webp 1440w, /assets/images/${name}-2880.webp 2880w" sizes="${sizes}" width="1440" height="900" alt="${esc(alt)}" ${load} decoding="async">`;
+  const load = raw(eager ? 'fetchpriority="high"' : 'loading="lazy"');
+  let img = markup`<img src="/assets/images/${name}-1440.webp" srcset="/assets/images/${name}-1440.webp 1440w, /assets/images/${name}-2880.webp 2880w" sizes="${sizes}" width="1440" height="900" alt="${alt}" ${load} decoding="async">`;
   if (details[name]) {
     // On a phone the full screen is too small to read, so show the crop without the sidebar.
     const [w, h] = details[name];
-    img = `<picture><source media="(max-width: 760px)" srcset="/assets/images/${name}-detail-${w}.webp ${w}w, /assets/images/${name}-detail-${w * 2}.webp ${w * 2}w" sizes="94vw" width="${w}" height="${h}">${img}</picture>`;
+    img = markup`<picture><source media="(max-width: 760px)" srcset="/assets/images/${name}-detail-${w}.webp ${w}w, /assets/images/${name}-detail-${w * 2}.webp ${w * 2}w" sizes="94vw" width="${w}" height="${h}">${img}</picture>`;
   }
   return frame(img, caption);
 }
@@ -77,19 +100,20 @@ export function screenshot(name, alt, { eager = false, caption, sizes = "(min-wi
 // A crop of a screenshot without the sidebar (see scripts/images.py), for half-width sections.
 export function detail(name, alt) {
   const [w, h] = details[name];
-  const img = `<img src="/assets/images/${name}-detail-${w}.webp" srcset="/assets/images/${name}-detail-${w}.webp ${w}w, /assets/images/${name}-detail-${w * 2}.webp ${w * 2}w" sizes="(min-width: 960px) 660px, 94vw" width="${w}" height="${h}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
+  const img = markup`<img src="/assets/images/${name}-detail-${w}.webp" srcset="/assets/images/${name}-detail-${w}.webp ${w}w, /assets/images/${name}-detail-${w * 2}.webp ${w * 2}w" sizes="(min-width: 960px) 660px, 94vw" width="${w}" height="${h}" alt="${alt}" loading="lazy" decoding="async">`;
   return frame(img);
 }
 
 function frame(img, caption) {
-  return html`<figure class="shot">
+  return markup`<figure class="shot">
     <div class="shot-frame">${img}</div>
-    ${caption ? `<figcaption>${caption}</figcaption>` : ""}
+    ${caption ? markup`<figcaption>${caption}</figcaption>` : ""}
   </figure>`;
 }
 
+// Questions are text; answers are HTML written in this repository.
 export function faq(items) {
-  return html`<div class="faq">${items.map(
-    ([q, a]) => html`<details><summary><h3>${q}</h3><span class="faq-sign" aria-hidden="true"></span></summary><div class="faq-body">${a}</div></details>`,
+  return markup`<div class="faq">${items.map(
+    ([q, a]) => markup`<details><summary><h3>${q}</h3><span class="faq-sign" aria-hidden="true"></span></summary><div class="faq-body">${raw(a)}</div></details>`,
   )}</div>`;
 }

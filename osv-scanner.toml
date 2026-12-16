@@ -15,6 +15,12 @@ effectiveUntil = 2027-06-30
 reason = "Informational unmaintained advisory (no CVE) for chrono; tracked for migration to jiff/time"
 
 [[IgnoredVulns]]
+# Reason: Accepted risk (reviewed 2026-12-16). Same as deny.toml RUSTSEC-2026-0192.
+id = "RUSTSEC-2026-0192"
+effectiveUntil = 2027-06-30
+reason = "Informational unmaintained advisory (no CVE) for ttf-parser; it parses only fonts built into the binary, never user input; tracked for migration to skrifa"
+
+[[IgnoredVulns]]
 # Reason: Not shipped (reviewed 2026-12-14). libsqlite3-sys is listed in Cargo.lock only through
 # sqlx's optional sqlite feature, which no workspace crate enables; `cargo tree -i libsqlite3-sys
 # -e all` prints nothing and cargo-deny (which reads the real build graph) does not report it.
