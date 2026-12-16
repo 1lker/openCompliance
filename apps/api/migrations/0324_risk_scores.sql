@@ -82,6 +82,14 @@ BEGIN
         INTO previous
         FROM program_risk_revisions
         WHERE workspace_id = NEW.workspace_id AND risk_id = NEW.risk_id AND revision = NEW.revision - 1;
+        IF NOT FOUND AND NEW.revision = 2 THEN
+            -- A risk's first revision is its own row.
+            SELECT likelihood, likelihood_score, impact, impact_score, residual_likelihood, residual_likelihood_score,
+                   residual_impact, residual_impact_score
+            INTO previous
+            FROM program_risks
+            WHERE workspace_id = NEW.workspace_id AND id = NEW.risk_id;
+        END IF;
         IF FOUND THEN
             IF NEW.likelihood_score IS NULL AND NEW.likelihood IS NOT NULL AND NEW.likelihood = previous.likelihood THEN
                 NEW.likelihood_score := previous.likelihood_score;

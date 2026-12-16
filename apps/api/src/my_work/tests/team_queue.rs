@@ -1437,9 +1437,9 @@ async fn bulk_assign_five_mixed_items_moves_them_to_new_owner_and_is_idempotent(
 
     // The risk is rated 2 x 4 before its owner changes; the new owner's revision keeps those scores.
     sqlx::query(
-        "UPDATE program_risk_revisions
+        "UPDATE program_risks
          SET likelihood_score = 2, impact_score = 4, residual_likelihood_score = 1, residual_impact_score = 4
-         WHERE workspace_id = $1 AND risk_id = $2 AND revision = 1",
+         WHERE workspace_id = $1 AND id = $2",
     )
     .bind(&workspace)
     .bind(risk_id)

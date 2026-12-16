@@ -215,7 +215,10 @@ async fn vendor_contacts_and_levels_survive_both_owner_writers_and_keep_history(
     assert_eq!(current["contacts"][0]["phone"], "123");
     assert_eq!(
         current["risk"],
-        json!({"inherent":"high","residual":"medium"})
+        json!({
+            "inherent":"high", "inherentScores":{"likelihood":5,"impact":5},
+            "residual":"medium", "residualScores":{"likelihood":3,"impact":3}, "treatment":null
+        })
     );
 
     let clear = json!({"dataShared":"none","contacts":[],"risk":{"residual":null}});
