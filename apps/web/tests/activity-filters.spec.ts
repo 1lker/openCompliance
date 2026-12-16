@@ -1025,8 +1025,7 @@ test("drops malformed URL filter parameters before calling the activity API", as
 test("keeps the ISMS suggestion event types from the URL and names their rows", async ({ page }) => {
   await mockSession(page);
   const kinds = ["isms_register_suggestion_dismissed", "isms_register_suggestion_restored"];
-  const events = kinds.map((kind, index) =>
-    activityEvent(String(250 - index), kind, `2026-12-07T1${index}:00:00Z`, priya, { auditItemId: "software:vendor:4" }));
+  const events = kinds.map((kind, index) => activityEvent(String(250 - index), kind, `2026-12-07T1${index}:00:00Z`, priya));
   const seenUrls: URL[] = [];
   await page.route(activityPath, (route) => {
     seenUrls.push(new URL(route.request().url()));
