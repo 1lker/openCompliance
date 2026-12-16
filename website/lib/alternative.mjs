@@ -1,9 +1,10 @@
 import { site } from "../site.config.mjs";
-import { esc, faq, html, icon } from "./html.mjs";
+import { faq, icon, markup } from "./html.mjs";
 import { breadcrumbSchema, ctaBand } from "./layout.mjs";
 
 // An honest comparison page for people searching for an alternative to a hosted compliance tool.
 // Only state facts about the other product that its own public pages show, and date them.
+// Every value below is text; only the FAQ answers are HTML.
 export function alternative({ file, slug, vendor, checked, vendorFacts, strengths, questions, title, description }) {
   const path = `/${slug}`;
   const rows = [
@@ -33,29 +34,29 @@ export function alternative({ file, slug, vendor, checked, vendorFacts, strength
         mainEntity: questions.map(([q, a]) => ({
           "@type": "Question",
           name: q,
-          acceptedAnswer: { "@type": "Answer", text: stripTags(a) },
+          acceptedAnswer: { "@type": "Answer", text: stripTags(String(a)) },
         })),
       },
     ],
-    body: html`
+    body: markup`
 <section class="page-head">
   <div class="wrap">
-    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><a href="/open-source-compliance-software">Why open source</a><span aria-hidden="true">/</span><span aria-current="page">${esc(vendor)} alternative</span></nav>
-    <p class="eyebrow">${esc(vendor)} alternative</p>
-    <h1>An open-source alternative to ${esc(vendor)}</h1>
-    <p class="lead">Open Compliance is free, self-hosted compliance automation for SOC 2, ISO 27001, GDPR, HIPAA, the EU AI Act and 17 more frameworks. If you are comparing it with ${esc(vendor)}, here is an honest look at what is the same, what is different and who each one suits.</p>
-    <p class="byline">Last checked against ${esc(vendor)}'s public pages on <time datetime="${checked}">${longDate(checked)}</time> · <a href="${site.repo}/edit/main/website/pages/${file}">Suggest an edit</a></p>
+    <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a><span aria-hidden="true">/</span><a href="/open-source-compliance-software">Why open source</a><span aria-hidden="true">/</span><span aria-current="page">${vendor} alternative</span></nav>
+    <p class="eyebrow">${vendor} alternative</p>
+    <h1>An open-source alternative to ${vendor}</h1>
+    <p class="lead">Open Compliance is free, self-hosted compliance automation for SOC 2, ISO 27001, GDPR, HIPAA, the EU AI Act and 17 more frameworks. If you are comparing it with ${vendor}, here is an honest look at what is the same, what is different and who each one suits.</p>
+    <p class="byline">Last checked against ${vendor}'s public pages on <time datetime="${checked}">${longDate(checked)}</time> · <a href="${site.repo}/edit/main/website/pages/${file}">Suggest an edit</a></p>
   </div>
 </section>
 <section class="wrap narrow prose os-body">
-  <h2>Open Compliance and ${esc(vendor)} side by side</h2>
+  <h2>Open Compliance and ${vendor} side by side</h2>
   <div class="table-scroll">
   <table class="compare">
-    <thead><tr><th></th><th>Open Compliance</th><th>${esc(vendor)}</th></tr></thead>
-    <tbody>${rows.map(([k, a, b]) => `<tr><td>${k}</td><td>${a}</td><td>${b}</td></tr>`)}</tbody>
+    <thead><tr><th></th><th>Open Compliance</th><th>${vendor}</th></tr></thead>
+    <tbody>${rows.map(([k, a, b]) => markup`<tr><td>${k}</td><td>${a}</td><td>${b}</td></tr>`)}</tbody>
   </table>
   </div>
-  <p class="source-note">${vendorFacts.source} ${esc(vendor)} is a trademark of its owner and is named here only for comparison. Open Compliance is not affiliated with ${esc(vendor)}.</p>
+  <p class="source-note">${vendorFacts.source} ${vendor} is a trademark of its owner and is named here only for comparison. Open Compliance is not affiliated with ${vendor}.</p>
 
   <h2>What both do</h2>
   <p>Both track your controls, collect evidence from your cloud, code and identity tools on a schedule, manage policies and their acknowledgements, keep a risk register and vendor reviews, and give your auditor a place to see what they need. Neither one issues a SOC 2 report or an ISO 27001 certificate: that comes from a licensed CPA firm or an accredited certification body.</p>
@@ -69,10 +70,10 @@ export function alternative({ file, slug, vendor, checked, vendorFacts, strength
     <li>${icon("check", { size: 18 })}<span><strong>Incomplete evidence never passes.</strong> Connector health, source coverage and the check result are tracked separately.</span></li>
   </ul>
 
-  <h2>When ${esc(vendor)} may suit you better</h2>
-  <ul>${strengths.map((s) => `<li>${s}</li>`)}</ul>
+  <h2>When ${vendor} may suit you better</h2>
+  <ul>${strengths.map((s) => markup`<li>${s}</li>`)}</ul>
 
-  <h2>Moving from ${esc(vendor)}</h2>
+  <h2>Moving from ${vendor}</h2>
   <p>Open Compliance can import controls, evidence, policies and framework mappings from another platform's exports, so you do not start from zero. See <a href="${site.repo}/blob/main/docs/migrations.md">import from another platform</a>, then <a href="${site.repo}/blob/main/docs/self-hosting.md">install it on your own server</a> in a few minutes.</p>
 
   <h2>Questions</h2>
