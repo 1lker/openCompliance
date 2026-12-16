@@ -405,6 +405,8 @@ async fn an_administrator_creates_a_token_that_reads_status_until_it_is_revoked(
     );
     assert!(!stored(&pool, &workspace, secret).await);
     assert!(stored(&pool, &workspace, &id).await);
+
+    scim::only_administrators_can_map_a_group_and_changes_keep_their_actor().await;
 }
 
 #[tokio::test]
@@ -557,6 +559,8 @@ async fn a_token_is_refused_with_403_outside_its_scopes_and_with_401_on_every_se
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+
+    automation_scopes_are_independent_and_follow_current_permissions().await;
 }
 
 #[tokio::test]
@@ -929,6 +933,8 @@ async fn another_workspace_neither_sees_nor_revokes_a_token_and_each_token_reads
         ["api_token_status_read", "api_token_created"]
     );
     assert!(events.iter().all(|event| event["apiTokenName"] == "Second"));
+
+    scim::directory_access_requires_workspace_scope_and_an_active_admin().await;
 }
 
 #[tokio::test]
@@ -1157,4 +1163,203 @@ async fn a_token_tracks_administration_from_a_custom_role() {
     let response = send(&app, Method::GET, STATUS, token, None).await;
     assert_eq!(response.status, StatusCode::UNAUTHORIZED);
     assert_eq!(response.error(), "api_token_invalid");
+
+    scim::manual_roles_and_token_owners_survive_membership_changes().await;
 }
+
+async fn automation_scopes_are_independent_and_follow_current_permissions() {
+    async fn manager(pool: &PgPool, app: &Router, workspace: &str) -> String {
+        let cookie = sign_in(pool, app, workspace, "admin").await;
+        sqlx::query("UPDATE workspace_members SET presets=$2 WHERE workspace_id=$1")
+            .bind(workspace)
+            .bind(&[Preset::Administrator, Preset::ComplianceManager][..])
+            .execute(pool)
+            .await
+            .unwrap();
+        cookie
+    }
+
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let cookie = manager(&pool, &app, &workspace).await;
+    let expiry = register(&app, &cookie).await.body["expiry"]["defaultExpiresOn"].clone();
+    let directory = format!("/api/v1/scim/v2/{workspace}/Users");
+    let routes = [
+        ("read_records", Method::GET, "/api/v1/records?kind=controls"),
+        ("create_evidence", Method::POST, "/api/v1/evidence"),
+        (
+            "run_connector_check",
+            Method::POST,
+            "/api/v1/connector-runs",
+        ),
+        (
+            "export_audit_handoff",
+            Method::POST,
+            "/api/v1/audit-handoffs",
+        ),
+        ("read_status", Method::GET, STATUS),
+        ("scim", Method::GET, directory.as_str()),
+    ];
+    let mut values = Vec::new();
+    for (scope, _, _) in &routes {
+        let created = send(
+            &app,
+            Method::POST,
+            TOKENS,
+            Credentials::Session(&cookie),
+            Some(
+                json!({"requestId": scope, "name": scope, "scopes": [scope], "expiresOn": expiry}),
+            ),
+        )
+        .await;
+        assert_eq!(created.status, StatusCode::OK, "{scope}: {}", created.text);
+        let value = created.body["value"].as_str().unwrap().to_owned();
+        for (required, method, path) in &routes {
+            if scope != required {
+                let denied =
+                    send(&app, method.clone(), path, Credentials::Token(&value), None).await;
+                assert_eq!(denied.status, StatusCode::FORBIDDEN, "{scope} on {path}");
+                assert_eq!(denied.error(), "scope_not_granted");
+            }
+        }
+        values.push(value);
+    }
+    let mixed = send(
+        &app,
+        Method::POST,
+        TOKENS,
+        Credentials::Session(&cookie),
+        Some(json!({
+            "requestId": "mixed", "name": "mixed", "scopes": ["scim", "read_records"],
+            "expiresOn": expiry
+        })),
+    )
+    .await;
+    assert_eq!(mixed.status, StatusCode::BAD_REQUEST);
+    let read = Credentials::Token(&values[0]);
+    let page = send(&app, Method::GET, routes[0].2, read, None).await;
+    assert_eq!(page.status, StatusCode::OK, "{}", page.text);
+    let count: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events a JOIN api_tokens t
+         ON a.workspace_id=t.workspace_id AND a.api_token_id=t.id
+         WHERE a.workspace_id=$1 AND a.kind='api_token_records_read' AND t.name='read_records'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(count, 1);
+    let created = send(
+        &app,
+        Method::POST,
+        "/api/controls",
+        Credentials::Session(&cookie),
+        Some(json!({
+            "workspaceId": workspace, "memberId": "admin", "requestId": "create-control",
+            "title": "Access", "objective": "Review access", "scope": "Production",
+            "ownerMemberId": "admin", "applicability": "applicable", "nextReviewOn": "2030-03-01"
+        })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let id = created.body["control"]["id"].as_str().unwrap();
+    let path = format!("/api/v1/records?kind=controls&id={id}");
+    let detail = send(&app, Method::GET, &path, read, None).await;
+    assert_eq!(detail.status, StatusCode::OK, "{}", detail.text);
+    let evidence = json!({
+        "controlId": id, "requestId": "access-review", "expectedRevision": 1,
+        "title": "Access review", "evidenceOn": "2026-01-01", "documentReference": "ref-1"
+    });
+    let submit = Credentials::Token(&values[1]);
+    let saved = send(
+        &app,
+        Method::POST,
+        routes[1].2,
+        submit,
+        Some(evidence.clone()),
+    )
+    .await;
+    assert_eq!(saved.status, StatusCode::CREATED, "{}", saved.text);
+    let replay = send(&app, Method::POST, routes[1].2, submit, Some(evidence)).await;
+    assert_eq!(replay.status, StatusCode::OK, "{}", replay.text);
+    assert_eq!(saved.body["evidence"]["id"], replay.body["evidence"]["id"]);
+    let other = access::random_token().unwrap();
+    let other_cookie = manager(&pool, &app, &other).await;
+    let foreign = send(&app, Method::POST, TOKENS, Credentials::Session(&other_cookie),
+        Some(json!({"name":"foreign", "requestId":"foreign", "scopes":["read_records"], "expiresOn":expiry}))).await;
+    let other_token = Credentials::Token(foreign.body["value"].as_str().unwrap());
+    let hidden = send(&app, Method::GET, &path, other_token, None).await;
+    let missing = send(
+        &app,
+        Method::GET,
+        "/api/v1/records?kind=controls&id=9223372036854775807",
+        other_token,
+        None,
+    )
+    .await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND);
+    assert_eq!(hidden.text, missing.text);
+    let audit_id = "d71a3302-e213-489c-af6d-4260d53f401a";
+    let hidden = send(
+        &app,
+        Method::POST,
+        routes[3].2,
+        Credentials::Token(&values[3]),
+        Some(json!({"engagementId": audit_id})),
+    )
+    .await;
+    assert_eq!(hidden.status, StatusCode::NOT_FOUND, "{}", hidden.text);
+    let sibling = send(
+        &app,
+        Method::GET,
+        "/api/v1/records?kind=audits&id=reviewers",
+        read,
+        None,
+    )
+    .await;
+    assert_eq!(sibling.status, StatusCode::BAD_REQUEST);
+    // Keep administration but remove program management. Exports must stop immediately.
+    sqlx::query(
+        "WITH added AS (
+            INSERT INTO workspace_custom_roles (workspace_id, name, grants)
+            VALUES ($1, 'Administration only', $2) RETURNING id
+         )
+         UPDATE workspace_members SET custom_role_id=(SELECT id FROM added),
+            presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1",
+    )
+    .bind(&workspace)
+    .bind(json!([{"capability":"workspace_administration","reach":"workspace"}]))
+    .execute(&pool)
+    .await
+    .unwrap();
+    let denied = send(
+        &app,
+        Method::POST,
+        routes[3].2,
+        Credentials::Token(&values[3]),
+        Some(json!({"engagementId":"1"})),
+    )
+    .await;
+    assert_eq!(denied.status, StatusCode::UNAUTHORIZED);
+    let status = send(
+        &app,
+        Method::GET,
+        STATUS,
+        Credentials::Token(&values[4]),
+        None,
+    )
+    .await;
+    assert_eq!(status.status, StatusCode::OK);
+    sqlx::query("UPDATE workspace_members SET custom_role_id=NULL, presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for ((_, method, path), value) in routes.iter().zip(&values) {
+        let denied = send(&app, method.clone(), path, Credentials::Token(value), None).await;
+        assert_eq!(denied.status, StatusCode::UNAUTHORIZED, "{path}");
+    }
+}
+
+mod scim;

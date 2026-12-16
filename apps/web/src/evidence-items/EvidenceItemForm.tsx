@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { INTERVAL_LABELS } from "../controls/evidenceType";
 import { clearFieldProblem, fieldStatus, hasFieldProblems, type FieldProblems } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   ITEM_CADENCE_LABELS, ITEM_NEED_LABELS, ITEM_TYPE_LABELS,
@@ -88,7 +89,6 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
   return (
     <FormDrawer
       title={item ? t("evidence.editEvidenceItem") : t("evidence.addEvidenceItem")}
-      subtitle={item ? t("evidence.savingRecordsANewRevisionEarlierRevisions") : undefined}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
@@ -99,13 +99,22 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
       error={error && !hasFieldProblems(problems) ? error : undefined}
       onFormChange={() => setDirty(true)}
     >
+      <FormSection title={t("evidence.basics")} description={item ? t("evidence.savingRecordsANewRevisionEarlierRevisions") : undefined}>
       <TextInput label={t("evidence.name")} value={name} onChange={(value) => { setName(value); setDirty(true); clearProblem("name"); }}
         isRequired hasAutoFocus isDisabled={busy} status={fieldStatus(problems, "name")} />
       <TextArea label={t("evidence.description")} description={t("evidence.oneLineOnWhatTheEvidenceShows")} value={description} rows={2}
         onChange={(value) => { setDescription(value); setDirty(true); clearProblem("description"); }}
         isRequired isDisabled={busy} status={fieldStatus(problems, "description")} />
+      <FieldPair>
       <Selector label={t("evidence.type")} value={type} options={options(ITEM_TYPE_LABELS)} isDisabled={busy}
         onChange={(value) => { if (has(ITEM_TYPE_LABELS, value)) { setType(value); setDirty(true); } }} />
+      <TextInput label={t("evidence.providedBy")} description={t("evidence.theRoleThatUsuallyProvidesItSuch")}
+        value={providingRole} onChange={(value) => { setProvidingRole(value); setDirty(true); clearProblem("providingRole"); }}
+        isRequired isDisabled={busy} status={fieldStatus(problems, "providingRole")} />
+      </FieldPair>
+      </FormSection>
+      <FormSection title={t("evidence.collection")}>
+      <FieldPair>
       <Selector label={t("evidence.howOften")} value={cadence} options={options(ITEM_CADENCE_LABELS)} isDisabled={busy}
         onChange={(value) => { if (has(ITEM_CADENCE_LABELS, value)) { setCadence(value); setDirty(true); } }} />
       {cadence === "periodic" && (
@@ -113,15 +122,14 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
           value={interval} options={options(INTERVAL_LABELS)} hasClear isOptional isDisabled={busy}
           onChange={(value) => { setInterval(has(INTERVAL_LABELS, value) ? value : null); setDirty(true); }} />
       )}
-      <TextInput label={t("evidence.providedBy")} description={t("evidence.theRoleThatUsuallyProvidesItSuch")}
-        value={providingRole} onChange={(value) => { setProvidingRole(value); setDirty(true); clearProblem("providingRole"); }}
-        isRequired isDisabled={busy} status={fieldStatus(problems, "providingRole")} />
+      </FieldPair>
       <Selector label={t("evidence.need")} value={need} options={options(ITEM_NEED_LABELS)} isDisabled={busy}
         onChange={(value) => { if (has(ITEM_NEED_LABELS, value)) { setNeed(value); setDirty(true); } }} />
       {need === "required" && (
         <TextArea label={t("evidence.requiredWhen")} description={t("evidence.leaveEmptyWhenItIsAlwaysRequired")} value={requiredWhen} rows={2}
           isOptional isDisabled={busy} onChange={(value) => { setRequiredWhen(value); setDirty(true); }} />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

@@ -13,6 +13,7 @@ test-support = []
 axum.workspace = true
 chrono.workspace = true
 getrandom.workspace = true
+image.workspace = true
 openidconnect.workspace = true
 reqwest.workspace = true
 ring.workspace = true

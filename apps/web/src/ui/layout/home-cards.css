@@ -1,7 +1,7 @@
 /*
- * Home's cards (HomeCards.tsx). The frame is the record page's section card (record-page.css): a hairline, the
- * container radius, a tinted title bar (`--spacing-3` × `--spacing-5`) with the title at the body size, semibold, and a
- * `--spacing-5` inset. Every space and size is a token.
+ * Home's cards (HomeCards.tsx): a hairline frame at the container radius on the surface, the title at the body size,
+ * semibold, on the card's own surface (no tinted bar, no rule under it), and a `--spacing-5` inset. Every space and
+ * size is a token.
  */
 
 /* ── Card ── */
@@ -15,16 +15,17 @@
   background: var(--color-background-surface);
 }
 
-.oc-home-card-head,
-.oc-home-group[data-framed="true"] > .oc-home-group-head {
+.oc-home-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--spacing-3);
-  min-block-size: var(--spacing-11);
-  padding: var(--spacing-3) var(--spacing-5);
-  background: var(--color-background-muted);
-  border-block-end: 1px solid var(--color-border);
+  min-block-size: var(--spacing-8);
+  padding: var(--spacing-4) var(--spacing-5) 0;
+}
+
+.oc-home-card-head + .oc-home-card-body {
+  padding-block-start: var(--spacing-3);
 }
 
 .oc-home-card-title {
@@ -155,46 +156,12 @@
   display: none;
 }
 
-/* A group drawn as a card of its own: the tinted bar is the trigger. */
-.oc-home-group[data-framed="true"] {
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-container);
-  background: var(--color-background-surface);
-}
-
-.oc-home-group[data-framed="true"] > .oc-home-group-head {
-  padding: 0;
-}
-
-.oc-home-group[data-framed="true"][data-open="false"] > .oc-home-group-head {
-  border-block-end: 0;
-}
-
-.oc-home-group[data-framed="true"] .oc-home-group-trigger,
-.oc-home-group[data-framed="true"][data-open="false"] .oc-home-group-trigger {
-  min-block-size: var(--spacing-11);
-  padding: var(--spacing-3) var(--spacing-5);
-  font-size: var(--text-body-size);
-}
-
-.oc-home-group[data-framed="true"] > .oc-home-group-body {
-  padding: var(--spacing-2) var(--spacing-5) var(--spacing-1);
-}
-
-.oc-home-group[data-framed="true"] .oc-home-group-foot {
-  margin-inline: calc(-1 * var(--spacing-5));
-  margin-block-start: var(--spacing-1);
-  padding: var(--spacing-1-5) var(--spacing-5);
-  border-block-start: 1px solid var(--color-border);
-}
-
-/* A late or due group's card carries a thin rule of its tone down its start edge. */
-.oc-home-group[data-framed="true"] {
+/* A late or due band carries a thin rule of its tone down its start edge. */
+.oc-home-group {
   position: relative;
 }
 
-.oc-home-group[data-framed="true"]:is([data-tone="danger"], [data-tone="attention"])::before {
+.oc-home-group:is([data-tone="danger"], [data-tone="attention"])::before {
   content: "";
   position: absolute;
   inset-block: 0;
@@ -204,7 +171,7 @@
   pointer-events: none;
 }
 
-.oc-home-group[data-framed="true"][data-tone="attention"]::before {
+.oc-home-group[data-tone="attention"]::before {
   background: var(--color-warning);
 }
 
@@ -216,6 +183,28 @@
   -webkit-line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
+}
+
+/* A title with its source's mark: the mark keeps its place and the name takes the clamp. */
+.oc-home-group .oc-list-row-trigger .oc-mark {
+  flex-wrap: nowrap;
+}
+
+.oc-home-group .oc-list-row-trigger .oc-mark-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-inline-size: 0;
+}
+
+/* Beside the urgency at the row's end there is room for one line of title; the full title is in the peek. */
+@media (width >= 40rem) {
+  .oc-home-group .oc-list-row-trigger,
+  .oc-home-group .oc-list-row-lead,
+  .oc-home-group .oc-list-row-trigger .oc-mark-name {
+    -webkit-line-clamp: 1;
+  }
 }
 
 /* ── Figure ── */
@@ -238,6 +227,120 @@
 .oc-home-figure-unit {
   font-size: var(--text-body-size);
   color: var(--color-text-secondary);
+}
+
+/* ── Summary band ── */
+/* One frame; the hairlines between tiles are the frame's own colour showing through a 1 px gap. */
+.oc-home-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background: var(--color-border);
+}
+
+/* No figure has answered yet: no empty frame. */
+.oc-home-summary:empty,
+.oc-home-focus-summary:has(> .oc-home-summary:empty) {
+  display: none;
+}
+
+.oc-home-summary-tile {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  background: var(--color-background-surface);
+}
+
+.oc-home-summary-tile > a {
+  display: flex;
+  align-items: stretch;
+  flex: 1;
+  min-inline-size: 0;
+  text-decoration: none;
+}
+
+.oc-home-summary-tile > a:hover {
+  background: var(--color-overlay-hover);
+}
+
+.oc-home-summary-tile > a:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: -2px;
+}
+
+.oc-home-summary-tile-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  flex: 1;
+  min-inline-size: 0;
+  padding: var(--spacing-4) var(--spacing-5) var(--spacing-5);
+}
+
+.oc-home-summary-label {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--color-text-secondary);
+}
+
+.oc-home-summary .oc-home-figure-value {
+  font-size: var(--font-size-3xl);
+  line-height: var(--text-display-3-leading);
+}
+
+.oc-home-summary .oc-home-figure[data-tone="danger"] .oc-home-figure-value {
+  color: var(--color-text-error);
+}
+
+.oc-home-summary-detail {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A line wraps rather than hide a fact (a flagged count at the end of a line on a phone). */
+.oc-home-summary-detail > * {
+  overflow-wrap: anywhere;
+}
+
+.oc-home-summary-action {
+  display: flex;
+  padding: 0 var(--spacing-5) var(--spacing-2);
+}
+
+.oc-home-summary-action > .oc-action-link:first-child {
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}
+
+.oc-home-summary-tile:has(> .oc-home-summary-action) .oc-home-summary-tile-body {
+  padding-block-end: var(--spacing-2);
+}
+
+
+.oc-home-summary-chart {
+  display: block;
+  margin-block-start: auto;
+  padding-block-start: var(--spacing-2);
+}
+
+@media (width < 40rem) {
+  .oc-home-summary-tile:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .oc-home-summary-tile-body {
+    padding: var(--spacing-3) var(--spacing-4) var(--spacing-4);
+  }
+  .oc-home-summary-action {
+    padding-inline: var(--spacing-4);
+  }
 }
 
 /* ── Count lines (a legend, a card of counts) ── */
@@ -408,6 +511,16 @@
   gap: var(--spacing-5);
 }
 
+/* A named list under other content of the same card: a hairline on the card's content edge, then its name. */
+.oc-home-meters[data-headed="true"] {
+  gap: var(--spacing-3);
+}
+
+.oc-home-meters[data-headed="true"]:not(:first-child) {
+  padding-block-start: var(--spacing-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
 .oc-home-meter {
   display: flex;
   flex-direction: column;
@@ -501,14 +614,15 @@
   gap: var(--spacing-5);
 }
 
+.oc-home-focus-summary { order: 0; min-inline-size: 0; }
 .oc-home-focus-rail { display: contents; }
-.oc-home-focus-lead { order: 1; min-inline-size: 0; }
 .oc-home-focus-main { order: 2; min-inline-size: 0; }
 .oc-home-focus-coverage { order: 3; }
 .oc-home-focus-setup { order: 4; min-inline-size: 0; }
 .oc-home-focus-activity { order: 5; min-inline-size: 0; }
 
-.oc-home-focus-coverage {
+.oc-home-focus-coverage,
+.oc-home-focus-setup {
   display: flex;
   flex-direction: column;
   gap: var(--spacing-5);
@@ -520,8 +634,9 @@
     display: grid;
     align-items: start;
     grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
-    grid-template-rows: auto 1fr;
+    grid-template-rows: auto auto 1fr;
     grid-template-areas:
+      "summary summary"
       "main rail"
       "activity rail";
     column-gap: var(--spacing-8);
@@ -529,8 +644,18 @@
   }
   .oc-home-focus:not([data-has-main]) {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "summary" "rail" "activity";
+  }
+  .oc-home-focus:not([data-has-summary]) {
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      "main rail"
+      "activity rail";
+  }
+  .oc-home-focus:not([data-has-summary]):not([data-has-main]) {
     grid-template-areas: "rail" "activity";
   }
+  .oc-home-focus-summary { grid-area: summary; }
   .oc-home-focus-main { grid-area: main; }
   .oc-home-focus-activity { grid-area: activity; }
   .oc-home-focus-rail {

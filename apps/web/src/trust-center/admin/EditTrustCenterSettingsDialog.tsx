@@ -1,3 +1,6 @@
+import { formatCount } from "../../ui/format";
+import { i18n } from "../../i18n";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -17,6 +20,8 @@ import {
   type TrustCenterSettings,
 } from "../types";
 
+const translate = i18n.getFixedT(null, "trust-center");
+
 type Field = "title" | "summary";
 
 interface FieldErrors {
@@ -34,7 +39,7 @@ export interface EditTrustCenterSettingsInput {
 
 const NEUTRAL = "neutral";
 const ACCENT_OPTIONS = [
-  { value: NEUTRAL, label: "Neutral" },
+  { value: NEUTRAL, label: "accent.neutral" },
   ...(Object.entries(brandAccentLabels) as [BrandAccent, string][]).map(([value, label]) => ({ value, label })),
 ];
 
@@ -44,10 +49,10 @@ function isBrandAccent(value: string): value is BrandAccent {
 
 function validateTitle(value: string): string | undefined {
   const trimmed = value.trim();
-  if (!trimmed) return "Enter a public heading.";
-  if (/\p{Cc}/u.test(trimmed)) return "Remove control characters from the public heading.";
+  if (!trimmed) return translate("validation.heading");
+  if (/\p{Cc}/u.test(trimmed)) return translate("validation.headingCharacters");
   if ([...trimmed].length > TRUST_CENTER_TITLE_MAX_CHARS) {
-    return `Enter a public heading of up to ${TRUST_CENTER_TITLE_MAX_CHARS} characters.`;
+    return translate("validation.headingMax", { max: formatCount(TRUST_CENTER_TITLE_MAX_CHARS) });
   }
   return undefined;
 }
@@ -55,9 +60,9 @@ function validateTitle(value: string): string | undefined {
 function validateSummary(value: string): string | undefined {
   const trimmed = value.trim();
   if (!trimmed) return undefined;
-  if (trimmed.includes("\0")) return "Remove control characters from the public summary.";
+  if (trimmed.includes("\0")) return translate("validation.summaryCharacters");
   if ([...trimmed].length > TRUST_CENTER_SUMMARY_MAX_CHARS) {
-    return `Enter a public summary of up to ${TRUST_CENTER_SUMMARY_MAX_CHARS.toLocaleString("en")} characters.`;
+    return translate("validation.summaryMax", { max: formatCount(TRUST_CENTER_SUMMARY_MAX_CHARS) });
   }
   return undefined;
 }
@@ -92,6 +97,7 @@ export default function EditTrustCenterSettingsDialog({
   onClose: () => void;
   onSubmit: (input: EditTrustCenterSettingsInput) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const [title, setTitle] = useState(settings.title);
   const [summary, setSummary] = useState(settings.summary ?? "");
   const [accent, setAccent] = useState<string>(settings.brandAccent ?? NEUTRAL);
@@ -179,9 +185,9 @@ export default function EditTrustCenterSettingsDialog({
   return (
     <FormDialog
       isOpen
-      title="Edit public page"
-      subtitle="How the public Trust Center introduces you and looks."
-      submitLabel="Save changes"
+      title={t("page.edit")}
+      subtitle={t("page.hint")}
+      submitLabel={t("save")}
       isSubmitting={busy || reading}
       error={serverError.shown || undefined}
       formRef={formRef}
@@ -190,7 +196,7 @@ export default function EditTrustCenterSettingsDialog({
       onSubmit={() => void submit()}
     >
       <TextInput
-        label="Public heading"
+        label={t("page.heading")}
         value={title}
         hasAutoFocus
         isDisabled={busy}
@@ -208,7 +214,7 @@ export default function EditTrustCenterSettingsDialog({
         status={errors.title ? { type: "error", message: errors.title } : undefined}
       />
       <TextArea
-        label="Public summary"
+        label={t("document.summary")}
         value={summary}
         rows={4}
         maxLength={TRUST_CENTER_SUMMARY_MAX_CHARS}
@@ -228,16 +234,16 @@ export default function EditTrustCenterSettingsDialog({
         status={errors.summary ? { type: "error", message: errors.summary } : undefined}
       />
       <Selector
-        label="Accent"
-        description="Buttons, links and focus rings on the public page take this colour."
-        options={ACCENT_OPTIONS}
+        label={t("page.accent")}
+        description={t("page.colour")}
+        options={ACCENT_OPTIONS.map(({ value, label }) => ({ value, label: t(label) }))}
         value={accent}
         onChange={(value) => setAccent(value ?? NEUTRAL)}
         isDisabled={busy}
       />
       <FileInput
-        label="Favicon"
-        description="A square PNG or ICO file up to 32 KB, shown in the browser tab."
+        label={t("page.icon")}
+        description={t("page.iconHint")}
         accept=".png,.ico,image/png,image/x-icon,image/vnd.microsoft.icon"
         mode="input"
         value={file}
@@ -253,10 +259,10 @@ export default function EditTrustCenterSettingsDialog({
       {settings.faviconUrl && !file && (
         <InlineRow>
           {removeFavicon
-            ? <Text color="secondary">The favicon is removed when you save.</Text>
-            : <><FaviconPreview src={settings.faviconUrl} alt="Current favicon" /><Text color="secondary">Current favicon</Text></>}
+            ? <Text color="secondary">{t("page.removing")}</Text>
+            : <><FaviconPreview src={settings.faviconUrl} alt={t("page.current")} /><Text color="secondary">{t("page.current")}</Text></>}
           <Button
-            label={removeFavicon ? "Keep it" : "Remove"}
+            label={removeFavicon ? t("page.keep") : t("remove")}
             variant="ghost"
             isDisabled={busy}
             onClick={() => setRemoveFavicon((current) => !current)}

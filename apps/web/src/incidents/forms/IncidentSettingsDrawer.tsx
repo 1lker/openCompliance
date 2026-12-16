@@ -2,7 +2,6 @@ import { formatCount, translate } from "../../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -10,14 +9,18 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../../api";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
-import { ContentStack, FormRow, PageFailure } from "../../ui/layout";
+import { ContentStack, PageFailure } from "../../ui/layout";
+import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { DEFAULT_SEVERITY_TIERS } from "../display";
+import { EXERCISE_TYPE_LABELS } from "../exercise";
 import { useIncidentCacheSync, useIncidentSettings } from "../queries";
 import { updateIncidentSettings } from "../transport";
 import {
+  EXERCISE_TYPES,
   INCIDENT_SEVERITIES,
+  type ExerciseType,
   type IncidentSettings,
   type IncidentSeverity,
   type SeverityTierSetting,
@@ -56,12 +59,15 @@ type TierDraft = {
 };
 
 type SettingsDraft = {
+  /** Months between exercises of each type; a type with no number has no schedule. */
+  exerciseMonths: Record<ExerciseType, number | undefined>;
   breachDueSoonHours: number | undefined;
   tiers: TierDraft[];
 };
 
 const MIN_DUE_SOON_HOURS = 1;
 const MAX_DUE_SOON_HOURS = 71;
+const MAX_EXERCISE_MONTHS = 60;
 
 function canonicalTier(severity: IncidentSeverity, configured: readonly SeverityTierSetting[]): TierDraft {
   const fallback = DEFAULT_SEVERITY_TIERS.find((tier) => tier.severity === severity)!;
@@ -77,7 +83,10 @@ function canonicalTier(severity: IncidentSeverity, configured: readonly Severity
 
 function buildSettingsDraft(settings: IncidentSettings | undefined): SettingsDraft {
   const configured = settings?.severityTiers ?? [];
+  const months = (exerciseType: ExerciseType) =>
+    settings?.exerciseSchedule.find((item) => item.exerciseType === exerciseType)?.intervalMonths ?? undefined;
   return {
+    exerciseMonths: { tabletop: months("tabletop"), technical_restore: months("technical_restore"), failover: months("failover") },
     breachDueSoonHours: settings?.breachDueSoonHours ?? undefined,
     tiers: INCIDENT_SEVERITIES.map((severity) => canonicalTier(severity, configured)),
   };
@@ -85,6 +94,7 @@ function buildSettingsDraft(settings: IncidentSettings | undefined): SettingsDra
 
 function sameDraft(left: SettingsDraft, right: SettingsDraft): boolean {
   if (left.breachDueSoonHours !== right.breachDueSoonHours) return false;
+  if (EXERCISE_TYPES.some((exerciseType) => left.exerciseMonths[exerciseType] !== right.exerciseMonths[exerciseType])) return false;
   if (left.tiers.length !== right.tiers.length) return false;
   return left.tiers.every((tier, index) => {
     const other = right.tiers[index];
@@ -150,7 +160,6 @@ export function IncidentSettingsDrawer({
   const [focusCount, setFocusCount] = useState(0);
   const hydratedForOpen = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
-  const reminderHeadingId = useId();
   const tiersHeadingId = useId();
   const write = useIncidentWrite(onAccessChange);
   const { syncSavedSettings } = useIncidentCacheSync(access);
@@ -232,6 +241,15 @@ export function IncidentSettingsDrawer({
       return;
     }
 
+    const badInterval = EXERCISE_TYPES.some((exerciseType) => {
+      const value = draft.exerciseMonths[exerciseType];
+      return value !== undefined && (!Number.isSafeInteger(value) || value < 1 || value > MAX_EXERCISE_MONTHS);
+    });
+    if (badInterval) {
+      write.setError(t("enterMonthsBetweenExercisesFrom1To60"));
+      return;
+    }
+
     const breachDueSoonHours = draft.breachDueSoonHours ?? null;
     void write.run(
       (requestId, signal) => updateIncidentSettings(
@@ -239,6 +257,10 @@ export function IncidentSettingsDrawer({
         requestId,
         {
           breachDueSoonHours,
+          exerciseSchedule: EXERCISE_TYPES.map((exerciseType) => ({
+            exerciseType,
+            intervalMonths: draft.exerciseMonths[exerciseType] ?? null,
+          })),
           severityTiers: draft.tiers.map((tier) => ({
             severity: tier.severity,
             label: trimText(tier.label),
@@ -262,7 +284,6 @@ export function IncidentSettingsDrawer({
       cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={t("incidentSettings")}
-      subtitle={t("configureBreachDueSoonRemindersAndWorkspace")}
       size="wide"
       onClose={onClose}
       onSubmit={submit}
@@ -295,9 +316,7 @@ export function IncidentSettingsDrawer({
         <RegionSkeleton label={t("loadingIncidentSettings")} rows={3} />
       ) : sourceSettings ? (
         <>
-          <Heading id={reminderHeadingId} level={3} accessibilityLevel={2}>
-            {t("personalDataBreachReminderWindow")}</Heading>
-
+          <FormSection title={t("personalDataBreachReminderWindow")}>
           <NumberInput
             label={t("dueSoonReminderWindow")}
             units={t("hours")}
@@ -327,10 +346,29 @@ export function IncidentSettingsDrawer({
             status={fieldStatus(problem, "breachDueSoonHours")}
           />
 
-          <Divider />
-          <Heading id={tiersHeadingId} level={3} accessibilityLevel={2}>
-            {t("severityTiers")}</Heading>
-
+          </FormSection>
+          <FormSection title={t("exerciseSchedule")} description={t("howOftenEachExerciseTypeIsHeld")}>
+          {EXERCISE_TYPES.map((exerciseType) => (
+            <NumberInput
+              key={exerciseType}
+              label={EXERCISE_TYPE_LABELS[exerciseType]}
+              units={t("months")}
+              value={draft.exerciseMonths[exerciseType]}
+              hasClear
+              isIntegerOnly
+              isOptional
+              isDisabled={write.busy}
+              onChange={(value) => {
+                setDraft((current) => ({
+                  ...current,
+                  exerciseMonths: { ...current.exerciseMonths, [exerciseType]: value ?? undefined },
+                }));
+                write.clearError();
+              }}
+            />
+          ))}
+          </FormSection>
+          <FormSection title={t("severityTiers")}>
           {draft.tiers.map((tier, index) => {
             const labelField: SettingsField = `tier:${tier.severity}:label`;
             const criteriaField: SettingsField = `tier:${tier.severity}:criteria`;
@@ -342,7 +380,7 @@ export function IncidentSettingsDrawer({
                 {index > 0 && <Divider />}
                 <ContentStack role="group" aria-labelledby={tierHeadingId}>
                   <Text id={tierHeadingId} type="label">{tierHeading}</Text>
-                  <FormRow>
+                  <FieldPair>
                     <TextInput
                       label={t("label")}
                       value={tier.label}
@@ -391,7 +429,7 @@ export function IncidentSettingsDrawer({
                       }}
                       status={fieldStatus(problem, slaField)}
                     />
-                  </FormRow>
+                  </FieldPair>
                   <TextArea
                     label={t("criteria")}
                     value={tier.criteria}
@@ -411,6 +449,7 @@ export function IncidentSettingsDrawer({
               </Fragment>
             );
           })}
+          </FormSection>
         </>
       ) : null}
     </FormDrawer>

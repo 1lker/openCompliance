@@ -11,6 +11,8 @@ export type SettingRowProps = {
   description?: ReactNode;
   /** The setting's value as plain text, or the one control that changes it, at the row's end on the label's line. */
   value?: ReactNode;
+  /** Keep a short selector intact and let it move below the label when both cannot fit. */
+  keepValueWhole?: boolean;
 };
 
 /**
@@ -19,10 +21,18 @@ export type SettingRowProps = {
  * centres its value on the label, so a button beside the value does not sit lower than the label. Below 640 px the
  * value moves under the text. Rows live in a `SettingRows`, which draws them as one bordered group.
  */
-export function SettingRow({ label, description, value }: SettingRowProps) {
+export function SettingRow({ label, description, value, keepValueWhole }: SettingRowProps) {
   return (
-    <li className="oc-setting-row" data-described={description ? "true" : undefined}>
-      <VStack gap={0.5} className="oc-setting-row-text">
+    <li
+      className="oc-setting-row"
+      data-described={description ? "true" : undefined}
+      style={keepValueWhole ? { flexWrap: "wrap", rowGap: "var(--spacing-2)" } : undefined}
+    >
+      <VStack
+        gap={0.5}
+        className="oc-setting-row-text"
+        style={keepValueWhole ? { flexBasis: "min-content", minInlineSize: "min(100%, 12rem)" } : undefined}
+      >
         <Text type="label">{label}</Text>
         {description && <Text type="supporting" color="secondary" className="oc-setting-row-description">{description}</Text>}
       </VStack>

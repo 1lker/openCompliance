@@ -25,6 +25,7 @@ export const viewPaths = {
   policies: "/policies",
   "assigned-policies": "/assigned-policies",
   members: "/settings/members",
+  "scim": "/settings/scim",
   "api-tokens": "/settings/api-tokens",
   "ai-assistants": "/settings/ai-assistants",
   activity: "/settings/activity",

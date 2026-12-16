@@ -9,6 +9,7 @@ import {
 } from "../evidence-retention/types";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
+import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
 import { controlEventLabels } from "./controlEventLabels";
 import {
   isDsrEventKind,
@@ -64,8 +65,15 @@ const labels = new Map<string, string | (() => string)>([
   ["access_issued", "Access granted"],
   ["access_revoked", "Access revoked"],
   ["api_token_created", "API token created"],
+  ["scim_sync", () => i18n.t("scim:scim_sync")],
+  ["scim_contact_changed", () => i18n.t("scim:scim_contact_changed")],
+  ["scim_mapping_changed", () => i18n.t("scim:scim_mapping_changed")],
   ["api_token_revoked", "API token revoked"],
   ["api_token_refused", "API token refused"],
+  ["api_token_records_read", () => i18n.t("automation.events.api_token_records_read")],
+  ["api_token_evidence_requested", () => i18n.t("automation.events.api_token_evidence_requested")],
+  ["api_token_connector_requested", () => i18n.t("automation.events.api_token_connector_requested")],
+  ["api_token_handoff_requested", () => i18n.t("automation.events.api_token_handoff_requested")],
   ["api_token_status_read", "Status read with an API token"],
   ["ai_drafting_settings_read", "AI drafting settings viewed"],
   ["ai_drafting_settings_saved", "AI drafting settings saved"],
@@ -92,6 +100,8 @@ const labels = new Map<string, string | (() => string)>([
   ["custom_role_assigned", "Custom role assigned"],
   ["custom_role_removed", "Custom role removed"],
   ["member_role_changed", "Member role changed"],
+  ["member_language_changed", () => i18n.t("account.changed")],
+  ["workspace_language_changed", () => i18n.t("workspaceLanguage.changed")],
   ["workspace_name_changed", "Workspace name changed"],
   ["workspace_website_changed", "Workspace website changed"],
   ["workspace_logo_changed", "Workspace logo changed"],
@@ -326,6 +336,7 @@ const labels = new Map<string, string | (() => string)>([
   ["trust_center_document_published", "Trust Center document published"],
   ["trust_center_document_updated", "Trust Center document updated"],
   ["trust_center_document_withdrawn", "Trust Center document withdrawn"],
+  ["trust_center_update_published", () => i18n.t("trust-updates:activityPublished")],
   ["trust_center_settings_updated", "Trust Center settings updated"],
   ["trust_center_access_approved", "Trust Center access request approved"],
   ["trust_center_access_declined", "Trust Center access request declined"],
@@ -412,6 +423,7 @@ export const ALL_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set(labels.keys
  * Kept in parity with `apps/api/crates/views/src/workspace_activity/labels.rs::VIEWED_EVENT_KINDS`.
  */
 export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
+  "api_token_records_read",
   "api_token_status_read",
   "ai_drafting_settings_read",
   "ai_assistant_read",
@@ -533,6 +545,7 @@ export { SYSTEM_RETENTION_ACTOR, SYSTEM_RETENTION_ACTOR_LABEL };
 export function systemActorLabel(id: string): string | null {
   if (id === "system") return "System";
   if (id === SYSTEM_RETENTION_ACTOR) return SYSTEM_RETENTION_ACTOR_LABEL;
+  if (id === TRUST_CENTER_ACTOR) return trustCenterActor().displayName;
   return null;
 }
 
@@ -544,6 +557,7 @@ export function eventActor(event: ActivityEvent) {
     }
     return eventPerson(event.actor, event.actorMemberId);
   }
+  if (event.memberId === TRUST_CENTER_ACTOR) return trustCenterActor();
   if (event.memberId === SYSTEM_RETENTION_ACTOR) {
     return { id: SYSTEM_RETENTION_ACTOR, displayName: SYSTEM_RETENTION_ACTOR_LABEL };
   }

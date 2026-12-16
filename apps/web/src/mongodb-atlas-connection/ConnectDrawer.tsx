@@ -2,6 +2,7 @@ import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { isValidAtlasId, isValidClientId } from "./catalog";
 
@@ -73,7 +74,6 @@ export function ConnectDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={TITLES[mode]}
-      subtitle={t("providers.mongodbAtlas.verifiesYourServerCredentialAndConnectsThisMongoDB")}
       submitLabel={SUBMIT_LABELS[mode]}
       isSubmitting={busy}
       isDirty={isDirty}
@@ -86,6 +86,7 @@ export function ConnectDrawer({
       }}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.connection")} description={t("providers.mongodbAtlas.verifiesYourServerCredentialAndConnectsThisMongoDB")}>
       <TextInput
         label={t("providers.common.organizationID")}
         description={defaultOrgId
@@ -112,6 +113,7 @@ export function ConnectDrawer({
         hasSpellCheck={false}
         status={(submitted || touchedClient) && clientError ? { type: "error", message: clientError } : undefined}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

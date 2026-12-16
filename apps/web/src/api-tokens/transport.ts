@@ -1,3 +1,4 @@
+import { i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
@@ -26,6 +27,10 @@ export type CreatedApiToken = { token: ApiTokenRow; value: string | null };
 
 /** What each scope lets a token do, least first, as the API lists them. */
 export const apiTokenScopes: Record<ApiTokenScope, { label: string; description: string }> = {
+  scim: {
+    get label() { return i18n.t("settings.sections.scim"); },
+    get description() { return i18n.t("scim:scope"); },
+  },
   read_status: {
     label: "Read status",
     description: "How many checks passed, failed or lack evidence, and when the latest ran. No evidence or records.",
@@ -41,6 +46,22 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
   record_changes: {
     label: "Record changes",
     description: "Submit non-code change records to the change register. Reads no status, evidence or other records.",
+  },
+  read_records: {
+    get label() { return i18n.t("automation.read_records.label"); },
+    get description() { return i18n.t("automation.read_records.description"); },
+  },
+  create_evidence: {
+    get label() { return i18n.t("automation.create_evidence.label"); },
+    get description() { return i18n.t("automation.create_evidence.description"); },
+  },
+  run_connector_check: {
+    get label() { return i18n.t("automation.run_connector_check.label"); },
+    get description() { return i18n.t("automation.run_connector_check.description"); },
+  },
+  export_audit_handoff: {
+    get label() { return i18n.t("automation.export_audit_handoff.label"); },
+    get description() { return i18n.t("automation.export_audit_handoff.description"); },
   },
   ai_assistant: {
     label: "AI assistant",

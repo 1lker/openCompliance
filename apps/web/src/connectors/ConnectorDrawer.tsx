@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useState } from "react";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { providerDisplay } from "./providerDisplay";
 import { parseRepositories, type Connector } from "./transport";
@@ -41,12 +42,13 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
 
   return (
     <FormDrawer title={title}
-      subtitle={isScope
-        ? t("connectors.readsOnlyTheRepositoriesSelectedHereEarlier", { name: provider })
-        : t("connectors.checksTheNewCredentialWithADry", { name: provider })}
       onClose={onClose} onSubmit={submit} submitLabel={isScope ? t("connectors.saveScope") : t("connectors.rotateSecret")} isSubmitting={busy}
       isDirty={text !== opened}
       disabledReason={valid ? undefined : isScope ? t("connectors.enterEachRepositoryAsOwnerNameOne") : t("connectors.enterAFileNameOrPathInside")} error={error || undefined}>
+      <FormSection title={isScope ? t("providers.common.scope") : t("providers.common.credentials")}
+        description={isScope
+          ? t("connectors.readsOnlyTheRepositoriesSelectedHereEarlier", { name: provider })
+          : t("connectors.checksTheNewCredentialWithADry", { name: provider })}>
       {isScope ? (
         <TextArea label={t("connectors.repositories")} description={t("connectors.enterEachRepositoryAsOwnerNameOne")} value={text} onChange={setText}
           isDisabled={busy} />
@@ -54,6 +56,7 @@ export default function ConnectorDrawer({ task, connector, busy, error, onScope,
         <TextInput label={t("connectors.secretReference")} description={t("connectors.enterAFileNameOrPathInside")} value={text} onChange={setText}
           isDisabled={busy} autoComplete="off" hasSpellCheck={false} />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

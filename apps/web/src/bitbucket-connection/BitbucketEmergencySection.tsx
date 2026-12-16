@@ -17,6 +17,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Actions, EmptyState, InlineRow, MachineText, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -517,7 +518,6 @@ export function RetrospectiveApprovalDrawer({
     <FormDrawer
       isOpen
       title={t("providers.common.recordRetrospectiveApproval")}
-      subtitle={t("providers.bitbucket.recordsOrReplacesAnIndependentRetrospectiveApprovalApproval")}
       size="wide"
       submitLabel={t("providers.common.recordApproval")}
       isSubmitting={busy}
@@ -527,6 +527,7 @@ export function RetrospectiveApprovalDrawer({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.pullRequest2")}>
       <Selector
         label={t("providers.common.repository")}
         value={repositoryUuid || undefined}
@@ -549,6 +550,8 @@ export function RetrospectiveApprovalDrawer({
         isDisabled={busy}
         status={submitted && prError ? { type: "error", message: prError } : undefined}
       />
+      </FormSection>
+      <FormSection title={t("providers.common.approval")} description={t("providers.bitbucket.recordsOrReplacesAnIndependentRetrospectiveApprovalApproval")}>
       <TextInput
         label={t("providers.bitbucket.bitbucketUserUUID")}
         type="text"
@@ -574,6 +577,7 @@ export function RetrospectiveApprovalDrawer({
         isDisabled={busy}
         status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

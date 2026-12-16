@@ -16,6 +16,7 @@ import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
@@ -139,6 +140,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
       error={error ? t(error) : undefined}
       formRef={formRef}
     >
+      <FormSection title={t("panelSections.basics")}>
       <TextInput
         label={t("myWork.task.title")}
         value={title}
@@ -159,6 +161,8 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         isDisabled={busy}
         status={submitted && detailsError ? { type: "error", message: detailsError } : undefined}
       />
+      </FormSection>
+      <FormSection title={t("panelSections.ownershipAndSchedule")}>
       <PersonPicker
         access={access}
         role="operator"
@@ -174,6 +178,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         isDisabled={busy}
         status={submitted && ownerError ? { type: "error", message: ownerError } : undefined}
       />
+      <FieldPair>
       <DateField
         label={t("myWork.task.dueDate")}
         value={dueOn}
@@ -195,6 +200,8 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
         }}
         options={adHocRepeats.map((value) => ({ value, label: t(`myWork.task.repeat.${value}`) }))}
       />
+      </FieldPair>
+      </FormSection>
     </FormDrawer>
   );
 }

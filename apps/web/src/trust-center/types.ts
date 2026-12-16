@@ -1,4 +1,6 @@
 import type { components } from "../generated/schema";
+import { isProgramRecordId } from "../program-scope/transport";
+import { isRecord, isTimestamp, isTrimmedText } from "../shared/decoders";
 import { TEXT_MAX, TITLE_MAX } from "../shared/limits";
 
 export type TrustCenterOverview = components["schemas"]["TrustCenterOverview"];
@@ -26,16 +28,32 @@ export type BrandAccent = components["schemas"]["BrandAccent"];
 export type TrustCenterFaq = components["schemas"]["TrustCenterFaq"];
 export type CustomDomain = components["schemas"]["CustomDomain"];
 export type CheckCustomDomainBody = components["schemas"]["CheckCustomDomain"];
+export type TrustCenterUpdate = components["schemas"]["TrustCenterUpdate"];
+export type TrustCenterUpdatePage = components["schemas"]["TrustCenterUpdatePage"];
+export type PublishTrustCenterUpdate = components["schemas"]["PublishTrustCenterUpdate"];
+export type PublishUpdateInput = Pick<PublishTrustCenterUpdate, "requestId" | "title" | "body">;
+
+export const UPDATE_TITLE_MAX = TITLE_MAX;
+export const UPDATE_BODY_MAX = 4_000;
+
+/** The same public fields appear on the visitor page and in the operator's publication history. */
+export function isTrustCenterUpdate(value: unknown): value is TrustCenterUpdate {
+  return isRecord(value)
+    && isProgramRecordId(value.id)
+    && isTrimmedText(value.title, UPDATE_TITLE_MAX)
+    && isTrimmedText(value.body, UPDATE_BODY_MAX)
+    && isTimestamp(value.publishedAt);
+}
 
 /** Every accent a Trust Center can take, with its name, in the order the settings offer them. */
 export const brandAccentLabels: Record<BrandAccent, string> = {
-  blue: "Blue",
-  violet: "Violet",
-  teal: "Teal",
-  cyan: "Cyan",
-  pink: "Pink",
-  orange: "Orange",
-  amber: "Amber",
+  blue: "accent.blue",
+  violet: "accent.violet",
+  teal: "accent.teal",
+  cyan: "accent.cyan",
+  pink: "accent.pink",
+  orange: "accent.orange",
+  amber: "accent.amber",
 };
 
 /** Largest favicon the server takes, in bytes. */
@@ -70,6 +88,7 @@ export interface UpdatePublishedDocumentInput {
 export interface UpdateSettingsInput {
   publicVisible?: boolean;
   indexingEnabled?: boolean;
+  privacyRequestsEnabled?: boolean;
   subprocessorsEnabled: boolean;
   title?: string;
   summary?: string | null;
@@ -97,8 +116,8 @@ export interface AccessRequestDecisionResult {
 }
 
 export const documentAccessLabels: Record<TrustCenterDocumentAccess, string> = {
-  public: "Anyone",
-  on_request: "On request",
+  public: "document.anyone",
+  on_request: "document.request",
 };
 
 export const TRUST_CENTER_NDA_MAX_CHARS = 10_000;

@@ -1,4 +1,4 @@
-//! One plain-text email to one address, for a feature crate that sits below the notification
+//! One email to one address, for a feature crate that sits below the notification
 //! settings.
 //!
 //! The server's mail settings live with notifications in `views`; a crate below it, such as the
@@ -7,6 +7,8 @@
 //! a recording mailer and never reach a mail server.
 
 use std::{future::Future, pin::Pin, sync::Arc};
+
+use crate::workspace_logo::PrintLogo;
 
 /// Why an email was not handed to the mail server.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -19,9 +21,17 @@ pub enum MailFailure {
 
 pub type MailFuture<'a> = Pin<Box<dyn Future<Output = Result<(), MailFailure>> + Send + 'a>>;
 
-/// Sends one plain-text email.
+/// Sends one email, written as plain text. With the workspace's `logo` the same text also goes
+/// out as an HTML part under the logo, which travels inside the message; without one the email is
+/// plain text only.
 pub trait OutboundMail: Send + Sync {
-    fn send<'a>(&'a self, to: &'a str, subject: String, body: String) -> MailFuture<'a>;
+    fn send<'a>(
+        &'a self,
+        to: &'a str,
+        subject: String,
+        body: String,
+        logo: Option<PrintLogo>,
+    ) -> MailFuture<'a>;
 }
 
 /// The server's mailer, present as an extension only when email is configured.

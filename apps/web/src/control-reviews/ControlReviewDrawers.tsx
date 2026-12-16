@@ -14,6 +14,7 @@ import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { lifecycleEntry } from "../ui/status/LifecycleText";
@@ -93,6 +94,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
       submitLabel={outcome === "changed" ? t("continue") : t("recordReview")} isSubmitting={busy} error={error || undefined}
       disabledReason={missing}
       isDirty={Boolean(note) || outcome !== null || nextReview !== offeredDate(schedule)}>
+      <FormSection title={t("review")}>
       <RadioList label={t("outcome")} value={outcome ?? ""} isRequired isDisabled={busy}
         onChange={(value) => { if ((OUTCOMES as readonly string[]).includes(value)) setOutcome(value as ControlReviewOutcome); }}>
         {OUTCOMES.map((item) => (
@@ -106,8 +108,9 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
           onEntryErrorChange={(entry) => setDateRejected(entry !== null)}
           description={t("leaveEmptyIfNone")} isOptional isDisabled={busy} />
       )}
+      </FormSection>
       {needsWork && (
-        <>
+        <FormSection title={t("remediation")}>
           <PersonPicker access={access} role="operator" label={t("fixOwner")} value={owner}
             onChange={setOwner} onAuthFailure={onAccessChange} isRequired isDisabled={busy}
             knownPeople={control.owner ? [control.owner] : undefined} />
@@ -117,7 +120,7 @@ export function RecordReviewDrawer({ access, control, schedule, busy, error, onC
               <RadioListItem key={item} value={item} label={t("reviewDays", { severity: t(item), days: formatCount(SEVERITY_SLA_DAYS[item]) })} />
             ))}
           </RadioList>
-        </>
+        </FormSection>
       )}
     </FormDrawer>
   );

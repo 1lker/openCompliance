@@ -1,3 +1,5 @@
+import { WebsiteSuggestions } from "./WebsiteSuggestions";
+import { reachesSection } from "../workspace-session/capabilities";
 import { useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
@@ -17,7 +19,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useQuery } from "@tanstack/react-query";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { logoSource, workspaceBrandQuery, workspaceLogoDataQuery } from "../settings/workspaceBrand";
 import { TEXT_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField, toDateValue } from "../ui/DateField";
@@ -454,6 +458,9 @@ function LoadedQuestionnairePage({
   const today = todayUtc();
   const isVendorEnded = vendor.status === "ended";
   const canUpload = canUploadDocuments(access);
+  // The print file can leave the app, so the workspace's logo is read ahead of the click.
+  const brand = useQuery(workspaceBrandQuery(access));
+  const logoData = useQuery(workspaceLogoDataQuery(access, brand.data));
 
   const vm = useVendorQuestionnaire({
     access,
@@ -594,6 +601,7 @@ function LoadedQuestionnairePage({
       vm.answers,
       today,
       `${questionnaireFileSlug(vendor.name, vm.data.tier)}.html`,
+      { path: brand.data ? logoSource(brand.data) : undefined, data: logoData.data },
     );
     toast.done(outcome === "printed" ? tVendor("printableQuestionnaireOpened") : tVendor("printableQuestionnaireDownloaded"));
   }
@@ -775,9 +783,7 @@ function LoadedQuestionnairePage({
             title={documentPicker.mode === "upload"
               ? reviewDocumentUploadTitles.questionnaire
               : reviewDocumentPickerTitles.questionnaire}
-            subtitle={documentPicker.mode === "upload"
-              ? reviewDocumentUploadSubtitle
-              : reviewDocumentPickerSubtitle}
+            subtitle={vendor.name}
             size="wide"
             returnFocusFallbackRef={documentTriggerRef}
             onClose={() => setOverlay(null)}
@@ -790,7 +796,11 @@ function LoadedQuestionnairePage({
             disabledReason={documentPicker.disabledReason}
             error={documentPicker.mode === "upload" ? (documentPicker.uploadError ?? undefined) : undefined}
           >
-            <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef} />
+            <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef}>
+              <Text type="supporting" color="secondary">
+                {documentPicker.mode === "upload" ? reviewDocumentUploadSubtitle : reviewDocumentPickerSubtitle}
+              </Text>
+            </DocumentVersionPickerFields>
           </FormDrawer>
         )}
       </OverlayPresence>
@@ -892,6 +902,18 @@ function LoadedQuestionnairePage({
         />
       ) : (
         <>
+          {!readOnly && vm.data && reachesSection(access, "manageVendors") && (
+            <WebsiteSuggestions
+              key={vendor.id}
+              access={access}
+              vendor={vendor}
+              questions={vm.data.questions}
+              answers={vm.answers}
+              onConfirm={vm.setAnswer}
+              disabled={actionsBlocked || vm.isClearingDraft || continuing}
+              onAccessChange={onAccessChange}
+            />
+          )}
           {!readOnly && (
             <Region
               title={tVendor("completedQuestionnaire")}

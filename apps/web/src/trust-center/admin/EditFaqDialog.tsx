@@ -1,3 +1,6 @@
+import { formatCount } from "../../ui/format";
+import { i18n } from "../../i18n";
+import { useTranslation } from "react-i18next";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
@@ -8,6 +11,8 @@ import {
   type TrustCenterFaq,
 } from "../types";
 
+const translate = i18n.getFixedT(null, "trust-center");
+
 type Problems = { question?: string; answer?: string };
 
 /** What is wrong with a question and its answer, if anything. */
@@ -15,14 +20,14 @@ export function faqProblems(faq: TrustCenterFaq): Problems {
   const question = faq.question.trim();
   const answer = faq.answer.trim();
   const problems: Problems = {};
-  if (!question) problems.question = "Enter a question.";
-  else if (/[\r\n]/.test(question)) problems.question = "Keep the question to one line.";
+  if (!question) problems.question = translate("faq.missingQuestion");
+  else if (/[\r\n]/.test(question)) problems.question = translate("faq.line");
   else if ([...question].length > TRUST_CENTER_FAQ_QUESTION_MAX_CHARS) {
-    problems.question = `Enter up to ${TRUST_CENTER_FAQ_QUESTION_MAX_CHARS} characters.`;
+    problems.question = translate("validation.max", { max: formatCount(TRUST_CENTER_FAQ_QUESTION_MAX_CHARS) });
   }
-  if (!answer) problems.answer = "Enter an answer.";
+  if (!answer) problems.answer = translate("faq.missingAnswer");
   else if ([...answer].length > TRUST_CENTER_FAQ_ANSWER_MAX_CHARS) {
-    problems.answer = `Enter up to ${TRUST_CENTER_FAQ_ANSWER_MAX_CHARS.toLocaleString("en")} characters.`;
+    problems.answer = translate("validation.max", { max: formatCount(TRUST_CENTER_FAQ_ANSWER_MAX_CHARS) });
   }
   return problems;
 }
@@ -45,6 +50,7 @@ export default function EditFaqDialog({
   onClose: () => void;
   onSubmit: (faq: TrustCenterFaq) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const [question, setQuestion] = useState(faq?.question ?? "");
   const [answer, setAnswer] = useState(faq?.answer ?? "");
   const [problems, setProblems] = useState<Problems>({});
@@ -60,16 +66,16 @@ export default function EditFaqDialog({
   return (
     <FormDialog
       isOpen
-      title={faq ? "Edit question" : "Add question"}
-      subtitle="Shown on the public Trust Center."
-      submitLabel={faq ? "Save question" : "Add question"}
+      title={faq ? t("faq.edit") : t("faq.add")}
+      subtitle={t("visible")}
+      submitLabel={faq ? t("faq.save") : t("faq.add")}
       isSubmitting={busy}
       error={error || undefined}
       onClose={onClose}
       onSubmit={submit}
     >
       <TextInput
-        label="Question"
+        label={t("faq.question")}
         value={question}
         isDisabled={busy}
         onChange={(value) => {
@@ -79,7 +85,7 @@ export default function EditFaqDialog({
         status={problems.question ? { type: "error", message: problems.question } : undefined}
       />
       <TextArea
-        label="Answer"
+        label={t("faq.answer")}
         value={answer}
         rows={4}
         maxLength={TRUST_CENTER_FAQ_ANSWER_MAX_CHARS}

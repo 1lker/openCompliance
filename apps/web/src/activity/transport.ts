@@ -3,7 +3,6 @@ import { isControlDate } from "../controls/transport";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import {
   isEvidenceRetentionClass,
-  SYSTEM_RETENTION_ACTOR,
   type EvidenceRetentionClass,
 } from "../evidence-retention/types";
 import type { components, paths } from "../generated/schema";
@@ -26,6 +25,7 @@ import { controlEventLabels, dueDateChanged } from "./controlEventLabels";
 import {
   activityApiQueryParams,
   DEFAULT_ACTIVITY_FILTERS,
+  isActivityMemberId,
   isValidActivityRecordId,
   type ActivityQueryFilters,
   type ActivityRecordType,
@@ -469,10 +469,6 @@ function decodeDocumentTarget(kind: string, { documentId, documentVersion }: Rec
     return { documentId: id, documentVersion: version };
   }
   throw new Error("Invalid activity document target");
-}
-
-function isActivityMemberId(value: unknown): value is string {
-  return value === SYSTEM_RETENTION_ACTOR || isValidId(value);
 }
 
 function decodePreviousMember(kind: string, { previousMemberId }: Record<string, unknown>): string | null {

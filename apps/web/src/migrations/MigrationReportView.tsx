@@ -210,10 +210,13 @@ export default function MigrationReportView({
       </PeekBlock>
 
       {vm.detailSourceLinks.length > 0 && (
-        <Region
+        <PeekBlock
           title={t("migrations.recordIds")}
-          level={3}
-          meta={shown(vm.detailSourceLinks.length, vm.hasMoreDetailLinks)}
+          actions={(
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {shown(vm.detailSourceLinks.length, vm.hasMoreDetailLinks)}
+            </Text>
+          )}
         >
           <ContentStack>
             {vm.detailSourceLinks.map((link) => {
@@ -243,14 +246,17 @@ export default function MigrationReportView({
               );
             })}
           </ContentStack>
-        </Region>
+        </PeekBlock>
       )}
 
       {vm.detailUnresolvedItems.length > 0 && (
-        <Region
+        <PeekBlock
           title={t("migrations.unresolvedIds")}
-          level={3}
-          meta={shown(vm.detailUnresolvedItems.length, vm.hasMoreDetailUnresolved)}
+          actions={(
+            <Text type="supporting" color="secondary" hasTabularNumbers>
+              {shown(vm.detailUnresolvedItems.length, vm.hasMoreDetailUnresolved)}
+            </Text>
+          )}
         >
           <ContentStack>
             {vm.detailUnresolvedItems.map((item) => {
@@ -266,7 +272,7 @@ export default function MigrationReportView({
               );
             })}
           </ContentStack>
-        </Region>
+        </PeekBlock>
       )}
     </InfoDrawer>
   );

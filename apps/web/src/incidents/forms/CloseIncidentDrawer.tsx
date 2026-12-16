@@ -4,7 +4,6 @@ import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Divider } from "@astryxdesign/core/Divider";
-import { Heading } from "@astryxdesign/core/Heading";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -14,12 +13,14 @@ import type { ApiError, WorkspaceAccess } from "../../api";
 import { DateField } from "../../ui/DateField";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { ContentStack, Facts, InlineRow } from "../../ui/layout";
+import { FieldPair, FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { PersonPicker } from "../../ui/pickers/PersonPicker";
 import { BreachClockText, NotificationDecisionText } from "../display";
 import { useIncidentCacheSync } from "../queries";
 import { incidentDetailHref } from "../route";
 import { closeIncident } from "../transport";
+import { exerciseCloseBlocker, missedTarget } from "../exercise";
 import { isBreachKind, type IncidentDetail } from "../types";
 import {
   focusFirstInvalid,
@@ -49,6 +50,8 @@ export interface CloseIncidentDrawerProps {
   onSaved: (incident: IncidentDetail, message: string) => void;
   onAccessChange: (error?: ApiError) => void;
   onOpenBreachAssessment?: () => void;
+  /** Opens the exercise record form, for an exercise that cannot close until its results are recorded. */
+  onOpenExerciseRecord?: () => void;
 }
 
 type CloseField =
@@ -104,6 +107,7 @@ export function CloseIncidentDrawer({
   onSaved,
   onAccessChange,
   onOpenBreachAssessment,
+  onOpenExerciseRecord,
 }: CloseIncidentDrawerProps) {
   const { t } = useTranslation("incidents-actions-registers");
   const [rootCause, setRootCause] = useState(incident.rootCause ?? "");
@@ -144,8 +148,15 @@ export function CloseIncidentDrawer({
   const isBreach = isBreachKind(incident.kind);
   const missingBreach = useMemo(() => missingBreachPrerequisites(incident), [incident]);
   const blockedByBreach = missingBreach.length > 0;
+  // An exercise closes only with its record and an answer for each target: a measured result or why there is none.
+  const exerciseBlocker = incident.isExercise && !blockedByBreach ? exerciseCloseBlocker(incident.exercise ?? null) : null;
+  const blocked = blockedByBreach || exerciseBlocker !== null;
+  const needsCorrectiveAction = incident.isExercise
+    && missedTarget(incident.exercise ?? null)
+    && incident.followUpItems.length === 0;
+  const closeLabel = incident.isExercise ? t("closeExercise") : t("closeIncident");
 
-  const isDirty = !blockedByBreach && (
+  const isDirty = !blocked && (
     rootCause !== (incident.rootCause ?? "")
     || correctiveActions !== (incident.correctiveActions ?? "")
     || lessonsLearned !== (incident.lessonsLearned ?? "")
@@ -229,6 +240,10 @@ export function CloseIncidentDrawer({
       );
       return;
     }
+    if (needsCorrectiveAction && followUps.length === 0) {
+      write.setError(t("aMissedTargetNeedsAtLeastOneFollowUpItem"));
+      return;
+    }
     if (followUps.length > MAX_LINKED_SELECTIONS) {
       write.setError(t("addAtMostFollowUpItemsWhen", { limit: formatCount(MAX_LINKED_SELECTIONS) }));
       return;
@@ -283,27 +298,43 @@ export function CloseIncidentDrawer({
   return (
     <FormDrawer
       isOpen={isOpen}
-      title={t("closeIncident")}
-      subtitle={
-        blockedByBreach
-          ? `${incident.reference} · ${incident.title}`
-          : t("recordRootCauseCorrectiveActionsAndFollow", { reference: incident.reference })
-      }
+      title={closeLabel}
+      subtitle={`${incident.reference} · ${incident.title}`}
       size="wide"
       onClose={onClose}
-      onSubmit={blockedByBreach ? onOpenBreachAssessment : submit}
+      onSubmit={blockedByBreach ? onOpenBreachAssessment : exerciseBlocker ? onOpenExerciseRecord : submit}
       submitLabel={
         blockedByBreach
           ? (onOpenBreachAssessment ? t("openBreachAssessment") : undefined)
-          : t("closeIncident")
+          : exerciseBlocker
+            ? (onOpenExerciseRecord ? (exerciseBlocker === "record" ? t("addExerciseRecord") : t("enterResults")) : undefined)
+            : closeLabel
       }
-      cancelLabel={blockedByBreach ? t("close") : t("cancel")}
+      cancelLabel={blocked ? t("close") : t("cancel")}
       isSubmitting={write.busy}
       isDirty={isDirty}
-      error={blockedByBreach ? undefined : (write.error || undefined)}
+      error={blocked ? undefined : (write.error || undefined)}
       onFormChange={write.clearError}
       formRef={formRef}
     >
+      {exerciseBlocker && (
+        <Banner
+          status="warning"
+          title={exerciseBlocker === "record" ? t("addTheExerciseRecordBeforeClosing") : t("aTargetHasNoMeasuredResult")}
+          description={exerciseBlocker === "record"
+            ? t("theExerciseCannotCloseWithoutItsRecord")
+            : t("enterTheResultOrWhyItWasNotMeasuredBeforeClosing")}
+        />
+      )}
+
+      {!blocked && needsCorrectiveAction && (
+        <Banner
+          status="info"
+          title={t("aTargetWasMissed")}
+          description={t("aMissedTargetNeedsAtLeastOneFollowUpItem")}
+        />
+      )}
+
       {isBreach && (
         blockedByBreach ? (
           <Banner
@@ -316,7 +347,7 @@ export function CloseIncidentDrawer({
             ) : undefined}
           />
         ) : (
-          <ContentStack>
+          <FormSection title={t("breachNotification")}>
             <Facts
               placement="page"
               items={[
@@ -342,13 +373,13 @@ export function CloseIncidentDrawer({
                 },
               ]}
             />
-            <Divider />
-          </ContentStack>
+          </FormSection>
         )
       )}
 
-      {!blockedByBreach && (
+      {!blocked && (
         <>
+          <FormSection title={t("sectionReview")}>
           <TextArea
             label={t("rootCause")}
             value={rootCause}
@@ -398,22 +429,9 @@ export function CloseIncidentDrawer({
             isDisabled={write.busy}
             error={dateProblem}
           />
+          </FormSection>
 
-          <Divider />
-          <ContentStack>
-            <InlineRow justify="between">
-              <Heading id={followUpsHeadingId} level={3} accessibilityLevel={2}>
-                {t("followUpItems")}</Heading>
-              <Button
-                type="button"
-                label={t("addFollowUpItem")}
-                variant="secondary"
-                isDisabled={write.busy || followUps.length >= MAX_LINKED_SELECTIONS}
-                onClick={addFollowUp}
-              />
-            </InlineRow>
-            <Text color="secondary">
-              {t("trackCorrectiveActionsAssignedAfterClosure")}</Text>
+          <FormSection title={t("followUpItems")} description={t("trackCorrectiveActionsAssignedAfterClosure")}>
 
             {followUps.map((item, index) => {
               const number = index + 1;
@@ -448,6 +466,7 @@ export function CloseIncidentDrawer({
                     isDisabled={write.busy}
                     status={fieldStatus(problem, titleField)}
                   />
+                  <FieldPair>
                   <PersonPicker
                     access={access}
                     role="operator"
@@ -467,10 +486,20 @@ export function CloseIncidentDrawer({
                     isDisabled={write.busy}
                     status={fieldStatus(problem, dueField)}
                   />
+                  </FieldPair>
                 </ContentStack>
               );
             })}
-          </ContentStack>
+            <InlineRow>
+              <Button
+                type="button"
+                label={t("addFollowUpItem")}
+                variant="secondary"
+                isDisabled={write.busy || followUps.length >= MAX_LINKED_SELECTIONS}
+                onClick={addFollowUp}
+              />
+            </InlineRow>
+          </FormSection>
         </>
       )}
     </FormDrawer>

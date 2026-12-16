@@ -87,6 +87,7 @@ function ReviewPeek({
     <PeekPanel
       title={review?.title ?? t("managementReview")}
       subtitle={review ? t("reviewRevision", { id: review.id, revision: formatCount(review.revision) }) : undefined}
+      status={detail && review ? <ReviewStatusText status={review.status} /> : undefined}
       isOpen
       focusKey={reviewId}
       hasNavigation={hasNavigation}
@@ -123,7 +124,6 @@ function ReviewPeek({
       ) : detail && review ? (
         <>
           <ContentStack>
-            <ReviewStatusText status={review.status} />
             <Facts placement="peek">
               <MetadataListItem label={t("meetingDate")}>
                 {review.status === "completed" ? (

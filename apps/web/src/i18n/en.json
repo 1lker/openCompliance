@@ -46,7 +46,35 @@
     "revision": "Vendor revision {{number}}",
     "loading": "Loading transfer assessments",
     "missing": "Not recorded in this version",
-    "signHint": "Your name and the date will be saved with this decision."
+    "signHint": "Your name and the date will be saved with this decision.",
+    "sectionTransfer": "Transfer",
+    "sectionAssessment": "Assessment",
+    "sectionDecision": "Decision"
+  },
+  "automation": {
+    "scopes": "Choose only the access this script needs. Up to {{count}} requests per minute. The token is shown once.",
+    "read_records": {
+      "label": "Read records",
+      "description": "List and open records you can access, including evidence in check results."
+    },
+    "create_evidence": {
+      "label": "Create evidence",
+      "description": "Add document references to controls you can update."
+    },
+    "run_connector_check": {
+      "label": "Run connector checks",
+      "description": "Start checks on configured connections. Results require separate read access."
+    },
+    "export_audit_handoff": {
+      "label": "Export audit handoffs",
+      "description": "Download signed archives with the selected evidence and documents."
+    },
+    "events": {
+      "api_token_records_read": "Records requested with an API token",
+      "api_token_evidence_requested": "Evidence submission requested with an API token",
+      "api_token_connector_requested": "Connector run requested with an API token",
+      "api_token_handoff_requested": "Audit handoff requested with an API token"
+    }
   },
   "trustCenter": {
     "publishChanged": "A newer version was added while the PDF was being checked. Review the version and try again.",
@@ -54,10 +82,34 @@
   },
   "account": {
     "language": "Interface language",
+    "scope": "Your choice applies on all your devices.",
     "local": "Applies only to this browser.",
     "temporary": "This browser couldn’t save your choice. It applies until you reload.",
-    "auto": "Browser ({{language}})",
-    "preview": "Date and number format"
+    "automatic": "Auto",
+    "unavailable": "Language unavailable",
+    "follow": "Follow browser language",
+    "browser": "Browser language · {{language}}",
+    "workspace": "Workspace default · {{language}}",
+    "preview": "Date and number format",
+    "loading": "Loading your language",
+    "loadError": "Could not load your language",
+    "refreshError": "Could not refresh your language",
+    "retry": "Retry",
+    "saved": "Language saved to your account",
+    "saveError": "Could not save your language. Try again.",
+    "changed": "Account language changed"
+  },
+  "workspaceLanguage": {
+    "label": "Default language",
+    "hint": "Used on Auto when the browser language isn’t available.",
+    "part": "default language",
+    "loading": "Loading the default language",
+    "unavailable": "Not available",
+    "loadError": "Could not load the default language",
+    "refreshError": "Could not refresh the default language",
+    "saved": "Default language saved",
+    "saveError": "Could not save the default language. Try again.",
+    "changed": "Workspace language changed"
   },
   "scopeReturn": {
     "action": "Bring back into scope",
@@ -68,7 +120,8 @@
     "reasonHint": "Explain why this entry is back in scope.",
     "reasonError": "Enter a reason.",
     "length": "Use up to {{limit}} characters.",
-    "saved": "New period saved for {{name}}."
+    "saved": "New period saved for {{name}}.",
+    "descriptionTitle": "Description"
   },
   "setupCheck": {
     "result": "Server and connector checks",
@@ -96,6 +149,7 @@
     "policies": "Sign in to view policies",
     "assigned-policies": "Sign in to view assigned policies",
     "members": "Sign in to manage members",
+    "scim": "Sign in to manage SCIM provisioning",
     "api-tokens": "Sign in to manage API tokens",
     "ai-assistants": "Sign in to connect an AI assistant",
     "my-work": "Sign in to view my work",
@@ -272,6 +326,7 @@
       "audits": "Audits",
       "notifications": "Notifications",
       "evidence-retention": "Evidence retention",
+      "scim": "SCIM provisioning",
       "api-tokens": "API tokens",
       "ai-assistants": "AI assistants",
       "company-profile": "Company profile",
@@ -365,7 +420,9 @@
     "emptyList": "Add a risk in Risks first.",
     "noMatch": "No matching risks.",
     "moreMatch": "Type more of the risk title to narrow the list.",
-    "loadFailed": "Could not load risks."
+    "loadFailed": "Could not load risks.",
+    "basics": "Basics",
+    "ownershipAndLinks": "Ownership and links"
   },
   "cookies": {
     "publicationEvent": "Cookie banner published",

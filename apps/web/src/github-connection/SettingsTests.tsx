@@ -11,6 +11,7 @@ import { featureOffReason } from "../test-catalog/display";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, EmptyState, InlineRow, MachineText, PageFailure, Region, RegisterTable, TightStack } from "../ui/layout";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -198,7 +199,11 @@ export function SettingsTestsDrawer({ tests }: { tests: SettingsTestsHook }) {
   if (!target) return null;
   return (
     <InfoDrawer title={target.name} subtitle={t("providers.github.repositorySettingsTests")} isOpen onClose={() => setOpen(undefined)}>
-      {target.tests.map((test) => <TestRow key={test.ruleId} test={test} />)}
+      <PeekBlock title={t("providers.common.tests")}>
+        <ContentStack>
+          {target.tests.map((test) => <TestRow key={test.ruleId} test={test} />)}
+        </ContentStack>
+      </PeekBlock>
     </InfoDrawer>
   );
 }

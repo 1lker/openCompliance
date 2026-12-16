@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useEffect, useState } from "react";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { CitationWarning, DraftSources } from "./DraftSources";
 import type { CheckDraft, DraftDecision } from "./transport";
@@ -47,7 +48,6 @@ export function ReviewDraftDrawer({
 
   return (
     <FormDrawer isOpen={isOpen} title={t("drafts.reviewTitle")} size="wide"
-      subtitle={t("drafts.reviewHint")}
       onClose={close} onSubmit={() => onDecide("approve", changed ? trimmed : undefined)} submitLabel={t("drafts.approve")}
       isSubmitting={busy === "approve"} isSecondarySubmitting={busy === "edit" || busy === "dismiss"}
       isDirty={text !== draft.text} isSubmitDisabled={working} disabledReason={missing || undefined}
@@ -60,10 +60,12 @@ export function ReviewDraftDrawer({
             onClick={() => onDecide("dismiss")} />
         </>
       )}>
-      <TextArea label={t("drafts.request")} value={text} onChange={setText} rows={6} isDisabled={working}
-        description={t("drafts.requestHint")} />
-      <CitationWarning draft={draft} />
-      <DraftSources draft={draft} />
+      <FormSection title={t("drafts.requestTitle")} description={t("drafts.reviewNote")}>
+        <TextArea label={t("drafts.request")} value={text} onChange={setText} rows={6} isDisabled={working}
+          description={t("drafts.requestHint")} />
+        <CitationWarning draft={draft} />
+        <DraftSources draft={draft} />
+      </FormSection>
     </FormDrawer>
   );
 }

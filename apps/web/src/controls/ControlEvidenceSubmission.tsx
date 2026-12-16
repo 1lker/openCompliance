@@ -19,6 +19,7 @@ import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useServerError } from "../ui/feedback";
 import { Actions, ContentStack, MachineText, Rows, TightStack } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { firstProblem } from "./formProblems";
 import { WrittenText } from "../ui/WrittenText";
@@ -149,6 +150,7 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
       onClose={onCancel} onSubmit={submit} submitLabel={t("submitEvidence")} isSubmitting={busy}
       disabledReason={method === "existing" && !existing ? t("chooseTheEvidenceToSubmit") : undefined} isDirty={dirty}
       error={serverError.shown} onFormChange={serverError.edited}>
+      <FormSection title={t("request")}>
       <TightStack>
         <WrittenText as="p" weight="semibold">{request.prompt}</WrittenText>
         <Text type="supporting">{t("due")} <DateText value={request.dueOn} /></Text>
@@ -159,6 +161,8 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
           <WrittenText as="p" color="secondary">{t("returnedForChanges")} {returned.reason}</WrittenText>
         )}
       </TightStack>
+      </FormSection>
+      <FormSection title={t("evidence")}>
       <RadioList label={t("evidence")} value={method} onChange={(value) => { setMethod(value as Method); setProblems({}); }} isDisabled={busy}>
         <RadioListItem value="file" label={t("uploadAFile")} />
         <RadioListItem value="reference" label={t("referenceADocumentKeptElsewhere")} />
@@ -186,24 +190,29 @@ export default function ControlEvidenceSubmission({ access, request, busy, error
               options={(Object.keys(classificationLabels) as Classification[]).map((value) => ({ value, label: classificationLabels[value] }))} />
           )}
           {method === "reference" && (
-            <>
+            <FieldPair>
               <TextInput label={t("documentReference")} description={t("urlFolderPathOrIdentifierOfTheFile")}
                 value={reference} onChange={setReference} status={status("reference")} isDisabled={busy} />
               <TextInput label={t("fileChecksum")} isOptional description={t("label64CharacterChecksumFromTheFileTheSha256")}
                 value={digest} onChange={setDigest} autoCapitalize="none" status={status("digest")} isDisabled={busy} />
-            </>
+            </FieldPair>
           )}
+        </>
+      )}
+      </FormSection>
+      {method !== "existing" && (
+          <FormSection title={t("period")}>
           <DateField label={t("evidenceDate")} utcSuffix={false} description={t("todayOrEarlier")}
             value={evidenceOn} onChange={setEvidenceOn} status={status("evidenceOn")} isDisabled={busy} />
           {!request.period && (
-            <>
+            <FieldPair>
               <DateField label={t("coversFrom")} utcSuffix={false} value={coversFrom} onChange={setCoversFrom} isOptional isDisabled={busy}
                 status={status("period")} />
               <DateField label={t("coversTo")} utcSuffix={false}
                 value={coversTo} onChange={setCoversTo} isOptional isDisabled={busy} />
-            </>
+            </FieldPair>
           )}
-        </>
+          </FormSection>
       )}
     </FormDrawer>
   );

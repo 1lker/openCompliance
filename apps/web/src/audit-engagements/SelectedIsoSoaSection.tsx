@@ -161,7 +161,6 @@ function SelectIsoSoaDrawer({
   return (
     <FormDrawer
       title={currentId ? auditT("replaceISO27001StatementOfApplicability") : auditT("selectISO27001StatementOfApplicability")}
-      subtitle={auditT("onlyApprovedVersionsCanBeSharedWithTheAudit")}
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
@@ -181,6 +180,7 @@ function SelectIsoSoaDrawer({
       )}
       <Selector
         label={auditT("approvedStatementOfApplicability")}
+        description={auditT("onlyApprovedVersionsCanBeSharedWithTheAudit")}
         placeholder={versions.status === "loading" ? auditT("loadingApprovedVersions") : options.length > 0 ? auditT("chooseAnApprovedVersion") : auditT("noApprovedVersionsYet")}
         options={options}
         value={selectedId || null}

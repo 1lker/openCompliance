@@ -1,3 +1,4 @@
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -22,44 +23,50 @@ export default function AccessLinkDialog({
   trustCenterTitle: string;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const [stored, setStored] = useState(false);
   const copyButton = useRef<HTMLButtonElement>(null);
   useEffect(() => { copyButton.current?.focus(); }, []);
-  const subject = `${trustCenterTitle}: documents you asked for`;
-  const body = `Hello ${request.requesterName},\n\nYou can open the documents you asked for here:\n${link}\n`;
+  const subject = t("link.subject", { title: trustCenterTitle });
+  const body = t("link.body", { name: request.requesterName, link });
   const mailto = `mailto:${encodeURIComponent(request.requesterEmail)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 
   return (
     <InfoDialog
-      title={`Access link for ${request.requesterName}`}
+      title={t("link.title", { name: request.requesterName })}
       subtitle={request.requesterEmail}
       purpose="required"
       hasHeaderClose={false}
       onClose={() => undefined}
-      footer={<Button label="Done" variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
+      footer={<Button label={t("done")} variant={stored ? "primary" : "secondary"} isDisabled={!stored} onClick={onClose} />}
     >
       <Banner
         status="warning"
-        title="This link is shown only once"
-        description="It cannot be shown again. A new link replaces it."
+        title={t("link.once")}
+        description={t("link.replace")}
       />
       <SecretCard>
         <OneTimeValueField
           value={link}
-          label="Access link"
-          copyLabel="Copy link"
-          copiedAnnouncement="Link copied"
-          copyFailedMessage="Could not copy the link. Select it and copy it manually."
+          label={t("link.label")}
+          copyLabel={t("link.copy")}
+          copiedAnnouncement={t("link.copied")}
+          copyFailedMessage={t("link.failed")}
           copyButtonRef={copyButton}
         />
       </SecretCard>
       {request.expiresAt && (
         <Text as="p" color="secondary">
-          It works until <DateText value={request.expiresAt} withTime />. Send it to {request.requesterName} through a private
-          channel. <Link href={mailto}>Write the email</Link>
+          <Trans
+            t={t}
+            i18nKey="link.instructions"
+            values={{ name: request.requesterName }}
+            components={{ date: <DateText value={request.expiresAt} withTime /> }}
+          />{" "}
+          <Link href={mailto}>{t("link.write")}</Link>
         </Text>
       )}
-      <CheckboxInput label="I copied or sent this link" value={stored} onChange={setStored} />
+      <CheckboxInput label={t("link.confirm")} value={stored} onChange={setStored} />
     </InfoDialog>
   );
 }

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useState } from "react";
 import { FormDialog } from "../../ui/overlay/Dialogs";
@@ -26,6 +27,7 @@ export default function EditFrameworksDialog({
   onClose: () => void;
   onSubmit: (frameworks: FrameworkSetting[]) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   const published = documents.filter((doc) => doc.status === "published");
   // A framework shipped in parts (SOC 2) is one row; its status and proof are saved on every active part.
   const [rows, setRows] = useState(() => groupTrustFrameworks(frameworks).map((group) => ({
@@ -36,14 +38,14 @@ export default function EditFrameworksDialog({
     certificateId: published.some((doc) => doc.id === group.certificateId) ? group.certificateId ?? NONE : NONE,
   })));
   const statusOptions = [
-    { value: NONE, label: "Not stated" },
+    { value: NONE, label: t("framework.unset") },
     ...(Object.keys(TRUST_FRAMEWORK_FORMS) as FrameworkStatus[]).map((value) => ({
       value,
-      label: TRUST_FRAMEWORK_FORMS[value].label,
+      label: t(`framework.${value}`),
     })),
   ];
   const certificateOptions = [
-    { value: NONE, label: "No document" },
+    { value: NONE, label: t("framework.none") },
     ...published.map((doc) => ({ value: doc.id, label: doc.publicTitle })),
   ];
 
@@ -54,9 +56,9 @@ export default function EditFrameworksDialog({
   return (
     <FormDialog
       isOpen
-      title="Edit framework status"
-      subtitle="Shown beside each framework on the public Trust Center."
-      submitLabel="Save changes"
+      title={t("framework.edit")}
+      subtitle={t("framework.hint")}
+      submitLabel={t("save")}
       isSubmitting={busy}
       error={error || undefined}
       onClose={onClose}
@@ -105,18 +107,19 @@ function FrameworkFields({
   onStatus: (value: string) => void;
   onCertificate: (value: string) => void;
 }) {
+  const { t } = useTranslation("trust-center");
   return (
     <>
       <Selector
-        label={`${name} status`}
+        label={t("framework.status", { name })}
         value={status}
         options={statusOptions}
         isDisabled={busy}
         onChange={(value) => onStatus(value ?? NONE)}
       />
       <Selector
-        label={`${name} proof`}
-        description="A published document, such as a certificate or an audit report."
+        label={t("framework.proof", { name })}
+        description={t("framework.document")}
         value={certificateId}
         options={certificateOptions}
         isDisabled={busy || certificateOptions.length === 1}

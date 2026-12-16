@@ -1,20 +1,26 @@
 import type { WorkspaceAccess } from "../api";
+import { ControlScopeError } from "../controls/transport";
 import { isPersonOf } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
 import { isNonNegativeSafeInteger, isNullableTimestamp, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
+import { isTrustCenterUpdate } from "./types";
 import type {
   AccessRequestDecisionResult,
   PublicSubprocessor,
   TrustCenterAccessRequest,
   PublishDocumentInput,
+  PublishTrustCenterUpdate,
+  PublishUpdateInput,
   PublishTrustCenterDocumentBody,
   TrustCenterDocument,
   TrustCenterDocumentStatus,
   TrustCenterFramework,
   TrustCenterOverview,
   TrustCenterSettings,
+  TrustCenterUpdate,
+  TrustCenterUpdatePage,
   UpdatePublishedDocumentInput,
   UpdateSettingsInput,
   UpdateTrustCenterDocumentBody,
@@ -28,7 +34,7 @@ const VENDOR_STATUSES: ReadonlySet<string> = new Set(["proposed", "approved", "i
 const PROCESSING_ROLES: ReadonlySet<string> = new Set(["none", "processor", "subprocessor"]);
 
 /** Thrown when the server answers for another workspace, member or role than the active session. */
-export class TrustCenterScopeError extends Error {
+export class TrustCenterScopeError extends ControlScopeError {
   constructor() {
     super("Trust Center response does not match the active operator session");
     this.name = "TrustCenterScopeError";
@@ -87,6 +93,7 @@ function isTrustCenterSettings(value: unknown): value is TrustCenterSettings {
     && typeof value.publicUrl === "string" && /^https?:\/\//.test(value.publicUrl)
     && typeof value.title === "string"
     && (value.summary === null || typeof value.summary === "string")
+    && (value.privacyRequestsEnabled === undefined || typeof value.privacyRequestsEnabled === "boolean")
     && typeof value.subprocessorsEnabled === "boolean"
     && (value.updatedAt === null || isTimestamp(value.updatedAt))
     && (value.updatedBy === null || isPerson(value.updatedBy));
@@ -98,6 +105,7 @@ function withSettingsDefaults(settings: TrustCenterSettings): TrustCenterSetting
     ...settings,
     publicVisible: settings.publicVisible ?? true,
     indexingEnabled: settings.indexingEnabled ?? true,
+    privacyRequestsEnabled: settings.privacyRequestsEnabled === true,
     contactEmail: settings.contactEmail ?? null,
     privacyUrl: settings.privacyUrl ?? null,
     links: Array.isArray(settings.links) ? settings.links : [],
@@ -181,6 +189,45 @@ async function requestJson(path: string, access: WorkspaceAccess, options: Reque
   return payload;
 }
 
+export type UpdateFeedPage = Pick<TrustCenterUpdatePage, "subscriberCount" | "emailEnabled"> & {
+  items: TrustCenterUpdate[];
+  nextBefore: string | null;
+};
+
+export async function loadTrustCenterUpdates(
+  access: WorkspaceAccess,
+  before: string | null,
+  signal: AbortSignal,
+): Promise<UpdateFeedPage> {
+  const cursor = before ? `?before=${encodeURIComponent(before)}` : "";
+  const { updates, nextBefore, subscriberCount, emailEnabled } = await requestJson(
+    `${TRUST_CENTER_PATH}/updates${cursor}`, access, { method: "GET", signal },
+  );
+  if (
+    !Array.isArray(updates) || !updates.every(isTrustCenterUpdate)
+    || !isNonNegativeSafeInteger(subscriberCount) || typeof emailEnabled !== "boolean"
+    || (nextBefore !== null && (typeof nextBefore !== "string" || nextBefore !== updates.at(-1)?.id))
+  ) {
+    throw new Error("Invalid Trust Center updates response");
+  }
+  return { items: updates, nextBefore, subscriberCount, emailEnabled };
+}
+
+export async function publishTrustCenterUpdate(
+  access: WorkspaceAccess,
+  input: PublishUpdateInput,
+): Promise<TrustCenterUpdate> {
+  const body: PublishTrustCenterUpdate = { ...input, memberId: access.memberId, workspaceId: access.workspaceId };
+  const { update } = await requestJson(`${TRUST_CENTER_PATH}/updates`, access, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: new AbortController().signal,
+  });
+  if (!isTrustCenterUpdate(update)) throw new Error("Invalid published Trust Center update");
+  return update;
+}
+
 /** Loads the operator Trust Center overview: settings, publication history, and live subprocessor preview. */
 export async function loadTrustCenter(access: WorkspaceAccess, signal: AbortSignal): Promise<TrustCenterOverview> {
   const payload = await requestJson(TRUST_CENTER_PATH, access, { method: "GET", signal });
@@ -215,6 +262,7 @@ export async function updateTrustCenterSettings(
     subprocessorsEnabled: input.subprocessorsEnabled,
     publicVisible: input.publicVisible,
     indexingEnabled: input.indexingEnabled,
+    privacyRequestsEnabled: input.privacyRequestsEnabled,
     ...(input.title !== undefined ? { title: input.title } : {}),
     ...(input.summary !== undefined ? { summary: input.summary } : {}),
     ...(input.frameworksEnabled !== undefined ? { frameworksEnabled: input.frameworksEnabled } : {}),

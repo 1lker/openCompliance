@@ -22,6 +22,7 @@ fn signals(domain: &str) -> DomainSignals {
     // `weak.example` publishes no DMARC record and serves an expired certificate.
     let weak = domain == "weak.example";
     DomainSignals {
+        website: None,
         email: EmailSignal {
             state: if weak {
                 SignalState::NotMet

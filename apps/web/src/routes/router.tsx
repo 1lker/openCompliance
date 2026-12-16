@@ -193,9 +193,9 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     beforeLoad: ({ context, location }) => {
       const { access } = context.session;
       if (!access) return;
+      if (isAccountSection(location.searchStr)) return;
       const target = firstAllowedSettingsHref(access);
       if (!target) throw new ViewRestrictedError("settings");
-      if (isAccountSection(location.searchStr)) return;
       throw redirect({ href: target, replace: true });
     },
   });
@@ -377,6 +377,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.members,
     validateSearch: searchParams("q", "peek"),
     ...screenOptions("members", () => import("./screens/MembersScreen")),
+  });
+  const scimRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.scim,
+    validateSearch: searchParams(),
+    ...screenOptions("scim", () => import("./screens/ScimScreen")),
   });
   const apiTokensRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -1014,6 +1020,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       policyRecordRoute,
       assignedPoliciesRoute,
       membersRoute,
+      scimRoute,
       apiTokensRoute,
       aiAssistantsRoute,
       activityRoute,

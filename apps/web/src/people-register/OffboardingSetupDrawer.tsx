@@ -130,7 +130,6 @@ export default function OffboardingSetupDrawer({
     <>
       <InfoDrawer
         title={hasChecklist ? t("offboardingSetupDrawer.offboardingSettings") : t("offboardingSetupDrawer.systemsDeadline")}
-        subtitle={hasChecklist ? t("offboardingSetupDrawer.accessRemovalAndChecklistItems") : t("offboardingSetupDrawer.accessScope")}
         isOpen={isOpen && opened === null}
         isBusy={busy}
         onClose={onClose}
