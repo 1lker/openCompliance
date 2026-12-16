@@ -19,7 +19,7 @@ use utoipa::ToSchema;
 use crate::{
     AppError, AppState, ErrorCode,
     access::{self, Member},
-    errors::{database_unavailable as db, invalid, not_found},
+    errors::{conflict, database_unavailable as db, invalid, not_found},
     members::{replay, routes::changeable, types::OperatorRequest},
     route_guard, valid_id,
 };
@@ -224,10 +224,6 @@ pub async fn change(
     Ok(Json(result))
 }
 
-fn conflict() -> AppError {
-    AppError::conflict(ErrorCode::Conflict)
-}
-
 async fn apply(
     tx: &mut PgConnection,
     state: &AppState,
@@ -284,7 +280,7 @@ async fn apply(
                 .ok_or_else(not_found)?;
                 let expected = if assign { None } else { Some(id) };
                 if previous.as_ref() != expected {
-                    return Err(conflict());
+                    return Err(conflict(ErrorCode::Conflict));
                 }
                 sqlx::query(
                     "UPDATE workspace_members SET custom_role_id=$3
@@ -324,7 +320,7 @@ async fn apply(
                 .await
                 .map_err(db)?;
                 if deleted.rows_affected() == 0 {
-                    return Err(conflict());
+                    return Err(conflict(ErrorCode::Conflict));
                 }
                 ("custom_role_deleted", &actor.member_id, role)
             }
