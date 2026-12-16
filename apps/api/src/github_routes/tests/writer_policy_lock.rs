@@ -46,7 +46,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 210] {
+fn writers() -> [Writer; 211] {
     [
         Writer {
             name: "add a comment",
