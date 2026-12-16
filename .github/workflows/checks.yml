@@ -97,6 +97,7 @@ jobs:
       - run: pnpm --dir apps/web install --frozen-lockfile
       - run: cargo fmt --all -- --check
       - run: pnpm --dir apps/web lint
+      - run: pnpm --dir apps/web i18n:missing --check
       - run: pnpm --dir apps/web build
       - if: needs.changes.outputs.rust == 'true'
         run: cargo clippy --locked --workspace --all-targets -- -D warnings

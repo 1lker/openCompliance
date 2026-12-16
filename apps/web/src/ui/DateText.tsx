@@ -1,9 +1,11 @@
-import { formatDate, formatDateTime, formatTime, parseInstant, UNAVAILABLE_DATE_TEXT } from "./format";
+import { useTranslation } from "react-i18next";
+import { formatDate as localizedDate } from "../i18n";
+import { formatDate, formatDateTime, formatTime, isCalendarDate, parseInstant, UNAVAILABLE_DATE_TEXT } from "./format";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import "./ui.css";
 
 /**
- * A date or time in the product's one format, inside a `<time>` that keeps the
+ * A date or time in the active language, always in UTC, inside a `<time>` that keeps the
  * recorded value in `dateTime`. A value that cannot be read says so. A date or
  * time (and each part of a date with its time) stays whole across lines wherever
  * it is rendered (`ui.css`); a date with its time may still break between the
@@ -18,14 +20,19 @@ export function DateText({
   withTime?: boolean;
   timeOnly?: boolean;
 }) {
-  if (!parseInstant(value)) return <>{UNAVAILABLE_DATE_TEXT}</>;
-  const text = timeOnly ? formatTime(value) : withTime ? formatDateTime(value) : formatDate(value);
-  const day = withTime && !timeOnly ? text.indexOf(", ") : -1;
+  const { t, i18n } = useTranslation();
+  const instant = parseInstant(value);
+  if (!instant) return <>{t("date.unavailable")}</>;
+  const date = i18n.language === "tr"
+    ? localizedDate(instant, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+    : formatDate(value);
+  const clock = (timeOnly || withTime) && !isCalendarDate(value) ? formatTime(value) : undefined;
+  if (!clock || timeOnly) {
+    return <time dateTime={value} className="oc-date-part">{clock ?? date}</time>;
+  }
   return (
-    <time dateTime={value} className={day === -1 ? "oc-date-part" : undefined}>
-      {day === -1
-        ? text
-        : <><span className="oc-date-part">{text.slice(0, day + 1)}</span> <span className="oc-date-part">{text.slice(day + 2)}</span></>}
+    <time dateTime={value}>
+      <span className="oc-date-part">{date},</span>{" "}<span className="oc-date-part">{clock}</span>
     </time>
   );
 }

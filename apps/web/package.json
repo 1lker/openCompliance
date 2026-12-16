@@ -6,6 +6,7 @@
   "type": "module",
   "packageManager": "pnpm@11.25.0+sha512.5cde925b4f075f725eb71fbae18a42ffe784524789f19b61c731cb8721ec28aaee160e01a8d5af4fedb2a42cdbf300efe23db356b0d4a17b4d63e11f8ab7c956",
   "scripts": {
+    "i18n:missing": "node scripts/untranslated.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node scripts/bundle-licenses.mjs && node scripts/precompress-assets.mjs",
     "astryx": "astryx",
@@ -29,9 +30,11 @@
     "@tiptap/pm": "3.35.2",
     "@tiptap/react": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
+    "i18next": "27.2.13",
     "lucide-react": "1.88.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-i18next": "18.0.3"
   },
   "devDependencies": {
     "@astryxdesign/cli": "0.7.17",
