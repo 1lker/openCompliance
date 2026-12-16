@@ -25,7 +25,9 @@ import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { milestoneDate } from "./homeDescription";
+import { AuditPhases } from "./AuditPhases";
 import { HOME_PREVIEW_LIMIT, LoadedAt, metaLine, useHomeRead } from "./homeReads";
+import { usePeopleShareTiles } from "./PeopleShares";
 
 const HEADING_ID = "home-counts-heading";
 
@@ -176,7 +178,9 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
       label={<Text type="supporting" color="secondary">Next audit</Text>}
       value={<Text>{title}</Text>}
       facts={review ? [when, review] : [when]}
-    />
+    >
+      {audit && <AuditPhases audit={audit} />}
+    </WideTile>
   );
 }
 
@@ -250,8 +254,9 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
 }
 
 /**
- * Coverage as counts with their totals: check results, then each active framework's readiness. A percentage appears
- * only as a framework's readiness, and always with its count. No stage cards.
+ * Coverage as counts with their totals: check results, each active framework's readiness, then how many policy
+ * acknowledgements are recorded and how many assigned trainings are complete, and the next audit with its phase. A
+ * percentage appears only as a framework's readiness, and always with its count. No stage cards.
  */
 export default function HomeCounts({ access, overview, onAccessChange }: {
   access: WorkspaceAccess;
@@ -263,6 +268,7 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
   const showsFrameworks = access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts") && !withdrawn;
   const milestone = access.workspaceId !== "demo" ? overview?.nextAuditMilestone ?? undefined : undefined;
   const frameworks = showsFrameworks && loaded ? active : [];
+  const shares = usePeopleShareTiles(access);
   return (
     <Region
       title="Coverage"
@@ -274,10 +280,11 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
     >
       <ContentStack>
         {!hasChecks && <NoChecks access={access} />}
-        {(hasChecks || frameworks.length > 0 || milestone) && (
+        {(hasChecks || frameworks.length > 0 || shares.length > 0 || milestone) && (
           <TileGrid maxColumns={hasChecks ? 2 : 3} aria-label={frameworks.length || milestone ? "Readiness" : "Checks"}>
             {overview && hasChecks && <ChecksTile access={access} overview={overview} />}
             {frameworks.map((pack) => <FrameworkTile key={packKey(pack)} access={access} pack={pack} />)}
+            {shares}
             {milestone && <NextAuditTile access={access} milestone={milestone} />}
           </TileGrid>
         )}

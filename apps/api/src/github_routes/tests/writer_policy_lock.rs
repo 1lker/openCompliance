@@ -46,7 +46,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 197] {
+fn writers() -> [Writer; 200] {
     [
         Writer {
             name: "edit a comment",
@@ -395,6 +395,27 @@ fn writers() -> [Writer; 197] {
             path: "/api/workspace/name",
             body: |_, _| json!({"displayName": "Northwind Compliance"}),
             event: Some("workspace_name_changed"),
+        },
+        Writer {
+            name: "set the workspace website",
+            method: Method::PUT,
+            path: "/api/workspace/website",
+            body: |_, _| json!({"website": "https://northwind.example"}),
+            event: Some("workspace_website_changed"),
+        },
+        Writer {
+            name: "upload the workspace logo",
+            method: Method::PUT,
+            path: "/api/workspace/logo",
+            body: |_, _| json!({}),
+            event: Some("workspace_logo_changed"),
+        },
+        Writer {
+            name: "remove the workspace logo",
+            method: Method::DELETE,
+            path: "/api/workspace/logo",
+            body: |_, _| json!({}),
+            event: Some("workspace_logo_changed"),
         },
         Writer {
             name: "create a custom role",
