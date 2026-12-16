@@ -7,7 +7,7 @@ import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
-import { useCallback, useMemo, type MouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useOpenThreadCounts } from "../comments/queries";
 import { openThreadsFact } from "../comments/transport";
@@ -20,7 +20,7 @@ import { useDefineCustomRule } from "../custom-rules/useDefineCustomRule";
 import { useFrameworkResource } from "../framework-packs/useFrameworkPacks";
 import { viewSearchForLocation, workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
-import { DateText } from "../ui/DateText";
+import { DateText, RelativeTime } from "../ui/DateText";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ContentStack,
@@ -36,6 +36,8 @@ import {
   PageFailure,
   Region,
   RegisterTable,
+  RowSection,
+  RowSections,
   RowSummary,
   TightStack,
   ViewTabs,
@@ -64,6 +66,7 @@ import {
   ScopeResult,
   TEST_STATUS_OPTIONS,
   testEntryDisabled,
+  testEntryResult,
   testEntryWaitsForSource,
   undecidedReason,
 } from "./display";
@@ -73,6 +76,7 @@ import {
   catalogHref,
   EMPTY_FILTERS,
   parseTestsRoute,
+  TEST_STATUS_VALUES,
   testRecordHref,
   type CatalogFilters,
   type CatalogTab,
@@ -113,10 +117,23 @@ function ownerText(entry: TestCatalogEntry): string | undefined {
   return entry.owner ? personFact(entry.owner.person) : undefined;
 }
 
-/** The latest complete run in the row's date slot, or that there has been none. */
+/** How long ago the latest complete run was, in the row's date slot, or that there has been none. */
 function LastCompleteRunFact({ entry }: { entry: TestCatalogEntry }) {
   const value = lastCompleteRun(entry.scopes);
-  return value ? <>Last complete run <DateText value={value} withTime /></> : <>No complete run</>;
+  return value ? <>Ran <RelativeTime value={value} /></> : <>No complete run</>;
+}
+
+/** Without a result filter the list is grouped by result, worst first, in the Status filter's order: a test whose
+ * source is not connected and that has no result to show goes last, under Disabled. Each test is in one group, and the
+ * groups that need action start open. */
+const OPEN_SECTIONS: readonly TestStatusFilter[] = ["failed", "insufficient_evidence"];
+
+function resultSection(entry: TestCatalogEntry, reviewer: boolean): TestStatusFilter {
+  return testEntryResult(entry, reviewer) ?? "disabled";
+}
+
+function sectionLabel(section: TestStatusFilter): ReactNode {
+  return section === "disabled" ? <LifecycleText kind="test" state="disabled" /> : <CheckResultBadge result={section} />;
 }
 
 /** Values of the Framework filter that are not a framework: which frameworks' codes the rows show. */
@@ -344,6 +361,50 @@ function CatalogList({
   const hasMore = pageStart + CATALOG_PAGE_SIZE < filtered.length;
   const showPagination = filtered.length > CATALOG_PAGE_SIZE || filters.page > 1;
 
+  // Without a result filter, every test the list shows, in its result's group; the groups replace the pages. The groups
+  // that need action open; when there is none, the first group opens, so the list never starts with every group folded.
+  const sections = useMemo(() => {
+    if (filters.status.length > 0 || filters.page > 1 || filtered.length === 0) return null;
+    const groups = TEST_STATUS_VALUES
+      .map((section) => ({ section, rows: filtered.filter((entry) => resultSection(entry, reviewer) === section) }))
+      .filter(({ rows }) => rows.length > 0);
+    const needsAction = groups.some(({ section }) => OPEN_SECTIONS.includes(section));
+    return groups.map((group, index) => {
+      const startsOpen = needsAction ? OPEN_SECTIONS.includes(group.section) : index === 0;
+      // A fold choice holds while whether the group starts open stays the same, so a filter that leaves a group the
+      // only one opens it again.
+      return { ...group, startsOpen, foldKey: `${group.section}:${startsOpen}` };
+    });
+  }, [filtered, filters.status.length, reviewer]);
+  const [foldChoices, setFoldChoices] = useState<Readonly<Record<string, boolean>>>({});
+  const setGroupOpen = useCallback((foldKey: string, isOpen: boolean) => {
+    setFoldChoices((choices) => ({ ...choices, [foldKey]: isOpen }));
+  }, []);
+  const openGroups = useMemo(
+    () => (sections ?? []).filter(({ foldKey, startsOpen }) => foldChoices[foldKey] ?? startsOpen),
+    [foldChoices, sections],
+  );
+  // A peek opened on a row of a folded group (a link, Back) opens that group, so the row it shows is in view.
+  const peekFoldKey = sections && peekRuleId
+    ? sections.find(({ rows }) => rows.slice(0, CATALOG_PAGE_SIZE).some((entry) => entry.ruleId === peekRuleId))?.foldKey
+    : undefined;
+  const peekGroupFolded = peekFoldKey !== undefined && !openGroups.some(({ foldKey }) => foldKey === peekFoldKey);
+  // Once for each test the peek opens on, so folding the group while the peek stays open holds.
+  const openedForPeek = useRef<string | null>(null);
+  useEffect(() => {
+    if (peekFoldKey === undefined || openedForPeek.current === peekRuleId) {
+      if (!peekRuleId) openedForPeek.current = null;
+      return;
+    }
+    openedForPeek.current = peekRuleId;
+    if (peekGroupFolded) setGroupOpen(peekFoldKey, true);
+  }, [peekFoldKey, peekGroupFolded, peekRuleId, setGroupOpen]);
+  // The rows the peek steps through: the page shown, or the shown rows of the open groups in order.
+  const shownRows = useMemo(
+    () => (sections ? openGroups.flatMap(({ rows }) => rows.slice(0, CATALOG_PAGE_SIZE)) : pageRows),
+    [openGroups, pageRows, sections],
+  );
+
   const updateFilters = useCallback(
     (patch: Partial<Omit<CatalogFilters, "q">>) => {
       // A page change on its own keeps the committed search; the hook drops what was still being typed.
@@ -561,6 +622,44 @@ function CatalogList({
       );
     }
 
+    if (sections) {
+      return (
+        <RowSections>
+          {sections.map(({ section, rows, foldKey }) => (
+            <RowSection
+              key={section}
+              label={sectionLabel(section)}
+              count={rows.length}
+              isOpen={openGroups.some((group) => group.foldKey === foldKey)}
+              onOpenChange={(isOpen) => setGroupOpen(foldKey, isOpen)}
+            >
+              <RegisterTable
+                kind="records"
+                aria-label={section === "disabled" ? "Disabled" : CHECK_RESULT_FORMS[section].label}
+                data={rows.slice(0, CATALOG_PAGE_SIZE)}
+                idKey="ruleId"
+                columns={columns}
+                isOneColumnList
+              />
+              {rows.length > CATALOG_PAGE_SIZE ? (
+                <Link
+                  href={catalogHref({ ...filters, status: [section], page: 1 })}
+                  color="secondary"
+                  onClick={(event) => {
+                    if (!isPlainLinkClick(event)) return;
+                    event.preventDefault();
+                    updateFilters({ status: [section] });
+                  }}
+                >
+                  {`Show all ${rows.length}`}
+                </Link>
+              ) : null}
+            </RowSection>
+          ))}
+        </RowSections>
+      );
+    }
+
     return (
       <ContentStack>
         {counts}
@@ -606,6 +705,9 @@ function CatalogList({
     resultCounts,
     reviewer,
     searchable,
+    openGroups,
+    sections,
+    setGroupOpen,
     showPagination,
     updateFilters,
   ]);
@@ -633,13 +735,15 @@ function CatalogList({
     ) : <WorkspacePending view="tests" />;
   }
 
-  const peekIndex = peekEntry ? pageRows.findIndex((entry) => entry.ruleId === peekEntry.ruleId) : -1;
-  const onPrevious = peekIndex > 0 ? () => openPeek(pageRows[peekIndex - 1]!.ruleId, true) : undefined;
-  const onNext = peekIndex >= 0 && peekIndex < pageRows.length - 1
-    ? () => openPeek(pageRows[peekIndex + 1]!.ruleId, true)
+  const peekIndex = peekEntry ? shownRows.findIndex((entry) => entry.ruleId === peekEntry.ruleId) : -1;
+  const onPrevious = peekIndex > 0 ? () => openPeek(shownRows[peekIndex - 1]!.ruleId, true) : undefined;
+  const onNext = peekIndex >= 0 && peekIndex < shownRows.length - 1
+    ? () => openPeek(shownRows[peekIndex + 1]!.ruleId, true)
     : undefined;
 
-  const countText = showPagination && pageRows.length > 0
+  const countText = sections
+    ? `${filtered.length} of ${entries.length} ${entries.length === 1 ? "test" : "tests"}`
+    : showPagination && pageRows.length > 0
     ? `Showing ${pageStart + 1}–${pageStart + pageRows.length} of ${filtered.length} ${filtered.length === 1 ? "test" : "tests"}`
     : `${filtered.length} of ${entries.length} ${entries.length === 1 ? "test" : "tests"}`;
 
@@ -806,7 +910,7 @@ function CatalogList({
   ) : undefined;
 
   const activePeek = peekEntry && !defineRule.isOpen
-    ? { entry: peekEntry, hasNavigation: peekIndex >= 0 && pageRows.length > 1 }
+    ? { entry: peekEntry, hasNavigation: peekIndex >= 0 && shownRows.length > 1 }
     : null;
   // A peek link that names no test in the catalog opens the peek with its not-found line, not an empty list.
   const missingPeekRuleId = peekRuleId && !peekEntry && !defineRule.isOpen ? peekRuleId : null;

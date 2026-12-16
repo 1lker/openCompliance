@@ -46,7 +46,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 195] {
+fn writers() -> [Writer; 197] {
     [
         Writer {
             name: "edit a comment",
@@ -305,6 +305,35 @@ fn writers() -> [Writer; 195] {
                 })
             },
             event: Some("policy_owner_changed"),
+        },
+        Writer {
+            name: "import a policy file as a draft",
+            method: Method::POST,
+            path: "/api/program/policies/import",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "policy-import-lock-1",
+                    "fileName": "policy.md",
+                    "fileContent": "IyBQb2xpY3kKClRleHQu",
+                })
+            },
+            event: Some("policy_revision_recorded"),
+        },
+        Writer {
+            name: "acknowledge every listed assigned policy",
+            method: Method::POST,
+            path: "/api/policy-acknowledgements/acknowledge-all",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": member,
+                    "requestId": "acknowledge-all-lock-1",
+                    "assignments": [{"id": "1", "revisionDigest": format!("sha256:{}", "0".repeat(64))}],
+                })
+            },
+            event: Some("policy_acknowledged"),
         },
         Writer {
             name: "change a policy owner",

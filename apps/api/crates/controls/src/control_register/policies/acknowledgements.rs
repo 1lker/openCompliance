@@ -5,6 +5,7 @@ use axum::{
         rejection::{JsonRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
+    response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use open_compliance_core::canonical_json::hex_lower;
@@ -13,7 +14,7 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{bind_actor, record_event, require_policy, revision_number};
+use super::{MAX_BATCH_IDS, bind_actor, pdf, record_event, require_policy, revision_number};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
@@ -102,6 +103,52 @@ pub struct AcknowledgePolicy {
     member_id: String,
     request_id: String,
     revision_digest: String,
+}
+
+/// One outstanding assignment and the digest of the revision text its reader was shown.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AcknowledgeAllItem {
+    id: String,
+    revision_digest: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AcknowledgeAllPolicies {
+    workspace_id: String,
+    member_id: String,
+    request_id: String,
+    /// 1 to 500 distinct assignments of the signed-in member.
+    #[schema(min_items = 1, max_items = 500)]
+    assignments: Vec<AcknowledgeAllItem>,
+}
+
+/// Why an assignment of an acknowledge-all request was not acknowledged: it is no longer assigned
+/// to the member, the revision text changed since it was shown, or another request already
+/// acknowledged it.
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AcknowledgementSkipReason {
+    Unavailable,
+    Changed,
+    AlreadyAcknowledged,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedAcknowledgement {
+    id: String,
+    reason: AcknowledgementSkipReason,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AcknowledgeAllResponse {
+    access: Member,
+    /// Every assignment this request acknowledged, also on an exact retry.
+    acknowledged: Vec<PolicyAcknowledgementAssignment>,
+    skipped: Vec<SkippedAcknowledgement>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
@@ -519,6 +566,48 @@ pub async fn detail(
 }
 
 #[utoipa::path(
+    get,path="/api/policy-acknowledgements/{id}/pdf",operation_id="downloadAssignedPolicyPdf",
+    params(("id"=String,Path,description="Policy acknowledgement assignment ID")),
+    responses(
+        (status=200,description="PDF of the exact assigned published policy text",content_type="application/pdf",body=Vec<u8>),
+        (status=400,description="Invalid assignment ID",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=404,description="Live assignment unavailable in this scope",body=ApiError),
+        (status=500,description="Assigned revision could not be read, verified or written as PDF",body=ApiError)
+    )
+)]
+pub async fn assigned_pdf(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = positive_id(&id)?;
+    let grant = live_assignment(&mut tx, &member, id, false).await?;
+    let policy = pinned_text(&mut tx, &member, &grant).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let mut facts = vec![
+        ("Revision", policy.revision.to_string()),
+        ("Published", pdf::timestamp(policy.published_at)),
+        ("Effective from", pdf::date(policy.effective_from)),
+    ];
+    if let Some(due) = policy.due_on {
+        facts.push(("Acknowledge by", pdf::date(due)));
+    }
+    let file_name = format!(
+        "policy-{}-revision-{}.pdf",
+        policy.policy_id, policy.revision
+    );
+    let document = pdf::Document {
+        footer: format!("{}, revision {}", policy.title, policy.revision),
+        title: policy.title.clone(),
+        facts,
+        content: policy.content,
+    };
+    pdf::respond(policy.title, vec![document], &file_name).await
+}
+
+#[utoipa::path(
     post,path="/api/policy-acknowledgements/{id}/acknowledge",operation_id="acknowledgeAssignedPolicy",
     params(("id"=String,Path,description="Policy acknowledgement assignment ID")),request_body=AcknowledgePolicy,
     responses(
@@ -550,9 +639,109 @@ pub async fn acknowledge(
     if !check_review::valid_revision(&input.revision_digest) {
         return Err(invalid());
     }
-    let grant = live_assignment(&mut tx, &member, id, true).await?;
-    let policy = pinned_text(&mut tx, &member, &grant).await?;
-    if policy.revision_digest != input.revision_digest {
+    let status = acknowledge_assignment(
+        &mut tx,
+        &member,
+        id,
+        &input.request_id,
+        &input.revision_digest,
+    )
+    .await?;
+    let mut assignment = assignment(&mut tx, &member, id).await?;
+    people::as_seen_by(member.role, [&mut assignment]);
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((
+        status,
+        Json(PolicyAcknowledgementResponse {
+            access: member,
+            assignment,
+        }),
+    ))
+}
+
+#[utoipa::path(
+    post,path="/api/policy-acknowledgements/acknowledge-all",operation_id="acknowledgeAllAssignedPolicies",
+    request_body=AcknowledgeAllPolicies,
+    responses(
+        (status=200,description="Each listed assignment acknowledged with the same evidence as one at a time, or skipped with the reason",body=AcknowledgeAllResponse),
+        (status=400,description="Invalid binding, assignment ID or digest, no assignments, more than 500, or an assignment listed twice",body=ApiError),
+        (status=401,description="Sign-in required",body=ApiError),
+        (status=403,description="Origin or actor binding refused",body=ApiError),
+        (status=500,description="Acknowledgements could not be saved",body=ApiError)
+    )
+)]
+pub async fn acknowledge_all(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<AcknowledgeAllPolicies>, JsonRejection>,
+) -> Result<Json<AcknowledgeAllResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_actor(
+        &member,
+        &input.workspace_id,
+        &input.member_id,
+        &input.request_id,
+    )?;
+    if input.assignments.is_empty() || input.assignments.len() > MAX_BATCH_IDS {
+        return Err(invalid());
+    }
+    let mut items = Vec::with_capacity(input.assignments.len());
+    for item in &input.assignments {
+        if !check_review::valid_revision(&item.revision_digest) {
+            return Err(invalid());
+        }
+        items.push((positive_id(&item.id)?, item.revision_digest.as_str()));
+    }
+    // One order for every request, so two of them never wait on each other's rows.
+    items.sort_by_key(|(id, _)| *id);
+    if items.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+        return Err(invalid());
+    }
+    let mut acknowledged = Vec::new();
+    let mut skipped = Vec::new();
+    for (id, digest) in items {
+        match acknowledge_assignment(&mut tx, &member, id, &input.request_id, digest).await {
+            Ok(_) => acknowledged.push(assignment(&mut tx, &member, id).await?),
+            Err(error) => {
+                let reason = if error.is_not_found() {
+                    AcknowledgementSkipReason::Unavailable
+                } else if error.code() == ErrorCode::PolicyRevisionDigestMismatch {
+                    AcknowledgementSkipReason::Changed
+                } else if error.code() == ErrorCode::PolicyAlreadyAcknowledged {
+                    AcknowledgementSkipReason::AlreadyAcknowledged
+                } else {
+                    return Err(error);
+                };
+                skipped.push(SkippedAcknowledgement {
+                    id: id.to_string(),
+                    reason,
+                });
+            }
+        }
+    }
+    people::as_seen_by(member.role, acknowledged.iter_mut());
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(AcknowledgeAllResponse {
+        access: member,
+        acknowledged,
+        skipped,
+    }))
+}
+
+/// Records the member's acknowledgement of assignment `id` with the evidence a single
+/// acknowledgement keeps: the exact revision, its digest and the request. Answers `201` for a new
+/// acknowledgement and `200` when `request_id` already recorded it.
+async fn acknowledge_assignment(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    request_id: &str,
+    revision_digest: &str,
+) -> Result<StatusCode, AppError> {
+    let grant = live_assignment(&mut *connection, member, id, true).await?;
+    let policy = pinned_text(&mut *connection, member, &grant).await?;
+    if policy.revision_digest != revision_digest {
         return Err(errors::conflict(ErrorCode::PolicyRevisionDigestMismatch));
     }
     let previous = sqlx::query_scalar::<_, String>(
@@ -560,11 +749,11 @@ pub async fn acknowledge(
     )
     .bind(&member.workspace_id)
     .bind(id)
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
     let status = if let Some(previous) = previous {
-        if previous != input.request_id {
+        if previous != request_id {
             return Err(errors::conflict(ErrorCode::PolicyAlreadyAcknowledged));
         }
         StatusCode::OK
@@ -576,10 +765,10 @@ pub async fn acknowledge(
         )
         .bind(&member.workspace_id)
         .bind(id)
-        .bind(&input.request_id)
+        .bind(request_id)
         .bind(grant.effective_revision)
         .bind(&policy.revision_digest)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut *connection)
         .await
         .map_err(errors::database_input)?;
         if grant.round_id.is_some() {
@@ -597,7 +786,7 @@ pub async fn acknowledge(
             .bind(id)
             .bind(acknowledged_at)
             .bind(&policy.revision_digest)
-            .fetch_optional(&mut *tx)
+            .fetch_optional(&mut *connection)
             .await
             .map_err(errors::database_unavailable)?;
             if let Some((recipient_id, round_id)) = updated {
@@ -612,14 +801,14 @@ pub async fn acknowledge(
                 .bind("Acknowledged by recipient")
                 .bind(&member.member_id)
                 .bind(acknowledged_at)
-                .execute(&mut *tx)
+                .execute(&mut *connection)
                 .await
                 .map_err(errors::database_unavailable)?;
             }
         }
         record_event(
-            &mut tx,
-            &member,
+            &mut *connection,
+            member,
             grant.policy_id,
             grant.effective_revision,
             "policy_acknowledged",
@@ -627,16 +816,7 @@ pub async fn acknowledge(
         .await?;
         StatusCode::CREATED
     };
-    let mut assignment = assignment(&mut tx, &member, id).await?;
-    people::as_seen_by(member.role, [&mut assignment]);
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((
-        status,
-        Json(PolicyAcknowledgementResponse {
-            access: member,
-            assignment,
-        }),
-    ))
+    Ok(status)
 }
 
 async fn live_assignment(
