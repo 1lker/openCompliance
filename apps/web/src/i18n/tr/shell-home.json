@@ -373,7 +373,12 @@
     "reviewed": "İncelenen: {{done}}/{{total}}",
     "flagged": "{{value}} işaretlendi",
     "result_one": "{{label}}: {{part}}/{{value}}",
-    "result_other": "{{label}}: {{part}}/{{value}}"
+    "result_other": "{{label}}: {{part}}/{{value}}",
+    "phase": "{{step}} · {{current}}/{{total}}",
+    "finished": " (tamamlandı)",
+    "done": "Tamamlandı",
+    "notStarted": "Başlamadı",
+    "inProgress": "Devam ediyor"
   },
   "notifications": {
     "digest": "Özet",
@@ -628,32 +633,53 @@
     "late_other": "{{value}} gün gecikti"
   },
   "progress": {
-    "scope_recorded_one": "etkin çerçeve sayısı: {{done}}/{{total}}",
-    "scope_recorded_other": "etkin çerçeve sayısı: {{done}}/{{total}}",
-    "applicability_recorded_one": "kaydedilen kapsam türü sayısı: {{done}}/{{total}}",
-    "applicability_recorded_other": "kaydedilen kapsam türü sayısı: {{done}}/{{total}}",
-    "responsibilities_assigned_one": "bildirgedeki kontrol sayısı: {{done}}/{{total}}",
-    "responsibilities_assigned_other": "bildirgedeki kontrol sayısı: {{done}}/{{total}}",
-    "reviews_scheduled_one": "kontrolle eşleştirilen gereksinim sayısı: {{done}}/{{total}}",
-    "reviews_scheduled_other": "kontrolle eşleştirilen gereksinim sayısı: {{done}}/{{total}}",
-    "policies_in_force_one": "sorumlusu belirlenen görev sayısı: {{done}}/{{total}}",
-    "policies_in_force_other": "sorumlusu belirlenen görev sayısı: {{done}}/{{total}}",
-    "evidence_collected_one": "sorumlusu atanan kontrol sayısı: {{done}}/{{total}}",
-    "evidence_collected_other": "sorumlusu atanan kontrol sayısı: {{done}}/{{total}}",
-    "policies_acknowledged_one": "inceleme tarihi belirlenen uygulanabilir kontrol sayısı: {{done}}/{{total}}",
-    "policies_acknowledged_other": "inceleme tarihi belirlenen uygulanabilir kontrol sayısı: {{done}}/{{total}}"
+    "frameworks_active_one": "etkin çerçeve sayısı: {{done}}/{{total}}",
+    "frameworks_active_other": "etkin çerçeve sayısı: {{done}}/{{total}}",
+    "scope_recorded_one": "kaydedilen kapsam türü sayısı: {{done}}/{{total}}",
+    "scope_recorded_other": "kaydedilen kapsam türü sayısı: {{done}}/{{total}}",
+    "applicability_recorded_one": "bildirgedeki kontrol sayısı: {{done}}/{{total}}",
+    "applicability_recorded_other": "bildirgedeki kontrol sayısı: {{done}}/{{total}}",
+    "requirements_mapped_one": "kontrolle eşleştirilen gereksinim sayısı: {{done}}/{{total}}",
+    "requirements_mapped_other": "kontrolle eşleştirilen gereksinim sayısı: {{done}}/{{total}}",
+    "responsibilities_assigned_one": "sorumlusu belirlenen görev sayısı: {{done}}/{{total}}",
+    "responsibilities_assigned_other": "sorumlusu belirlenen görev sayısı: {{done}}/{{total}}",
+    "owners_assigned_one": "sorumlusu atanan kontrol sayısı: {{done}}/{{total}}",
+    "owners_assigned_other": "sorumlusu atanan kontrol sayısı: {{done}}/{{total}}",
+    "reviews_scheduled_one": "inceleme tarihi belirlenen uygulanabilir kontrol sayısı: {{done}}/{{total}}",
+    "reviews_scheduled_other": "inceleme tarihi belirlenen uygulanabilir kontrol sayısı: {{done}}/{{total}}",
+    "policies_in_force_one": "yürürlükteki politika sayısı: {{done}}/{{total}}",
+    "policies_in_force_other": "yürürlükteki politika sayısı: {{done}}/{{total}}",
+    "evidence_collected_one": "toplanan zorunlu kanıt belgesi sayısı: {{done}}/{{total}}",
+    "evidence_collected_other": "toplanan zorunlu kanıt belgesi sayısı: {{done}}/{{total}}",
+    "policies_acknowledged_one": "kaydedilen okuma bildirimi sayısı: {{done}}/{{total}}",
+    "policies_acknowledged_other": "kaydedilen okuma bildirimi sayısı: {{done}}/{{total}}",
+    "connectors_working_one": "çalışan bağlayıcı sayısı: {{done}}/{{total}}",
+    "connectors_working_other": "çalışan bağlayıcı sayısı: {{done}}/{{total}}",
+    "vendors_tiered_one": "sınıflandırılan tedarikçi sayısı: {{done}}/{{total}}",
+    "vendors_tiered_other": "sınıflandırılan tedarikçi sayısı: {{done}}/{{total}}",
+    "risks_assessed_one": "değerlendirilen ve işlenen risk sayısı: {{done}}/{{total}}",
+    "risks_assessed_other": "değerlendirilen ve işlenen risk sayısı: {{done}}/{{total}}",
+    "auditor_invited_one": "denetçi atanan çalışma sayısı: {{done}}/{{total}}",
+    "auditor_invited_other": "denetçi atanan çalışma sayısı: {{done}}/{{total}}"
   },
   "none": {
-    "scope_recorded": "Etkinleştirilecek çerçeve yok",
-    "applicability_recorded": "Kapsam türü yok",
-    "responsibilities_assigned": "Henüz bildirgeye eklenmiş kontrol yok",
-    "reviews_scheduled": "Henüz eşleştirilecek gereksinim yok",
-    "policies_in_force": "Henüz sorumluluk yok",
-    "evidence_collected": "Henüz kontrol yok",
-    "policies_acknowledged": "Henüz uygulanabilir kontrol yok"
+    "frameworks_active": "Etkinleştirilecek çerçeve yok",
+    "scope_recorded": "Kapsam türü yok",
+    "applicability_recorded": "Henüz bildirgeye eklenmiş kontrol yok",
+    "requirements_mapped": "Henüz eşleştirilecek gereksinim yok",
+    "responsibilities_assigned": "Henüz sorumluluk yok",
+    "owners_assigned": "Henüz kontrol yok",
+    "reviews_scheduled": "Henüz uygulanabilir kontrol yok",
+    "policies_in_force": "Kontroller eşleştirilene kadar politika sayısı hesaplanamaz",
+    "evidence_collected": "Kontroller eşleştirilene kadar kanıt belgesi sayısı hesaplanamaz",
+    "policies_acknowledged": "Henüz okunmak üzere atanan politika yok",
+    "connectors_working": "Henüz bağlayıcı kurulmadı",
+    "vendors_tiered": "Henüz tedarikçi listelenmedi",
+    "risks_assessed": "Henüz risk kaydedilmedi",
+    "auditor_invited": "Henüz denetim çalışması yok"
   },
   "noneMapped": {
-    "policies_in_force": "Eşleştirilen kontrollere henüz kanıt öğesi eklenmedi",
+    "policies_in_force": "Eşleştirilen kontrollere henüz politika bağlanmadı",
     "evidence_collected": "Eşleştirilen kontrollere henüz kanıt öğesi eklenmedi"
   },
   "event": {
@@ -838,5 +864,14 @@
     "accessEnds": "Denetim erişiminin sonu {{date}}",
     "next": "Sonraki denetim aşaması: {{milestone}}.",
     "workspace": "{{workspace}} · {{description}}"
+  },
+  "roles": {
+    "administrator": "Yönetici",
+    "compliance_manager": "Uyum yöneticisi",
+    "control_owner": "Kontrol sorumlusu",
+    "contributor": "Katkıda bulunan",
+    "approver": "Onaylayan",
+    "custom": "Özel rol · {{name}}",
+    "unnamed": "Ad belirtilmedi"
   }
 }

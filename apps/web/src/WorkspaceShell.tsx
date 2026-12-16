@@ -16,7 +16,6 @@ import ExampleWorkspaceTag from "./example-roles/ExampleWorkspaceTag";
 import { useExampleIdentity, useExampleRoster, type ExampleIdentity } from "./example-roles/useExampleRoster";
 import { notePacksNavigation, PACKS_STALE_TIME_MS, packsQuery } from "./framework-packs/queries";
 import { useInboxUnread } from "./inbox/useInboxUnread";
-import { presetLabels } from "./members/transport";
 import { isPrivacyView, privacyAreaTitle } from "./privacy/PrivacyShell";
 import { processingActivityKeys } from "./processing-activities/queries";
 import { listProcessingActivities } from "./processing-activities/transport";
@@ -404,14 +403,15 @@ export default function WorkspaceShell({
     icon: viewIcons[key],
     isSelected: view === key,
   })) : undefined;
+  const { t } = useTranslation("shell-home");
   const roleLabel = access
     ? (access.role === "operator" && access.presets?.length
-      ? presetLabels(access.presets, access.customRoleName)
+      ? [...access.presets.map((preset) => t(`roles.${preset}`)),
+        ...(access.customRoleName ? [t("roles.custom", { name: access.customRoleName })] : [])].join(", ")
       : roleLabels[access.role])
     : undefined;
   const headingHref = access ? startHref(access) : "/";
 
-  const { t } = useTranslation("shell-home");
   const title = view === undefined ? t("loading.pageNotFound") : view === "github" ? providerDisplay.github.label : viewLabel(view, access);
   useDocumentTitle(title);
   // A page that shows its area's sections as tabs carries the area's title, so its skeleton reads the title the screen will.

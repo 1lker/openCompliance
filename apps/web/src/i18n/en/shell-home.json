@@ -373,7 +373,12 @@
     "reviewed": "{{done}} of {{total}} reviewed",
     "flagged": "{{value}} flagged",
     "result_one": "{{label}}: {{part}} of {{value}} check",
-    "result_other": "{{label}}: {{part}} of {{value}} checks"
+    "result_other": "{{label}}: {{part}} of {{value}} checks",
+    "phase": "{{step}} · {{current}} of {{total}}",
+    "finished": " (done)",
+    "done": "Done",
+    "notStarted": "Not started",
+    "inProgress": "In progress"
   },
   "notifications": {
     "digest": "Digest",
@@ -628,12 +633,18 @@
     "late_other": "{{value}} days late"
   },
   "progress": {
+    "frameworks_active_one": "{{done}} of {{total}} framework active",
+    "frameworks_active_other": "{{done}} of {{total}} frameworks active",
     "scope_recorded_one": "{{done}} of {{total}} scope kind recorded",
     "scope_recorded_other": "{{done}} of {{total}} scope kinds recorded",
     "applicability_recorded_one": "{{done}} of {{total}} control in the applicability statement",
     "applicability_recorded_other": "{{done}} of {{total}} controls in the applicability statement",
+    "requirements_mapped_one": "{{done}} of {{total}} requirement has a control",
+    "requirements_mapped_other": "{{done}} of {{total}} requirements have a control",
     "responsibilities_assigned_one": "{{done}} of {{total}} responsibility has a holder",
     "responsibilities_assigned_other": "{{done}} of {{total}} responsibilities have a holder",
+    "owners_assigned_one": "{{done}} of {{total}} control has an owner",
+    "owners_assigned_other": "{{done}} of {{total}} controls have an owner",
     "reviews_scheduled_one": "{{done}} of {{total}} applicable control has a next review date",
     "reviews_scheduled_other": "{{done}} of {{total}} applicable controls have a next review date",
     "policies_in_force_one": "{{done}} of {{total}} policy in force",
@@ -641,16 +652,31 @@
     "evidence_collected_one": "{{done}} of {{total}} required evidence document collected",
     "evidence_collected_other": "{{done}} of {{total}} required evidence documents collected",
     "policies_acknowledged_one": "{{done}} of {{total}} policy acknowledgement recorded",
-    "policies_acknowledged_other": "{{done}} of {{total}} policy acknowledgements recorded"
+    "policies_acknowledged_other": "{{done}} of {{total}} policy acknowledgements recorded",
+    "connectors_working_one": "{{done}} of {{total}} connector working",
+    "connectors_working_other": "{{done}} of {{total}} connectors working",
+    "vendors_tiered_one": "{{done}} of {{total}} vendor tiered",
+    "vendors_tiered_other": "{{done}} of {{total}} vendors tiered",
+    "risks_assessed_one": "{{done}} of {{total}} risk assessed and treated",
+    "risks_assessed_other": "{{done}} of {{total}} risks assessed and treated",
+    "auditor_invited_one": "{{done}} of {{total}} engagement has an auditor",
+    "auditor_invited_other": "{{done}} of {{total}} engagements have an auditor"
   },
   "none": {
+    "frameworks_active": "No framework to activate",
     "scope_recorded": "No scope kind",
     "applicability_recorded": "No control in a statement yet",
+    "requirements_mapped": "No requirement to map yet",
     "responsibilities_assigned": "No responsibility yet",
+    "owners_assigned": "No control yet",
     "reviews_scheduled": "No applicable control yet",
     "policies_in_force": "No policy to count until controls are mapped",
     "evidence_collected": "No evidence document to count until controls are mapped",
-    "policies_acknowledged": "No policy assigned for acknowledgement yet"
+    "policies_acknowledged": "No policy assigned for acknowledgement yet",
+    "connectors_working": "No connector set up yet",
+    "vendors_tiered": "No vendor listed yet",
+    "risks_assessed": "No risk recorded yet",
+    "auditor_invited": "No engagement yet"
   },
   "noneMapped": {
     "policies_in_force": "Mapped controls have no linked policy yet",
@@ -838,5 +864,14 @@
     "accessEnds": "Audit access ends {{date}}",
     "next": "Next audit milestone: {{milestone}}.",
     "workspace": "{{workspace}} · {{description}}"
+  },
+  "roles": {
+    "administrator": "Administrator",
+    "compliance_manager": "Compliance manager",
+    "control_owner": "Control owner",
+    "contributor": "Contributor",
+    "approver": "Approver",
+    "custom": "Custom role · {{name}}",
+    "unnamed": "Name not set"
   }
 }

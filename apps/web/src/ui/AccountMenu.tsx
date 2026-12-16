@@ -18,7 +18,7 @@ import { Bell, Contrast, LogOut } from "lucide-react";
 import { useState, type FocusEvent, type ReactNode, type SVGProps } from "react";
 import { APPEARANCE_MENU_MAX_HEIGHT } from "./AppearanceAccentGrid";
 import { SubMenu } from "./overlay/SubMenu";
-import { Person, personName, type PersonRecord } from "./Person";
+import { Person, type PersonRecord } from "./Person";
 import "./account-menu.css";
 
 export type AccountMenuLayout = "rail" | "collapsed" | "topbar";
@@ -129,11 +129,11 @@ export function AccountMenu({
 }: AccountMenuProps) {
   const { t } = useTranslation("shell-home");
   const trimmedName = person?.displayName.trim() ?? "";
-  const primaryName = personName({ id: "", displayName: trimmedName });
+  const primaryName = trimmedName || t("roles.unnamed");
   // The row never shows the member ID, so a person with no name carries no ID for `Person` to put beside it.
   const resolvedPerson: PersonRecord = person && trimmedName
     ? { ...person, displayName: trimmedName }
-    : { id: "", displayName: "" };
+    : { id: "", displayName: primaryName };
   const workspaceLabel = workspace?.trim() || undefined;
   const supporting = [role, workspaceLabel].filter(Boolean);
   const exampleTag = isExampleWorkspace && workspaceLabel !== t("shell.exampleWorkspace") ? t("shell.exampleWorkspace") : null;

@@ -1,6 +1,8 @@
 import { i18n } from "../../i18n";
 import { formatCount } from "../format";
 import { useTranslation } from "react-i18next";
+import { InternationalizationProvider } from "@astryxdesign/core/i18n";
+import turkish from "@astryxdesign/core/locales/tr-TR.generated.js";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { BottomSheet } from "@astryxdesign/core/BottomSheet";
 import { Button } from "@astryxdesign/core/Button";
@@ -220,7 +222,7 @@ export function WorkspaceShellFrame({
   pinnedFooterNav,
   inbox,
   footer,
-  workspaceName = t("nav.openCompliance"),
+  workspaceName,
   workspaceNote,
   railPending = false,
   onNavigate,
@@ -256,7 +258,7 @@ export function WorkspaceShellFrame({
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
   children: ReactNode;
 }) {
-  const { t } = useTranslation("shell-home");
+  const { t, i18n } = useTranslation("shell-home");
   const isCompact = useIsCompact();
   const isNarrow = useIsNarrow();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -358,7 +360,7 @@ export function WorkspaceShellFrame({
       inbox={inbox}
       settings={pinnedFooterNav}
       dock={footer}
-      workspaceName={workspaceName}
+      workspaceName={workspaceName ?? t("nav.openCompliance")}
       workspaceNote={workspaceNote}
       isCollapsed={!isCompact && isRailCollapsed}
       onCollapsedChange={handleRailCollapsedChange}
@@ -397,6 +399,7 @@ export function WorkspaceShellFrame({
   ) : undefined;
 
   return (
+    <InternationalizationProvider locale={i18n.language === "tr" ? "tr-TR" : "en"} messages={{ "tr-TR": turkish }}>
     <AppShell
       className="signed-workspace"
       height="fill"
@@ -438,5 +441,6 @@ export function WorkspaceShellFrame({
         />
       )}
     </AppShell>
+    </InternationalizationProvider>
   );
 }
