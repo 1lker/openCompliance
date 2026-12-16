@@ -8674,6 +8674,146 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-programme": {
+      "get": {
+        "tags": [
+          "audit_engagement::programme"
+        ],
+        "operationId": "listAuditProgramme",
+        "responses": {
+          "200": {
+            "description": "Workspace audits in target start order",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditProgramme"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Programme unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "audit_engagement::programme"
+        ],
+        "operationId": "savePlannedAudit",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePlannedAudit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved audit and current revision",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannedAudit"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid audit or dates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Audit or engagement not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Revision changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Programme unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-request-lists": {
       "get": {
         "tags": [
@@ -87579,6 +87719,24 @@
           }
         }
       },
+      "AuditProgramme": {
+        "type": "object",
+        "required": [
+          "access",
+          "audits"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "audits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedAudit"
+            }
+          }
+        }
+      },
       "AuditReportEvidence": {
         "type": "object",
         "required": [
@@ -147071,6 +147229,52 @@
           }
         }
       },
+      "PlannedAudit": {
+        "type": "object",
+        "required": [
+          "id",
+          "revision",
+          "framework",
+          "scope",
+          "auditType",
+          "targetStart",
+          "targetEnd"
+        ],
+        "properties": {
+          "auditType": {
+            "type": "string"
+          },
+          "engagementId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "framework": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Zero creates a plan. Edits must supply the last revision read."
+          },
+          "scope": {
+            "type": "string"
+          },
+          "targetEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "targetStart": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
       "PolicyAcknowledgementAssignment": {
         "type": "object",
         "required": [
@@ -164878,6 +165082,26 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SavePlannedAudit": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "audit"
+        ],
+        "properties": {
+          "audit": {
+            "$ref": "#/components/schemas/PlannedAudit"
+          },
+          "memberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
