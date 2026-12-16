@@ -87,7 +87,7 @@ function MenuLink({
     <a
       href={item.href}
       className="oc-sb-btn"
-      aria-label={label}
+      aria-label={label ?? (collapsed ? item.label : undefined)}
       aria-current={item.isSelected ? "page" : undefined}
       data-active={item.isSelected ? "true" : undefined}
       onClick={onNavigate}
