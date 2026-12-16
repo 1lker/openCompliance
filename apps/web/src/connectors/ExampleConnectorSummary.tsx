@@ -12,15 +12,37 @@ import { reasonText, testEntryResult, testHref } from "../test-catalog/display";
 import type { TestCatalogEntry } from "../test-catalog/transport";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
-import { ActionLink, ContentStack, Facts, MachineText, Notice, PageFailure, Region, Rows, TightStack } from "../ui/layout";
+import { ActionLink, ContentStack, Facts, MachineText, PageFailure, Region, Rows, TightStack } from "../ui/layout";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { Notice } from "../ui/states/Notice";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { intervalText } from "./ScheduleDialog";
 import { exampleInventoryQuery, exampleTestsQuery, INVENTORY_HEALTH, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay } from "./providerDisplay";
 import type { Connector, ConnectorProvider } from "./transport";
+
+function TestRow({ entry, narrow }: { entry: TestCatalogEntry; narrow: boolean }) {
+  const result = testEntryResult(entry);
+  const checkedAt = latestCheckedAt([entry]);
+  const status = result ? <CheckResultBadge result={result} size="supporting" /> : undefined;
+  return (
+    <ListItem
+      align="first-line"
+      label={<Link href={testHref(entry.ruleId)}>{entry.title}</Link>}
+      description={(
+        <TightStack>
+          <Text type="supporting" color="secondary">
+            {checkedAt ? <>Checked <DateText value={checkedAt} withTime /></> : "No run yet"}
+          </Text>
+          {narrow && status}
+        </TightStack>
+      )}
+      endContent={narrow ? undefined : status}
+    />
+  );
+}
 
 /** The page's one notice (DESIGN.md pattern 18): says once that nothing here came from a real account. */
 function ExampleNotice() {
@@ -61,27 +83,6 @@ export function useExampleConnectorHeader(
       : <ExampleHealth connector={inventory.data?.find((item) => item.provider === provider)} />,
     notice: <ExampleNotice />,
   };
-}
-
-function TestRow({ entry, narrow }: { entry: TestCatalogEntry; narrow: boolean }) {
-  const result = testEntryResult(entry);
-  const checkedAt = latestCheckedAt([entry]);
-  const status = result ? <CheckResultBadge result={result} size="supporting" /> : undefined;
-  return (
-    <ListItem
-      align="first-line"
-      label={<Link href={testHref(entry.ruleId)}>{entry.title}</Link>}
-      description={(
-        <TightStack>
-          <Text type="supporting" color="secondary">
-            {checkedAt ? <>Checked <DateText value={checkedAt} withTime /></> : "No run yet"}
-          </Text>
-          {narrow && status}
-        </TightStack>
-      )}
-      endContent={narrow ? undefined : status}
-    />
-  );
 }
 
 /**
