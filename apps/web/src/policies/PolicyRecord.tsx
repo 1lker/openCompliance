@@ -26,7 +26,6 @@ import TemplateComparison from "./TemplateComparison";
 import PolicyControls from "./PolicyControls";
 import { PolicyPublishConfirmation, PolicyReviewForm } from "./PolicyDecisionForm";
 import { RevisionSelector } from "./RevisionSelector";
-import { WrittenText } from "../ui/WrittenText";
 import PolicyDraftForm from "./PolicyDraftForm";
 import {
   ChangeEffectiveDateDialog,
@@ -154,6 +153,7 @@ export default function PolicyRecord({
   }, []);
 
   useEffect(() => {
+    setEarlier(undefined);
     setTab(initialTab);
   }, [initialTab]);
 
@@ -559,7 +559,7 @@ export default function PolicyRecord({
     <Page
       type="record"
       breadcrumbs={breadcrumbs}
-      title={policy.title}
+      title={shown.title}
       headingRef={heading}
       primaryAction={
         main && !historical ? (
@@ -586,7 +586,6 @@ export default function PolicyRecord({
             )}>
             <ProseMeasure>
               <ContentStack>
-                {historical && <WrittenText as="p">{shown.title}</WrittenText>}
                 {/* Where the policy came from belongs with its text; the facts strip keeps its five facts (DESIGN.md 4.1). */}
                 {policy.template && (
                   <InlineFacts

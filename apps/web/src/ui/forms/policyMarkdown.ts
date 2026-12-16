@@ -44,16 +44,24 @@ function parse(source: string) {
   return unsafe ? null : doc;
 }
 
+// Compare the source before accepting an import. Allow Markdown spelling
+// changes (escapes, bullet markers, table padding), but keep punctuation,
+// symbols and cell boundaries. A parser may silently discard a surplus cell.
+function comparable(source: string) {
+  return source.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ").replace(/\\([\\`*_\[\]~|])/g, "$1")
+    .replace(/^([ \t]*)[+*] /gm, "$1- ")
+    .replace(/(\|\s*:?)---+(?=:?\s*\|)/g, "$1---")
+    .replace(/\\?\s*\n/g, "\n").replace(/\s+/g, "");
+}
+
 export function openMarkdown(value: string): JSONContent | null {
   if (!value) return { type: "doc", content: [{ type: "paragraph" }] };
   try {
     const source = sections(value);
     const doc = parse(source);
     if (!doc) return null;
-    // Detect dropped tokens (including excess columns in a ragged table).
-    const words = (s: string) => s.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-      .replace(/[^\p{L}\p{N}]/gu, "");
-    if (words(source) !== words(markdown.serialize(doc.toJSON()))) return null;
+    if (comparable(source) !== comparable(markdown.serialize(doc.toJSON()))) return null;
     return doc.toJSON();
   } catch {
     return null;

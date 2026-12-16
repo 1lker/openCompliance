@@ -1,9 +1,9 @@
-import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
+import { DropdownMenu, DropdownMenuDivider, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { Editor } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
-import { AtSign, Bold, Check, Code, Columns2, Columns3, Italic, Link2, Link2Off, List, ListOrdered,
-  Redo2, Rows2, Rows3, Table2, Trash2, Undo2, X, type LucideIcon } from "lucide-react";
+import { AtSign, Bold, Check, Code, Italic, Link2, Link2Off, List, ListOrdered,
+  Redo2, Table2, Undo2, X, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { safeLink } from "./policyMarkdown";
 
@@ -22,19 +22,18 @@ function Tool({ label, icon: Icon, action, active, disabled }: {
 
 function TableTools({ editor }: { editor: Editor }) {
   return (
-    <div className="pe-tools pe-context" role="group" aria-label="Edit table">
-      <Tool icon={Rows2} label="Insert row above" disabled={editor.isActive("tableHeader")}
-        action={() => editor.chain().focus().addRowBefore().run()} />
-      <Tool icon={Rows3} label="Insert row below" action={() => editor.chain().focus().addRowAfter().run()} />
-      <Tool icon={Trash2} label="Delete row" disabled={editor.isActive("tableHeader")}
-        action={() => editor.chain().focus().deleteRow().run()} />
-      <span />
-      <Tool icon={Columns2} label="Insert column left" action={() => editor.chain().focus().addColumnBefore().run()} />
-      <Tool icon={Columns3} label="Insert column right" action={() => editor.chain().focus().addColumnAfter().run()} />
-      <Tool icon={Trash2} label="Delete column" action={() => editor.chain().focus().deleteColumn().run()} />
-      <span />
-      <Tool icon={X} label="Delete table" action={() => editor.chain().focus().deleteTable().run()} />
-    </div>
+    <DropdownMenu button={{ label: "Table", variant: "ghost", size: "sm" }}>
+      <DropdownMenuItem label="Insert row above" isDisabled={editor.isActive("tableHeader")}
+        onClick={() => editor.chain().focus().addRowBefore().run()} />
+      <DropdownMenuItem label="Insert row below" onClick={() => editor.chain().focus().addRowAfter().run()} />
+      <DropdownMenuItem label="Insert column left" onClick={() => editor.chain().focus().addColumnBefore().run()} />
+      <DropdownMenuItem label="Insert column right" onClick={() => editor.chain().focus().addColumnAfter().run()} />
+      <DropdownMenuDivider />
+      <DropdownMenuItem label="Delete row" isDisabled={editor.isActive("tableHeader")}
+        onClick={() => editor.chain().focus().deleteRow().run()} />
+      <DropdownMenuItem label="Delete column" onClick={() => editor.chain().focus().deleteColumn().run()} />
+      <DropdownMenuItem label="Delete table" onClick={() => editor.chain().focus().deleteTable().run()} />
+    </DropdownMenu>
   );
 }
 
@@ -74,12 +73,14 @@ export function PolicyToolbar({ editor }: { editor: Editor }) {
   return (
     <>
       <div className="pe-tools" role="group" aria-label="Text formatting">
-        <DropdownMenu button={{ label: level ? `Heading ${level}` : "Text", size: "sm", variant: "ghost", isDisabled: inTable }}>
-          <DropdownMenuItem label="Text" onClick={() => editor.chain().focus().setParagraph().run()} />
-          {([1, 2, 3, 4, 5, 6] as const).map(n => (
-            <DropdownMenuItem key={n} label={`Heading ${n}`} onClick={() => editor.chain().focus().setHeading({ level: n }).run()} />
-          ))}
-        </DropdownMenu>
+        {inTable ? <TableTools editor={editor} /> : (
+          <DropdownMenu button={{ label: level ? `Heading ${level}` : "Text", size: "sm", variant: "ghost" }}>
+            <DropdownMenuItem label="Text" onClick={() => editor.chain().focus().setParagraph().run()} />
+            {([1, 2, 3, 4, 5, 6] as const).map(n => (
+              <DropdownMenuItem key={n} label={`Heading ${n}`} onClick={() => editor.chain().focus().setHeading({ level: n }).run()} />
+            ))}
+          </DropdownMenu>
+        )}
         <span />
         {marks}
         <span />
@@ -116,7 +117,7 @@ export function PolicyToolbar({ editor }: { editor: Editor }) {
           }} />}
           <Tool label="Cancel link" icon={X} action={closeLink} />
         </div>
-      ) : inTable && <TableTools editor={editor} />}
+      ) : null}
       {link === undefined && <BubbleMenu editor={editor} className="pe-tools pe-bubble" options={bubbleOptions}>
         {marks}
       </BubbleMenu>}
