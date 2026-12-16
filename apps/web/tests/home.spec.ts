@@ -237,8 +237,8 @@ test("lists a failed check in the queue first on Home, with Coverage next", asyn
   expect(await listRowTitles(queueRows(page))).toEqual([requestPrompt, checks[0]!.title]);
   const row = queueRows(page).filter({ hasText: checks[0]!.title });
   await expect(row.getByRole("link", { name: checks[0]!.title, exact: true })).toHaveAttribute("href", `/evidence?check=${checks[0]!.id}`);
-  // The section names the result; the row says since when the check has waited.
-  await expect(row.getByText("Since 3 Dec 2026")).toBeVisible();
+  // The section names the result; the row says when the check last ran.
+  await expect(row.getByText("Checked 3 Dec 2026")).toBeVisible();
 
   await queue(page).getByRole("button", { name: "Later 1", exact: true }).click();
   const reviews = queueRows(page).filter({ hasText: "Review 3 controls" });
@@ -383,10 +383,9 @@ test("links the waiting audit count to the open requests, excluding sent and clo
     await route.fulfill({ json: { access: operator, requests } });
   });
   const team = page.waitForResponse("**/api/my-work?scope=everyone");
-  const mine = page.waitForResponse("**/api/my-work");
   await page.goto("/");
   try {
-    await Promise.all([team, mine]);
+    await team;
     await expect(queue(page).getByRole("status", { name: "Loading your work" })).toHaveCount(1);
     await expect(queueRows(page).getByRole("link")).toHaveCount(0);
   } finally {
@@ -1058,11 +1057,12 @@ test("lists a risk acceptance waiting on the approver and an accepted risk past 
 
   const row = queueRows(page).filter({ hasText: decision.title });
   await expect(row.getByText("Risk acceptance", { exact: true })).toBeVisible();
-  await expect(row.getByText("Since 1 Dec 2026")).toBeVisible();
+  await expect(row.getByText("Waiting since 1 Dec 2026")).toBeVisible();
   await expect(row.getByRole("link", { name: decision.title, exact: true })).toHaveAttribute("href", "/risk-register?risk=31&tab=acceptance");
   const due = queueRows(page).filter({ hasText: review.title });
   await expect(due.getByText("Risk acceptance review", { exact: true })).toBeVisible();
-  await expect(due.locator(`time[datetime="${review.dueOn}"]`)).toHaveText("3 days late");
+  await expect(due).toContainText("3 days late");
+  await expect(due.locator(`time[datetime="${review.dueOn}"]`)).toHaveText("30 Nov 2026");
   await expect(due.getByRole("link", { name: review.title, exact: true })).toHaveAttribute("href", "/risk-register?risk=29&tab=acceptance");
   await expect(queue(page).getByText(/\b5 open$/)).toBeVisible();
 });

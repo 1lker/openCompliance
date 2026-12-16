@@ -819,7 +819,7 @@ button.oc-list-row-trigger {
 }
 
 /* Home's dashboard (`Page type="dashboard"`): cards side by side need more than the reading column. */
-.oc-page-layout-wide {
+.oc-page-layout-dashboard {
   --oc-page-column: 1200px;
 }
 

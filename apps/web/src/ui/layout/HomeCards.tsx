@@ -3,7 +3,6 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useId, useState, type ReactNode } from "react";
-import { formatDate, parseInstant } from "../format";
 import "../ui.css";
 import "./home-cards.css";
 
@@ -22,48 +21,40 @@ function CountPill({ count, tone = "neutral" }: { count: number; tone?: HomeTone
 }
 
 /**
- * One card: a region named by its title. `count` sits beside the title, `meta` is one quiet fact after it, `actions`
- * end the bar. `isFlush` lets a list's rows reach the card's inner edge (their hover fill needs the inset itself).
- * `footer` is a hairline-separated line at the bottom (a link to the rest).
+ * One card: a region named by its title. `meta` is one quiet fact after the title, `actions` end the bar. `footer` is a
+ * hairline-separated line at the bottom (a link to the rest).
  */
 export function HomeCard({
   title,
   headingId,
   level = 2,
-  count,
-  tone,
   meta,
   actions,
   footer,
-  isFlush = false,
   "aria-busy": ariaBusy,
   children,
 }: {
   title: string;
   headingId?: string;
   level?: 2 | 3;
-  count?: number;
-  tone?: HomeTone;
   meta?: ReactNode;
   actions?: ReactNode;
   footer?: ReactNode;
-  isFlush?: boolean;
   "aria-busy"?: boolean;
   children?: ReactNode;
 }) {
   const generatedId = useId();
   const id = headingId ?? generatedId;
   return (
-    <section className="oc-home-card" data-tone={tone} aria-labelledby={id} aria-busy={ariaBusy || undefined}>
+    <section className="oc-home-card" aria-labelledby={id} aria-busy={ariaBusy || undefined}>
       <div className="oc-home-card-head">
         <span className="oc-home-card-title">
           <Text as={level === 2 ? "h2" : "h3"} id={id} type="label" weight="semibold" display="block">{title}</Text>
-          {count !== undefined && <CountPill count={count} tone={tone} />}
           {meta && <Text type="supporting" color="secondary" hasTabularNumbers>{meta}</Text>}
         </span>
         {actions && <span className="oc-home-card-actions">{actions}</span>}
       </div>
-      <div className="oc-home-card-body" data-flush={isFlush ? "true" : undefined}>{children}</div>
+      <div className="oc-home-card-body">{children}</div>
       {footer && <div className="oc-home-card-foot">{footer}</div>}
     </section>
   );
@@ -112,9 +103,9 @@ export function HomeGroup({
 }
 
 /** A card's large figure: the number, then its unit in secondary ink ("15 days left"). */
-export function HomeFigure({ value, unit, tone = "neutral" }: { value: ReactNode; unit?: ReactNode; tone?: HomeTone }) {
+export function HomeFigure({ value, unit }: { value: ReactNode; unit?: ReactNode }) {
   return (
-    <span className="oc-home-figure" data-tone={tone}>
+    <span className="oc-home-figure">
       <span className="oc-home-figure-value">{value}</span>
       {unit && <>{" "}<span className="oc-home-figure-unit">{unit}</span></>}
     </span>
@@ -127,7 +118,7 @@ export function HomeNote({ children }: { children?: ReactNode }) {
 }
 
 /** The fill a count's swatch and chart part take: the result palette of the check badges. */
-export type HomeSwatch = "failed" | "insufficient" | "passed" | "neutral" | "danger" | "attention";
+export type HomeSwatch = "failed" | "insufficient" | "passed" | "neutral";
 
 export type HomeStat = {
   key: string;
@@ -138,8 +129,6 @@ export type HomeStat = {
   /** The link's whole name for a screen reader ("Failed: 271 of 1329 checks"). */
   linkLabel?: string;
   swatch?: HomeSwatch;
-  /** Ink of the count: a late count reads in the danger tone. */
-  tone?: HomeTone;
 };
 
 /**
@@ -154,7 +143,7 @@ export function StatLines({ items, label }: { items: readonly HomeStat[]; label:
           <span className="oc-home-stat-line">
             {item.swatch && <span className="oc-home-swatch" data-swatch={item.swatch} aria-hidden />}
             <span className="oc-home-stat-label">{item.label}</span>
-            <span className="oc-home-stat-count" data-tone={item.tone}>{item.count.toLocaleString("en-GB")}</span>
+            <span className="oc-home-stat-count">{item.count.toLocaleString("en-GB")}</span>
           </span>
         );
         return (
@@ -251,13 +240,10 @@ export function MeterList({ label, children }: { label: string; children?: React
 
 /**
  * How late or near a piece of work is, as one short phrase at the end of its row: late in the danger ink, due today in
- * the attention ink, anything else plain.
+ * the attention ink, anything else plain. A relative phrase never stands alone: the row puts the date it counts from
+ * on its meta line (`Due 6 Dec 2026`, DESIGN.md time states).
  */
-export function UrgencyText({ tone = "neutral", dueOn, children }: { tone?: HomeTone; dueOn?: string; children?: ReactNode }) {
-  if (dueOn && parseInstant(dueOn)) {
-    // "10 days late" keeps the date it counts from, for a screen reader and on hover.
-    return <time className="oc-urgency" data-tone={tone} dateTime={dueOn} title={`Due ${formatDate(dueOn)}`}>{children}</time>;
-  }
+export function UrgencyText({ tone = "neutral", children }: { tone?: HomeTone; children?: ReactNode }) {
   return <span className="oc-urgency" data-tone={tone}>{children}</span>;
 }
 
@@ -294,14 +280,14 @@ export function HomePanel({ isFlush = false, children }: { isFlush?: boolean; ch
 }
 
 /**
- * Home in focus (variant B). From 1024 px two columns from the top: the work, each group of it a card, wide at the
- * start, and beside it a rail of the program's cards (the next audit, the coverage region with the checks and the
- * frameworks, the setup checklist) that stays in view while the work scrolls on a screen tall enough to hold it. The
+ * Home in focus. From 1024 px two columns from the top: the work, each group of it a card, wide at the start, and
+ * beside it a rail of the program's cards (the next audit, the coverage region with the checks and the frameworks,
+ * the setup checklist). The
  * recent record follows the work. Below 1024 px one column: the next audit first (`lead`), then the work, the coverage
  * region, setup and the recent record.
  *
  * Source order is the wide layout's (the work, then the rail, then the recent record), so Tab goes down the work and
- * then down the rail; the next audit's place before the work on a phone is the grid's alone (as Home's columns were).
+ * then down the rail; the next audit's place before the work on a phone is the flex order's alone.
  * The coverage region's heading (`coverageLabel`) is read, not drawn.
  */
 export function HomeFocus({ lead, main, coverage, coverageLabel, setup, activity }: {

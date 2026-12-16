@@ -5,7 +5,6 @@ import { ApiError, type WorkspaceAccess } from "../api";
 import { isAuthError } from "../shared/apiError";
 import { groupRecords, workGroupKeys, workRecordTotal, type MyWork, type WorkGroupKey, type WorkItem, type WorkKind } from "../my-work/transport";
 import { useMyWork } from "../my-work/useMyWork";
-import { myWorkQuery } from "../my-work/queries";
 import { queueRows, WorkRows, type QueueRow } from "../my-work/WorkTable";
 import WorkItemPeek, { opensTaskInPlace, workItemPeekKey, workPeekSearch, type OpenMode } from "../my-work/WorkItemPeek";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
@@ -260,10 +259,6 @@ export default function HomeQueue({
   const program = meets(access, "program_management:workspace");
   const scope = program ? "everyone" : "mine";
   const { data, loadedAt, status, retry } = useMyWork({ access, onAccessChange, scope });
-  const mine = useQuery({
-    ...myWorkQuery(access),
-    enabled: program && status !== "unavailable",
-  });
   const audit = useQuery({
     queryKey: ["home-waiting-audit", ...sessionScopeKey(access)],
     enabled: program && status !== "unavailable",
@@ -299,15 +294,11 @@ export default function HomeQueue({
 
   // A failed read is the page's one banner; this section keeps its earlier rows with the time they were loaded, or says it has none.
   const failed = status === "error";
-  const summaryFailed = program && mine.isError;
   // The audit preview is optional. Its failure only hides that row.
   useHomeRead("queue", {
-    failed: failed || summaryFailed,
+    failed,
     hasResult: Boolean(data),
-    retry: () => {
-      if (failed) void retry();
-      if (summaryFailed) void mine.refetch();
-    },
+    retry: () => void retry(),
   });
   const omitSetup = reachesSection(access, "setupChecklist");
   const firstRows = data ? firstPage(data, omitSetup) : [];
@@ -317,7 +308,7 @@ export default function HomeQueue({
   const openRows = sections.reduce((sum, section, index) => sum + (section.open ? listed[index]!.length : 0), 0);
   const previewSize = openRows + (waiting ? 1 : 0);
   // Reveal the queue and its supporting rows together. Cached rows stay visible during refresh.
-  const loading = (!data && !failed) || (program && (mine.isLoading || audit.isLoading));
+  const loading = (!data && !failed) || (program && audit.isLoading);
   useEffect(() => {
     if (data && !loading) rememberQueueRows(access, previewSize);
   }, [access, data, loading, previewSize]);
@@ -338,7 +329,6 @@ export default function HomeQueue({
       onMutated={(message) => {
         toast.done(message);
         void retry();
-        if (program) void mine.refetch();
       }}
     />
   );

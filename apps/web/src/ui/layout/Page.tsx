@@ -605,7 +605,7 @@ export function Page({
       className={[
         "oc-page-layout",
         contentWidth === 640 ? "oc-page-layout-narrow" : undefined,
-        contentWidth === 1200 ? "oc-page-layout-wide" : undefined,
+        effectiveType === "dashboard" ? "oc-page-layout-dashboard" : undefined,
         isDetailPage && showHeader ? "oc-detail-page" : undefined,
       ].filter(Boolean).join(" ")}
       header={headerSlot}

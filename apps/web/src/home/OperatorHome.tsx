@@ -15,7 +15,7 @@ import SetupChecklist from "./SetupChecklist";
 /**
  * The operator's Home (DESIGN pattern 4, in focus): from 1024 px the work that needs attention, each group of it a
  * card with the late work first, beside a rail of the program's cards (the next audit, the checks, each active
- * framework's readiness, the people figures, the setup checklist) that stays in view while the work scrolls. The
+ * framework's readiness, the people figures, the setup checklist). The
  * recent record follows the work. On a phone the next audit comes first, then the work, then the rest. Then, at full
  * width, the administrator's guided first run while a new workspace's setup is still open. The parts that read on
  * their own share one banner under the page header, which names the ones that could not be read.

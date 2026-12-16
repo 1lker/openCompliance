@@ -112,7 +112,8 @@ test("uses the server day for the inclusive end and keeps the milestone beside m
     engagementId: "eng-dec", engagementTitle: "December review", kind: "period_ends", date: "2027-01-01",
   } as const;
   await routeHome(page, operator, milestone);
-  await page.route("**/api/my-work", (route) => route.fulfill({
+  // The queue Home reads (the team's, for a program manager) carries the server's day.
+  await page.route(/\/api\/my-work(?:\?scope=everyone)?$/, (route) => route.fulfill({
     json: { ...emptyMyWork, asOf: "2026-12-30T23:59:00Z" },
   }));
   const audit = {

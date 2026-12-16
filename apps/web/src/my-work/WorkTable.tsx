@@ -281,20 +281,24 @@ function rowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: Re
  * group's name. A state that names a person (no owner) stays, since the group does not say it.
  */
 function homeRowEnd(item: QueueRow, asOf: string, showOwner: boolean): { status?: ReactNode; date?: ReactNode } {
-  const isCheck = item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention";
-  if (!isCheck && hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} /> };
+  // A check's or a connection's date is its latest run or health event, so it reads as when it was checked.
+  if (item.kind === "failed_check" || item.kind === "insufficient_evidence" || item.kind === "connector_attention") {
+    return item.waitingSince ? { status: <UrgencyText>Checked <DateText value={item.waitingSince} /></UrgencyText> } : {};
+  }
+  if (hasReason(item, showOwner)) return { status: <Why item={item} asOf={asOf} showOwner={showOwner} /> };
+  const due = item.dueOn ? <>Due <DateText value={item.dueOn} /></> : undefined;
   switch (item.group) {
     case "overdue": {
       const late = item.dueOn ? formatLateness(item.dueOn, asOf) : null;
-      return { status: <UrgencyText tone="danger" dueOn={item.dueOn ?? undefined}>{late ?? "Overdue"}</UrgencyText> };
+      return { status: <UrgencyText tone="danger">{late ?? "Overdue"}</UrgencyText>, date: due };
     }
     case "dueToday":
-      return { status: <UrgencyText tone="attention">Today</UrgencyText> };
+      return { status: <UrgencyText tone="attention">Today</UrgencyText>, date: due };
     case "dueSoon":
     case "upcoming":
-      return item.dueOn ? { status: <UrgencyText>Due <DateText value={item.dueOn} /></UrgencyText> } : {};
+      return due ? { status: <UrgencyText>{due}</UrgencyText> } : {};
     case "waiting":
-      return item.waitingSince ? { status: <UrgencyText>Since <DateText value={item.waitingSince} /></UrgencyText> } : {};
+      return item.waitingSince ? { status: <UrgencyText>Waiting since <DateText value={item.waitingSince} /></UrgencyText> } : {};
     case "noDate":
       return {};
   }

@@ -26,7 +26,7 @@ import { Mark } from "../ui/marks/Mark";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CHECK_RESULT_FORMS } from "../ui/status/CheckResultBadge";
 import { views } from "../workspace-nav";
-import { reachesSection } from "../workspace-session/capabilities";
+import { meets, reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { milestoneDate } from "./homeDescription";
 import { AuditPhases } from "./AuditPhases";
@@ -167,8 +167,9 @@ function countdownFigure(countdown: string): { value: string; unit?: string } {
 function NextAudit({ access, milestone }: { access: WorkspaceAccess; milestone: NextAuditMilestone }) {
   const title = milestone.engagementTitle.trim();
   const canOpen = !isRoleRestricted(access, "engagements");
-  // Observe the queue already fetched by HomeQueue. Never start a second read or use the device clock.
-  const queue = useQuery({ ...myWorkQuery(access), enabled: false, select: (work) => work.asOf });
+  // Observe the queue already fetched by HomeQueue, in its scope. Never start a second read or use the device clock.
+  const scope = meets(access, "program_management:workspace") ? "everyone" : "mine";
+  const queue = useQuery({ ...myWorkQuery(access, scope), enabled: false, select: (work) => work.asOf });
   // Read only register summaries. An engagement's pinned evidence does not belong on Home.
   const summary = useQuery({
     queryKey: [...auditEngagementKeys.all(access), "home", milestone.engagementId, title],
@@ -244,8 +245,8 @@ const RESULT_SWATCHES: Record<CheckStatus, HomeSwatch> = {
 };
 
 /**
- * The checks as a donut of their results with the total in the middle, and beside it a line per result: its swatch,
- * its name and its count. Each line opens Evidence filtered to that result for a member who can open Evidence.
+ * The checks as one bar of their results, and under it a line per result as its legend: its swatch, its name and its
+ * count. Each line opens Evidence filtered to that result for a member who can open Evidence.
  */
 function ChecksBlock({ access, overview }: { access: WorkspaceAccess; overview: Overview }) {
   const { total, passed } = overview;
@@ -305,7 +306,7 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
 }
 
 /**
- * The Checks card: a donut of the results with a line per result, and how long ago the latest check ran. Before any
+ * The Checks card: a bar of the results with a line per result, and how long ago the latest check ran. Before any
  * check is recorded, the step that records them.
  */
 export function HomeChecks({ access, overview }: { access: WorkspaceAccess; overview: Overview | undefined }) {
