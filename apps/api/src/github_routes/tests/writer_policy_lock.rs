@@ -42,7 +42,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 188] {
+fn writers() -> [Writer; 193] {
     [
         Writer {
             name: "save a custom framework draft",
@@ -1818,6 +1818,41 @@ fn writers() -> [Writer; 188] {
             path: "/api/hipaa-sra/assessments",
             body: |_, _| json!({ "title": "Policy lock assessment", "requestId": "sra-lock" }),
             event: Some("hipaa_sra_assessment_created"),
+        },
+        Writer {
+            name: "answer a HIPAA safeguard",
+            method: Method::PUT,
+            path: "/api/hipaa-sra/assessments/1/safeguards/164.308(a)(1)(ii)(A)",
+            body: |_, _| json!({ "status": "implemented", "note": "" }),
+            event: None,
+        },
+        Writer {
+            name: "rate a HIPAA threat",
+            method: Method::PUT,
+            path: "/api/hipaa-sra/assessments/1/threats/ransomware",
+            body: |_, _| json!({ "applicable": true, "likelihood": 3, "impact": 4, "note": "" }),
+            event: None,
+        },
+        Writer {
+            name: "link a HIPAA threat to a risk",
+            method: Method::PUT,
+            path: "/api/hipaa-sra/assessments/1/threats/ransomware/risk",
+            body: |_, _| json!({ "riskId": "1" }),
+            event: Some("hipaa_sra_risk_linked"),
+        },
+        Writer {
+            name: "complete a HIPAA risk assessment version",
+            method: Method::POST,
+            path: "/api/hipaa-sra/assessments/1/complete",
+            body: |_, _| json!({}),
+            event: Some("hipaa_sra_version_completed"),
+        },
+        Writer {
+            name: "start a HIPAA risk assessment version",
+            method: Method::POST,
+            path: "/api/hipaa-sra/assessments/1/versions",
+            body: |_, _| json!({ "requestId": "sra-lock-version" }),
+            event: Some("hipaa_sra_version_started"),
         },
     ]
 }
