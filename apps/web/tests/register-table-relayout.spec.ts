@@ -6,8 +6,9 @@ import { mockOperatorWorkspace } from "./support/headerViews";
 type TestCatalogEntry = components["schemas"]["TestCatalogEntry"];
 
 // Two days of events, so the Activity log shows two registers. The older day names an API token
-// with one long unbroken word, wider than the Record column (three fifths of the register) at laptop width.
-const longTokenName = "evidence_export_production_pipeline_token_for_the_quarterly_audit_handoff";
+// with one long unbroken word, wider than the column that holds the record (five sevenths of the register) at
+// laptop width.
+const longTokenName = "evidence_export_production_pipeline_token_for_the_quarterly_audit_handoff_package";
 const events = [
   activityEvent("50", "control_revised", "2026-12-06T14:00:00Z", priya, {
     controlId: "12",
@@ -79,10 +80,10 @@ test("at 1024 px each Activity log register re-lays out on every rail toggle and
   await expect(recent.locator("tbody tr")).toHaveCount(2);
   await expect(older).toContainText(longTokenName);
 
-  // The Activity log is a page of its own beside the full rail: the recent day fits its two columns, Activity and
-  // Record, while the older day's long unbroken token does not fit the Record column and stays stacked.
+  // The Activity log is a page of its own beside the full rail: the recent day fits its two columns, the action over
+  // its record and who did it and when, while the older day's long unbroken token does not fit and stays stacked.
   await expect.poll(() => readLayout(recent)).toEqual(wide);
-  await expect(recent.getByRole("columnheader")).toHaveText(["Activity", "Record"]);
+  await expect(recent.getByRole("columnheader")).toHaveText(["Activity", "By and time"]);
   await expect.poll(() => readLayout(older)).toEqual(stacked);
   // The stacked list's one header still names the column for screen readers.
   await expect(older.getByRole("columnheader", { name: "Activity", exact: true })).toHaveCount(1);
@@ -248,7 +249,7 @@ test("at 1024 px a stacked Activity log register whose rows changed while focus 
   await expect(table.locator("tbody tr")).toHaveCount(2);
   await expect.poll(() => readLayout(table)).toEqual(stacked);
 
-  // The rows are read again while focus is on a link in them, and the token now fits the wide Record column. The
+  // The rows are read again while focus is on a link in them, and the token now fits the wide record column. The
   // register keeps its rows while it holds focus, so the focused link stays where it is.
   const link = table.getByRole("link").first();
   await link.focus();
@@ -275,7 +276,7 @@ test("at 1024 px a stacked register checks its columns again once a web font fin
   await expect(table.locator("tbody tr")).toHaveCount(2);
   await expect.poll(() => readLayout(table)).toEqual(stacked);
 
-  // A narrower face arrives (here: smaller text in the cells), so the long token would now fit the Record column.
+  // A narrower face arrives (here: smaller text in the cells), so the long token would now fit the record column.
   // The box keeps its width, so nothing but the font load tells the register to measure again.
   await page.addStyleTag({ content: "table[aria-label='Activity events'] td * { font-size: 6px !important; }" });
   await page.waitForTimeout(300);

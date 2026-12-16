@@ -623,7 +623,8 @@ test("cadences start unset and can be configured from the page header menu", asy
 
   await page.goto("/internal-audits");
   const cadenceList = page.getByLabel("Governance review cadences");
-  await expect(cadenceList).toHaveCount(0);
+  await expect(cadenceList).toBeVisible();
+  await expect(cadenceList).not.toContainText("Every");
 
   await page.getByRole("button", { name: "More internal audit actions" }).click();
   await page.getByRole("menuitem", { name: "Set review cadences" }).click();

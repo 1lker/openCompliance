@@ -587,13 +587,27 @@ async fn run_claimed_body(
     // roster row mark that row incomplete so EDR checks fail closed.
     let roster = rules::device_roster(&receipt.inputs);
     if roster.complete && !roster.devices.is_empty() {
-        device_roster::record(&mut tx, workspace, Provider::Jumpcloud, &roster).await?;
+        device_roster::record_with_postures(
+            &mut tx,
+            workspace,
+            Provider::Jumpcloud,
+            &roster,
+            &rules::device_postures(&receipt.inputs),
+        )
+        .await?;
     } else if (roster.complete && roster.devices.is_empty())
         || receipt.inputs.systems_error == Some(SourceError::ScopeDenied)
     {
         device_roster::remove(&mut tx, workspace, Provider::Jumpcloud).await?;
     } else if store::has_device_roster(&mut tx, workspace).await? {
-        device_roster::record(&mut tx, workspace, Provider::Jumpcloud, &roster).await?;
+        device_roster::record_with_postures(
+            &mut tx,
+            workspace,
+            Provider::Jumpcloud,
+            &roster,
+            &rules::device_postures(&receipt.inputs),
+        )
+        .await?;
     }
     health::record_change(&mut tx, workspace, Provider::Jumpcloud, observed.health).await?;
     store::record_run(
