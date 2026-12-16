@@ -11,38 +11,23 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-// Recovery must survive custom role changes. Only a built-in administrator
-// can be designated, and OIDC installations need an already linked subject.
-async fn recovery_options(
-    db: &mut PgConnection,
-    state: &AppState,
-    w: &str,
-) -> Result<Vec<access::Member>, AppError> {
+// Recovery must survive custom role changes.
+async fn recovery_options(db: &mut PgConnection, w: &str) -> Result<Vec<access::Member>, AppError> {
     let mut admins = access::saml::administrators(db, w).await?;
     admins.retain(|member| {
         member
             .presets
             .contains(&crate::capabilities::Preset::Administrator)
     });
-    if let Some(policy) = &state.access.oidc {
-        let linked: std::collections::HashSet<String> = sqlx::query_scalar(
-            "SELECT member_id FROM oidc_identities WHERE workspace_id=$1 AND issuer=$2",
-        )
-        .bind(w)
-        .bind(&policy.issuer)
-        .fetch_all(db)
-        .await
-        .map_err(db_error)?
-        .into_iter()
-        .collect();
-        admins.retain(|member| linked.contains(&member.member_id));
-    }
     Ok(admins)
 }
 
 #[derive(sqlx::FromRow)]
 struct Connection {
     revision: String,
+    // Requests and sessions share this binding. The plain revision remains
+    // the optimistic concurrency token for configuration changes only.
+    sign_in_revision: Option<String>,
     metadata_xml: String,
     email_attribute: String,
     name_attribute: String,
@@ -104,11 +89,15 @@ async fn connection(
     db: &mut PgConnection,
     workspace: &str,
 ) -> Result<Option<Connection>, AppError> {
-    sqlx::query_as("SELECT * FROM workspace_saml WHERE workspace_id=$1")
-        .bind(workspace)
-        .fetch_optional(db)
-        .await
-        .map_err(db_error)
+    sqlx::query_as(
+        "SELECT s.*, s.revision || ':' || p.generation::text AS sign_in_revision
+         FROM workspace_saml s LEFT JOIN oidc_session_policy p ON p.id AND p.fingerprint IS NULL
+         WHERE s.workspace_id=$1",
+    )
+    .bind(workspace)
+    .fetch_optional(db)
+    .await
+    .map_err(db_error)
 }
 
 fn parse(xml: &str) -> Result<sp::IdpMetadata, AppError> {
@@ -164,7 +153,7 @@ async fn settings(
 ) -> Result<Json<SamlSettings>, AppError> {
     let w = &actor.workspace_id;
     let (entity_id, acs_url) = endpoints(state, w);
-    let administrators = recovery_options(db, state, w).await?;
+    let administrators = recovery_options(db, w).await?;
     let connection = if let Some(c) = connection(db, w).await? {
         Some(SamlConnection {
             issuer: parse(&c.metadata_xml)?.entity_id,
@@ -207,6 +196,10 @@ pub async fn save(
     Json(mut input): Json<SamlUpdate>,
 ) -> Result<Json<SamlSettings>, AppError> {
     let expected = access::current_member(&state, &headers).await?;
+    // Existing connections may still be inspected and removed under OIDC.
+    if state.access.oidc.is_some() || state.oidc.is_some() {
+        return Err(errors::not_found());
+    }
     let xml = match (input.metadata_url, input.metadata_xml) {
         (Some(url), None) => Some(fetch_metadata(&url).await?),
         (None, xml) => xml,
@@ -222,7 +215,7 @@ pub async fn save(
     }
     input.domains.sort();
     input.domains.dedup();
-    let admins = recovery_options(&mut tx, &state, w).await?;
+    let admins = recovery_options(&mut tx, w).await?;
     if !admins.iter().any(|a| a.member_id == input.recovery_member)
         || !(1..=64).contains(&input.domains.len())
         || !input.domains.iter().all(|d| domain_valid(d))

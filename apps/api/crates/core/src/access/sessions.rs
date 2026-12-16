@@ -214,7 +214,6 @@ pub async fn sign_in(
         &mut transaction,
         &matched_target.workspace_id,
         &matched_target.member_id,
-        None,
     )
     .await?;
     let member = sqlx::query_as::<_, (String, String)>(

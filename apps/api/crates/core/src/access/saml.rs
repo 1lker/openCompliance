@@ -1,4 +1,4 @@
-//! Both existing sign-in paths apply the same workspace rule before committing a session.
+//! Workspace SAML enforcement for sign-in links. Deployment OIDC supersedes this policy.
 use super::{Member, event, unauthorized};
 use crate::{AppError, errors};
 use sqlx::PgConnection;
@@ -22,22 +22,19 @@ pub async fn administrators(
     Ok(members)
 }
 
-pub async fn check_fallback(
+pub(super) async fn check_fallback(
     db: &mut PgConnection,
     workspace: &str,
     member: &str,
-    verified_email: Option<&str>,
 ) -> Result<(), AppError> {
     let policy = sqlx::query_as::<_, (String, bool)>(
-        "SELECT s.recovery_member, s.enforced AND (saml_domain_matches(p.contact_email,s.domains)
-            OR ($3::text IS NOT NULL AND saml_domain_matches($3,s.domains)))
+        "SELECT s.recovery_member, s.enforced AND saml_domain_matches(p.contact_email,s.domains)
          FROM workspace_saml s LEFT JOIN workspace_member_profiles p
          ON p.workspace_id=s.workspace_id AND p.member_id=$2
          WHERE s.workspace_id=$1 FOR UPDATE OF s",
     )
     .bind(workspace)
     .bind(member)
-    .bind(verified_email)
     .fetch_optional(&mut *db)
     .await
     .map_err(errors::database_unavailable)?;
@@ -119,13 +116,8 @@ mod tests {
             (workspace_id,revision,metadata_xml,email_attribute,name_attribute,domains,enforced,tested_at,recovery_member)
             VALUES ($1,'revision','unused','email','name',ARRAY['example.org'],true,now(),'owner')")
             .bind(&w).execute(&mut *tx).await.unwrap();
-        assert!(check_fallback(&mut tx, &w, "other", None).await.is_err());
-        assert!(
-            check_fallback(&mut tx, &w, "reader", Some("a@example.org"))
-                .await
-                .is_err()
-        );
-        assert!(check_fallback(&mut tx, &w, "reader", None).await.is_err());
+        assert!(check_fallback(&mut tx, &w, "other").await.is_err());
+        assert!(check_fallback(&mut tx, &w, "reader").await.is_err());
         sqlx::query(
             "INSERT INTO workspace_member_profiles(workspace_id, member_id, contact_email)
             VALUES ($1,'reader','a@other.example.org')",
@@ -134,9 +126,7 @@ mod tests {
         .execute(&mut *tx)
         .await
         .unwrap();
-        check_fallback(&mut tx, &w, "reader", Some("a@other.example.org"))
-            .await
-            .unwrap();
+        check_fallback(&mut tx, &w, "reader").await.unwrap();
         for (enforced, domain) in [
             (false, "example.org"),
             (true, "elsewhere.org"),
@@ -144,12 +134,12 @@ mod tests {
         ] {
             sqlx::query("UPDATE workspace_saml SET enforced=$2, domains=ARRAY[$3::text] WHERE workspace_id=$1")
                 .bind(&w).bind(enforced).bind(domain).execute(&mut *tx).await.unwrap();
-            check_fallback(&mut tx, &w, "owner", None).await.unwrap();
+            check_fallback(&mut tx, &w, "owner").await.unwrap();
         }
         for _ in 0..2 {
-            check_fallback(&mut tx, &w, "owner", None).await.unwrap();
+            check_fallback(&mut tx, &w, "owner").await.unwrap();
         }
-        assert!(check_fallback(&mut tx, &w, "owner", None).await.is_err());
+        assert!(check_fallback(&mut tx, &w, "owner").await.is_err());
         let alerts: Vec<String> = sqlx::query_scalar(
             "SELECT recipient_member_id FROM in_app_notifications
             WHERE workspace_id=$1 AND event_kind='break_glass_sign_in' AND actor_member_id='owner'",

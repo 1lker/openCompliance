@@ -2,14 +2,15 @@ use super::*;
 use crate::{oidc_provider, oidc_routes, oidc_store, valid_id};
 use axum::{
     Extension, Form,
-    extract::Path,
+    extract::{Path, Request},
     http::{HeaderValue, header},
+    middleware::Next,
     response::{Html, IntoResponse, Redirect, Response},
 };
 use base64::{Engine, engine::general_purpose::STANDARD};
 use sha2::{Digest, Sha256};
 
-use open_compliance_core::signin_throttle::{PeerAddr, SignInThrottle};
+use open_compliance_core::signin_throttle::{PeerAddr, SamlEndpoint, SignInThrottle};
 const SKEW_SECONDS: i64 = 120;
 
 #[derive(Serialize, ToSchema)]
@@ -63,13 +64,14 @@ pub async fn start(
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
-    throttle.admit_saml_start(throttle.source_ip(peer, &headers))?;
+    throttle.admit_saml(SamlEndpoint::Start, throttle.source_ip(peer, &headers))?;
     if !valid_id(&input.workspace_id) {
         return Err(errors::invalid());
     }
-    let mut db = state.pool.acquire().await.map_err(db_error)?;
-    begin(
-        &mut db,
+    let mut tx = state.pool.begin().await.map_err(db_error)?;
+    access::require_current_sign_in(&mut tx, &state.access).await?;
+    let response = begin(
+        &mut tx,
         &state,
         &input.workspace_id,
         state.access.session_digest(&headers),
@@ -79,7 +81,9 @@ pub async fn start(
             .as_deref()
             .and_then(oidc_provider::safe_return_to),
     )
-    .await
+    .await?;
+    tx.commit().await.map_err(db_error)?;
+    Ok(response)
 }
 
 #[utoipa::path(post,path="/api/workspace/saml/test",operation_id="testSaml",responses((status=200,body=SamlRedirect)))]
@@ -109,6 +113,9 @@ async fn begin(
     test: Option<access::Member>,
     target: Option<String>,
 ) -> Result<Response, AppError> {
+    if state.access.oidc.is_some() || state.oidc.is_some() {
+        return Err(errors::not_found());
+    }
     let c = connection(db, w).await?.ok_or_else(|| {
         // A signed-in administrator testing an absent connection still has a valid session.
         if test.is_some() {
@@ -142,7 +149,7 @@ async fn begin(
     )
     .bind(id)
     .bind(w)
-    .bind(c.revision)
+    .bind(c.sign_in_revision.ok_or_else(refused)?)
     .bind(Sha256::digest(secret.as_bytes()).as_slice())
     .bind(test.as_ref().map(|member|&member.member_id))
     .bind(target)
@@ -228,6 +235,32 @@ fn attribute<'a>(assertion: &'a sp::Assertion, key: &str) -> Result<&'a str, App
     }
 }
 
+// Bound work on untrusted XML independently from the runtime blocking pool.
+// Wait briefly in FIFO order and distinguish overload from invalid credentials.
+async fn verifier_permit(
+    verifiers: &tokio::sync::Semaphore,
+) -> Result<tokio::sync::SemaphorePermit<'_>, AppError> {
+    match tokio::time::timeout(std::time::Duration::from_millis(500), verifiers.acquire()).await {
+        Ok(Ok(permit)) => Ok(permit),
+        _ => Err(AppError::service_unavailable(ErrorCode::AccessUnavailable)
+            .with_header(header::RETRY_AFTER, HeaderValue::from_static("1"))),
+    }
+}
+
+// Run before the Form extractor reads or decodes any of the request body.
+pub(crate) async fn throttle_acs(
+    peer: PeerAddr,
+    Extension(throttle): Extension<SignInThrottle>,
+    request: Request,
+    next: Next,
+) -> Result<Response, AppError> {
+    throttle.admit_saml(
+        SamlEndpoint::Callback,
+        throttle.source_ip(peer, request.headers()),
+    )?;
+    Ok(next.run(request).await)
+}
+
 #[utoipa::path(post,path="/api/saml/{workspace}/acs",params(("workspace"=String,Path)),operation_id="consumeSaml",
     request_body(content=SamlPost,content_type="application/x-www-form-urlencoded"),
     responses((status=303,description="Verified assertion"),(status=200,description="Confirm an IdP launch"),(status=401,description="Invalid sign-in")))]
@@ -238,19 +271,19 @@ pub async fn consume(
     Form(post): Form<SamlPost>,
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
-    if !valid_id(&w) {
+    if state.access.oidc.is_some() || state.oidc.is_some() || !valid_id(&w) {
         return Err(refused());
     }
     let c = connection(&mut *state.pool.acquire().await.map_err(db_error)?, &w)
         .await?
         .ok_or_else(refused)?;
+    let binding = c.sign_in_revision.ok_or_else(refused)?;
     let (entity, acs) = endpoints(&state, &w);
     let encoded: String = post.response.split_ascii_whitespace().collect();
     let xml = String::from_utf8(STANDARD.decode(&encoded).map_err(|_| refused())?)
         .map_err(|_| refused())?;
-    // Bound work on untrusted XML independently from the runtime blocking pool.
     static VERIFIERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
-    let permit = VERIFIERS.try_acquire().map_err(|_| refused())?;
+    let permit = verifier_permit(&VERIFIERS).await?;
     let (a, request) = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let idp = parse(&c.metadata_xml)?;
@@ -334,7 +367,9 @@ pub async fn consume(
         .map_err(db_error)?;
     if connection(&mut tx, &w)
         .await?
-        .is_none_or(|live| live.revision != c.revision)
+        .and_then(|live| live.sign_in_revision)
+        .as_deref()
+        != Some(binding.as_str())
     {
         return Err(refused());
     }
@@ -353,7 +388,7 @@ pub async fn consume(
         .bind(&w)
         .bind(id)
         .bind(secret.as_slice())
-        .bind(&c.revision)
+        .bind(&binding)
         .fetch_optional(&mut *tx)
         .await
         .map_err(db_error)?
@@ -428,7 +463,7 @@ pub async fn consume(
             .map_err(db_error)?;
     }
     sqlx::query("INSERT INTO sessions (digest,workspace_id,member_id,authentication_method,saml_revision) VALUES ($1,$2,$3,'saml',$4)")
-        .bind(Sha256::digest(secret.as_bytes()).as_slice()).bind(&w).bind(id).bind(c.revision)
+        .bind(Sha256::digest(secret.as_bytes()).as_slice()).bind(&w).bind(id).bind(binding)
         .execute(&mut *tx).await.map_err(db_error)?;
     sqlx::query("DELETE FROM identity_invitations WHERE workspace_id=$1 AND member_id=$2")
         .bind(&w)
@@ -474,8 +509,16 @@ mod tests {
         ResponseParams, Sign, idp_cert_der, response_xml, sign_response,
     };
 
-    #[test]
-    fn requires_a_signed_assertion_and_preserves_request_and_workspace_binding() {
+    #[tokio::test]
+    async fn requires_a_signed_assertion_and_preserves_request_and_workspace_binding() {
+        let pool = tokio::sync::Semaphore::new(0);
+        let (queued, ()) =
+            tokio::join!(biased; verifier_permit(&pool), async { pool.add_permits(1) });
+        let _held = queued.unwrap();
+        let busy = verifier_permit(&pool).await.unwrap_err();
+        assert_eq!(busy.status(), axum::http::StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(busy.into_response().headers()[header::RETRY_AFTER], "1");
+
         let now = 1_800_000_000;
         let certs = [idp_cert_der()];
         let mut expect = sp::Expect {
@@ -491,6 +534,14 @@ mod tests {
         let xml = response_xml(&p);
         assert!(verify(&xml, &expect).is_err());
         assert!(verify(&sign_response(&xml, Sign::Response), &expect).is_err());
+        let (other_key, other_cert) = nornir_auth_saml::test_support::attacker_key();
+        let untrusted = nornir_auth_saml::test_support::sign_response_with_key(
+            &xml,
+            Sign::Assertion,
+            &other_key,
+            &other_cert,
+        );
+        assert!(verify(&untrusted, &expect).is_err());
         let signed = sign_response(&xml, Sign::Assertion);
         assert!(verify(&signed, &expect).is_ok());
         assert!(verify(&signed.replace(">user<", ">other<"), &expect).is_err());

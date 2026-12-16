@@ -303,8 +303,11 @@ fn flow_cookie(
 )]
 pub async fn options(State(state): State<AppState>) -> Json<AuthOptions> {
     let saml = !state.access.public_demo
+        && state.oidc.is_none()
+        && state.access.oidc.is_none()
         && sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS(SELECT 1 FROM workspace_saml WHERE tested_at IS NOT NULL)",
+            "SELECT EXISTS(SELECT 1 FROM workspace_saml WHERE tested_at IS NOT NULL)
+                AND EXISTS(SELECT 1 FROM oidc_session_policy WHERE id AND fingerprint IS NULL)",
         )
         .fetch_one(&state.pool)
         .await
@@ -570,13 +573,6 @@ pub async fn callback(
             .await
             .map_err(errors::database_unavailable)?;
     }
-    access::saml::check_fallback(
-        &mut tx,
-        &member.workspace_id,
-        &member.member_id,
-        identity.email.as_deref(),
-    )
-    .await?;
     oidc_store::sync_sign_in_profile(
         &mut tx,
         &member.workspace_id,

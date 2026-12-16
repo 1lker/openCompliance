@@ -389,4 +389,44 @@ async fn repeated_starts_stop_before_writing_another_request() {
         .await
         .unwrap();
     assert_eq!(count, 1);
+
+    // ACS traffic has its own budget. Rejected posts count before parsing, and a
+    // spoofed forwarding header from an untrusted peer cannot change its bucket.
+    let callback = |source: &str, forwarded: &str, data: String| {
+        a.app.clone().oneshot(
+            Request::post(format!("/api/saml/{}/acs", a.w))
+                .extension(throttle.clone())
+                .extension(axum::extract::ConnectInfo(
+                    source.parse::<std::net::SocketAddr>().unwrap(),
+                ))
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .header("x-forwarded-for", forwarded)
+                .body(Body::from(data))
+                .unwrap(),
+        )
+    };
+    let oversized = || "x".repeat(crate::limits::BODY_LIMIT_256K + 1);
+    assert_eq!(
+        callback("192.0.2.1:8000", "198.51.100.1", oversized())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+    let limited = callback("192.0.2.1:8001", "198.51.100.2", oversized())
+        .await
+        .unwrap();
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert!(limited.headers().contains_key(header::RETRY_AFTER));
+    assert_eq!(
+        callback(
+            "192.0.2.2:8000",
+            "198.51.100.1",
+            "SAMLResponse=invalid".into()
+        )
+        .await
+        .unwrap()
+        .status(),
+        StatusCode::UNAUTHORIZED
+    );
 }

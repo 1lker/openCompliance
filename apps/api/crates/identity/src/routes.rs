@@ -42,7 +42,8 @@ pub fn routes() -> ApiRoutes {
                 Public("receives the signed identity assertion before sign-in"),
                 saml::consume,
             )
-            .layer(DefaultBodyLimit::max(1024 * 1024))
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K))
+            .layer(axum::middleware::from_fn(saml::throttle_acs))
             .layer(axum::middleware::from_fn(oidc_routes::no_referrer)),
         )
         .route(
