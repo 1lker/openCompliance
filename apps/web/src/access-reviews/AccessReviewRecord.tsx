@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { translate } from "../i18n/accessReviews";
 import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -22,11 +23,10 @@ import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Person, personFact, UNNAMED_PERSON_LABEL } from "../ui/Person";
+import { Person, personFact } from "../ui/Person";
 import { RecordNotFound } from "../ui/states";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
-import { reviewState } from "./AccessReviewList";
+import { ReviewStatus } from "./AccessReviewList";
 import { DecideAccountDialog, RecordCompletionDialog } from "./AccountDialogs";
 import { accessReviewKeys, accessReviewQuery, rememberAccessReview } from "./queries";
 import { accessReviewsHref } from "./route";
@@ -50,8 +50,30 @@ function inTab(account: AccessReviewAccount, tab: AccountTab): boolean {
  * a pasted list by its login, with the name the list gave it.
  */
 function accountLabel(review: AccessReviewDetail["review"], account: AccessReviewAccount): string {
-  if (review.source === "workspace_members") return account.displayName ?? UNNAMED_PERSON_LABEL;
-  return account.displayName ? `${account.displayName} (${account.account})` : account.account;
+  if (review.source === "workspace_members") return account.displayName ?? translate("unnamed");
+  return account.displayName ? translate("namedAccount", { name: account.displayName, account: account.account }) : account.account;
+}
+
+// Workspace snapshots store preset labels followed by an optional, free-form custom role.
+function memberRole(role: string): string {
+  const marker = ", custom: ";
+  const index = role.indexOf(marker);
+  const presets = index < 0 ? role : role.slice(0, index);
+  const roles = presets.split(", ").map((name) => translate(`roles.${name}`, { defaultValue: name })).join(", ");
+  return index < 0 ? roles : translate("customRole", { roles, name: role.slice(index + marker.length) });
+}
+
+function AccountStatus({ account }: { account: AccessReviewAccount }) {
+  const { t } = useTranslation("access-reviews");
+  switch (account.state) {
+    case "to_decide": return <StatusMark form="attention" label={t("toDecide")} />;
+    case "kept": return <StatusMark form="plain" label={t("kept")} />;
+    case "removal_open": return <StatusMark form="attention" label={t("removalOpen")} />;
+    case "removed": return <StatusMark form="done" label={t("removed")} />;
+    case "changed": return account.changedOn
+      ? <StatusMark form="done" label={t("changed")} />
+      : <StatusMark form="attention" label={t("changeRequested")} />;
+  }
 }
 
 /** At most three short facts per row: who the account is, then what happened to it. */
@@ -253,6 +275,7 @@ export default function AccessReviewRecord({
     width: proportional(1, { minWidth: 0 }),
     renderCell: (account) => {
       const action = actionFor(account);
+      const displayAccount = byName && account.role ? { ...account, role: memberRole(account.role) } : account;
       const name = byName ? accountLabel(review, account) : account.account;
       return (
         <RowSummary
@@ -267,18 +290,17 @@ export default function AccessReviewRecord({
               <bdi>{name}</bdi>
             </Link>
           ) : <Text><bdi>{name}</bdi></Text>}
-          status={account.state === "changed" ? <StatusMark form={account.changedOn ? "done" : "attention"} label={account.changedOn ? t("changed") : t("changeRequested")} />
-            : <LifecycleText kind="access_review_account" state={account.state} />}
+          status={<AccountStatus account={account} />}
           meta={<InlineFacts items={[
             account.provider && <Mark kind="connector" id={account.provider} inline>{systemLabel(account.provider)}</Mark>,
-            ...accountFacts(account, byName),
+            ...accountFacts(displayAccount, byName),
             open && account.provider && !account.isMember && account.decision === "keep" && t("needsConfirmation"),
             account.email && account.email !== account.account && <bdi>{account.email}</bdi>,
             account.groups?.length ? <bdi>{account.groups.join(", ")}</bdi> : null,
             account.provider && (account.mfa == null ? t("unknownMfa") : account.mfa ? t("enabledMfa") : t("disabledMfa")),
             account.lastActivity && <>{t("lastActive")} <DateText value={account.lastActivity} withTime /></>,
           ]} />}
-          metaTitle={accountTitle(account, byName)}
+          metaTitle={accountTitle(displayAccount, byName)}
           menu={action?.kind === "completion" ? (
             <MoreMenu
               alignment="end"
@@ -300,7 +322,7 @@ export default function AccessReviewRecord({
       type="record"
       breadcrumbs={crumbs(review.systemName)}
       title={review.systemName}
-      status={<LifecycleText kind="access_review" state={reviewState(review)} />}
+      status={<ReviewStatus review={review} />}
       headingRef={heading}
       secondaryActions={open ? (
         <Button label={t("export")} variant="secondary" isDisabled tooltip={exportNotice} />
@@ -333,8 +355,8 @@ export default function AccessReviewRecord({
             provider && fetched && <MetadataListItem key={provider} label={t("providerFetched", { system: systemLabel(provider) })}>
               <DateText value={fetched} withTime />
             </MetadataListItem>)}
-          {review.openChangeCount > 0 && <MetadataListItem label={t("pendingChanges")}>{review.openChangeCount}</MetadataListItem>}
-          {open && <MetadataListItem label={t("decided")}>{t("decidedCount", { decided: review.decidedCount, total: review.accountCount })}</MetadataListItem>}
+          {review.openChangeCount > 0 && <MetadataListItem label={t("pendingChanges")}>{formatCount(review.openChangeCount)}</MetadataListItem>}
+          {open && <MetadataListItem label={t("decided")}>{t("decidedCount", { decided: formatCount(review.decidedCount), total: formatCount(review.accountCount) })}</MetadataListItem>}
           {review.signedOffBy && review.signedOffAt && (
             <MetadataListItem label={t("signed")}>
               <Person person={review.signedOffBy} secondary={<DateText value={review.signedOffAt} />} inline />
@@ -376,7 +398,7 @@ export default function AccessReviewRecord({
             isOpen={opened?.kind === "sign_off"}
             title={t("confirmSign")}
             description={unlinked.length
-              ? t("unlinked", { accounts: unlinked.map((row) => `${systemLabel(row.provider ?? "")} (${row.account})`).join(", ") })
+              ? t("unlinked", { accounts: unlinked.map((row) => t("namedAccount", { name: systemLabel(row.provider ?? ""), account: row.account })).join(", ") })
               : t("locks")}
             actionLabel={unlinked.length ? t("confirmAccess") : t("sign")}
             isBusy={signing}
@@ -400,7 +422,7 @@ export default function AccessReviewRecord({
           onSelect={(id) => setTab(id === "changed" ? "changed" : id === "revoked" ? "revoked" : id === "kept" ? "kept" : "to_decide")}
           end={(
             <Text type="supporting" color="secondary" hasTabularNumbers>
-              {t("accountCount", { count: review.accountCount })}
+              {t("accountCount", { count: review.accountCount, formattedCount: formatCount(review.accountCount) })}
             </Text>
           )}
         />

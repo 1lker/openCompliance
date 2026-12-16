@@ -1,4 +1,5 @@
 import { useTranslation } from "react-i18next";
+import { formatCount } from "../ui/format";
 import { translate } from "../i18n/accessReviews";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -15,7 +16,7 @@ import { ContentStack, EmptyState, InlineFacts, Page, RecordPages, RegisterTable
 import { personFact } from "../ui/Person";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { StatusMark } from "../ui/status/StatusMark";
 import { MANAGE_ACCESS_REVIEWS_REQUIRES, meets } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { accessReviewKeys, rememberAccessReview } from "./queries";
@@ -23,17 +24,20 @@ import { accessReviewsHref, accessReviewsSearch, type AccessReviewRoute } from "
 import StartAccessReviewDrawer from "./StartAccessReviewDrawer";
 import { listAccessReviews, type AccessReview, type AccessReviewStatus } from "./transport";
 
-export function reviewState(review: AccessReview): "in_review" | "overdue" | "completed" {
-  if (review.status === "completed") return "completed";
-  return review.overdue ? "overdue" : "in_review";
+export function ReviewStatus({ review }: { review: AccessReview }) {
+  const { t } = useTranslation("access-reviews");
+  if (review.status === "completed") return <StatusMark form="done" label={t("signed")} />;
+  return review.overdue
+    ? <StatusMark form="attention" label={t("overdue")} />
+    : <StatusMark form="progress" label={t("inReview")} />;
 }
 
 function progress(review: AccessReview): string {
   if (review.status === "completed") {
-    return translate("revokedCount", { count: review.revokedCount });
+    return translate("revokedCount", { count: review.revokedCount, formattedCount: formatCount(review.revokedCount) });
   }
-  if (review.openChangeCount) return translate("pending", { count: review.openChangeCount });
-  return translate("progress", { decided: review.decidedCount, total: review.accountCount });
+  if (review.openChangeCount) return translate("pending", { count: review.openChangeCount, formattedCount: formatCount(review.openChangeCount) });
+  return translate("progress", { decided: formatCount(review.decidedCount), total: formatCount(review.accountCount) });
 }
 
 /**
@@ -92,7 +96,7 @@ export default function AccessReviewList({
             <bdi>{review.systemName}</bdi>
           </Link>
         )}
-        status={<LifecycleText kind="access_review" state={reviewState(review)} />}
+        status={<ReviewStatus review={review} />}
         meta={<InlineFacts items={[t("reviewerName", { name: personFact(review.reviewer) }), progress(review)]} />}
         metaTitle={personFact(review.reviewer)}
         date={review.status === "completed" && review.signedOffAt
@@ -166,7 +170,7 @@ export default function AccessReviewList({
           />
         ) : null}
         <ScopePageActions
-          label="access reviews"
+          label={t("listLabel")}
           status={records.status}
           hasOlder={false}
           load={() => records.load()}

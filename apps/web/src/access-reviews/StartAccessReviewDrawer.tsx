@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next";
-import { formatNumber } from "../i18n";
+import { formatCount } from "../ui/format";
 import { translate } from "../i18n/accessReviews";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
@@ -51,7 +51,7 @@ function longPastedRow({ accounts, lines }: ReturnType<typeof parsePastedAccount
     for (const { key, label, max } of parts) {
       const value = row[key];
       if (value != null && codePointLength(value) > max) {
-        return translate("rowLimit", { row: lines[index], field: label, limit: formatNumber(max) });
+        return translate("rowLimit", { row: formatCount(lines[index]!), field: label, limit: formatCount(max) });
       }
     }
   }
@@ -213,7 +213,7 @@ export default function StartAccessReviewDrawer({
       isSubmitDisabled={source === "connected" && inventory.isPending}
       submitLabel={retryInventory ? t("retry") : empty ? t("importAccounts") : failed.length ? t("retry") : t("start")}
       secondaryActions={failed.length > 0 && remaining.length > 0 ? (
-        <Button label={t("startWith", { count: remaining.length })}
+        <Button label={t("startWith", { count: remaining.length, formattedCount: formatCount(remaining.length) })}
           variant="secondary" isDisabled={busy} onClick={() => submit(remaining)} />
       ) : undefined}
       isSubmitting={busy}
@@ -221,7 +221,7 @@ export default function StartAccessReviewDrawer({
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
-      <FormSection title="Scope">
+      <FormSection title={t("scope")}>
       <TextInput
         label={t("reviewName")}
         placeholder={t("nameExample")}
@@ -309,7 +309,7 @@ export default function StartAccessReviewDrawer({
         </>
       )}
       </FormSection>
-      <FormSection title="Review">
+      <FormSection title={t("reviewSection")}>
       <FieldPair>
       <PersonPicker
         access={access}
