@@ -655,7 +655,8 @@ pub async fn export(
     let document = register_document(kind, &records, &named, approval.as_ref(), as_of);
     let (bytes, content_type, extension) = match input.format {
         IsmsRegisterExportFormat::Pdf => (
-            document_files::pdf::render(&document),
+            document_files::pdf::render(&document)
+                .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))?,
             "application/pdf",
             "pdf",
         ),
