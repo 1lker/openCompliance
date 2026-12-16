@@ -194,3 +194,85 @@ test("a row opens an approval notification at its record without making a decisi
   await expect(page).toHaveURL(/\/changes\/2$/);
   await expect.poll(() => state.reads).toEqual([{ ids: [2] }]);
 });
+
+/** One failed check of a collection run; the checks of one run are recorded in the same minute. */
+function failedCheck(id: number, title: string, readAt: string | null, createdAt: string): InboxItem {
+  return { ...item(id, `A check failed: ${title}`, "failed_checks", readAt, `/evidence?check=${id}`, createdAt), event: "check_failed" };
+}
+
+test("the failed checks of one run are one row in New that opens the failed results and marks each of them read", { tag: "@narrow" }, async ({ page }) => {
+  const state = await mockInbox(page, [
+    failedCheck(6, "MFA enforced for administrators", null, "2026-12-15T23:12:06Z"),
+    { ...failedCheck(5, "", null, "2026-12-15T23:12:05Z"), title: "4 checks failed in GitHub", linkPath: "/evidence?result=failed" },
+    { ...item(4, "Snowflake needs attention", "connector_health", null, "/connectors"), createdAt: "2026-12-15T23:12:04Z" },
+    failedCheck(3, "Backups are encrypted", "2026-12-15T23:30:00Z", "2026-12-15T23:12:03Z"),
+    failedCheck(2, "Disks are encrypted", null, "2026-12-14T23:12:02Z"),
+  ]);
+  await page.route("**/api/evidence*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/inbox");
+
+  // A run with an unread check is New whatever day it is from, and counts its checks once, as the rail does.
+  await expect(sectionTriggers(page)).toHaveText(["New 4"]);
+  const rows = sectionRows(page, "New");
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(0)).toContainText("6 checks failed");
+  await expect(rows.nth(0)).toContainText("New");
+  await expect(rows.nth(1)).toContainText("Snowflake needs attention");
+  await expect(rows.nth(2)).toContainText("A check failed: Disks are encrypted");
+
+  await rows.nth(0).getByRole("button", { name: "Show checks" }).click();
+  await expect(rows).toHaveCount(6);
+  await expect(rows.nth(1)).toContainText("A check failed: MFA enforced for administrators");
+  await expect(rows.nth(3)).toContainText("A check failed: Backups are encrypted");
+  await expect(rows.nth(3)).not.toContainText("New");
+  await expect(page.getByRole("link", { name: "4 checks failed in GitHub" })).toHaveAttribute("href", "/evidence?result=failed");
+  await expect(page.getByRole("link", { name: "A check failed: Backups are encrypted" })).toHaveAttribute("href", "/evidence?check=3");
+  await rows.nth(0).getByRole("button", { name: "Hide checks" }).click();
+  await expect(rows).toHaveCount(3);
+
+  await page.getByRole("link", { name: "6 checks failed" }).click();
+  await expect(page).toHaveURL(/\/evidence\?result=failed$/);
+  await expect.poll(() => state.reads).toEqual([{ ids: [6, 5] }]);
+});
+
+test("a run whose checks are all read folds under the day it happened on and opens without marking anything read", async ({ page }) => {
+  const state = await mockInbox(page, [
+    item(9, "Snowflake needs attention", "connector_health", null, "/connectors"),
+    failedCheck(8, "Backups are encrypted", "2026-12-14T09:00:00Z", "2026-12-14T08:05:08Z"),
+    failedCheck(7, "Disks are encrypted", "2026-12-14T09:00:00Z", "2026-12-14T08:05:07Z"),
+  ]);
+  await page.route("**/api/evidence*", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
+  await page.goto("/inbox");
+
+  await expect(sectionTriggers(page)).toHaveText(["New 1", "Older 1"]);
+  await expect(sectionRows(page, "New")).toHaveCount(1);
+  await expect(sectionTrigger(page, "Older")).toHaveAttribute("aria-expanded", "false");
+  await sectionTrigger(page, "Older").click();
+  const rows = sectionRows(page, "Older");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("2 checks failed");
+  await expect(rows.first()).not.toContainText("New");
+
+  await rows.first().getByRole("button", { name: "Show checks" }).click();
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toContainText("A check failed: Backups are encrypted");
+  await expect(rows.nth(2)).toContainText("A check failed: Disks are encrypted");
+
+  await page.getByRole("link", { name: "2 checks failed" }).click();
+  await expect(page).toHaveURL(/\/evidence\?result=failed$/);
+  expect(state.reads).toEqual([]);
+});
+
+test("Show older opens the section of a run that grows with the older checks", async ({ page }) => {
+  await mockInbox(page, [
+    item(9, "Snowflake needs attention", "connector_health", null, "/connectors"),
+    failedCheck(8, "Backups are encrypted", "2026-12-10T09:00:00Z", "2026-12-10T08:05:08Z"),
+  ], { older: [failedCheck(3, "Disks are encrypted", "2026-12-10T09:00:00Z", "2026-12-10T08:05:03Z")] });
+  await page.goto("/inbox");
+  await expect(sectionTrigger(page, "Older")).toHaveAttribute("aria-expanded", "false");
+
+  await page.getByRole("button", { name: "Show older" }).click();
+  await expect(sectionTrigger(page, "Older")).toHaveAttribute("aria-expanded", "true");
+  await expect(sectionRows(page, "Older")).toHaveCount(1);
+  await expect(sectionRows(page, "Older").first()).toContainText("2 checks failed");
+});

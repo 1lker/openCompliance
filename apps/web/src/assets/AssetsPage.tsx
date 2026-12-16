@@ -23,8 +23,9 @@ import {
   RowSummary,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
-import { NO_OWNER_LABEL } from "../ui/Person";
+import { PersonFact } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { RecordSystemDrawer } from "./RecordSystemDrawer";
@@ -82,7 +83,10 @@ export function AssetStateText({ state }: { state: AssetState }) {
 }
 
 function RowDate({ asset }: { asset: Asset }) {
-  if (!asset.provider && asset.reviewDueOn) return <>Review <DateText value={asset.reviewDueOn} /></>;
+  if (!asset.provider && asset.reviewDueOn) {
+    if (asset.reviewOverdue) return <DueText date={asset.reviewDueOn} state="overdue" size="supporting" />;
+    return <>Review <DateText value={asset.reviewDueOn} /></>;
+  }
   return <>Seen <DateText value={asset.lastSeenAt} /></>;
 }
 
@@ -204,7 +208,9 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           <InlineFacts
             items={[
               assetKindText(asset),
-              asset.owner ? personInSentence(asset.owner) : NO_OWNER_LABEL,
+              asset.owner
+                ? personInSentence(asset.owner)
+                : <PersonFact key="owner" person={null} open={asset.state === "active"} />,
               scopeText(asset),
             ]}
           />

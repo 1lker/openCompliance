@@ -2004,23 +2004,36 @@ a:has(.oc-break-at-separators) {
  * the checkbox's width, so the titles line up with the page title and the checkbox sits in the gutter. A row's checkbox
  * shows on the row's hover and focus, and on every row once one is selected; the select-all checkbox always shows.
  */
-.oc-register-table[data-oc-gutter-selection="true"] {
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) {
   margin-inline-start: calc(-1 * var(--spacing-6));
 }
 
-.oc-register-table[data-oc-gutter-selection="true"] .oc-selection-cell {
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell {
   padding-inline-end: 0;
 }
 
-.oc-register-table[data-oc-gutter-selection="true"] .oc-selection-cell + :is(td, th) {
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell + :is(td, th) {
   padding-inline-start: 0;
 }
 
-.oc-register-table[data-oc-gutter-selection="true"]:not(:has(tbody input:checked)) tbody .oc-selection-cell > div {
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody .oc-selection-cell > div {
   opacity: 0;
   transition: opacity var(--duration-fast) var(--ease-standard);
 }
 
-.oc-register-table[data-oc-gutter-selection="true"]:not(:has(tbody input:checked)) tbody tr:is(:hover, :focus-within) .oc-selection-cell > div {
+.oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell):not(:has(tbody input:checked)) tbody tr:is(:hover, :focus-within) .oc-selection-cell > div {
   opacity: 1;
+}
+
+/* A segmented bar's legend key: a short piece of the same fill as its part of the bar, so key and part always match. */
+.oc-segment-key {
+  display: inline-block;
+  flex: none;
+  inline-size: var(--spacing-4);
+  overflow: hidden;
+}
+
+/* A segmented bar's fill shrinks to its part, however small, instead of keeping the progress bar's own minimum width. */
+.oc-segment-fill {
+  min-inline-size: 0;
 }

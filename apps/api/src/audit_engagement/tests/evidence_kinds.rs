@@ -33,6 +33,20 @@ fn sha256_prefixed(bytes: &[u8]) -> String {
     format!("sha256:{}", hex_lower(Sha256::digest(bytes)))
 }
 
+/// The record IDs that a handoff archive's `folder` names in its paths (`<folder>/<id>/...`).
+fn archive_record_ids<'a>(archive_files: &'a [(String, Vec<u8>)], folder: &str) -> Vec<&'a str> {
+    archive_files
+        .iter()
+        .filter_map(|(path, _)| {
+            let (id, _) = path
+                .strip_prefix(folder)?
+                .strip_prefix('/')?
+                .split_once('/')?;
+            Some(id)
+        })
+        .collect()
+}
+
 async fn raw_request(
     app: &Router,
     method: Method,
@@ -2257,11 +2271,19 @@ async fn foreign_workspace_controls_and_accepted_uploads_cannot_be_listed_pinned
     .await;
     assert_eq!(status, StatusCode::OK);
     let archive_files = files(&zip_bytes);
+    // Each table numbers its own records, so workspace B's document can have the same ID as
+    // workspace A's control: compare the ID each record folder names, not parts of a path.
+    assert_eq!(
+        archive_record_ids(&archive_files, "controls"),
+        [own_control_id.as_str()],
+        "export archive holds a control other than workspace A's"
+    );
+    assert_eq!(
+        archive_record_ids(&archive_files, "documents"),
+        Vec::<&str>::new(),
+        "export archive holds a document version"
+    );
     for (path, bytes) in &archive_files {
-        assert!(
-            !path.contains(&foreign_control_id) && !path.contains(&foreign_doc_id),
-            "export archive path leaked foreign record: {path}"
-        );
         assert!(
             !bytes.windows(FOREIGN_PDF.len()).any(|w| w == FOREIGN_PDF),
             "export archive leaked foreign PDF bytes in {path}"

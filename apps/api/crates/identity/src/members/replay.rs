@@ -17,6 +17,9 @@ use crate::{
 #[derive(Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Request<'a> {
+    CustomRole {
+        change: &'a crate::roles::CustomRoleChange,
+    },
     Add {
         member_id: &'a str,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
