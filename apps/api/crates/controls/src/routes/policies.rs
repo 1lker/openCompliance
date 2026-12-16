@@ -12,6 +12,31 @@ use crate::{ai_drafting, control_register};
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
+            "/program/policies/{id}/candidates",
+            route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::signatures::candidates)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/program/policies/{id}/revisions/{revision}/participants",
+            route_guard::post(Members(MANAGE_PROGRAM), control_register::policies::signatures::change)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/document-signatures",
+            route_guard::get(Members(ANY_MEMBER), control_register::policies::signatures::pending)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/document-signatures/{id}",
+            route_guard::post(Members(ANY_MEMBER), control_register::policies::signatures::act)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/document-signatures/{id}/{file}",
+            route_guard::get(Members(ANY_MEMBER), control_register::policies::signatures::download)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/ai-drafting/settings",
             route_guard::get(Members(ADMINISTER), ai_drafting::read)
                 .put(Members(ADMINISTER), ai_drafting::save)

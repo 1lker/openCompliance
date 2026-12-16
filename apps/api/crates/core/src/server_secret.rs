@@ -531,3 +531,12 @@ mod tests {
         );
     }
 }
+
+/// A one-use Ed25519 seal. The retained workspace certificate anchors the public key.
+/// The key pair is never serialized or reused for another document.
+pub fn document_seal(pdf: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Unspecified> {
+    let mut seed = WipedBytes::new(vec![0; 32]);
+    fill_random(seed.as_mut_vec())?;
+    let pair = Ed25519KeyPair::from_seed_unchecked(seed.as_slice()).map_err(|_| Unspecified)?;
+    Ok((pair.public_key().as_ref().to_vec(), pair.sign(pdf).as_ref().to_vec()))
+}
