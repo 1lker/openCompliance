@@ -412,13 +412,9 @@ export function CheckDetail({
         <Facts placement="strip">
           <CheckSourceFacts check={check} access={access} />
           <MetadataListItem label="Checked"><DateText value={check.checkedAt} withTime /></MetadataListItem>
-          {notDemo && (
+          {notDemo && effectiveRetentionDueAt && (
             <MetadataListItem label="Retention due">
-              {effectiveRetentionDueAt ? (
-                <DateText value={effectiveRetentionDueAt} withTime />
-              ) : (
-                <LifecycleText kind="retention" state="not_set" />
-              )}
+              <DateText value={effectiveRetentionDueAt} withTime />
             </MetadataListItem>
           )}
         </Facts>

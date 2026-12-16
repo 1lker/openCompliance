@@ -506,7 +506,6 @@ export const LIFECYCLES = {
     redacted: on("Redacted copy"),
     withdrawn: plain("Withdrawn"),
     tombstoned: plain("Tombstoned"),
-    not_set: plain("Not set"),
     restricted_export: on("Restricted export"),
   },
   trust_center_subprocessors: { shown: on("Shown"), hidden: plain("Hidden") },
