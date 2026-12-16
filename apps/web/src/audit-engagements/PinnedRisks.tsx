@@ -1,52 +1,56 @@
+import { inlineCount, translate } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Heading } from "@astryxdesign/core/Heading";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { MemberPerson } from "../people/useMemberPeople";
 import {
-  riskAcceptanceReasons, riskReviewDateLabel, type RiskAcceptance, type RiskOwnerAcceptance,
+  type RiskAcceptance, type RiskOwnerAcceptance,
 } from "../risk-register/acceptance";
-import { riskLevels, treatmentStrategies } from "../risk-register/transport";
 import { DateText } from "../ui/DateText";
 import { ContentStack, DividerRows, Facts, InlineFacts, InlineRow, TightStack } from "../ui/layout";
-import { type PersonRecord, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { type PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
 import { Region } from "../ui/Region";
 import { DispositionText } from "../ui/status/DispositionText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { AuditLifecycleText } from "./AuditStatus";
 import { WrittenText } from "../ui/WrittenText";
 import { pinnedRiskLabel, riskSelectionKey, type TargetDispositionSummary } from "./helpers";
 import type { FeedbackDrawerKind } from "./ReviewerFeedbackForms";
 import type { DispositionSelection, SelectedRisk } from "./types";
 
-const named = (person: PersonRecord | undefined) => <bdi>{person ? personName(person) : UNKNOWN_MEMBER_LABEL}</bdi>;
+const named = (person: PersonRecord | undefined) => <bdi>{person ? personName(person) : translate("unknownMember")}</bdi>;
 
 /** The state of the risk's acceptance, with the date its review falls on while that date still means something. */
 function AcceptanceState({ acceptance, ownerAcceptance }: {
   acceptance: RiskAcceptance | null;
   ownerAcceptance: RiskOwnerAcceptance | null;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   if (acceptance === null) {
     if (ownerAcceptance !== null) {
-      return <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />;
+      return <AuditLifecycleText kind="risk_acceptance" state="approved" detail={auditT("ownerSignOff")} />;
     }
-    return <Text color="secondary">No acceptance recorded</Text>;
+    return <Text color="secondary">{auditT("noAcceptanceRecorded")}</Text>;
   }
-  const dateLabel = riskReviewDateLabel(acceptance.state);
+  const dateLabel = acceptance.state === "approved" ? auditT("reviewOn")
+    : acceptance.state === "review_due" ? auditT("reviewWasDue")
+    : acceptance.state === "pending" || acceptance.state === "lapsed" ? auditT("requestedReviewOn") : null;
   const detail = dateLabel ? <>{dateLabel} <DateText value={acceptance.reviewOn} /></> : undefined;
-  return <LifecycleText kind="risk_acceptance" state={acceptance.state} detail={detail} />;
+  return <AuditLifecycleText kind="risk_acceptance" state={acceptance.state} detail={detail} />;
 }
 
 function OwnerAcceptance({ ownerAcceptance }: { ownerAcceptance: RiskOwnerAcceptance }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <TightStack>
-      <Text type="label">Residual risk acceptance</Text>
+      <Text type="label">{auditT("residualRiskAcceptance")}</Text>
       <InlineFacts
         items={[
           named(ownerAcceptance.acceptedBy),
           <DateText value={ownerAcceptance.acceptedAt} withTime />,
-          "Risk owner",
+          auditT("riskOwner"),
         ]}
       />
     </TightStack>
@@ -54,11 +58,12 @@ function OwnerAcceptance({ ownerAcceptance }: { ownerAcceptance: RiskOwnerAccept
 }
 
 function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const { decision, withdrawal } = acceptance;
   return (
     <ContentStack>
       <TightStack>
-        <Text type="label">Proposal</Text>
+        <Text type="label">{auditT("proposal")}</Text>
         <InlineFacts
           items={[
             named(acceptance.proposedBy),
@@ -69,12 +74,12 @@ function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
       </TightStack>
       {decision && (
         <TightStack>
-          <Text type="label">{decision.decision === "approved" ? "Decision: Approved" : "Decision: Rejected"}</Text>
+          <Text type="label">{decision.decision === "approved" ? auditT("decisionApproved") : auditT("decisionRejected")}</Text>
           <InlineFacts
             items={[
               named(decision.decidedBy),
               <DateText value={decision.decidedAt} withTime />,
-              decision.singleOperator ? NO_INDEPENDENT_APPROVER : "Independent approver",
+              decision.singleOperator ? auditT("noIndependentApprover") : auditT("independentApprover"),
             ]}
           />
           <WrittenText as="p"><bdi>{decision.reason}</bdi></WrittenText>
@@ -82,7 +87,7 @@ function Acceptance({ acceptance }: { acceptance: RiskAcceptance }) {
       )}
       {withdrawal && (
         <TightStack>
-          <Text type="label">Withdrawn</Text>
+          <Text type="label">{auditT("withdrawn")}</Text>
           <InlineFacts
             items={[
               named(withdrawal.withdrawnBy),
@@ -108,6 +113,7 @@ function PinnedRisk({
     mode: Exclude<FeedbackDrawerKind, null>,
   ) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const { acceptance, ownerAcceptance } = risk;
   const headingId = `pinned-risk-${risk.id}-heading`;
   const target: DispositionSelection = { kind: "risk", riskId: risk.id, revision: risk.revision };
@@ -117,7 +123,7 @@ function PinnedRisk({
       <InlineRow justify="between">
         <TightStack>
           <Heading level={3} id={headingId}><bdi>{risk.title}</bdi></Heading>
-          <InlineFacts items={[`Revision ${risk.revision}`]} />
+          <InlineFacts items={[auditT("revisionRevision", { revision: inlineCount(risk.revision) })]} />
           <AcceptanceState acceptance={acceptance} ownerAcceptance={ownerAcceptance} />
           {disposition && (
             <DispositionText
@@ -128,23 +134,23 @@ function PinnedRisk({
         </TightStack>
         {onOpenFeedback && (
           <MoreMenu
-            label={`Review actions for ${risk.title}`}
+            label={auditT("reviewActionsForTitle", { title: risk.title })}
             alignment="end"
             items={[
-              { label: "Record disposition", onClick: () => onOpenFeedback(target, label, "disposition") },
-              { label: "Open follow-up", onClick: () => onOpenFeedback(target, label, "follow_up") },
+              { label: auditT("recordDisposition"), onClick: () => onOpenFeedback(target, label, "disposition") },
+              { label: auditT("openFollowUp"), onClick: () => onOpenFeedback(target, label, "follow_up") },
             ]}
           />
         )}
       </InlineRow>
       <Facts placement="page">
-        <MetadataListItem label="Owner"><MemberPerson person={risk.owner} /></MetadataListItem>
-        <MetadataListItem label="Likelihood">{risk.likelihood ? riskLevels[risk.likelihood] : "Not assessed"}</MetadataListItem>
-        <MetadataListItem label="Impact">{risk.impact ? riskLevels[risk.impact] : "Not assessed"}</MetadataListItem>
+        <MetadataListItem label={auditT("owner")}><MemberPerson person={risk.owner} /></MetadataListItem>
+        <MetadataListItem label={auditT("likelihood")}>{risk.likelihood ? translate("riskLevels." + risk.likelihood) : auditT("notAssessed")}</MetadataListItem>
+        <MetadataListItem label={auditT("impact")}>{risk.impact ? translate("riskLevels." + risk.impact) : auditT("notAssessed")}</MetadataListItem>
         {acceptance ? (
-          <MetadataListItem label="Reason">{riskAcceptanceReasons[acceptance.reasonCode].label}</MetadataListItem>
+          <MetadataListItem label={auditT("reason2")}>{auditT("acceptanceReason." + acceptance.reasonCode)}</MetadataListItem>
         ) : (
-          <MetadataListItem label="Treatment">{risk.treatment ? treatmentStrategies[risk.treatment.strategy] : "Not set"}</MetadataListItem>
+          <MetadataListItem label={auditT("treatment")}>{risk.treatment ? translate("treatmentStrategies." + risk.treatment.strategy) : auditT("notSet")}</MetadataListItem>
         )}
       </Facts>
       {ownerAcceptance && <OwnerAcceptance ownerAcceptance={ownerAcceptance} />}
@@ -173,14 +179,15 @@ export default function PinnedRisks({
     mode: Exclude<FeedbackDrawerKind, null>,
   ) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <Region
-      title={`Risks (${items.length})`}
+      title={auditT("risksValue", { value: inlineCount(items.length) })}
       headingId="pinned-risks-heading"
       level={headingLevel}
-      description="Risks from the risk register at the revision the engagement holds, each with the acceptance it holds."
+      description={auditT("risksFromTheRiskRegisterAtTheRevisionThe")}
     >
-      <DividerRows aria-label="Selected risks">
+      <DividerRows aria-label={auditT("selectedRisks")}>
         {items.map((risk) => (
           <PinnedRisk
             key={risk.id}

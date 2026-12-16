@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -7,7 +9,7 @@ import { codePointLength } from "../shared/decoders";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { clearToasts } from "../ui/feedback";
-import { formatDate, isOpenEnded } from "../ui/format";
+import { formatCount, formatDate, isOpenEnded } from "../ui/format";
 import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { isValidIsoDate } from "./helpers";
 import type { AuditEngagement, EngagementReviewer, ReviewSummary } from "./types";
@@ -15,16 +17,19 @@ import type { AuditEngagement, EngagementReviewer, ReviewSummary } from "./types
 export type EngagementDialog = "release" | "extend" | "reopen" | "complete" | "revoke";
 
 /** The help under the reason of every engagement command that asks for one. */
-export const REASON_DESCRIPTION = "Recorded in the activity log with your name.";
+export function reasonDescription() {
+  return translate("recordedInTheActivityLogWithYourName");
+}
 
-const REVOKE_NO_ACTIVE_REVIEWERS =
-  "No reviewers currently have access; revoking closes this engagement permanently and keeps recorded work read-only.";
+function revokeNoActiveReviewers() {
+  return translate("noReviewersCurrentlyHaveAccessRevokingClosesThisEngagement");
+}
 
 function joinNames(names: readonly string[]): string {
   const last = names.at(-1);
   if (last === undefined) return "";
   if (names.length === 1) return last;
-  return `${names.slice(0, -1).join(", ")} and ${last}`;
+  return translate("valueAndLast", { value: names.slice(0, -1).join(", "), last });
 }
 
 function activeReviewersSorted(reviewers: readonly EngagementReviewer[]): EngagementReviewer[] {
@@ -57,57 +62,53 @@ export function revokeConsequence(
   reviewers?: readonly EngagementReviewer[],
 ): string {
   if (engagement.state === "completed") {
-    return "Reviewer access already ended at completion; revoking permanently prevents reopening this engagement.";
+    return translate("reviewerAccessAlreadyEndedAtCompletionRevokingPermanentlyPrevents");
   }
   if (engagement.state === "access_ended") {
-    return "Reviewer access has already ended; revoking closes this engagement permanently so access cannot be extended.";
+    return translate("reviewerAccessHasAlreadyEndedRevokingClosesThisEngagement");
   }
   if (engagement.state === "draft") {
     if (reviewers === undefined) {
       return engagement.activeReviewers > 0
-        ? "This draft has not been released; revoking cancels pending reviewer access and closes it permanently."
-        : "This draft has not been released; revoking closes it permanently so it cannot be released.";
+        ? translate("thisDraftHasNotBeenReleasedRevokingCancelsPending")
+        : translate("thisDraftHasNotBeenReleasedRevokingClosesIt");
     }
     const activeNames = activeReviewersSorted(reviewers).map((reviewer) => memberInSentence(reviewer));
     return activeNames.length > 0
-      ? `This draft has not been released; revoking cancels pending access for ${joinNames(activeNames)} and closes it permanently.`
-      : "This draft has not been released; revoking closes it permanently so it cannot be released.";
+      ? translate("thisDraftHasNotBeenReleasedRevokingCancelsPending2", { activeNames: joinNames(activeNames) })
+      : translate("thisDraftHasNotBeenReleasedRevokingClosesIt");
   }
   if (engagement.state === "access_scheduled") {
     if (reviewers === undefined) {
       return engagement.activeReviewers > 0
-        ? "Scheduled reviewer access is cancelled before it begins, and this engagement closes permanently."
-        : "Scheduled access is cancelled before it begins, and this engagement closes permanently.";
+        ? translate("scheduledReviewerAccessIsCancelledBeforeItBeginsAnd")
+        : translate("scheduledAccessIsCancelledBeforeItBeginsAndThis");
     }
     const activeNames = activeReviewersSorted(reviewers).map((reviewer) => memberInSentence(reviewer));
     return activeNames.length > 0
-      ? `Scheduled access for ${joinNames(activeNames)} is cancelled before it begins, and this engagement closes permanently.`
-      : "Scheduled access is cancelled before it begins, and this engagement closes permanently.";
+      ? translate("scheduledAccessForActiveNamesIsCancelledBeforeItBegins", { activeNames: joinNames(activeNames) })
+      : translate("scheduledAccessIsCancelledBeforeItBeginsAndThis");
   }
   if (engagement.state === "reviewer_removed") {
-    return REVOKE_NO_ACTIVE_REVIEWERS;
+    return revokeNoActiveReviewers();
   }
   if (reviewers === undefined) {
-    if (engagement.activeReviewers <= 0) return REVOKE_NO_ACTIVE_REVIEWERS;
-    return "Every reviewer loses access now; recorded work stays read-only.";
+    if (engagement.activeReviewers <= 0) return revokeNoActiveReviewers();
+    return translate("everyReviewerLosesAccessNowRecordedWorkStaysRead");
   }
   const active = activeReviewersSorted(reviewers);
-  if (active.length === 0) return REVOKE_NO_ACTIVE_REVIEWERS;
+  if (active.length === 0) return revokeNoActiveReviewers();
   const signedIn = active.filter((reviewer) => reviewer.signedIn).map((reviewer) => memberInSentence(reviewer));
   const invitedOnly = active.filter((reviewer) => !reviewer.signedIn).map((reviewer) => memberInSentence(reviewer));
   if (signedIn.length > 0 && invitedOnly.length > 0) {
-    const invitedClause = invitedOnly.length === 1
-      ? `the pending invitation for ${joinNames(invitedOnly)} is`
-      : `pending invitations for ${joinNames(invitedOnly)} are`;
-    return `${joinNames(signedIn)} ${signedIn.length === 1 ? "loses" : "lose"} access now, and ${invitedClause} cancelled; recorded work stays read-only.`;
+    const invitedClause = translate("pendingInvite", { count: invitedOnly.length, invitedOnly: joinNames(invitedOnly) });
+    return translate("signedinValueAccessNowAndInvitedClauseCancelledRecordedWork", { signedIn: joinNames(signedIn), value: translate("losesAccess", { count: signedIn.length }), invitedClause });
   }
   if (signedIn.length > 0) {
-    return `${joinNames(signedIn)} ${signedIn.length === 1 ? "loses" : "lose"} access now; recorded work stays read-only.`;
+    return translate("signedinValueAccessNowRecordedWorkStaysReadOnly", { signedIn: joinNames(signedIn), value: translate("losesAccess", { count: signedIn.length }) });
   }
-  const invitedClause = invitedOnly.length === 1
-    ? `The pending invitation for ${joinNames(invitedOnly)} is`
-    : `Pending invitations for ${joinNames(invitedOnly)} are`;
-  return `${invitedClause} cancelled; recorded work stays read-only.`;
+  const invitedClause = translate("cancelInvite", { count: invitedOnly.length, invitedOnly: joinNames(invitedOnly) });
+  return translate("invitedclauseCancelledRecordedWorkStaysReadOnly", { invitedClause });
 }
 
 function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, busy, error, withEndDate, currentEnd, returnFocusFallbackRef, onSubmit, onClose }: {
@@ -124,6 +125,7 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
   onSubmit: (input: { reason: string; accessEndsOn?: string }) => void;
   onClose: () => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [reason, setReason] = useState("");
   const [endsOn, setEndsOn] = useState("");
   const [endTouched, setEndTouched] = useState(false);
@@ -147,18 +149,18 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
   }
   const trimmedReason = reason.trim();
   const reasonError = trimmedReason === ""
-    ? "Enter the reason."
+    ? auditT("enterTheReason")
     : codePointLength(trimmedReason) > TEXT_MAX
-      ? `Use up to ${TEXT_MAX.toLocaleString("en")} characters.`
+      ? auditT("useUpToLimitCharacters", { limit: formatCount(TEXT_MAX) })
       : "";
   const endError = !withEndDate
     ? ""
     : endDateRejected
-      ? "Enter a valid date."
+      ? auditT("enterAValidDate")
       : !isValidIsoDate(endsOn)
-        ? "Choose the new last day of access."
+        ? auditT("chooseTheNewLastDayOfAccess")
         : currentEnd && !isOpenEnded(currentEnd) && endsOn <= currentEnd
-          ? `Choose a day after ${formatDate(currentEnd)}.`
+          ? auditT("chooseADayAfterCurrentEnd", { currentEnd: formatDate(currentEnd) })
           : "";
   const disabledReason = endError || reasonError || undefined;
 
@@ -184,9 +186,9 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
       {withEndDate && (
         <DateField
           key={openEpoch}
-          label="New last day of access"
+          label={auditT("newLastDayOfAccess")}
           isDisabled={busy}
-          description={!currentEnd ? "UTC." : isOpenEnded(currentEnd) ? "UTC. Access now has no end date." : `UTC. Access now ends ${formatDate(currentEnd)}.`}
+          description={!currentEnd ? auditT("utc") : isOpenEnded(currentEnd) ? auditT("utcAccessNowHasNoEndDate") : auditT("utcAccessNowEndsCurrentEnd", { currentEnd: formatDate(currentEnd) })}
           value={isValidIsoDate(endsOn) ? endsOn as ISODateString : undefined}
           onChange={(value) => {
             setEndsOn(value ?? "");
@@ -198,7 +200,7 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
         />
       )}
       <TextArea
-        label="Reason"
+        label={auditT("reason2")}
         value={reason}
         onChange={(value) => {
           setReason(value);
@@ -207,7 +209,7 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
         onBlur={() => setReasonTouched(true)}
         maxLength={TEXT_MAX}
         isDisabled={busy}
-        description={REASON_DESCRIPTION}
+        description={reasonDescription()}
         status={(submitted || reasonTouched) && reasonError ? { type: "error", message: reasonError } : undefined}
       />
     </FormDialog>
@@ -218,11 +220,10 @@ function ReasonDialog({ isOpen, engagementId, title, description, submitLabel, b
 function releaseConsequence({ accessStartsOn, accessEndsOn }: AuditEngagement) {
   const when = accessStartsOn && accessEndsOn
     ? isOpenEnded(accessEndsOn)
-      ? ` from ${formatDate(accessStartsOn)}, with no end date`
-      : ` from ${formatDate(accessStartsOn)} to ${formatDate(accessEndsOn)}`
+      ? translate("fromAccessStartsOnWithNoEndDate", { accessStartsOn: formatDate(accessStartsOn) })
+      : translate("fromAccessStartsOnToAccessEndsOn", { accessStartsOn: formatDate(accessStartsOn), accessEndsOn: formatDate(accessEndsOn) })
     : "";
-  return `Every reviewer on the audit team can open the selected evidence and record dispositions${when}. `
-    + "A release cannot be undone; revoke the engagement to end access.";
+  return translate("everyReviewerOnTheAuditTeamCanOpenThe", { when });
 }
 
 /** Live consequence copy for completing an engagement, naming any unresolved work before locking. */
@@ -236,21 +237,21 @@ function completeConsequence(
   const unreviewed = reviewSummary?.waitingForReview ?? engagement.itemsToReview;
   const outstanding: string[] = [];
   if (flagged > 0) {
-    outstanding.push(flagged === 1 ? "1 flagged item" : `${flagged} flagged items`);
+    outstanding.push(translate("counts.flaggedItem", { count: flagged, value: inlineCount(flagged) }));
   }
   if (openFollowUps > 0) {
-    outstanding.push(openFollowUps === 1 ? "1 open follow-up" : `${openFollowUps} open follow-ups`);
+    outstanding.push(translate("counts.openFollowUp", { count: openFollowUps, value: inlineCount(openFollowUps) }));
   }
   if (unreviewed > 0) {
-    outstanding.push(unreviewed === 1 ? "1 unreviewed item" : `${unreviewed} unreviewed items`);
+    outstanding.push(translate("counts.unreviewedItem", { count: unreviewed, value: inlineCount(unreviewed) }));
   }
   const warning = outstanding.length > 0
-    ? `This engagement still has ${joinNames(outstanding)}. `
+    ? translate("thisEngagementStillHasOutstanding", { outstanding: joinNames(outstanding) })
     : "";
   if (isReviewer) {
-    return `${warning}Completing ends your access immediately and makes selections and dispositions read-only. Only an operator can reopen it with a reason.`;
+    return translate("warningCompletingEndsYourAccessImmediatelyAndMakesSelections", { warning });
   }
-  return `${warning}Selections and dispositions become read-only for everyone, and the audit team's access ends now. An operator can reopen it with a reason.`;
+  return translate("warningSelectionsAndDispositionsBecomeReadOnlyForEveryone", { warning });
 }
 
 /**
@@ -273,6 +274,7 @@ export function EngagementCommandDialogs({ open, engagement, reviewers, reviewSu
   onComplete: () => void;
   onRevoke: () => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   useEffect(() => {
     if (open) clearToasts();
   }, [open]);
@@ -282,29 +284,29 @@ export function EngagementCommandDialogs({ open, engagement, reviewers, reviewSu
       <ConfirmDialog
         isOpen={open === "release"}
         onClose={onClose}
-        title={`Release ${engagement.title} to the audit team?`}
+        title={auditT("releaseTitleToTheAuditTeam", { title: engagement.title })}
         description={releaseConsequence(engagement)}
-        actionLabel="Release"
+        actionLabel={auditT("release")}
         actionVariant="primary"
         isBusy={busy}
         onConfirm={onRelease}
       />
-      <ReasonDialog isOpen={open === "extend"} engagementId={engagement.id} title="Extend access" submitLabel="Extend access" withEndDate
+      <ReasonDialog isOpen={open === "extend"} engagementId={engagement.id} title={auditT("extendAccess")} submitLabel={auditT("extendAccess")} withEndDate
         currentEnd={engagement.accessEndsOn}
-        description={`The audit team keeps access to ${engagement.title} until the new date.`}
+        description={auditT("theAuditTeamKeepsAccessToTitleUntilThe", { title: engagement.title })}
         busy={busy} error={open === "extend" ? error : ""} returnFocusFallbackRef={menuTriggerRef}
         onSubmit={onExtend} onClose={onClose} />
-      <ReasonDialog isOpen={open === "reopen"} engagementId={engagement.id} title={`Reopen ${engagement.title}?`} submitLabel="Reopen" withEndDate={false}
-        description="Selections and dispositions can change again. Extend access if the audit team needs it again."
+      <ReasonDialog isOpen={open === "reopen"} engagementId={engagement.id} title={auditT("reopenTitle", { title: engagement.title })} submitLabel={auditT("reopen")} withEndDate={false}
+        description={auditT("selectionsAndDispositionsCanChangeAgainExtendAccessIf")}
         busy={busy} error={open === "reopen" ? error : ""} returnFocusFallbackRef={menuTriggerRef}
         onSubmit={onReopen} onClose={onClose} />
       <ConfirmDialog
         isOpen={open === "complete"}
         onClose={onClose}
-        title={`Complete ${engagement.title}?`}
+        title={auditT("completeTitle", { title: engagement.title })}
         description={completeConsequence(engagement, reviewSummary, isReviewer)}
         error={open === "complete" && error ? error : undefined}
-        actionLabel="Complete engagement"
+        actionLabel={auditT("completeEngagement")}
         actionVariant="primary"
         isBusy={busy}
         returnFocusFallbackRef={menuTriggerRef}
@@ -313,10 +315,10 @@ export function EngagementCommandDialogs({ open, engagement, reviewers, reviewSu
       <ConfirmDialog
         isOpen={open === "revoke"}
         onClose={onClose}
-        title={`Revoke ${engagement.title}?`}
+        title={auditT("revokeTitle", { title: engagement.title })}
         description={revokeConsequence(engagement, reviewers)}
         error={open === "revoke" && error ? error : undefined}
-        actionLabel={open === "revoke" && error ? "Retry" : "Revoke engagement"}
+        actionLabel={open === "revoke" && error ? auditT("retry") : auditT("revokeEngagement")}
         actionVariant="destructive"
         isBusy={busy}
         returnFocusFallbackRef={menuTriggerRef}

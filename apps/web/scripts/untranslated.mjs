@@ -80,6 +80,7 @@ function migrated(file) {
   return shellHome.has(file) || evidenceConnectors.has(file) || registerScreens.has(file) || directories.has(area) || area.endsWith("-connection");
 }
 const translatedAreas = [
+  "audit-engagements/", "audits/", "AuditEngagements.tsx", "routes/screens/EngagementsScreen.tsx", "routes/screens/AuditsIndexScreen.tsx",
   "controls/", "framework-packs/", "control-reviews/", "starter-controls/",
   "home/", "inbox/", "notifications/", "about/", "ui/states/",
   "processing-activities/", "data-subject-requests/", "gdpr/", "privacy/", "hipaa-risk-assessment/",

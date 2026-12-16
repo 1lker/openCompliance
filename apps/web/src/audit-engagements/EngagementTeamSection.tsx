@@ -1,3 +1,5 @@
+import { translate } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ListItem } from "@astryxdesign/core/List";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -14,15 +16,14 @@ import type { AuditEngagement, EngagementReviewer } from "./types";
 function reviewerSupport(reviewer: EngagementReviewer) {
   if (reviewer.removedAt) {
     return (
-      <>
-        Removed on <DateText value={reviewer.removedAt} />
-        {reviewer.removedByDisplayName ? ` by ${reviewer.removedByDisplayName}` : ""}
+      <>{translate("removedOn")} <DateText value={reviewer.removedAt} />
+        {reviewer.removedByDisplayName ? translate("byRemovedByDisplayName", { removedByDisplayName: reviewer.removedByDisplayName }) : ""}
       </>
     );
   }
   return [
-    reviewer.lead ? "Lead" : null,
-    reviewer.signedIn ? "Signed in" : "Invited, not signed in yet",
+    reviewer.lead ? translate("lead") : null,
+    reviewer.signedIn ? translate("signedIn") : translate("invitedNotSignedInYet"),
   ];
 }
 
@@ -49,6 +50,7 @@ export function EngagementTeamSection({
   /** Something sits right above the region (the review summary): keep the title drawn unless an action row separates it. */
   hasContentAbove?: boolean;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [removing, setRemoving] = useState<EngagementReviewer>();
   const ordered = [...reviewers].sort((left, right) =>
     Number(left.removedAt !== null) - Number(right.removedAt !== null)
@@ -58,7 +60,7 @@ export function EngagementTeamSection({
   const inviteAction = canManage && onInvite ? (
     <Button
       ref={inviteButtonRef}
-      label="Invite reviewer"
+      label={auditT("inviteReviewer")}
       variant="secondary"
       onClick={onInvite}
     />
@@ -66,7 +68,7 @@ export function EngagementTeamSection({
 
   return (
     <Region
-      title="Audit team"
+      title={auditT("auditTeam")}
       headingId="audit-team-heading"
       level={2}
       isTitleHidden={!hasContentAbove || Boolean(inviteAction)}
@@ -74,7 +76,7 @@ export function EngagementTeamSection({
     >
       {ordered.length === 0 ? (
         <Text as="p" color="secondary">
-          {canManage ? "No reviewers yet. Invite the audit firm's reviewers to this engagement." : "No reviewers yet."}
+          {canManage ? auditT("noReviewersYetInviteTheAuditFirmSReviewers") : auditT("noReviewersYet")}
         </Text>
       ) : (
         <Rows aria-labelledby="audit-team-heading">
@@ -84,16 +86,16 @@ export function EngagementTeamSection({
               label={(
                 <Person
                   person={{ id: reviewer.memberId, displayName: reviewer.displayName ?? "", active: true }}
-                  markers={!reviewer.removedAt && reviewer.memberId === currentMemberId ? "You" : undefined}
+                  markers={!reviewer.removedAt && reviewer.memberId === currentMemberId ? auditT("you") : undefined}
                   secondary={reviewerSupport(reviewer)}
                   inline
                 />
               )}
               endContent={canManage && reviewer.removedAt === null ? (
                 <MoreMenu
-                  label={`Actions for ${memberInSentence(reviewer)}`}
+                  label={auditT("actionsForReviewer", { reviewer: memberInSentence(reviewer) })}
                   alignment="end"
-                  items={[{ label: "Remove reviewer", variant: "destructive", onClick: () => setRemoving(reviewer) }]}
+                  items={[{ label: auditT("removeReviewer"), variant: "destructive", onClick: () => setRemoving(reviewer) }]}
                 />
               ) : undefined}
             />
@@ -103,9 +105,9 @@ export function EngagementTeamSection({
       <ConfirmDialog
         isOpen={Boolean(removing)}
         onClose={() => setRemoving(undefined)}
-        title={removing ? `Remove ${memberInSentence(removing)} from ${engagement.title}?` : "Remove reviewer?"}
-        description="They lose access to this engagement now. Their recorded dispositions stay."
-        actionLabel="Remove reviewer"
+        title={removing ? auditT("removeRemovingFromTitle", { removing: memberInSentence(removing), title: engagement.title }) : auditT("removeReviewer2")}
+        description={auditT("theyLoseAccessToThisEngagementNowTheirRecorded")}
+        actionLabel={auditT("removeReviewer")}
         isBusy={busy}
         onConfirm={() => {
           if (!removing) return;
