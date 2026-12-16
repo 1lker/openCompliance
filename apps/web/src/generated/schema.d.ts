@@ -7109,6 +7109,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/iso-27001/registers/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listIsmsRegisterSuggestions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/iso-27001/registers/suggestions/dismissals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setIsmsRegisterSuggestionDismissed"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/iso-27001/registers/{id}": {
         parameters: {
             query?: never;
@@ -25047,7 +25079,7 @@ export interface components {
             title: string;
         };
         /** @enum {string} */
-        IsmsRegisterKind: "context" | "parties" | "roles" | "metrics";
+        IsmsRegisterKind: "context" | "parties" | "roles" | "metrics" | "software" | "continuity";
         IsmsRegisterPage: {
             access: components["schemas"]["Member"];
             hasMore: boolean;
@@ -25075,11 +25107,29 @@ export interface components {
             reviewOn: string;
             /** Format: int32 */
             revision: number;
+            /** @description The suggestion the record was created from, kept on every revision of the record. */
+            source: string | null;
             status: components["schemas"]["IsmsRegisterStatus"];
             title: string;
         };
         /** @enum {string} */
         IsmsRegisterStatus: "draft" | "active" | "retired";
+        IsmsRegisterSuggestion: {
+            details: string;
+            dismissed: boolean;
+            owner: components["schemas"]["PersonRef"] | null;
+            response: string;
+            /** @description `profile:<answer>` or `vendor:<id>`; send it as `source` when creating the record. */
+            source: string;
+            title: string;
+            vendor: components["schemas"]["SuggestedVendor"] | null;
+        };
+        IsmsRegisterSuggestions: {
+            access: components["schemas"]["Member"];
+            /** @description Whether the company profile has been started; profile suggestions need it. */
+            profileStarted: boolean;
+            suggestions: components["schemas"]["IsmsRegisterSuggestion"][];
+        };
         IsmsReviewerDisposition: {
             assuranceType: string;
             disposition: components["schemas"]["RecordedDisposition"];
@@ -36489,6 +36539,14 @@ export interface components {
             /** Format: int32 */
             intervalHours: number;
         };
+        SetSuggestionDismissed: {
+            /** @description `true` sets the suggestion aside, `false` restores it. */
+            dismissed: boolean;
+            kind: components["schemas"]["IsmsRegisterKind"];
+            memberId: string;
+            source: string;
+            workspaceId: string;
+        };
         SetWorkspaceWebsite: {
             /**
              * @description An `https` address of up to 2,000 characters, or null to remove it. Surrounding spaces
@@ -37608,6 +37666,15 @@ export interface components {
         SuggestedExclusion: {
             starterControlId: string;
             starterControlTitle: string;
+        };
+        SuggestedVendor: {
+            id: string;
+            name: string;
+        };
+        SuggestionDismissal: {
+            access: components["schemas"]["Member"];
+            dismissed: boolean;
+            source: string;
         };
         /** @description Summary of one recorded check in a Supabase run. */
         SupabaseCheckSummary: {
@@ -40652,6 +40719,8 @@ export interface components {
             reviewNote?: string | null;
             /** Format: date */
             reviewOn: string;
+            /** @description Only on a new record accepted from a suggestion: `profile:<answer>` or `vendor:<id>`. */
+            source?: string | null;
             status: components["schemas"]["IsmsRegisterStatus"];
             title: string;
             workspaceId: string;
@@ -77164,7 +77233,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Owner or control unavailable */
+            /** @description Owner, control or suggested vendor unavailable */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -77173,7 +77242,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Request ID reused */
+            /** @description Request ID reused or suggestion already accepted */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -77183,6 +77252,133 @@ export interface operations {
                 };
             };
             /** @description Register unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listIsmsRegisterSuggestions: {
+        parameters: {
+            query: {
+                kind: components["schemas"]["IsmsRegisterKind"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Suggestions this register has not taken yet, dismissed ones included */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IsmsRegisterSuggestions"];
+                };
+            };
+            /** @description Invalid register */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Suggestions unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setIsmsRegisterSuggestionDismissed: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetSuggestionDismissed"];
+            };
+        };
+        responses: {
+            /** @description Suggestion set aside or restored; repeating it changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionDismissal"];
+                };
+            };
+            /** @description Invalid suggestion */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Access denied; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Suggestions unavailable */
             500: {
                 headers: {
                     [name: string]: unknown;

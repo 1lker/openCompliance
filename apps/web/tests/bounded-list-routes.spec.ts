@@ -37,6 +37,7 @@ const BOUNDED_BY_DEFINITION: Record<string, string> = {
   "/api/framework-packs/editor": "one choice per custom framework an operator imports or drafts by hand, with only the selected working copy returned in full",
   "/api/email-domains": "the organization's own sending domains, which an operator lists by hand; each carries the fixed set of the release's rules",
   "/api/people-joins": "the active HR roster sources and API training snapshots are bounded by the fixed set of HR and training providers the release supports",
+  "/api/iso-27001/registers/suggestions": "a register's suggestions come from the fixed set of company profile answers and at most 200 approved or in-use vendors",
   "/api/program/trainings": "the workspace's active trainings, newest first, at most 200",
   "/api/program/responsibilities": "the fixed set of five program responsibilities and their 500 newest changes",
   "/api/trainings/mine": "the trainings assigned to the signed-in member, at most 200",

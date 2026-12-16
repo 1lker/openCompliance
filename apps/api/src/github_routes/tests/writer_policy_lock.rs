@@ -46,7 +46,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 210] {
+fn writers() -> [Writer; 211] {
     [
         Writer {
             name: "add a comment",
@@ -1751,6 +1751,18 @@ fn writers() -> [Writer; 210] {
                 input
             },
             event: Some("isms_register_recorded"),
+        },
+        Writer {
+            name: "dismiss an ISMS register suggestion",
+            method: Method::PUT,
+            path: "/api/iso-27001/registers/suggestions/dismissals",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "kind": "parties",
+                    "source": "profile:customers", "dismissed": true
+                })
+            },
+            event: Some("isms_register_suggestion_dismissed"),
         },
         Writer {
             name: "create an ISMS objective",

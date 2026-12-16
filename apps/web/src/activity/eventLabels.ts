@@ -124,6 +124,8 @@ const labels = new Map<string, string>([
   ["risk_snapshot_exported", "Risk assessment snapshot exported"],
   ["isms_objective_recorded", "ISMS objective recorded"],
   ["isms_register_recorded", "ISMS register recorded"],
+  ["isms_register_suggestion_dismissed", "ISMS register suggestion dismissed"],
+  ["isms_register_suggestion_restored", "ISMS register suggestion restored"],
   ["hipaa_sra_assessment_created", "HIPAA security risk assessment created"],
   ["hipaa_sra_version_completed", "HIPAA security risk assessment version completed"],
   ["hipaa_sra_version_started", "HIPAA security risk assessment version started"],

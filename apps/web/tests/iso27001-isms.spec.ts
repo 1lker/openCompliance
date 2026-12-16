@@ -2476,15 +2476,16 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
 
   // AC 4: Clauses 4-10 links, all Clause 6 metrics without truncation ("Documented" not ": 1"), Met objective Done mark, and ObjectiveDrawer focus restore
   await page.goto("/iso-27001?section=clauses");
-  const clausesRegion = page.getByLabel("ISO 27001 Clauses 4 to 10");
-  const clause6Row = clausesRegion.getByRole("row").filter({ hasText: "Clause 6" });
-  await expect(clause6Row).toContainText("Risk assessment method: Documented");
-  await expect(clause6Row).not.toContainText("Risk assessment method documented: 1");
-  await expect(clause6Row).toContainText("Total risks: 2");
-  await expect(clause6Row).toContainText("Approved SoA versions: 1");
-  await expect(clause6Row).toContainText("Active objectives: 1");
-  await expect(clause6Row).toContainText("Met objectives: 1");
-  await expect(clause6Row).toContainText("Total objectives: 2");
+  const clausesRegion = page.getByRole("region", { name: /^Clause \d+ — / });
+  const clause6 = page.getByRole("region", { name: /^Clause 6 — / });
+  await clause6.getByRole("button", { name: "Live metrics", exact: true }).click();
+  await expect(clause6).toContainText(/Risk assessment method\s*Documented/);
+  await expect(clause6).not.toContainText("Risk assessment method documented");
+  await expect(clause6).toContainText(/Total risks\s*2/);
+  await expect(clause6).toContainText(/Approved SoA versions\s*1/);
+  await expect(clause6).toContainText(/Active objectives\s*1/);
+  await expect(clause6).toContainText(/Met objectives\s*1/);
+  await expect(clause6).toContainText(/Total objectives\s*2/);
 
   await expect(clausesRegion.getByRole("link", { name: /Program scope/ })).toHaveAttribute("href", "/settings/program-scope");
   await expect(clausesRegion.getByRole("link", { name: /Policies/ })).toHaveAttribute("href", "/policies");
@@ -2496,6 +2497,9 @@ test("AC 4 & AC 5: Clauses 4-10 links, Clause 6.2 ISMS Objectives creation and T
     "/corrective-actions",
   );
 
+  // The objectives are a view of the tab, opened from their row under Clause 6.
+  await clause6.getByRole("link", { name: "Information security objectives (6.2)", exact: true }).click();
+  await expect(page).toHaveURL(/tab=objectives/);
   const objectivesTable = page.getByRole("table", { name: "Clause 6.2 ISMS objectives" });
   const metObjectiveRow = objectivesTable.getByRole("row").filter({ hasText: "Zero overdue high risks" });
   await expect(metObjectiveRow.locator('[data-status-form="done"]')).toContainText("Met");
@@ -3285,7 +3289,7 @@ test("ISMS registers recover from a failed load and save a reviewed revision", {
     const revision = records.length + 1;
     records.unshift({
       ...body, id: "45", overdue: false, revision, actor: priya, owner: priya, controls: [],
-      recordedAt: "2026-12-15T08:00:00Z", reviewNote: body.reviewNote ?? null,
+      recordedAt: "2026-12-15T08:00:00Z", reviewNote: body.reviewNote ?? null, source: body.source ?? null,
     });
     return route.fulfill({ json: { access: operator, id: "45", revision } });
   });
@@ -3345,16 +3349,21 @@ test("clause links reset register filters and keep list and history pages on rel
       kind: "metrics", id: history || !first ? "45" : "46", title: history && !first ? "Old target" : "Review time",
       revision: history && !first ? 1 : 31, status: "active", owner: priya, actor: priya, controls: [],
       recordedAt: "2026-12-15T08:00:00Z", reviewOn: "2026-11-01", overdue: true,
-      details: "Average hours", response: "Review monthly", reviewNote: null,
+      details: "Average hours", response: "Review monthly", reviewNote: null, source: null,
     };
     const rows = params.get("kind") === "metrics" ? [record] : [];
     return route.fulfill({ json: { access: operator, records: rows, hasMore: first && rows.length > 0 } });
   });
   await page.goto("/iso-27001?section=clauses&tab=roles&q=lead&state=draft");
-  await page.getByRole("link", { name: "Measurement metrics (31)" }).click();
+  // The way back to the list of clauses drops the register and its filters; a register opened from there starts clean.
+  await page.getByRole("navigation", { name: "Back to Clauses 4–10" }).getByRole("link").click();
+  await expect(page).not.toHaveURL(/[?&](tab|q|state)=/);
+  const clause9 = page.getByRole("region", { name: /^Clause 9 — / });
+  await expect(clause9.getByRole("listitem").filter({ hasText: "Measurement metrics (9.1)" })).toContainText("31");
+  await clause9.getByRole("link", { name: "Measurement metrics (9.1)", exact: true }).click();
   await expect(page).toHaveURL(/tab=metrics/);
   await expect(page).not.toHaveURL(/[?&](q|state)=/);
-  const region = page.getByRole("region", { name: "ISMS registers" });
+  const region = page.getByRole("region", { name: "Measurement metrics (9.1)" });
   await region.getByRole("button", { name: "Next", exact: true }).click();
   await expect(page).toHaveURL(/page=2/);
   await expect(region).toContainText("Overdue");
@@ -3365,4 +3374,108 @@ test("clause links reset register filters and keep list and history pages on rel
   await page.reload();
   await panel.getByText("Show full revision").click();
   await expect(panel).toContainText("Old target");
+});
+
+test("a clause shows the counts that wait on someone without opening its metrics", async ({ page }) => {
+  await mockSession(page, () => operator);
+  const readiness = baseReadinessResponse(operator);
+  const metrics: Record<string, { key: string; label: string; count: number }[]> = {
+    "5": [
+      { key: "policies_in_force", label: "Policies in force", count: 2 },
+      { key: "required_policies_missing", label: "Required ISO policies missing", count: 3 },
+    ],
+    "6": [
+      { key: "risk_method_documented", label: "Risk assessment method documented", count: 0 },
+      { key: "soa_approved_count", label: "Approved SoA versions", count: 1 },
+    ],
+    "8": [
+      { key: "treatment_items_open", label: "Open treatment plan items", count: 0 },
+      { key: "treatment_items_overdue", label: "Overdue treatment plan items", count: 0 },
+    ],
+    "10": [
+      { key: "nonconformities_open", label: "Open nonconformities", count: 2 },
+      { key: "nonconformities_overdue", label: "Overdue nonconformities", count: 1 },
+    ],
+  };
+  for (const clause of readiness.clauses) clause.metrics = metrics[clause.clause] ?? clause.metrics;
+  await page.route("**/api/iso-27001/readiness*", route => route.fulfill({ json: readiness }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+
+  await page.goto("/iso-27001?section=clauses");
+  const clause = (number: string) => page.getByRole("region", { name: new RegExp(`^Clause ${number} — `) });
+  await expect(clause("5").getByText("Required ISO policies missing: 3", { exact: true })).toBeVisible();
+  await expect(clause("5").getByText("Policies in force", { exact: true })).not.toBeVisible();
+  await expect(clause("6").getByText("Risk assessment method: Not documented", { exact: true })).toBeVisible();
+  await expect(clause("6").getByText("Approved SoA versions", { exact: true })).not.toBeVisible();
+  await expect(clause("10").getByText("Open nonconformities: 2", { exact: true })).toBeVisible();
+  await expect(clause("10").getByText("Overdue nonconformities: 1", { exact: true })).toBeVisible();
+  // Nothing waits under Clause 8, so its counts stay with the rest of its metrics.
+  await expect(clause("8").getByText(/^(Open|Overdue) treatment plan items: /)).toHaveCount(0);
+  await clause("8").getByRole("button", { name: "Live metrics", exact: true }).click();
+  await expect(clause("8").getByText("Open treatment plan items", { exact: true })).toBeVisible();
+});
+
+test("register suggestions start a prefilled record and can be set aside and restored", async ({ page }) => {
+  await mockSession(page, () => operator);
+  await page.route("**/api/iso-27001/readiness*", route =>
+    route.fulfill({ json: baseReadinessResponse(operator) }));
+  await page.route("**/api/iso-27001/objectives*", route =>
+    route.fulfill({ json: { access: operator, objectives: [], nextBefore: null } }));
+  await page.route("**/api/workspace/members*", route =>
+    route.fulfill({ json: memberPage(operator, [[operator.memberId, priya.displayName]]) }));
+  const vendor = (id: string, title: string) => ({
+    source: "vendor:" + id, title, details: "Email delivery", vendor: { id, name: title }, owner: null,
+    response: "Approved in the vendor register. It holds personal data.", dismissed: false,
+  });
+  let suggestions = [vendor("7", "Mailer"), vendor("8", "Hosting")];
+  const writes: Record<string, unknown>[] = [];
+  const dismissals: Record<string, unknown>[] = [];
+  const records: Record<string, unknown>[] = [];
+  await page.route("**/api/iso-27001/registers**", route => {
+    const request = route.request();
+    if (request.method() === "GET") {
+      return route.fulfill({ json: { access: operator, records, hasMore: false } });
+    }
+    const body = request.postDataJSON();
+    writes.push(body);
+    suggestions = suggestions.filter(s => s.source !== body.source);
+    records.unshift({
+      ...body, id: "45", overdue: false, revision: 1, actor: priya, owner: priya, controls: [],
+      recordedAt: "2026-12-15T08:00:00Z", reviewNote: null, source: body.source ?? null,
+    });
+    return route.fulfill({ status: 201, json: { access: operator, id: "45", revision: 1 } });
+  });
+  await page.route("**/api/iso-27001/registers/suggestions?*", route =>
+    route.fulfill({ json: { access: operator, profileStarted: true, suggestions } }));
+  await page.route("**/api/iso-27001/registers/suggestions/dismissals", route => {
+    const body = route.request().postDataJSON();
+    dismissals.push(body);
+    suggestions = suggestions.map(s => s.source === body.source ? { ...s, dismissed: body.dismissed } : s);
+    return route.fulfill({ json: { access: operator, source: body.source, dismissed: body.dismissed } });
+  });
+
+  await page.goto("/iso-27001?section=clauses&tab=software");
+  const region = page.getByRole("region", { name: "Suggested software" });
+  const mailer = region.getByRole("button", { name: "Mailer — add to the register" });
+  await mailer.click();
+  const form = page.getByRole("dialog", { name: "Add software" });
+  await expect(form.getByLabel("Software or service", { exact: true })).toHaveValue("Mailer");
+  await expect(form.getByLabel("What it is used for")).toHaveValue("Email delivery");
+  await form.getByLabel("Next review").fill("2027-04-01");
+  await form.getByRole("button", { name: "Add software", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  expect(writes[0]).toMatchObject({ kind: "software", source: "vendor:7", title: "Mailer", status: "draft" });
+  await page.keyboard.press("Escape");
+  await expect(mailer).toHaveCount(0);
+
+  await region.getByRole("button", { name: "Dismiss Hosting" }).click();
+  await expect(region.getByRole("button", { name: "1 dismissed" })).toBeVisible();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(region.getByRole("button", { name: "Dismiss Hosting" })).toBeVisible();
+  expect(dismissals).toEqual([
+    expect.objectContaining({ kind: "software", source: "vendor:8", dismissed: true }),
+    expect.objectContaining({ kind: "software", source: "vendor:8", dismissed: false }),
+  ]);
 });

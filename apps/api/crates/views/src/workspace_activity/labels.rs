@@ -722,6 +722,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("isms_objective_recorded", "ISMS objective recorded"),
     ("isms_register_recorded", "ISMS register recorded"),
     (
+        "isms_register_suggestion_dismissed",
+        "ISMS register suggestion dismissed",
+    ),
+    (
+        "isms_register_suggestion_restored",
+        "ISMS register suggestion restored",
+    ),
+    (
         "hipaa_sra_assessment_created",
         "HIPAA security risk assessment created",
     ),
@@ -956,6 +964,7 @@ mod tests {
         include_str!("../../../../migrations/0331_hipaa_security_risk_assessment.sql"),
         include_str!("../../../../migrations/0332_ai_assistant_changes.sql"),
         include_str!("../../../../migrations/0335_workspace_brand.sql"),
+        include_str!("../../../../migrations/0338_isms_register_suggestions.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -994,7 +1003,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 400);
+        assert_eq!(db_kinds.len(), 402);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

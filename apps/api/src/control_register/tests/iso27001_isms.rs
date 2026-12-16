@@ -4577,3 +4577,270 @@ async fn isms_registers_count_records_once_and_page_history() {
         }));
     }
 }
+
+/// Two vendors in use (one high tier, one low) and one still proposed, owned by `owner`.
+async fn seed_suggestion_vendors(pool: &PgPool, workspace: &str, owner: &str) -> Vec<String> {
+    let mut ids = Vec::new();
+    for (name, status, change, tier) in [
+        ("Mailer", "in_use", "in_use", "low"),
+        ("Hosting", "approved", "approved", "high"),
+        ("Archive", "proposed", "created", "high"),
+    ] {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO vendors (workspace_id, created_by_member_id, request_id)
+             VALUES ($1, $2, $3) RETURNING id",
+        )
+        .bind(workspace)
+        .bind(owner)
+        .bind(format!("suggest-{name}"))
+        .fetch_one(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO vendor_revisions
+                 (workspace_id, vendor_id, revision, change, name, service, owner_member_id,
+                  data_shared, processing_role, country, status, tier, tier_answers,
+                  tier_assessed_on, next_review_on, approved_by_member_id, approved_on,
+                  revised_by_member_id, request_id, request_digest)
+             VALUES ($1, $2, 1, $5::vendor_change, $3, 'Email delivery', $6, 'internal',
+                     'processor', 'Ireland', $4::vendor_status, $7::vendor_tier, '{}'::jsonb,
+                     DATE '2026-01-01',
+                     CASE WHEN $4 = 'proposed' THEN NULL ELSE DATE '2099-01-01' END,
+                     $6, DATE '2026-01-01', $6, $3 || '-rev1', decode(repeat('00', 32), 'hex'))",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(name)
+        .bind(status)
+        .bind(change)
+        .bind(owner)
+        .bind(tier)
+        .execute(pool)
+        .await
+        .unwrap();
+        ids.push(id.to_string());
+    }
+    ids
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn isms_register_suggestions_come_from_the_profile_and_vendors_once() {
+    const SUGGESTIONS: &str = "/api/iso-27001/registers/suggestions";
+    const DISMISSALS: &str = "/api/iso-27001/registers/suggestions/dismissals";
+    const REGISTERS: &str = "/api/iso-27001/registers";
+    let pool = db_pool().await;
+    let app = test_app(&pool);
+    let workspace = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let cookie = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let foreign = sign_in(&pool, &app, &other, "operator", Role::Operator).await;
+    let get = |kind: &'static str| {
+        let app = app.clone();
+        let cookie = cookie.clone();
+        async move {
+            let url = format!("{SUGGESTIONS}?kind={kind}");
+            let (status, body) = req_json(&app, Method::GET, &url, &cookie, None).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            body
+        }
+    };
+    let sources = |body: &Value| -> Vec<String> {
+        body["suggestions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["source"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    let empty = get("context").await;
+    assert_eq!(empty["profileStarted"], false);
+    assert_eq!(empty["suggestions"], json!([]));
+    assert_eq!(sources(&get("roles").await), Vec::<String>::new());
+
+    sqlx::query(
+        "INSERT INTO program_profiles (workspace_id, revision, headcount, work_model, markets,
+                                       data_kinds, cloud_providers, updated_by_member_id)
+         VALUES ($1, 1, 'up_to_10', 'remote', '{eu}', '{card_payments}', '{}', 'operator')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let vendors = seed_suggestion_vendors(&pool, &workspace, "operator").await;
+    let (mailer, hosting) = (&vendors[0], &vendors[1]);
+    let foreign_vendors = seed_suggestion_vendors(&pool, &other, "operator").await;
+
+    let context = get("context").await;
+    assert_eq!(context["profileStarted"], true);
+    assert_eq!(
+        sources(&context),
+        [
+            "profile:small_team",
+            "profile:work_model:remote",
+            "profile:market:eu",
+            "profile:data:card_payments"
+        ]
+    );
+    let parties = sources(&get("parties").await);
+    assert!(parties.contains(&"profile:customers".to_owned()));
+    assert!(parties.contains(&format!("vendor:{mailer}")));
+    assert!(!parties.contains(&format!("vendor:{}", vendors[2])));
+    let software = get("software").await;
+    assert_eq!(
+        sources(&software),
+        [format!("vendor:{hosting}"), format!("vendor:{mailer}")]
+    );
+    assert_eq!(software["suggestions"][1]["owner"]["id"], "operator");
+    assert_eq!(software["suggestions"][1]["vendor"]["name"], "Mailer");
+    assert_eq!(software["suggestions"][1]["details"], "Email delivery");
+    assert_eq!(
+        sources(&get("continuity").await),
+        [format!("vendor:{hosting}")]
+    );
+
+    // Accepting a suggestion creates an ordinary record that is not suggested again.
+    let accept = |kind: &str, source: &str, request: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": request,
+            "kind": kind, "title": "Mailer", "details": "Email delivery",
+            "response": "Approved for customer email", "ownerMemberId": "operator",
+            "reviewOn": "2027-03-20", "status": "draft", "linkedControlIds": [],
+            "source": source
+        })
+    };
+    let source = format!("vendor:{mailer}");
+    let body = accept("software", &source, "accept-mailer");
+    let (status, receipt) =
+        req_json(&app, Method::POST, REGISTERS, &cookie, Some(body.clone())).await;
+    assert_eq!(status, StatusCode::CREATED, "{receipt}");
+    assert_eq!(
+        req_json(&app, Method::POST, REGISTERS, &cookie, Some(body)).await,
+        (StatusCode::OK, receipt.clone())
+    );
+    let (status, error) = req_json(
+        &app,
+        Method::POST,
+        REGISTERS,
+        &cookie,
+        Some(accept("software", &source, "accept-mailer-again")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "already_accepted");
+    assert_eq!(
+        sources(&get("software").await),
+        [format!("vendor:{hosting}")]
+    );
+    assert!(sources(&get("parties").await).contains(&source));
+    let id = receipt["id"].as_str().unwrap();
+    let history = format!("{REGISTERS}?kind=software&history={id}");
+    let (_, page) = req_json(&app, Method::GET, &history, &cookie, None).await;
+    assert_eq!(page["records"][0]["source"], source);
+
+    let mut revise = accept("software", &source, "revise-mailer");
+    revise["expectedRevision"] = json!(1);
+    let url = format!("{REGISTERS}/{id}");
+    let (status, _) = req_json(&app, Method::PUT, &url, &cookie, Some(revise.clone())).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    revise.as_object_mut().unwrap().remove("source");
+    let (status, body) = req_json(&app, Method::PUT, &url, &cookie, Some(revise)).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, page) = req_json(&app, Method::GET, &history, &cookie, None).await;
+    assert_eq!(page["records"][0]["revision"], 2);
+    assert_eq!(page["records"][0]["source"], source);
+
+    for (kind, source) in [
+        ("context", format!("vendor:{hosting}")),
+        ("software", "profile:customers".to_owned()),
+        ("roles", "profile:customers".to_owned()),
+        ("software", "vendor:01".to_owned()),
+    ] {
+        let (status, _) = req_json(
+            &app,
+            Method::POST,
+            REGISTERS,
+            &cookie,
+            Some(accept(kind, &source, "misfit")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{kind} {source}");
+    }
+    // Another workspace's vendor reads exactly like a vendor that does not exist.
+    let mut statuses = Vec::new();
+    for vendor in [&foreign_vendors[1], &"9223372036854775807".to_owned()] {
+        let (status, _, bytes) = request_raw(
+            &app,
+            Method::POST,
+            REGISTERS,
+            Some(&cookie),
+            Some(accept(
+                "continuity",
+                &format!("vendor:{vendor}"),
+                &format!("foreign-{vendor}"),
+            )),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        statuses.push(bytes);
+    }
+    assert_eq!(statuses[0], statuses[1]);
+
+    // Dismissing sets a suggestion aside until it is restored; repeating either changes nothing.
+    let dismiss = |dismissed: bool| {
+        json!({
+            "workspaceId": workspace, "memberId": "operator", "kind": "parties",
+            "source": "profile:customers", "dismissed": dismissed
+        })
+    };
+    let dismissed_flag = |body: &Value| {
+        body["suggestions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["source"] == "profile:customers")
+            .unwrap()["dismissed"]
+            .clone()
+    };
+    for _ in 0..2 {
+        let (status, body) =
+            req_json(&app, Method::PUT, DISMISSALS, &cookie, Some(dismiss(true))).await;
+        assert_eq!(status, StatusCode::OK, "{body}");
+        assert_eq!(body["dismissed"], true);
+    }
+    assert_eq!(dismissed_flag(&get("parties").await), true);
+    for _ in 0..2 {
+        let (status, _) =
+            req_json(&app, Method::PUT, DISMISSALS, &cookie, Some(dismiss(false))).await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    assert_eq!(dismissed_flag(&get("parties").await), false);
+    let mut misfit = dismiss(true);
+    misfit["kind"] = json!("metrics");
+    let (status, _) = req_json(&app, Method::PUT, DISMISSALS, &cookie, Some(misfit)).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = req_json(&app, Method::PUT, DISMISSALS, &foreign, Some(dismiss(true))).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let events: Vec<(String, String)> = sqlx::query_as(
+        "SELECT kind, audit_item_id FROM access_events
+         WHERE workspace_id = $1 AND kind LIKE 'isms_register_suggestion_%' ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        events,
+        [
+            (
+                "isms_register_suggestion_dismissed".to_owned(),
+                "parties:profile:customers".to_owned()
+            ),
+            (
+                "isms_register_suggestion_restored".to_owned(),
+                "parties:profile:customers".to_owned()
+            ),
+        ]
+    );
+}

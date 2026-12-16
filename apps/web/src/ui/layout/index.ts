@@ -33,6 +33,7 @@ export {
   ListRow,
   RowGroup,
   RowGroups,
+  RowGoEnd,
   RowHoverActions,
   RowSection,
   RowSections,

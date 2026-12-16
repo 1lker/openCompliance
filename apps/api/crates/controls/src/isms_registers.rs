@@ -1,4 +1,5 @@
-//! Workspace registers for 4.1, 4.2, 5.3/7.2 and 9.1.
+//! Workspace registers for 4.1, 4.2, 5.3/7.2 and 9.1, approved software (5.9, 5.23, 8.19) and
+//! continuity dependencies (5.29, 5.30).
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
@@ -31,6 +32,60 @@ pub enum IsmsRegisterKind {
     Parties,
     Roles,
     Metrics,
+    Software,
+    Continuity,
+}
+
+impl IsmsRegisterKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Context => "context",
+            Self::Parties => "parties",
+            Self::Roles => "roles",
+            Self::Metrics => "metrics",
+            Self::Software => "software",
+            Self::Continuity => "continuity",
+        }
+    }
+}
+
+/// Whether a register takes suggestions from this kind of source: the company profile suggests
+/// context issues and interested parties, the vendor register interested parties, approved
+/// software and continuity dependencies.
+pub fn source_fits(kind: IsmsRegisterKind, source: &str) -> bool {
+    use IsmsRegisterKind::*;
+    valid_source(source)
+        && match kind {
+            Context => source.starts_with("profile:"),
+            Parties => true,
+            Software | Continuity => source.starts_with("vendor:"),
+            Roles | Metrics => false,
+        }
+}
+
+/// The suggestion a record was created from: `profile:<answer>` or `vendor:<id>`.
+pub fn valid_source(source: &str) -> bool {
+    fn word(part: &str) -> bool {
+        (1..=41).contains(&part.len())
+            && part.starts_with(|c: char| c.is_ascii_lowercase())
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    }
+    match source.split_once(':') {
+        Some(("profile", rest)) => match rest.split_once(':') {
+            Some((first, second)) => word(first) && word(second),
+            None => word(rest),
+        },
+        Some(("vendor", id)) => vendor_id(id).is_some(),
+        _ => false,
+    }
+}
+
+fn vendor_id(id: &str) -> Option<i64> {
+    (!id.starts_with('0') && id.len() <= 19 && id.bytes().all(|b| b.is_ascii_digit()))
+        .then(|| id.parse().ok())
+        .flatten()
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, ToSchema, sqlx::Type)]
@@ -64,6 +119,9 @@ pub struct IsmsRegisterRevision {
     #[sqlx(json)]
     controls: Vec<IsmsRegisterControl>,
     overdue: bool,
+    /// The suggestion the record was created from, kept on every revision of the record.
+    #[schema(required = true)]
+    source: Option<String>,
     #[schema(required = true)]
     review_note: Option<String>,
     #[sqlx(json)]
@@ -141,6 +199,9 @@ pub async fn list(
         )
         SELECT r.record_id::text AS id, r.revision, r.kind, r.title, r.details, r.response,
                r.review_on, r.status, r.controls, r.review_note, r.recorded_at,
+               (SELECT f.source FROM isms_register_revisions f
+                WHERE (f.workspace_id, f.record_id, f.revision) = (r.workspace_id, r.record_id, 1))
+                   AS source,
                (r.position = 1 AND r.status <> 'retired'
                 AND r.review_on < (statement_timestamp() AT TIME ZONE 'UTC')::date) AS overdue, ",
         person_sql!("r.workspace_id", "r.owner_member_id"),
@@ -199,6 +260,9 @@ pub struct WriteIsmsRegister {
     linked_control_ids: Vec<String>,
     /// Supply on a review to record a decision alongside the new snapshot.
     review_note: Option<String>,
+    /// Only on a new record accepted from a suggestion: `profile:<answer>` or `vendor:<id>`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    source: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -219,8 +283,8 @@ pub struct IsmsRegisterReceipt {
         (status = 400, description = "Invalid record", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Access denied", body = ApiError),
-        (status = 404, description = "Owner or control unavailable", body = ApiError),
-        (status = 409, description = "Request ID reused", body = ApiError),
+        (status = 404, description = "Owner, control or suggested vendor unavailable", body = ApiError),
+        (status = 409, description = "Request ID reused or suggestion already accepted", body = ApiError),
         (status = 500, description = "Register unavailable", body = ApiError)
     )
 )]
@@ -307,6 +371,10 @@ async fn append(
         || !valid_id(&input.owner_member_id)
         || !(1..=9999).contains(&input.review_on.year())
         || input.linked_control_ids.len() > PAGE_SIZE
+        || input
+            .source
+            .as_deref()
+            .is_some_and(|s| id.is_some() || !source_fits(input.kind, s))
     {
         return Err(invalid());
     }
@@ -338,6 +406,9 @@ async fn append(
     // The original owner may have changed roles since the write succeeded.
     if let Some(id) = replay(db, member, &input.request_id, &digest).await? {
         return Ok((id, revision, false));
+    }
+    if let Some(source) = &input.source {
+        accepted_source(db, member, input.kind, source).await?;
     }
     access::require_workspace_role(
         db,
@@ -372,10 +443,11 @@ async fn append(
     let inserted: Option<String> = sqlx::query_scalar(
         "INSERT INTO isms_register_revisions (
             workspace_id, record_id, revision, kind, title, details, response, owner_member_id,
-            review_on, status, controls, review_note, actor_member_id, request_id, request_digest
+            review_on, status, controls, review_note, actor_member_id, request_id, request_digest,
+            source
          )
          SELECT $1, COALESCE($2, nextval('isms_register_record_ids')), $3, $4, $5, $6, $7, $8,
-                $9, $10, $11, $12, $13, $14, $15
+                $9, $10, $11, $12, $13, $14, $15, $16
          WHERE $2::bigint IS NULL OR EXISTS (
              SELECT FROM isms_register_revisions
              WHERE workspace_id = $1 AND record_id = $2 AND revision = $3 - 1 AND kind = $4
@@ -397,6 +469,7 @@ async fn append(
     .bind(&member.member_id)
     .bind(&input.request_id)
     .bind(&digest)
+    .bind(&input.source)
     .fetch_optional(&mut *db)
     .await
     .map_err(database_unavailable)?;
@@ -414,11 +487,51 @@ async fn append(
         return Ok((id, revision, true));
     }
 
-    // Another transaction may have committed the same request during the insert.
-    replay(db, member, &input.request_id, &digest)
-        .await?
-        .map(|id| (id, revision, false))
-        .ok_or_else(|| conflict(ErrorCode::RevisionChanged))
+    // Another transaction may have committed the same request or suggestion during the insert.
+    if let Some(id) = replay(db, member, &input.request_id, &digest).await? {
+        return Ok((id, revision, false));
+    }
+    if let Some(source) = &input.source {
+        accepted_source(db, member, input.kind, source).await?;
+    }
+    Err(conflict(ErrorCode::RevisionChanged))
+}
+
+/// Refuse a suggestion that is already a record of this register, and a vendor this workspace
+/// does not have, which reads exactly like a missing vendor.
+async fn accepted_source(
+    db: &mut PgConnection,
+    member: &Member,
+    kind: IsmsRegisterKind,
+    source: &str,
+) -> Result<(), AppError> {
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM isms_register_revisions
+                       WHERE workspace_id = $1 AND kind = $2 AND source = $3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(kind)
+    .bind(source)
+    .fetch_one(&mut *db)
+    .await
+    .map_err(database_unavailable)?;
+    if taken {
+        return Err(conflict(ErrorCode::AlreadyAccepted));
+    }
+    if let Some(vendor) = source.strip_prefix("vendor:").and_then(vendor_id) {
+        let exists: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT FROM vendors WHERE workspace_id = $1 AND id = $2)",
+        )
+        .bind(&member.workspace_id)
+        .bind(vendor)
+        .fetch_one(db)
+        .await
+        .map_err(database_unavailable)?;
+        if !exists {
+            return Err(not_found());
+        }
+    }
+    Ok(())
 }
 
 async fn replay(
@@ -449,7 +562,14 @@ mod tests {
     use super::*;
     #[test]
     fn accepts_only_known_registers_and_lifecycle_states() {
-        for kind in ["context", "parties", "roles", "metrics"] {
+        for kind in [
+            "context",
+            "parties",
+            "roles",
+            "metrics",
+            "software",
+            "continuity",
+        ] {
             let query = serde_json::json!({"kind":kind, "status":"active"});
             let parsed: RegisterQuery = serde_json::from_value(query).unwrap();
             assert_eq!(parsed.page, 0);
@@ -463,6 +583,42 @@ mod tests {
         ] {
             assert!(serde_json::from_value::<RegisterQuery>(query).is_err());
         }
+    }
+
+    #[test]
+    fn accepts_only_profile_answers_and_vendor_ids_as_sources() {
+        for source in [
+            "profile:market:eu",
+            "profile:remote_work",
+            "vendor:1",
+            "vendor:9223372036854775807",
+        ] {
+            assert!(valid_source(source), "{source}");
+        }
+        for source in [
+            "",
+            "profile:",
+            "profile:Market",
+            "profile:a:b:c",
+            "profile:1a",
+            "vendor:0",
+            "vendor:01",
+            "vendor:-1",
+            "vendor:9223372036854775808",
+            "vendor:1:2",
+            "risk:1",
+            "vendor",
+        ] {
+            assert!(!valid_source(source), "{source}");
+        }
+        use IsmsRegisterKind::*;
+        assert!(source_fits(Context, "profile:market:eu"));
+        assert!(!source_fits(Context, "vendor:1"));
+        assert!(source_fits(Parties, "vendor:1") && source_fits(Parties, "profile:customers"));
+        assert!(
+            source_fits(Software, "vendor:1") && !source_fits(Continuity, "profile:remote_work")
+        );
+        assert!(!source_fits(Roles, "profile:customers") && !source_fits(Metrics, "vendor:1"));
     }
 
     #[test]
