@@ -57,7 +57,7 @@ export default function FrameworkCounts({ frameworks }: { frameworks: CoverageFr
       description={frameworks.length > 0 ? (
         <>
           {COUNTING_RULE} Check{" "}
-          <Link href={workspaceHref("frameworks")} type="inherit" hasUnderline>Frameworks</Link>{" "}
+          <Link href={workspaceHref("frameworks")} type="inherit">Frameworks</Link>{" "}
           to see which requirements also have a control.
         </>
       ) : undefined}>
