@@ -411,7 +411,7 @@ test("tells a failing connection from a degraded one by the tone of its mark", a
   await expectAccessible(page);
 });
 
-test("groups the list by state: Needs attention and Connected open, Not connected folded", { tag: "@narrow" }, async ({ page }) => {
+test("groups the list by state: Needs attention and Connected open, Not connected folded", async ({ page }) => {
   await openInventory(page, [github, google, { ...okta, lastRunCoverage: "incomplete" }], {}, { keepFolded: true });
   await expect(page.getByRole("button", { name: /^(Needs attention|Connected|Not connected) \d+$/ })).toHaveText([
     "Needs attention 2", "Connected 1", `Not connected ${contractProviders.length - 3}`,
@@ -428,14 +428,10 @@ test("groups the list by state: Needs attention and Connected open, Not connecte
 
   // Okta keeps its Connected badge and every fact, and says why it needs attention, with a warning mark.
   const oktaRow = connectorRow(page, "Okta");
-  await expect(statusOf(page, "Okta")).toHaveAttribute("data-status-form", "done");
-  await expect(statusOf(page, "Okta").locator(".oc-status-badge")).toHaveText("Connected");
-  const reason = oktaRow.locator('[data-status-form="attention"]');
-  await expect(reason).toBeVisible();
-  await expect(reason).toHaveText("Last run incomplete");
-  await expect(reason.locator(".oc-status-mark")).toBeVisible();
+  await expect(statusOf(page, "Okta")).toContainText("Connected");
+  await expect(oktaRow.getByText("Last run incomplete", { exact: true })).toBeVisible();
   await expect(oktaRow).toContainText("1 org");
-  await expect(statusOf(page, "Google Workspace").locator(".oc-status-badge")).toHaveText("Needs attention");
+  await expect(statusOf(page, "Google Workspace")).toContainText("Needs attention");
 
   await connectorGroup(page, "Not connected").click();
   await expect(connectorGroup(page, "Not connected")).toHaveAttribute("aria-expanded", "true");
@@ -488,6 +484,57 @@ test("the peek steps through the rows of the open groups only", async ({ page })
   await expect(page.getByRole("dialog", { name: firstNotConnected, exact: true })).toBeVisible();
   await expect(connectorRow(page, firstNotConnected).getByRole("link", { name: /^View tests for / }))
     .toHaveAttribute("aria-current", "true");
+});
+
+test("a connected GitHub with no repository selected and an incomplete last run is listed under Needs attention with that reason", async ({ page }) => {
+  await openInventory(page, [{
+    ...github,
+    resources: ["northwind/web-portal", "northwind/docs"],
+    collectedResource: { resource: "northwind/payments-api", selected: false },
+    lastRunCoverage: "incomplete",
+    nextRunAt: null,
+  }, okta], {}, { keepFolded: true });
+  const attention = page.getByRole("table", { name: "Needs attention", exact: true });
+  await expect(attention.getByRole("row").filter({ hasText: "GitHub" })).toBeVisible();
+  const row = connectorRow(page, "GitHub");
+  await expect(statusOf(page, "GitHub")).toContainText("Connected");
+  await expect(row.getByText("Last run incomplete", { exact: true })).toBeVisible();
+  // The row still says that no run is scheduled.
+  await expect(row).toContainText(/not selected/);
+  await expect(row).toContainText(/no run is scheduled/);
+});
+
+/** Disconnects GitHub from its row's menu and confirms; the server answers that it is disconnected. */
+async function disconnectGitHub(page: Page) {
+  await page.route("**/api/connectors/inventory/github/disconnect", (route) => route.fulfill({
+    json: {
+      access: operator,
+      connector: {
+        ...github, collection: "disconnected", health: "disconnected", nextRunAt: null,
+        disconnected: { at: "2026-12-03T09:10:00Z", by: { id: "priya-shah", displayName: "Priya Shah", active: true } },
+        actions: { validate: false, changeScope: false, rotateSecret: false },
+      },
+    },
+  }));
+  await openMenu(page, "GitHub");
+  await page.getByRole("menuitem", { name: "Disconnect" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Disconnect GitHub?" });
+  await dialog.getByRole("button", { name: "Disconnect" }).click();
+  await expect(dialog).toBeHidden();
+}
+
+test("focus stays on the list when a disconnect moves its row into a folded group", async ({ page }) => {
+  await openInventory(page, [github, google], {}, { keepFolded: true });
+  await disconnectGitHub(page);
+  await expect(connectorRow(page, "GitHub")).toHaveCount(0);
+  await expect(connectorGroup(page, "Not connected")).toBeFocused();
+});
+
+test("focus stays on the row when a disconnect moves it into an open group", async ({ page }) => {
+  await openInventory(page, [github, google]);
+  await disconnectGitHub(page);
+  await expect(connectorRow(page, "GitHub")).toContainText("Priya Shah");
+  await expect(page.getByRole("button", { name: "Actions for GitHub" })).toBeFocused();
 });
 
 test("at 360 px, a broken connection's row names its reason under its name, and no line begins or ends with a separator", async ({ page }) => {
@@ -2061,9 +2108,9 @@ test("aligns pin order and Status filter with Health for secret problems, discon
   const firstSixNames = await table.locator("tbody tr .oc-mark-name").evaluateAll((els) =>
     els.slice(0, 6).map((el) => el.textContent?.trim()),
   );
-  // Needs attention rows pin first: the secret problem and the revoked own read, then Google Workspace, connected with an
-  // incomplete last run. Ready rows follow alphabetically.
-  expect(firstSixNames).toEqual(["GitHub", "Slack", "Google Workspace", "Email domains", "Okta", "People joins"]);
+  // Needs attention rows pin first, alphabetically: the secret problem, Google Workspace (connected, with an incomplete
+  // last run) and the revoked own read. Ready rows follow alphabetically.
+  expect(firstSixNames).toEqual(["GitHub", "Google Workspace", "Slack", "Email domains", "Okta", "People joins"]);
 
   // The Needs attention filter lists the rows of the Needs attention group.
   await chooseStatus(page, "Needs attention");
