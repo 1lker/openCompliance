@@ -3,6 +3,7 @@ import type { WorkspaceAccess } from "../src/api";
 import type { Control } from "../src/controls/transport";
 import type { components } from "../src/generated/schema";
 import { person } from "./support/people";
+import { availableFrameworks } from "./support/frameworkCatalogue";
 import { memberPage } from "./support/personPicker";
 
 type Pack = components["schemas"]["PackSummary"];
@@ -136,7 +137,7 @@ test("Import custom pack clicked while Frameworks screen code and pack list are 
   await drawer.getByLabel("Framework identifier").fill("custom-iso");
 
   packsGate.release();
-  await expect(page.locator("table")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Available", exact: true, includeHidden: true })).toHaveCount(1);
   await expect(drawer).toBeVisible();
   await expect(drawer.getByLabel("Framework identifier")).toHaveValue("custom-iso");
 
@@ -174,7 +175,7 @@ test("Add starter controls clicked while Frameworks screen code is loading opens
   await gdprBox.check();
 
   packsGate.release();
-  await expect(page.locator("table")).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Available", exact: true, includeHidden: true })).toHaveCount(1);
   await expect(drawer).toBeVisible();
   await expect(gdprBox).toBeChecked();
 
@@ -247,7 +248,7 @@ test("closed drawers on Frameworks, Controls and Policies add no busy or status 
   };
 
   await page.goto("/frameworks");
-  await expect(page.getByRole("table")).toBeVisible();
+  await expect(availableFrameworks(page)).toBeVisible();
   await expectClean(["2 frameworks, 1 active"]);
 
   await pageHeader(page).getByRole("button", { name: "Add starter controls", exact: true }).click();
