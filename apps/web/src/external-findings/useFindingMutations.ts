@@ -1,3 +1,5 @@
+import { formatCount } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
 import { personInSentence } from "../program-scope/ScopeRecords";
@@ -75,6 +77,7 @@ export function useFindingMutations({
   refreshDetail,
   resetDetailToFirstPage,
 }: UseFindingMutationsOptions) {
+  const { t } = useTranslation("incidents-actions-registers");
   const toast = useActionToast();
   const [createOpen, setCreateOpen] = useState(false);
   const [createTitle, setCreateTitle] = useState("");
@@ -314,8 +317,8 @@ export function useFindingMutations({
       resetReportForm();
       toast.done(
         savedReport.revisionNumber === 1
-          ? "Original report recorded (revision 1)."
-          : `Retest recorded (revision ${savedReport.revisionNumber}).`,
+          ? t("originalReportRecordedRevision1")
+          : t("retestRecorded", { revision: formatCount(savedReport.revisionNumber) }),
       );
       setDetailState((current) => (current.kind !== "ready" || current.details.id !== findingId) ? current : {
         ...current,

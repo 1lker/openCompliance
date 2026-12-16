@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { CommandPalette, CommandPaletteFooter, CommandPaletteInput } from "@astryxdesign/core/CommandPalette";
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -136,6 +137,7 @@ export function CommandMenu({
   /** Finds records for the typed words; their groups follow the matching pages and commands. */
   searchRecords?: (query: string, signal: AbortSignal) => Promise<RecordCommand[]>;
 }) {
+  const { t } = useTranslation("shell-home");
   const byId = useMemo(() => new Map(commands.map((command) => [command.id, command])), [commands]);
   const foundRecords = useRef(new Map<string, RecordCommand>());
   const staticSource = useMemo(
@@ -226,16 +228,16 @@ export function CommandMenu({
       isOpen={isOpen}
       onOpenChange={onOpenChange}
       searchSource={source}
-      label="Search and go to"
+      label={t("shell.searchAndGoTo")}
       width="var(--oc-dialog-width)"
       input={(
         <CommandPaletteInput
-          placeholder={searchRecords ? "Search pages, records and commands" : "Search pages and commands"}
-          label={searchRecords ? "Search pages, records and commands" : "Search pages and commands"}
+          placeholder={searchRecords ? t("shell.searchPagesRecordsAndCommands") : t("shell.searchPagesAndCommands")}
+          label={searchRecords ? t("shell.searchPagesRecordsAndCommands") : t("shell.searchPagesAndCommands")}
         />
       )}
       footer={<CommandPaletteFooter className="oc-command-footer" />}
-      emptySearchText={searchRecords ? "No page, record or command matches" : "No page or command matches"}
+      emptySearchText={searchRecords ? t("shell.noPageRecordOrCommandMatches") : t("shell.noPageOrCommandMatches")}
       renderItem={(item) => <CommandRow item={item} />}
       onValueChange={handleValueChange}
       className="oc-command-menu"

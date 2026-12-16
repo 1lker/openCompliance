@@ -1,224 +1,251 @@
+import { translate } from "../i18n/securityOperations";
 import type { ConnectorProvider } from "../connectors/transport";
 
 export type FormattedPermission = {
-  /** Plain-English description of what the permission reads. */
+  /** Localized description of what the permission reads. */
   label: string;
   /** Raw provider scope or IAM action shown as secondary text when distinct from `label`. */
   raw?: string;
 };
 
 /**
- * Known plain-English descriptions keyed by exact provider scope / action string.
- * Provider-specific ambiguities (such as `read` on Heroku vs Linear) are handled first via
- * `PROVIDER_PERMISSION_LABELS`.
+ * Map exact provider scope and action strings to catalogue keys. A provider-specific
+ * key takes precedence when the same scope has different meanings.
  */
-const PROVIDER_PERMISSION_LABELS: Partial<Record<ConnectorProvider, Record<string, string>>> = {
+const PROVIDER_PERMISSION_KEYS: Partial<Record<ConnectorProvider, Record<string, string>>> = {
   heroku: {
-    identity: "Read account identity",
-    read: "Read account, teams, and apps",
+    identity: "permissions.readAccountIdentity",
+    read: "permissions.readAccountTeamsAndApps",
   },
   linear: {
-    read: "Read workspace issues and projects",
+    read: "permissions.readWorkspaceIssuesAndProjects",
   },
   bamboohr: {
-    employee: "Read employee directory",
+    employee: "permissions.readEmployeeDirectory",
   },
   kandji: {
-    "Device information": "Read device information",
-    FileVault: "Read FileVault encryption status",
+    "Device information": "permissions.readDeviceInformation",
+    FileVault: "permissions.readFileVaultEncryptionStatus",
   },
 };
 
-const EXACT_PERMISSION_LABELS: Record<string, string> = {
+const EXACT_PERMISSION_KEYS: Record<string, string> = {
+  // Cloud scopes whose original labels use the generic scope formatter.
+  "autoscaling:DescribeLaunchConfigurations": "permissions.autoscalingDescribeLaunchConfigurations",
+  "bedrock-agentcore:GetAgentRuntime": "permissions.bedrockAgentcoreGetAgentRuntime",
+  "bedrock-agentcore:GetBrowser": "permissions.bedrockAgentcoreGetBrowser",
+  "bedrock-agentcore:GetCodeInterpreter": "permissions.bedrockAgentcoreGetCodeInterpreter",
+  "bedrock-agentcore:GetGateway": "permissions.bedrockAgentcoreGetGateway",
+  "bedrock-agentcore:ListAgentRuntimes": "permissions.bedrockAgentcoreListAgentRuntimes",
+  "bedrock-agentcore:ListBrowsers": "permissions.bedrockAgentcoreListBrowsers",
+  "bedrock-agentcore:ListCodeInterpreters": "permissions.bedrockAgentcoreListCodeInterpreters",
+  "bedrock-agentcore:ListGateways": "permissions.bedrockAgentcoreListGateways",
+  "codebuild:BatchGetProjects": "permissions.codebuildBatchGetProjects",
+  "codebuild:ListProjects": "permissions.codebuildListProjects",
+  "dms:DescribeReplicationInstances": "permissions.dmsDescribeReplicationInstances",
+  "elasticloadbalancing:DescribeLoadBalancers": "permissions.elasticloadbalancingDescribeLoadBalancers",
+  "elasticloadbalancing:DescribeTargetGroups": "permissions.elasticloadbalancingDescribeTargetGroups",
+  "elasticloadbalancing:DescribeTargetHealth": "permissions.elasticloadbalancingDescribeTargetHealth",
+  "elasticmapreduce:DescribeCluster": "permissions.elasticmapreduceDescribeCluster",
+  "elasticmapreduce:GetBlockPublicAccessConfiguration": "permissions.elasticmapreduceGetBlockPublicAccessConfiguration",
+  "elasticmapreduce:ListClusters": "permissions.elasticmapreduceListClusters",
+  "elasticmapreduce:ListInstances": "permissions.elasticmapreduceListInstances",
+  "kafka:ListClustersV2": "permissions.kafkaListClustersV2",
+  "sagemaker:DescribeNotebookInstance": "permissions.sagemakerDescribeNotebookInstance",
+  "sagemaker:ListNotebookInstances": "permissions.sagemakerListNotebookInstances",
+  "essentialcontacts.contacts.list": "permissions.essentialcontactsContactsList",
+  "monitoring.alertPolicies.list": "permissions.monitoringAlertPoliciesList",
+  "securitycentermanagement.securityCenterServices.list": "permissions.securitycentermanagementSecurityCenterServicesList",
+
   // GitHub
-  "administration:read": "Read repository administration",
-  "contents:read": "Read repository contents",
-  "issues:read": "Read issues",
-  "members:read": "Read organization members",
-  "metadata:read": "Read repository metadata",
-  "organization_administration:read": "Read organization administration",
-  "pull_requests:read": "Read pull requests",
-  "secret_scanning_alerts:read": "Read secret scanning alerts",
-  "security_events:read": "Read code scanning alerts",
-  "vulnerability_alerts:read": "Read Dependabot alerts",
+  "administration:read": "permissions.readRepositoryAdministration",
+  "contents:read": "permissions.readRepositoryContents",
+  "issues:read": "permissions.readIssues",
+  "members:read": "permissions.readOrganizationMembers",
+  "metadata:read": "permissions.readRepositoryMetadata",
+  "organization_administration:read": "permissions.readOrganizationAdministration",
+  "pull_requests:read": "permissions.readPullRequests",
+  "secret_scanning_alerts:read": "permissions.readSecretScanningAlerts",
+  "security_events:read": "permissions.readCodeScanningAlerts",
+  "vulnerability_alerts:read": "permissions.readDependabotAlerts",
 
   // Google Workspace OAuth scopes
-  "https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly": "Read ChromeOS devices",
-  "https://www.googleapis.com/auth/admin.directory.device.mobile.readonly": "Read mobile devices",
-  "https://www.googleapis.com/auth/admin.directory.group.member.readonly": "Read group memberships",
-  "https://www.googleapis.com/auth/admin.directory.orgunit.readonly": "Read organizational units",
-  "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly": "Read admin role assignments",
-  "https://www.googleapis.com/auth/admin.directory.user.readonly": "Read directory users",
-  "https://www.googleapis.com/auth/apps.alerts": "Read Alert Center alerts",
-  "https://www.googleapis.com/auth/chrome.management.policy.readonly": "Read Chrome browser policies",
-  "https://www.googleapis.com/auth/chrome.management.reports.readonly": "Read Chrome browser and extension reports",
-  "https://www.googleapis.com/auth/cloud-identity.policies.readonly": "Read Cloud Identity security policies",
+  "https://www.googleapis.com/auth/admin.directory.device.chromeos.readonly": "permissions.readChromeOSDevices",
+  "https://www.googleapis.com/auth/admin.directory.device.mobile.readonly": "permissions.readMobileDevices",
+  "https://www.googleapis.com/auth/admin.directory.group.member.readonly": "permissions.readGroupMemberships",
+  "https://www.googleapis.com/auth/admin.directory.orgunit.readonly": "permissions.readOrganizationalUnits",
+  "https://www.googleapis.com/auth/admin.directory.rolemanagement.readonly": "permissions.readAdminRoleAssignments",
+  "https://www.googleapis.com/auth/admin.directory.user.readonly": "permissions.readDirectoryUsers",
+  "https://www.googleapis.com/auth/apps.alerts": "permissions.readAlertCenterAlerts",
+  "https://www.googleapis.com/auth/chrome.management.policy.readonly": "permissions.readChromeBrowserPolicies",
+  "https://www.googleapis.com/auth/chrome.management.reports.readonly": "permissions.readChromeBrowserAndExtensionReports",
+  "https://www.googleapis.com/auth/cloud-identity.policies.readonly": "permissions.readCloudIdentitySecurityPolicies",
 
   // Microsoft Graph / Entra / Intune / Defender
-  "AuditLog.Read.All": "Read audit and sign-in logs",
-  "AuditLogsQuery-Entra.Read.All": "Read Entra audit log queries",
-  "AuditLogsQuery-Exchange.Read.All": "Read Exchange audit log queries",
-  "AuditLogsQuery-OneDrive.Read.All": "Read OneDrive audit log queries",
-  "AuditLogsQuery-SharePoint.Read.All": "Read SharePoint audit log queries",
-  "BackupRestore-Configuration.Read.All": "Read Microsoft 365 Backup configuration",
-  "BackupRestore-Control.Read.All": "Read Microsoft 365 Backup status",
-  "BackupRestore-Restore.Read.All": "Read Microsoft 365 restore sessions",
-  "Device.Read.All": "Read directory devices",
-  "DeviceManagementConfiguration.Read.All": "Read Intune device configurations",
-  "DeviceManagementManagedDevices.Read.All": "Read Intune managed devices",
-  "Directory.Read.All": "Read directory data",
-  "GroupMember.ReadBasic.All": "Read group memberships",
-  "IdentityRiskEvent.Read.All": "Read identity risk detections",
-  "Machine.Read.All": "Read Defender devices",
-  "Policy.Read.All": "Read tenant security policies",
-  "RoleEligibilitySchedule.Read.Directory": "Read privileged role eligibility schedules",
-  "RoleManagement.Read.Directory": "Read directory role assignments",
-  "SecurityAlert.Read.All": "Read security alerts",
-  "SecurityEvents.Read.All": "Read security scores and events",
-  "SecurityIncident.Read.All": "Read security incidents",
-  "SharePointTenantSettings.Read.All": "Read SharePoint tenant settings",
-  "User.Read.All": "Read all users",
-  "Vulnerability.Read.All": "Read device vulnerabilities",
+  "AuditLog.Read.All": "permissions.readAuditAndSignInLogs",
+  "AuditLogsQuery-Entra.Read.All": "permissions.readEntraAuditLogQueries",
+  "AuditLogsQuery-Exchange.Read.All": "permissions.readExchangeAuditLogQueries",
+  "AuditLogsQuery-OneDrive.Read.All": "permissions.readOneDriveAuditLogQueries",
+  "AuditLogsQuery-SharePoint.Read.All": "permissions.readSharePointAuditLogQueries",
+  "BackupRestore-Configuration.Read.All": "permissions.readMicrosoft365BackupConfiguration",
+  "BackupRestore-Control.Read.All": "permissions.readMicrosoft365BackupStatus",
+  "BackupRestore-Restore.Read.All": "permissions.readMicrosoft365RestoreSessions",
+  "Device.Read.All": "permissions.readDirectoryDevices",
+  "DeviceManagementConfiguration.Read.All": "permissions.readIntuneDeviceConfigurations",
+  "DeviceManagementManagedDevices.Read.All": "permissions.readIntuneManagedDevices",
+  "Directory.Read.All": "permissions.readDirectoryData",
+  "GroupMember.ReadBasic.All": "permissions.readGroupMemberships",
+  "IdentityRiskEvent.Read.All": "permissions.readIdentityRiskDetections",
+  "Machine.Read.All": "permissions.readDefenderDevices",
+  "Policy.Read.All": "permissions.readTenantSecurityPolicies",
+  "RoleEligibilitySchedule.Read.Directory": "permissions.readPrivilegedRoleEligibilitySchedules",
+  "RoleManagement.Read.Directory": "permissions.readDirectoryRoleAssignments",
+  "SecurityAlert.Read.All": "permissions.readSecurityAlerts",
+  "SecurityEvents.Read.All": "permissions.readSecurityScoresAndEvents",
+  "SecurityIncident.Read.All": "permissions.readSecurityIncidents",
+  "SharePointTenantSettings.Read.All": "permissions.readSharePointTenantSettings",
+  "User.Read.All": "permissions.readAllUsers",
+  "Vulnerability.Read.All": "permissions.readDeviceVulnerabilities",
 
   // Azure DevOps
-  "vso.advsec": "Read Advanced Security alerts",
-  "vso.auditlog": "Read audit log",
-  "vso.code": "Read repositories and pull requests",
-  "vso.graph": "Read users and groups",
-  "vso.memberentitlementmanagement": "Read member entitlements",
-  "vso.project": "Read projects and teams",
+  "vso.advsec": "permissions.readAdvancedSecurityAlerts",
+  "vso.auditlog": "permissions.readAuditLog",
+  "vso.code": "permissions.readRepositoriesAndPullRequests",
+  "vso.graph": "permissions.readUsersAndGroups",
+  "vso.memberentitlementmanagement": "permissions.readMemberEntitlements",
+  "vso.project": "permissions.readProjectsAndTeams",
 
   // Bitbucket
-  "read:pullrequest:bitbucket": "Read pull requests",
-  "read:repository:bitbucket": "Read repositories",
-  "read:workspace:bitbucket": "Read workspace settings and members",
+  "read:pullrequest:bitbucket": "permissions.readPullRequests",
+  "read:repository:bitbucket": "permissions.readRepositories",
+  "read:workspace:bitbucket": "permissions.readWorkspaceSettingsAndMembers",
 
   // Cloudflare
-  "Account Settings Read": "Read account settings",
-  "Zone Read": "Read zones",
-  "Zone Settings Read": "Read zone settings",
-  "Zone WAF Read": "Read zone WAF rules",
+  "Account Settings Read": "permissions.readAccountSettings",
+  "Zone Read": "permissions.readZones",
+  "Zone Settings Read": "permissions.readZoneSettings",
+  "Zone WAF Read": "permissions.readZoneWAFRules",
 
   // CrowdStrike Falcon
-  "Alerts: READ": "Read alerts",
-  "Assets: READ": "Read assets",
-  "Hosts: READ": "Read hosts",
-  "Network scanning: READ": "Read network scanning",
-  "Sensor update policies: READ": "Read sensor update policies",
-  "Vulnerabilities: READ": "Read vulnerabilities",
+  "Alerts: READ": "permissions.readAlerts",
+  "Assets: READ": "permissions.readAssets",
+  "Hosts: READ": "permissions.readHosts",
+  "Network scanning: READ": "permissions.readNetworkScanning",
+  "Sensor update policies: READ": "permissions.readSensorUpdatePolicies",
+  "Vulnerabilities: READ": "permissions.readVulnerabilities",
 
   // Datadog
-  logs_read_archives: "Read log archives",
-  logs_read_config: "Read log configuration",
-  monitors_read: "Read monitors",
-  security_monitoring_rules_read: "Read security monitoring rules",
+  logs_read_archives: "permissions.readLogArchives",
+  logs_read_config: "permissions.readLogConfiguration",
+  monitors_read: "permissions.readMonitors",
+  security_monitoring_rules_read: "permissions.readSecurityMonitoringRules",
 
   // Deel
-  "people:read": "Read people directory",
-  "worker:read": "Read worker records",
+  "people:read": "permissions.readPeopleDirectory",
+  "worker:read": "permissions.readWorkerRecords",
 
   // DigitalOcean
-  "actions:read": "Read account actions",
-  "app:read": "Read App Platform apps",
-  "block_storage:read": "Read block storage volumes",
-  "cdn:read": "Read CDN endpoints",
-  "certificate:read": "Read TLS certificates",
-  "database:read": "Read managed databases",
-  "droplet:read": "Read Droplets",
-  "firewall:read": "Read cloud firewalls",
-  "image:read": "Read images",
-  "insights:read": "Read uptime and insights",
-  "kubernetes:read": "Read Kubernetes clusters",
-  "load_balancer:read": "Read load balancers",
-  "microvm:read": "Read microVMs",
-  "monitoring:read": "Read monitoring alerts",
-  "project:read": "Read projects",
-  "regions:read": "Read regions",
-  "security:read": "Read security settings",
-  "sizes:read": "Read instance sizes",
-  "snapshot:read": "Read snapshots",
-  "spaces:read": "Read Spaces buckets",
-  "spaces_key:read": "Read Spaces access keys",
-  "ssh_key:read": "Read SSH keys",
-  "tag:read": "Read tags",
-  "vpc:read": "Read VPC networks",
+  "actions:read": "permissions.readAccountActions",
+  "app:read": "permissions.readAppPlatformApps",
+  "block_storage:read": "permissions.readBlockStorageVolumes",
+  "cdn:read": "permissions.readCDNEndpoints",
+  "certificate:read": "permissions.readTLSCertificates",
+  "database:read": "permissions.readManagedDatabases",
+  "droplet:read": "permissions.readDroplets",
+  "firewall:read": "permissions.readCloudFirewalls",
+  "image:read": "permissions.readImages",
+  "insights:read": "permissions.readUptimeAndInsights",
+  "kubernetes:read": "permissions.readKubernetesClusters",
+  "load_balancer:read": "permissions.readLoadBalancers",
+  "microvm:read": "permissions.readMicroVMs",
+  "monitoring:read": "permissions.readMonitoringAlerts",
+  "project:read": "permissions.readProjects",
+  "regions:read": "permissions.readRegions",
+  "security:read": "permissions.readSecuritySettings",
+  "sizes:read": "permissions.readInstanceSizes",
+  "snapshot:read": "permissions.readSnapshots",
+  "spaces:read": "permissions.readSpacesBuckets",
+  "spaces_key:read": "permissions.readSpacesAccessKeys",
+  "ssh_key:read": "permissions.readSSHKeys",
+  "tag:read": "permissions.readTags",
+  "vpc:read": "permissions.readVPCNetworks",
 
   // GitLab
-  read_api: "Read API access",
+  read_api: "permissions.readAPIAccess",
 
   // Jira
-  "read:jira-user": "Read Jira users",
-  "read:jira-work": "Read Jira projects and issues",
-  "read:servicedesk-request": "Read Jira Service Management requests",
+  "read:jira-user": "permissions.readJiraUsers",
+  "read:jira-work": "permissions.readJiraProjectsAndIssues",
+  "read:servicedesk-request": "permissions.readJiraServiceManagementRequests",
 
   // JumpCloud
-  "directoryinsights.readonly": "Read Directory Insights events",
-  "organizations.readonly": "Read organizations",
-  "providers.readonly": "Read provider details",
-  "systeminsights.readonly": "Read System Insights data",
-  "systems.readonly": "Read managed systems",
-  "users.readonly": "Read directory users",
+  "directoryinsights.readonly": "permissions.readDirectoryInsightsEvents",
+  "organizations.readonly": "permissions.readOrganizations",
+  "providers.readonly": "permissions.readProviderDetails",
+  "systeminsights.readonly": "permissions.readSystemInsightsData",
+  "systems.readonly": "permissions.readManagedSystems",
+  "users.readonly": "permissions.readDirectoryUsers",
 
   // MongoDB Atlas
-  ORG_READ_ONLY: "Organization read-only access",
-  GROUP_READ_ONLY: "Project read-only access",
+  ORG_READ_ONLY: "permissions.organizationReadOnlyAccess",
+  GROUP_READ_ONLY: "permissions.projectReadOnlyAccess",
 
   // Okta
-  "okta.groups.read": "Read groups",
-  "okta.logStreams.read": "Read log streams",
-  "okta.policies.read": "Read security policies",
-  "okta.roles.read": "Read admin roles",
-  "okta.users.read": "Read users",
+  "okta.groups.read": "permissions.readGroups",
+  "okta.logStreams.read": "permissions.readLogStreams",
+  "okta.policies.read": "permissions.readSecurityPolicies",
+  "okta.roles.read": "permissions.readAdminRoles",
+  "okta.users.read": "permissions.readUsers",
 
   // 1Password
-  "audit-events.view": "View audit events",
-  "users.view": "View users",
+  "audit-events.view": "permissions.viewAuditEvents",
+  "users.view": "permissions.viewUsers",
 
   // PagerDuty
-  "audit_records.read": "Read audit records",
-  "escalation_policies.read": "Read escalation policies",
-  "incident_reviews.read": "Read incident reviews",
-  "incidents.read": "Read incidents",
-  "oncalls.read": "Read on-call schedules",
-  "schedules.read": "Read schedules",
-  "services.read": "Read services",
-  "users.read": "Read users",
+  "audit_records.read": "permissions.readAuditRecords",
+  "escalation_policies.read": "permissions.readEscalationPolicies",
+  "incident_reviews.read": "permissions.readIncidentReviews",
+  "incidents.read": "permissions.readIncidents",
+  "oncalls.read": "permissions.readOnCallSchedules",
+  "schedules.read": "permissions.readSchedules",
+  "services.read": "permissions.readServices",
+  "users.read": "permissions.readUsers",
 
   // People joins
-  "inherited:hr-roster": "HR people roster and uploaded records",
+  "inherited:hr-roster": "permissions.hRPeopleRosterAndUploadedRecords",
 
   // Rippling
-  "devices.read": "Read managed devices",
-  "workers.read": "Read worker directory",
+  "devices.read": "permissions.readManagedDevices",
+  "workers.read": "permissions.readWorkerDirectory",
 
   // Slack
-  "admin.users:read": "Read organization users",
-  "users:read": "Read workspace members",
-  "users:read.email": "Read member email addresses",
+  "admin.users:read": "permissions.readOrganizationUsers",
+  "users:read": "permissions.readWorkspaceMembers",
+  "users:read.email": "permissions.readMemberEmailAddresses",
 
   // Supabase
-  advisors_read: "Read security advisors",
-  auth_config_read: "Read authentication configuration",
-  backups_read: "Read database backups",
-  database_network_restrictions_read: "Read database network restrictions",
-  database_ssl_config_read: "Read database SSL configuration",
-  members_read: "Read organization members",
-  organization_admin_read: "Read organization settings",
-  organization_projects_read: "Read organization projects",
-  storage_read: "Read storage buckets",
+  advisors_read: "permissions.readSecurityAdvisors",
+  auth_config_read: "permissions.readAuthenticationConfiguration",
+  backups_read: "permissions.readDatabaseBackups",
+  database_network_restrictions_read: "permissions.readDatabaseNetworkRestrictions",
+  database_ssl_config_read: "permissions.readDatabaseSSLConfiguration",
+  members_read: "permissions.readOrganizationMembers",
+  organization_admin_read: "permissions.readOrganizationSettings",
+  organization_projects_read: "permissions.readOrganizationProjects",
+  storage_read: "permissions.readStorageBuckets",
 
   // Vercel
-  "defaultDeploymentProtection:read": "Read default deployment protection",
-  "domainCertificate:list,read": "Read domain TLS certificates",
-  "drain:list,read": "Read log drains",
-  "ipBlocking:list,read": "Read IP blocking rules",
-  "project:list,read": "Read projects",
-  "projectDomain:list,read": "Read project domains",
-  "projectEnvVars:list,read": "Read project environment variables",
-  "samlConfig:read": "Read SAML SSO configuration",
-  "sharedEnvVars:list,read": "Read shared environment variables",
-  "team:read": "Read team settings",
-  "teamFellowMembership:list": "List team members",
+  "defaultDeploymentProtection:read": "permissions.readDefaultDeploymentProtection",
+  "domainCertificate:list,read": "permissions.readDomainTLSCertificates",
+  "drain:list,read": "permissions.readLogDrains",
+  "ipBlocking:list,read": "permissions.readIPBlockingRules",
+  "project:list,read": "permissions.readProjects",
+  "projectDomain:list,read": "permissions.readProjectDomains",
+  "projectEnvVars:list,read": "permissions.readProjectEnvironmentVariables",
+  "samlConfig:read": "permissions.readSAMLSSOConfiguration",
+  "sharedEnvVars:list,read": "permissions.readSharedEnvironmentVariables",
+  "team:read": "permissions.readTeamSettings",
+  "teamFellowMembership:list": "permissions.listTeamMembers",
 };
 
 const AWS_SERVICES: Record<string, string> = {
@@ -273,7 +300,7 @@ const GCP_SERVICES: Record<string, string> = {
 };
 
 const AZURE_NAMESPACES: Record<string, string> = {
-  "Microsoft.Authorization": "Azure RBAC and locks",
+  get "Microsoft.Authorization"() { return translate("permissions.rbac"); },
   "Microsoft.Compute": "Azure Compute",
   "Microsoft.ContainerService": "AKS",
   "Microsoft.DataProtection": "Azure Backup",
@@ -349,6 +376,14 @@ function dedupeAdjacentWords(text: string): string {
   return text.replace(/\b([a-z0-9]+)\s+\1\b/gi, "$1").replace(/\s+/g, " ").trim();
 }
 
+/** Preserve the provider spelling for a resource we have not seen yet. */
+function resourceLabel(resource: string, policy = false): string {
+  const key = resource.toLowerCase().replaceAll(" ", "_");
+  if (!/^[a-z0-9_]+$/.test(key)) return resource;
+  const section = policy ? "policyResources" : "resources";
+  return translate(`permissions.${section}.${key}`, { defaultValue: resource });
+}
+
 function formatAwsPermission(permission: string): string | null {
   const colon = permission.indexOf(":");
   if (colon <= 0) return null;
@@ -358,11 +393,10 @@ function formatAwsPermission(permission: string): string | null {
   if (!serviceName) return null;
 
   const verbMatch = /^(BatchGet|Describe|Filter|Generate|Get|List|Lookup)([A-Z].*)$/.exec(action);
-  if (!verbMatch) return dedupeAdjacentWords(`Read ${serviceName} ${splitWords(action)}`);
-  const [, rawVerb, rest] = verbMatch;
-  const verb = rawVerb === "List" ? "List" : rawVerb === "Generate" ? "Generate" : "Read";
-  const noun = splitWords(rest ?? "");
-  return dedupeAdjacentWords(`${verb} ${serviceName} ${noun}`);
+  const verb = verbMatch?.[1];
+  const key = verb === "List" ? "permissions.list" : verb === "Generate" ? "permissions.generate" : "permissions.read";
+  const resource = resourceLabel(splitWords(verbMatch?.[2] ?? action));
+  return dedupeAdjacentWords(translate(key, { service: serviceName, resource }));
 }
 
 function formatAzurePermission(permission: string): string | null {
@@ -372,10 +406,12 @@ function formatAzurePermission(permission: string): string | null {
   const [namespace, ...rest] = parts;
   const action = rest.at(-1)?.toLowerCase();
   const resourceSegments = rest.slice(0, -1).filter((segment) => segment.toLowerCase() !== "latest");
-  const serviceName = AZURE_NAMESPACES[namespace!] ?? namespace!.replace(/^Microsoft\./, "Azure ");
-  const resource = resourceSegments.map(splitWords).join(" ");
-  const verb = action === "read" ? "Read" : splitWords(action ?? "read");
-  return dedupeAdjacentWords(`${verb} ${serviceName} ${resource}`);
+  const service = AZURE_NAMESPACES[namespace!]
+    ?? translate("permissions.azureService", { service: namespace!.replace(/^Microsoft\./, "") });
+  const resource = resourceLabel(resourceSegments.map(splitWords).join(" "));
+  return dedupeAdjacentWords(action === "read"
+    ? translate("permissions.read", { service, resource })
+    : translate("permissions.custom", { verb: splitWords(action ?? "read"), service, resource }));
 }
 
 function formatGcpPermission(permission: string): string | null {
@@ -384,32 +420,48 @@ function formatGcpPermission(permission: string): string | null {
   const [service, resource, verbRaw] = parts;
   const serviceName = GCP_SERVICES[service!];
   if (!serviceName) return null;
-  if (verbRaw === "getIamPolicy") {
-    return dedupeAdjacentWords(`Read ${serviceName} ${splitWords(resource!)} IAM policies`);
-  }
-  const verb = verbRaw === "list" ? "List" : verbRaw === "get" ? "Read" : splitWords(verbRaw!);
-  return dedupeAdjacentWords(`${verb} ${serviceName} ${splitWords(resource!)}`);
+  const target = { service: serviceName, resource: resourceLabel(splitWords(resource!), verbRaw === "getIamPolicy") };
+  if (verbRaw === "getIamPolicy") return dedupeAdjacentWords(translate("permissions.iamPolicy", target));
+  if (verbRaw === "list") return dedupeAdjacentWords(translate("permissions.list", target));
+  if (verbRaw === "get") return dedupeAdjacentWords(translate("permissions.read", target));
+  return dedupeAdjacentWords(translate("permissions.custom", { ...target, verb: splitWords(verbRaw!) }));
+}
+
+// Some providers supply descriptions instead of machine-readable scopes.
+const DESCRIPTION_KEYS = [
+  "permissions.viewOrganization",
+  "permissions.viewProjects",
+  "permissions.viewHistory",
+  "permissions.reportingApi",
+  "permissions.organizationAuditKey",
+];
+
+function permissionDescription(description: string): string {
+  const key = DESCRIPTION_KEYS.find((candidate) => translate(candidate, { lng: "en" }) === description);
+  return key ? translate(key) : description;
 }
 
 /**
- * Formats a provider permission string into a plain-English label and an optional raw scope token.
+ * Formats a provider permission string into a localized label and an optional raw scope token.
  * Strings that already include a parenthesized raw scope (e.g. `View Organization (org.read)`)
- * are split cleanly; plain-English descriptions with no machine scope omit `raw`.
+ * are split cleanly; descriptions with no machine scope omit `raw`.
  */
 export function formatPermission(permission: string, provider?: ConnectorProvider): FormattedPermission {
   const trimmed = permission.trim();
-  const providerOverride = provider ? PROVIDER_PERMISSION_LABELS[provider]?.[trimmed] : undefined;
-  if (providerOverride) return { label: providerOverride, raw: trimmed };
-
-  const exact = EXACT_PERMISSION_LABELS[trimmed];
-  if (exact) return { label: exact, raw: trimmed };
+  const overrides = provider ? PROVIDER_PERMISSION_KEYS[provider] : undefined;
+  if (overrides && Object.hasOwn(overrides, trimmed)) {
+    return { label: translate(overrides[trimmed]!), raw: trimmed };
+  }
+  if (Object.hasOwn(EXACT_PERMISSION_KEYS, trimmed)) {
+    return { label: translate(EXACT_PERMISSION_KEYS[trimmed]!), raw: trimmed };
+  }
 
   // Pattern like "View Organization (org.read)" where the scope sits in parentheses at the end.
   // Require a machine separator (`.`, `_`, or `:`) so hyphenated English qualifiers such as
-  // `"KnowBe4 Reporting API (read-only)"` remain plain-English labels.
+  // `"KnowBe4 Reporting API (read-only)"` remain whole labels.
   const parenScope = /^(.+?)\s+\(([a-z0-9_.:-]+)\)$/.exec(trimmed);
   if (parenScope && /[._:]/.test(parenScope[2]!)) {
-    return { label: parenScope[1]!, raw: parenScope[2]! };
+    return { label: permissionDescription(parenScope[1]!), raw: parenScope[2]! };
   }
 
   const aws = formatAwsPermission(trimmed);
@@ -423,7 +475,7 @@ export function formatPermission(permission: string, provider?: ConnectorProvide
 
   // Already a human-readable description with spaces and no URL/machine separator pattern.
   if (/\s/.test(trimmed) && !/^https?:\/\//.test(trimmed)) {
-    return { label: trimmed };
+    return { label: permissionDescription(trimmed) };
   }
 
   // Generic fallback for any future machine scope token.

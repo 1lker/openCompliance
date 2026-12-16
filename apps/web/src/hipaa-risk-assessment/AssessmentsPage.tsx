@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import type { ApiError } from "../shared/apiError";
 import {
@@ -31,13 +32,14 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const list = useAssessmentList(access, onAccessChange);
   const [creating, setCreating] = useState(false);
   const assessments = list.data ?? [];
 
   const columns: TableColumn<AssessmentSummary>[] = [{
     key: "title",
-    header: "Assessment",
+    header: t("hipaa.assessment"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (assessment) => (
       <RowSummary
@@ -52,16 +54,16 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
     <PageFailure
       kind={list.data ? "refresh" : "load"}
       announcement="alert"
-      title={list.data ? "Assessments could not be refreshed." : "Assessments could not be loaded."}
-      description={list.data ? "Showing the last loaded list." : undefined}
-      onRetry={list.retry}
+      title={list.data ? t("hipaa.list.refreshFailed") : t("hipaa.list.loadFailed")}
+      description={list.data ? t("hipaa.list.lastLoaded") : undefined}
+      action={<Button label={t("actions.retry")} variant="secondary" onClick={list.retry} />}
     />
   ) : undefined;
 
   return (
     <Page
       type="register"
-      primaryAction={<Button label="New assessment" variant="primary" onClick={() => setCreating(true)} />}
+      primaryAction={<Button label={t("hipaa.newAssessment")} variant="primary" onClick={() => setCreating(true)} />}
       notice={notice}
       overlays={(
         <NewAssessmentDialog
@@ -78,11 +80,11 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
     >
       <ContentStack>
         {list.isLoading ? (
-          <RegionSkeleton label="Loading assessments" rows={3} />
+          <RegionSkeleton label={t("hipaa.list.loading")} rows={3} />
         ) : assessments.length > 0 ? (
           <RegisterTable
             kind="records"
-            aria-label="HIPAA risk assessments"
+            aria-label={t("hipaa.list.title")}
             aria-busy={list.isFetching}
             data={assessments}
             idKey="id"
@@ -90,7 +92,7 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
             isOneColumnList
           />
         ) : list.data && (
-          <EmptyState variant="first-use" headingLevel={2}>No assessments yet</EmptyState>
+          <EmptyState variant="first-use" headingLevel={2}>{t("hipaa.list.empty")}</EmptyState>
         )}
       </ContentStack>
     </Page>

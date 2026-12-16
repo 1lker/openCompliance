@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -29,6 +30,7 @@ export function EvidenceRemediationWorkflow({
   controller,
   onAccessChange,
 }: EvidenceRemediationWorkflowProps) {
+  const { t } = useTranslation("security-operations");
   const internalController = useCheckRemediation({
     check,
     checks,
@@ -88,7 +90,7 @@ export function EvidenceRemediationWorkflow({
   const feedbackRetryAction = feedback?.retryAction;
   const refreshAction = isOperator && state.kind !== "unavailable" ? (
     <Button
-      label="Refresh"
+      label={t("common.refresh")}
       variant="secondary"
       isLoading={reloading}
       isDisabled={state.kind === "loading" || reloading || busyMutation !== undefined}
@@ -114,7 +116,7 @@ export function EvidenceRemediationWorkflow({
 
       <InlineRow justify="between" vAlign="center">
         <InlineRow>
-          <Heading level={3} id="remediation-heading">Remediation</Heading>
+          <Heading level={3} id="remediation-heading">{t("remediation.remediation")}</Heading>
           {isOperator && isRemediationIncomplete && (
             <CoverageText coverage="history_incomplete" />
           )}
@@ -124,7 +126,7 @@ export function EvidenceRemediationWorkflow({
           {isOperator && canRenderPanels && (
             <RemediationStatusText status={task ? (task.proof ? "verified" : "open") : "unassigned"} />
           )}
-          {!isOperator && <Text type="supporting" color="secondary">Read-only</Text>}
+          {!isOperator && <Text type="supporting" color="secondary">{t("remediation.readOnly")}</Text>}
         </InlineRow>
         {!narrow && refreshAction}
       </InlineRow>
@@ -133,21 +135,21 @@ export function EvidenceRemediationWorkflow({
       )}
 
       {!isOperator ? (
-        <Text as="p" color="secondary">Managed by workspace operators.</Text>
+        <Text as="p" color="secondary">{t("remediation.managedByOperators")}</Text>
       ) : (
         <>
           {state.kind === "loading" && (
-            <RegionSkeleton label="Loading remediation workflow" rows={2} />
+            <RegionSkeleton label={t("remediation.loadingWorkflow")} rows={2} />
           )}
 
           {state.kind === "unavailable" && (
-            <Text as="p" color="secondary">GitHub remediation is not available in this workspace.</Text>
+            <Text as="p" color="secondary">{t("remediation.unavailable")}</Text>
           )}
 
           {state.kind === "error" && (
             <PageFailure
               kind="load"
-              title={state.timedOut ? "Remediation lookup timed out." : "Could not load remediation."}
+              title={state.timedOut ? t("remediation.lookupTimeout") : t("remediation.loadError")}
               onRetry={reload}
             />
           )}
@@ -161,7 +163,7 @@ export function EvidenceRemediationWorkflow({
               action={
                 feedbackRetryAction ? (
                   <Button
-                    label="Retry"
+                    label={t("common.retry")}
                     variant="secondary"
                     isDisabled={evidenceSubBusy}
                     onClick={() => handleFeedbackRetry(feedbackRetryAction)}
@@ -174,10 +176,10 @@ export function EvidenceRemediationWorkflow({
           {!showFeedback && isRemediationIncomplete && (
             <Banner
               status="warning"
-              title="Older remediation tasks not loaded yet"
+              title={t("remediation.olderTasksPending")}
               endContent={
                 <Button
-                  label="Search older pages"
+                  label={t("remediation.searchOlderPages")}
                   variant="secondary"
                   isLoading={loadingOlderRemediations}
                   isDisabled={evidenceSubBusy}
@@ -190,10 +192,10 @@ export function EvidenceRemediationWorkflow({
           {!showFeedback && isFailureRunLookupIncomplete && (
             <Banner
               status="warning"
-              title="Failed run not found in recent runs"
+              title={t("remediation.failedRunMissing")}
               endContent={
                 <Button
-                  label="Load older runs"
+                  label={t("remediation.loadOlderRuns")}
                   variant="secondary"
                   isLoading={loadingOlderRuns}
                   isDisabled={evidenceSubBusy}
@@ -206,10 +208,10 @@ export function EvidenceRemediationWorkflow({
           {!showFeedback && !reloading && runsRetryMode !== "reload" && isUnconfirmedNonScheduled && (
             <PageFailure
               kind="load"
-              title={runsFetchError === "timeout" ? "Scheduled run lookup timed out." : "Could not load scheduled runs."}
+              title={runsFetchError === "timeout" ? t("remediation.runsTimeout") : t("remediation.runsLoadError")}
               action={
                 <Button
-                  label="Retry"
+                  label={t("common.retry")}
                   variant="secondary"
                   isDisabled={evidenceSubBusy}
                   onClick={reload}
@@ -219,7 +221,7 @@ export function EvidenceRemediationWorkflow({
           )}
 
           {isConfirmedNonScheduled && (
-            <Text as="p" color="secondary">Not from a scheduled GitHub run.</Text>
+            <Text as="p" color="secondary">{t("remediation.notScheduled")}</Text>
           )}
 
           {canRenderPanels && ready && (

@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -67,13 +69,13 @@ function suppressionDescription(
 ): string {
   switch (reportedVerdict) {
     case "pass":
-      return "Suppressed in Prowler. The underlying Prowler check passed; scanner muting is recorded for transparency.";
+      return translate("prowler.verification.suppressedPassed");
     case "insufficient_evidence":
-      return "Suppressed in Prowler. Prowler requires manual verification, so this finding is recorded as insufficient evidence.";
+      return translate("prowler.verification.suppressedManual");
     case "fail":
       return exceptionActive
-        ? "Suppressed in Prowler and covered by an active approved check exception."
-        : "Suppressed in Prowler. Imported as failed until an approved Open Compliance check exception covers it.";
+        ? translate("prowler.verification.suppressedException")
+        : translate("prowler.verification.suppressedFailed");
   }
 }
 
@@ -88,6 +90,7 @@ export function ProwlerFindingVerificationDrawer({
   onNext,
   hasNavigation,
 }: ProwlerFindingVerificationDrawerProps) {
+  const { t } = useTranslation("security-operations");
   const toast = useActionToast();
   const verification = useProwlerFindingVerification(access, scanId, findingId);
   const isOpen = Boolean(findingId);
@@ -104,11 +107,11 @@ export function ProwlerFindingVerificationDrawer({
     link.download = `prowler-finding-${findingId}-receipt.json`;
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    toast.done("Verification receipt downloaded");
-  }, [findingId, receipt, toast]);
+    toast.done(t("prowler.verification.downloaded"));
+  }, [findingId, receipt, toast, t]);
 
   const title = finding?.checkTitle
-    ?? (receipt ? receipt.finding.prowlerCheckId : "Finding verification");
+    ?? (receipt ? receipt.finding.prowlerCheckId : t("prowler.verification.title"));
   const titleContent = !finding && receipt
     ? <BreakAtSeparators value={receipt.finding.prowlerCheckId} />
     : undefined;
@@ -120,9 +123,9 @@ export function ProwlerFindingVerificationDrawer({
       </>
     )
     : receipt
-      ? `${receipt.finding.service} · ${receipt.finding.region}`
+      ? t("prowler.verification.serviceRegion", { service: receipt.finding.service, region: receipt.finding.region })
       : findingId
-        ? `Finding #${findingId}`
+        ? t("prowler.verification.id", { id: findingId })
         : undefined;
 
   const receiptFileName = findingId ? `prowler-finding-${findingId}-receipt.json` : "receipt.json";
@@ -132,7 +135,7 @@ export function ProwlerFindingVerificationDrawer({
 
   const footer = receipt ? (
     <Button
-      label="Download receipt JSON"
+      label={t("prowler.verification.download")}
       variant="secondary"
       onClick={handleDownloadReceipt}
     />
@@ -153,7 +156,7 @@ export function ProwlerFindingVerificationDrawer({
       footer={footer}
     >
       {verification.state.kind === "loading" && (
-        <PeekSkeleton label="Loading finding verification receipt" />
+        <PeekSkeleton label={t("prowler.verification.loading")} />
       )}
 
       {(verification.state.kind === "not_found"
@@ -172,18 +175,18 @@ export function ProwlerFindingVerificationDrawer({
           announcement="alert"
           title={
             verification.state.kind === "not_found"
-              ? "Verification receipt not found"
+              ? t("prowler.verification.notFound")
               : verification.state.kind === "denied"
-                ? "Verification receipt unavailable"
+                ? t("prowler.verification.unavailable")
                 : verification.state.kind === "unauthorized"
-                  ? "Sign-in required"
-                  : "Could not load verification receipt"
+                  ? t("prowler.verification.signIn")
+                  : t("prowler.verification.loadFailed")
           }
           description={
             verification.state.kind === "denied"
-              ? "Your role is not permitted to read this finding's verification receipt."
+              ? t("prowler.verification.denied")
               : verification.state.kind === "unauthorized"
-                ? "Your session expired. Sign in again to inspect this verification receipt."
+                ? t("prowler.verification.expired")
                 : verification.state.message
           }
           isRetrying={verification.isFetching}
@@ -197,14 +200,14 @@ export function ProwlerFindingVerificationDrawer({
 
       {receipt && (
         <>
-          <PeekBlock title="Finding status">
+          <PeekBlock title={t("prowler.verification.status")}>
             <ContentStack>
               <InlineRow>
                 {finding
                   ? renderEffectiveVerdict(finding.effectiveVerdict)
                   : renderReportedVerdict(receipt.finding.reportedVerdict)}
                 <Text type="supporting" color="secondary">
-                  Raw status: {receipt.finding.rawStatusCode}
+                  {t("prowler.verification.rawStatus", { code: receipt.finding.rawStatusCode })}
                 </Text>
               </InlineRow>
 
@@ -219,91 +222,100 @@ export function ProwlerFindingVerificationDrawer({
 
               {finding?.superseded && (
                 <Text color="secondary">
-                  Superseded by a newer Prowler scan.{" "}
+                  {t("prowler.verification.superseded")}{" "}
                   {finding.supersededByScanId && (
                     <TextLink
                       href={prowlerScanRecordHref(finding.supersededByScanId)}
                     >
-                      Open superseding scan
+                      {t("prowler.verification.openNewer")}
                     </TextLink>
                   )}
                 </Text>
               )}
 
-              <ActionLink isFlush href={workspaceHref("evidence", { check: receipt.finding.checkId })} label="Open recorded check in Evidence" />
+              <ActionLink isFlush href={workspaceHref("evidence", { check: receipt.finding.checkId })} label={t("prowler.verification.openEvidence")} />
             </ContentStack>
           </PeekBlock>
 
-          <PeekBlock title="Verification receipt">
-            <Facts placement="peek" aria-label="Finding verification receipt fields">
-              <MetadataListItem label="Format">
+          <PeekBlock title={t("prowler.verification.receipt")}>
+            <Facts placement="peek" aria-label={t("prowler.verification.fields")}>
+              <MetadataListItem label={t("prowler.verification.format")}>
                 <MachineText>{receipt.format}</MachineText>
               </MetadataListItem>
-              <MetadataListItem label="Source digest">
+              <MetadataListItem label={t("prowler.verification.digest")}>
                 <Identifier
                   value={receipt.finding.sourceDigest}
-                  label="source report SHA-256 digest"
+                  label={t("prowler.verification.digestLabel")}
                 />
               </MetadataListItem>
-              <MetadataListItem label="Check ID">
+              <MetadataListItem label={t("prowler.verification.checkId")}>
                 <Identifier
                   value={receipt.finding.checkId}
-                  label="recorded check ID"
+                  label={t("prowler.verification.checkIdLabel")}
                 />
               </MetadataListItem>
-              <MetadataListItem label="Finding UID">
+              <MetadataListItem label={t("prowler.verification.uid")}>
                 <Identifier
                   value={receipt.finding.findingUid}
-                  label="finding UID"
+                  label={t("prowler.verification.uidLabel")}
                 />
               </MetadataListItem>
-              <MetadataListItem label="Finding index">
-                <Text hasTabularNumbers>{receipt.finding.findingIndex}</Text>
+              <MetadataListItem label={t("prowler.verification.index")}>
+                <Text hasTabularNumbers>{formatInlineCount(receipt.finding.findingIndex)}</Text>
               </MetadataListItem>
-              <MetadataListItem label="Prowler check">
+              <MetadataListItem label={t("prowler.prowlerCheck")}>
                 <MachineText>
                   <BreakAtSeparators value={receipt.finding.prowlerCheckId} />
                 </MachineText>
               </MetadataListItem>
-              <MetadataListItem label="Resource">
+              <MetadataListItem label={t("prowler.verification.resource")}>
                 <MachineText>
                   <BreakAtSeparators value={receipt.finding.resourceId} />
                 </MachineText>
               </MetadataListItem>
-              <MetadataListItem label="AWS account">
+              <MetadataListItem label={t("prowler.awsAccount")}>
                 <MachineText>{receipt.finding.accountId}</MachineText>
               </MetadataListItem>
-              <MetadataListItem label="Region & service">
+              <MetadataListItem label={t("prowler.verification.regionAndService")}>
                 <Text>
-                  {receipt.finding.region} · {receipt.finding.service}
+                  {t("prowler.verification.regionService", {
+                    region: receipt.finding.region,
+                    service: receipt.finding.service,
+                  })}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Scanner">
+              <MetadataListItem label={t("prowler.verification.scanner")}>
                 <Text>
-                  Prowler {receipt.finding.scannerVersion} · OCSF {receipt.finding.ocsfSchemaVersion}
+                  {t("prowler.verification.scannerVersions", {
+                    version: receipt.finding.scannerVersion,
+                    schema: receipt.finding.ocsfSchemaVersion,
+                  })}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Observed">
+              <MetadataListItem label={t("prowler.observed")}>
                 <DateText value={receipt.finding.observedAt} withTime />
               </MetadataListItem>
-              <MetadataListItem label="Reported verdict">
+              <MetadataListItem label={t("prowler.reported")}>
                 <Text>
-                  {reportedVerdictLabel(receipt.finding.reportedVerdict)} ({receipt.finding.rawStatusCode})
+                  {t("prowler.verification.reported", {
+                    verdict: reportedVerdictLabel(receipt.finding.reportedVerdict),
+                    code: receipt.finding.rawStatusCode,
+                  })}
                 </Text>
               </MetadataListItem>
-              <MetadataListItem label="Scanner suppressed">
-                <Text>{receipt.finding.scannerSuppressed ? "Yes" : "No"}</Text>
+              <MetadataListItem label={t("prowler.verification.suppressed")}>
+                <Text>{receipt.finding.scannerSuppressed ? t("prowler.verification.yes") : t("prowler.verification.no")}</Text>
               </MetadataListItem>
             </Facts>
           </PeekBlock>
 
-          <PeekBlock title="Offline verification">
+          <PeekBlock title={t("prowler.verification.offline")}>
             <Text color="secondary">
-              Download this receipt and the original report from the Source section, then run:
+              {t("prowler.verification.instructions")}
             </Text>
             <Identifier
               value={cliCommand}
-              label="offline verification CLI command"
+              label={t("prowler.verification.command")}
               isWhole
             />
           </PeekBlock>

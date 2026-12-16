@@ -1,5 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { RetryButton } from "../privacy/PrivacyFeedback";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { useActionToast } from "../ui/feedback";
 import { Actions, PageFailure, Rows } from "../ui/layout";
@@ -22,6 +24,7 @@ export default function SavedProcessingExportsDrawer({ access, isOpen = true, on
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const toast = useActionToast();
   const saved = useProcessingActivityExportsQuery(access, isOpen);
   const [downloadingId, setDownloadingId] = useState<string>();
@@ -40,7 +43,7 @@ export default function SavedProcessingExportsDrawer({ access, isOpen = true, on
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else toast.failed("The export could not be downloaded. Try again.");
+      else toast.failed(t("processing.downloadFailed"));
     } finally {
       if (active.current === controller) {
         active.current = null;
@@ -51,23 +54,23 @@ export default function SavedProcessingExportsDrawer({ access, isOpen = true, on
 
   const loaded = !saved.isLoading && (!saved.isError || saved.exports.length > 0);
   return (
-    <InfoDrawer title="Saved exports" isOpen={isOpen} onClose={onClose} isBusy={downloadingId !== undefined}>
+    <InfoDrawer title={t("processing.savedExports")} isOpen={isOpen} onClose={onClose} isBusy={downloadingId !== undefined}>
       <PeekBlock>
-        {saved.isLoading && <RegionSkeleton label="Loading saved exports" rows={3} />}
+        {saved.isLoading && <RegionSkeleton label={t("processing.loadingExports")} rows={3} />}
         {saved.isError && (
           <PageFailure
             kind={saved.exports.length > 0 ? "refresh" : "load"}
-            title="Saved exports could not be loaded"
-            onRetry={saved.refetch}
+            title={t("processing.exportsFailed")}
+            action={<RetryButton onClick={saved.refetch} />}
           />
         )}
         {loaded && saved.exports.length === 0 && (
-          <EmptyState variant="first-use" placement="region" hint="Choose an audit engagement in Export register to save one.">
-            No saved exports yet
+          <EmptyState variant="first-use" placement="region" hint={t("processing.exportsHint")}>
+            {t("processing.noExports")}
           </EmptyState>
         )}
         {saved.exports.length > 0 && (
-          <Rows aria-label="Saved exports">
+          <Rows aria-label={t("processing.savedExports")}>
             {saved.exports.map((item) => (
               <ProcessingExportRow key={item.id} item={item} onDownload={() => void download(item)} />
             ))}
@@ -75,7 +78,7 @@ export default function SavedProcessingExportsDrawer({ access, isOpen = true, on
         )}
         {saved.hasMore && (
           <Actions>
-            <Button label="Show older exports" variant="ghost" isLoading={saved.isFetchingNextPage} onClick={saved.loadMore} />
+            <Button label={t("processing.olderExports")} variant="ghost" isLoading={saved.isFetchingNextPage} onClick={saved.loadMore} />
           </Actions>
         )}
       </PeekBlock>

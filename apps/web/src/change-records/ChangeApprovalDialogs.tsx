@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/securityOperations";
+import { formatCount } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { FormLayout } from "@astryxdesign/core/FormLayout";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -11,19 +14,19 @@ import { DateText } from "../ui/DateText";
 import { Facts, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
-import { Person, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
+import { Person } from "../ui/Person";
 import { EmergencyApprovalStatusText } from "./ChangeStatusText";
 import {
-  CHANGE_ACTION_NOT_FOUND_MESSAGES,
+  CHANGE_ACTION_NOT_FOUND_KEYS,
   CHANGE_TEXT_MAX,
-  CHANGE_TYPE_LABELS,
+  CHANGE_TYPE_LABEL_KEYS,
   EMERGENCY_WINDOW_MIN_HOURS,
 } from "./constants";
 import {
   ChangeApiError,
   ChangeScopeError,
   approveChangeRecord,
-  changeErrorMessage,
+  changeErrorKey,
   closeChangeRecord,
   rejectChangeRecord,
   returnChangeToDraft,
@@ -37,10 +40,10 @@ import type {
 } from "./types";
 import { Notice } from "../ui/states";
 
-const WINDOW_RULE = "Enter a positive whole number of hours (1 or more).";
+const WINDOW_RULE = "changes.hoursRule";
 
 function formatHours(hours: number): string {
-  return `${hours.toLocaleString("en")} ${hours === 1 ? "hour" : "hours"}`;
+  return translate("changes.hours", { count: hours, value: formatCount(hours) });
 }
 
 function focusFirstInvalid(form: HTMLFormElement | null) {
@@ -55,7 +58,7 @@ function focusFirstInvalid(form: HTMLFormElement | null) {
 
 function noteValidationError(value: string): string | null {
   return [...value.trim()].length > CHANGE_TEXT_MAX
-    ? `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.`
+    ? "changes.maxCharacters"
     : null;
 }
 
@@ -73,7 +76,7 @@ function handleActionFailure(
     onAccessChange();
     return null;
   }
-  return changeErrorMessage(failure, fallback, overrides);
+  return changeErrorKey(failure, fallback, overrides);
 }
 
 type ActiveChangeActionDialogProps = Omit<ChangeActionDialogProps, "isOpen" | "record"> & {
@@ -120,6 +123,7 @@ function SubmitForApprovalDialogContent({
   onSaved,
   onAccessChange,
 }: ActiveChangeActionDialogProps) {
+  const { t } = useTranslation("security-operations");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const requestIdRef = useRef(createRequestId());
@@ -136,10 +140,10 @@ function SubmitForApprovalDialogContent({
 
   const isStandard = record.changeType === "standard";
   const detailText = isStandard
-    ? `"${record.title}" is a standard change. Submitting marks it pre-approved and ready for implementation.`
+    ? t("changes.submitStandardHelp", { title: record.title })
     : record.changeType === "emergency"
-      ? `"${record.title}" will move to awaiting approval. Emergency changes remain marked emergency permanently.`
-      : `"${record.title}" will move to awaiting approval. Someone other than the requester must approve it before implementation.`;
+      ? t("changes.submitEmergencyHelp", { title: record.title })
+      : t("changes.submitHelp", { title: record.title });
 
   async function confirm() {
     if (busy) return;
@@ -155,8 +159,8 @@ function SubmitForApprovalDialogContent({
       onSaved(
         updated,
         updated.changeType === "standard"
-          ? `${updated.title} marked pre-approved.`
-          : `${updated.title} submitted for approval.`,
+          ? t("changes.markedPreApproved", { title: updated.title })
+          : t("changes.submittedForApproval", { title: updated.title }),
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -166,10 +170,10 @@ function SubmitForApprovalDialogContent({
       const message = handleActionFailure(
         failure,
         onAccessChange,
-        "Could not submit the change for approval. Try again.",
+        "changes.submitFailed",
         {
-          request_id_reused: "This submission request could not be reused. Try again.",
-          invalid_state_transition: "This change can no longer be submitted in its current state.",
+          request_id_reused: "changes.submitReused",
+          invalid_state_transition: "changes.submitBlocked",
         },
       );
       if (message !== null) setError(message);
@@ -183,19 +187,19 @@ function SubmitForApprovalDialogContent({
 
   return (
     <FormDialog
-      title={isStandard ? "Mark standard change pre-approved?" : "Submit change for approval?"}
+      title={isStandard ? t("changes.confirmPreApproval") : t("changes.confirmSubmission")}
       subtitle={record.title}
       onClose={onClose}
       onSubmit={() => void confirm()}
-      submitLabel={isStandard ? "Mark pre-approved" : "Submit for approval"}
+      submitLabel={isStandard ? t("changes.preApprove") : t("changes.submit")}
       isSubmitting={busy}
       useFormLayout={false}
     >
       {error && (
         <Notice
           status="error"
-          title="Could not submit change"
-          description={error}
+          title={t("changes.submitError")}
+          description={t(error)}
         />
       )}
       <Text>{detailText}</Text>
@@ -237,6 +241,7 @@ function ReturnToDraftDialogContent({
   onSaved,
   onAccessChange,
 }: ActiveChangeActionDialogProps) {
+  const { t } = useTranslation("security-operations");
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -286,7 +291,7 @@ function ReturnToDraftDialogContent({
       );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId();
-      onSaved(updated, `${updated.title} returned to draft.`);
+      onSaved(updated, t("changes.returnedToDraft", { title: updated.title }));
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ChangeApiError && failure.code === "request_id_reused") {
@@ -295,10 +300,10 @@ function ReturnToDraftDialogContent({
       const message = handleActionFailure(
         failure,
         onAccessChange,
-        "Could not return the change to draft. Try again.",
+        "changes.returnFailed",
         {
-          request_id_reused: "This request could not be reused. Try again.",
-          invalid_state_transition: "This change can no longer be returned to draft in its current state.",
+          request_id_reused: "changes.requestReused",
+          invalid_state_transition: "changes.returnBlocked",
         },
       );
       if (message !== null) setError(message);
@@ -312,23 +317,23 @@ function ReturnToDraftDialogContent({
 
   return (
     <FormDialog
-      title="Return change to draft?"
+      title={t("changes.confirmReturn")}
       subtitle={record.title}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Return to draft"
+      submitLabel={t("changes.returnToDraft")}
       isSubmitting={busy}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       formRef={formRef}
       useFormLayout={false}
     >
       <Text>
-        Returning this change to draft unlocks editing so you can update it and submit it again. The original submission stays in history.
+        {t("changes.returnHelp")}
       </Text>
       <FormLayout defaultOptionality="required">
         <TextArea
-          label="Reason"
-          description="Recorded in the change history."
+          label={t("changes.reason")}
+          description={t("changes.recordedInHistory")}
           isOptional
           value={note}
           rows={3}
@@ -339,7 +344,7 @@ function ReturnToDraftDialogContent({
             requestIdRef.current = createRequestId();
           }}
           onBlur={() => setNoteError(noteValidationError(note))}
-          status={noteError ? { type: "error", message: noteError } : undefined}
+          status={noteError ? { type: "error", message: t(noteError, { limit: formatCount(CHANGE_TEXT_MAX) }) } : undefined}
         />
       </FormLayout>
     </FormDialog>
@@ -381,6 +386,7 @@ function ApproveChangeDialogContent({
   onSaved,
   onAccessChange,
 }: ActiveChangeActionDialogProps) {
+  const { t } = useTranslation("security-operations");
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -436,8 +442,8 @@ function ApproveChangeDialogContent({
       onSaved(
         updated,
         isEmergencyPostHoc
-          ? `${updated.title} approved after implementation.`
-          : `${updated.title} approved.`,
+          ? t("changes.approvedAfterImplementation", { title: updated.title })
+          : t("changes.approvalSaved", { title: updated.title }),
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -447,10 +453,10 @@ function ApproveChangeDialogContent({
       const message = handleActionFailure(
         failure,
         onAccessChange,
-        "Could not approve the change. Try again.",
+        "changes.approveFailed",
         {
-          request_id_reused: "This approval request could not be reused. Try again.",
-          invalid_state_transition: "This change cannot be approved in its current state.",
+          request_id_reused: "changes.approveReused",
+          invalid_state_transition: "changes.approveBlocked",
         },
       );
       if (message !== null) setError(message);
@@ -464,15 +470,15 @@ function ApproveChangeDialogContent({
 
   return (
     <FormDialog
-      title={isEmergencyPostHoc ? "Approve emergency change" : "Approve change"}
+      title={isEmergencyPostHoc ? t("changes.approveEmergency") : t("changes.approve")}
       subtitle={record.title}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={isEmergencyPostHoc ? "Approve emergency change" : "Approve change"}
+      submitLabel={isEmergencyPostHoc ? t("changes.approveEmergency") : t("changes.approve")}
       isSubmitting={busy}
       isSubmitDisabled={isSelfApproval}
-      disabledReason={isSelfApproval ? "Ask another operator to approve this change." : undefined}
-      error={error || undefined}
+      disabledReason={isSelfApproval ? t("changes.askAnotherOperator") : undefined}
+      error={error ? t(error) : undefined}
       formRef={formRef}
       useFormLayout={false}
     >
@@ -480,26 +486,26 @@ function ApproveChangeDialogContent({
         <Banner
           status="warning"
           role="alert"
-          title="You requested this change"
-          description="The requester cannot approve their own change. Ask another operator with approval rights to review and approve it."
+          title={t("changes.requestedByYou")}
+          description={t("changes.selfApprovalHelp")}
         />
       )}
       <Facts placement="peek">
-        <MetadataListItem label="Type">{CHANGE_TYPE_LABELS[record.changeType]}</MetadataListItem>
-        <MetadataListItem label="Requester">
-          <Person person={record.requester} emptyLabel={UNKNOWN_MEMBER_LABEL} inline />
+        <MetadataListItem label={t("changes.type")}>{t(CHANGE_TYPE_LABEL_KEYS[record.changeType])}</MetadataListItem>
+        <MetadataListItem label={t("changes.requester")}>
+          <Person person={record.requester} emptyLabel={t("changes.unknownMember")} inline />
         </MetadataListItem>
         {isEmergencyPostHoc && record.implementedAt && (
-          <MetadataListItem label="Implemented">
+          <MetadataListItem label={t("changes.implemented")}>
             <DateText value={record.implementedAt} withTime />
           </MetadataListItem>
         )}
         {isEmergencyPostHoc && (
-          <MetadataListItem label="Follow-up approval due">
+          <MetadataListItem label={t("changes.followUpDue")}>
             {record.emergencyApprovalDueAt ? (
               <DateText value={record.emergencyApprovalDueAt} withTime />
             ) : (
-              <Text color="secondary">No due time set</Text>
+              <Text color="secondary">{t("changes.noDueTimeSet")}</Text>
             )}
           </MetadataListItem>
         )}
@@ -511,14 +517,14 @@ function ApproveChangeDialogContent({
             dueAt={record.emergencyApprovalDueAt}
           />
           <Text color="secondary">
-            Recording follow-up approval keeps this change permanently marked emergency with both implementation and approval times preserved.
+            {t("changes.followUpHelp")}
           </Text>
         </TightStack>
       )}
       <FormLayout defaultOptionality="required">
         <TextArea
-          label="Approval note"
-          description="Recorded in the change history."
+          label={t("changes.approvalNote")}
+          description={t("changes.recordedInHistory")}
           isOptional
           value={note}
           rows={3}
@@ -529,7 +535,7 @@ function ApproveChangeDialogContent({
             requestIdRef.current = createRequestId();
           }}
           onBlur={() => setNoteError(noteValidationError(note))}
-          status={noteError ? { type: "error", message: noteError } : undefined}
+          status={noteError ? { type: "error", message: t(noteError, { limit: formatCount(CHANGE_TEXT_MAX) }) } : undefined}
         />
       </FormLayout>
     </FormDialog>
@@ -569,6 +575,7 @@ function RejectChangeDialogContent({
   onSaved,
   onAccessChange,
 }: ActiveChangeActionDialogProps) {
+  const { t } = useTranslation("security-operations");
   const [reason, setReason] = useState("");
   const [touched, setTouched] = useState(false);
   const [reasonError, setReasonError] = useState<string | null>(null);
@@ -600,9 +607,9 @@ function RejectChangeDialogContent({
 
   function validateReason(value: string): string | null {
     const trimmed = value.trim();
-    if (!trimmed) return "Enter a rejection reason.";
+    if (!trimmed) return "changes.reasonRequired";
     if ([...trimmed].length > CHANGE_TEXT_MAX) {
-      return `Use ${CHANGE_TEXT_MAX.toLocaleString("en")} characters or fewer.`;
+      return "changes.maxCharacters";
     }
     return null;
   }
@@ -631,11 +638,11 @@ function RejectChangeDialogContent({
       );
       if (controller.signal.aborted) return;
       requestIdRef.current = createRequestId();
-      onSaved(updated, `${updated.title} rejected.`);
+      onSaved(updated, t("changes.rejectionSaved", { title: updated.title }));
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof ChangeApiError && failure.code === "reason_required") {
-        setReasonError("Enter a rejection reason.");
+        setReasonError("changes.reasonRequired");
         setFocusTick((count) => count + 1);
         return;
       }
@@ -645,10 +652,10 @@ function RejectChangeDialogContent({
       const message = handleActionFailure(
         failure,
         onAccessChange,
-        "Could not reject the change. Try again.",
+        "changes.rejectFailed",
         {
-          request_id_reused: "This rejection request could not be reused. Try again.",
-          invalid_state_transition: "This change cannot be rejected in its current state.",
+          request_id_reused: "changes.rejectReused",
+          invalid_state_transition: "changes.rejectBlocked",
         },
       );
       if (message) setError(message);
@@ -662,25 +669,25 @@ function RejectChangeDialogContent({
 
   return (
     <FormDialog
-      title="Reject change"
+      title={t("changes.reject")}
       subtitle={record.title}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Reject change"
+      submitLabel={t("changes.reject")}
       submitVariant="destructive"
       isSubmitting={busy}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       formRef={formRef}
       useFormLayout={false}
     >
       <Text>
         {isEmergencyPostHoc
-          ? "Rejecting this implemented emergency change records that follow-up review did not approve it and stores your reason in the change history."
-          : "Rejecting this change stops approval and records your reason in the change history."}
+          ? t("changes.rejectEmergencyHelp")
+          : t("changes.rejectHelp")}
       </Text>
       <FormLayout defaultOptionality="required">
         <TextArea
-          label="Rejection reason"
+          label={t("changes.rejectionReason")}
           value={reason}
           rows={3}
           hasAutoFocus
@@ -694,7 +701,7 @@ function RejectChangeDialogContent({
           onBlur={() => {
             if (touched || reasonError !== null) setReasonError(validateReason(reason));
           }}
-          status={reasonError ? { type: "error", message: reasonError } : undefined}
+          status={reasonError ? { type: "error", message: t(reasonError, { limit: formatCount(CHANGE_TEXT_MAX) }) } : undefined}
         />
       </FormLayout>
     </FormDialog>
@@ -740,6 +747,7 @@ function CloseChangeDialogContent({
   onSaved,
   onAccessChange,
 }: ActiveCloseChangeDialogProps) {
+  const { t } = useTranslation("security-operations");
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -796,8 +804,8 @@ function CloseChangeDialogContent({
       onSaved(
         updated,
         closingSoloEmergency
-          ? `${updated.title} closed without approval.`
-          : `${updated.title} closed.`,
+          ? t("changes.closedUnapproved", { title: updated.title })
+          : t("changes.closureSaved", { title: updated.title }),
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -810,10 +818,10 @@ function CloseChangeDialogContent({
       const message = handleActionFailure(
         failure,
         onAccessChange,
-        "Could not close the change. Try again.",
+        "changes.closeFailed",
         {
-          request_id_reused: "This close request could not be reused. Try again.",
-          invalid_state_transition: "This change cannot be closed in its current state.",
+          request_id_reused: "changes.closeReused",
+          invalid_state_transition: "changes.closeBlocked",
         },
       );
       if (message !== null) setError(message);
@@ -827,15 +835,15 @@ function CloseChangeDialogContent({
 
   return (
     <FormDialog
-      title={closingSoloEmergency ? "Close emergency change without approval" : "Close change"}
+      title={closingSoloEmergency ? t("changes.closeEmergencyWithoutApproval") : t("changes.close")}
       subtitle={record.title}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel={closingSoloEmergency ? "Close without approval" : "Close change"}
+      submitLabel={closingSoloEmergency ? t("changes.closeWithoutApproval") : t("changes.close")}
       isSubmitting={busy}
       isSubmitDisabled={blockedByEmergencyApproval}
-      disabledReason={blockedByEmergencyApproval ? "Approve the emergency change before closing." : undefined}
-      error={error || undefined}
+      disabledReason={blockedByEmergencyApproval ? t("changes.approveBeforeClosing") : undefined}
+      error={error ? t(error) : undefined}
       formRef={formRef}
       useFormLayout={false}
     >
@@ -844,20 +852,20 @@ function CloseChangeDialogContent({
           status="warning"
           role="alert"
           title={closingSoloEmergency
-            ? "Closing without follow-up approval"
-            : "Follow-up approval is required before closing"}
+            ? t("changes.closingWithoutApproval")
+            : t("changes.approvalRequired")}
           description={closingSoloEmergency
-            ? "No other operator with approval rights is in this workspace. Closing this emergency change now marks it as implemented without approval."
-            : "Record independent approval for this emergency change first so both implementation and approval times are preserved."}
+            ? t("changes.noApproverHelp")
+            : t("changes.approvalRequiredHelp")}
         />
       )}
       <Text>
-        Closing this change completes its lifecycle in the change log. Recorded approvals, implementation details, linked evidence, and history stay readable.
+        {t("changes.closeHelp")}
       </Text>
       <FormLayout defaultOptionality="required">
         <TextArea
-          label="Closure note"
-          description="Note post-change verification or follow-up details."
+          label={t("changes.closureNote")}
+          description={t("changes.closureNoteHelp")}
           isOptional
           value={note}
           rows={3}
@@ -868,7 +876,7 @@ function CloseChangeDialogContent({
             requestIdRef.current = createRequestId();
           }}
           onBlur={() => setNoteError(noteValidationError(note))}
-          status={noteError ? { type: "error", message: noteError } : undefined}
+          status={noteError ? { type: "error", message: t(noteError, { limit: formatCount(CHANGE_TEXT_MAX) }) } : undefined}
         />
       </FormLayout>
     </FormDialog>
@@ -907,6 +915,7 @@ function EmergencyWindowSettingDialogContent({
   onSaved,
   onAccessChange,
 }: ActiveEmergencyWindowSettingDialogProps) {
+  const { t } = useTranslation("security-operations");
   const configuredHours = settings?.emergencyApprovalWindowHours ?? null;
   const [hoursInput, setHoursInput] = useState(configuredHours !== null ? String(configuredHours) : "");
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -961,7 +970,7 @@ function EmergencyWindowSettingDialogContent({
       const savedHours = updated.emergencyApprovalWindowHours ?? parsedHours;
       onSaved(
         updated,
-        `Emergency approval window set to ${formatHours(savedHours)}.`,
+        t("changes.windowSaved", { duration: formatHours(savedHours) }),
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -976,9 +985,9 @@ function EmergencyWindowSettingDialogContent({
       const message = handleActionFailure(
         failure,
         onAccessChange,
-        "Could not save the emergency approval window. Try again.",
+        "changes.saveWindowFailed",
         {
-          not_found: CHANGE_ACTION_NOT_FOUND_MESSAGES.emergencyWindow,
+          not_found: CHANGE_ACTION_NOT_FOUND_KEYS.emergencyWindow,
         },
       );
       if (message) setError(message);
@@ -992,30 +1001,30 @@ function EmergencyWindowSettingDialogContent({
 
   return (
     <FormDialog
-      title="Emergency approval window"
-      subtitle="Hours after implementing an emergency change to record independent follow-up approval."
+      title={t("changes.emergencyWindow")}
+      subtitle={t("changes.windowHelp")}
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Save window"
+      submitLabel={t("changes.saveWindow")}
       isSubmitting={busy}
       isSubmitDisabled={!valid}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       formRef={formRef}
       useFormLayout={false}
     >
       <Facts placement="peek">
-        <MetadataListItem label="Current">
+        <MetadataListItem label={t("changes.current")}>
           {configuredHours !== null ? (
             <Text>{formatHours(configuredHours)}</Text>
           ) : (
-            <Text color="secondary">Not set</Text>
+            <Text color="secondary">{t("changes.notSet")}</Text>
           )}
         </MetadataListItem>
         {configuredHours !== null && (settings?.updatedBy || settings?.updatedAt) && (
-          <MetadataListItem label="Updated">
+          <MetadataListItem label={t("changes.updated")}>
             <Person
               person={settings?.updatedBy ?? null}
-              emptyLabel={UNKNOWN_MEMBER_LABEL}
+              emptyLabel={t("changes.unknownMember")}
               inline
               secondary={settings?.updatedAt ? <DateText value={settings.updatedAt} withTime /> : undefined}
             />
@@ -1025,10 +1034,10 @@ function EmergencyWindowSettingDialogContent({
       <TightStack>
         <FormLayout defaultOptionality="required">
           <TextInput
-            label="Approval window (hours)"
+            label={t("changes.approvalHours")}
             type="text"
             inputMode="numeric"
-            placeholder="e.g. 24"
+            placeholder={t("changes.exampleHours")}
             value={hoursInput}
             hasAutoFocus
             isDisabled={busy}
@@ -1042,16 +1051,16 @@ function EmergencyWindowSettingDialogContent({
                 setFieldError(WINDOW_RULE);
               }
             }}
-            status={fieldError ? { type: "error", message: fieldError } : undefined}
+            status={fieldError ? { type: "error", message: t(fieldError) } : undefined}
           />
         </FormLayout>
         {!fieldError && (
-          <Text type="supporting" color="secondary">{WINDOW_RULE}</Text>
+          <Text type="supporting" color="secondary">{t(WINDOW_RULE)}</Text>
         )}
       </TightStack>
       {configuredHours === null && (
         <Text color="secondary">
-          Emergency changes wait without a due time until a window is set.
+          {t("changes.noWindowHelp")}
         </Text>
       )}
     </FormDialog>
