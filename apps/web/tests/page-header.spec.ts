@@ -54,7 +54,7 @@ const operatorViews: ViewCase[] = [
   {
     name: "Statement of Applicability",
     path: `${viewPaths.frameworks}?pack=shipped%2Faicpa-soc2-security%2F2017&tab=applicability`,
-    title: "SOC 2 Security",
+    title: "SOC 2 · Security",
     primary: "New statement",
     mock: (page) => page.route(/\/api\/framework-packs(?:\?|$)/, (route) => route.fulfill({
       json: {
@@ -449,7 +449,7 @@ test("a framework's Applicability tab keeps the trail its Requirements tab shows
   await assertOperatorViewHeader(page, view);
   const trail = page.getByRole("navigation", { name: "Framework navigation" });
   await expect(trail.getByRole("link", { name: "Frameworks", exact: true })).toBeVisible();
-  await expect(trail.getByRole("link", { name: "SOC 2 Security", exact: true })).toHaveCount(0);
+  await expect(trail.getByRole("link", { name: "SOC 2 · Security", exact: true })).toHaveCount(0);
 });
 
 test("the Frameworks header places Import custom pack and Add starter controls like every other page", { tag: ["@narrow", "@tablet"] }, async ({ page }) => {
