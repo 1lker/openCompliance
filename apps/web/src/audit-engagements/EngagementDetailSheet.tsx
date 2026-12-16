@@ -305,7 +305,7 @@ export function EngagementDetailSheet({
       const next = parseEngagementSection(nextId) ?? "overview";
       const params = new URLSearchParams({ view: "engagements", engagement: engagementId });
       if (next !== "overview") params.set("section", next);
-      navigateWorkspaceSearch(`?${params.toString()}`, { settled: true });
+      navigateWorkspaceSearch(`?${params.toString()}`, { settled: true, replace: true });
     },
     [engagementId, navigateWorkspaceSearch],
   );
