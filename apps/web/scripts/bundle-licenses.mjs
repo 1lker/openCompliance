@@ -34,10 +34,6 @@ function listProdLicenses() {
 const listed = JSON.parse(listProdLicenses());
 
 await mkdir(licenses, { recursive: true });
-await copyFile(
-  new URL("../node_modules/@astryxdesign/theme-neutral/fonts/figtree.LICENSE.txt", import.meta.url),
-  new URL("figtree.txt", licenses),
-);
 
 for (const { name, paths } of Object.values(listed).flat()) {
   if (name.startsWith("@astryxdesign/") || name === "@stylexjs/stylex") continue;
