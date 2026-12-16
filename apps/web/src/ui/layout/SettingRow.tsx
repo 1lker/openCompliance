@@ -11,7 +11,6 @@ export type SettingRowProps = {
   description?: ReactNode;
   /** The setting's value as plain text, or the one control that changes it, at the row's end on the label's line. */
   value?: ReactNode;
-  toggle?: boolean;
 };
 
 /**
@@ -20,9 +19,9 @@ export type SettingRowProps = {
  * centres its value on the label, so a button beside the value does not sit lower than the label. Below 640 px the
  * value moves under the text. Rows live in a `SettingRows`, which draws them as one bordered group.
  */
-export function SettingRow({ label, description, value, toggle }: SettingRowProps) {
+export function SettingRow({ label, description, value }: SettingRowProps) {
   return (
-    <li className="oc-setting-row" style={toggle ? { flexDirection: "row", alignItems: "center" } : undefined} data-described={description ? "true" : undefined}>
+    <li className="oc-setting-row" data-described={description ? "true" : undefined}>
       <VStack gap={0.5} className="oc-setting-row-text">
         <Text type="label">{label}</Text>
         {description && <Text type="supporting" color="secondary" className="oc-setting-row-description">{description}</Text>}
@@ -47,7 +46,12 @@ export function SettingRows({ "aria-label": ariaLabel, controls, highlighted, ch
   const rows = Children.toArray(children);
   if (rows.length === 0) return null;
   return (
-    <ul className="oc-setting-rows" style={highlighted ? { borderColor: "var(--color-accent)" } : undefined} data-controls={controls} aria-label={ariaLabel}>
+    <ul
+      className="oc-setting-rows"
+      style={highlighted ? { borderColor: "var(--color-accent)" } : undefined}
+      data-controls={controls}
+      aria-label={ariaLabel}
+    >
       {rows}
     </ul>
   );
@@ -77,14 +81,18 @@ export function ToggleCard({ title, description, checked, disabled, onChange }: 
 }) {
   return (
     <SettingRows aria-label={title} highlighted={checked}>
-      <SettingRow
-        toggle
-        label={title}
-        description={description}
-        value={(
-          <Switch label={title} isLabelHidden value={checked} isDisabled={disabled} onChange={onChange} />
-        )}
-      />
+      <li className="oc-setting-row">
+        <Switch
+          label={title}
+          description={description}
+          labelPosition="start"
+          labelSpacing="spread"
+          width="100%"
+          value={checked}
+          isDisabled={disabled}
+          onChange={onChange}
+        />
+      </li>
     </SettingRows>
   );
 }

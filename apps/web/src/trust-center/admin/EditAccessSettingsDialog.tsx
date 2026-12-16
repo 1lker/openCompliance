@@ -75,7 +75,7 @@ export default function EditAccessSettingsDialog({
     if (busy) return;
     const value = Number(days.trim());
     const parsed = parseDomains(domains);
-    const parsedExempt = parseExempt(exempt);
+    const parsedExempt = required ? parseExempt(exempt) : { entries: settings.ndaExempt, invalid: [] };
     const next = {
       ...(parsedExempt.invalid.length > 0
         ? { exempt: `Enter addresses or whole domains, like legal@example.com or example.com. Check ${parsedExempt.invalid.join(", ")}.` }

@@ -441,7 +441,11 @@ fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: 
     let payload = &found.payload;
     let title = &payload.title;
     let description = description(payload);
-    let robots = if found.indexable { "index, follow" } else { NOINDEX };
+    let robots = if found.indexable {
+        "index, follow"
+    } else {
+        NOINDEX
+    };
     let mut head = String::new();
     let _ = write!(
         head,
