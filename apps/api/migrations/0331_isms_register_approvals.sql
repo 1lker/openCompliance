@@ -44,12 +44,15 @@ ALTER TABLE access_events ADD CONSTRAINT isms_register_export_target_check CHECK
 -- Extend the installed constraint without dropping event kinds added by intervening migrations.
 DO $$
 DECLARE
-    existing text;
+    previous_check text;
 BEGIN
-    SELECT pg_get_expr(conbin, conrelid) INTO STRICT existing
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT previous_check
     FROM pg_constraint
     WHERE conrelid = 'access_events'::regclass AND conname = 'access_events_kind_check';
     ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
-    EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check
-        CHECK ((%s) OR kind IN (''isms_register_approved'', ''isms_register_exported''))', existing);
-END $$;
+    EXECUTE format(
+        'ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR kind IN (%L, %L))',
+        previous_check, 'isms_register_approved', 'isms_register_exported'
+    );
+END;
+$$;
