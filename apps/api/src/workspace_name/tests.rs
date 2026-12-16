@@ -305,7 +305,9 @@ async fn an_administrator_names_the_workspace_and_each_change_is_recorded_once()
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn only_workspace_administrators_name_the_workspace() {
+async fn only_administrators_change_the_workspace_name_and_default_language() {
+    const OWN: &str = "/api/me/language";
+    const DEFAULT: &str = "/api/workspace/language";
     let pool = database().await;
     let app = app(&pool);
     let workspace = access::random_token().unwrap();
@@ -353,10 +355,44 @@ async fn only_workspace_administrators_name_the_workspace() {
         None,
     )
     .await;
-    for cookie in [&contributor, &reviewer, &tester, &participant] {
+    let language = |member: &str, code: &str| {
+        Some(json!({"workspaceId": workspace, "memberId": member, "language": code}))
+    };
+    let (status, saved) = call(&app, "PUT", DEFAULT, Some(&admin), language("admin", "tr")).await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    for (id, cookie) in [
+        ("contributor", &contributor),
+        ("reviewer", &reviewer),
+        ("tester", &tester),
+        ("participant", &participant),
+    ] {
         let (status, refused) = rename(&app, Some(cookie), "Renamed by someone else").await;
         assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
         assert_eq!(refused["error"], "role_not_allowed");
+
+        let (status, refused) = call(&app, "PUT", DEFAULT, Some(cookie), language(id, "en")).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+        assert_eq!(refused["error"], "role_not_allowed");
+    }
+    // A member may change only their own account, even if the body names an administrator.
+    let (status, refused) = call(&app, "PUT", OWN, Some(&reviewer), language("admin", "en")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"], "session_binding_mismatch");
+    let (status, saved) = call(
+        &app,
+        "PUT",
+        OWN,
+        Some(&reviewer),
+        language("reviewer", "en"),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+
+    for (cookie, expected) in [(&reviewer, "en"), (&admin, "auto")] {
+        let (status, saved) = call(&app, "GET", "/api/language-settings", Some(cookie), None).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        assert_eq!(saved["language"], expected);
+        assert_eq!(saved["workspaceDefault"], "tr");
     }
     let (status, _) = rename(&app, None, "Renamed by no one").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);

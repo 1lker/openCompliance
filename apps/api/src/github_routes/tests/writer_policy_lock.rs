@@ -54,7 +54,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 220] {
+fn writers() -> [Writer; 222] {
     [
         Writer {
             name: "plan an audit",
@@ -485,6 +485,20 @@ fn writers() -> [Writer; 220] {
                 })
             },
             event: Some("external_finding_updated"),
+        },
+        Writer {
+            name: "set my language",
+            method: Method::PUT,
+            path: "/api/me/language",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "language": "tr"}),
+            event: Some("member_language_changed"),
+        },
+        Writer {
+            name: "set the workspace language",
+            method: Method::PUT,
+            path: "/api/workspace/language",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "language": "tr"}),
+            event: Some("workspace_language_changed"),
         },
         Writer {
             name: "rename the workspace",
