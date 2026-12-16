@@ -276,7 +276,7 @@ export function CloseIncidentDrawer({
       ),
       (response) => {
         syncSavedIncident(response.incident);
-        onSaved(response.incident, t("closed2", { reference: response.incident.reference }));
+        onSaved(response.incident, t("incidentClosed", { reference: response.incident.reference }));
       },
     );
   }

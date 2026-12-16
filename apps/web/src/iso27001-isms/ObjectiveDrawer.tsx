@@ -65,7 +65,7 @@ export default function ObjectiveDrawer({
   const [ownerMemberId, setOwnerMemberId] = useState(initialRef.current.ownerMemberId);
   const [status, setStatus] = useState<IsmsObjectiveStatus>(initialRef.current.status);
   const [selectedControls, setSelectedControls] = useState<NamedControl[]>(() =>
-    initialRef.current.linkedControlIds.map((id) => ({ id, title: t("control5", { id }) })),
+    initialRef.current.linkedControlIds.map((id) => ({ id, title: t("controlById", { id }) })),
   );
   const [submitted, setSubmitted] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -211,7 +211,7 @@ export default function ObjectiveDrawer({
   return (
     <FormDrawer
       title={existing ? t("editISMSObjective") : t("addISMSObjective")}
-      subtitle={existing ? t("revision4", { value: formatCount(existing.revision + 1) }) : undefined}
+      subtitle={existing ? t("nextRevision", { value: formatCount(existing.revision + 1) }) : undefined}
       size="wide"
       isOpen
       onClose={onClose}

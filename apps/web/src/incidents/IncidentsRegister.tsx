@@ -102,7 +102,7 @@ type ActiveDrawer =
 
 /** Bulk Reassign owner on the Incidents list; closed incidents keep their owner. */
 const incidentOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "closed">> = {
-  noun: { get one() { return translate("incident2"); }, get many() { return translate("incidents2"); } },
+  noun: { get one() { return translate("incidentNoun"); }, get many() { return translate("incidentsNoun"); } },
   requestPrefix: "incident-owner",
   describe: (count) => translate("chooseIncidentOwner", { count, total: formatCount(count) }),
   reassign: reassignIncidentOwners,
@@ -390,7 +390,7 @@ export default function IncidentsRegister({
           : undefined}
         menu={(
           <MoreMenu
-            label={t("moreActionsFor2", { title: incident.title })}
+            label={t("moreActionsForRecord", { title: incident.title })}
             alignment="end"
             items={rowMenuItems(incident)}
           />
@@ -409,7 +409,7 @@ export default function IncidentsRegister({
   const countText = page
     ? page.total > incidents.length
       ? (isExercises ? t("ofExercise", { count: page.total, length: formatCount(incidents.length), total: formatCount(page.total) }) : t("ofIncident", { count: page.total, length: formatCount(incidents.length), total: formatCount(page.total) }))
-      : (isExercises ? t("exercise2", { count: page.total, total: formatCount(page.total) }) : t("incident3", { count: page.total, total: formatCount(page.total) }))
+      : (isExercises ? t("exerciseCount", { count: page.total, total: formatCount(page.total) }) : t("incidentCount", { count: page.total, total: formatCount(page.total) }))
     : undefined;
   const countFacts = countText && pastDeadlineCount > 0
     ? (
@@ -598,7 +598,7 @@ export default function IncidentsRegister({
   // The overlays stay when the register withdraws: a drawer that holds a refused save keeps what was entered.
   if (list.unavailable) {
     return (
-      <Page type="register" overlays={drawer !== null ? overlays : undefined}>
+      <Page type="register" title={t("incidents")} overlays={drawer !== null ? overlays : undefined}>
         <PageUnavailable />
       </Page>
     );
@@ -707,6 +707,7 @@ export default function IncidentsRegister({
   return (
     <Page
       type="register"
+      title={t("incidents")}
       primaryAction={canManage ? (
         <Button
           id="record-incident"

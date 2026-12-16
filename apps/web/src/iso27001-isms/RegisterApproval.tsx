@@ -111,10 +111,10 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
     ...formats.map(([format, name]) => ({ label: t("downloadApproved", { name }), onClick: () => void download(format, approval.id) })),
     ...formats.map(([format, name]) => ({ label: t("downloadCurrent", { name }), onClick: () => void download(format, null) })),
   ] : approval || data.recordCount > 0 ? formats.map(([format, name]) => ({
-    label: t("download2", { name }), onClick: () => void download(format, approval?.id ?? null),
+    label: t("downloadFormat", { name }), onClick: () => void download(format, approval?.id ?? null),
   })) : [];
   const menu = items.length ? (
-    <MoreMenu label={t("download3", { value: registers[kind].label })} alignment="end"
+    <MoreMenu label={t("downloadRegister", { value: registers[kind].label })} alignment="end"
       items={items.map(item => ({ ...item, isDisabled: downloading }))} />
   ) : null;
 
@@ -219,8 +219,8 @@ const fieldNames = (kind: Kind): Record<RegisterChange["fields"][number], string
 });
 
 function describe(change: RegisterChange, kind: Kind) {
-  if (change.change === "added") return translate("added2");
-  if (change.change === "retired") return translate("retired2");
+  if (change.change === "added") return translate("addedStatus");
+  if (change.change === "retired") return translate("retiredStatus");
   const names = fieldNames(kind);
   return translate("edited", { value: change.fields.map(field => names[field]).join(", ") });
 }
@@ -281,7 +281,7 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
       }
     },
   });
-  const records = t("record2", { count: state.recordCount, recordCount: formatCount(state.recordCount) });
+  const records = t("recordCount", { count: state.recordCount, recordCount: formatCount(state.recordCount) });
 
   return (
     <FormDialog title={t("approveRegister")} subtitle={registers[kind].label} isOpen onClose={onClose}

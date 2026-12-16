@@ -242,7 +242,7 @@ export default function GapsSection({
         count={
           hasFilters
             ? t("ofGap", { count: gaps.length, length: formatCount(filteredGaps.length), length2: formatCount(gaps.length) })
-            : t("gap2", { count: gaps.length, length: formatCount(gaps.length) })
+            : t("gapCount", { count: gaps.length, length: formatCount(gaps.length) })
         }
       >
         <TextInput

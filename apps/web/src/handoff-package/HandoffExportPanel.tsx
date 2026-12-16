@@ -94,7 +94,7 @@ function ExportRow({ item }: { item: HandoffExport }) {
           <RegisterLifecycle kind="engagement_at_export" state={item.engagementState as EngagementStateAtExport} />
           <InlineRow>
             <Text type="supporting">{t("manifestDigest")}</Text>
-            <Identifier value={item.packageDigest} label={t("manifestDigest2")} />
+            <Identifier value={item.packageDigest} label={t("manifestDigestLabel")} />
             <Text type="supporting">· {formatBytes(item.packageSize)}</Text>
           </InlineRow>
         </TightStack>

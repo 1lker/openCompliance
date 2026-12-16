@@ -312,7 +312,7 @@ function LinkedDocumentPeek({
           isCompact
           headingLevel={3}
           title={t("evidenceDocumentNotFound")}
-          description={t("itMayNotExistInThisWorkspace2")}
+          description={t("documentMissingOrRestricted")}
         />
       ) : !detail && query.isError ? (
         <PageFailure
@@ -348,7 +348,7 @@ function LinkedDocumentPeek({
                 {detail.versions.map((version) => (
                   <ListItem
                     key={version.version}
-                    label={<Text weight="semibold">{t("version2", { version: version.version })}</Text>}
+                    label={<Text weight="semibold">{t("versionNumber", { version: version.version })}</Text>}
                     description={(
                       <TightStack>
                         <Text color="secondary">{version.fileName}</Text>

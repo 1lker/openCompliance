@@ -681,8 +681,8 @@ function diffNonconformityRevisions(
       changes.push({
         key: "control",
         label: translate("relatedControl"),
-        before: previous.controlId ? <Text>{previous.controlTitle ?? translate("control4", { controlId: previous.controlId })}</Text> : <Absent />,
-        after: rev.controlId ? <Text>{rev.controlTitle ?? translate("control4", { controlId: rev.controlId })}</Text> : <Absent />,
+        before: previous.controlId ? <Text>{previous.controlTitle ?? translate("controlReference", { controlId: previous.controlId })}</Text> : <Absent />,
+        after: rev.controlId ? <Text>{rev.controlTitle ?? translate("controlReference", { controlId: rev.controlId })}</Text> : <Absent />,
       });
     }
     if (norm(rev.description) !== norm(previous.description)) {
@@ -770,7 +770,7 @@ export function NonconformityRevisionItem({
     { key: "owner", label: t("owner"), value: <Person person={rev.owner} inline /> },
     { key: "dueOn", label: t("dueDate"), value: <DateText value={rev.dueOn} /> },
     ...(rev.controlId
-      ? [{ key: "control", label: t("relatedControl"), value: <Text>{rev.controlTitle ?? t("control4", { controlId: rev.controlId })}</Text> }]
+      ? [{ key: "control", label: t("relatedControl"), value: <Text>{rev.controlTitle ?? t("controlReference", { controlId: rev.controlId })}</Text> }]
       : []),
     { key: "description", label: t("description"), value: <WrittenText>{rev.description}</WrittenText> },
     ...(rev.correction ? [{ key: "correction", label: t("immediateCorrection"), value: <WrittenText>{rev.correction}</WrittenText> }] : []),
@@ -781,14 +781,14 @@ export function NonconformityRevisionItem({
 
   return (
     <TimelineEntry
-      title={t("revision3", { revision: formatCount(rev.revision) })}
+      title={t("revisionNumberLabel", { revision: formatCount(rev.revision) })}
       status={<NonconformityStatusText status={rev.status} />}
       meta={[
         rev.revision === 1 && t("created"),
         rev.handover && t("handedOver"),
         rev.revisedBy ? personName(rev.revisedBy) : t("recorded"),
         <DateText key="at" value={rev.revisedAt} withTime />,
-        <Fragment key="due"><Trans ns="incidents-actions-registers" i18nKey="due2" components={{ date: <DateText value={rev.dueOn} /> }} /></Fragment>,
+        <Fragment key="due"><Trans ns="incidents-actions-registers" i18nKey="dueDateText" components={{ date: <DateText value={rev.dueOn} /> }} /></Fragment>,
       ]}
       changes={rev.revision > 1 ? changes : undefined}
       noChanges={rev.revision > 1 ? noChangesText(previous !== undefined, false) : undefined}

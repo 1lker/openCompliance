@@ -245,7 +245,7 @@ function LinkedRecordPicker({
             onToggleAll={handleToggleAll}
             search={search}
             onSearch={handleSearch}
-            searchLabel={t("search2", { noun })}
+            searchLabel={t("searchRecords", { noun })}
             searchDescription={searchDescription}
             loading={loading}
             error={loadError ?? undefined}
@@ -292,7 +292,7 @@ export function AffectedSystemsField({
       })),
       nextToken: page.nextBefore,
     };
-  }, [access]);
+  }, [access, t]);
 
   return (
     <LinkedRecordPicker
@@ -338,20 +338,20 @@ export function LinkedControlsField({
       items: page.controls.map((control) => ({
         id: control.id,
         label: control.title,
-        detail: control.externalCode ? t("control2", { externalCode: control.externalCode }) : t("control3"),
+        detail: control.externalCode ? t("controlCode", { externalCode: control.externalCode }) : t("controlLabel"),
       })),
       nextToken: page.hasMore ? String(pageNum + 1) : null,
     };
-  }, [access]);
+  }, [access, t]);
 
   return (
     <LinkedRecordPicker
       label={t("linkedControls")}
       buttonLabel={t("chooseControls")}
       hideLabel={t("hideControls")}
-      noun={t("controls2")}
-      kindLabel={t("control3")}
-      recordHeader={t("control3")}
+      noun={t("controlsNoun")}
+      kindLabel={t("controlLabel")}
+      recordHeader={t("controlLabel")}
       searchDescription={t("pressEnterToSearchControls")}
       selected={selected}
       onChange={onChange}
@@ -396,9 +396,9 @@ export function LinkedRisksField({
       label={t("linkedRisks")}
       buttonLabel={t("chooseRisks")}
       hideLabel={t("hideRisks")}
-      noun={t("risks2")}
-      kindLabel={t("risk2")}
-      recordHeader={t("risk2")}
+      noun={t("risksNoun")}
+      kindLabel={t("riskLabel")}
+      recordHeader={t("riskLabel")}
       searchDescription={t("pressEnterToSearchRisks")}
       selected={selected}
       onChange={onChange}
@@ -444,7 +444,7 @@ export function LinkedDocumentsField({
       hideLabel={t("hideEvidenceDocuments")}
       noun={t("evidenceDocuments")}
       kindLabel={t("evidenceDocument")}
-      recordHeader={t("document2")}
+      recordHeader={t("documentLabel")}
       searchDescription={t("pressEnterToSearchEvidenceDocuments")}
       selected={selected}
       onChange={onChange}

@@ -28,7 +28,7 @@ export function reviewDateFact(review: ManagementReview): ReactNode {
 /** A corrective action row's one date, under its status: its due date (missed in ink while it is open). */
 export function correctiveDueFact(nc: Nonconformity): ReactNode {
   if (nc.status !== "closed" && nc.overdue) return <Text type="supporting" color="primary"><Trans ns="incidents-actions-registers" i18nKey="wasDue" components={{ date: <DateText value={nc.dueOn} /> }} /></Text>;
-  return <><Trans ns="incidents-actions-registers" i18nKey="due2" components={{ date: <DateText value={nc.dueOn} /> }} /></>;
+  return <><Trans ns="incidents-actions-registers" i18nKey="dueDateText" components={{ date: <DateText value={nc.dueOn} /> }} /></>;
 }
 
 /**
@@ -37,7 +37,7 @@ export function correctiveDueFact(nc: Nonconformity): ReactNode {
  */
 export function SeverityFact({ severity }: { severity: Severity }) {
   const { t } = useTranslation("incidents-actions-registers");
-  const label = t("severity2", { value: SEVERITY_LABELS[severity] });
+  const label = t("severityLevel", { value: SEVERITY_LABELS[severity] });
   if (severity === "critical") return <StatusMark form="attention" label={label} />;
   if (severity === "high") return <Text type="supporting" color="primary">{label}</Text>;
   return <>{label}</>;

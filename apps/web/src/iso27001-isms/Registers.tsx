@@ -83,9 +83,9 @@ function Snapshot({ record, previous, current }: { record: Revision; previous?: 
       </Facts>
     </TightStack>
   );
-  const action = record.reviewNote ? t("review3") : record.revision === 1 ? t("created") : t("edited2");
+  const action = record.reviewNote ? t("reviewAction") : record.revision === 1 ? t("created") : t("editedStatus");
   return (
-    <PeekBlock title={t("revision5", { revision: formatCount(record.revision), action })}>
+    <PeekBlock title={t("revisionAction", { revision: formatCount(record.revision), action })}>
       <InlineFacts><Person person={record.actor} inline /><DateText value={record.recordedAt} withTime /></InlineFacts>
       {record.reviewNote && <WrittenText>{record.reviewNote}</WrittenText>}
       {previous && (
@@ -100,10 +100,10 @@ function Snapshot({ record, previous, current }: { record: Revision; previous?: 
             <InlineRow><RegisterLifecycle kind="record" state={previous.status} /><Text>→</Text><RegisterLifecycle kind="record" state={record.status} /></InlineRow>
           )}
           {previous.reviewOn !== record.reviewOn && (
-            <Text>{t("nextReview2")} <DateText value={previous.reviewOn} /> → <DateText value={record.reviewOn} /></Text>
+            <Text>{t("reviewPrefix")} <DateText value={previous.reviewOn} /> → <DateText value={record.reviewOn} /></Text>
           )}
           {JSON.stringify(previous.controls) !== JSON.stringify(record.controls) && (
-            <Text>{t("controls3")} {previous.controls.map(c => c.title).join(", ") || t("none")} → {record.controls.map(c => c.title).join(", ") || t("none")}</Text>
+            <Text>{t("controlsPrefix")} {previous.controls.map(c => c.title).join(", ") || t("none")} → {record.controls.map(c => c.title).join(", ") || t("none")}</Text>
           )}
         </TightStack>
       )}
@@ -129,8 +129,8 @@ function History({ access, kind, id, page, setPage, onClose, onEdit }: {
     <InfoDrawer isOpen title={current ? current.title : t("revisionHistory")} subtitle={registers[kind].label}
       onClose={onClose} footer={current && onEdit ? (
         <>
-          <Button label={t("edit2")} variant="secondary" onClick={() => onEdit(current, false)} />
-          <Button label={t("review3")} variant="primary" onClick={() => onEdit(current, true)} />
+          <Button label={t("editAction")} variant="secondary" onClick={() => onEdit(current, false)} />
+          <Button label={t("reviewAction")} variant="primary" onClick={() => onEdit(current, true)} />
         </>
       ) : undefined}>
       {retain && <PageFailure kind="refresh" title={t("couldNotRefreshRevisionHistory")}
@@ -193,7 +193,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
     { key: "owner", header: t("owner"), width: proportional(1.3, { minWidth: 0 }), renderCell: r => <Person person={r.owner} inline /> },
     { key: "status", header: t("status"), width: proportional(1, { minWidth: 0 }), renderCell: r => <RegisterLifecycle kind="record" state={r.status} /> },
     { key: "date", header: t("nextReview"), width: proportional(1, { minWidth: 0 }), renderCell: r => <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> },
-    { key: "revision", header: t("revision6"), width: proportional(0.8, { minWidth: 0 }), renderCell: r => <Text>{formatCount(r.revision)}</Text> },
+    { key: "revision", header: t("revisionColumn"), width: proportional(0.8, { minWidth: 0 }), renderCell: r => <Text>{formatCount(r.revision)}</Text> },
   ];
   const narrow: TableColumn<Revision>[] = [{
     key: "title", header: labels.title, width: proportional(1, { minWidth: 0 }),
@@ -202,7 +202,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
         <TightStack>
           <Person person={r.owner} inline />
           <RegisterLifecycle kind="record" state={r.status} />
-          <Text><Trans ns="incidents-actions-registers" i18nKey="nextReview3" components={{ date: <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> }} /></Text>
+          <Text><Trans ns="incidents-actions-registers" i18nKey="nextReviewDate" components={{ date: <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> }} /></Text>
         </TightStack>
       )} />
     ),

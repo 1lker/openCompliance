@@ -164,7 +164,7 @@ export default function RiskMethodDrawer({
   function fieldError(value: string, label: string, max: number = TEXT_MAX) {
     const trimmed = trimProgramText(value);
     if (submitted && !trimmed) return { type: "error" as const, message: t("isRequired", { label }) };
-    if (codePointLength(trimmed) > max) return { type: "error" as const, message: t("keepWithinCharacters2", { max: formatCount(max) }) };
+    if (codePointLength(trimmed) > max) return { type: "error" as const, message: t("maxCharacters", { max: formatCount(max) }) };
     return undefined;
   }
 

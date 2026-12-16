@@ -130,7 +130,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const countText = page
     ? filtered
       ? t("ofAssets", { matching: formatCount(page.matching), total: formatCount(page.counts.total) })
-      : t("asset2", { count: page.matching, matching: formatCount(page.matching) })
+      : t("assetCount", { count: page.matching, matching: formatCount(page.matching) })
     : undefined;
 
   const filterBar = (
@@ -243,6 +243,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     <PageHostProvider areaTabs={connectorsViewTabs(access, "assets", showFilters ? filterBar : undefined)}>
       <Page
         type="register"
+        title={t("assets")}
         primaryAction={(
           <Button label={t("addSystem")} variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
         )}

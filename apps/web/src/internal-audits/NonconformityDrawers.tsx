@@ -404,7 +404,7 @@ export function NonconformityFormDrawer({
           />
           <DateField
             label={t("dueDateUTC")}
-            description={t("defaultForSeverityDays", { value: SEVERITY_LABELS[severity].toLowerCase(), value2: formatDate(computedDefaultDue), value3: REMEDIATION_DEFAULT_DAYS[severity] })}
+            description={t("defaultForSeverityDays", { value: SEVERITY_LABELS[severity].toLowerCase(), value2: formatDate(computedDefaultDue), value3: formatCount(REMEDIATION_DEFAULT_DAYS[severity]) })}
             value={toDateValue(dueOn)}
             onChange={(value) => {
               setDueCustomized(true);
@@ -442,7 +442,7 @@ export function NonconformityFormDrawer({
           </MetadataListItem>
           {nc.controlId && (
             <MetadataListItem label={t("relatedControl")}>
-              <Text>{nc.controlTitle ?? t("control4", { controlId: nc.controlId })}</Text>
+              <Text>{nc.controlTitle ?? t("controlReference", { controlId: nc.controlId })}</Text>
             </MetadataListItem>
           )}
         </Facts>
@@ -562,7 +562,7 @@ export function EffectivenessReviewDrawer({
           return;
         }
         if (failure.code === "corrective_action_required") {
-          setError(t("recordACorrectiveActionPlanBeforeClosing2"));
+          setError(t("planRequiredToClose"));
           return;
         }
         if (failure.code === "nonconformity_already_closed") {
@@ -595,7 +595,7 @@ export function EffectivenessReviewDrawer({
           status="warning"
           role="alert"
           title={t("independentReviewerRequired")}
-          description={t("youOwnThisCorrectiveActionAnotherMember2")}
+          description={t("independentReviewerNeeded")}
         />
       )}
       <DateField

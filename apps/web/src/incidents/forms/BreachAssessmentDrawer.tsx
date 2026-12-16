@@ -611,7 +611,7 @@ function BreachAssessmentDrawerBody({
           ?? (draft.authorityNotificationDecision === "notify"
             ? (
               validateNotificationRef(draft.authorityNotificationRef)
-              ?? tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, t("phasedUpdateReferences2"))
+              ?? tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, t("phasedReferencesNoun"))
             )
             : null)
           ?? validateDelayReason(),
@@ -766,7 +766,7 @@ function BreachAssessmentDrawerBody({
 
       <DateTimeField
         label={t("awareness")}
-        description="UTC time the organization confirmed a personal data breach. Starts the 72-hour deadline (GDPR Art. 33(1))."
+        description={t("breachConfirmed")}
         value={draft.awareAt}
         onChange={(value) => { setDraft((current) => ({ ...current, awareAt: value })); clearDate("awareAt"); clearDate("authorityNotifiedAt"); }}
         onBlur={() => blurDate("awareAt", t("awarenessTime"), draft.awareAt)}
@@ -796,7 +796,7 @@ function BreachAssessmentDrawerBody({
       {isProcessor && (
         <DateTimeField
           label={t("controllerInformed")}
-          description="UTC time the controller was notified (GDPR Art. 33(2))."
+          description={t("controllerNotified")}
           value={draft.processorControllerInformedAt}
           onChange={(value) => {
             setDraft((current) => ({ ...current, processorControllerInformedAt: value }));
@@ -1033,7 +1033,7 @@ function BreachAssessmentDrawerBody({
         <>
           <DateTimeField
             label={t("authorityNotified")}
-            description="UTC timestamp when the supervisory authority filing was submitted."
+            description={t("authoritySubmitted")}
             value={draft.authorityNotifiedAt}
             onChange={(value) => {
               setDraft((current) => ({ ...current, authorityNotifiedAt: value }));
@@ -1075,7 +1075,7 @@ function BreachAssessmentDrawerBody({
             }}
             onBlur={() => {
               if (draft.phasedUpdateRefsText.trim()) {
-                const next = tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, t("phasedUpdateReferences2"));
+                const next = tagListProblem("phasedUpdateRefs", draft.phasedUpdateRefsText, t("phasedReferencesNoun"));
                 if (next) setProblem((current) => current ?? next);
               }
             }}
@@ -1198,7 +1198,7 @@ function BreachAssessmentDrawerBody({
       {draft.dataSubjectsNotificationDecision === "notify" && (
         <DateTimeField
           label={t("dataSubjectsNotified")}
-          description="UTC timestamp when affected people were informed."
+          description={t("peopleInformed")}
           value={draft.dataSubjectsNotifiedAt}
           onChange={(value) => {
             setDraft((current) => ({ ...current, dataSubjectsNotifiedAt: value }));

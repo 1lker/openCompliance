@@ -11,7 +11,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef } from "react";
 import { controlRecordHref } from "../controls/links";
 import { packHref } from "../framework-packs/pack-display";
 import { policyRecordHref } from "../policies/policyRoute";
-import { formatLevelPair } from "../risk-register/riskStatus";
+import { formatLevelPair } from "./labels";
 import { riskRecordHref } from "../risk-register/route";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
@@ -140,7 +140,7 @@ export default function TraceabilitySection({
   const columns: TableColumn<TraceabilityRow>[] = [
     {
       key: "risk",
-      header: t("risk2"),
+      header: t("riskLabel"),
       width: proportional(2.2, { minWidth: 0 }),
       renderCell: (row) => (
         <ItemLines
@@ -180,7 +180,7 @@ export default function TraceabilitySection({
         const codes = uniqueAnnexACodes(row);
         return (
           <ItemLines
-            lead={t("control6", { count: row.controls.length, length: formatCount(row.controls.length) })}
+            lead={t("controlCount", { count: row.controls.length, length: formatCount(row.controls.length) })}
             supporting={codes.length > 0 ? codes.slice(0, 4).join(", ") + (codes.length > 4 ? ` +${codes.length - 4}` : "") : t("noAnnexACitation")}
           />
         );
@@ -245,7 +245,7 @@ export default function TraceabilitySection({
   const narrowColumns: TableColumn<TraceabilityRow>[] = [
     {
       key: "risk",
-      header: t("risk2"),
+      header: t("riskLabel"),
       renderCell: (row) => {
         const policyCount = totalInForcePolicies(row);
         return (
@@ -269,8 +269,8 @@ export default function TraceabilitySection({
             )}
             supporting={(
               <InlineFacts>
-                <InlineFact>{t("control6", { count: row.controls.length, length: formatCount(row.controls.length) })}</InlineFact>
-                <InlineFact>{t("policy2", { count: policyCount, policyCount: formatCount(policyCount) })}</InlineFact>
+                <InlineFact>{t("controlCount", { count: row.controls.length, length: formatCount(row.controls.length) })}</InlineFact>
+                <InlineFact>{t("linkedPolicyCount", { count: policyCount, policyCount: formatCount(policyCount) })}</InlineFact>
                 <InlineFact>{t("evidenceTotal", { total: formatCount(totalEvidenceNodes(row)) })}</InlineFact>
               </InlineFacts>
             )}
@@ -307,7 +307,7 @@ export default function TraceabilitySection({
           <FilterBar
             label={t("filterTraceabilityChains")}
             count={filteredRows.length === rows.length
-              ? t("risk4", { count: rows.length, length: formatCount(rows.length) })
+              ? t("riskCount", { count: rows.length, length: formatCount(rows.length) })
               : t("ofRisk", { count: rows.length, length: formatCount(filteredRows.length), length2: formatCount(rows.length) })}
           >
             <TextInput
@@ -420,7 +420,7 @@ export default function TraceabilitySection({
               </Facts>
             </PeekBlock>
 
-            <PeekBlock title={t("treatmentPlanItems2", { length: formatCount(activeRow.treatmentItems.length) })}>
+            <PeekBlock title={t("treatmentCount", { length: formatCount(activeRow.treatmentItems.length) })}>
               {activeRow.treatmentItems.length === 0 ? (
                 <Text color="secondary">{t("noTreatmentPlanItemsRecordedOnThis")}</Text>
               ) : (
@@ -452,7 +452,7 @@ export default function TraceabilitySection({
               )}
             </PeekBlock>
 
-            <PeekBlock title={t("linkedControls2", { length: formatCount(activeRow.controls.length) })}>
+            <PeekBlock title={t("linkedControlCount", { length: formatCount(activeRow.controls.length) })}>
               {activeRow.controls.length === 0 ? (
                 <Text color="secondary">{t("noControlsAreCurrentlyLinkedToThis")}</Text>
               ) : (
@@ -467,7 +467,7 @@ export default function TraceabilitySection({
                         )}
                         supporting={(
                           <InlineFacts>
-                            <InlineFact>{t("revision8", { controlRevision: formatCount(ctrl.controlRevision) })}</InlineFact>
+                            <InlineFact>{t("linkedControlRevision", { controlRevision: formatCount(ctrl.controlRevision) })}</InlineFact>
                             {ctrl.owner && <InlineFact><Person person={ctrl.owner} inline size="supporting" /></InlineFact>}
                             <InlineFact>{ctrl.evidenceDefined ? t("evidenceDefined") : t("evidenceNotDefined")}</InlineFact>
                           </InlineFacts>
@@ -520,8 +520,8 @@ export default function TraceabilitySection({
                                   supporting={(
                                     <InlineFacts
                                       items={[
-                                        t("revision3", { revision: formatCount(policy.revision) }),
-                                        <Fragment key="effective"><Trans ns="incidents-actions-registers" i18nKey="effective2" components={{ date: <DateText value={policy.effectiveFrom} /> }} /></Fragment>,
+                                        t("revisionNumberLabel", { revision: formatCount(policy.revision) }),
+                                        <Fragment key="effective"><Trans ns="incidents-actions-registers" i18nKey="effectiveDate" components={{ date: <DateText value={policy.effectiveFrom} /> }} /></Fragment>,
                                       ]}
                                     />
                                   )}
@@ -601,7 +601,7 @@ export default function TraceabilitySection({
                                   supporting={(
                                     <InlineFacts
                                       items={[
-                                        t("version2", { version: doc.version }),
+                                        t("versionNumber", { version: doc.version }),
                                         <Fragment key="dated"><Trans ns="incidents-actions-registers" i18nKey="dated" components={{ date: <DateText value={doc.evidenceOn} /> }} /></Fragment>,
                                       ]}
                                     />

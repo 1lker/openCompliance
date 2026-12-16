@@ -317,7 +317,7 @@ export default function RisksSection({
           )}
           supporting={(
             <InlineFacts>
-              <InlineFact>{t("risk3", { count: snap.riskCount, riskCount: formatCount(snap.riskCount) })}</InlineFact>
+              <InlineFact>{t("snapshotRiskCount", { count: snap.riskCount, riskCount: formatCount(snap.riskCount) })}</InlineFact>
               <InlineFact>{snap.hasMethod ? t("includesMethod") : t("noMethodCaptured")}</InlineFact>
             </InlineFacts>
           )}
@@ -354,7 +354,7 @@ export default function RisksSection({
               items={[
                 { label: t("inspect"), onClick: () => onNavigate({ snapshot: snap.id }, { replace: route.snapshot !== null }) },
                 {
-                  label: isExporting ? t("exporting2") : t("exportJSON"),
+                  label: isExporting ? t("exportProgress") : t("exportJSON"),
                   isDisabled: exportingId !== null,
                   onClick: () => void handleExportSnapshot(snap.id),
                 },
@@ -391,7 +391,7 @@ export default function RisksSection({
           supporting={(
             <InlineFacts>
               <InlineFact><DateText value={snap.capturedOn} /></InlineFact>
-              <InlineFact>{t("risk3", { count: snap.riskCount, riskCount: formatCount(snap.riskCount) })}</InlineFact>
+              <InlineFact>{t("snapshotRiskCount", { count: snap.riskCount, riskCount: formatCount(snap.riskCount) })}</InlineFact>
             </InlineFacts>
           )}
         />
@@ -412,9 +412,9 @@ export default function RisksSection({
       content: (
         <ProseMeasure>
           <TightStack>
-            <Text>{t("low2", { low: method.likelihoodCriteria.low })}</Text>
-            <Text>{t("medium2", { medium: method.likelihoodCriteria.medium })}</Text>
-            <Text>{t("high2", { high: method.likelihoodCriteria.high })}</Text>
+            <Text>{t("lowCriteria", { low: method.likelihoodCriteria.low })}</Text>
+            <Text>{t("mediumCriteria", { medium: method.likelihoodCriteria.medium })}</Text>
+            <Text>{t("highCriteria", { high: method.likelihoodCriteria.high })}</Text>
           </TightStack>
         </ProseMeasure>
       ),
@@ -425,9 +425,9 @@ export default function RisksSection({
       content: (
         <ProseMeasure>
           <TightStack>
-            <Text>{t("low2", { low: method.impactCriteria.low })}</Text>
-            <Text>{t("medium2", { medium: method.impactCriteria.medium })}</Text>
-            <Text>{t("high2", { high: method.impactCriteria.high })}</Text>
+            <Text>{t("lowCriteria", { low: method.impactCriteria.low })}</Text>
+            <Text>{t("mediumCriteria", { medium: method.impactCriteria.medium })}</Text>
+            <Text>{t("highCriteria", { high: method.impactCriteria.high })}</Text>
           </TightStack>
         </ProseMeasure>
       ),
@@ -519,8 +519,8 @@ export default function RisksSection({
           <>
             <Facts placement="page" aria-label={t("riskAssessmentMethodMetadata")}>
               <MetadataListItem label={t("methodTitle")}>{method.title}</MetadataListItem>
-              <MetadataListItem label={t("revision6")}>
-                <Text hasTabularNumbers>{t("revision3", { revision: formatCount(method.revision) })}</Text>
+              <MetadataListItem label={t("revisionColumn")}>
+                <Text hasTabularNumbers>{t("revisionNumberLabel", { revision: formatCount(method.revision) })}</Text>
               </MetadataListItem>
               <MetadataListItem label={t("lastUpdated")}>
                 <DateText value={method.updatedAt} withTime />

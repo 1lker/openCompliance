@@ -360,7 +360,7 @@ export default function NonconformitiesSection({
       ? (list.isSearching ? t("searchingCorrectiveActions") : t("loadingCorrectiveActionPage"))
       : list.totalCount > list.items.length && list.rangeStart > 0
         ? t("ofCorrectiveActions", { rangeStart: formatCount(list.rangeStart), rangeEnd: formatCount(list.rangeEnd), totalCount: formatCount(list.totalCount) })
-        : t("correctiveAction2", { count: list.totalCount, totalCount: formatCount(list.totalCount) });
+        : t("correctiveActionCount", { count: list.totalCount, totalCount: formatCount(list.totalCount) });
 
   const filterBar = (
     <FilterBar count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
@@ -460,7 +460,7 @@ export default function NonconformitiesSection({
               <EmptyState
                 headingLevel={2}
                 title={t("noCorrectiveActionsMatch")}
-                description={t("changeOrClearTheFiltersToSee2")}
+                description={t("correctiveFiltersHint")}
                 actions={
                   <Button
                     label={t("clearFilters")}

@@ -75,7 +75,7 @@ export default function RegisterDrawer({ access, kind, existing, review, suggest
       onChange: (value: string) => change({ [key]: value }),
       onBlur: () => setTouched(prev => ({ ...prev, [key]: true })),
       status: (submitted || touched[key]) && !isValidText(trimProgramText(draft[key]), max)
-        ? { type: "error" as const, message: draft[key].trim() ? t("keepWithinCharacters2", { max: formatCount(max) }) : t("completeThisField") } : undefined,
+        ? { type: "error" as const, message: draft[key].trim() ? t("maxCharacters", { max: formatCount(max) }) : t("completeThisField") } : undefined,
     };
   }
   function submit() {
@@ -89,8 +89,8 @@ export default function RegisterDrawer({ access, kind, existing, review, suggest
 
   return (
     <FormDrawer
-      isOpen size="wide" title={review ? t("review2", { noun: labels.noun }) : existing ? t("edit", { noun: labels.noun }) : t("add", { noun: labels.noun })}
-      subtitle={existing ? t("revision3", { revision: formatCount(existing.revision) })
+      isOpen size="wide" title={review ? t("reviewRecord", { noun: labels.noun }) : existing ? t("edit", { noun: labels.noun }) : t("add", { noun: labels.noun })}
+      subtitle={existing ? t("revisionNumberLabel", { revision: formatCount(existing.revision) })
         : suggestion ? (suggestion.vendor ? t("prefilledFromTheVendorRegister") : t("prefilledFromTheCompanyProfile"))
         : labels.label}
       onClose={onClose} onSubmit={submit} isSubmitting={busy}
@@ -101,7 +101,7 @@ export default function RegisterDrawer({ access, kind, existing, review, suggest
       error={mutation.error instanceof ApiError && mutation.error.status === 404
         ? suggestion?.vendor
           ? t("theOwnerALinkedControlOrThe")
-          : t("theOwnerALinkedControlOrThe2")
+          : t("recordUnavailable")
         : mutation.isError && !conflict && !accepted ? t("couldNotSaveCheckTheOwnerAnd") : undefined}
     >
       <TextInput {...field("title", labels.title)} />

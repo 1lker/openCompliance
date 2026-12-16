@@ -436,8 +436,8 @@ function IncidentFormDrawerBody({
         onSaved(
           response.incident,
           incident
-            ? t("updated2", { reference: response.incident.reference })
-            : t("recorded2", { reference: response.incident.reference }),
+            ? t("incidentUpdated", { reference: response.incident.reference })
+            : t("incidentRecorded", { reference: response.incident.reference }),
         );
       },
     );
@@ -587,7 +587,7 @@ function IncidentFormDrawerBody({
           />
           <DateTimeField
             label={t("awareness")}
-            description="UTC time the organization confirmed a personal data breach. Starts the 72-hour deadline (GDPR Art. 33(1))."
+            description={t("breachConfirmed")}
             value={draft.awareAt}
             onChange={(value) => { setDraft((current) => ({ ...current, awareAt: value })); clearField("awareAt"); }}
             onBlur={() => blurDateTime("awareAt", t("awarenessTime"), false)}

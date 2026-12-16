@@ -41,8 +41,8 @@ export function riskStrategyLabel(strategy: RiskTreatmentStrategy | null | undef
 
 export const OBJECTIVE_STATUS_LABELS: Record<IsmsObjectiveStatus, string> = {
   get active() { return translate("active"); },
-  get met() { return translate("met2"); },
-  get retired() { return translate("retired2"); },
+  get met() { return translate("metStatus"); },
+  get retired() { return translate("retiredStatus"); },
 };
 
 export const GAP_KIND_LABELS: Record<IsmsGapKind, string> = {
@@ -93,4 +93,12 @@ export function sameIdSet(left: readonly string[], right: readonly string[]): bo
   const a = [...left].sort();
   const b = [...right].sort();
   return a.every((value, index) => value === b[index]);
+}
+
+export function formatLevelPair(likelihood?: string | null, impact?: string | null) {
+  if (!likelihood && !impact) return null;
+  return translate("levelPair", {
+    likelihood: likelihood ? translate("likelihoodValue", { level: translate(likelihood) }) : translate("likelihoodMissing"),
+    impact: impact ? translate("impactValue", { level: translate(impact) }) : translate("impactMissing"),
+  });
 }

@@ -173,16 +173,16 @@ function ReportReceipt({ report }: { report: Report }) {
             <TightStack>
               <ReferenceOnly />
               <Text type="supporting" color="secondary">
-                {t("custodianReference")} <bdi>{report.documentReference}</bdi>
+                <Trans ns="incidents-actions-registers" i18nKey="documentReferenceValue" components={{ reference: <bdi>{report.documentReference}</bdi> }} />
               </Text>
             </TightStack>
           )}
         </MetadataListItem>
         <MetadataListItem label={t("revisionFingerprint")}>
-          <Identifier value={file ? file.digest : report.documentDigest} label={t("revisionFingerprint2")} />
+          <Identifier value={file ? file.digest : report.documentDigest} label={t("revisionFingerprintLabel")} />
         </MetadataListItem>
         <MetadataListItem label={t("reportID")}>
-          <Identifier value={report.id} label={t("reportID2")} />
+          <Identifier value={report.id} label={t("reportIdLabel")} />
         </MetadataListItem>
       </Facts>
     </ContentStack>

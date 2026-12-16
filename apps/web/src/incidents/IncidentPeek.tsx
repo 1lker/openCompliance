@@ -144,7 +144,7 @@ export default function IncidentPeek({
       hasNavigation={hasNavigation}
       headerEndContent={record && menuItems.length > 0 ? (
         <MoreMenu
-          label={t("moreActionsFor2", { title: record.title })}
+          label={t("moreActionsForRecord", { title: record.title })}
           alignment="end"
           items={menuItems}
         />
@@ -196,7 +196,7 @@ export default function IncidentPeek({
               }] : []),
               ...(record.affectedSystemsCount > 0 ? [{
                 label: t("affectedSystems"),
-                value: <Text>{t("system3", { count: record.affectedSystemsCount, affectedSystemsCount: formatCount(record.affectedSystemsCount) })}</Text>,
+                value: <Text>{t("affectedSystemCount", { count: record.affectedSystemsCount, affectedSystemsCount: formatCount(record.affectedSystemsCount) })}</Text>,
               }] : []),
               ...(isBreachKind(record.kind) && breach ? [{
                 label: t("notificationDecision"),

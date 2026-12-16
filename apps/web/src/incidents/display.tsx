@@ -187,7 +187,7 @@ export function BreachClockStateMark({
           form="plain"
           appearance="plain"
           icon="clock"
-          label={<><Trans ns="incidents-actions-registers" i18nKey="due2" components={{ date: <DateText value={deadlineAt} withTime /> }} /></>}
+          label={<><Trans ns="incidents-actions-registers" i18nKey="dueDateText" components={{ date: <DateText value={deadlineAt} withTime /> }} /></>}
         />
       ) : (
         <StatusMark form="progress" label={t("clockRunning")} />

@@ -90,7 +90,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
       width: proportional(0.9, { minWidth: 0 }),
       renderCell: (obj) => (
         <Text hasTabularNumbers>
-          {t("control6", { count: obj.linkedControlIds.length, length: formatCount(obj.linkedControlIds.length) })}
+          {t("controlCount", { count: obj.linkedControlIds.length, length: formatCount(obj.linkedControlIds.length) })}
         </Text>
       ),
     },
@@ -113,7 +113,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
                 : <RegisterLifecycle kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
               <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="target" components={{ date: <DateText value={obj.targetOn} /> }} /></Text>
               <Text type="supporting" color="secondary" hasTabularNumbers>
-                {t("control6", { count: obj.linkedControlIds.length, length: formatCount(obj.linkedControlIds.length) })}
+                {t("controlCount", { count: obj.linkedControlIds.length, length: formatCount(obj.linkedControlIds.length) })}
               </Text>
             </TightStack>
           )}

@@ -195,7 +195,7 @@ export default function OverviewSection({
           />
         )}
         {countTiles.map(({ label, count }) => {
-          const tile = { label: <TileLabel>{label}</TileLabel>, value: <Text hasTabularNumbers>{count}</Text> };
+          const tile = { label: <TileLabel>{label}</TileLabel>, value: <Text hasTabularNumbers>{formatCount(count)}</Text> };
           return countsLoneTile ? <WideTile key={label} {...tile} /> : <StatTile key={label} {...tile} />;
         })}
       </TileGrid>

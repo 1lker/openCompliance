@@ -324,7 +324,7 @@ function RetireDialog({ asset, access, onClose, onSaved, onStale, onAccessChange
       description={isManual(asset)
         ? t("theProgramStopsCoveringThisSystemIts")
         : t("theProgramStopsCoveringItAndListing", { value: sourceLabel(asset) })}
-      actionLabel={t("retire2")}
+      actionLabel={t("retireAction")}
       actionVariant="destructive"
       isBusy={write.busy}
       error={write.error || undefined}
@@ -414,7 +414,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
       ]
       : []),
     { type: "divider" as const },
-    { label: t("retire2"), variant: "destructive" as const, onClick: () => setTask("retire") },
+    { label: t("retireAction"), variant: "destructive" as const, onClick: () => setTask("retire") },
   ];
 
   const facts = (

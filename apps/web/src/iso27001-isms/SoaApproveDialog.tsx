@@ -218,7 +218,7 @@ export default function SoaApproveDialog({
       {(isLastEditor || needsSingleOperator) && (
         <CheckboxInput
           label={t("approveWithoutAnIndependentApprover")}
-          description={t("recordASingleOperatorApprovalBecauseYou2")}
+          description={t("singleOperatorDraft")}
           value={singleOperator}
           onChange={(checked) => {
             setSingleOperator(checked);

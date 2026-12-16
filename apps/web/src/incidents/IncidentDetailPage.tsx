@@ -339,14 +339,14 @@ function BreachAssessmentTab({
     ? t("redactedForAuditReview")
     : [
       assessment.dataSubjectCategories.join(", "),
-      assessment.approximateDataSubjects !== null ? t("approx", { approximateDataSubjects: assessment.approximateDataSubjects }) : null,
+      assessment.approximateDataSubjects !== null ? t("approx", { approximateDataSubjects: formatCount(assessment.approximateDataSubjects) }) : null,
     ].filter(Boolean).join(" · ") || null;
 
   const recordsSummary = redacted
     ? t("redactedForAuditReview")
     : [
       assessment.personalDataCategories.join(", "),
-      assessment.approximateRecords !== null ? t("approx2", { approximateRecords: assessment.approximateRecords }) : null,
+      assessment.approximateRecords !== null ? t("approxRecords", { approximateRecords: formatCount(assessment.approximateRecords) }) : null,
     ].filter(Boolean).join(" · ") || null;
 
   const scopeFactItems: FactItem[] = [
@@ -776,7 +776,7 @@ function DetailsTab({
                     ) : undefined}
                     menu={canManage && item.status === "open" ? (
                       <MoreMenu
-                        label={t("moreActionsFor2", { title: item.title })}
+                        label={t("moreActionsForRecord", { title: item.title })}
                         alignment="end"
                         items={[
                           {
@@ -830,7 +830,7 @@ function DetailsTab({
                             </ItemLines>
                             {canManage && (
                               <MoreMenu
-                                label={t("moreActionsFor2", { title: pin.title })}
+                                label={t("moreActionsForRecord", { title: pin.title })}
                                 alignment="end"
                                 isDisabled={unpinningId === pin.engagementId}
                                 items={[
@@ -891,7 +891,7 @@ function ActivityTab({
         </Text>
         <InlineRow>
           <Person person={event.member} inline />
-          <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="value" components={{ date: <DateText value={event.recordedAt} withTime /> }} /></Text>
+          <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="activityDate" components={{ date: <DateText value={event.recordedAt} withTime /> }} /></Text>
         </InlineRow>
       </ItemLines>
     ),
@@ -1160,7 +1160,7 @@ export default function IncidentDetailPage({
     : [];
 
   const secondaryActions = menuItems.length > 0 ? (
-    <PageHeaderMenu label={t("moreActionsFor2", { title: incident.title })} items={menuItems} />
+    <PageHeaderMenu label={t("moreActionsForRecord", { title: incident.title })} items={menuItems} />
   ) : undefined;
 
   const summaryLine = [incident.reference, INCIDENT_KIND_LABELS[incident.kind], incident.isExercise ? t("exercise") : null]
@@ -1229,7 +1229,7 @@ export default function IncidentDetailPage({
           : incident.affectedSystems.length > 0
             ? [{
               label: t("affectedSystems"),
-              value: <Text>{t("system2", { count: incident.affectedSystems.length, length: formatCount(incident.affectedSystems.length) })}</Text>,
+              value: <Text>{t("systemCount", { count: incident.affectedSystems.length, length: formatCount(incident.affectedSystems.length) })}</Text>,
             }]
             : []),
       ]}

@@ -70,7 +70,7 @@ export default function RegisterSuggestions({ access, kind, onAdd, onAccessChang
       menu={(
         <Button variant="ghost" label={action === "dismiss" ? t("dismiss", { title: suggestion.title }) : t("restore", { title: suggestion.title })} isLoading={busy(suggestion)}
           onClick={() => mutation.mutate({ suggestion, dismissed: action === "dismiss" })}>
-          {action === "dismiss" ? t("dismiss2") : t("restore2")}
+          {action === "dismiss" ? t("dismissAction") : t("restoreAction")}
         </Button>
       )}
     />

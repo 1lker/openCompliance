@@ -44,8 +44,8 @@ import { Notice } from "../ui/states";
 import { TextLink } from "../ui/layout/TextLink";
 
 const APPLICABILITY_OPTIONS = [
-  { value: "applicable", get label() { return translate("applicable3"); } },
-  { value: "excluded", get label() { return translate("excluded2"); } },
+  { value: "applicable", get label() { return translate("applicableStatus"); } },
+  { value: "excluded", get label() { return translate("excludedStatus"); } },
 ];
 
 const IMPLEMENTATION_OPTIONS = [
@@ -93,7 +93,7 @@ export default function SoaEntryDrawer({
         onClose={onClose}
         returnFocusFallbackRef={returnFocusFallbackRef}
         title={`${entry.annexACode} — ${entry.annexATitle}`}
-        subtitle={t("version3", { versionNumber: formatCount(version.versionNumber), value: version.status === "approved" ? t("approvedImmutable") : t("draft") })}
+        subtitle={t("versionWithStatus", { versionNumber: formatCount(version.versionNumber), value: version.status === "approved" ? t("approvedImmutable") : t("draft") })}
       >
         <PeekBlock title={t("controlApplicability")}>
           <Facts placement="stack">
@@ -102,7 +102,7 @@ export default function SoaEntryDrawer({
             </MetadataListItem>
             <MetadataListItem label={t("domain")}>{domainLabel(entry.domain)}</MetadataListItem>
             <MetadataListItem label={t("applicability")}>
-              <Text>{entry.applicable ? t("applicable3") : t("excluded2")}</Text>
+              <Text>{entry.applicable ? t("applicableStatus") : t("excludedStatus")}</Text>
             </MetadataListItem>
             <MetadataListItem label={t("implementationStatus")}>
               <Text>{implementationStatusLabel(entry.implementationStatus)}</Text>
@@ -129,7 +129,7 @@ export default function SoaEntryDrawer({
                       {ctrl.controlTitle}
                     </TextLink>
                   )}
-                  supporting={t("revision8", { controlRevision: formatCount(ctrl.controlRevision) })}
+                  supporting={t("linkedControlRevision", { controlRevision: formatCount(ctrl.controlRevision) })}
                 />
               ))}
             </DividerRows>
@@ -476,7 +476,7 @@ function DraftEntryFormDrawer({
                 supporting={
                   ctrl.evidenceDefined === false
                     ? t("revisionEvidenceNotDefined", { controlRevision: formatCount(ctrl.controlRevision) })
-                    : t("revision8", { controlRevision: formatCount(ctrl.controlRevision) })
+                    : t("linkedControlRevision", { controlRevision: formatCount(ctrl.controlRevision) })
                 }
               />
             ))}

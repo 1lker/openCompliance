@@ -79,8 +79,8 @@ const DOMAIN_OPTIONS = [
 
 const ENTRY_FILTER_OPTIONS = [
   { value: "all", get label() { return translate("allControls"); } },
-  { value: "applicable", get label() { return translate("applicable3"); } },
-  { value: "excluded", get label() { return translate("excluded2"); } },
+  { value: "applicable", get label() { return translate("applicableStatus"); } },
+  { value: "excluded", get label() { return translate("excludedStatus"); } },
   { value: "needs_justification", get label() { return translate("needsJustification"); } },
   { value: "suggested_exclusion", get label() { return translate("suggestedExclusion"); } },
 ];
@@ -156,7 +156,7 @@ function NewDraftDialog({
       }
       const code = apiErrorCode(failure);
       if (code === "iso27001_soa_draft_already_exists") {
-        setError(t("anActiveStatementOfApplicabilityDraftAlready2"));
+        setError(t("editExistingDraft"));
         return;
       }
       if (code === "request_id_reused") {
@@ -352,7 +352,7 @@ export default function SoaSection({
     () =>
       versions.map((ver) => ({
         value: ver.id,
-        label: t("versionOption", { number: formatCount(ver.versionNumber), status: ver.status === "draft" ? t("draft") : t("approved2"), title: ver.title }),
+        label: t("versionOption", { number: formatCount(ver.versionNumber), status: ver.status === "draft" ? t("draft") : t("approvedStatus"), title: ver.title }),
       })),
     [versions, t],
   );
@@ -456,7 +456,7 @@ export default function SoaSection({
   const entryColumns: TableColumn<Iso27001SoaEntry>[] = [
     {
       key: "code",
-      header: t("control3"),
+      header: t("controlLabel"),
       width: proportional(2.4, { minWidth: 0 }),
       renderCell: (entry) => {
         const note = entry.suggestedExclusion
@@ -492,7 +492,7 @@ export default function SoaSection({
       header: t("applies"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (entry) => (
-        <Text>{entry.applicable ? t("applicable3") : t("excluded2")}</Text>
+        <Text>{entry.applicable ? t("applicableStatus") : t("excludedStatus")}</Text>
       ),
     },
     {
@@ -513,7 +513,7 @@ export default function SoaSection({
         <Text hasTabularNumbers color={entry.linkedControls.length === 0 && entry.applicable ? "secondary" : undefined}>
           {entry.linkedControls.length === 0
             ? t("none")
-            : t("control6", { count: entry.linkedControls.length, length: formatCount(entry.linkedControls.length) })}
+            : t("controlCount", { count: entry.linkedControls.length, length: formatCount(entry.linkedControls.length) })}
         </Text>
       ),
     },
@@ -538,7 +538,7 @@ export default function SoaSection({
   const narrowEntryColumns: TableColumn<Iso27001SoaEntry>[] = [
     {
       key: "code",
-      header: t("control3"),
+      header: t("controlLabel"),
       renderCell: (entry) => {
         const note = entry.suggestedExclusion
           ? t("suggestedExclusionAwaitingReview")
@@ -565,10 +565,10 @@ export default function SoaSection({
             )}
             supporting={(
               <InlineFacts>
-                <InlineFact>{entry.applicable ? t("applicable3") : t("excluded2")}</InlineFact>
+                <InlineFact>{entry.applicable ? t("applicableStatus") : t("excludedStatus")}</InlineFact>
                 <InlineFact>{implementationStatusLabel(entry.implementationStatus)}</InlineFact>
                 <InlineFact>
-                  {t("control6", { count: entry.linkedControls.length, length: formatCount(entry.linkedControls.length) })}
+                  {t("controlCount", { count: entry.linkedControls.length, length: formatCount(entry.linkedControls.length) })}
                 </InlineFact>
               </InlineFacts>
             )}
@@ -582,7 +582,7 @@ export default function SoaSection({
   const versionHistoryColumns: TableColumn<Iso27001SoaHeader>[] = [
     {
       key: "version",
-      header: t("version4"),
+      header: t("versionColumn"),
       width: proportional(2.0, { minWidth: 0 }),
       renderCell: (ver) => (
         <ItemLines
@@ -619,7 +619,7 @@ export default function SoaSection({
     },
     {
       key: "approved",
-      header: t("approved2"),
+      header: t("approvedStatus"),
       width: proportional(1.6, { minWidth: 0 }),
       renderCell: (ver) => (
         ver.approvedAt ? (
@@ -663,7 +663,7 @@ export default function SoaSection({
   const narrowVersionHistoryColumns: TableColumn<Iso27001SoaHeader>[] = [
     {
       key: "version",
-      header: t("version4"),
+      header: t("versionColumn"),
       renderCell: (ver) => (
         <ItemLines
           lead={(
@@ -807,13 +807,13 @@ export default function SoaSection({
                     </Text>
                   </TightStack>
                 </MetadataListItem>
-                <MetadataListItem label={currentVersion.contentDigest ? t("contentFingerprint") : t("revision6")}>
+                <MetadataListItem label={currentVersion.contentDigest ? t("contentFingerprint") : t("revisionColumn")}>
                   {currentVersion.contentDigest ? (
                     <MachineText title={currentVersion.contentDigest}>
                       {truncateMiddle(currentVersion.contentDigest)}
                     </MachineText>
                   ) : (
-                    <Text hasTabularNumbers>{t("revision3", { revision: formatCount(currentVersion.revision) })}</Text>
+                    <Text hasTabularNumbers>{t("revisionNumberLabel", { revision: formatCount(currentVersion.revision) })}</Text>
                   )}
                 </MetadataListItem>
               </Facts>

@@ -1,4 +1,5 @@
 import { translate } from "../i18n/incidents-actions-registers";
+import { translate } from "../i18n/incidents-actions-registers";
 import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import { ApiError } from "../shared/apiError";

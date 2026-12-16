@@ -361,7 +361,7 @@ export default function Iso27001IsmsWorkspace({
       <Tab value="risks" label={t("riskAssessment")} />
       <Tab value="clauses" label={t("clauses410")} />
       <Tab value="traceability" label={t("traceability")} />
-      <Tab value="gaps" label={showStandaloneGapsCount && data ? t("gaps2", { length: formatCount(data.gaps.length) }) : t("gaps")} />
+      <Tab value="gaps" label={showStandaloneGapsCount && data ? t("gapsWithCount", { length: formatCount(data.gaps.length) }) : t("gaps")} />
     </TabList>
   );
 

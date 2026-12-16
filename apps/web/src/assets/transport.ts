@@ -46,7 +46,7 @@ export const stateLabels: Record<AssetState, string> = {
   get active() { return translate("active"); },
   get not_seen() { return translate("notSeen"); },
   get removed() { return translate("removed"); },
-  get retired() { return translate("retired2"); },
+  get retired() { return translate("retiredStatus"); },
 };
 
 export const attentionLabels: Record<AssetAttention, string> = {
@@ -68,7 +68,7 @@ const eventLabels: Record<string, string> = {
   get classified() { return translate("classificationChanged"); },
   get described() { return translate("descriptionChanged"); },
   get review_scheduled() { return translate("reviewDateChanged"); },
-  get retired() { return translate("retired2"); },
+  get retired() { return translate("retiredStatus"); },
 };
 
 export function eventLabel(event: string): string {

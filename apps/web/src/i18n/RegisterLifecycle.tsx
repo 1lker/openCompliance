@@ -4,11 +4,11 @@ import { lifecycleEntry, type LifecycleKind, type LifecycleState } from "../ui/s
 import { StatusMark, type StatusTextSize } from "../ui/status/StatusMark";
 
 const labels: Partial<Record<LifecycleKind, Record<string, string>>> = {
-  asset: { active: "active", not_seen: "notSeen", removed: "removed", retired: "retired2" },
-  record: { draft: "draft", approved: "approved2", active: "active", retired: "retired2" },
+  asset: { active: "active", not_seen: "notSeen", removed: "removed", retired: "retiredStatus" },
+  record: { draft: "draft", approved: "approvedStatus", active: "active", retired: "retiredStatus" },
   remediation: { open: "open", closed: "closed" },
   follow_up: { resolved: "resolved" },
-  register_approval: { approved: "approved2", not_approved: "register_approval_not_approved", changed: "register_approval_changed" },
+  register_approval: { approved: "approvedStatus", not_approved: "register_approval_not_approved", changed: "register_approval_changed" },
   treatment_item: { open: "open", in_progress: "inProgress", completed: "treatment_item_completed" },
   risk_acceptance: { pending: "risk_acceptance_pending", approved: "risk_acceptance_approved", review_due: "risk_acceptance_review_due", rejected: "risk_acceptance_rejected", withdrawn: "risk_acceptance_withdrawn", lapsed: "risk_acceptance_lapsed", superseded: "risk_acceptance_superseded" },
   finding: { awaiting_report: "finding_awaiting_report", finding_confirmed: "finding_finding_confirmed", still_open: "finding_still_open", inconclusive: "finding_inconclusive", resolved: "finding_resolved" },

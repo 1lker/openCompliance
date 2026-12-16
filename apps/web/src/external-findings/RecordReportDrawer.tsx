@@ -169,7 +169,7 @@ export function RecordReportDrawer({
             autoCapitalize="none"
             hasAutoCorrect={false}
             hasSpellCheck={false}
-            placeholder="sha256:..."
+            placeholder={t("fingerprintPlaceholder")}
             description={t("theDocumentSFullSHA256Fingerprint")}
             status={submitted && validation.docDigestError ? { type: "error", message: validation.docDigestError } : undefined}
           />

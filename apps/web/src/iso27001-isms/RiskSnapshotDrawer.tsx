@@ -9,7 +9,7 @@ import { Fragment, type RefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { riskReviewDateLabel } from "../risk-register/acceptance";
-import { formatLevelPair } from "../risk-register/riskStatus";
+import { formatLevelPair } from "./labels";
 import { isNotFoundError } from "../shared/apiError";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
@@ -105,7 +105,7 @@ export default function RiskSnapshotDrawer({
                 <Text hasTabularNumbers>{formatCount(snapshot.riskCount)}</Text>
               </MetadataListItem>
               <MetadataListItem label={t("contentFingerprint")}>
-                <Identifier value={snapshot.contentDigest} label={t("contentFingerprint2")} />
+                <Identifier value={snapshot.contentDigest} label={t("contentFingerprintLabel")} />
               </MetadataListItem>
             </Facts>
             {snapshot.notes && (
@@ -119,16 +119,16 @@ export default function RiskSnapshotDrawer({
                 <MetadataListItem label={t("method")}>{snapshot.method.title}</MetadataListItem>
                 <MetadataListItem label={t("likelihoodScale")}>
                   <TightStack>
-                    <Text>{t("low2", { low: snapshot.method.likelihoodCriteria.low })}</Text>
-                    <Text>{t("medium2", { medium: snapshot.method.likelihoodCriteria.medium })}</Text>
-                    <Text>{t("high2", { high: snapshot.method.likelihoodCriteria.high })}</Text>
+                    <Text>{t("lowCriteria", { low: snapshot.method.likelihoodCriteria.low })}</Text>
+                    <Text>{t("mediumCriteria", { medium: snapshot.method.likelihoodCriteria.medium })}</Text>
+                    <Text>{t("highCriteria", { high: snapshot.method.likelihoodCriteria.high })}</Text>
                   </TightStack>
                 </MetadataListItem>
                 <MetadataListItem label={t("impactScale")}>
                   <TightStack>
-                    <Text>{t("low2", { low: snapshot.method.impactCriteria.low })}</Text>
-                    <Text>{t("medium2", { medium: snapshot.method.impactCriteria.medium })}</Text>
-                    <Text>{t("high2", { high: snapshot.method.impactCriteria.high })}</Text>
+                    <Text>{t("lowCriteria", { low: snapshot.method.impactCriteria.low })}</Text>
+                    <Text>{t("mediumCriteria", { medium: snapshot.method.impactCriteria.medium })}</Text>
+                    <Text>{t("highCriteria", { high: snapshot.method.impactCriteria.high })}</Text>
                   </TightStack>
                 </MetadataListItem>
                 <MetadataListItem label={t("ratingCriteria")}>
@@ -146,7 +146,7 @@ export default function RiskSnapshotDrawer({
             )}
           </PeekBlock>
 
-          <PeekBlock title={t("frozenRisks2", { length: formatCount(snapshot.risks.length) })}>
+          <PeekBlock title={t("frozenRiskCount", { length: formatCount(snapshot.risks.length) })}>
             {snapshot.risks.length === 0 ? (
               <Text color="secondary">{t("noRisksWereRecordedWhenThisSnapshot")}</Text>
             ) : (
@@ -157,7 +157,7 @@ export default function RiskSnapshotDrawer({
                       lead={risk.title}
                       supporting={(
                         <InlineFacts>
-                          <InlineFact>{t("revision7", { riskRevision: formatCount(risk.riskRevision) })}</InlineFact>
+                          <InlineFact>{t("riskRevision", { riskRevision: formatCount(risk.riskRevision) })}</InlineFact>
                           <InlineFact>
                             <Person person={risk.owner} secondary={t("owner")} inline size="supporting" />
                           </InlineFact>

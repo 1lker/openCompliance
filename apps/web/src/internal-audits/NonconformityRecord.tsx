@@ -417,10 +417,10 @@ export default function NonconformityRecord({
                   <MetadataListItem label={t("relatedControl")}>
                     {canManageProgram ? (
                       <Link href={workspaceHref("controls", { control: nc.controlId })}>
-                        {nc.controlTitle ?? t("control4", { controlId: nc.controlId })}
+                        {nc.controlTitle ?? t("controlReference", { controlId: nc.controlId })}
                       </Link>
                     ) : (
-                      <Text>{nc.controlTitle ?? t("control4", { controlId: nc.controlId })}</Text>
+                      <Text>{nc.controlTitle ?? t("controlReference", { controlId: nc.controlId })}</Text>
                     )}
                   </MetadataListItem>
                 )}
@@ -442,7 +442,7 @@ export default function NonconformityRecord({
                         </Text>
                       )}
                       {detail.internalAuditSource.findingTitle && (
-                        <Text type="supporting" color="secondary">{t("finding2", { findingTitle: detail.internalAuditSource.findingTitle })}</Text>
+                        <Text type="supporting" color="secondary">{t("findingTitle", { findingTitle: detail.internalAuditSource.findingTitle })}</Text>
                       )}
                     </TightStack>
                   </MetadataListItem>
@@ -529,7 +529,7 @@ export default function NonconformityRecord({
                       <InlineFacts>
                         <InlineFact>{t("reviewer", { value: review.reviewer ? personName(review.reviewer) : UNKNOWN_MEMBER_LABEL })}</InlineFact>
                         <InlineFact><DateText value={review.recordedAt} withTime /></InlineFact>
-                        <InlineFact>{t("revision2", { nonconformityRevision: review.nonconformityRevision })}</InlineFact>
+                        <InlineFact>{t("actionRevision", { nonconformityRevision: review.nonconformityRevision })}</InlineFact>
                       </InlineFacts>
                       <WrittenText as="p">{review.notes}</WrittenText>
                     </TightStack>
