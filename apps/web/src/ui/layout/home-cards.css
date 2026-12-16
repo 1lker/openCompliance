@@ -156,6 +156,25 @@
   display: none;
 }
 
+/* A late or due band carries a thin rule of its tone down its start edge. */
+.oc-home-group {
+  position: relative;
+}
+
+.oc-home-group:is([data-tone="danger"], [data-tone="attention"])::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: var(--spacing-1);
+  background: var(--color-error);
+  pointer-events: none;
+}
+
+.oc-home-group[data-tone="attention"]::before {
+  background: var(--color-warning);
+}
+
 /* Work rows in a card: at most two lines of title, one quiet line under it. The whole title is the link's name. */
 .oc-home-group .oc-list-row-trigger,
 .oc-home-group .oc-list-row-lead {
@@ -222,8 +241,15 @@
   background: var(--color-border);
 }
 
+/* No figure has answered yet: no empty frame. */
+.oc-home-summary:empty,
+.oc-home-focus-summary:has(> .oc-home-summary:empty) {
+  display: none;
+}
+
 .oc-home-summary-tile {
   display: flex;
+  flex-direction: column;
   min-inline-size: 0;
   background: var(--color-background-surface);
 }
@@ -280,10 +306,22 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A line wraps rather than hide a fact (a flagged count at the end of a line on a phone). */
 .oc-home-summary-detail > * {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.oc-home-summary-action {
+  display: flex;
+  padding: 0 var(--spacing-5) var(--spacing-2);
+}
+
+.oc-home-summary-action > .oc-action-link:first-child {
+  margin-inline-start: calc(-1 * var(--spacing-3));
+}
+
+.oc-home-summary-tile:has(> .oc-home-summary-action) .oc-home-summary-tile-body {
+  padding-block-end: var(--spacing-2);
 }
 
 
@@ -299,6 +337,9 @@
   }
   .oc-home-summary-tile-body {
     padding: var(--spacing-3) var(--spacing-4) var(--spacing-4);
+  }
+  .oc-home-summary-action {
+    padding-inline: var(--spacing-4);
   }
 }
 

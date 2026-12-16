@@ -151,9 +151,11 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
             total={Math.max(figure.applicable, 1)}
             tone="muted"
             hasLegend={false}
+            valueLabel={t("home.short", values)}
             segments={[
               { label: "met", count: figure.met - figure.dueSoon, variant: "success" },
               { label: "due", count: figure.dueSoon, variant: "warning" },
+              { label: "not-met", count: figure.notMet, variant: "error" },
             ]}
           />
         )

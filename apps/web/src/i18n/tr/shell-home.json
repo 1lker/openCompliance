@@ -300,11 +300,11 @@
     "done": "Tamamlanan aşama sayısı: {{done}}/{{total}}"
   },
   "home": {
+    "short": "%{{percent}} · {{met}}/{{total}}",
     "summary": "Özet",
     "nothingOverdue": "Geciken iş yok",
     "dueTodayCount": "{{value}} iş bugün bitiyor",
     "ofTotal": "/ {{total}}",
-    "otherResults": "{{insufficient}} yetersiz kanıt · {{passed}} başarılı",
     "waitingUnit": "bekliyor",
     "loadingYourWork": "İşleriniz yükleniyor",
     "connections": "Bağlantılar",

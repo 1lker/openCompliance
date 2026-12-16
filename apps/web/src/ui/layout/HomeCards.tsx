@@ -251,7 +251,7 @@ export function HomeSummary({ label, children }: { label: string; children?: Rea
  * One figure of the summary band: a quiet label, the figure with its unit, then a few quiet lines (`details`) and
  * a small chart (`chart`). With `href` the whole tile is the link to the records counted.
  */
-export function HomeSummaryTile({ label, value, unit, tone = "neutral", details, chart, href, linkLabel }: {
+export function HomeSummaryTile({ label, value, unit, tone = "neutral", details, chart, action, href, linkLabel }: {
   label: string;
   value?: ReactNode;
   unit?: ReactNode;
@@ -259,6 +259,8 @@ export function HomeSummaryTile({ label, value, unit, tone = "neutral", details,
   /** One line each; absent lines (`false`, `null`) are left out. */
   details?: readonly ReactNode[];
   chart?: ReactNode;
+  /** One quiet link under the tile's own link (`Open Evidence`), for a second place to go. */
+  action?: ReactNode;
   href?: string;
   /** The link's whole name for a screen reader ("Overdue: 5 items"). */
   linkLabel?: string;
@@ -284,6 +286,7 @@ export function HomeSummaryTile({ label, value, unit, tone = "neutral", details,
   return (
     <div className="oc-home-summary-tile">
       {href ? <Link href={href} color="inherit" label={linkLabel}>{body}</Link> : body}
+      {action && <span className="oc-home-summary-action">{action}</span>}
     </div>
   );
 }

@@ -2665,7 +2665,7 @@ a:has(.oc-break-at-separators) {
   background-color: var(--color-success);
 }
 
-.oc-readiness-row-bar [data-tone="muted"] .oc-segment[data-variant="error"] {
+:is(.oc-readiness-row-bar, .oc-home-meter) [data-tone="muted"] .oc-segment[data-variant="error"] {
   background-color: var(--color-background-gray);
 }
 
