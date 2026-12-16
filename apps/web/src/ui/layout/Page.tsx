@@ -291,6 +291,12 @@ export type PageProps = Partial<PageHeaderProps> & {
   overlays?: ReactNode;
   /** Suppresses the `LayoutHeader` slot while a dedicated record skeleton is shown. */
   hideHeader?: boolean;
+  /**
+   * `PageSkeleton` only: the header (and a record's summary line) drawn while the page's title is not known yet, in
+   * the place `PageHeader` (and `summary`) will take, with the tabs, toolbar and Properties panel around it as usual.
+   * A record always uses it (its title is the record's own); another page type uses it only without a title.
+   */
+  pending?: { header: ReactNode; summary?: ReactNode };
   /** Marks the content area busy while refreshing. */
   isBusy?: boolean;
   /** Landmark role for standalone pages outside `AppShell`; omit inside `AppShell` which owns `<main>`. */
@@ -337,6 +343,7 @@ export function Page({
   notice,
   overlays,
   hideHeader = false,
+  pending,
   isBusy,
   contentRole,
   id,
@@ -463,7 +470,8 @@ export function Page({
     />
   );
 
-  const showHeader = !hideHeader && resolvedTitle !== undefined;
+  const pendingHeader = pending && (isRecord || resolvedTitle === undefined) ? pending.header : undefined;
+  const showHeader = !hideHeader && (resolvedTitle !== undefined || pendingHeader !== undefined);
   const shellHeader = !isRecord ? shell?.header : undefined;
   const shellHeadingId =
     shellHeader?.headingId !== undefined
@@ -490,7 +498,9 @@ export function Page({
   const isDetailPage = (isRecord || type === "connection") && activeHost?.titleSize !== "section";
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && facts ? facts : undefined;
   const contentWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
-  const recordSummary = showHeader && isRecord && summary ? (
+  const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
+    <div className="oc-record-summary">{pending.summary}</div>
+  ) : showHeader && isRecord && summary ? (
     <Text color="secondary" className="oc-record-summary">{summary}</Text>
   ) : null;
   // Without a Properties panel (`factsOnTab`, or a page type that has none) the facts open the content.
@@ -516,7 +526,7 @@ export function Page({
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
       <VStack gap={4}>
-        <PageHeader
+        {pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           title={resolvedTitle}
           mark={resolvedMark}
           status={status}
@@ -529,7 +539,7 @@ export function Page({
           headingRef={headingRef}
           titleSize={activeHost?.titleSize}
           areaRefs={areaRefs}
-        />
+        />)}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
@@ -605,7 +615,7 @@ export function Page({
     />
   );
 
-  const wrapped = isRecord && showHeader ? (
+  const wrapped = isRecord && showHeader && pendingHeader === undefined ? (
     <div
       id={id}
       role="region"
