@@ -119,13 +119,15 @@ test("the People tab groups the directory by what each person owes, filters over
         screeningCompletedOn: "2026-02-01",
         groups: [{ id: "3", name: "Engineering" }],
       }),
-      ...(overdueOnly ? [] : [person("12", "Ben Ortiz", { source: "hr_roster", memberRole: null })]),
+      ...(overdueOnly ? [] : [person("12", "Ben Ortiz", {
+        source: "hr_roster", memberRole: null, trainings: { assigned: 1, done: 1, overdue: 0 },
+      })]),
     ];
     return route.fulfill({
       json: {
         access: operator, people, total: people.length, page: 1, pageSize: 50,
         summary: { active: 2, overduePolicies: 0, overdueTrainings: 1, excluded: 0 },
-        sections: { overdue: 1, inProgress: 0, complete: 0, nothingAssigned: overdueOnly ? 0 : 1, excluded: 0, left: 0 },
+        sections: { overdue: 1, inProgress: 0, complete: overdueOnly ? 0 : 1, nothingAssigned: 0, excluded: 0, left: 0 },
       },
     });
   });
@@ -135,10 +137,10 @@ test("the People tab groups the directory by what each person owes, filters over
   const overdue = page.getByRole("table", { name: "Overdue" });
   await expect(overdue.getByRole("link")).toHaveText(["Ada Lin"]);
   await expect(overdue.getByText("1 training overdue")).toBeVisible();
-  const unassigned = page.getByRole("table", { name: "Nothing assigned" });
-  await expect(unassigned).toBeHidden();
-  await page.getByRole("button", { name: /Nothing assigned/ }).click();
-  await expect(unassigned.getByRole("link")).toHaveText(["Ben Ortiz"]);
+  const complete = page.getByRole("table", { name: "Complete" });
+  await expect(complete).toBeHidden();
+  await page.getByRole("button", { name: /Complete/ }).click();
+  await expect(complete.getByRole("link")).toHaveText(["Ben Ortiz"]);
 
   await page.goto("/people?overdue=true");
   const list = page.getByRole("table", { name: "People" });
