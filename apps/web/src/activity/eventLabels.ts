@@ -474,6 +474,7 @@ const targets = [
   ["Version", "documentVersion", false],
   ["Report file", "reportFileId", false],
   ["Incident", "incidentId", true],
+  ["Change record", "changeRecordId", true],
   ["Vulnerability", "vulnerabilityId", true],
   ["Custom rule", "customRuleId", true],
 ] as const;
@@ -702,6 +703,13 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       label: "Incident",
       value: event.incidentTitle,
       link: recordLinkFor("incident", event.incidentId, event),
+    });
+  }
+  if (event.changeRecordTitle !== null) {
+    named.push({
+      label: "Change record",
+      value: event.changeRecordTitle,
+      link: recordLinkFor("change", event.changeRecordId, event),
     });
   }
   if (event.vulnerabilityTitle !== null) {
@@ -993,6 +1001,7 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
   if (event.statementTitle !== null) named.add("applicabilityStatementId");
   if (event.scopeEntryName !== null) named.add("scopeEntryId");
   if (event.incidentTitle !== null) named.add("incidentId");
+  if (event.changeRecordTitle !== null) named.add("changeRecordId");
   if (event.vulnerabilityTitle !== null) named.add("vulnerabilityId");
   if (event.customRuleTitle !== null) named.add("customRuleId");
   const auditItemNamed = event.vendorName !== null

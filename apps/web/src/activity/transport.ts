@@ -122,6 +122,8 @@ export type ActivityEvent = Omit<
   | "trustCenterDocumentUpdate"
   | "incidentId"
   | "incidentTitle"
+  | "changeRecordId"
+  | "changeRecordTitle"
   | "vulnerabilityId"
   | "vulnerabilityTitle"
   | "dsrRef"
@@ -233,6 +235,9 @@ export type ActivityEvent = Omit<
   /** Incident, vulnerability, DSR, and governance targets resolved by the server. */
   incidentId: string | null;
   incidentTitle: string | null;
+  /** The change record of a change event; null on an import, a settings change and events recorded before the ID was kept. */
+  changeRecordId: string | null;
+  changeRecordTitle: string | null;
   vulnerabilityId: string | null;
   vulnerabilityTitle: string | null;
   dsrRef: string | null;
@@ -666,6 +671,8 @@ function decodeExtendedTargets(value: Record<string, unknown>) {
   return {
     incidentId: optionalPositiveId(value.incidentId),
     incidentTitle: optionalText(value.incidentTitle),
+    changeRecordId: optionalPositiveId(value.changeRecordId),
+    changeRecordTitle: optionalText(value.changeRecordTitle),
     vulnerabilityId: optionalPositiveId(value.vulnerabilityId),
     vulnerabilityTitle: optionalText(value.vulnerabilityTitle),
     dsrRef: optionalText(value.dsrRef),

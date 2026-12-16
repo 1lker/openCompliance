@@ -12977,6 +12977,12 @@ export interface components {
              */
             auditFeedbackItemTitle?: string | null;
             auditItemId: string | null;
+            /**
+             * @description Change record ID and title when the event concerns one change record. Events recorded before the ID was
+             *     kept, a CSV import and a settings change carry none.
+             */
+            changeRecordId?: string | null;
+            changeRecordTitle?: string | null;
             checkId: string | null;
             /** @description Title of the check the event is about. */
             checkTitle?: string | null;

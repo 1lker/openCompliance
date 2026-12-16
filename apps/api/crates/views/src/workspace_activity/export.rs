@@ -500,6 +500,13 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
             event.incident_title.clone().unwrap_or_default(),
         );
     }
+    if let Some(id) = &event.change_record_id {
+        return (
+            "change",
+            id.clone(),
+            event.change_record_title.clone().unwrap_or_default(),
+        );
+    }
     if let Some(id) = &event.vulnerability_id {
         return (
             "vulnerability",
@@ -954,6 +961,8 @@ mod tests {
             sign_in_throttle: None,
             incident_id: None,
             incident_title: None,
+            change_record_id: None,
+            change_record_title: None,
             vulnerability_id: None,
             vulnerability_title: None,
             dsr_ref: None,

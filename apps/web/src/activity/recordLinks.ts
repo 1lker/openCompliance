@@ -205,7 +205,9 @@ export function recordLinkFor(
         ? { href: workspaceHref("tests", { rule: recordId }), recordType, recordId }
         : { href: workspaceHref("tests"), recordType, recordId: null };
     case "change":
-      return { href: workspaceHref("changes"), recordType, recordId: null };
+      return recordId
+        ? { href: `${viewPaths.changes}/${encodeURIComponent(recordId)}`, recordType, recordId }
+        : { href: workspaceHref("changes"), recordType, recordId: null };
     case "processing":
       return { href: workspaceHref("processing-activities"), recordType, recordId: null };
     case "connector":
@@ -481,6 +483,9 @@ export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenL
   }
   if (event.auditEngagementId !== null) {
     return event.auditEngagementTitle !== null ? openLinkFor("engagement", event.auditEngagementId) : null;
+  }
+  if (event.changeRecordId !== null && event.changeRecordTitle !== null) {
+    return openLinkFor("change", event.changeRecordId);
   }
   if (isChangeEventKind(event.kind)) {
     return openLinkFor("change", null, "Open change records");

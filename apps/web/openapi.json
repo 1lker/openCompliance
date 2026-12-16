@@ -86698,6 +86698,19 @@
               "null"
             ]
           },
+          "changeRecordId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Change record ID and title when the event concerns one change record. Events recorded before the ID was\nkept, a CSV import and a settings change carry none."
+          },
+          "changeRecordTitle": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "checkId": {
             "type": [
               "string",
