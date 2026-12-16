@@ -1224,8 +1224,8 @@ Use for which events reach each member and how, the workspace's defaults for mem
 Use for the workspace activity, a record's Activity tab and sign-in and export trails.
 
 - Components: `Table`, `TextInput`, `MultiSelector` (actor, action, record type), `DateRangeInput`, `Pagination`, `Link`, `DateText`, `Text`, `Code`, `EmptyState`.
-- Each row: the action as a short label (`Signed in`) in the row's ink, over one muted line with the actor by name and the time, then the record as a link, and details behind a `Collapsible` when an event carries changed values. Newest first, server paged, filters in the URL.
-- 1440 px: two columns, Activity (the action over who did it and when) and Record. 360 px: the action, then who and when, then the record, stacked; details collapse.
+- Each row: the action as a short label (`Signed in`) in the row's ink, over the record as a link, with the actor by name and the time on one muted line at the row's end, and details behind a `Collapsible` when an event carries changed values. No header row sits over the rows; the column names stay for screen readers. Newest first, server paged, filters in the URL.
+- 1440 px: the action over the record, and who did it and when at the row's end. 360 px: the action, then who and when, then the record, stacked; details collapse.
 - Loading: skeleton rows in the same columns; paging keeps the filters.
 - States: empty names the filters in effect; denied for roles without activity access; failure keeps loaded pages.
 - Focus: filters precede the table; opening a record from the log and returning restores focus to the row.
