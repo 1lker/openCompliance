@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { connectorTables, openConnectorGroups } from "./support/connectorList";
 import { navigationToggle } from "./support/workspaceNavigation";
 import type { WorkspaceAccess } from "../src/api";
 import type { components } from "../src/generated/schema";
@@ -460,7 +461,8 @@ test("an operator reaches it from Connectors, and a reviewer has no way to it", 
   await expect(operatorNavigation.getByRole("link", { name: "Azure", exact: true })).toHaveCount(0);
   await operatorNavigation.getByRole("link", { name: "Connectors", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Connectors", level: 1 })).toBeVisible();
-  await page.getByRole("table", { name: "Connectors" }).getByRole("link", { name: "Azure", exact: true }).click();
+  await openConnectorGroups(page);
+  await connectorTables(page).getByRole("link", { name: "Azure", exact: true }).click();
   await expect(page).toHaveURL("/azure");
   await expect(page.getByRole("heading", { name: "Azure", level: 1 })).toBeVisible();
   await page.unrouteAll({ behavior: "ignoreErrors" });

@@ -29,7 +29,7 @@ export function PublicDocumentsSection({
       actions={onRequest.length > 0 ? (
         <Button
           label="Request access"
-          variant="secondary"
+          variant="primary"
           onClick={() => onRequestAccess(onRequest.map((doc) => doc.id))}
         />
       ) : undefined}

@@ -131,9 +131,11 @@ test("shows an operator which sign-in, connector and endpoint checks work and wh
   await expect(page.getByRole("heading", { name: "Workspace", level: 1 })).toBeVisible();
   const identity = page.getByRole("region", { name: "Workspace identity", exact: true });
   const identityRows = identity.getByRole("list", { name: "Workspace identity", exact: true }).getByRole("listitem");
-  await expect(identityRows).toHaveCount(2);
+  await expect(identityRows).toHaveCount(4);
   await expect(identityRows.nth(0)).toContainText("Name");
-  await expect(identityRows.nth(1)).toContainText("Sign-in method");
+  await expect(identityRows.nth(1)).toContainText("Website");
+  await expect(identityRows.nth(2)).toContainText("Logo");
+  await expect(identityRows.nth(3)).toContainText("Sign-in method");
   await page.goto("/?view=setup-check");
   await expect(page.getByRole("heading", { name: "Server health", level: 1 })).toBeVisible();
   const setupCheck = page.getByRole("region", { name: "Setup check", exact: true });

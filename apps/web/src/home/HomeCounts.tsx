@@ -27,7 +27,9 @@ import { views } from "../workspace-nav";
 import { reachesSection } from "../workspace-session/capabilities";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { milestoneDate } from "./homeDescription";
+import { AuditPhases } from "./AuditPhases";
 import { HOME_PREVIEW_LIMIT, LoadedAt, useHomeRead } from "./homeReads";
+import { usePeopleShareTiles } from "./PeopleShares";
 
 function frameworkRowsKey(access: WorkspaceAccess) {
   return `open-compliance.home-framework-rows:${sessionScopeKey(access).join("|")}`;
@@ -196,6 +198,7 @@ function NextAudit({ access, milestone }: { access: WorkspaceAccess; milestone: 
           {flagged > 0 && <StatusMark form="attention" label={`${flagged} flagged`} />}
         </InlineRow>
       )}
+      {audit && <AuditPhases audit={audit} />}
     </AsideSection>
   );
 }
@@ -297,7 +300,8 @@ function useFrameworkCounts(access: WorkspaceAccess, onAccessChange: (error?: Ap
 
 /**
  * Home's facts column (DESIGN.md pattern 4), with no frames: the checks (their total, a bar of the results and a line
- * per result, and when the latest one ran), then each active framework's readiness. A percentage appears only as a
+ * per result, and when the latest one ran), then each active framework's readiness, then how many policy
+ * acknowledgements are recorded and how many assigned trainings are complete. A percentage appears only as a
  * framework's readiness, and always with its count.
  */
 export default function HomeCounts({ access, overview, onAccessChange }: {
@@ -310,6 +314,7 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
   const canActivate = !isRoleRestricted(access, "frameworks");
   const showsFrameworks = access.workspaceId !== "demo" && reachesSection(access, "frameworkCounts") && !withdrawn
     && !(loaded && active.length === 0 && !canActivate);
+  const shares = usePeopleShareTiles(access);
   return (
     <>
       <AsideSection title="Checks">
@@ -338,6 +343,7 @@ export default function HomeCounts({ access, overview, onAccessChange }: {
           )}
         </AsideSection>
       )}
+      {shares}
     </>
   );
 }

@@ -1,0 +1,42 @@
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { useMemo } from "react";
+import "./fields.css";
+
+/**
+ * A form field for choosing several files, filled like the other form fields (`fields.css`). Once files are chosen it
+ * reads how many (`3 files`), and the form lists them by name under it. Astryx's `FileInput` shows the name of each file
+ * it holds, so the field holds one empty file named by the count; choosing or clearing passes the real files on.
+ */
+export function FilesField({
+  label,
+  description,
+  accept,
+  files,
+  isDisabled,
+  onChange,
+}: {
+  label: string;
+  description?: string;
+  /** Accepted file types, in the HTML `accept` format. */
+  accept?: string;
+  files: readonly File[];
+  isDisabled?: boolean;
+  onChange: (files: File[]) => void;
+}) {
+  const count = useMemo(
+    () => (files.length === 0 ? [] : [new File([], files.length === 1 ? "1 file" : `${files.length} files`)]),
+    [files],
+  );
+  return (
+    <FileInput
+      label={label}
+      description={description}
+      accept={accept}
+      isMultiple
+      value={count}
+      isDisabled={isDisabled}
+      controlClassName="oc-files-field"
+      onChange={(chosen) => onChange(chosen === null ? [] : Array.isArray(chosen) ? chosen : [chosen])}
+    />
+  );
+}
