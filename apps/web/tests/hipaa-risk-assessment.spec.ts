@@ -141,7 +141,7 @@ test("an operator rates a threat into the risk register, completes the version a
   await threatRow.click();
   // A threat applies until the reader says it does not, at the catalogue's suggested likelihood and impact.
   await expect(drawer.getByRole("checkbox", { name: "Does not apply" })).not.toBeChecked();
-  await drawer.getByRole("button", { name: "Save and add to risk register" }).click();
+  await drawer.getByRole("button", { name: "Save to risk register" }).click();
   await expect(drawer).toBeHidden();
 
   // The catalogue's suggestion is the rating, and the risk is the catalogue's proposal, owned by the reader.
