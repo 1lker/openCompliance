@@ -24,5 +24,6 @@
   "requests": "Requests",
   "samples": "Samples",
   "feedback": "Feedback",
+  "unavailable": "These records are no longer available.",
   "failed": "Could not load records."
 }

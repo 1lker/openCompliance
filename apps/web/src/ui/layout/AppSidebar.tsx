@@ -115,12 +115,14 @@ function MenuLink({
  */
 function Section({
   group,
+  recordTarget,
   collapsed,
   isOpen,
   onToggle,
   onNavigate,
 }: {
   group: ShellNavGroup;
+  recordTarget?: (node: HTMLDivElement | null) => void;
   collapsed: boolean;
   isOpen: boolean;
   onToggle: () => void;
@@ -192,6 +194,7 @@ function Section({
                 >
                   <span>{item.label}</span>
                 </a>
+                {item.isSelected && showsSub && recordTarget && <div ref={recordTarget} />}
               </li>
             ))}
           </ul>
@@ -387,8 +390,6 @@ export function AppSidebar({
       <div className="oc-sb-content">
         {pending ? <Skeleton /> : (
           <>
-            {/* Record pages use their compact controls when the full sidebar is unavailable. */}
-            {recordTarget && !collapsed && !inDrawer && <div ref={recordTarget} />}
             {(overviewItems.length > 0 || inbox) && (
               <div className="oc-sb-group" role="group" aria-labelledby="oc-sb-group-overview">
                 <div className="oc-sb-group-label" id="oc-sb-group-overview">Overview</div>
@@ -416,6 +417,7 @@ export function AppSidebar({
                     <Section
                       key={group.id}
                       group={group}
+                      recordTarget={inDrawer ? undefined : recordTarget}
                       collapsed={collapsed}
                       isOpen={isSectionOpen(group.id)}
                       onToggle={() => setToggled((current) => ({ ...current, [group.id]: !isSectionOpen(group.id) }))}

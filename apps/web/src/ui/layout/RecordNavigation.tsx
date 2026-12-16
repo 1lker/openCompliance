@@ -5,16 +5,16 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useInfiniteQuery, type InfiniteData } from "@tanstack/react-query";
+import type { QueryKey } from "@tanstack/react-query";
 import { createContext, useContext, useState, type MouseEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
-import { sameMemberScope, sessionScopeKey } from "../../shared/access";
-import { isAuthError, type ApiError } from "../../shared/apiError";
-import { withRequestTimeout } from "../../shared/timeouts";
+import { ControlScopeError } from "../../controls/transport";
+import { usePagedRecordsQuery } from "../../data/usePagedRecordsQuery";
+import { sameMemberScope } from "../../shared/access";
+import { Notice } from "../states/Notice";
 import { useDebouncedSearch } from "../forms/useDebouncedSearch";
-import type { OcIconName } from "../icons";
 import { FormDialog } from "../overlay/Dialogs";
 import { isPlainLinkClick } from "../plainLinkClick";
 import { ListRow, RowGoEnd, Rows } from "./Rows";
@@ -29,13 +29,12 @@ export function useRecordPanel() {
 export type PanelSection<Id extends string = string> = {
   id: Id;
   label: string;
-  icon?: OcIconName;
   endContent?: ReactNode;
 };
 
 type SectionLink = PanelSection & {
   href: string;
-  onSelect?: () => void;
+  onSelect: () => void;
 };
 
 type RecordPage = {
@@ -46,10 +45,10 @@ type RecordPage = {
 
 type RecordSource = {
   access: WorkspaceAccess;
-  kind: string;
+  queryKey: (access: WorkspaceAccess, search: string) => QueryKey;
   id: string;
   switchLabel: string;
-  onAccessChange: (error?: ApiError) => void;
+  onAccessChange: () => void;
   read: (search: string, cursor: string | null, signal: AbortSignal) => Promise<RecordPage>;
   href: (id: string) => string;
 };
@@ -58,52 +57,45 @@ function RecordSwitcher({ source, close }: { source: RecordSource; close: () => 
   const { t } = useTranslation("recordNavigation");
   const [search, setSearch] = useState("");
   const box = useDebouncedSearch(search, setSearch);
-  const { access, kind, read, onAccessChange } = source;
-  const queryKey = ["record-switcher", ...sessionScopeKey(access), kind, search] as const;
-  const query = useInfiniteQuery<RecordPage, Error, InfiniteData<RecordPage, string | null>, typeof queryKey, string | null>({
-    queryKey,
-    initialPageParam: null,
-    getNextPageParam: (page) => page.next,
-    gcTime: 0,
-    retry: false,
-    queryFn: async ({ pageParam, signal }) => {
-      try {
-        const page = await read(search, pageParam, withRequestTimeout(signal));
-        if (!sameMemberScope(page.access, access)) {
-          onAccessChange();
-          throw new Error("Record scope changed");
-        }
-        return page;
-      } catch (error) {
-        if (!signal.aborted && isAuthError(error)) onAccessChange(error);
-        throw error;
-      }
+  const { access, queryKey, read, onAccessChange } = source;
+  const query = usePagedRecordsQuery(
+    queryKey(access, search),
+    async (cursor, signal) => {
+      const page = await read(search, cursor, signal);
+      if (!sameMemberScope(page.access, access)) throw new ControlScopeError();
+      return { items: page.records, nextBefore: page.next ?? null };
     },
-  });
-  const records = query.data?.pages.flatMap((page) => page.records) ?? [];
+    (failure) => {
+      // The workspace handles HTTP session failures. Only a changed response scope needs forwarding.
+      if (failure instanceof ControlScopeError) onAccessChange();
+    },
+    // Engagement IDs are UUIDs. Keep the register order instead of comparing numeric IDs.
+    { serverOrder: true },
+  );
+  const records = query.page?.items ?? [];
   return (
     <FormDialog title={source.switchLabel} onClose={close} isDirty={false} useFormLayout={false} footer={null}>
       <TextInput type="search" label={t("search")} startIcon="search" hasClear hasAutoFocus
         value={box.draft} onChange={box.onChange} onKeyDown={box.onKeyDown} />
-      {query.isPending ? <Text color="secondary">{t("loading")}</Text> : query.isError ? (
-        <VStack gap={2}>
-          <Text color="secondary">{t("failed")}</Text>
-          <Button variant="secondary" label={t("retry")} onClick={() => void query.refetch()} />
-        </VStack>
-      ) : records.length === 0 ? <Text color="secondary">{t("empty")}</Text> : (
-        <>
-          <Rows kind="links" aria-label={source.switchLabel}>
-            {records.map((record) => record.id === source.id ? (
-              <ListRow key={record.id} title={record.label} status={<Text color="secondary">{t("current")}</Text>} />
-            ) : (
-              <ListRow key={record.id} title={record.label} href={source.href(record.id)} status={<RowGoEnd />} />
-            ))}
-          </Rows>
-          {query.hasNextPage && (
-            <Button variant="secondary" label={t("more")} isDisabled={query.isFetchingNextPage}
-              onClick={() => void query.fetchNextPage()} />
-          )}
-        </>
+      {query.status === "unavailable" && <Notice status="warning" title={t("unavailable")} />}
+      {query.status === "loading" && !query.page && <Text color="secondary">{t("loading")}</Text>}
+      {query.status === "error" && (
+        <Notice status="error" title={t("failed")}
+          action={<Button variant="secondary" label={t("retry")} onClick={() => query.load()} />} />
+      )}
+      {query.status === "ready" && records.length === 0 && <Text color="secondary">{t("empty")}</Text>}
+      {records.length > 0 && (
+        <Rows kind="links" aria-label={source.switchLabel}>
+          {records.map((record) => record.id === source.id ? (
+            <ListRow key={record.id} title={record.label} status={<Text color="secondary">{t("current")}</Text>} />
+          ) : (
+            <ListRow key={record.id} title={record.label} href={source.href(record.id)} status={<RowGoEnd />} />
+          ))}
+        </Rows>
+      )}
+      {query.hasNext && (
+        <Button variant="secondary" label={t("more")} isDisabled={query.busy}
+          onClick={() => query.load(query.page?.nextBefore)} />
       )}
     </FormDialog>
   );
@@ -121,7 +113,7 @@ export function RecordNavigation({ target, title, back, sections, current, label
   const [open, setOpen] = useState(false);
   const selected = sections.find((section) => section.id === current);
   const follow = (section: SectionLink) => (event: MouseEvent) => {
-    if (!section.onSelect || !isPlainLinkClick(event)) return;
+    if (!isPlainLinkClick(event)) return;
     event.preventDefault();
     section.onSelect();
   };
@@ -133,20 +125,18 @@ export function RecordNavigation({ target, title, back, sections, current, label
   return (
     <>
       {target ? createPortal(
-        <nav aria-label={label} className="oc-sb-group">
-          <VStack gap={2}>
-            <a className="oc-sb-btn" href={back.href}>
-              <Icon icon="oc:goBack" size="sm" color="inherit" />
-              <span className="oc-sb-label">{back.label}</span>
-            </a>
-            {switcher}
+        <nav aria-label={label}>
+          <VStack gap={1} paddingInlineStart={3} paddingBlock={1}>
+            <HStack align="center" gap={1}>
+              <Button variant="secondary" size="sm" isIconOnly label={back.label} tooltip={back.label}
+                href={back.href} icon={<Icon icon="oc:goBack" size="sm" />} />
+              {switcher}
+            </HStack>
             <ul className="oc-sb-menu">
               {sections.map((section) => (
-                <li key={section.id} className="oc-sb-item">
-                  <a className="oc-sb-btn" href={section.href} onClick={follow(section)}
-                    data-active={current === section.id ? "true" : undefined}
+                <li key={section.id}>
+                  <a className="oc-sb-sub-btn" href={section.href} onClick={follow(section)}
                     aria-current={current === section.id ? "page" : undefined}>
-                    {section.icon && <Icon icon={section.icon} size="sm" color="inherit" />}
                     <span className="oc-sb-label" title={section.label}>{section.label}</span>
                     {section.endContent}
                   </a>
@@ -157,7 +147,7 @@ export function RecordNavigation({ target, title, back, sections, current, label
         </nav>, target,
       ) : (
         <HStack gap={2} align="center">
-          <DropdownMenu button={{ label: selected?.label ?? label, "aria-label": label, variant: "secondary" }}>
+          <DropdownMenu button={{ label: selected?.label ?? label, "aria-label": selected ? `${selected.label}, ${label}` : label, variant: "secondary" }}>
             {sections.map((section) => (
               <DropdownMenuItem key={section.id} label={section.label} href={section.href}
                 aria-current={current === section.id ? "page" : undefined}

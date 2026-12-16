@@ -24,5 +24,6 @@
   "requests": "Talepler",
   "samples": "Örnekler",
   "feedback": "Geri bildirim",
+  "unavailable": "Bu kayıtlara artık erişilemiyor.",
   "failed": "Kayıtlar yüklenemedi."
 }

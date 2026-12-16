@@ -1643,34 +1643,34 @@ export function EngagementDetailSheet({
     : 0;
 
   const availableSections: PanelSection<EngagementSectionId>[] = [
-    { id: "overview", icon: "oc:home" as const, label: t("overview") },
-    ...(hasTeamSection ? [{ id: "team" as const, icon: "oc:members" as const, label: t("team"), endContent: <TabCount value={detail.reviewers.length} /> }] : []),
+    { id: "overview", label: t("overview") },
+    ...(hasTeamSection ? [{ id: "team" as const, label: t("team"), endContent: <TabCount value={detail.reviewers.length} /> }] : []),
     ...(hasEvidenceSection
       ? [{
         id: "evidence" as const,
-        icon: "oc:evidence" as const, label: t("evidence"),
+        label: t("evidence"),
         endContent: <TabCount value={selectedEvidenceCount} />,
       }]
       : []),
-    ...(hasGovernanceSection ? [{ id: "governance" as const, icon: "oc:policies" as const, label: t("governance") }] : []),
+    ...(hasGovernanceSection ? [{ id: "governance" as const, label: t("governance") }] : []),
     ...(hasGovernanceRecords
       ? [{
         id: "records" as const,
-        icon: "oc:frameworks" as const, label: t("records"),
+        label: t("records"),
         endContent: <TabCount value={govRecordCount} />,
       }]
       : []),
-    ...(hasRequestsSection ? [{ id: "requests" as const, icon: "oc:tasks" as const, label: t("requests"), endContent: <RequestCount access={access} id={engagement.id} /> }] : []),
-    ...(hasSamplesSection ? [{ id: "samples" as const, icon: "oc:applicability" as const, label: t("samples"), endContent: <SampleCount access={access} id={engagement.id} /> }] : []),
+    ...(hasRequestsSection ? [{ id: "requests" as const, label: t("requests"), endContent: <RequestCount access={access} id={engagement.id} /> }] : []),
+    ...(hasSamplesSection ? [{ id: "samples" as const, label: t("samples"), endContent: <SampleCount access={access} id={engagement.id} /> }] : []),
     ...(hasFeedbackSection
       ? [{
         id: "feedback" as const,
-        icon: "oc:markChat" as const, label: t("feedback"),
+        label: t("feedback"),
         endContent: <TabCount value={detail.feedbackCount === undefined && (feedbackLoading || feedbackError)
           ? undefined : feedbackTabCount} />,
       }]
       : []),
-    { id: "details", icon: "oc:audits" as const, label: t("details") },
+    { id: "details", label: t("details") },
   ];
   const availableSectionIds = new Set<EngagementSectionId>(availableSections.map((item) => item.id));
   let activeSection: EngagementSectionId =
@@ -1918,10 +1918,12 @@ export function EngagementDetailSheet({
       back={{ href: workspaceHref("engagements"), label: t("engagements") }}
       label={t("engagementSections")} current={activeSection}
       sections={availableSections.map((section) => ({
-        ...section, href: engagementHref({ engagementId: engagement.id, section: section.id }),
+        ...section,
+        href: engagementHref({ engagementId: engagement.id, section: section.id }),
+        onSelect: () => selectSection(section.id),
       }))}
       source={{
-        access, kind: "engagement", id: engagement.id, switchLabel: t("engagement"), onAccessChange: onAuthFailure,
+        access, queryKey: auditEngagementKeys.switcher, id: engagement.id, switchLabel: t("engagement"), onAccessChange: onAuthFailure,
         href: (engagementId) => engagementHref({ engagementId, section: activeSection }),
         read: async (search, cursor, signal) => {
           const page = await listAuditEngagements(cursor ?? undefined, signal, { q: search });

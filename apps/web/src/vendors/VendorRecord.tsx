@@ -49,7 +49,7 @@ import { meets, reachesSection, READ_VENDOR_CATALOG_REQUIRES } from "../workspac
 import { isHttpsLink, vendorMark } from "./catalog";
 import { CatalogFacts } from "./CatalogFacts";
 import { FindingRemediation } from "./FindingRemediation";
-import { catalogQuery } from "./queries";
+import { catalogQuery, vendorKeys } from "./queries";
 import { canReadReviewQuestions } from "./questionnaireRules";
 import { buildVendorSearch, vendorQuestionnaireHref, type VendorRoute, type VendorTab } from "./route";
 import {
@@ -300,14 +300,14 @@ export function VendorRecord({
   );
 
   const sections: PanelSection<VendorTab>[] = [
-    { id: "reviews", label: t("reviews"), icon: "oc:applicability", endContent: <TabCount value={detail.reviews.length} /> },
-    { id: "details", label: t("details"), icon: "oc:workspace" },
+    { id: "reviews", label: t("reviews"), endContent: <TabCount value={detail.reviews.length} /> },
+    { id: "details", label: t("details") },
     ...(canManage ? [{
-      id: "signals" as const, label: t("signals"), icon: "oc:markCloud" as const,
+      id: "signals" as const, label: t("signals"),
       endContent: <TabCount value={signals.data?.domains.length} />,
     }] : []),
-    { id: "history", label: t("history"), icon: "oc:activityLog" },
-    { id: "comments", label: t("comments"), icon: "oc:markChat",
+    { id: "history", label: t("history") },
+    { id: "comments", label: t("comments"),
       endContent: <CommentCount access={access} kind="vendor" recordId={vendor.id} /> },
   ];
   const href = (vendorId: string, tab: VendorTab) =>
@@ -319,7 +319,7 @@ export function VendorRecord({
         ...section, href: href(vendor.id, section.id), onSelect: () => onTab(section.id),
       }))}
       source={{
-        access, kind: "vendor", id: vendor.id, switchLabel: t("vendor"), onAccessChange,
+        access, queryKey: vendorKeys.switcher, id: vendor.id, switchLabel: t("vendor"), onAccessChange,
         href: (id) => href(id, tab),
         read: async (search, cursor, signal) => {
           const page = await listVendors({ view: "all", search }, cursor, signal);
