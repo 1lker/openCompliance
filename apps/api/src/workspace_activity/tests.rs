@@ -13,6 +13,8 @@ use tower::ServiceExt;
 use super::*;
 use crate::access::{AccessPolicy, Role};
 
+mod records;
+
 const ORIGIN: &str = "http://127.0.0.1:3000";
 const ACTIVITY: &str = "/api/workspace/activity";
 
@@ -716,6 +718,9 @@ async fn activity_names_the_records_an_event_is_about_by_title_in_the_same_works
             .iter()
             .any(|event| event["checkTitle"] == "Other workspace check")
     );
+
+    // The Record filter names records under the same boundary.
+    records::the_record_filter_offers_only_what_the_members_own_registers_show(pool).await;
 }
 
 async fn get_raw(

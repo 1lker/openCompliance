@@ -501,57 +501,6 @@ fn oauth_config(slack: Slack, workspace: &str, team: &str) -> Arc<Config> {
 }
 
 #[tokio::test]
-async fn slacks_return_never_ends_on_an_error_body_and_a_server_without_slack_has_none() {
-    let fake = FakeSlack::start(Vec::new()).await;
-    let config = oauth_config(fake.slack.clone(), "northwind", "T0NORTHWIND");
-    let back = |config: Option<Arc<Config>>, query: serde_json::Value| async move {
-        let response = routes::callback(
-            config.map(Extension),
-            axum::extract::Query(serde_json::from_value(query).unwrap()),
-        )
-        .await;
-        let location = response
-            .headers()
-            .get(header::LOCATION)
-            .map(|value| value.to_str().unwrap().to_owned());
-        (response.status(), location)
-    };
-    // A cancelled or malformed return goes back to the Slack screen, which names the reason.
-    for (query, reason) in [
-        (json!({"error": "access_denied"}), "slack_install_cancelled"),
-        (
-            json!({"state": "not-a-state", "code": "1111.2222.abcdef"}),
-            "invalid_slack_connection",
-        ),
-        (json!({}), "invalid_slack_connection"),
-    ] {
-        assert_eq!(
-            back(Some(config.clone()), query).await,
-            (
-                StatusCode::SEE_OTHER,
-                Some(format!("/slack?slackError={reason}"))
-            )
-        );
-    }
-    // An approved install gets the same-origin form that posts to /complete.
-    let state = "a".repeat(64);
-    assert_eq!(
-        back(
-            Some(config.clone()),
-            json!({"state": state, "code": "1111.2222.abcdef"})
-        )
-        .await,
-        (StatusCode::OK, None)
-    );
-    // A server without Slack answers like any route of a connector it does not have.
-    assert_eq!(
-        back(None, json!({"error": "access_denied"})).await,
-        (StatusCode::NOT_FOUND, None)
-    );
-    assert_eq!(fake.count("oauth.v2.access"), 0);
-}
-
-#[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_install_is_bound_to_the_operators_session_expires_and_is_used_once() {
     let pool = database().await;

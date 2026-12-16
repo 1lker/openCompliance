@@ -2,6 +2,9 @@ import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { checklistItems } from "./constants";
 import { Trans, useTranslation } from "react-i18next";
+import { reopenStateOptions, stateOptions } from "./forms/SingleFactDialogs";
+import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
+import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -42,8 +45,6 @@ import {
   TabPanel,
   TightStack,
 } from "../ui/layout";
-import { usePageHostContext } from "../ui/layout/PageHostContext";
-import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
@@ -64,6 +65,7 @@ import {
   DEFAULT_ART33_CHECKLIST,
   DEFAULT_ART34_CHECKLIST,
   INCIDENT_KIND_LABELS,
+  INCIDENT_STATE_LABELS,
   IncidentSeverityText,
   IncidentStateText,
   NotificationDecisionText,
@@ -999,7 +1001,6 @@ export default function IncidentDetailPage({
 }) {
   const { t } = useTranslation("incidents-actions-registers");
   const route = useMemo(() => parseIncidentDetailRoute(search), [search]);
-  const host = usePageHostContext();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_INCIDENTS_REQUIRES);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -1008,9 +1009,11 @@ export default function IncidentDetailPage({
   const detail = useIncidentDetail(access, incidentId, onAccessChange);
   const incident = detail.data?.incident ?? null;
   const settings = detail.data?.settings;
+  const activity = useIncidentActivityPage(access, incidentId, null, Boolean(incident), onAccessChange).data;
 
   const [drawer, setDrawer] = useState<DetailDrawer>(null);
   const [linkedPeek, setLinkedPeek] = useState<LinkedRecordTarget | null>(null);
+  const [nextState, setNextState] = useState<(typeof stateOptions)[number]["value"]>();
   const [singleFact, setSingleFact] = useState<SingleFactAction | null>(null);
   const [completingFollowUp, setCompletingFollowUp] = useState<IncidentFollowUp | null>(null);
   const [unpinningId, setUnpinningId] = useState<string | null>(null);
@@ -1020,7 +1023,8 @@ export default function IncidentDetailPage({
     setDrawer(next);
   }
 
-  function openSingleFact(next: SingleFactAction) {
+  function openSingleFact(next: SingleFactAction, target?: typeof nextState) {
+    setNextState(target);
     setLinkedPeek(null);
     setSingleFact(next);
   }
@@ -1089,15 +1093,7 @@ export default function IncidentDetailPage({
       );
     }
     return withRegisterLocale(
-      <Page type="record" hideHeader>
-        <ContentStack>
-          <WayfindingBreadcrumbs
-            areaBreadcrumbs={host?.areaBreadcrumbs}
-            screenBreadcrumbs={crumbs(t("loading"))}
-          />
-          <PageSkeleton kind="record" label={t("loadingIncident")} />
-        </ContentStack>
-      </Page>
+      <PageSkeleton kind="record" label={t("loadingIncident")} hasSummary breadcrumbs={crumbs(t("loading"))} />
     );
   }
 
@@ -1129,16 +1125,12 @@ export default function IncidentDetailPage({
 
   const menuItems: MoreMenuProps["items"] = canManage
     ? [
-      ...(incident.state === "closed"
-        ? [{ id: "reopen", label: t("reopenIncident"), onClick: () => openSingleFact("state") }]
-        : []),
       ...(incident.state === "resolved"
         ? [{ id: "timeline", label: t("addTimelineEntry"), onClick: () => openDrawer("timeline") }]
         : []),
       ...(incident.state !== "closed"
         ? [
           { id: "edit", label: incident.isExercise ? t("editExercise") : t("editIncident"), onClick: () => openDrawer("edit") },
-          { id: "state", label: t("changeStatus"), onClick: () => openSingleFact("state") },
           { id: "owner", label: t("changeOwner"), onClick: () => openSingleFact("owner") },
           { id: "severity", label: t("changeSeverity"), onClick: () => openSingleFact("severity") },
           {
@@ -1152,12 +1144,6 @@ export default function IncidentDetailPage({
         ]
         : []),
       { id: "engagement", label: t("pinToEngagement"), onClick: () => openSingleFact("engagement") },
-      ...(incident.state !== "closed" && incident.state !== "resolved"
-        ? [
-          { type: "divider" as const },
-          { id: "close", label: t("closeIncident"), onClick: () => openDrawer("close") },
-        ]
-        : []),
     ]
     : [];
 
@@ -1204,11 +1190,16 @@ export default function IncidentDetailPage({
         value="timeline"
         label={t("timeline")}
         panelId="incident-panel-timeline"
-        endContent={<Text type="supporting">{formatCount(incident.timelineCount)}</Text>}
+        endContent={<TabCount value={incident.timelineCount} />}
       />
       {hasBreach && <Tab value="breach" label={t("breachAssessment")} panelId="incident-panel-breach" />}
       <Tab value="details" label={t("details")} panelId="incident-panel-details" />
-      <Tab value="activity" label={t("activity")} panelId="incident-panel-activity" />
+      <Tab
+        value="activity"
+        label={t("activity")}
+        panelId="incident-panel-activity"
+        endContent={<TabCount value={activity?.events.length} hasMore={Boolean(activity?.nextBefore)} />}
+      />
     </TabList>
   );
 
@@ -1216,7 +1207,6 @@ export default function IncidentDetailPage({
     <Facts
       placement="page"
       items={[
-        { label: t("status"), value: <IncidentStateText state={incident.state} /> },
         {
           label: t("owner"),
           value: <Person person={incident.owner} operator={incident.ownerActive ? undefined : false} />,
@@ -1314,6 +1304,7 @@ export default function IncidentDetailPage({
 
       {canManage && (
         <SingleFactDialogs
+          nextState={nextState}
           access={access}
           action={singleFact}
           incident={incident}
@@ -1350,7 +1341,24 @@ export default function IncidentDetailPage({
       title={incident.title}
       summary={summaryLine}
       headingRef={headingRef}
-      primaryAction={primaryAction}
+      status={!canManage && <IncidentStateText state={incident.state} />}
+      primaryAction={(
+        <>
+          {canManage && (
+            <RecordStatusSelect
+              label={t("incidentStatus")}
+              value={INCIDENT_STATE_LABELS[incident.state]}
+              transitions={[
+                ...(incident.state === "closed" ? reopenStateOptions : stateOptions)
+                  .filter(({ value }) => value !== incident.state)
+                  .map(({ label, value }) => ({ label, onClick: () => openSingleFact("state", value) })),
+                ...(incident.state === "closed" ? [] : [{ label: t("closeIncident"), onClick: () => openDrawer("close") }]),
+              ]}
+            />
+          )}
+          {primaryAction}
+        </>
+      )}
       secondaryActions={secondaryActions}
       notice={notice}
       tabs={tabs}

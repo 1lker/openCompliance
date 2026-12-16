@@ -8,13 +8,9 @@ use open_compliance_core::canonical_json::hex_lower;
 use sha2::{Digest, Sha256};
 
 use super::{
-    ACCOUNT, AlarmMetricRef, Authorization, ClassicLoadBalancer, CloudWatchCompositeAlarm,
-    CloudWatchMetricAlarm, Ec2Instance, ElbTarget, ElbV2LoadBalancer, ElbV2TargetGroup, Fake,
-    GuardDutyAdditionalConfig, GuardDutyCoverageResource, GuardDutyDetector,
-    GuardDutyDetectorFeature, GuardDutyFinding, InspectorCoveredResource, LogGroup,
-    LogMetricFilter, LogSubscriptionFilter, MetricTransformation, Outcome, RuleIdentity,
-    SecurityAlternateContact, SecurityHubThreatFinding, collect, inline, page, principal, regions,
-    rules,
+    ACCOUNT, AlarmMetricRef, CloudWatchMetricAlarm, Ec2Instance, ElbV2LoadBalancer,
+    ElbV2TargetGroup, Fake, GuardDutyCoverageResource, InspectorCoveredResource, LogGroup,
+    LogMetricFilter, MetricTransformation, Outcome, RuleIdentity, collect, regions, rules,
 };
 use crate::connector_contract::{CheckResult, portable};
 
@@ -112,20 +108,6 @@ pub(super) fn ec2_instance(
     }
 }
 
-pub(super) fn running_ec2_with_private_ips(
-    id: &str,
-    private_ips: &[&str],
-    is_windows: bool,
-) -> Ec2Instance {
-    Ec2Instance {
-        id: id.to_owned(),
-        running: true,
-        public_ip: false,
-        private_ips: private_ips.iter().map(|ip| (*ip).to_owned()).collect(),
-        is_windows,
-    }
-}
-
 pub(super) fn elb_v2_lb(
     region: &str,
     name: &str,
@@ -153,42 +135,6 @@ pub(super) fn elb_v2_tg(region: &str, name: &str, target_type: Option<&str>) -> 
             "arn:aws:elasticloadbalancing:{region}:{ACCOUNT}:targetgroup/{name}/fedcba0987654321"
         ),
         target_type: target_type.map(str::to_owned),
-    }
-}
-
-pub(super) fn wire_elb_v2_targets(
-    fake: &mut Fake,
-    region: &str,
-    lb: ElbV2LoadBalancer,
-    tg: ElbV2TargetGroup,
-    target_ids: &[&str],
-) {
-    let lb_arn = lb.arn.clone();
-    let tg_arn = tg.arn.clone();
-    fake.elb_v2_load_balancers
-        .insert((region.to_owned(), None), page(vec![lb]));
-    fake.elb_v2_target_groups
-        .insert((region.to_owned(), lb_arn, None), page(vec![tg]));
-    fake.elb_v2_target_health.insert(
-        (region.to_owned(), tg_arn),
-        Ok(target_ids
-            .iter()
-            .map(|id| ElbTarget {
-                id: (*id).to_owned(),
-            })
-            .collect()),
-    );
-}
-
-pub(super) fn classic_lb(
-    name: &str,
-    scheme: Option<&str>,
-    instance_ids: &[&str],
-) -> ClassicLoadBalancer {
-    ClassicLoadBalancer {
-        name: name.to_owned(),
-        scheme: scheme.map(str::to_owned),
-        instance_ids: instance_ids.iter().map(|id| (*id).to_owned()).collect(),
     }
 }
 
@@ -249,113 +195,6 @@ pub(super) fn metric_alarm(
     }
 }
 
-pub(super) fn composite_alarm(
-    alarm_name: &str,
-    actions_enabled: Option<bool>,
-    alarm_actions: Vec<String>,
-    alarm_rule: Option<&str>,
-) -> CloudWatchCompositeAlarm {
-    CloudWatchCompositeAlarm {
-        alarm_name: alarm_name.to_owned(),
-        actions_enabled,
-        alarm_actions,
-        alarm_rule: alarm_rule.map(str::to_owned),
-    }
-}
-
-pub(super) fn subscription_filter(
-    filter_name: &str,
-    log_group_name: &str,
-    destination_arn: String,
-) -> LogSubscriptionFilter {
-    LogSubscriptionFilter {
-        filter_name: filter_name.to_owned(),
-        log_group_name: log_group_name.to_owned(),
-        destination_arn,
-    }
-}
-
-pub(super) fn push_iam_role_inline(
-    fake: &mut Fake,
-    role_name: &str,
-    policy_name: &str,
-    document: &str,
-) {
-    if let Some(Ok(auth_page)) = fake.authorization.get_mut(&None) {
-        auth_page.items.push(Authorization::Role(principal(
-            role_name,
-            &[],
-            vec![inline(policy_name, document)],
-        )));
-    }
-}
-
-pub(super) fn populated_security_contact(email: &str) -> SecurityAlternateContact {
-    SecurityAlternateContact {
-        contact_type: Some("SECURITY".to_owned()),
-        email_address: Some(email.to_owned()),
-        title: Some("Chief Information Security Officer".to_owned()),
-        name_present: true,
-        phone_number_present: true,
-    }
-}
-
-pub(super) fn guardduty_detector_with_configs(
-    id: &str,
-    flow: &str,
-    dns: &str,
-    runtime: &str,
-    additional: &[(&str, &str)],
-) -> GuardDutyDetector {
-    let additional_configuration = additional
-        .iter()
-        .map(|(name, status)| GuardDutyAdditionalConfig {
-            name: (*name).to_owned(),
-            status: Some((*status).to_owned()),
-        })
-        .collect();
-    GuardDutyDetector {
-        id: id.to_owned(),
-        status: Some("ENABLED".to_owned()),
-        features: vec![
-            GuardDutyDetectorFeature {
-                name: "FLOW_LOGS".to_owned(),
-                status: Some(flow.to_owned()),
-                additional_configuration: Vec::new(),
-            },
-            GuardDutyDetectorFeature {
-                name: "DNS_LOGS".to_owned(),
-                status: Some(dns.to_owned()),
-                additional_configuration: Vec::new(),
-            },
-            GuardDutyDetectorFeature {
-                name: "RUNTIME_MONITORING".to_owned(),
-                status: Some(runtime.to_owned()),
-                additional_configuration,
-            },
-        ],
-    }
-}
-
-pub(super) fn guardduty_detector_with_features(
-    id: &str,
-    flow: &str,
-    dns: &str,
-    runtime: &str,
-    ec2_agent_mgmt: Option<&str>,
-) -> GuardDutyDetector {
-    match ec2_agent_mgmt {
-        Some(status) => guardduty_detector_with_configs(
-            id,
-            flow,
-            dns,
-            runtime,
-            &[("EC2_AGENT_MANAGEMENT", status)],
-        ),
-        None => guardduty_detector_with_configs(id, flow, dns, runtime, &[]),
-    }
-}
-
 pub(super) fn gd_ec2_coverage(
     resource_id: &str,
     status: &str,
@@ -367,26 +206,6 @@ pub(super) fn gd_ec2_coverage(
         resource_id: resource_id.to_owned(),
         resource_type: Some("EC2".to_owned()),
         ecs_is_fargate: false,
-        coverage_status: Some(status.to_owned()),
-        agent_version: agent_version.map(str::to_owned),
-        issue: issue.map(str::to_owned),
-        updated_at,
-    }
-}
-
-pub(super) fn gd_cluster_coverage(
-    resource_id: &str,
-    resource_type: &str,
-    ecs_is_fargate: bool,
-    status: &str,
-    agent_version: Option<&str>,
-    issue: Option<&str>,
-    updated_at: Option<DateTime<Utc>>,
-) -> GuardDutyCoverageResource {
-    GuardDutyCoverageResource {
-        resource_id: resource_id.to_owned(),
-        resource_type: Some(resource_type.to_owned()),
-        ecs_is_fargate,
         coverage_status: Some(status.to_owned()),
         agent_version: agent_version.map(str::to_owned),
         issue: issue.map(str::to_owned),
@@ -407,49 +226,5 @@ pub(super) fn inspector_ec2_coverage(
         status_code: Some(status_code.to_owned()),
         status_reason: status_reason.map(str::to_owned),
         last_scanned_at,
-    }
-}
-
-pub(super) fn gd_finding(
-    id: &str,
-    severity: Option<f64>,
-    archived: Option<bool>,
-    created_at: Option<DateTime<Utc>>,
-) -> GuardDutyFinding {
-    GuardDutyFinding {
-        id: id.to_owned(),
-        finding_type: Some("UnauthorizedAccess:EC2/SSHBruteForce".to_owned()),
-        title: Some("SSH brute force".to_owned()),
-        severity,
-        archived,
-        resource_id: Some(LINUX_INSTANCE_ID.to_owned()),
-        created_at,
-        updated_at: created_at,
-        created_at_unparseable: false,
-    }
-}
-
-pub(super) fn sh_finding(
-    id: &str,
-    product: Option<&str>,
-    severity: Option<&str>,
-    record_state: Option<&str>,
-    workflow_status: Option<&str>,
-    has_compliance_control: bool,
-    created_at: Option<DateTime<Utc>>,
-) -> SecurityHubThreatFinding {
-    SecurityHubThreatFinding {
-        id: id.to_owned(),
-        product_name: product.map(str::to_owned),
-        title: Some("Suspicious command and control traffic".to_owned()),
-        finding_type: Some("TTPs/Command and Control".to_owned()),
-        severity_label: severity.map(str::to_owned),
-        record_state: record_state.map(str::to_owned),
-        workflow_status: workflow_status.map(str::to_owned),
-        has_compliance_control,
-        resource_id: Some(LINUX_INSTANCE_ID.to_owned()),
-        created_at,
-        updated_at: created_at,
-        created_at_unparseable: false,
     }
 }

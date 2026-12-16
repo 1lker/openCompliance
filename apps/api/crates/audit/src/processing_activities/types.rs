@@ -388,6 +388,9 @@ pub struct DpiaRecord {
     #[sqlx(json)]
     pub risks: Vec<LinkedRiskRef>,
     pub measures: String,
+    /// Null only for assessments recorded before residual risk was collected.
+    #[schema(required = true)]
+    pub residual_risk: Option<String>,
     #[schema(required = true)]
     pub dpo_advice: Option<String>,
     pub decision: DpiaDecision,
@@ -695,6 +698,8 @@ pub struct RecordDpia {
     pub risk_ids: Vec<String>,
     #[schema(min_length = 1, max_length = 16000)]
     pub measures: String,
+    #[schema(min_length = 1, max_length = 16000)]
+    pub residual_risk: String,
     #[serde(default)]
     #[schema(max_length = 16000)]
     pub dpo_advice: Option<String>,

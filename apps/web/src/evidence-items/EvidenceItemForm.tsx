@@ -1,3 +1,5 @@
+import { evidenceText } from "../evidence/messages";
+import { useTranslation } from "react-i18next";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
@@ -30,6 +32,7 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
   onSave: (definition: EvidenceItemDefinition) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [type, setType] = useState<EvidenceItemType>("document");
@@ -61,9 +64,9 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
 
   function save() {
     const next: FieldProblems<ItemField> = {};
-    if (!name.trim()) next.name = "Enter a name.";
-    if (!description.trim()) next.description = "Enter a description.";
-    if (!providingRole.trim()) next.providingRole = "Enter the role that provides it.";
+    if (!name.trim()) next.name = evidenceText("evidence.enterAName");
+    if (!description.trim()) next.description = evidenceText("evidence.enterADescription");
+    if (!providingRole.trim()) next.providingRole = evidenceText("evidence.enterTheRoleThatProvidesIt");
     if (hasFieldProblems(next)) {
       setProblems(next);
       return;
@@ -84,39 +87,39 @@ export function EvidenceItemFormDrawer({ isOpen, item, busy, error, onSave, onCl
 
   return (
     <FormDrawer
-      title={item ? "Edit evidence item" : "Add evidence item"}
-      subtitle={item ? "Saving records a new revision. Earlier revisions stay in the item's history." : undefined}
+      title={item ? t("evidence.editEvidenceItem") : t("evidence.addEvidenceItem")}
+      subtitle={item ? t("evidence.savingRecordsANewRevisionEarlierRevisions") : undefined}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={save}
-      submitLabel={item ? "Save item" : "Add item"}
+      submitLabel={item ? t("evidence.saveItem") : t("evidence.addItem")}
       isSubmitting={busy}
       isDirty={dirty}
       error={error && !hasFieldProblems(problems) ? error : undefined}
       onFormChange={() => setDirty(true)}
     >
-      <TextInput label="Name" value={name} onChange={(value) => { setName(value); setDirty(true); clearProblem("name"); }}
+      <TextInput label={t("evidence.name")} value={name} onChange={(value) => { setName(value); setDirty(true); clearProblem("name"); }}
         isRequired hasAutoFocus isDisabled={busy} status={fieldStatus(problems, "name")} />
-      <TextArea label="Description" description="One line on what the evidence shows." value={description} rows={2}
+      <TextArea label={t("evidence.description")} description={t("evidence.oneLineOnWhatTheEvidenceShows")} value={description} rows={2}
         onChange={(value) => { setDescription(value); setDirty(true); clearProblem("description"); }}
         isRequired isDisabled={busy} status={fieldStatus(problems, "description")} />
-      <Selector label="Type" value={type} options={options(ITEM_TYPE_LABELS)} isDisabled={busy}
+      <Selector label={t("evidence.type")} value={type} options={options(ITEM_TYPE_LABELS)} isDisabled={busy}
         onChange={(value) => { if (has(ITEM_TYPE_LABELS, value)) { setType(value); setDirty(true); } }} />
-      <Selector label="How often" value={cadence} options={options(ITEM_CADENCE_LABELS)} isDisabled={busy}
+      <Selector label={t("evidence.howOften")} value={cadence} options={options(ITEM_CADENCE_LABELS)} isDisabled={busy}
         onChange={(value) => { if (has(ITEM_CADENCE_LABELS, value)) { setCadence(value); setDirty(true); } }} />
       {cadence === "periodic" && (
-        <Selector label="Collection interval" description="Evidence older than one interval is stale. Leave empty until you decide."
+        <Selector label={t("evidence.collectionInterval")} description={t("evidence.evidenceOlderThanOneIntervalIsStale")}
           value={interval} options={options(INTERVAL_LABELS)} hasClear isOptional isDisabled={busy}
           onChange={(value) => { setInterval(has(INTERVAL_LABELS, value) ? value : null); setDirty(true); }} />
       )}
-      <TextInput label="Provided by" description="The role that usually provides it, such as HR or Engineering."
+      <TextInput label={t("evidence.providedBy")} description={t("evidence.theRoleThatUsuallyProvidesItSuch")}
         value={providingRole} onChange={(value) => { setProvidingRole(value); setDirty(true); clearProblem("providingRole"); }}
         isRequired isDisabled={busy} status={fieldStatus(problems, "providingRole")} />
-      <Selector label="Need" value={need} options={options(ITEM_NEED_LABELS)} isDisabled={busy}
+      <Selector label={t("evidence.need")} value={need} options={options(ITEM_NEED_LABELS)} isDisabled={busy}
         onChange={(value) => { if (has(ITEM_NEED_LABELS, value)) { setNeed(value); setDirty(true); } }} />
       {need === "required" && (
-        <TextArea label="Required when" description="Leave empty when it is always required." value={requiredWhen} rows={2}
+        <TextArea label={t("evidence.requiredWhen")} description={t("evidence.leaveEmptyWhenItIsAlwaysRequired")} value={requiredWhen} rows={2}
           isOptional isDisabled={busy} onChange={(value) => { setRequiredWhen(value); setDirty(true); }} />
       )}
     </FormDrawer>
@@ -132,6 +135,7 @@ export function NotApplicableDialog({ isOpen, item, busy, error, onSave, onClose
   onSave: (reason: string) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [reason, setReason] = useState("");
   useEffect(() => { if (isOpen) setReason(""); }, [isOpen]);
   const missing = reason.trim() === "";
@@ -144,15 +148,15 @@ export function NotApplicableDialog({ isOpen, item, busy, error, onSave, onClose
     <FormDialog
       isOpen={isOpen}
       onClose={onClose}
-      title="Mark not applicable"
+      title={t("evidence.markNotApplicable")}
       subtitle={item?.name}
       onSubmit={submit}
-      submitLabel="Mark not applicable"
+      submitLabel={t("evidence.markNotApplicable")}
       isSubmitting={busy}
-      disabledReason={missing ? "Enter the reason." : undefined}
+      disabledReason={missing ? t("evidence.enterTheReason") : undefined}
       error={error || undefined}
     >
-      <TextArea label="Reason" description="Why it does not apply to the control. Auditors read it."
+      <TextArea label={t("evidence.reason")} description={t("evidence.whyItDoesNotApplyToThe")}
         value={reason} onChange={setReason} rows={3} isRequired hasAutoFocus isDisabled={busy} />
     </FormDialog>
   );

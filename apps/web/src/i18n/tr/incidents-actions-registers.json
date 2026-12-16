@@ -1736,5 +1736,193 @@
   "filterButton": "Filtre",
   "ownerNeeded": "Yeni sorumlu gerekiyor",
   "loadingExternalFindings": "Dış denetim bulguları yükleniyor",
-  "loadingFindingDetails": "Bulgu ayrıntıları yükleniyor"
+  "loadingFindingDetails": "Bulgu ayrıntıları yükleniyor",
+  "incidentStatus": "Olay durumu",
+  "correctiveActionStatus": "Düzeltici faaliyet durumu",
+  "markActionCompleted": "Faaliyeti tamamlandı olarak işaretle",
+  "returnToOpen": "Açık durumuna döndür",
+  "activityRecordType": "Kayıt türü",
+  "activityRecordLoading": "Kayıt yükleniyor",
+  "activityRecordListFailure": "Kayıtlar yüklenemedi: {{records}}",
+  "activityRecordListError": "Kayıtlar yüklenemedi: {{records}}.",
+  "activityRecordNameFailure": "Seçilen kaydın adı alınamadı: {{record}}",
+  "activityRecordUnavailable": "Kayıt filtresinde seçim yapılabilecek bir liste yok. Diğer filtreler çalışmaya devam eder.",
+  "activityRecordStillFiltered": "Etkinlikler hâlâ bu kayda göre filtreleniyor.",
+  "activityRecordAll": "Tüm {{records}}",
+  "activityRecordNone": "Aramayla eşleşen {{record}} yok",
+  "activityRecordMore": "Daha fazla sonuç var ({{records}}). Listeyi daraltmak için yazmaya devam edin.",
+  "activityRecordValue": "{{record}}: {{name}}",
+  "activityRecordCreated": "Oluşturma tarihi: {{date}}",
+  "activityRecordRevoked": "İptal edildi",
+  "activityRecordDeleted": "Saklama politikası uyarınca silindi",
+  "activityRecordUnnamed": "Ad belirtilmedi",
+  "activityFrom": "Başlangıç (UTC)",
+  "activityTo": "Bitiş (UTC)",
+  "searchActors": "İşlem yapanları ara",
+  "activityEventType": "Olay türü",
+  "searchEventTypes": "Olay türlerini ara",
+  "activityReads": "Görüntüleme olayları",
+  "activityChanges": "Değişiklikler",
+  "activityViewed": "Görüntülemeler",
+  "searchActivity": "Etkinlik ara",
+  "filterActivity": "Etkinlikleri filtrele",
+  "activityWhoWhen": "İşlemi yapan ve zaman",
+  "activityWorkspace": "Çalışma alanı",
+  "activityOlderFailure": "Önceki etkinlikler yüklenemedi",
+  "activityLoadFailure": "Etkinlikler yüklenemedi",
+  "activityRetry": "Çalışma alanındaki kayıtlı etkinlikler yüklenemedi. Tekrar deneyin.",
+  "activityLoadedAt": "<time/> yüklenen olaylar gösteriliyor.",
+  "activityLastPage": "Son yüklenen sayfa gösteriliyor.",
+  "activityViewedOnly": "yalnızca görüntüleme olayları",
+  "activityAllEvents": "görüntülemeler dahil tüm olaylar",
+  "activityActorSummary": "işlemi yapan: {{actors}}",
+  "activityRecordSummary": "kayıt türü: {{type}}",
+  "activityEventSummary": "olay türü: {{types}}",
+  "activityRange": "{{start}} – {{end}} UTC",
+  "activityStart": "{{date}} UTC itibarıyla",
+  "activityEnd": "{{date}} UTC tarihine kadar",
+  "activityQuery": "arama: “{{query}}”",
+  "activityNoMatches": "Eşleşen etkinlik yok",
+  "activityNone": "Henüz etkinlik yok",
+  "activityNoQueryResults": "“{{query}}” aramasıyla eşleşen kayıtlı olay yok.",
+  "activityNoFilterResults": "Bu filtrelerle eşleşen kayıtlı olay yok ({{filters}}).",
+  "activityEmptyHint": "Çalışma alanında kaydedilen değişiklikler burada görünür. Görüntüleme olaylarını incelemek için Görüntülemeler veya Tümü seçeneğine geçin.",
+  "activityRecorded": "Kayıtlı çalışma alanı etkinlikleri",
+  "activityNoOlder": "Bu sayfada daha eski etkinlik yok",
+  "activityAdjustFilters": "Kayıtlı olayları görmek için filtreleri temizleyin veya değiştirin.",
+  "activityPreviousPage": "Daha yeni olayları görmek için önceki sayfaya dönün.",
+  "activityEvents": "Etkinlik kayıtları",
+  "activityEventsOn": "{{date}} tarihli etkinlik kayıtları",
+  "activityCount_zero": "0 olay",
+  "activityCount_one": "{{total}} olay · önce en yeni",
+  "activityCount_other": "{{total}} olay · önce en yeni",
+  "activityDayCount_one": "{{total}} olay",
+  "activityDayCount_other": "{{total}} olay",
+  "activityRecords": {
+    "control": {
+      "label": "Kontrol",
+      "singular": "kontrol",
+      "plural": "kontroller"
+    },
+    "policy": {
+      "label": "Politika",
+      "singular": "politika",
+      "plural": "politikalar"
+    },
+    "document": {
+      "label": "Belge",
+      "singular": "belge",
+      "plural": "belgeler"
+    },
+    "check": {
+      "label": "Kontrol testi",
+      "singular": "kontrol testi",
+      "plural": "kontrol testleri"
+    },
+    "engagement": {
+      "label": "Denetim çalışması",
+      "singular": "denetim çalışması",
+      "plural": "denetim çalışmaları"
+    },
+    "finding": {
+      "label": "Dış denetim bulgusu",
+      "singular": "dış denetim bulgusu",
+      "plural": "dış denetim bulguları"
+    },
+    "statement": {
+      "label": "Uygulanabilirlik Bildirgesi",
+      "singular": "Uygulanabilirlik Bildirgesi",
+      "plural": "Uygulanabilirlik Bildirgeleri"
+    },
+    "scope_entry": {
+      "label": "Kapsam kaydı",
+      "singular": "kapsam kaydı",
+      "plural": "kapsam kayıtları"
+    },
+    "risk": {
+      "label": "Risk",
+      "singular": "risk",
+      "plural": "riskler"
+    },
+    "incident": {
+      "label": "Olay",
+      "singular": "olay",
+      "plural": "olaylar"
+    },
+    "vulnerability": {
+      "label": "Güvenlik açığı",
+      "singular": "güvenlik açığı",
+      "plural": "güvenlik açıkları"
+    },
+    "vendor": {
+      "label": "Tedarikçi",
+      "singular": "tedarikçi",
+      "plural": "tedarikçiler"
+    },
+    "dsr": {
+      "label": "İlgili kişi talebi",
+      "singular": "ilgili kişi talebi",
+      "plural": "ilgili kişi talepleri"
+    },
+    "internal_audit": {
+      "label": "İç denetim",
+      "singular": "iç denetim",
+      "plural": "iç denetimler"
+    },
+    "management_review": {
+      "label": "Yönetimin gözden geçirmesi",
+      "singular": "yönetimin gözden geçirmesi",
+      "plural": "yönetimin gözden geçirmeleri"
+    },
+    "nonconformity": {
+      "label": "Uygunsuzluk",
+      "singular": "uygunsuzluk",
+      "plural": "uygunsuzluklar"
+    },
+    "change": {
+      "label": "Değişiklik kaydı",
+      "singular": "değişiklik kaydı",
+      "plural": "değişiklik kayıtları"
+    },
+    "processing": {
+      "label": "Veri işleme faaliyeti",
+      "singular": "veri işleme faaliyeti",
+      "plural": "veri işleme faaliyetleri"
+    },
+    "trust_center": {
+      "label": "Güven Merkezi",
+      "singular": "Güven Merkezi",
+      "plural": "Güven Merkezi"
+    },
+    "api_token": {
+      "label": "API belirteci",
+      "singular": "API belirteci",
+      "plural": "API belirteçleri"
+    },
+    "custom_rule": {
+      "label": "Özel kural",
+      "singular": "özel kural",
+      "plural": "özel kurallar"
+    },
+    "member": {
+      "label": "Üye ve oturum açma",
+      "singular": "üye",
+      "plural": "üyeler"
+    },
+    "connector": {
+      "label": "Bağlayıcı",
+      "singular": "bağlayıcı",
+      "plural": "bağlayıcılar"
+    },
+    "test": {
+      "label": "Test",
+      "singular": "test",
+      "plural": "testler"
+    },
+    "restore_drill": {
+      "label": "Geri yükleme tatbikatı",
+      "singular": "geri yükleme tatbikatı",
+      "plural": "geri yükleme tatbikatları"
+    }
+  }
 }

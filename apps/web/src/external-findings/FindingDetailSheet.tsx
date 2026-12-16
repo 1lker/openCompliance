@@ -1,6 +1,7 @@
 import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
+import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -299,9 +300,7 @@ export function FindingDetailSheet({
         panelId={panelId("reports")}
         value="reports"
         label={t("reports")}
-        endContent={hasMultipleReportPages
-          ? undefined
-          : <Text type="supporting" hasTabularNumbers>{formatCount(details.reports.length)}</Text>}
+        endContent={<TabCount value={latestReport?.revisionNumber ?? details.reports.length} />}
       />
       {showRemediationTab && (
         <Tab id={tabId("remediation")} panelId={panelId("remediation")} value="remediation" label={t("remediation")} />

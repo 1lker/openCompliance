@@ -1,17 +1,18 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import type { EmailDomains } from "./transport";
 
 export function dnssecText(status: string): string {
   switch (status) {
-    case "validated": return "Validated";
-    case "not_signed": return "Not signed";
-    default: return "Not determinable";
+    case "validated": return connectorText("providers.emailDomains.validated");
+    case "not_signed": return connectorText("providers.emailDomains.notSigned");
+    default: return connectorText("providers.emailDomains.notDeterminable");
   }
 }
 
 /** Capitalises the default resolver description to match the rest of the facts strip. */
 export function resolverLabel(resolver: string): string {
-  if (resolver === "the system resolver") return "System resolver";
+  if (resolver === "the system resolver") return connectorText("providers.emailDomains.systemResolver");
   if (resolver.startsWith("no resolver")) return `No${resolver.slice(2)}`;
   return resolver;
 }
@@ -25,11 +26,11 @@ export function emailDomainsHealth(state: EmailDomains): ConnectionHealthState {
 
 /** How many domains are listed and what their latest results found. */
 export function emailDomainsSummary(state: EmailDomains): string {
-  if (state.domains.length === 0) return "No domain is listed yet.";
+  if (state.domains.length === 0) return connectorText("providers.emailDomains.noDomainIsListedYet");
   const results = state.domains.flatMap((domain) => domain.results);
   const failed = results.filter((result) => result.outcome === "failed").length;
   const insufficient = results.filter((result) => result.outcome === "insufficient_evidence").length;
-  const domains = state.domains.length === 1 ? "1 domain" : `${state.domains.length} domains`;
-  if (results.length === 0) return `${domains}, not checked yet`;
-  return `${domains}, ${failed} failed, ${insufficient} insufficient evidence`;
+  const domains = connectorText("providers.emailDomains.domainsCount", { count: state.domains.length, amount: connectorCount(state.domains.length) });
+  if (results.length === 0) return connectorText("providers.emailDomains.notCheckedYet3", { v0: domains });
+  return connectorText("providers.emailDomains.failedInsufficientEvidence", { v0: domains, v1: connectorCount(failed), v2: connectorCount(insufficient) });
 }

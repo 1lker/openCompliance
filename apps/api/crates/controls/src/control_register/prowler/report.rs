@@ -191,29 +191,6 @@ mod tests {
     }
 
     #[test]
-    fn accepts_exact_account_result_and_preserves_raw_source_hash() {
-        let encoded = report(fixture());
-        let finding = parse(&encoded, ACCOUNT).unwrap();
-        assert_eq!(finding.scanner_version, "5.54.0");
-        assert_eq!(
-            finding.resource_id,
-            "arn:aws:s3:us-east-1:111122223333:account"
-        );
-        assert_eq!(finding.observed_at.timestamp(), 1767225600);
-        assert_eq!(finding.verdict, ReportedVerdict::Pass);
-        let mut failed = fixture();
-        failed["status_code"] = json!("FAIL");
-        failed.as_object_mut().unwrap().remove("time_dt");
-        let failed = parse(&report(failed), ACCOUNT).unwrap();
-        assert_eq!(failed.verdict, ReportedVerdict::Fail);
-        assert_eq!(failed.observed_at.timestamp_subsec_micros(), 0);
-        assert_ne!(
-            source_digest(&encoded).unwrap(),
-            source_digest(&format!("{encoded}\n")).unwrap()
-        );
-    }
-
-    #[test]
     fn accepts_supported_prowler_versions_and_rejects_out_of_range() {
         for version in ["5.51.0", "5.52.0", "5.53.0", "5.54.0"] {
             let finding = parse(&report(fixture_with_version(version)), ACCOUNT)

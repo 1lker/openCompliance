@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -37,6 +38,7 @@ export type EntraDataFailure = {
 };
 
 export function useEntraConnection(access: WorkspaceAccess) {
+  const { t } = useTranslation("evidence-connectors");
   const queryClient = useQueryClient();
   const queryKey = entraConnectionKeys.connection(access);
   const keyRef = useRef(queryKey);
@@ -209,17 +211,17 @@ export function useEntraConnection(access: WorkspaceAccess) {
     try {
       await runMutation.mutateAsync();
       if (signal.aborted) return;
-      toast.done("Run started. The result appears here when it finishes.");
+      toast.done(t("providers.entra.runStartedTheResultAppearsHereWhenIt"));
       await refresh();
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return;
       if (failure instanceof ApiError && failure.status === 409) {
         toast.failed(failure.code === "entra_run_in_progress"
-          ? "A run is already in progress."
-          : "Microsoft Entra ID is disconnected. Reconnect it on Connectors to run the tests.");
+          ? t("providers.common.aRunIsAlreadyInProgress")
+          : t("providers.entra.microsoftEntraIDIsDisconnectedReconnectItOn"));
         await refresh();
       } else {
-        toast.failed("The run could not start. Try again.", { retry: () => void runNow() });
+        toast.failed(t("providers.common.theRunCouldNotStartTryAgain"), { retry: () => void runNow() });
       }
     } finally {
       busy.current = false;
@@ -233,15 +235,15 @@ export function useEntraConnection(access: WorkspaceAccess) {
     busy.current = true;
     try {
       await scheduleMutation.mutateAsync({ schedule, signal });
-      if (!signal.aborted) toast.done(schedule.enabled ? "Schedule saved" : "Schedule turned off");
+      if (!signal.aborted) toast.done(schedule.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       return undefined;
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return undefined;
       if (failure instanceof ApiError && failure.status === 409) {
         await refresh();
-        return "Microsoft Entra ID is disconnected. Reconnect it on Connectors to schedule runs.";
+        return t("providers.entra.microsoftEntraIDIsDisconnectedReconnectItOn2");
       }
-      return schedule.enabled ? "The schedule could not be saved. Try again." : "The schedule could not be disabled. Try again.";
+      return schedule.enabled ? t("providers.common.theScheduleCouldNotBeSavedTryAgain") : t("providers.entra.theScheduleCouldNotBeDisabledTryAgain");
     } finally {
       busy.current = false;
     }
@@ -255,14 +257,14 @@ export function useEntraConnection(access: WorkspaceAccess) {
     try {
       await connectionMutation.mutateAsync(connected);
       if (signal.aborted) return undefined;
-      toast.done(connected ? "Microsoft Entra ID is connected again." : "Microsoft Entra ID is disconnected.");
+      toast.done(connected ? t("providers.entra.microsoftEntraIDIsConnectedAgain") : t("providers.entra.microsoftEntraIDIsDisconnected"));
       await refresh();
       return undefined;
     } catch (failure) {
       if (signal.aborted || rejectScope(failure)) return undefined;
       return connected
-        ? "Microsoft Entra ID could not be reconnected. Try again."
-        : "Microsoft Entra ID could not be disconnected. Try again.";
+        ? t("providers.entra.microsoftEntraIDCouldNotBeReconnectedTry")
+        : t("providers.entra.microsoftEntraIDCouldNotBeDisconnectedTry");
     } finally {
       busy.current = false;
     }

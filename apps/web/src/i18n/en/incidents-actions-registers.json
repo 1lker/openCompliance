@@ -1736,5 +1736,193 @@
   "filterButton": "Filters",
   "ownerNeeded": "Needs a new owner",
   "loadingExternalFindings": "Loading external findings",
-  "loadingFindingDetails": "Loading finding details"
+  "loadingFindingDetails": "Loading finding details",
+  "incidentStatus": "Incident status",
+  "correctiveActionStatus": "Corrective action status",
+  "markActionCompleted": "Mark action completed",
+  "returnToOpen": "Return to open",
+  "activityRecordType": "Record type",
+  "activityRecordLoading": "Loading record",
+  "activityRecordListFailure": "Could not load {{records}}",
+  "activityRecordListError": "Could not load {{records}}.",
+  "activityRecordNameFailure": "Could not name the selected {{record}}",
+  "activityRecordUnavailable": "The Record filter has no list to choose from. The other filters still work.",
+  "activityRecordStillFiltered": "Activity is still filtered by it.",
+  "activityRecordAll": "All {{records}}",
+  "activityRecordNone": "No {{record}} matches this search",
+  "activityRecordMore": "There are more {{records}}. Type more to narrow the list.",
+  "activityRecordValue": "{{record}}: {{name}}",
+  "activityRecordCreated": "Created {{date}}",
+  "activityRecordRevoked": "Revoked",
+  "activityRecordDeleted": "Deleted under retention",
+  "activityRecordUnnamed": "Name not set",
+  "activityFrom": "From (UTC)",
+  "activityTo": "To (UTC)",
+  "searchActors": "Search actors",
+  "activityEventType": "Event type",
+  "searchEventTypes": "Search event types",
+  "activityReads": "Read events",
+  "activityChanges": "Changes",
+  "activityViewed": "Viewed",
+  "searchActivity": "Search activity",
+  "filterActivity": "Filter activity",
+  "activityWhoWhen": "By and time",
+  "activityWorkspace": "Workspace",
+  "activityOlderFailure": "Could not load older activity",
+  "activityLoadFailure": "Could not load activity",
+  "activityRetry": "Recorded workspace activity could not be loaded. Try again.",
+  "activityLoadedAt": "Showing events loaded <time/>.",
+  "activityLastPage": "Showing the last loaded page.",
+  "activityViewedOnly": "viewed events only",
+  "activityAllEvents": "all events including views",
+  "activityActorSummary": "actor: {{actors}}",
+  "activityRecordSummary": "record type: {{type}}",
+  "activityEventSummary": "event type: {{types}}",
+  "activityRange": "{{start}} to {{end}} UTC",
+  "activityStart": "from {{date}} UTC",
+  "activityEnd": "until {{date}} UTC",
+  "activityQuery": "search \"{{query}}\"",
+  "activityNoMatches": "No matching activity",
+  "activityNone": "No activity yet",
+  "activityNoQueryResults": "No recorded events match \"{{query}}\".",
+  "activityNoFilterResults": "No recorded events match these filters ({{filters}}).",
+  "activityEmptyHint": "Recorded workspace changes will appear here. Switch to Viewed or All to inspect read events.",
+  "activityRecorded": "Recorded workspace activity",
+  "activityNoOlder": "No older activity on this page",
+  "activityAdjustFilters": "Clear or adjust your filters to see recorded events.",
+  "activityPreviousPage": "Return to the previous page to see newer events.",
+  "activityEvents": "Activity events",
+  "activityEventsOn": "Activity events on {{date}}",
+  "activityCount_zero": "0 events",
+  "activityCount_one": "{{total}} event · newest first",
+  "activityCount_other": "{{total}} events · newest first",
+  "activityDayCount_one": "{{total}} event",
+  "activityDayCount_other": "{{total}} events",
+  "activityRecords": {
+    "control": {
+      "label": "Control",
+      "singular": "control",
+      "plural": "controls"
+    },
+    "policy": {
+      "label": "Policy",
+      "singular": "policy",
+      "plural": "policies"
+    },
+    "document": {
+      "label": "Document",
+      "singular": "document",
+      "plural": "documents"
+    },
+    "check": {
+      "label": "Check",
+      "singular": "check",
+      "plural": "checks"
+    },
+    "engagement": {
+      "label": "Audit engagement",
+      "singular": "audit engagement",
+      "plural": "audit engagements"
+    },
+    "finding": {
+      "label": "External finding",
+      "singular": "external finding",
+      "plural": "external findings"
+    },
+    "statement": {
+      "label": "Statement of Applicability",
+      "singular": "Statement of Applicability",
+      "plural": "Statements of Applicability"
+    },
+    "scope_entry": {
+      "label": "Scope entry",
+      "singular": "scope entry",
+      "plural": "scope entries"
+    },
+    "risk": {
+      "label": "Risk",
+      "singular": "risk",
+      "plural": "risks"
+    },
+    "incident": {
+      "label": "Incident",
+      "singular": "incident",
+      "plural": "incidents"
+    },
+    "vulnerability": {
+      "label": "Vulnerability",
+      "singular": "vulnerability",
+      "plural": "vulnerabilities"
+    },
+    "vendor": {
+      "label": "Vendor",
+      "singular": "vendor",
+      "plural": "vendors"
+    },
+    "dsr": {
+      "label": "Data subject request",
+      "singular": "data subject request",
+      "plural": "data subject requests"
+    },
+    "internal_audit": {
+      "label": "Internal audit",
+      "singular": "internal audit",
+      "plural": "internal audits"
+    },
+    "management_review": {
+      "label": "Management review",
+      "singular": "management review",
+      "plural": "management reviews"
+    },
+    "nonconformity": {
+      "label": "Nonconformity",
+      "singular": "nonconformity",
+      "plural": "nonconformities"
+    },
+    "change": {
+      "label": "Change record",
+      "singular": "change record",
+      "plural": "change records"
+    },
+    "processing": {
+      "label": "Processing activity",
+      "singular": "processing activity",
+      "plural": "processing activities"
+    },
+    "trust_center": {
+      "label": "Trust Center",
+      "singular": "Trust Center",
+      "plural": "Trust Center"
+    },
+    "api_token": {
+      "label": "API token",
+      "singular": "API token",
+      "plural": "API tokens"
+    },
+    "custom_rule": {
+      "label": "Custom rule",
+      "singular": "custom rule",
+      "plural": "custom rules"
+    },
+    "member": {
+      "label": "Member & sign-in",
+      "singular": "member",
+      "plural": "members"
+    },
+    "connector": {
+      "label": "Connector",
+      "singular": "connector",
+      "plural": "connectors"
+    },
+    "test": {
+      "label": "Test",
+      "singular": "test",
+      "plural": "tests"
+    },
+    "restore_drill": {
+      "label": "Restore drill",
+      "singular": "restore drill",
+      "plural": "restore drills"
+    }
+  }
 }

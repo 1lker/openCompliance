@@ -1,3 +1,4 @@
+import { translate } from "../i18n/controlsFrameworks";
 import { DropdownMenu, DropdownMenuRadioGroup, DropdownMenuRadioItem } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { useIsNarrow } from "./breakpoints";
@@ -13,7 +14,7 @@ export type SortMenuOption<V extends string> = { value: V; label: string };
  */
 export function SortMenu<V extends string>({
   options,
-  label = "Sort",
+  label = translate("sort"),
   currentOrderLabel,
   value,
   onChange,
@@ -26,7 +27,7 @@ export function SortMenu<V extends string>({
 }) {
   const current = options.find((option) => option.value === value) ?? options[0];
   const currentLabel = current?.label ?? "";
-  const accessibleLabel = currentOrderLabel?.(currentLabel) ?? `Sort: ${currentLabel}`;
+  const accessibleLabel = currentOrderLabel?.(currentLabel) ?? translate("sortBy", { order: currentLabel });
   // Below 40rem the order sits beside the search as the sort icon alone; its name says the order.
   const narrow = useIsNarrow();
   return (

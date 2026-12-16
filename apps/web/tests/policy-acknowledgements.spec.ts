@@ -79,6 +79,10 @@ test("identifies staff before any legacy route reads and acknowledges only verif
     const path = new URL(request.url()).pathname;
     // The inbox's unread count is the member's own, read once they are identified.
     if (path === "/api/me/inbox/unread") return;
+    // So are the documents waiting for their signature, listed beside their acknowledgements.
+    if (path === "/api/document-signatures") return;
+    // The sidebar shows the workspace's logo; every member may read the brand, once they are identified.
+    if (path === "/api/workspace/brand") return;
     if (path.startsWith("/api/") && path !== "/api/session" && !path.startsWith("/api/policy-acknowledgements")) forbidden.push(path);
   });
   await page.route("**/api/session", async (route) => {
@@ -266,9 +270,10 @@ test("operators assign the exact published revision and retain active and revoke
   const current = page.getByRole("region", { name: "Current revision", exact: true });
   await expect(current).toContainText("Revision 3");
   await expect(current.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
-  expect(legacyReads + distributionReads).toBe(0);
+  await expect.poll(() => distributionReads).toBe(1);
+  expect(legacyReads).toBe(0);
 
-  await page.getByRole("tab", { name: "Acknowledgements", exact: true }).click();
+  await page.getByRole("tab", { name: /^Acknowledgements\b/ }).click();
   const ackSection = page.getByRole("region", { name: "Distribution", exact: true });
   await expect(ackSection.getByRole("button", { name: "View acknowledgements" })).toHaveCount(0);
   const legacyTable = ackSection.getByRole("table", { name: "Direct policy acknowledgement assignments" });

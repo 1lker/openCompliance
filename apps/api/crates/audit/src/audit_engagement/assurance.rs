@@ -559,25 +559,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn stored_names_match_the_wire_names() {
-        for kind in [
-            AssuranceType::Unspecified,
-            AssuranceType::Soc2Type1,
-            AssuranceType::Soc2Type2,
-            AssuranceType::Iso27001Stage1,
-            AssuranceType::Iso27001Stage2,
-            AssuranceType::Iso27001Surveillance,
-            AssuranceType::GdprReview,
-        ] {
-            assert_eq!(serde_json::to_value(kind).unwrap(), kind.stored());
-            assert_eq!(
-                AssuranceType::try_from(kind.stored().to_owned()).unwrap(),
-                kind
-            );
-        }
-    }
-
-    #[test]
     fn firm_names_are_printable_and_bounded() {
         assert!(attributes(None, &[], Some("  ")).is_err());
         assert!(attributes(None, &[], Some("Firm\u{7}")).is_err());

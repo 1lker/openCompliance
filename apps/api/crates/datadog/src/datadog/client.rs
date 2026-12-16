@@ -27,9 +27,6 @@ use url::Url;
 
 use super::rules::{ArchiveState, LogArchive, LogIndex, Monitor, SecurityRule, SourceError};
 
-#[cfg(test)]
-pub(crate) use open_compliance_connectors::http::retry_after;
-
 /// Official Datadog sites, site labels, and API origins verified from
 /// `https://docs.datadoghq.com/getting_started/site.md` (read 2026-12-08).
 pub(crate) const OFFICIAL_SITES: [(&str, &str, &str); 9] = [
@@ -691,18 +688,6 @@ impl Datadog {
     #[cfg(any(test, feature = "test-support"))]
     pub fn with_backoff_unit(mut self, unit: Duration) -> Self {
         self.backoff_unit = unit;
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_max_body_bytes(mut self, cap: usize) -> Self {
-        self.max_body_bytes = cap;
-        self
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_max_pages(mut self, cap: usize) -> Self {
-        self.max_pages = cap;
         self
     }
 

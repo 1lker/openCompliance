@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -7,7 +9,7 @@ import {
   type JumpcloudConnectRequest,
 } from "./transport";
 
-const ID_RULE = "Use letters, numbers, hyphens or underscores, up to 128 characters.";
+const idRuleText = () => connectorText("providers.jumpcloud.useLettersNumbersHyphensOrUnderscoresUpTo");
 
 export type ConnectDrawerMode = "connect" | "update";
 
@@ -30,6 +32,7 @@ export default function JumpcloudConnectDrawer({
   onSave: (request: JumpcloudConnectRequest) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const [initial] = useState(() => ({
     orgId: mode === "update" && current?.sendOrgHeader ? current.orgId : "",
     providerId: mode === "update" ? (current?.providerId ?? "") : "",
@@ -65,9 +68,9 @@ export default function JumpcloudConnectDrawer({
   return (
     <FormDrawer
       isOpen
-      title={mode === "update" ? "Edit JumpCloud connection" : "Connect JumpCloud"}
-      subtitle="Uses the JumpCloud API key configured on this server. Single-organization administrators can leave both IDs empty."
-      submitLabel={mode === "update" ? "Save connection" : "Connect JumpCloud"}
+      title={mode === "update" ? t("providers.jumpcloud.editJumpCloudConnection") : t("providers.jumpcloud.connectJumpCloud")}
+      subtitle={t("providers.jumpcloud.usesTheJumpCloudAPIKeyConfiguredOnThis")}
+      submitLabel={mode === "update" ? t("providers.common.saveConnection") : t("providers.jumpcloud.connectJumpCloud")}
       isSubmitting={busy}
       isDirty={isDirty}
       error={error || undefined}
@@ -75,28 +78,28 @@ export default function JumpcloudConnectDrawer({
       onClose={onClose}
     >
       <TextInput
-        label="Organization ID"
+        label={t("providers.common.organizationID")}
         isOptional
-        description="Multi-tenant (MSP) accounts only. Leave empty for a single-organization account."
+        description={t("providers.jumpcloud.multiTenantMSPAccountsOnlyLeaveEmptyFor")}
         value={orgId}
         onChange={setOrgId}
         onBlur={() => setTouchedOrgId(true)}
         isDisabled={busy}
         autoComplete="off"
         hasSpellCheck={false}
-        status={showOrgIdError ? { type: "error", message: ID_RULE } : undefined}
+        status={showOrgIdError ? { type: "error", message: idRuleText() } : undefined}
       />
       <TextInput
-        label="Provider ID"
+        label={t("providers.jumpcloud.providerID")}
         isOptional
-        description="Provider (MSP) tenants only, so the administrator MFA check can list every provider administrator."
+        description={t("providers.jumpcloud.providerMSPTenantsOnlySoTheAdministratorMFA")}
         value={providerId}
         onChange={setProviderId}
         onBlur={() => setTouchedProviderId(true)}
         isDisabled={busy}
         autoComplete="off"
         hasSpellCheck={false}
-        status={showProviderIdError ? { type: "error", message: ID_RULE } : undefined}
+        status={showProviderIdError ? { type: "error", message: idRuleText() } : undefined}
       />
     </FormDrawer>
   );

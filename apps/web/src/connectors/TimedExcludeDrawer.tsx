@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useState, type ReactNode } from "react";
@@ -5,8 +6,6 @@ import { isControlDate } from "../controls/transport";
 import { TEXT_MAX } from "../shared/limits";
 import { DateField } from "../ui/DateField";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-
-const DEFAULT_SUBTITLE = "Listed with your reason until the end of the last day, UTC, and not evaluated.";
 
 /** Current UTC calendar date (`YYYY-MM-DD`). */
 export function todayUtc(): string {
@@ -39,13 +38,14 @@ export function TimedExcludeDrawer({
   initialReason = "",
   initialExpiresOn = "",
   size = "default",
-  subtitle = DEFAULT_SUBTITLE,
+  subtitle,
   busy,
   error,
   subject,
   onSave,
   onClose,
 }: TimedExcludeDrawerProps) {
+  const { t } = useTranslation("evidence-connectors");
   const [reason, setReason] = useState(initialReason);
   const [expiresOn, setExpiresOn] = useState<DateInputProps["value"]>(
     (initialExpiresOn || undefined) as DateInputProps["value"],
@@ -54,20 +54,20 @@ export function TimedExcludeDrawer({
   const today = todayUtc();
   const expiry = typeof expiresOn === "string" && isControlDate(expiresOn) ? expiresOn : "";
   const disabledReason = !reason.trim()
-    ? "Give a reason for the exclusion."
+    ? t("connectors.giveAReasonForTheExclusion")
     : !expiry
-      ? "Choose the last day the exclusion covers."
+      ? t("connectors.chooseTheLastDayTheExclusionCovers")
       : expiry < today
-        ? "The exclusion must cover today or a later day."
+        ? t("connectors.theExclusionMustCoverTodayOrA")
         : undefined;
 
   return (
     <FormDrawer
       size={size}
       isOpen={isOpen}
-      title={editing ? "Change exclusion" : "Exclude administrator"}
-      subtitle={subtitle}
-      submitLabel={editing ? "Save exclusion" : "Exclude"}
+      title={editing ? t("connectors.changeExclusion") : t("connectors.excludeAdministrator")}
+      subtitle={subtitle ?? t("connectors.listedWithYourReasonUntilTheEnd")}
+      submitLabel={editing ? t("connectors.saveExclusion") : t("connectors.exclude")}
       isSubmitting={busy}
       isDirty={reason.trim() !== initialReason.trim() || expiry !== initialExpiresOn}
       error={error || undefined}
@@ -77,7 +77,7 @@ export function TimedExcludeDrawer({
     >
       {subject}
       <TextArea
-        label="Reason"
+        label={t("connectors.reason")}
         value={reason}
         onChange={setReason}
         rows={3}
@@ -85,7 +85,7 @@ export function TimedExcludeDrawer({
         isDisabled={busy}
       />
       <DateField
-        label="Excluded until (UTC)"
+        label={t("connectors.excludedUntilUTC")}
         value={expiresOn}
         onChange={setExpiresOn}
         isDisabled={busy}

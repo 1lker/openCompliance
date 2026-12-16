@@ -1,6 +1,9 @@
 import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
+import { TabCount } from "../ui/layout/TabCount";
+import { NONCONFORMITY_STATUS_LABELS } from "./constants";
+import { RecordStatusSelect } from "../ui/status/RecordStatusSelect";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -199,7 +202,7 @@ export default function NonconformityRecord({
   overlays?: ReactNode;
   onBack: () => void;
   onTab: (tab: NonconformityRecordTab) => void;
-  onEdit: (detail: NonconformityDetail) => void;
+  onEdit: (detail: NonconformityDetail, nextStatus?: "open" | "action_completed") => void;
   onReviewEffectiveness: (detail: NonconformityDetail) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -303,9 +306,9 @@ export default function NonconformityRecord({
         panelId={panelId("effectiveness")}
         value="effectiveness"
         label={narrow ? t("reviews") : t("effectivenessReviews")}
-        endContent={<Text type="supporting">{formatCount(detail.effectivenessReviews.length)}</Text>}
+        endContent={<TabCount value={detail.effectivenessReviews.length} />}
       />
-      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("history")} endContent={<Text type="supporting">{formatCount(detail.revisionCount)}</Text>} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("history")} />
     </TabList>
   );
 
@@ -344,34 +347,47 @@ export default function NonconformityRecord({
       arrivalBack={engagementBackLink(pinnedEngagementId)}
       breadcrumbs={crumbs}
       title={nc.title}
-      status={<NonconformityStatusText status={nc.status} />}
+      status={!canEdit && <NonconformityStatusText status={nc.status} />}
       summary={isPinned
         ? t("ncPinnedRevision", { id: nc.id, revision: formatCount(nc.revision) })
         : t("ncRevision", { id: nc.id, revision: formatCount(nc.revision) })}
       headingRef={headingRef}
-      primaryAction={promoteEffectiveness ? (
-        <Button
-          label={t("recordEffectivenessReview")}
-          variant="primary"
-          onClick={() => onReviewEffectiveness(detail)}
-        />
-      ) : canEdit ? (
-        <Button label={t("editDetails")} variant="primary" onClick={() => onEdit(detail)} />
-      ) : canReviewEffectiveness ? (
-        <Button
-          label={t("recordEffectivenessReview")}
-          variant="primary"
-          onClick={() => onReviewEffectiveness(detail)}
-        />
-      ) : undefined}
+      primaryAction={(
+        <>
+          {canEdit && (
+            <RecordStatusSelect
+              label={t("correctiveActionStatus")}
+              value={NONCONFORMITY_STATUS_LABELS[nc.status]}
+              transitions={[
+                {
+                  label: nc.status === "open" ? t("markActionCompleted") : t("returnToOpen"),
+                  onClick: () => onEdit(detail, nc.status === "open" ? "action_completed" : "open"),
+                },
+                ...(canReviewEffectiveness
+                  ? [{ label: t("recordEffectivenessReview"), onClick: () => onReviewEffectiveness(detail) }]
+                  : []),
+              ]}
+            />
+          )}
+          {promoteEffectiveness ? (
+            <Button
+              label={t("recordEffectivenessReview")}
+              variant="primary"
+              onClick={() => onReviewEffectiveness(detail)}
+            />
+          ) : canEdit ? (
+            <Button label={t("editDetails")} variant="primary" onClick={() => onEdit(detail)} />
+          ) : canReviewEffectiveness ? (
+            <Button
+              label={t("recordEffectivenessReview")}
+              variant="primary"
+              onClick={() => onReviewEffectiveness(detail)}
+            />
+          ) : undefined}
+        </>
+      )}
       secondaryActions={promoteEffectiveness && canEdit ? (
         <Button label={t("editDetails")} variant="secondary" onClick={() => onEdit(detail)} />
-      ) : !promoteEffectiveness && canEdit && canReviewEffectiveness ? (
-        <Button
-          label={t("recordEffectivenessReview")}
-          variant="secondary"
-          onClick={() => onReviewEffectiveness(detail)}
-        />
       ) : undefined}
       tabs={tabs}
       tabPanel={{ id: panelId(tab), labelledBy: tabId(tab) }}

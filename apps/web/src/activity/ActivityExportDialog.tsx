@@ -17,10 +17,7 @@ import { Facts, MachineText, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { eventKindLabel, systemActorLabel, VIEWED_EVENT_KIND_SET } from "./eventLabels";
-import {
-  activityRecordTypeLabel,
-  type ActivityQueryFilters,
-} from "./filters";
+import type { ActivityQueryFilters } from "./filters";
 import { exportActivity, type ActivityExportFormat } from "./transport";
 
 function triggerBrowserDownload(blob: Blob, filename: string) {
@@ -189,8 +186,8 @@ export function ActivityExportDialog({
 
   const recordText = filters.recordType
     ? (resolvedRecordLabel
-      ? `${activityRecordTypeLabel(filters.recordType)}: ${resolvedRecordLabel}`
-      : activityRecordTypeLabel(filters.recordType))
+      ? t("activityRecordValue", { record: t(`activityRecords.${filters.recordType}.label`), name: resolvedRecordLabel })
+      : t(`activityRecords.${filters.recordType}.label`))
     : t("allRecords");
 
   const eventTypesText = filters.kinds.length > 0

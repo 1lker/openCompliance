@@ -1,3 +1,4 @@
+import { translate } from "../../i18n/controlsFrameworks";
 import type { ReactNode } from "react";
 import { formOf, StatusMark, type StatusTextSize } from "./StatusMark";
 
@@ -11,10 +12,10 @@ type ReadinessForm = { label: string; form: "done" | "attention" | "plain" };
  * applicable is a plain word.
  */
 export const READINESS_FORMS: Record<RequirementReadiness, ReadinessForm> = {
-  met: { label: "Met", form: "done" },
-  due_soon: { label: "Met, due soon", form: "attention" },
-  not_met: { label: "Not met", form: "attention" },
-  not_applicable: { label: "Not applicable", form: "plain" },
+  met: { get label() { return translate("met"); }, form: "done" },
+  due_soon: { get label() { return translate("metDueSoon"); }, form: "attention" },
+  not_met: { get label() { return translate("notMet"); }, form: "attention" },
+  not_applicable: { get label() { return translate("notApplicableText"); }, form: "plain" },
 };
 
 export function ReadinessText({ state, detail, size }: { state: RequirementReadiness; detail?: ReactNode; size?: StatusTextSize }) {

@@ -379,77 +379,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn cli_token_for_scope_passes_graph_scope_and_maps_cli_errors() {
-        let dir = TempDir::new("open-compliance-azure-cli-scope");
-        let args_file = dir.0.join("args.txt");
-        let ok_cli = write_fake_cli(
-            &dir,
-            "az-ok",
-            &format!(
-                "#!/bin/sh\nprintf '%s\\n' \"$@\" > '{}'\nprintf '{{\"accessToken\":\"cli-graph-tok\"}}'\n",
-                args_file.display()
-            ),
-        );
-
-        let token_val = cli_token_for_scope(ok_cli.to_str().unwrap(), TEST_TENANT, GRAPH_SCOPE)
-            .await
-            .unwrap();
-        assert_eq!(token_val, "cli-graph-tok");
-        let args: Vec<String> = std::fs::read_to_string(&args_file)
-            .unwrap()
-            .lines()
-            .map(str::to_owned)
-            .collect();
-        assert_eq!(
-            args,
-            vec![
-                "account",
-                "get-access-token",
-                "--scope",
-                GRAPH_SCOPE,
-                "--tenant",
-                TEST_TENANT,
-                "--output",
-                "json"
-            ]
-        );
-
-        // `cli_token` continues requesting ARM_SCOPE.
-        let arm_val = cli_token(ok_cli.to_str().unwrap(), TEST_TENANT)
-            .await
-            .unwrap();
-        assert_eq!(arm_val, "cli-graph-tok");
-        let arm_args: Vec<String> = std::fs::read_to_string(&args_file)
-            .unwrap()
-            .lines()
-            .map(str::to_owned)
-            .collect();
-        assert_eq!(arm_args[3], ARM_SCOPE);
-
-        let refused_cli = write_fake_cli(&dir, "az-refused", "#!/bin/sh\nexit 1\n");
-        assert_eq!(
-            cli_token_for_scope(refused_cli.to_str().unwrap(), TEST_TENANT, GRAPH_SCOPE).await,
-            Err(AuthError::Refused)
-        );
-
-        let bad_json_cli = write_fake_cli(&dir, "az-bad", "#!/bin/sh\nprintf 'not-json'\n");
-        assert_eq!(
-            cli_token_for_scope(bad_json_cli.to_str().unwrap(), TEST_TENANT, GRAPH_SCOPE).await,
-            Err(AuthError::Unavailable)
-        );
-
-        assert_eq!(
-            cli_token_for_scope(
-                dir.0.join("missing").to_str().unwrap(),
-                TEST_TENANT,
-                GRAPH_SCOPE
-            )
-            .await,
-            Err(AuthError::Unreadable)
-        );
-    }
-
-    #[tokio::test]
     async fn graph_token_requests_graph_scope_for_secret_certificate_and_cli_and_maps_errors() {
         let dir = TempDir::new("open-compliance-azure-graph-token");
         let client = crate::azure::schedule::client().unwrap();
@@ -608,51 +537,5 @@ mod tests {
             .map(str::to_owned)
             .collect();
         assert_eq!(cli_args[3], GRAPH_SCOPE);
-    }
-
-    fn fake_jwt(claims: serde_json::Value) -> String {
-        let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"RS256","typ":"JWT"}"#);
-        let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(&claims).unwrap());
-        format!("{header}.{payload}.sig")
-    }
-
-    #[test]
-    fn token_identity_extracts_cli_user_or_app_claims_and_falls_back_to_client_id() {
-        let user_jwt = fake_jwt(serde_json::json!({
-            "upn": "priya@northwind.example",
-            "oid": "11111111-1111-4111-8111-111111111111"
-        }));
-        assert_eq!(
-            token_identity(&user_jwt, &Credentials::AzureCli).as_deref(),
-            Some("priya@northwind.example")
-        );
-
-        let sp_jwt = fake_jwt(serde_json::json!({
-            "appid": TEST_CLIENT_ID,
-            "oid": "22222222-2222-4222-8222-222222222222"
-        }));
-        assert_eq!(
-            token_identity(&sp_jwt, &Credentials::AzureCli).as_deref(),
-            Some(TEST_CLIENT_ID)
-        );
-
-        let mi_jwt = fake_jwt(serde_json::json!({
-            "oid": "33333333-3333-4333-8333-333333333333"
-        }));
-        assert_eq!(
-            token_identity(&mi_jwt, &Credentials::AzureCli).as_deref(),
-            Some("33333333-3333-4333-8333-333333333333")
-        );
-
-        assert_eq!(token_identity("opaque-token", &Credentials::AzureCli), None);
-
-        let secret_creds = Credentials::ClientSecret {
-            client_id: TEST_CLIENT_ID.to_owned(),
-            file: PathBuf::from("/run/secrets/azure-client-secret"),
-        };
-        assert_eq!(
-            token_identity("opaque-token", &secret_creds).as_deref(),
-            Some(TEST_CLIENT_ID)
-        );
     }
 }

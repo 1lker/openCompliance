@@ -215,6 +215,15 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
             ),
         )
         .route(
+            "/public/trust-center/{slug}/logo",
+            route_guard::get(
+                Public(
+                    "serves the workspace's logo for the header of its public Trust Center page, only while that page is public",
+                ),
+                trust_center::public_logo,
+            ),
+        )
+        .route(
             "/public/trust-center/{slug}/documents/{id}/download",
             route_guard::get(
                 Public(

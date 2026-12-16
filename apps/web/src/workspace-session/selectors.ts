@@ -33,6 +33,7 @@ export const SETTINGS_SECTION_VIEWS = [
 
 export const PRIVACY_AREA_VIEWS = [
   "data-subject-requests",
+  "cookie-banner",
   "processing-activities",
 ] as const satisfies readonly WorkspaceView[];
 
@@ -57,6 +58,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "program-scope"
     || requestedView === "responsibilities"
     || requestedView === "program-profile"
+    || requestedView === "governance"
     || requestedView === "risk-register"
     || requestedView === "people"
     || requestedView === "incidents"
@@ -110,6 +112,11 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "jira"
     || requestedView === "linear"
     || requestedView === "snyk"
+    || requestedView === "fleet"
+    || requestedView === "sophos-central"
+    || requestedView === "snowflake"
+    || requestedView === "tenable-vm"
+    || requestedView === "qualys-vmdr"
     || requestedView === "people-joins"
     || requestedView === "setup-check"
     || requestedView === "migrations"
@@ -119,6 +126,7 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "prowler-scans"
     || requestedView === "connector-coverage"
     || requestedView === "assets"
+    || requestedView === "cookie-banner"
     || requestedView === "processing-activities"
     || requestedView === "data-subject-requests"
     || requestedView === "vulnerabilities"
@@ -136,14 +144,14 @@ export function isCheckView(view: WorkspaceView): view is "overview" | "evidence
 
 export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedView, "overview" | "evidence"> {
   return view === "engagements" || view === "findings" || view === "internal-audits" || view === "access-reviews" || view === "questionnaires" || view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "ai-assistants"
-    || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "risk-register" || view === "people" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
+    || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "governance" || view === "risk-register" || view === "people" || view === "incidents" || view === "vendors" || view === "changes" || view === "applicability-statements" || view === "policies"
     || view === "assigned-policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "my-work" || view === "inbox" || view === "google-workspace" || view === "email-domains"
     || view === "google-cloud" || view === "slack" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji"
     || view === "azure-devops" || view === "bitbucket" || view === "gitlab"
     || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty"
-    || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "people-joins"
+    || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "fleet" || view === "sophos-central" || view === "snowflake" || view === "tenable-vm" || view === "qualys-vmdr" || view === "people-joins"
     || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
-    || view === "connector-coverage" || view === "assets" || view === "trust-center" || view === "github" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans" || view === "evidence-retention"
+    || view === "connector-coverage" || view === "assets" || view === "trust-center" || view === "github" || view === "cookie-banner" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans" || view === "evidence-retention"
     || view === "settings" || view === "privacy" || view === "audits";
 }
 
@@ -196,6 +204,7 @@ export function isRoleRestricted(
   // those who administer it.
   if (view === "notifications") return access.workspaceId === "demo";
   if (access.role === "participant") return view !== "changes" || access.workspaceId === "demo";
+  if (view === "governance") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "changes") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "google-workspace") return access.role !== "operator";
   // The public demo lists the connectors too, none of them enabled, so each connector's page has a way in.
@@ -212,7 +221,7 @@ export function isRoleRestricted(
   if (view === "vulnerabilities") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";
   return (
-    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "assets" || view === "email-domains" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "people-joins" || view === "processing-activities" || view === "prowler-scans" || view === "evidence-retention")
+    ((view === "controls" || view === "activity" || view === "members" || view === "api-tokens" || view === "program-scope" || view === "responsibilities" || view === "program-profile" || view === "risk-register" || view === "applicability-statements" || view === "policies" || view === "frameworks" || view === "iso27001-isms" || view === "hipaa-risk-assessment" || view === "setup-check" || view === "migrations" || view === "connector-coverage" || view === "assets" || view === "email-domains" || view === "trust-center" || view === "azure" || view === "aws" || view === "entra" || view === "okta" || view === "rippling" || view === "jumpcloud" || view === "supabase" || view === "vercel" || view === "cloudflare" || view === "netlify" || view === "heroku" || view === "render" || view === "digitalocean" || view === "mongodb-atlas" || view === "intune" || view === "jamf-pro" || view === "kandji" || view === "azure-devops" || view === "bitbucket" || view === "gitlab" || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty" || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "fleet" || view === "sophos-central" || view === "snowflake" || view === "tenable-vm" || view === "qualys-vmdr" || view === "people-joins" || view === "cookie-banner" || view === "processing-activities" || view === "prowler-scans" || view === "evidence-retention")
       && (access.role !== "operator" || access.workspaceId === "demo"))
     || (access.role === "tester"
       && (view === "overview" || view === "evidence" || view === "engagements" || view === "github"))
@@ -239,11 +248,13 @@ export function isRouteRestricted(
   evidenceSessionRoute: boolean,
   evidenceRequestsRoute = false,
   evidenceDocumentsRoute = false,
+  evidenceExceptionsRoute = false,
 ): boolean {
   return isRoleRestricted(access, view)
     || (evidenceSessionRoute && access !== undefined && (access.role !== "operator" || access.workspaceId === "demo"))
     || (evidenceRequestsRoute && access !== undefined && !reachesSection(access, "evidenceRegister"))
-    || (evidenceDocumentsRoute && access !== undefined && !reachesSection(access, "evidenceDocuments"));
+    || (evidenceDocumentsRoute && access !== undefined && !reachesSection(access, "evidenceDocuments"))
+    || (evidenceExceptionsRoute && access !== undefined && !reachesSection(access, "exceptionReadiness"));
 }
 
 export function accessFailure(error: unknown): WorkspaceState {

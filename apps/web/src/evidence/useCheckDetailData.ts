@@ -11,6 +11,7 @@ import type { RecordRetentionStatusResponse, RetentionBlocker } from "../evidenc
 import { useCheckRemediation } from "../remediation/useCheckRemediation";
 import type { ApiError } from "../shared/apiError";
 import { meets, reachesSection } from "../workspace-session/capabilities";
+import { linkedControlKeys, readLinkedControls } from "./linkedControlsTransport";
 import { checkRedactionKeys, readCheckRevisionRedactions } from "./redactionTransport";
 
 const IDLE_ACCESS: WorkspaceAccess = { workspaceId: "", memberId: "", role: "participant" };
@@ -60,6 +61,7 @@ export function useCheckDetailData({
   const canPlaceLegalHold = notDemo && reachesSection(access, "manageLegalHolds");
   const canReadRedactions = notDemo && meets(access, "contribution:own_controls");
   const canCreateRedactions = notDemo && meets(access, "program_management:workspace");
+  const canReadLinkedControls = notDemo && reachesSection(access, "receiptControlLinks");
 
   const showFollowUpDraft = Boolean(
     check
@@ -167,11 +169,23 @@ export function useCheckDetailData({
     enabled: redactionsEnabled,
   });
 
+  const linkedControlsEnabled = Boolean(check && access && canReadLinkedControls && revisionDigest);
+  const linkedControls = useInfiniteQuery({
+    queryKey: check && access && revisionDigest
+      ? linkedControlKeys.revision(access, check.id, revisionDigest)
+      : (["check-linked-controls", "idle"] as const),
+    queryFn: ({ pageParam, signal }) =>
+      readLinkedControls(access!, check!.id, revisionDigest!, signal, pageParam),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextBefore,
+    enabled: linkedControlsEnabled,
+  });
+
   useEffect(() => {
-    if (redactions.error instanceof RetentionScopeError) {
+    if (redactions.error instanceof RetentionScopeError || linkedControls.error instanceof RetentionScopeError) {
       onAccessChange?.();
     }
-  }, [redactions.error, onAccessChange]);
+  }, [redactions.error, linkedControls.error, onAccessChange]);
 
   const draft = useCheckDraft(
     access ?? IDLE_ACCESS,
@@ -199,6 +213,7 @@ export function useCheckDetailData({
     (canReadRetention && access !== undefined && recordStatus.isPending && recordStatus.data === undefined)
     || (showAuditorReview && review.state.kind === "loading")
     || (redactionsEnabled && redactions.isPending && redactions.data === undefined)
+    || (linkedControlsEnabled && linkedControls.isPending && linkedControls.data === undefined)
     || (showFollowUpDraft && draft.load.kind === "loading")
     || (isConnectorRemediationOperator && connectorRemediation.state.phase === "loading")
     || (showGithubRemediation && access?.role === "operator" && githubRemediation.state.kind === "loading")
@@ -218,6 +233,7 @@ export function useCheckDetailData({
     resetDraftsRef,
     revisionDigest,
     redactions,
+    linkedControls,
     draft,
     connectorRemediation,
     githubRemediation,

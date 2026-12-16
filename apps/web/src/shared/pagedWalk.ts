@@ -1,8 +1,8 @@
 import { REQUEST_TIMEOUT_MS, withRequestTimeout } from "./timeouts";
 
 /**
- * Default upper bound on sequential pages walked in one client-side scan batch.
- * Shared by GitHub remediation history scans and Activity record-choice walks.
+ * Default upper bound on sequential pages walked in one client-side scan batch, such as a scan of
+ * the GitHub remediation history.
  */
 export const PAGE_WALK_BATCH_PAGES = 5;
 

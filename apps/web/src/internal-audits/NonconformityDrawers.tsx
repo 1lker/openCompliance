@@ -93,6 +93,7 @@ export function seedFromAuditFinding(audit: InternalAuditDetail, finding: Intern
 export function NonconformityFormDrawer({
   access,
   existing,
+  nextStatus,
   seed,
   canManageProgram = true,
   onSaved,
@@ -101,6 +102,7 @@ export function NonconformityFormDrawer({
 }: {
   access: WorkspaceAccess;
   existing: NonconformityDetail | null;
+  nextStatus?: "open" | "action_completed";
   seed?: NonconformitySeed | null;
   canManageProgram?: boolean;
   onSaved: (detail: NonconformityDetail, message: string) => void;
@@ -139,7 +141,7 @@ export function NonconformityFormDrawer({
   const [dueOn, setDueOn] = useState(initial.dueOn);
   const [dueCustomized, setDueCustomized] = useState(Boolean(nc && nc.dueReason));
   const [dueReason, setDueReason] = useState(initial.dueReason);
-  const [status, setStatus] = useState<"open" | "action_completed">(initial.status);
+  const [status, setStatus] = useState<"open" | "action_completed">(nextStatus ?? initial.status);
   const [controlId, setControlId] = useState(initial.controlId);
   const [correction, setCorrection] = useState(initial.correction);
   const [rootCause, setRootCause] = useState(initial.rootCause);

@@ -1,3 +1,4 @@
+import { connectorText } from "../connectors/connectorText";
 /**
  * The connectors whose sign-in at the provider finishes on a page the browser submits. When the route guard
  * refuses that page, the server sends the browser back to the connector's own screen and names the reason in
@@ -5,13 +6,13 @@
  */
 export const CONNECTOR_RETURNS = {
   slack: {
-    name: "Slack",
+    get name() { return connectorText("connectors.slack"); },
     param: "slackError",
     sessionEnded: "slack_session_ended",
     roleNotAllowed: "slack_role_not_allowed",
   },
   "google-workspace": {
-    name: "Google Workspace",
+    get name() { return connectorText("connectors.googleWorkspace"); },
     param: "consentError",
     sessionEnded: "google_session_ended",
     roleNotAllowed: "google_role_not_allowed",
@@ -46,12 +47,12 @@ export function withoutReturnedReason(search: string, returned: ConnectorReturn)
 
 /** The toast for a person who is signed in again by the time the refusal comes back. */
 export function sessionEndedMessage({ name }: ConnectorReturn): string {
-  return `Your session ended before ${name} was connected. Connect again`;
+  return connectorText("connectors.yourSessionEndedBeforeWasConnectedConnect", { name: name });
 }
 
 /** What a member without workspace administration reads when a connector refused their completion. */
 export function roleNotAllowedMessage({ name }: ConnectorReturn): string {
-  return `${name} was not connected. Only an administrator of this workspace can connect it`;
+  return connectorText("connectors.wasNotConnectedOnlyAnAdministratorOf", { name: name });
 }
 
 /** The same, as the sentence a denied screen carries. */

@@ -53,6 +53,7 @@ export type SingleFactAction = "owner" | "severity" | "state" | "engagement";
 export interface SingleFactDialogsProps {
   access: WorkspaceAccess;
   action: SingleFactAction | null;
+  nextState?: Exclude<IncidentState, "closed">;
   incident: IncidentSummary | IncidentDetail | null;
   settings?: IncidentSettings;
   onClose: () => void;
@@ -72,12 +73,12 @@ const REOPEN_STATES: readonly Exclude<IncidentState, "closed">[] = [
   "investigating",
 ];
 
-const stateOptions = NON_CLOSED_STATES.map((value) => ({
+export const stateOptions = NON_CLOSED_STATES.map((value) => ({
   value,
   get label() { return INCIDENT_STATE_LABELS[value]; },
 }));
 
-const reopenStateOptions = REOPEN_STATES.map((value) => ({
+export const reopenStateOptions = REOPEN_STATES.map((value) => ({
   value,
   get label() { return INCIDENT_STATE_LABELS[value]; },
 }));
@@ -256,12 +257,14 @@ function ChangeSeverityDialog({
 }
 
 function ChangeStateDialog({
+  nextState,
   access,
   incident,
   onClose,
   onSaved,
   onAccessChange,
 }: {
+  nextState?: Exclude<IncidentState, "closed">;
   access: WorkspaceAccess;
   incident: IncidentSummary | IncidentDetail;
   onClose: () => void;
@@ -274,9 +277,11 @@ function ChangeStateDialog({
     incident.state !== "closed"
     && incident.csfFunction === defaultCsfFunctionForState(incident.state);
   const [state, setState] = useState<Exclude<IncidentState, "closed">>(
-    incident.state === "closed" ? "investigating" : incident.state,
+    nextState ?? (incident.state === "closed" ? "investigating" : incident.state),
   );
-  const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(incident.csfFunction);
+  const [csfFunction, setCsfFunction] = useState<CsfFunction | null>(
+    nextState && initialPhaseMatchesState ? defaultCsfFunctionForState(nextState) : incident.csfFunction,
+  );
   const [phaseManuallyChosen, setPhaseManuallyChosen] = useState(!initialPhaseMatchesState);
   const [reason, setReason] = useState("");
   const [problem, setProblem] = useState<FieldProblem<"reason"> | null>(null);
@@ -605,6 +610,7 @@ function PinEngagementDialog({
  * Change owner, Change severity, Change status / Reopen, and Pin to audit engagement.
  */
 export function SingleFactDialogs({
+  nextState,
   access,
   action,
   incident,
@@ -648,6 +654,7 @@ export function SingleFactDialogs({
           case "state":
             return (
               <ChangeStateDialog
+                nextState={nextState}
                 key={`state:${active.incident.id}`}
                 access={access}
                 incident={active.incident}

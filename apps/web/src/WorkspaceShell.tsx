@@ -21,10 +21,12 @@ import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
 import { viewPaths, workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
+import { logoSource, workspaceBrandQuery } from "./settings/workspaceBrand";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { AccountMenu } from "./ui/AccountMenu";
 import { followRailHref } from "./ui/CommandMenu";
 import { useDocumentTitle } from "./ui/documentTitle";
+import { WorkspaceLogoMark } from "./ui/layout/BrandMark";
 import { ShellPageContext } from "./ui/layout/PageContext";
 import { PageHostProvider, type ArrivalBackLinkData } from "./ui/layout/PageHostContext";
 import { PublicRailDockSlot, SignedRailDockSlot, WorkspaceShellFrame } from "./ui/layout/WorkspaceShellFrame";
@@ -37,7 +39,6 @@ import {
   resolvePinnedSettingsItem,
   resolveWorkflowNavGroups,
   roleLabels,
-  startHref,
   viewIcons,
   viewLabel,
   views,
@@ -200,6 +201,12 @@ function WorkspacePanelName({ access }: { access: WorkspaceAccess }) {
   return <>{workspaceName ?? "Open Compliance"}</>;
 }
 
+/** The mark beside that name: the workspace's logo once an administrator uploaded one, else the product mark. */
+function WorkspacePanelMark({ access }: { access: WorkspaceAccess }) {
+  const brand = useQuery({ ...workspaceBrandQuery(access), enabled: access.workspaceId !== "demo" });
+  return <WorkspaceLogoMark src={brand.data ? logoSource(brand.data) : undefined} />;
+}
+
 /** The dock of the read-only shell no one is signed in to: Appearance and About, no identity and no Sign out. */
 function PublicRailDock({ onOpenAbout }: { onOpenAbout: () => void }) {
   const { appearance, setAppearance } = useAppearance();
@@ -307,7 +314,7 @@ export default function WorkspaceShell({
   const isPrivacyViewActive =
     view === "privacy"
     || view === "data-subject-requests"
-    || view === "processing-activities";
+    || view === "cookie-banner" || view === "processing-activities";
 
   const bgPrivacyRecordsEnabled = Boolean(
     shouldCheckPrivacyPacks
@@ -405,7 +412,6 @@ export default function WorkspaceShell({
       ? presetLabels(access.presets, access.customRoleName)
       : roleLabels[access.role])
     : undefined;
-  const headingHref = access ? startHref(access) : "/";
 
   const title = view === undefined ? "Page not found" : view === "github" ? providerDisplay.github.label : viewLabel(view, access);
   useDocumentTitle(title);
@@ -450,13 +456,13 @@ export default function WorkspaceShell({
     <WorkspaceShellFrame
       commands={appearanceCommands}
       searchRecords={access ? searchRecords : undefined}
-      headingHref={headingHref}
       publicLinks={publicLinks}
       navGroups={navGroups}
       inbox={inbox}
       pinnedFooterNav={pinnedFooterNav}
       footer={footer}
       workspaceName={access ? <WorkspacePanelName access={access} /> : undefined}
+      workspaceMark={access ? <WorkspacePanelMark access={access} /> : undefined}
       workspaceNote={access && (identity.settled ? identity.isExampleWorkspace : rememberedRail.account?.isExampleWorkspace)
         ? <ExampleWorkspaceTag />
         : undefined}

@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
-# Runs every database-backed Rust test (the #[ignore] tests) against scratch
-# databases on a PostgreSQL server you already run. It never starts containers.
+# Runs every Rust test, the database-backed ones (the #[ignore] tests) included, against
+# scratch databases on a PostgreSQL server you already run. It never starts containers.
 #
 # Usage: scripts/test-database.sh <admin-database-url> [database-name-prefix]
 #   admin-database-url   a role that may create and drop databases, for example
@@ -89,6 +89,15 @@ per_run="$per_run preflight"
 # The scheduled collection catch-up tests activate a sign-in policy of their own: <prefix>_collection_policy.
 per_run="$per_run collection_policy"
 
+# cargo-nextest, when installed, runs every test in its own process and many test binaries at
+# once (configured in .config/nextest.toml); plain `cargo test` runs one binary at a time.
+# NEXTEST_PROFILE picks a nextest profile (the checks workflow uses ci).
+if cargo nextest --version >/dev/null 2>&1; then
+    run_tests='cargo nextest run --locked --workspace --no-fail-fast --run-ignored all'
+else
+    run_tests='cargo test --locked --workspace --no-fail-fast -- --include-ignored'
+fi
+
 main="${prefix}_main"
 if ! database_exists "$main"; then
     sql "CREATE DATABASE $main"
@@ -104,6 +113,7 @@ for name in $per_run; do
     sql "ALTER DATABASE ${prefix}_$name SET lock_timeout = '$LOCK_TIMEOUT'"
 done
 
+# shellcheck disable=SC2086 # run_tests is a command and its arguments
 OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL="$server_url/$main" \
 OPEN_COMPLIANCE_DEPLOYMENT_TEST_DATABASE_URL="$server_url/${prefix}_deploy" \
 OPEN_COMPLIANCE_OIDC_TEST_DATABASE_URL="$server_url/${prefix}_oidc" \
@@ -118,4 +128,4 @@ OPEN_COMPLIANCE_EXAMPLE_TEST_DATABASE_URL="$server_url/${prefix}_example" \
 OPEN_COMPLIANCE_PREFLIGHT_TEST_DATABASE_URL="$server_url/${prefix}_preflight" \
 AWS_CONFIG_FILE=/nonexistent AWS_SHARED_CREDENTIALS_FILE=/nonexistent AWS_EC2_METADATA_DISABLED=true \
     env -u AWS_REGION -u AWS_DEFAULT_REGION -u AWS_PROFILE \
-    cargo test --locked --workspace --no-fail-fast -- --include-ignored
+    $run_tests
