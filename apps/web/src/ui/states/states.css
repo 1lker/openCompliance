@@ -14,21 +14,22 @@
  * ink. Info is neutral: it states a fact, it is not a warning. 12 px corners (one and a half control radii). */
 .astryx-banner-frame {
   --oc-callout-radius: calc(var(--oc-radius-control, 8px) * 1.5);
-  --oc-callout-border: color-mix(in srgb, var(--color-text-primary) 13%, transparent);
-  --oc-callout-fill: color-mix(in srgb, var(--color-text-primary) 2.5%, var(--color-background-surface));
+  --oc-callout-border: var(--color-border);
+  --oc-callout-fill: var(--oc-gray-a2);
   --oc-callout-icon: var(--color-icon-secondary);
 }
 
+/* A toned callout is its hue's subtle background (step 2), subtle border (step 6) and icon (step 11). */
 .astryx-banner-frame:has(> .astryx-banner[data-status="warning"]) {
-  --oc-callout-border: light-dark(color-mix(in srgb, var(--color-border-yellow) 70%, transparent), color-mix(in srgb, var(--color-border-yellow) 45%, transparent));
-  --oc-callout-fill: light-dark(rgb(251 179 21 / 7%), rgb(251 179 21 / 6%));
-  --oc-callout-icon: var(--color-icon-warning);
+  --oc-callout-border: var(--oc-amber-6);
+  --oc-callout-fill: var(--oc-amber-2);
+  --oc-callout-icon: var(--oc-amber-11);
 }
 
 .astryx-banner-frame:has(> .astryx-banner[data-status="error"]) {
-  --oc-callout-border: light-dark(color-mix(in srgb, var(--color-border-red) 75%, transparent), color-mix(in srgb, var(--color-border-red) 45%, transparent));
-  --oc-callout-fill: light-dark(rgb(200 56 57 / 4%), rgb(220 60 61 / 9%));
-  --oc-callout-icon: var(--color-icon-error);
+  --oc-callout-border: var(--oc-red-6);
+  --oc-callout-fill: var(--oc-red-2);
+  --oc-callout-icon: var(--oc-red-11);
 }
 
 /* The card container: one hairline around header and content, the corners clip both. A full-width `section`
@@ -83,7 +84,7 @@
   box-sizing: border-box;
   inline-size: 100%;
   padding: var(--spacing-10) var(--spacing-6);
-  border: 1px dashed color-mix(in srgb, var(--color-text-primary) 20%, transparent);
+  border: 1px dashed var(--oc-gray-a7);
   border-radius: var(--radius-container);
   text-align: center;
 }
@@ -167,7 +168,7 @@
   align-items: center;
   gap: var(--spacing-3);
   padding: var(--spacing-8) var(--spacing-6);
-  border: 1px dashed color-mix(in srgb, var(--color-text-primary) 20%, transparent);
+  border: 1px dashed var(--oc-gray-a7);
   border-radius: var(--radius-container);
   text-align: center;
 }
