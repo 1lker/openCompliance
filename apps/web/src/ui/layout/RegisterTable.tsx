@@ -1,3 +1,4 @@
+import { translate } from "../../i18n/controlsFrameworks";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { pixel, Table, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { VStack } from "@astryxdesign/core/VStack";
@@ -801,7 +802,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
             content: (
               <>
                 <VisuallyHidden>{props.content}</VisuallyHidden>
-                <span className="oc-select-all-label" aria-hidden="true" onClick={clickSelectAll}>Select all</span>
+                <span className="oc-select-all-label" aria-hidden="true" onClick={clickSelectAll}>{translate("selectAll")}</span>
               </>
             ),
           }),

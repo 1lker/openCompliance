@@ -79,6 +79,7 @@ export function useMyWork({
   onAccessChange,
   scope = "mine",
   kinds = EMPTY_KINDS,
+  q = "",
   pages = NO_PAGES,
   onPagesChange,
 }: {
@@ -86,6 +87,7 @@ export function useMyWork({
   onAccessChange: (error?: ApiError) => void;
   scope?: WorkScope;
   kinds?: readonly WorkKind[];
+  q?: string;
   /** The later pages the address names. The address is the one place the page lives, so Back, reload and a refresh keep it. */
   pages?: GroupPages;
   /** Asks the screen to put the pages it names into the address. */
@@ -94,7 +96,7 @@ export function useMyWork({
   const queryClient = useQueryClient();
   const sessionPrefix = useMemo(() => myWorkKeys.all(access), [access]);
   const sessionHash = JSON.stringify(sessionPrefix);
-  const queryKey = useMemo(() => myWorkKeys.queue(access, scope, kinds), [access, scope, kinds]);
+  const queryKey = useMemo(() => myWorkKeys.queue(access, scope, kinds, q), [access, scope, kinds, q]);
   const filterHash = JSON.stringify(queryKey);
 
   const sessionPrefixRef = useRef(sessionPrefix);
@@ -136,7 +138,7 @@ export function useMyWork({
   }, [filterHash, abortGroupRequests]);
 
   const query = useQuery({
-    ...myWorkQuery(access, scope, kinds),
+    ...myWorkQuery(access, scope, kinds, q),
     enabled: !unavailable,
     refetchOnWindowFocus: false,
   });
@@ -225,7 +227,7 @@ export function useMyWork({
       },
     }));
 
-    void loadMyWorkPage(access, key, entry.cursor, withRequestTimeout(controller.signal), { scope, kinds })
+    void loadMyWorkPage(access, key, entry.cursor, withRequestTimeout(controller.signal), { scope, kinds, q })
       .then(
         (page) => {
           if (controller.signal.aborted) return;
@@ -280,7 +282,7 @@ export function useMyWork({
           groupControllers.current.delete(key);
         }
       });
-  }, [access, kinds, scope, withdraw]);
+  }, [access, kinds, q, scope, withdraw]);
 
   /** Reads the queue again and then each later page the address names, keeping the rows on screen until the new ones arrive. */
   const load = useCallback(async (): Promise<void> => {

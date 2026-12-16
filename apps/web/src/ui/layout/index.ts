@@ -4,6 +4,7 @@ export { TextLink, type TextLinkProps } from "./TextLink";
 export { AreaNav, type AreaNavItem, type AreaNavProps } from "./AreaNav";
 export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
 export { CountLinks, type CountLinkItem } from "./CountLinks";
+export { DetailPane, PaneHeader, PaneProperties, type DetailPaneProps, type PaneHeaderProps } from "./DetailPane";
 export { Facts, splitFacts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, FilterSelector, NarrowFilters, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
 export { CatalogueCard, type CatalogueCardProps } from "./CatalogueCard";

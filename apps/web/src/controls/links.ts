@@ -1,3 +1,5 @@
+import { translate } from "../i18n/controlsFrameworks";
+import { type Control } from "./transport";
 import { hrefForViewSearch, workspaceHref } from "../routes/paths";
 
 /** Tabs on a control record page, in Pattern 1 order (DESIGN.md 1.9). */
@@ -5,13 +7,23 @@ export const CONTROL_TABS = ["evidence", "details", "mappings", "history", "acti
 export type ControlTab = (typeof CONTROL_TABS)[number];
 
 export const CONTROL_TAB_LABELS: Record<ControlTab, string> = {
-  evidence: "Evidence",
-  details: "Details",
-  mappings: "Mappings",
-  history: "History",
-  activity: "Activity",
-  comments: "Comments",
+  get evidence() { return translate("evidence"); },
+  get details() { return translate("details"); },
+  get mappings() { return translate("mappings"); },
+  get history() { return translate("history"); },
+  get activity() { return translate("activity"); },
+  get comments() { return translate("comments"); },
 };
+
+/** What a record tab holds, from the control's live section counts; tabs without a count show none. */
+export function sectionCount(control: Control, tab: ControlTab): number | undefined {
+  const counts = control.sectionCounts;
+  if (!counts) return undefined;
+  if (tab === "evidence") return counts.evidenceItems;
+  if (tab === "mappings") return counts.frameworkRequirements + counts.policies + counts.scopeEntries;
+  if (tab === "activity") return counts.activityEvents;
+  return undefined;
+}
 
 export function isControlTab(value: string | null | undefined): value is ControlTab {
   return value != null && (CONTROL_TABS as readonly string[]).includes(value);

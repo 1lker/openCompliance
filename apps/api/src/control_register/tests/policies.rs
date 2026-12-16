@@ -372,3 +372,188 @@ async fn policies_publish_only_reviewed_current_versions_and_retain_the_last_pub
         assert!(event["controlId"].is_null() && event["checkId"].is_null());
     }
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn named_policy_votes_and_signatures_gate_publication() {
+    let pool = crate::test_support::connect_and_migrate_env(
+        "OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL",
+    )
+    .await;
+    let ws = access::random_token().unwrap();
+    let app = crate::app(
+        AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let writer = sign_in(&pool, &app, &ws, "writer", Role::Operator).await;
+    let a = sign_in(&pool, &app, &ws, "a", Role::Operator).await;
+    let b = sign_in(&pool, &app, &ws, "b", Role::Operator).await;
+    let signer = sign_in(&pool, &app, &ws, "signer", Role::Participant).await;
+    let foreign = access::random_token().unwrap();
+    let other = sign_in(&pool, &app, &foreign, "writer", Role::Operator).await;
+    let (_,created)=call(&app,POLICIES,Some(&writer),Some(json!({"workspaceId":ws,"memberId":"writer","requestId":"new","title":"Access","content":"Check every request."}))).await;
+    let id = created["revision"]["policyId"].as_str().unwrap();
+    let base = format!("{POLICIES}/{id}/revisions/1");
+    let participants = format!("{base}/participants");
+    for (duty, target, add) in [
+        ("approver", "writer", true),
+        ("approver", "writer", false),
+        ("approver", "writer", false),
+        ("approver", "a", true),
+        ("approver", "b", true),
+        ("signatory", "a", true),
+        ("signatory", "a", false),
+        ("signatory", "signer", true),
+    ] {
+        let mut body =
+            json!({"workspaceId":ws,"memberId":"writer","duty":duty,"target":target,"add":add});
+        let result = call(&app, &participants, Some(&writer), Some(body.clone())).await;
+        assert_eq!(result.0, StatusCode::OK, "{result:?}");
+        body["workspaceId"] = json!(foreign);
+        assert_eq!(
+            call(&app, &participants, Some(&other), Some(body)).await,
+            (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+        );
+    }
+    let submit = json!({"workspaceId":ws,"memberId":"writer","requestId":"submit"});
+    assert_eq!(
+        call(&app, &format!("{base}/submit"), Some(&writer), Some(submit))
+            .await
+            .0,
+        StatusCode::CREATED
+    );
+    let review = format!("{base}/review");
+    let vote = |member: &str| json!({"workspaceId":ws,"memberId":member,"requestId":"vote","reason":"Verified","decision":"approved"});
+    let first = call(&app, &review, Some(&a), Some(vote("a"))).await;
+    assert_eq!(first.1["revision"]["state"], "in_review", "{first:?}");
+    assert_eq!(
+        call(&app, &review, Some(&a), Some(vote("a"))).await.0,
+        StatusCode::OK
+    );
+    let mut own = vote("writer");
+    own["singleOperator"] = json!(true);
+    assert_eq!(
+        call(&app, &review, Some(&writer), Some(own)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let mut early = vote("b");
+    let today: chrono::NaiveDate = sqlx::query_scalar("SELECT (now() AT TIME ZONE 'UTC')::date")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    early["effectiveFrom"] = json!(today);
+    assert_eq!(
+        call(&app, &review, Some(&b), Some(early)).await.0,
+        StatusCode::CONFLICT
+    );
+    let last = call(&app, &review, Some(&b), Some(vote("b"))).await;
+    assert_eq!(last.1["revision"]["state"], "approved", "{last:?}");
+    let publish = format!("{base}/publish");
+    let publication = json!({"workspaceId":ws,"memberId":"b","requestId":"publish"});
+    assert_eq!(
+        call(&app, &publish, Some(&b), Some(publication.clone()))
+            .await
+            .0,
+        StatusCode::CONFLICT
+    );
+    let (_, tasks) = call(&app, "/api/document-signatures", Some(&signer), None).await;
+    let path = format!(
+        "/api/document-signatures/{}",
+        tasks[0]["id"].as_str().unwrap()
+    );
+    let sign = json!({"workspaceId":ws,"memberId":"signer","fullName":"Morgan Lee","consent":true});
+    assert_eq!(
+        call(&app, &path, Some(&signer), Some(sign.clone())).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(
+            &app,
+            &path,
+            Some(&a),
+            Some(json!({"workspaceId":ws,"memberId":"a"}))
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(
+            &app,
+            &path,
+            Some(&signer),
+            Some(json!({"workspaceId":ws,"memberId":"signer"}))
+        )
+        .await
+        .1["content"],
+        "Check every request."
+    );
+    let reopen = json!({"workspaceId":ws,"memberId":"signer"});
+    assert_eq!(
+        call(&app, &path, Some(&signer), Some(reopen)).await.0,
+        StatusCode::OK
+    );
+    let signed = call(&app, &path, Some(&signer), Some(sign.clone())).await;
+    assert_eq!(signed.0, StatusCode::OK, "{signed:?}");
+    assert_eq!(
+        call(&app, &path, Some(&signer), Some(sign)).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        call(&app, &publish, Some(&b), Some(publication)).await.0,
+        StatusCode::CREATED
+    );
+    // Retries, refused actions and the rolled-back early publication leave no extra events.
+    let (status, activity) = call(
+        &app,
+        "/api/workspace/activity?reads=include",
+        Some(&writer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let events = activity["events"].as_array().unwrap();
+    for (kind, member, actor) in [
+        ("policy_approver_added", "a", Some("writer")),
+        ("policy_approver_added", "b", Some("writer")),
+        ("policy_approver_removed", "writer", Some("writer")),
+        ("policy_signatory_added", "signer", Some("writer")),
+        ("policy_signatory_removed", "a", Some("writer")),
+        ("policy_approval_recorded", "a", None),
+        ("policy_revision_reviewed", "b", None),
+        ("policy_signature_viewed", "signer", None),
+        ("policy_revision_signed", "signer", None),
+    ] {
+        let mut matches = events.iter().filter(|event| {
+            event["kind"] == kind && event["memberId"] == member && event["policyId"] == id
+        });
+        let event = matches.next().unwrap_or_else(|| panic!("missing {kind}"));
+        assert_eq!(event["actorMemberId"].as_str(), actor);
+        assert_eq!(event["policyRevision"], 1);
+        assert!(matches.next().is_none(), "duplicate {kind}");
+    }
+    let unassigned = sign_in(&pool, &app, &ws, "unassigned", Role::Participant).await;
+    for file in ["signed", "certificate"] {
+        let download = format!("{path}/{file}");
+        for denied in [&other, &unassigned] {
+            assert_eq!(
+                call(&app, &download, Some(denied), None).await,
+                (StatusCode::NOT_FOUND, json!({"error":"not_found"}))
+            );
+        }
+    }
+    let (pdf, cert): (Vec<u8>, Vec<u8>) = sqlx::query_as(
+        "SELECT signed_pdf,certificate FROM document_signatures WHERE workspace_id=$1",
+    )
+    .bind(&ws)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(pdf.starts_with(b"%PDF-") && cert.starts_with(b"%PDF-"));
+}

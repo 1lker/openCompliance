@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -8,7 +10,7 @@ import { useMemo, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatDate } from "../ui/format";
+import { formatCount, formatDate } from "../ui/format";
 import {
   Actions,
   EmptyState,
@@ -43,7 +45,7 @@ type PeriodTask =
 
 /** A record count kept on one line when the text wraps. */
 function records(count: number) {
-  return `${count}\u00a0${count === 1 ? "record" : "records"}`;
+  return translate("recordCount", { count, value: formatCount(count) });
 }
 
 /**
@@ -51,9 +53,9 @@ function records(count: number) {
  * many of the counted records it holds, an earlier one never counts.
  */
 function otherRevisionNote(other: EvidencePeriod["otherRevisionEvidence"][number], counted: number) {
-  if (!other.counted) return `${records(other.evidenceCount)} on revision ${other.revision}, not counted: an earlier revision`;
-  if (other.evidenceCount === counted) return `Recorded on revision ${other.revision}, after this period ended`;
-  return `${other.evidenceCount} of ${records(counted)} on revision ${other.revision}, recorded after this period ended`;
+  if (!other.counted) return translate("earlierEvidence", { value: records(other.evidenceCount), second: other.revision });
+  if (other.evidenceCount === counted) return translate("recordedOnRevision1AfterThisPeriodEnded", { value: other.revision });
+  return translate("lateEvidenceCount", { value: formatCount(other.evidenceCount), second: records(counted), third: other.revision });
 }
 
 /**
@@ -62,14 +64,15 @@ function otherRevisionNote(other: EvidencePeriod["otherRevisionEvidence"][number
  * revisions: a later revision counts, an earlier one never.
  */
 function Coverage({ period, revision }: { period: EvidencePeriod; revision: number }) {
+  const { t } = useTranslation("controls-frameworks");
   return (
     <TightStack>
       <PeriodCoverageText state={period.state}
         detail={period.evidenceCount > 0 ? records(period.evidenceCount) : undefined} />
       {period.state === "not_required"
-        ? <Text type="supporting" color="secondary">Under revision {period.revision}</Text>
+        ? <Text type="supporting" color="secondary">{t("underRevisionNumber", { revision: period.revision })}</Text>
         : period.revision !== revision && (
-          <Text type="supporting" color="secondary">Judged under revision {period.revision}</Text>
+          <Text type="supporting" color="secondary">{t("judgedUnderRevisionNumber", { revision: period.revision })}</Text>
         )}
       {period.otherRevisionEvidence.map((other) => (
         <Text key={other.revision} type="supporting" color="secondary">
@@ -86,17 +89,18 @@ function Coverage({ period, revision }: { period: EvidencePeriod; revision: numb
  * request waiting.
  */
 function PeriodRequest({ period }: { period: EvidencePeriod }) {
+  const { t } = useTranslation("controls-frameworks");
   const request = period.request;
-  if (!request) return <Text color="secondary">Not requested</Text>;
+  if (!request) return <Text color="secondary">{t("notRequested")}</Text>;
   return (
     <TightStack>
       <Person person={request.assignee} operator={request.assigneeActive} secondary={request.reassignedFrom
-        ? `Asked instead of ${personName(request.reassignedFrom)}` : undefined} />
+        ? t("askedInsteadOf1", { value: personName(request.reassignedFrom) }) : undefined} />
       {request.submitted
-        ? <Text type="supporting" color="secondary">Submitted</Text>
+        ? <Text type="supporting" color="secondary">{t("submitted")}</Text>
         : request.covered
           ? <Text type="supporting" color="secondary">{lifecycleEntry("evidence_request", "covered").label}</Text>
-          : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "none"} prefix="Due" />}
+          : <DueText date={request.dueOn} state={request.overdue ? "overdue" : "none"} prefix={t("due")} />}
     </TightStack>
   );
 }
@@ -142,6 +146,7 @@ export default function ControlEvidencePeriods({
   onAccessError: (failure: unknown) => boolean;
   onEvidenceChange?: (source: "document" | "request") => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
   const queryClient = useQueryClient();
@@ -181,7 +186,7 @@ export default function ControlEvidencePeriods({
       if (requestId !== null) {
         return (
           <Button
-            label="Submit evidence"
+            label={t("submitEvidence")}
             variant="ghost"
             aria-describedby={describedBy}
             isDisabled={Boolean(task) || busy}
@@ -192,7 +197,7 @@ export default function ControlEvidencePeriods({
       if (canUploadForPeriod(period, canUpload, access.memberId)) {
         return (
           <Button
-            label="Upload evidence"
+            label={t("uploadEvidence")}
             variant="ghost"
             aria-describedby={describedBy}
             isDisabled={Boolean(task) || busy}
@@ -206,19 +211,19 @@ export default function ControlEvidencePeriods({
     const baseWide: TableColumn<PeriodRow>[] = [
       {
         key: "period",
-        header: "Period",
+        header: t("period"),
         width: proportional(1),
         renderCell: (period) => <PeriodDates period={period} id={`evidence-period-${period.start}`} />,
       },
       {
         key: "coverage",
-        header: "Evidence",
+        header: t("evidence"),
         width: proportional(1),
         renderCell: (period) => <Coverage period={period} revision={period.currentRevision} />,
       },
       {
         key: "request",
-        header: "Requested from",
+        header: t("requestedFrom"),
         width: proportional(1),
         renderCell: (period) => <PeriodRequest period={period} />,
       },
@@ -226,7 +231,7 @@ export default function ControlEvidencePeriods({
     if (hasAnyAction) {
       baseWide.push({
         key: "actions",
-        header: <VisuallyHidden>Actions</VisuallyHidden>,
+        header: <VisuallyHidden>{t("actions")}</VisuallyHidden>,
         width: proportional(0.9),
         align: "end",
         renderCell: (period) => {
@@ -239,7 +244,7 @@ export default function ControlEvidencePeriods({
     const narrow: TableColumn<PeriodRow>[] = [
       {
         key: "period",
-        header: "Period",
+        header: t("period"),
         width: proportional(1),
         renderCell: (period) => {
           const periodId = `evidence-period-${period.start}`;
@@ -261,25 +266,25 @@ export default function ControlEvidencePeriods({
 
   return (
     <Region
-      title="Evidence periods"
+      title={t("evidencePeriods")}
       level={sectionLevel}
       headingId="control-evidence-periods-heading"
       meta={<InlineFacts items={evidenceLabelParts(control)} />}
     >
       {state.kind === "loading" && (
-        <RegionSkeleton label="Loading evidence periods" rows={3} />
+        <RegionSkeleton label={t("loadingEvidencePeriods")} rows={3} />
       )}
       {state.kind === "error" && (
-        <PageFailure kind="load" title="Evidence periods could not be loaded." onRetry={retry} />
+        <PageFailure kind="load" title={t("evidencePeriodsCouldNotBeLoaded")} onRetry={retry} />
       )}
       {state.kind === "ready" && state.periods.length === 0 && (
         <EmptyState
           headingLevel={subsectionLevel}
           variant="first-use"
           placement="region"
-          hint={`Edit the control and choose ${evidenceTypeLabel("periodic_manual")} as its evidence type to ask for evidence each period.`}
+          hint={t("editTheControlAndChoose1AsIts", { value: evidenceTypeLabel("periodic_manual") })}
         >
-          No evidence schedule
+          {t("noEvidenceSchedule")}
         </EmptyState>
       )}
       {state.kind === "ready" && state.periods.length > 0 && (
@@ -296,14 +301,14 @@ export default function ControlEvidencePeriods({
       {state.kind === "ready" && state.nextBefore !== null && paging === "error" && (
         <PageFailure
           kind="load"
-          title="Older periods could not be loaded."
+          title={t("olderPeriodsCouldNotBeLoaded")}
           onRetry={() => void loadOlder()}
         />
       )}
       {state.kind === "ready" && state.nextBefore !== null && paging !== "error" && (
         <Actions>
           <Button
-            label="Load older periods"
+            label={t("loadOlderPeriods")}
             variant="secondary"
             isLoading={paging === "loading"}
             onClick={() => void loadOlder()}
@@ -336,10 +341,10 @@ export default function ControlEvidencePeriods({
             onAccessError={onAccessError}
             busy={busy}
             error={pinAction.error}
-            label="Upload evidence"
+            label={t("uploadEvidence")}
             subtitle={`${formatDate(activeTask.period.start)} – ${formatDate(activeTask.period.end)}`}
-            submitLabel="Pin document"
-            uploadSubmitLabel="Upload and pin"
+            submitLabel={t("pinDocument")}
+            uploadSubmitLabel={t("uploadAndPin")}
             initialMode="upload"
             periodRange={{
               start: activeTask.period.start as ISODateString,

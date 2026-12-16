@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
@@ -10,7 +12,7 @@ import {
   type BitbucketConnectionDetails,
 } from "./transport";
 
-const INTERVAL_RULE = `Enter a whole number from 1 to ${MAX_INTERVAL_HOURS}.`;
+const intervalRuleText = () => connectorText("providers.common.enterAWholeNumberFrom1To", { v0: MAX_INTERVAL_HOURS });
 
 /**
  * Connects or verifies a Bitbucket Cloud workspace using the scoped API token from the
@@ -29,6 +31,7 @@ export function ConnectWorkspaceDrawer({
   onConnect: (input: BitbucketConnectRequest) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const initialWorkspace = existing?.bbWorkspace ?? "";
   const initialEmail = existing?.accountEmail ?? "";
   const initialScheduleEnabled = existing?.scheduleEnabled ?? false;
@@ -49,16 +52,16 @@ export function ConnectWorkspaceDrawer({
   const intervalValid = !scheduleEnabled || (/^[0-9]+$/.test(intervalText.trim()) && isInterval(parsedInterval));
 
   const workspaceError = trimmedWorkspace.length === 0
-    ? "Enter the Bitbucket Cloud workspace slug or UUID."
+    ? t("providers.bitbucket.enterTheBitbucketCloudWorkspaceSlugOrUUID")
     : !isValidWorkspaceSlug(trimmedWorkspace)
-      ? "Use lowercase letters, digits, hyphens, underscores, or a workspace UUID."
+      ? t("providers.bitbucket.useLowercaseLettersDigitsHyphensUnderscoresOrA")
       : undefined;
 
   const emailError = trimmedEmail.length > 0 && !isValidEmail(trimmedEmail)
-    ? "Enter a valid Atlassian account email address."
+    ? t("providers.bitbucket.enterAValidAtlassianAccountEmailAddress")
     : undefined;
 
-  const intervalError = !intervalValid ? INTERVAL_RULE : undefined;
+  const intervalError = !intervalValid ? intervalRuleText() : undefined;
   const hasValidationError = Boolean(workspaceError || emailError || intervalError);
 
   const dirty = trimmedWorkspace !== initialWorkspace.trim()
@@ -67,16 +70,16 @@ export function ConnectWorkspaceDrawer({
     || (scheduleEnabled && intervalText.trim() !== initialInterval.trim());
 
   const title = existing?.connected
-    ? "Edit Bitbucket Cloud connection"
+    ? t("providers.bitbucket.editBitbucketCloudConnection")
     : existing
-      ? "Reconnect Bitbucket Cloud workspace"
-      : "Connect Bitbucket Cloud workspace";
+      ? t("providers.bitbucket.reconnectBitbucketCloudWorkspace")
+      : t("providers.bitbucket.connectBitbucketCloudWorkspace");
 
   const submitLabel = existing?.connected
-    ? "Save connection"
+    ? t("providers.bitbucket.saveConnection")
     : existing
-      ? "Reconnect workspace"
-      : "Connect workspace";
+      ? t("providers.bitbucket.reconnectWorkspace")
+      : t("providers.bitbucket.connectWorkspace");
 
   function handleSubmit() {
     setSubmitted(true);
@@ -94,7 +97,7 @@ export function ConnectWorkspaceDrawer({
     <FormDrawer
       isOpen
       title={title}
-      subtitle="Verifies your server credential and connects this Bitbucket Cloud workspace. Tokens are never entered in the browser."
+      subtitle={t("providers.bitbucket.verifiesYourServerCredentialAndConnectsThisBitbucket")}
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={dirty}
@@ -103,8 +106,8 @@ export function ConnectWorkspaceDrawer({
       onClose={onClose}
     >
       <TextInput
-        label="Bitbucket workspace"
-        description="Workspace slug (lowercase letters, digits, hyphens, or underscores) or workspace UUID."
+        label={t("providers.bitbucket.bitbucketWorkspace")}
+        description={t("providers.bitbucket.workspaceSlugLowercaseLettersDigitsHyphensOrUnderscores")}
         value={bbWorkspace}
         onChange={setBbWorkspace}
         onBlur={() => setTouchedWorkspace(true)}
@@ -112,9 +115,9 @@ export function ConnectWorkspaceDrawer({
         status={(submitted || touchedWorkspace) && workspaceError ? { type: "error", message: workspaceError } : undefined}
       />
       <TextInput
-        label="Atlassian account email"
+        label={t("providers.bitbucket.atlassianAccountEmail")}
         isOptional
-        description="Email for Basic authentication with a scoped Atlassian API token."
+        description={t("providers.bitbucket.emailForBasicAuthenticationWithAScopedAtlassian")}
         value={accountEmail}
         onChange={setAccountEmail}
         onBlur={() => setTouchedEmail(true)}
@@ -122,18 +125,18 @@ export function ConnectWorkspaceDrawer({
         status={(submitted || touchedEmail) && emailError ? { type: "error", message: emailError } : undefined}
       />
       <CheckboxInput
-        label="Enable scheduled collection"
-        description="Automatically collect Bitbucket Cloud evidence on a fixed interval in UTC."
+        label={t("providers.common.enableScheduledCollection")}
+        description={t("providers.bitbucket.automaticallyCollectBitbucketCloudEvidenceOnAFixed")}
         value={scheduleEnabled}
         onChange={setScheduleEnabled}
         isDisabled={busy}
       />
       {scheduleEnabled && (
         <TextInput
-          label="Interval (hours)"
+          label={t("providers.common.intervalHours")}
           type="text"
           inputMode="numeric"
-          description={INTERVAL_RULE}
+          description={intervalRuleText()}
           value={intervalText}
           onChange={setIntervalText}
           onBlur={() => setTouchedInterval(true)}

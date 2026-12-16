@@ -5,6 +5,7 @@ import { firstAllowedAuditsHref } from "../audits/AuditsShell";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { openCheckSearch } from "../evidence/route";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
+import { isEvidenceExceptionsRoute } from "../check-exceptions/readinessRoute";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
 import {
@@ -79,7 +80,8 @@ function resolveCanonicalRailHref(
  */
 export function accessScope(search: string): string {
   const view = parseView(search);
-  return view === "evidence" && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search) || isEvidenceRequestsRoute(search))
+  return view === "evidence" && (isFocusedExceptionRoute(search) || isEvidenceDocumentsRoute(search) || isEvidenceRequestsRoute(search)
+    || isEvidenceExceptionsRoute(search))
     ? "evidence-session"
     : view;
 }

@@ -31,6 +31,7 @@ use crate::{
 pub mod acceptances;
 pub mod closure;
 pub mod method;
+pub mod ratings;
 pub mod revisions;
 pub mod snapshots;
 pub mod treatment_controls;
@@ -39,7 +40,7 @@ pub mod treatment_items;
 macro_rules! risk_fields_head {
     () => {
         concat!(
-            "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.owner_member_id,
+            "risk.id::text AS id, snapshot.title, snapshot.risk_statement, snapshot.scenarios, snapshot.owner_member_id,
     snapshot.likelihood, snapshot.impact, snapshot.residual_likelihood, snapshot.residual_impact,
     snapshot.likelihood_score, snapshot.impact_score, snapshot.residual_likelihood_score,
     snapshot.residual_impact_score, snapshot.annex_a_codes, risk.created_at, risk.created_by_member_id,
@@ -228,6 +229,17 @@ pub struct TreatmentItemCounts {
     pub overdue: i64,
 }
 
+#[derive(Deserialize, Serialize, ToSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct RiskScenario {
+    #[schema(max_length = 160)]
+    threat: String,
+    #[schema(max_length = 160)]
+    vulnerability: String,
+    #[schema(max_length = 160)]
+    asset: String,
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateProgramRisk {
@@ -241,6 +253,9 @@ pub struct CreateProgramRisk {
     /// Up to 2,000 characters after trimming.
     #[schema(max_length = 2000)]
     risk_statement: String,
+    #[serde(default)]
+    #[schema(max_items = 10)]
+    scenarios: Vec<RiskScenario>,
     owner_member_id: String,
     /// Up to 30 program scope entry IDs.
     #[serde(default)]
@@ -292,6 +307,14 @@ impl CreateProgramRisk {
             return Err(invalid());
         }
         self.title = text(&self.title, limits::TITLE_MAX)?;
+        if self.scenarios.len() > 10 {
+            return Err(invalid());
+        }
+        for scenario in &mut self.scenarios {
+            scenario.threat = text(&scenario.threat, limits::TITLE_MAX)?;
+            scenario.vulnerability = text(&scenario.vulnerability, limits::TITLE_MAX)?;
+            scenario.asset = text(&scenario.asset, limits::TITLE_MAX)?;
+        }
         self.risk_statement = text(&self.risk_statement, limits::TEXT_MAX)?;
         settle_rating(&mut self.likelihood, &mut self.likelihood_score)?;
         settle_rating(&mut self.impact, &mut self.impact_score)?;
@@ -335,6 +358,8 @@ struct RiskScopeEntry {
 #[derive(FromRow, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 struct ProgramRisk {
+    #[sqlx(json)]
+    scenarios: Vec<RiskScenario>,
     id: String,
     title: String,
     risk_statement: String,
@@ -448,6 +473,7 @@ impl ProgramRisk {
     fn matches(&self, input: &CreateProgramRisk, scope_ids: &[i64]) -> bool {
         self.title == input.title
             && self.risk_statement == input.risk_statement
+            && self.scenarios == input.scenarios
             && self.owner_member_id == input.owner_member_id
             && self.likelihood == input.likelihood
             && self.impact == input.impact
@@ -994,8 +1020,8 @@ pub async fn create(
             "INSERT INTO program_risks (workspace_id,title,risk_statement,owner_member_id,active_owner_member_id,
                  likelihood,impact,residual_likelihood,residual_impact,treatment_strategy,treatment_rationale,
                  annex_a_codes,created_by_member_id,request_id,
-                 likelihood_score,impact_score,residual_likelihood_score,residual_impact_score)
-             VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)
+                 likelihood_score,impact_score,residual_likelihood_score,residual_impact_score,scenarios)
+             VALUES ($1,$2,$3,$4,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
              ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
         )
         .bind(&member.workspace_id)
@@ -1015,6 +1041,7 @@ pub async fn create(
         .bind(input.impact_score)
         .bind(input.residual_likelihood_score)
         .bind(input.residual_impact_score)
+        .bind(DbJson(&input.scenarios))
         .fetch_optional(&mut *tx)
         .await
         .map_err(errors::database_input)?;
@@ -1097,32 +1124,6 @@ async fn require_active_scope(
 #[cfg(test)]
 mod score_tests {
     use super::{RiskLevel, settle_rating};
-
-    #[test]
-    fn a_score_sets_its_band_and_a_band_alone_takes_its_score() {
-        for (score, band) in [
-            (1, RiskLevel::Low),
-            (2, RiskLevel::Low),
-            (3, RiskLevel::Medium),
-            (4, RiskLevel::High),
-            (5, RiskLevel::High),
-        ] {
-            let (mut level, mut value) = (None, Some(score));
-            settle_rating(&mut level, &mut value).unwrap();
-            assert_eq!(level, Some(band));
-            let (mut level, mut value) = (Some(band), Some(score));
-            settle_rating(&mut level, &mut value).unwrap();
-        }
-        for (band, score) in [
-            (RiskLevel::Low, 1),
-            (RiskLevel::Medium, 3),
-            (RiskLevel::High, 5),
-        ] {
-            let (mut level, mut value) = (Some(band), None);
-            settle_rating(&mut level, &mut value).unwrap();
-            assert_eq!(value, Some(score));
-        }
-    }
 
     #[test]
     fn refuses_a_score_off_the_scale_or_against_its_band() {

@@ -63,11 +63,6 @@ const NEW_RULE: RuleIdentity = RuleIdentity {
 
 const ENDPOINT: &str = "/api/connector-coverage";
 
-/// The shipped GitHub and Google Workspace rules, the first two of the catalog.
-const GITHUB_AND_GOOGLE_WORKSPACE_RULES: &[CatalogRule] = SHIPPED.split_at(2).0;
-
-const GOOGLE_WORKSPACE_RULES: &[CatalogRule] = SHIPPED.split_at(2).0.split_at(1).1;
-
 fn at(day: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 11, day, 9, 0, 0).unwrap()
 }

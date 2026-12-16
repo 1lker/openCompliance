@@ -368,3 +368,56 @@ async fn a_device_roster_read_in_part_or_not_at_all_changes_no_device() {
     );
     assert_eq!(device_sync(&pool, &workspace).await, (true, Some(day(3))));
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn aws_system_absence_requires_a_complete_listing_of_the_same_region() {
+    let (pool, workspace) = database("assets-aws").await;
+    let mut tx = pool.begin().await.unwrap();
+    let west = Source {
+        provider: Provider::Aws,
+        source: "123456789012/eu-west-1/EKS",
+        kind: Kind::System,
+    };
+    let east = Source {
+        source: "123456789012/us-east-1/EKS",
+        ..west
+    };
+    let cluster = Observed {
+        provider_id: "api".into(),
+        name: "api".into(),
+        details: Map::from_iter([("ownerTag".into(), json!("Operations"))]),
+    };
+    for source in [west, east] {
+        reconcile(
+            &mut tx,
+            &workspace,
+            source,
+            day(0),
+            Some(std::slice::from_ref(&cluster)),
+        )
+        .await
+        .unwrap();
+    }
+    reconcile(&mut tx, &workspace, west, day(1), None)
+        .await
+        .unwrap();
+    reconcile(&mut tx, &workspace, east, day(1), Some(&[]))
+        .await
+        .unwrap();
+    let rows: Vec<(String, String, DateTime<Utc>, Option<String>)> = sqlx::query_as(
+        "SELECT source, state, last_seen_at, owner_member_id FROM assets
+         WHERE workspace_id = $1 ORDER BY source",
+    )
+    .bind(&workspace)
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(
+        rows,
+        vec![
+            (west.source.into(), "active".into(), day(0), None),
+            (east.source.into(), "not_seen".into(), day(0), None),
+        ]
+    );
+}

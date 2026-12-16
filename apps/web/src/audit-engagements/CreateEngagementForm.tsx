@@ -509,7 +509,7 @@ function CreateEngagementForm({
   const accessValid = isValidIsoDate(accessStartsOn) && isValidIsoDate(accessEndsOn) && accessStartsOn <= accessEndsOn
     && !accessEndsInPast;
   const reviewerOptions = reviewerDirectory.status === "ready"
-    ? reviewerDirectory.reviewers.filter((member) => member.deactivatedAt === null && member.memberId !== access.memberId)
+    ? reviewerDirectory.reviewers.filter((member) => member.memberId !== access.memberId)
       .map((member): PickerPerson => ({
         memberId: member.memberId,
         displayName: memberLabel(member),

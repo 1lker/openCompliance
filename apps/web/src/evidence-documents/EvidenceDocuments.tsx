@@ -1,3 +1,5 @@
+import { evidenceText, evidenceCount } from "../evidence/messages";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -62,7 +64,7 @@ function DocumentTitleLink({
 /** The current version's file, or "Tombstoned" once retention deleted its bytes; the peek lists every version. */
 function currentFile(version: DocumentVersion) {
   const isTombstoned = version.tombstonedAt != null || version.fileName === "[deleted]";
-  return isTombstoned ? "Tombstoned" : <bdi key="file">{version.fileName}</bdi>;
+  return isTombstoned ? evidenceText("evidence.tombstoned") : <bdi key="file">{version.fileName}</bdi>;
 }
 
 function DocumentList({ documents, selectedId, searchQuery, classification, page, pagination, recentlySavedRowId, onRecentlySavedEnd }: {
@@ -75,12 +77,13 @@ function DocumentList({ documents, selectedId, searchQuery, classification, page
   recentlySavedRowId?: string | number | null;
   onRecentlySavedEnd?: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   // One column of two-line rows at every width (list-row spec): the title over owner, classification and the current
   // file, with the last upload's date at the end of that line. The peek keeps the version number and the upload time.
   const columns: TableColumn<EvidenceDocument>[] = [
     {
       key: "title",
-      header: "Document",
+      header: t("evidence.document"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (document) => (
         <RowSummary
@@ -106,7 +109,7 @@ function DocumentList({ documents, selectedId, searchQuery, classification, page
   return (
     <RegisterTable
       kind="records"
-      aria-label="Documents"
+      aria-label={t("evidence.documents")}
       data={documents}
       idKey="id"
       emptyState={false}
@@ -125,6 +128,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const vm = useEvidenceDocuments({ access, search, onNavigateSearch, onAccessChange });
   const [target, setTarget] = useState<UploadTarget | null>(null);
   const savedRowScopeKey = JSON.stringify([vm.filters.search, vm.filters.classification]);
@@ -159,19 +163,19 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   if (documentUnavailable) {
     body = (
       <AstryxEmptyState
-        title="Document unavailable"
-        description="This document could not be found in the current workspace."
+        title={t("evidence.documentUnavailable")}
+        description={t("evidence.thisDocumentCouldNotBeFoundIn")}
         headingLevel={2}
         actions={(
           <ActionLink
             href={hrefForViewSearch(documentsListSearch(vm.filters.search, null, 1, vm.filters.classification))}
-            label="Back to documents"
+            label={t("evidence.backToDocuments")}
           />
         )}
       />
     );
   } else if (list.kind === "loading") {
-    body = <PageSkeleton kind="register" label="Loading documents" rows={3} />;
+    body = <PageSkeleton kind="register" label={t("evidence.loadingDocuments")} rows={3} />;
   } else if (list.kind === "denied") {
     body = (
       <PageUnavailable reason="role" />
@@ -181,8 +185,8 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       <PageFailure
         kind="load"
         headingLevel={2}
-        title="Could not load documents"
-        description="The documents could not be retrieved. Try again."
+        title={t("evidence.couldNotLoadDocuments")}
+        description={t("evidence.theDocumentsCouldNotBeRetrievedTry")}
         onRetry={vm.reload}
       />
     );
@@ -191,9 +195,9 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       <EmptyState
         headingLevel={2}
         variant="first-use"
-        hint="Upload a policy, report or other evidence file."
+        hint={t("evidence.uploadAPolicyReportOrOtherEvidence")}
       >
-        No documents yet
+        {t("evidence.noDocumentsYet")}
       </EmptyState>
     );
   } else {
@@ -205,9 +209,9 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             headingLevel={2}
             variant="no-results"
             placement="region"
-            action={<Button label="Clear filters" variant="secondary" onClick={vm.clearFilters} />}
+            action={<Button label={t("evidence.clearFilters")} variant="secondary" onClick={vm.clearFilters} />}
           >
-            No documents match
+            {t("evidence.noDocumentsMatch")}
           </EmptyState>
         ) : (
           <DocumentList
@@ -217,11 +221,11 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
             classification={vm.filters.classification}
             page={vm.pageNumber}
             pagination={(
-              <RecordPages label="Document pages" page={vm.pageNumber} hasMore={vm.hasNextPage}
+              <RecordPages label={t("evidence.documentPages")} page={vm.pageNumber} hasMore={vm.hasNextPage}
                 pageSize={REGISTER_PAGE_SIZE} itemCount={value.documents.length}
                 isDisabled={vm.pagingBusy} onChange={vm.goToPage}
                 failure={vm.pageFailed
-                  ? { title: "Could not load this page of documents.", onRetry: vm.retryPage, isRetrying: vm.pagingBusy }
+                  ? { title: t("evidence.couldNotLoadThisPageOfDocuments"), onRetry: vm.retryPage, isRetrying: vm.pagingBusy }
                   : undefined} />
             )}
             recentlySavedRowId={recentlySavedRowId}
@@ -236,13 +240,13 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
   // has documents or a filter is on, as the filter row was.
   const filterBar = !documentUnavailable && list.kind === "ready" && (list.value.total > 0 || filtered) ? (
     <FilterBar
-      label="Filter documents"
-      count={list.value.total === 1 ? "1 document" : `${list.value.total} documents`}
+      label={t("evidence.filterDocuments")}
+      count={evidenceCount("documents", list.value.total)}
     >
       <TextInput
-        label="Search documents"
+        label={t("evidence.searchDocuments")}
         isLabelHidden
-        placeholder="Search documents"
+        placeholder={t("evidence.searchDocuments")}
         startIcon="search"
         hasClear
         type="search"
@@ -251,11 +255,11 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
         onKeyDown={vm.onSearchKeyDown}
       />
       <Selector
-        label="Classification"
+        label={t("evidence.classification")}
         isLabelHidden
         value={vm.filters.classification}
         hasClear
-        placeholder="All classifications"
+        placeholder={t("evidence.allClassifications")}
         onChange={(next) => vm.setClassification(next as Classification | null)}
         options={(Object.keys(classificationLabels) as Classification[]).map((key) => ({
           value: key,
@@ -269,7 +273,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
     <PageFailure
       kind="refresh"
       headingLevel={2}
-      title="Documents could not be refreshed"
+      title={t("evidence.documentsCouldNotBeRefreshed")}
       loadedAt={list.loadedAt || undefined}
       onRetry={vm.reload}
     />
@@ -336,7 +340,7 @@ export default function EvidenceDocuments({ access, search, onNavigateSearch, on
       {!documentUnavailable && storageSetUp === false && (
         <ServerCapabilityNotSetUp
           capability="document-storage"
-          consequence="Files cannot be uploaded or downloaded until private storage is set up."
+          consequence={t("evidence.filesCannotBeUploadedOrDownloadedUntil")}
           access={access}
           headingLevel={2}
           showSteps

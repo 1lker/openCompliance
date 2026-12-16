@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -23,6 +24,7 @@ export function useControlEvidence(
   onEvidenceChange?: () => void,
   refreshToken?: number,
 ) {
+  const { t } = useTranslation("controls-frameworks");
   const { id, revision } = control;
   const [stage, setStage] = useState<Stage>("closed");
   const [choices, setChoices] = useState<Choices>();
@@ -85,7 +87,7 @@ export function useControlEvidence(
         checks: [...previous.checks, ...next.checks.filter((check) => !previous.checks.some((item) => item.id === check.id))],
         nextCursor: next.nextCursor,
       } : next);
-    }, "Could not load checks.");
+    }, t("couldNotLoadChecks"));
   }
 
   function inspect(checkId: string) {
@@ -94,7 +96,7 @@ export function useControlEvidence(
       if (signal.aborted) return;
       setPreview(selected);
       setStage("confirm");
-    }, "Could not load that check. Select it again to retry.");
+    }, t("couldNotLoadThatCheckSelectItAgain"));
   }
 
   function back() {
@@ -119,16 +121,16 @@ export function useControlEvidence(
       await attachEvidence(access, id, revision, preview, withRequestTimeout(signal));
       if (signal.aborted) return;
       invalidateControlData(queryClient, access);
-      toast.done("Evidence linked.");
+      toast.done(t("evidenceLinkedText"));
       setStage("closed");
       void loadLinks();
       onEvidenceChange?.();
-    }, "Could not link this evidence. The selection has not changed.");
+    }, t("couldNotLinkThisEvidenceTheSelectionHas"));
   }
 
   return {
     page: list.data, listBusy: list.busy, listError: list.failedPage === 1, list, stage, choices, preview, busy, error,
     loadLinks, choose, inspect, back, close, attach,
-    reloadControl: () => act(onReloadControl, "Could not load the current control revision."),
+    reloadControl: () => act(onReloadControl, t("couldNotLoadTheCurrentControlRevision")),
   };
 }

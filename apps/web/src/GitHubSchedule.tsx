@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { connectorCount } from "./connectors/connectorText";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -116,12 +118,13 @@ function runCoverage(run: Run): Coverage {
 }
 
 function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
+  const { t } = useTranslation("evidence-connectors");
   const explanation = run.reason ? RUN_REASONS.get(run.reason) : undefined;
   const detailItems = [
     explanation && <Text key="explanation" type="supporting" color="secondary">{explanation}</Text>,
     ...run.checkIds.map((id) => (
       <TextLink key={id} href={evidenceHref(id)}>
-        Check {id}
+        {t("connectors.githubSchedule.checkLink", { id })}
       </TextLink>
     )),
   ];
@@ -130,7 +133,7 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
       lead={(
         <InlineRow>
           <Text weight="semibold">
-            Due <DateText value={run.dueAt} withTime />
+            <Trans ns="evidence-connectors" i18nKey="connectors.githubSchedule.runDue" components={{ date: <DateText value={run.dueAt} withTime /> }} />
           </Text>
           <CheckResultBadge result={run.result} />
           <CoverageText coverage={runCoverage(run)} />
@@ -139,11 +142,12 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
       supporting={(
         <InlineFacts
           items={[
-            <Fragment key="observed">Observed <DateText value={run.observedAt} withTime /></Fragment>,
+            <Fragment key="observed"><Trans ns="evidence-connectors" i18nKey="connectors.githubSchedule.runObserved" components={{ date: <DateText value={run.observedAt} withTime /> }} /></Fragment>,
             <Fragment key="window">
-              Window <DateText value={run.windowFrom} withTime /> to <DateText value={run.windowUntil} withTime />
+              <Trans ns="evidence-connectors" i18nKey="connectors.githubSchedule.window"
+                components={{ from: <DateText value={run.windowFrom} withTime />, until: <DateText value={run.windowUntil} withTime /> }} />
             </Fragment>,
-            <Fragment key="rule">Rule version {run.ruleVersion}</Fragment>,
+            <Fragment key="rule">{t("connectors.githubSchedule.ruleVersion", { version: run.ruleVersion })}</Fragment>,
           ]}
         />
       )}
@@ -156,7 +160,7 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
       summary={summary}
       action={onBackfill ? (
         <Button
-          label="Backfill a shorter window"
+          label={t("connectors.githubSchedule.backfill")}
           variant="secondary"
           onClick={onBackfill}
         />
@@ -170,6 +174,7 @@ function RunRow({ run, onBackfill }: { run: Run; onBackfill?: () => void }) {
  * where the schedule is a fact with its actions beside it and the runs are their own region.
  */
 export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (error?: ApiError) => void) {
+  const { t } = useTranslation("evidence-connectors");
   const { workspaceId, memberId } = access;
   // The session this schedule was opened with, presets included: a change of presets alone is a new session.
   const sessionRef = useRef(access);
@@ -306,7 +311,7 @@ export function useGitHubSchedule(access: WorkspaceAccess, onAccessChange: (erro
       if (isAuthError(failure)) {
         if ((await revalidateAccess(failure, signal, "action")) || signal.aborted) return;
       }
-      const message = update ? "Could not update the schedule. Try again." : "Could not load runs. Try again.";
+      const message = update ? t("connectors.githubSchedule.updateFailed") : t("connectors.githubSchedule.runsFailed");
       // The drawer shows a failed save beside its field; a failed disable or run page has no form open, so it is a toast.
       if (action === "save") setError(message);
       else toast.failed(message, { retry: () => void run(action) });
@@ -350,6 +355,7 @@ export default function GitHubSchedule({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const {
     workspaceId, memberId, summary, enabled, changesSchedule, editing, busy, initialError, error, older, backfill,
     setBackfill, canBackfill, backfillSignal, scheduleOpener, lifetime, revalidateAccess, run, retryInitial, openEditor,
@@ -366,7 +372,7 @@ export default function GitHubSchedule({
       {summary.configured && (
         <Button
           ref={scheduleOpener}
-          label={enabled ? "Edit schedule" : "Enable schedule"}
+          label={enabled ? t("connectors.editSchedule") : t("connectors.enableSchedule")}
           variant="secondary"
           isDisabled={busy !== undefined}
           onClick={openEditor}
@@ -374,7 +380,7 @@ export default function GitHubSchedule({
       )}
       {enabled && (
         <Button
-          label="Disable schedule"
+          label={t("connectors.githubSchedule.disableSchedule")}
           variant="secondary"
           isLoading={busy === "disable"}
           isDisabled={busy !== undefined}
@@ -388,7 +394,7 @@ export default function GitHubSchedule({
     <>
       {older && (
         <Button
-          label="Latest runs"
+          label={t("connectors.githubSchedule.latestRuns")}
           variant="secondary"
           isLoading={busy === "latest"}
           isDisabled={busy !== undefined}
@@ -397,7 +403,7 @@ export default function GitHubSchedule({
       )}
       {summary.nextBefore && (
         <Button
-          label="Older runs"
+          label={t("connectors.githubSchedule.olderRuns")}
           variant="secondary"
           isLoading={busy === "older"}
           isDisabled={busy !== undefined}
@@ -411,7 +417,7 @@ export default function GitHubSchedule({
 
   return (
     <Region
-      title="GitHub schedule"
+      title={t("connectors.githubSchedule.githubSchedule")}
       mark={{ kind: "connector", id: "github" }}
       headingId="github-schedule-heading"
       isFocusTarget
@@ -419,9 +425,9 @@ export default function GitHubSchedule({
     >
       {!summary ? (
         initialError ? (
-          <Text color="secondary">Not available</Text>
+          <Text color="secondary">{t("connectors.notAvailable")}</Text>
         ) : (
-          <PendingBox label="Loading GitHub schedule">
+          <PendingBox label={t("connectors.githubSchedule.loadingSchedule")}>
             <ConnectionSkeletonBody />
           </PendingBox>
         )
@@ -430,23 +436,26 @@ export default function GitHubSchedule({
           <ScheduleWarnings summary={summary} />
           {hasScheduleFacts && (
             <Facts>
-              <MetadataListItem label="Schedule">
+              <MetadataListItem label={t("connectors.schedule")}>
                 <LifecycleText kind="test" state={enabled ? "enabled" : "disabled"} />
               </MetadataListItem>
               {summary.configured && enabled && !summary.requiresScopeRefresh && summary.schedule?.nextRunAt && (
-                <MetadataListItem label="Next run">
+                <MetadataListItem label={t("connectors.nextRun")}>
                   <DateText value={summary.schedule.nextRunAt} withTime />
                 </MetadataListItem>
               )}
               {summary.coverage && (
-                <MetadataListItem label="Coverage">
+                <MetadataListItem label={t("connectors.githubSchedule.coverage")}>
                   <CollectionCoverageText coverage={summary.coverage} />
                 </MetadataListItem>
               )}
               {summary.repositories && (
-                <MetadataListItem label="Repositories">
+                <MetadataListItem label={t("connectors.repositories")}>
                   <Text hasTabularNumbers>
-                    {summary.repositories.complete} of {summary.repositories.selected} selected repositories complete
+                    {t("connectors.githubSchedule.repositoriesComplete", {
+                      complete: connectorCount(summary.repositories.complete),
+                      selected: connectorCount(summary.repositories.selected),
+                    })}
                   </Text>
                 </MetadataListItem>
               )}
@@ -473,14 +482,14 @@ export default function GitHubSchedule({
                 }}
               />
               <Actions>
-                <Button label="Close backfill" variant="ghost" onClick={() => setBackfill(undefined)} />
+                <Button label={t("connectors.githubSchedule.closeBackfill")} variant="ghost" onClick={() => setBackfill(undefined)} />
               </Actions>
             </ContentStack>
           )}
           {hasScheduleFacts && <Divider />}
           <Region
             level={3}
-            title="Run history"
+            title={t("connectors.githubSchedule.history")}
             headingId="github-runs-heading"
             actions={runHistoryActions}
           >
@@ -500,7 +509,7 @@ export default function GitHubSchedule({
               </DividerRows>
             ) : (
               <Text as="p" color="secondary">
-                Scheduled runs will appear here.
+                {t("connectors.githubSchedule.noRuns")}
               </Text>
             )}
           </Region>
@@ -523,8 +532,6 @@ export default function GitHubSchedule({
   );
 }
 
-const SCHEDULE_SUBTITLE = "Scheduled runs collect from the last complete checkpoint, in UTC.";
-
 /** Whether the GitHub page shows the Schedule fact: until the first read answers, and then with a connection or a schedule. */
 export function showsGitHubSchedule({ summary }: GitHubScheduleState): boolean {
   return !summary || summary.configured || Boolean(summary.schedule);
@@ -532,20 +539,21 @@ export function showsGitHubSchedule({ summary }: GitHubScheduleState): boolean {
 
 /** Why the schedule cannot run as saved: no GitHub App connection, or a schedule saved against another installation. */
 function ScheduleWarnings({ summary }: { summary: Summary }) {
+  const { t } = useTranslation("evidence-connectors");
   return (
     <>
       {!summary.configured && (
         <Banner
           status="warning"
-          title={<Heading level={3}>GitHub connection unavailable</Heading>}
-          description="Configure a GitHub App connection to schedule checks."
+          title={<Heading level={3}>{t("connectors.githubSchedule.unavailable")}</Heading>}
+          description={t("connectors.githubSchedule.configure")}
         />
       )}
       {summary.requiresScopeRefresh && (
         <Banner
           status="warning"
-          title={<Heading level={3}>GitHub schedule connection changed</Heading>}
-          description="Save the schedule again to use the current GitHub App installation."
+          title={<Heading level={3}>{t("connectors.githubSchedule.changed")}</Heading>}
+          description={t("connectors.githubSchedule.resave")}
         />
       )}
     </>
@@ -566,12 +574,13 @@ export function scheduleNextRun({ summary, enabled }: GitHubScheduleState): stri
  * Once it is on, its actions sit beside the Schedule fact.
  */
 export function EnableGitHubSchedule({ state }: { state: GitHubScheduleState }) {
+  const { t } = useTranslation("evidence-connectors");
   const { summary, enabled, changesSchedule, busy, scheduleOpener, openEditor } = state;
   if (!summary?.configured || enabled || !changesSchedule) return null;
   return (
     <Button
       ref={scheduleOpener}
-      label="Enable schedule"
+      label={t("connectors.enableSchedule")}
       variant="secondary"
       isDisabled={busy !== undefined}
       onClick={openEditor}
@@ -584,19 +593,20 @@ export function EnableGitHubSchedule({ state }: { state: GitHubScheduleState }) 
  * is on, for the roles that may change it.
  */
 export function GitHubScheduleFact({ state }: { state: GitHubScheduleState }) {
+  const { t } = useTranslation("evidence-connectors");
   const { summary, enabled, changesSchedule, busy, scheduleOpener, openEditor, run } = state;
   if (!summary) {
-    return state.initialError ? <Text color="secondary">Not available</Text> : <CellPendingSkeleton />;
+    return state.initialError ? <Text color="secondary">{t("connectors.notAvailable")}</Text> : <CellPendingSkeleton />;
   }
   const interval = summary.schedule?.intervalHours;
-  if (!enabled || interval === undefined) return <Text>Off</Text>;
+  if (!enabled || interval === undefined) return <Text>{t("connectors.githubSchedule.off")}</Text>;
   return (
     <InlineRow>
       <Text>{intervalText(interval)}</Text>
       {changesSchedule && summary.configured && (
         <Button
           ref={scheduleOpener}
-          label="Edit schedule"
+          label={t("connectors.editSchedule")}
           variant="ghost"
           isDisabled={busy !== undefined}
           onClick={openEditor}
@@ -604,7 +614,7 @@ export function GitHubScheduleFact({ state }: { state: GitHubScheduleState }) {
       )}
       {changesSchedule && (
         <Button
-          label="Disable schedule"
+          label={t("connectors.githubSchedule.disableSchedule")}
           variant="ghost"
           isLoading={busy === "disable"}
           isDisabled={busy !== undefined}
@@ -617,6 +627,7 @@ export function GitHubScheduleFact({ state }: { state: GitHubScheduleState }) {
 
 /** The schedule's interval form on the GitHub page: the shared connector `ScheduleDialog`. */
 export function GitHubScheduleDialog({ state }: { state: GitHubScheduleState }) {
+  const { t } = useTranslation("evidence-connectors");
   const { summary, editing, busy, error, run, closeEditor } = state;
   return (
     <OverlayPresence value={summary?.configured && editing ? summary : null}>
@@ -626,7 +637,7 @@ export function GitHubScheduleDialog({ state }: { state: GitHubScheduleState }) 
           intervalHours={activeSummary.schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS}
           busy={busy === "save"}
           error={error}
-          subtitle={SCHEDULE_SUBTITLE}
+          subtitle={t("connectors.githubSchedule.scheduleHint")}
           onSave={(hours) => void run("save", hours)}
           onClose={closeEditor}
         />
@@ -640,6 +651,7 @@ export function GitHubScheduleDialog({ state }: { state: GitHubScheduleState }) 
  * backfill where a run hit the source's window limit. A failed first read says so here, with Retry.
  */
 export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
+  const { t } = useTranslation("evidence-connectors");
   const {
     workspaceId, memberId, summary, initialError, busy, older, backfill, setBackfill, canBackfill, backfillSignal,
     lifetime, revalidateAccess, run, retryInitial,
@@ -650,7 +662,7 @@ export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
     <>
       {older && (
         <Button
-          label="Latest runs"
+          label={t("connectors.githubSchedule.latestRuns")}
           variant="secondary"
           isLoading={busy === "latest"}
           isDisabled={busy !== undefined}
@@ -659,7 +671,7 @@ export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
       )}
       {summary.nextBefore && (
         <Button
-          label="Older runs"
+          label={t("connectors.githubSchedule.olderRuns")}
           variant="secondary"
           isLoading={busy === "older"}
           isDisabled={busy !== undefined}
@@ -670,12 +682,12 @@ export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
   ) : undefined;
 
   return (
-    <Region title="Run history" headingId="github-runs-heading" isFocusTarget actions={actions}>
+    <Region title={t("connectors.githubSchedule.history")} headingId="github-runs-heading" isFocusTarget actions={actions}>
       {!summary ? (
         initialError ? (
-          <PageFailure kind="load" title="Could not load the GitHub schedule" onRetry={retryInitial} />
+          <PageFailure kind="load" title={t("connectors.githubSchedule.loadFailed")} onRetry={retryInitial} />
         ) : (
-          <PendingBox label="Loading GitHub schedule">
+          <PendingBox label={t("connectors.githubSchedule.loadingSchedule")}>
             <ConnectionSkeletonBody />
           </PendingBox>
         )
@@ -685,14 +697,17 @@ export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
           {(summary.coverage || summary.repositories) && (
             <Facts>
               {summary.coverage && (
-                <MetadataListItem label="Coverage">
+                <MetadataListItem label={t("connectors.githubSchedule.coverage")}>
                   <CollectionCoverageText coverage={summary.coverage} />
                 </MetadataListItem>
               )}
               {summary.repositories && (
-                <MetadataListItem label="Repositories">
+                <MetadataListItem label={t("connectors.repositories")}>
                   <Text hasTabularNumbers>
-                    {summary.repositories.complete} of {summary.repositories.selected} selected repositories complete
+                    {t("connectors.githubSchedule.repositoriesComplete", {
+                      complete: connectorCount(summary.repositories.complete),
+                      selected: connectorCount(summary.repositories.selected),
+                    })}
                   </Text>
                 </MetadataListItem>
               )}
@@ -719,7 +734,7 @@ export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
                 }}
               />
               <Actions>
-                <Button label="Close backfill" variant="ghost" onClick={() => setBackfill(undefined)} />
+                <Button label={t("connectors.githubSchedule.closeBackfill")} variant="ghost" onClick={() => setBackfill(undefined)} />
               </Actions>
             </ContentStack>
           )}
@@ -739,7 +754,7 @@ export function GitHubRunHistory({ state }: { state: GitHubScheduleState }) {
             </DividerRows>
           ) : (
             <Text as="p" color="secondary">
-              Scheduled runs will appear here.
+              {t("connectors.githubSchedule.noRuns")}
             </Text>
           )}
         </>

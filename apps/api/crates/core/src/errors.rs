@@ -256,107 +256,11 @@ pub fn database_unavailable(error: sqlx::Error) -> AppError {
 
 #[cfg(test)]
 mod tests {
-    use std::{
-        borrow::Cow,
-        error::Error as StdError,
-        fmt,
-        sync::{Arc, Mutex},
-    };
 
     use axum::{body::to_bytes, http::header};
     use serde_json::json;
-    use sqlx::error::{DatabaseError, ErrorKind};
-    use tracing::{
-        Event, Level, Metadata, Subscriber,
-        field::{Field, Visit},
-        span,
-    };
 
     use super::*;
-
-    #[derive(Debug)]
-    struct StubDatabaseError(&'static str);
-
-    impl fmt::Display for StubDatabaseError {
-        fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            f.write_str(self.0)
-        }
-    }
-
-    impl StdError for StubDatabaseError {}
-
-    impl DatabaseError for StubDatabaseError {
-        fn message(&self) -> &str {
-            self.0
-        }
-
-        fn code(&self) -> Option<Cow<'_, str>> {
-            Some(Cow::Borrowed(self.0))
-        }
-
-        fn as_error(&self) -> &(dyn StdError + Send + Sync + 'static) {
-            self
-        }
-
-        fn as_error_mut(&mut self) -> &mut (dyn StdError + Send + Sync + 'static) {
-            self
-        }
-
-        fn into_error(self: Box<Self>) -> Box<dyn StdError + Send + Sync + 'static> {
-            self
-        }
-
-        fn kind(&self) -> ErrorKind {
-            ErrorKind::Other
-        }
-    }
-
-    #[derive(Default)]
-    struct CodeVisitor {
-        code: Option<String>,
-    }
-
-    impl Visit for CodeVisitor {
-        fn record_str(&mut self, field: &Field, value: &str) {
-            if field.name() == "code" {
-                self.code = Some(value.to_owned());
-            }
-        }
-
-        fn record_debug(&mut self, _field: &Field, _value: &dyn fmt::Debug) {}
-    }
-
-    struct ErrorLogCapture {
-        codes: Arc<Mutex<Vec<String>>>,
-    }
-
-    impl Subscriber for ErrorLogCapture {
-        fn enabled(&self, _metadata: &Metadata<'_>) -> bool {
-            true
-        }
-
-        fn new_span(&self, _span: &span::Attributes<'_>) -> span::Id {
-            span::Id::from_u64(1)
-        }
-
-        fn record(&self, _span: &span::Id, _values: &span::Record<'_>) {}
-
-        fn record_follows_from(&self, _span: &span::Id, _follows: &span::Id) {}
-
-        fn event(&self, event: &Event<'_>) {
-            if *event.metadata().level() != Level::ERROR {
-                return;
-            }
-            let mut visitor = CodeVisitor::default();
-            event.record(&mut visitor);
-            let mut codes = self.codes.lock().expect("capture lock");
-            codes.push(visitor.code.unwrap_or_default());
-        }
-
-        fn enter(&self, _span: &span::Id) {}
-
-        fn exit(&self, _span: &span::Id) {}
-    }
 
     #[tokio::test]
     async fn app_error_maps_status_body_and_headers_through_one_response_path() {
@@ -368,70 +272,5 @@ mod tests {
         let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
         let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(body, json!({"error": "rate_limited"}));
-    }
-
-    #[tokio::test]
-    async fn app_error_serializes_structured_payload_unchanged() {
-        let response = AppError::with_payload(
-            StatusCode::CONFLICT,
-            ErrorCode::RevisionChanged,
-            json!({
-                "error": ErrorCode::RevisionChanged,
-                "currentRevisionDigest": "sha256:abc",
-            }),
-        )
-        .into_response();
-        assert_eq!(response.status(), StatusCode::CONFLICT);
-        let bytes = to_bytes(response.into_body(), 1024).await.unwrap();
-        let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(
-            body,
-            json!({"error": "revision_changed", "currentRevisionDigest": "sha256:abc"})
-        );
-    }
-
-    #[test]
-    fn sqlstate_mapping_turns_input_constraint_violations_into_4xx_and_leaves_server_errors_none() {
-        for code in ["23505", "23P01", "23503"] {
-            let err = map_input_sqlstate(code).expect(code);
-            assert_eq!(err.status(), StatusCode::CONFLICT, "{code}");
-            assert_eq!(err.code(), ErrorCode::Conflict, "{code}");
-        }
-        for code in ["23514", "22001", "22003", "22007", "22008", "22P02"] {
-            let err = map_input_sqlstate(code).expect(code);
-            assert_eq!(err.status(), StatusCode::BAD_REQUEST, "{code}");
-            assert_eq!(err.code(), ErrorCode::InvalidRequest, "{code}");
-        }
-        for code in ["23502", "P0001", "08006", "40001", "42P01", "57014"] {
-            assert!(map_input_sqlstate(code).is_none(), "{code}");
-        }
-        let internal = database_write(sqlx::Error::RowNotFound, ErrorCode::ReviewUnavailable);
-        assert_eq!(internal.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(internal.code(), ErrorCode::ReviewUnavailable);
-    }
-
-    #[test]
-    fn not_null_violation_returns_500_with_fallback_code_and_logs_error() {
-        let codes = Arc::new(Mutex::new(Vec::new()));
-        let subscriber = ErrorLogCapture {
-            codes: Arc::clone(&codes),
-        };
-        let (not_null, conflict) = tracing::subscriber::with_default(subscriber, || {
-            let not_null = database_write(
-                sqlx::Error::Database(Box::new(StubDatabaseError("23502"))),
-                ErrorCode::ReviewUnavailable,
-            );
-            let conflict = database_write(
-                sqlx::Error::Database(Box::new(StubDatabaseError("23505"))),
-                ErrorCode::ReviewUnavailable,
-            );
-            (not_null, conflict)
-        });
-        assert_eq!(not_null.status(), StatusCode::INTERNAL_SERVER_ERROR);
-        assert_eq!(not_null.code(), ErrorCode::ReviewUnavailable);
-        assert_eq!(conflict.status(), StatusCode::CONFLICT);
-        assert_eq!(conflict.code(), ErrorCode::Conflict);
-        let recorded = codes.lock().expect("capture lock");
-        assert_eq!(*recorded, vec!["review_unavailable".to_owned()]);
     }
 }

@@ -5,6 +5,7 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useId, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { openThreadsFact } from "../comments/transport";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { useIsNarrow } from "../ui/breakpoints";
 import {
@@ -61,6 +62,8 @@ const REVIEW_OPTIONS: { value: PolicyReviewFilter; label: string }[] = [
 ];
 
 type Props = {
+  /** Open comment threads by policy ID; a policy not listed has none. */
+  openThreads?: ReadonlyMap<string, number>;
   policies: Policy[];
   /** True when at least one page has loaded for the current query. */
   hasPage: boolean;
@@ -153,7 +156,8 @@ function inForceText(policy: Policy) {
  * One policy as a list row: the title, its state at the end of the title line, and one muted line with the owner,
  * the revision in force and the next review. The title link is described by the state and that line.
  */
-function PolicyRow({ policy, disabled, isCurrent, onSelect, linkRef }: {
+function PolicyRow({ policy, openThreads, disabled, isCurrent, onSelect, linkRef }: {
+  openThreads: number | undefined;
   policy: Policy;
   disabled: boolean;
   isCurrent: boolean;
@@ -187,6 +191,8 @@ function PolicyRow({ policy, disabled, isCurrent, onSelect, linkRef }: {
         />
       )}
       metaId={factsId}
+      // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
+      date={openThreadsFact(openThreads)}
     />
   );
 }
@@ -218,6 +224,7 @@ export default function PolicyRegister({
   sections,
   selectAll,
   sectionsBusy = false,
+  openThreads,
 }: Props) {
   const narrow = useIsNarrow();
   // One row per policy (list-row spec): the title, its state at the end of the title line, and one muted line with
@@ -227,6 +234,7 @@ export default function PolicyRegister({
       key: "title", header: "Policy", width: proportional(1, { minWidth: 0 }),
       renderCell: (policy) => (
         <PolicyRow
+          openThreads={openThreads?.get(policy.id)}
           policy={policy}
           disabled={!canOpen}
           isCurrent={peekId === policy.id}

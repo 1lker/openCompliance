@@ -1,0 +1,372 @@
+//! Revision assignments and the policy adapter for document signature requests.
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::HeaderMap,
+    response::Response,
+};
+use chrono::{DateTime, Utc};
+use open_compliance_core::canonical_json::{hex_lower, sha256_hex};
+use open_compliance_core::route_guard::{APPROVE, READ_POLICIES};
+use serde::{Deserialize, Serialize};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+use super::{
+    PolicyLifecycleState, PolicyReviewDecision, PolicyRevisionResponse, bind_session, invalid,
+    not_found, pdf, positive_id, record_event, require_current, require_policy, revision,
+    revision_number,
+};
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
+    errors,
+    people::PersonRef,
+};
+
+#[derive(Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct Participant {
+    pub(super) person: PersonRef,
+    pub(super) duty: String,
+    pub(super) decision: Option<PolicyReviewDecision>,
+    decided_at: Option<DateTime<Utc>>,
+    reason: Option<String>,
+    single_operator: Option<bool>,
+    request_id: Option<String>,
+    pub(super) signed_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChangeParticipant {
+    workspace_id: String,
+    member_id: String,
+    duty: String,
+    target: String,
+    add: bool,
+}
+
+#[utoipa::path(post, path="/api/program/policies/{id}/revisions/{revision}/participants",
+    params(("id"=String,Path),("revision"=String,Path)), request_body=ChangeParticipant,
+    responses((status=200,body=PolicyRevisionResponse),(status=409,body=ApiError)))]
+pub async fn change(
+    State(state): State<AppState>,
+    Path((id, n)): Path<(String, String)>,
+    headers: HeaderMap,
+    payload: Result<Json<ChangeParticipant>, JsonRejection>,
+) -> Result<Json<PolicyRevisionResponse>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_session(&member, &input.workspace_id, &input.member_id)?;
+    let (id, n) = (positive_id(&id)?, revision_number(&n)?);
+    require_policy(&mut tx, &member, id, true).await?;
+    require_current(&mut tx, &member, id, n).await?;
+    if revision(&mut tx, &member, id, n).await?.state != PolicyLifecycleState::Draft {
+        return Err(errors::conflict(ErrorCode::RevisionNotDraft));
+    }
+    let kind = match (input.duty.as_str(), input.add) {
+        ("approver", true) => "policy_approver_added",
+        ("approver", false) => "policy_approver_removed",
+        ("signatory", true) => "policy_signatory_added",
+        ("signatory", false) => "policy_signatory_removed",
+        _ => return Err(invalid()),
+    };
+    let result = if input.add {
+        let sql=format!("INSERT INTO policy_participants (workspace_id,policy_id,revision,duty,member_id,assigned_by)
+            SELECT $1,$2,$3,$4,m.member_id,$6 FROM workspace_members m
+            WHERE m.workspace_id=$1 AND m.member_id=$5 AND ($4='signatory' OR {}) ON CONFLICT DO NOTHING",APPROVE.member_sql("m"));
+        sqlx::query(sqlx::AssertSqlSafe(sql))
+            .bind(&member.workspace_id)
+            .bind(id)
+            .bind(n)
+            .bind(&input.duty)
+            .bind(&input.target)
+            .bind(&member.member_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_input)?
+    } else {
+        sqlx::query(
+            "DELETE FROM policy_participants
+             WHERE workspace_id=$1 AND policy_id=$2 AND revision=$3 AND duty=$4 AND member_id=$5",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(n)
+        .bind(&input.duty)
+        .bind(&input.target)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?
+    };
+    if result.rows_affected() == 0 && input.add {
+        return Err(invalid());
+    }
+    if result.rows_affected() == 1 {
+        // Activity uses member_id for the affected person when an operator acts on their behalf.
+        sqlx::query(
+            "INSERT INTO access_events
+                (workspace_id,member_id,actor_member_id,kind,policy_id,policy_revision)
+             VALUES ($1,$2,$3,$4,$5,$6)",
+        )
+        .bind(&member.workspace_id)
+        .bind(&input.target)
+        .bind(&member.member_id)
+        .bind(kind)
+        .bind(id)
+        .bind(n)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    let revision = revision(&mut tx, &member, id, n).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(PolicyRevisionResponse {
+        access: member,
+        revision,
+    }))
+}
+
+pub(super) async fn validate(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    n: i32,
+) -> Result<(), AppError> {
+    let sql=format!("SELECT EXISTS(SELECT FROM policy_participants p WHERE workspace_id=$1 AND policy_id=$2 AND revision=$3
+        AND NOT EXISTS (SELECT FROM workspace_members m WHERE (m.workspace_id,m.member_id)=(p.workspace_id,p.member_id)
+        AND (p.duty='signatory' OR {})))", APPROVE.member_sql("m"));
+    if sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(sql))
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(n)
+        .fetch_one(connection)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Err(errors::conflict(ErrorCode::RevisionChanged));
+    }
+    Ok(())
+}
+
+pub(super) async fn request(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+    n: i32,
+) -> Result<(), AppError> {
+    sqlx::query("INSERT INTO document_signature_requests (workspace_id,document_kind,document_id,revision,member_id,title,content)
+        SELECT workspace_id,'policy',policy_id::text,revision,member_id,title,content
+        FROM policy_participants JOIN program_policy_revisions USING(workspace_id,policy_id,revision)
+        WHERE workspace_id=$1 AND policy_id=$2 AND revision=$3 AND duty='signatory'")
+        .bind(&member.workspace_id).bind(id).bind(n).execute(connection).await.map_err(errors::database_input)?;
+    Ok(())
+}
+
+#[derive(FromRow, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SignatureTask {
+    id: String,
+    title: String,
+    revision: i32,
+}
+
+const OPEN: &str = " FROM document_signature_requests r
+    JOIN program_policies p ON p.workspace_id=r.workspace_id AND p.id::text=r.document_id AND r.document_kind='policy'
+    WHERE r.workspace_id=$1 AND r.member_id=$2 AND p.retired_at IS NULL
+    AND NOT EXISTS (SELECT FROM program_policy_revisions v WHERE v.workspace_id=p.workspace_id AND v.policy_id=p.id AND v.revision>r.revision)
+    AND NOT EXISTS (SELECT FROM document_signatures s WHERE s.workspace_id=r.workspace_id AND s.request_id=r.id)";
+
+#[utoipa::path(get,path="/api/document-signatures",responses((status=200,body=Vec<SignatureTask>)))]
+pub async fn pending(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<SignatureTask>>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let sql = format!("SELECT r.id::text,r.title,r.revision {OPEN} ORDER BY r.id");
+    let tasks = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(Json(tasks))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SignatureAction {
+    workspace_id: String,
+    member_id: String,
+    full_name: Option<String>,
+    consent: Option<bool>,
+}
+
+#[derive(Serialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct SignatureDocument {
+    title: String,
+    content: String,
+    revision: i32,
+    viewed_at: DateTime<Utc>,
+    signed_at: Option<DateTime<Utc>>,
+}
+
+#[utoipa::path(post,path="/api/document-signatures/{id}",params(("id"=String,Path)),request_body=SignatureAction,
+    responses((status=200,body=SignatureDocument),(status=404,body=ApiError),(status=409,body=ApiError)))]
+pub async fn act(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<SignatureAction>, JsonRejection>,
+) -> Result<Json<SignatureDocument>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_session(&member, &input.workspace_id, &input.member_id)?;
+    let id = positive_id(&id)?;
+    let sql = format!("SELECT p.id,r.revision {OPEN} AND r.id=$3");
+    let (policy, n): (i64, i32) = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .ok_or_else(not_found)?;
+    require_policy(&mut tx, &member, policy, true).await?;
+    require_current(&mut tx, &member, policy, n).await?;
+    let workspace = &member.workspace_id;
+    if input.consent.is_none() && input.full_name.is_none() {
+        let viewed = sqlx::query(
+            "UPDATE document_signature_requests SET viewed_at=clock_timestamp()
+            WHERE workspace_id=$1 AND id=$2 AND member_id=$3 AND viewed_at IS NULL",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(&member.member_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?;
+        if viewed.rows_affected() == 1 {
+            record_event(&mut tx, &member, policy, n, "policy_signature_viewed").await?;
+        }
+    }
+    let mut doc:SignatureDocument=sqlx::query_as("SELECT title,content,revision,viewed_at,NULL::timestamptz AS signed_at
+        FROM document_signature_requests WHERE workspace_id=$1 AND id=$2 AND member_id=$3 AND viewed_at IS NOT NULL")
+        .bind(workspace).bind(id).bind(&member.member_id).fetch_optional(&mut *tx).await.map_err(errors::database_unavailable)?
+        .ok_or_else(invalid)?;
+    if input.consent.is_some() || input.full_name.is_some() {
+        let name = input.full_name.as_deref().unwrap_or_default().trim();
+        if input.consent != Some(true)
+            || name.chars().count() > 160
+            || name.chars().any(char::is_control)
+            || !name.chars().any(char::is_alphabetic)
+        {
+            return Err(invalid());
+        }
+        let (consented, signed): (DateTime<Utc>, DateTime<Utc>) =
+            sqlx::query_as("SELECT clock_timestamp(),clock_timestamp()")
+                .fetch_one(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?;
+        doc.signed_at = Some(signed);
+        let receipt = Receipt {
+            reference: format!("{workspace} / policy {policy} / revision {n} / request {id}"),
+            signer: member.member_id.clone(),
+            name: name.to_owned(),
+            consented,
+            signed,
+        };
+        let (doc_back, pdf, cert) = tokio::task::spawn_blocking(move || receipt.render(doc))
+            .await
+            .map_err(|_| AppError::internal(ErrorCode::ExportUnavailable))??;
+        doc = doc_back;
+        sqlx::query("INSERT INTO document_signatures (workspace_id,request_id,viewed_at,consented_at,signed_at,full_name,signed_pdf,certificate)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)")
+            .bind(workspace).bind(id).bind(doc.viewed_at).bind(consented).bind(signed).bind(name).bind(pdf).bind(cert)
+            .execute(&mut *tx).await.map_err(errors::database_input)?;
+        record_event(&mut tx, &member, policy, n, "policy_revision_signed").await?;
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(doc))
+}
+
+struct Receipt {
+    reference: String,
+    signer: String,
+    name: String,
+    consented: DateTime<Utc>,
+    signed: DateTime<Utc>,
+}
+
+impl Receipt {
+    fn render(
+        self,
+        doc: SignatureDocument,
+    ) -> Result<(SignatureDocument, Vec<u8>, Vec<u8>), AppError> {
+        let unavailable = || AppError::internal(ErrorCode::ExportUnavailable);
+        let source = serde_json::to_vec(&(&doc.title, &doc.content)).map_err(|_| unavailable())?;
+        let mut facts = vec![
+            ("Document", self.reference.clone()),
+            ("Source SHA-256", sha256_hex(&source)),
+            ("Signed by", self.name),
+            ("Member", self.signer),
+            ("Viewed", doc.viewed_at.to_rfc3339()),
+            ("Consented", self.consented.to_rfc3339()),
+            (
+                "Consent",
+                "I agree to sign this revision electronically.".to_owned(),
+            ),
+            ("Signed", self.signed.to_rfc3339()),
+        ];
+        let document = pdf::Document {
+            title: doc.title.clone(),
+            facts: facts.clone(),
+            content: doc.content.clone(),
+            footer: self.reference.clone(),
+        };
+        let bytes = pdf::render(&doc.title, &[document]).map_err(|_| unavailable())?;
+        let (key, seal) = open_compliance_core::server_secret::document_seal(&bytes)
+            .map_err(|_| unavailable())?;
+        facts.extend([
+            ("Title", doc.title.clone()),
+            ("PDF SHA-256", sha256_hex(&bytes)),
+            ("Ed25519 public key", hex_lower(key)),
+            ("Ed25519 signature", hex_lower(seal)),
+        ]);
+        let cert=pdf::Document{title:"Completion certificate".to_owned(),facts,
+            content:"Verify the detached signature over the original PDF bytes using the public key in the workspace copy of this certificate.".to_owned(),
+            footer:self.reference};
+        Ok((
+            doc,
+            bytes,
+            pdf::render("Completion certificate", &[cert]).map_err(|_| unavailable())?,
+        ))
+    }
+}
+
+#[utoipa::path(get,path="/api/document-signatures/{id}/{file}",params(("id"=String,Path),("file"=String,Path)),
+    responses((status=200,body=Vec<u8>,content_type="application/pdf"),(status=404,body=ApiError)))]
+pub async fn download(
+    State(state): State<AppState>,
+    Path((id, file)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let cert = match file.as_str() {
+        "certificate" => true,
+        "signed" => false,
+        _ => return Err(not_found()),
+    };
+    let bytes:Vec<u8>=sqlx::query_scalar("SELECT CASE WHEN $4 THEN s.certificate ELSE s.signed_pdf END
+        FROM document_signatures s JOIN document_signature_requests r ON r.workspace_id=s.workspace_id AND r.id=s.request_id
+        WHERE s.workspace_id=$1 AND r.id=$2 AND (r.member_id=$3 OR (r.document_kind='policy' AND $5))")
+        .bind(&member.workspace_id).bind(positive_id(&id)?).bind(&member.member_id).bind(cert).bind(READ_POLICIES.admits(&member))
+        .fetch_optional(&mut *tx).await.map_err(errors::database_unavailable)?.ok_or_else(not_found)?;
+    Ok(open_compliance_core::attachment::response(
+        "application/pdf",
+        &format!("{file}-{id}.pdf"),
+        bytes,
+    ))
+}

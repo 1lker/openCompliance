@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -15,7 +17,7 @@ const OFFICIAL_FALCON_CLOUDS: Readonly<Record<string, string>> = {
 };
 
 export function falconCloudLabel(baseUrl: string | null): string {
-  if (!baseUrl) return "Not available";
+  if (!baseUrl) return connectorText("providers.common.notAvailable");
   return OFFICIAL_FALCON_CLOUDS[baseUrl] ?? baseUrl.replace(/^https?:\/\//, "");
 }
 
@@ -29,22 +31,23 @@ export default function CrowdStrikeFalconAccessRegion({ scopes, description, con
   description: string;
   configured: boolean;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const narrow = useIsNarrow();
 
   return (
     <Region
-      title="Access"
-      meta={scopes.length === 1 ? "1 scope" : `${scopes.length} scopes`}
+      title={t("providers.common.access")}
+      meta={t("providers.common.scopesCount", { count: scopes.length, amount: connectorCount(scopes.length) })}
       description={description}
     >
       {configured && (
-        <Facts placement="page" aria-label="Credential model">
-          <MetadataListItem label="Signs in with">Client secret file on the server</MetadataListItem>
-          <MetadataListItem label="Supported clouds">US-1, US-2, EU-1, US-GOV-1</MetadataListItem>
+        <Facts placement="page" aria-label={t("providers.common.credentialModel")}>
+          <MetadataListItem label={t("providers.common.signsInWith")}>{t("providers.crowdstrikeFalcon.clientSecretFileOnTheServer")}</MetadataListItem>
+          <MetadataListItem label={t("providers.crowdstrikeFalcon.supportedClouds")}>{t("providers.crowdstrikeFalcon.usClouds")}</MetadataListItem>
         </Facts>
       )}
       {scopes.length > 0 && (
-        <Rows aria-label="CrowdStrike Falcon scopes">
+        <Rows aria-label={t("providers.crowdstrikeFalcon.crowdstrikeFalconScopes")}>
           {scopes.map((item) => {
             const status = (
               <LifecycleText

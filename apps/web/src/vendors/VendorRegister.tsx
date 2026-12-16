@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useRef, useState, type MouseEvent } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
+import { useOpenThreadCounts } from "../comments/queries";
 import type { OwnerBatchRegister } from "../controls/BulkReassignOwnerDialog";
 import type { OwnerBatchOutcome } from "../controls/ownerBatchTransport";
 import { useOwnerBatchSelection } from "../controls/useOwnerBatchSelection";
@@ -68,6 +69,7 @@ export default function VendorRegister({
   if (!verifyingNavigation) verifiedRef.current = true;
   const route = useMemo(() => parseVendorRoute(search), [search]);
   const waitingForSession = !verifiedRef.current || (route.vendorId !== null && verifyingNavigation);
+  const openThreads = useOpenThreadCounts(access, "vendor", !waitingForSession).data;
   const vm = useVendors(waitingForSession ? null : route, onAccessChange);
   const [task, setTask] = useState<VendorTask | null>(null);
   const savedRowScopeKey = JSON.stringify([
@@ -266,6 +268,7 @@ export default function VendorRegister({
 
   return (
     <VendorList
+      openThreads={openThreads}
       route={route}
       state={vm.page}
       canManage={canManage}

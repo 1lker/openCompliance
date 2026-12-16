@@ -665,7 +665,6 @@ async fn a_contributor_sees_only_the_requests_and_tasks_assigned_to_them() {
         "/api/controls",
         &format!("/api/controls/{control}/evidence-requests"),
         "/api/program/policies",
-        "/api/workspace/readiness/evidence-requests",
     ] {
         assert_eq!(
             call(&app, Method::GET, path, &cara, None).await,

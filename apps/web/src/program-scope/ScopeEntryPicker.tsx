@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
 import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -15,7 +17,7 @@ import { TimeNoteText } from "../ui/status/DueText";
 import { WrittenText } from "../ui/WrittenText";
 import { ScopeDates, ScopeLifecycle } from "./ScopeStatus";
 import {
-  isScopeKind, listScopeEntries, listScopeInPeriod, listScopeRegister, scopeKinds,
+  isScopeKind, listScopeEntries, listScopeInPeriod, listScopeRegister,
   type ScopeEntry, type ScopePage, type ScopeRegisterEntry, type ScopeStatus,
 } from "./transport";
 import { merge } from "./useScopeRecords";
@@ -57,18 +59,17 @@ export const scopePickerKeys = {
   ] as const,
 };
 
-const KIND_OPTIONS = Object.entries(scopeKinds).map(([value, label]) => ({ value, label }));
 
 const REGISTER_COLUMNS: PickerColumns = {
-  record: "Scope entry",
-  result: "Description",
-  date: "Added",
+  get record() { return translate("scopeEntry"); },
+  get result() { return translate("description"); },
+  get date() { return translate("dateAdded"); },
 };
 
 const ENGAGEMENT_COLUMNS: PickerColumns = {
-  record: "Scope entry",
-  result: "Status",
-  date: "In scope",
+  get record() { return translate("scopeEntry"); },
+  get result() { return translate("status"); },
+  get date() { return translate("inScope"); },
 };
 
 function isRegisterEntry(entry: ScopeEntry | ScopeRegisterEntry): entry is ScopeRegisterEntry {
@@ -127,6 +128,10 @@ export function ScopeEntryPicker({
   onAccessError: (failure: unknown) => void;
 }) {
   const queryClient = useQueryClient();
+  const { t } = useTranslation("controls-frameworks");
+  const scopeKinds = useMemo(() => ({
+    system: t("scopeSystem"), entity: t("scopeEntity"), environment: t("scopeEnvironment"),
+  }), [t]);
   const [search, setSearch] = useState("");
   const [kinds, setKinds] = useState<ScopeRegisterEntry["kind"][]>([]);
 
@@ -206,7 +211,7 @@ export function ScopeEntryPicker({
         : <WrittenText color="secondary">{entry.description}</WrittenText>,
       date: dateCell,
     };
-  }), [loaded, mode, refusedIds]);
+  }), [loaded, mode, refusedIds, scopeKinds]);
 
   const trayItems: TrayItem[] = useMemo(() => selected.map((entry) => {
     const refusalReason = refusedIds?.get(entry.id);
@@ -223,7 +228,7 @@ export function ScopeEntryPicker({
       isRefused: refusalReason !== undefined,
       onRemove: () => onChange(selected.filter(({ id }) => id !== entry.id)),
     };
-  }), [onChange, refusedIds, selected]);
+  }), [onChange, refusedIds, selected, scopeKinds]);
 
   function toggleOne(record: PickerRecord, checked: boolean) {
     if (checked) {
@@ -258,20 +263,20 @@ export function ScopeEntryPicker({
   const loading = !scopeFailed && !hasPages && (query.isPending || query.isFetching);
   const loadingMore = !scopeFailed && query.isFetchingNextPage;
   const loadError = scopeFailed
-    ? "Could not load scope entries."
+    ? translate("scopeUnavailable")
     : !query.isFetching && (query.isError || query.isFetchNextPageError)
-      ? (query.isFetchNextPageError ? "Could not load more scope entries." : "Could not load scope entries.")
+      ? (query.isFetchNextPageError ? translate("moreScopeUnavailable") : translate("scopeUnavailable"))
       : undefined;
   const hasMore = !scopeFailed && Boolean(query.hasNextPage);
   const resolvedEmptyText = emptyText ?? (
     mode === "engagement" && activePeriod
-      ? "No scope entries were in scope during these dates."
-      : "No scope entries are recorded in this workspace."
+      ? translate("noScopeDuring")
+      : translate("noScopeInWorkspace")
   );
 
   const picker = (
     <RecordPicker
-      label="Scope entries"
+      label={translate("scopeEntries")}
       columns={mode === "engagement" ? ENGAGEMENT_COLUMNS : REGISTER_COLUMNS}
       resultKind={mode === "register" ? "prose" : "status"}
       records={pickerRecords}
@@ -282,11 +287,11 @@ export function ScopeEntryPicker({
       onToggleAll={toggleMany}
       search={search}
       onSearch={setSearch}
-      searchLabel="Search scope entries"
-      searchDescription="Matches name or description. Press Enter to search."
+      searchLabel={translate("searchScope")}
+      searchDescription={translate("scopeSearchHint")}
       filters={[{
-        label: "Type",
-        options: KIND_OPTIONS,
+        label: translate("scopeType"),
+        options: Object.entries(scopeKinds).map(([value, label]) => ({ value, label })),
         value: kinds,
         onChange: (values) => setKinds(values.filter(isScopeKind)),
       }]}
@@ -302,7 +307,7 @@ export function ScopeEntryPicker({
       }}
       isDisabled={disabled}
       emptyText={resolvedEmptyText}
-      noMatchText="No scope entries match this search."
+      noMatchText={translate("scopeNoMatch")}
     />
   );
 

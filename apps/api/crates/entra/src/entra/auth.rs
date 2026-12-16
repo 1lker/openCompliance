@@ -100,16 +100,6 @@ pub(crate) fn token_status(status: reqwest::StatusCode) -> Result<(), AuthError>
     shared::token_status(status).map_err(AuthError::from)
 }
 
-/// What the token endpoint's status and OAuth error body say about the credential. Transient
-/// server errors stay `Unavailable`, never `Refused`.
-#[cfg(test)]
-pub(crate) fn token_error_status(
-    status: reqwest::StatusCode,
-    body: Option<&serde_json::Value>,
-) -> Result<(), AuthError> {
-    shared::token_error_status(status, body).map_err(AuthError::from)
-}
-
 /// A fresh Microsoft Graph token for the app registration.
 pub async fn token(
     client: &reqwest::Client,
