@@ -345,7 +345,7 @@ export default function NonconformityRecord({
       breadcrumbs={crumbs}
       title={nc.title}
       status={<NonconformityStatusText status={nc.status} />}
-      description={isPinned
+      summary={isPinned
         ? `NC-${nc.id} · Pinned revision ${nc.revision}`
         : `NC-${nc.id} · Revision ${nc.revision}`}
       headingRef={headingRef}

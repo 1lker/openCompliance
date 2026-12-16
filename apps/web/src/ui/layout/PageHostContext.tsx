@@ -24,8 +24,6 @@ export type PageHostOverrides = {
   mark?: MarkRef | null;
   /** Fallback `Page` header mark used only when neither `mark` override nor the hosted screen's own `mark` prop is set. */
   fallbackMark?: MarkRef;
-  /** Overrides `Page` header description when hosted inside Settings or a combined area. */
-  description?: string;
   /** Area-down breadcrumb prefix segments (e.g. `[{ label: "Program" }, { label: "Controls", href: "/controls" }]`). */
   areaBreadcrumbs?: readonly BreadcrumbSegment[];
   /** Area-level tab bar (Connectors, Privacy, Audits, Framework tabs) rendered in `LayoutHeader`. */
@@ -58,7 +56,6 @@ export function PageHostProvider({
   fallbackTitle,
   mark,
   fallbackMark,
-  description,
   areaBreadcrumbs,
   areaTabs,
   isNarrowPane,
@@ -75,7 +72,6 @@ export function PageHostProvider({
       fallbackTitle: fallbackTitle !== undefined ? fallbackTitle : parent?.fallbackTitle,
       mark: mark !== undefined ? mark : parent?.mark,
       fallbackMark: fallbackMark !== undefined ? fallbackMark : parent?.fallbackMark,
-      description: description !== undefined ? description : parent?.description,
       areaBreadcrumbs: areaBreadcrumbs !== undefined ? areaBreadcrumbs : parent?.areaBreadcrumbs,
       areaTabs: areaTabs !== undefined ? areaTabs : parent?.areaTabs,
       isNarrowPane: isNarrowPane !== undefined ? isNarrowPane : parent?.isNarrowPane,
@@ -89,7 +85,6 @@ export function PageHostProvider({
       fallbackTitle,
       mark,
       fallbackMark,
-      description,
       areaBreadcrumbs,
       areaTabs,
       isNarrowPane,

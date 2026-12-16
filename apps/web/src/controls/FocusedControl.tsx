@@ -603,7 +603,7 @@ export default function FocusedControl({
       type="record"
       breadcrumbs={crumbs}
       title={control.title}
-      description={control.objective}
+      summary={control.objective}
       headingRef={detailHeading}
       primaryAction={primaryAction}
       secondaryActions={menuItems.length > 0 ? (

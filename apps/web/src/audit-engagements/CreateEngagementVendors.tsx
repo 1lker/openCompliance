@@ -49,6 +49,7 @@ export function CreateEngagementVendors({ id, access, selected, disabled, canFit
         <PageFailure kind="load" title="Vendors could not be loaded" onRetry={() => void vendors.load(cursor)} />
       )}
       <MultiSelector
+        triggerDisplay="labels"
         id={id}
         label="Vendors"
         description="The audit team reads each vendor's record, reviews and findings."

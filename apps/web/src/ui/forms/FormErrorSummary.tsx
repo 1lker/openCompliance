@@ -198,6 +198,8 @@ export function sameErrorSummary(
  * Shared validation error summary shown at the top of a form when a submit fails with multiple invalid fields.
  * Built on the shared `Notice` (error, not live) inside a programmatically focused region so screen
  * readers announce it once when focus moves to it and stay silent while the list shrinks during field edits.
+ * Each item is a link to its field in primary ink at medium weight, with no underline until it is hovered (the app's
+ * one link style outside running text).
  */
 export function FormErrorSummary({
   items,

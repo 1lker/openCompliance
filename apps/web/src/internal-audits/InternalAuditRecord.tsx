@@ -390,7 +390,7 @@ export default function InternalAuditRecord({
       breadcrumbs={crumbs}
       title={audit.title}
       status={<AuditStatusText status={audit.status} />}
-      description={isPinned
+      summary={isPinned
         ? `IA-${audit.id} · Pinned revision ${audit.revision}`
         : `IA-${audit.id} · Revision ${audit.revision}`}
       headingRef={headingRef}

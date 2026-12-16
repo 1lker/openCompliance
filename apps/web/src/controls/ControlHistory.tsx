@@ -408,20 +408,15 @@ function FullRevisionFacts({
 
 function RetirementEntry({ retirement }: { retirement: ControlRetirement }) {
   return (
-    <ContentStack>
-      <TightStack>
-        <Text weight="semibold">Retired</Text>
-        <InlineFacts
-          items={[
-            <MemberPerson key="by" person={retirement.retiredBy} inline />,
-            <DateText key="at" value={retirement.retiredAt} withTime />,
-          ]}
-        />
-      </TightStack>
-      {retirement.reason && (
-        <WrittenText as="p">{retirement.reason}</WrittenText>
-      )}
-    </ContentStack>
+    <TimelineEntry
+      title="Retired"
+      meta={[
+        <MemberPerson key="by" person={retirement.retiredBy} inline />,
+        <DateText key="at" value={retirement.retiredAt} withTime />,
+      ]}
+    >
+      {retirement.reason && <WrittenText as="p">{retirement.reason}</WrittenText>}
+    </TimelineEntry>
   );
 }
 

@@ -47,7 +47,8 @@ export type TimelineEntryProps = {
  * DESIGN.md 5.1 `layout/TimelineEntry` and pattern 1 History: one entry of a record's history. The title (with its
  * status mark), one supporting line, the fields that changed with their old and new values, the entry's body, and
  * the rest of the revision behind a closed `Show full revision`. Every revision history draws its entries with it,
- * so the same kind of entry reads the same on every record.
+ * so the same kind of entry reads the same on every record. A node marks each entry on the history's rail: in a
+ * `DividerRows` the entries hang on one vertical line instead of being split by rules (`ui.css`, "Timeline").
  */
 export function TimelineEntry({
   title,
@@ -65,34 +66,36 @@ export function TimelineEntry({
     ? <Text as="h3" aria-level={headingLevel} weight="semibold">{title}</Text>
     : <Text weight="semibold">{title}</Text>;
   return (
-    <ContentStack>
-      <TightStack>
-        {actions ? (
-          <InlineRow justify="between" vAlign="start">
-            {status ? <InlineRow>{heading}{status}</InlineRow> : heading}
-            {actions}
-          </InlineRow>
-        ) : status ? <InlineRow>{heading}{status}</InlineRow> : heading}
-        <InlineFacts items={meta} />
-      </TightStack>
-      {changes && changes.length > 0 ? (
-        <Facts placement="stack" aria-label="Changed fields">
-          {changes.map((change) => (
-            <MetadataListItem key={change.key} label={change.label}>
-              <ChangeValue change={change} />
-            </MetadataListItem>
-          ))}
-        </Facts>
-      ) : noChanges ? (
-        <Text as="p" color="secondary">{noChanges}</Text>
-      ) : null}
-      {children}
-      {full && (
-        <Collapsible defaultIsOpen={false} trigger={<Text as="span">{fullLabel}</Text>}>
-          {full}
-        </Collapsible>
-      )}
-    </ContentStack>
+    <div className="oc-timeline-entry">
+      <ContentStack>
+        <TightStack>
+          {actions ? (
+            <InlineRow justify="between" vAlign="start">
+              {status ? <InlineRow>{heading}{status}</InlineRow> : heading}
+              {actions}
+            </InlineRow>
+          ) : status ? <InlineRow>{heading}{status}</InlineRow> : heading}
+          <InlineFacts items={meta} />
+        </TightStack>
+        {changes && changes.length > 0 ? (
+          <Facts placement="peek" aria-label="Changed fields">
+            {changes.map((change) => (
+              <MetadataListItem key={change.key} label={change.label}>
+                <ChangeValue change={change} />
+              </MetadataListItem>
+            ))}
+          </Facts>
+        ) : noChanges ? (
+          <Text as="p" color="secondary">{noChanges}</Text>
+        ) : null}
+        {children}
+        {full && (
+          <Collapsible defaultIsOpen={false} trigger={<Text as="span">{fullLabel}</Text>}>
+            {full}
+          </Collapsible>
+        )}
+      </ContentStack>
+    </div>
   );
 }
 

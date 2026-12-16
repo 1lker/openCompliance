@@ -11,7 +11,7 @@ import { ApiError } from "../shared/apiError";
 import { API_LIMITS, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { useActionToast } from "../ui/feedback";
-import { DividerRows, PageFailure, Region, TimelineEntry } from "../ui/layout";
+import { PageFailure, Region, SettingRow, SettingRows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -48,13 +48,14 @@ export function MessageTemplateRegister({ access }: { access: WorkspaceAccess })
         <EmptyState isCompact headingLevel={3} title="No workspace templates" description="Add a reply for reviewers to use alongside the standard templates." />
       )}
       {templates.data && templates.data.length > 0 && (
-        <DividerRows aria-labelledby="message-templates-heading">
+        // One bordered group of rows, as the workspace's identity and roles beside it are drawn.
+        <SettingRows aria-label="Message templates">
           {templates.data.map((row) => (
-            <TimelineEntry
+            <SettingRow
               key={row.id}
-              title={<bdi>{row.title}</bdi>}
-              meta={[]}
-              actions={(
+              label={<bdi>{row.title}</bdi>}
+              description={<WrittenText type="supporting" color="secondary">{row.message}</WrittenText>}
+              value={(
                 <MoreMenu
                   label={`Actions for ${row.title}`}
                   alignment="end"
@@ -64,11 +65,9 @@ export function MessageTemplateRegister({ access }: { access: WorkspaceAccess })
                   ]}
                 />
               )}
-            >
-              <WrittenText as="p">{row.message}</WrittenText>
-            </TimelineEntry>
+            />
           ))}
-        </DividerRows>
+        </SettingRows>
       )}
       <OverlayPresence value={action}>
         {(active) => <TemplateEditor access={access} action={active} close={() => setAction(null)} />}

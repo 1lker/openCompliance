@@ -272,7 +272,6 @@ export default function MigrationReportView({
     <Page
       type="record"
       title={title}
-      description={`Migrated records linked to their ${platformLabel} source IDs and every unresolved item.`}
       breadcrumbs={breadcrumbs}
       notice={notice}
       facts={facts}
