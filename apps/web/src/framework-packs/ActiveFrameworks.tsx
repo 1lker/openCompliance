@@ -57,9 +57,7 @@ function entryMeta(entry: FrameworkEntry): ReactNode {
     const origin = (entry.pack.origin === "custom" || entry.pack.assignedIdentifiers) ? <OriginLabel pack={entry.pack} /> : null;
     return origin ? <>{formatPackEdition(entry.pack)} · {origin}</> : formatPackEdition(entry.pack);
   }
-  const edition = entry.base ? formatPackEdition(entry.base) : "";
-  const inScope = entry.active.length;
-  return `${edition} · ${inScope} of ${entry.members.filter((member) => member.pack).length} categories`;
+  return `${entry.active.length} of ${entry.members.filter((member) => member.pack).length} categories`;
 }
 
 function counts(figure: ReadinessFigure | undefined): ReadinessCount[] {
@@ -111,14 +109,19 @@ function partOf(entry: FamilyEntry, member: FamilyMember, props: Props): Readine
   };
 }
 
+/** How many requirements have a control, out of all requirements (sections not counted). */
+function controlNote(entry: FrameworkEntry) {
+  const total = entryRequirementCount(entry);
+  return total > 0 ? `${entryMappedCount(entry)} of ${total} have a control` : "No requirements";
+}
+
 function Card({ entry, props }: { entry: FrameworkEntry; props: Props }) {
   const pack = entryPack(entry);
   const figure = entryReadiness(entry);
-  const mapped = entryMappedCount(entry);
-  const total = entryRequirementCount(entry);
   const percent = percentText(figure);
   return (
     <ReadinessCard
+      label={entryName(entry)}
       mark={pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : null}
       name={nameLink(entry, props.onOpen)}
       meta={entryMeta(entry)}
@@ -129,7 +132,7 @@ function Card({ entry, props }: { entry: FrameworkEntry; props: Props }) {
       } : undefined}
       empty={figure ? <Text color="secondary">{readinessWords(figure, "short")}</Text> : undefined}
       counts={counts(figure)}
-      note={total > 0 ? `${mapped} of ${total} have a control` : "No requirements"}
+      note={controlNote(entry)}
       parts={entry.kind === "family" ? familyParts(entry, props) : undefined}
       action={nextStep(entry, figure)}
     />
@@ -161,9 +164,10 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
   const figure = entryReadiness(entry);
   const base: ReadinessRow = {
     key: entry.key,
+    label: entryName(entry),
     mark: pack ? <Mark kind="framework" id={pack.framework} size="lg">{null}</Mark> : undefined,
     name: nameLink(entry, props.onOpen),
-    meta: entryMeta(entry),
+    meta: <>{entryMeta(entry)} · {controlNote(entry)}</>,
     total: figure?.applicable ?? 0,
     segments: segments(figure),
     figure: figureText(figure),
@@ -178,6 +182,7 @@ function row(entry: FrameworkEntry, props: Props): ReadinessRow {
       const part = member.pack as PackSummary;
       return {
         key: member.framework,
+        label: member.label,
         name: <Link href={packHref(part)} color="inherit">{member.label}</Link>,
         total: part.readiness?.applicable ?? 0,
         segments: segments(part.readiness),

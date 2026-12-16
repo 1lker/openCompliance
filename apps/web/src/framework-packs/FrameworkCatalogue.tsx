@@ -78,9 +78,11 @@ function description(entry: FrameworkEntry) {
 
 function meta(entry: FrameworkEntry) {
   const count = entryRequirementCount(entry);
-  const requirements = `${count} ${count === 1 ? "requirement" : "requirements"}`;
+  const mapped = entry.kind === "pack" ? entry.pack.mappedRequirementCount : 0;
+  const requirements = mapped > 0 ? `${mapped} of ${count} have a control` : `${count} ${count === 1 ? "requirement" : "requirements"}`;
   if (entry.kind === "family") return `${entry.members.length} categories · ${requirements}`;
-  return `${formatPackEdition(entry.pack)} · ${requirements}`;
+  const origin = entry.pack.origin === "custom" ? "Custom pack" : entry.pack.assignedIdentifiers ? "Open Compliance identifiers" : undefined;
+  return [formatPackEdition(entry.pack), requirements, origin].filter(Boolean).join(" · ");
 }
 
 export type CatalogueDesign = "a" | "b";
@@ -131,7 +133,7 @@ export function FrameworkCatalogue({ entries, search, onClear, isSearching, onPr
     <EmptyState variant="first-use" placement="region">No available frameworks</EmptyState>
   );
   return (
-    <Region title="Add a framework" actions={search}>
+    <Region title="Available" actions={search}>
       {design === "a" && (
         <InlineRow role="group" aria-label="Framework categories">
           {present.map((name) => (

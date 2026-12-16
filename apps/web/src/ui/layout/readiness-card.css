@@ -129,7 +129,7 @@
 
 .oc-readiness-row {
   display: grid;
-  grid-template-columns: minmax(12rem, 2fr) minmax(8rem, 3fr) 7.5rem 9rem var(--size-element-md);
+  grid-template-columns: minmax(16rem, 3fr) minmax(6rem, 2fr) 7.5rem 9rem var(--size-element-md);
   align-items: center;
   gap: var(--spacing-5);
   min-block-size: var(--size-element-lg);

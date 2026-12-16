@@ -34,6 +34,8 @@ export function PartAction({ part }: { part: ReadinessPart }) {
 }
 
 export type ReadinessCardProps = {
+  /** The framework's name in words: the accessible name of the card's group. */
+  label: string;
   mark: ReactNode;
   /** The framework's name, a link to its page. One line, cut with an ellipsis. */
   name: ReactNode;
@@ -59,10 +61,10 @@ export type ReadinessCardProps = {
  * beside the counts it is made of, then the framework's parts where it has them, and the one next step. No status
  * badge: the card stands in the Active region, which says it.
  */
-export function ReadinessCard({ mark, name, meta, menu, ring, empty, counts, note, parts, action }: ReadinessCardProps) {
+export function ReadinessCard({ label, mark, name, meta, menu, ring, empty, counts, note, parts, action }: ReadinessCardProps) {
   return (
     <Card padding={5} height="100%">
-      <div className="oc-readiness-card">
+      <div className="oc-readiness-card" role="group" aria-label={label}>
         <div className="oc-readiness-card-head">
           <span className="oc-readiness-card-mark">{mark}</span>
           <div className="oc-readiness-card-title">

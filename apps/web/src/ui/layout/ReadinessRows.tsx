@@ -6,6 +6,8 @@ import "./readiness-card.css";
 
 export type ReadinessRow = {
   key: string;
+  /** The framework's name in words: the accessible name of its group. */
+  label: string;
   mark?: ReactNode;
   name: ReactNode;
   meta?: ReactNode;
@@ -50,7 +52,7 @@ export function ReadinessRows({ rows, label }: { rows: readonly ReadinessRow[]; 
   return (
     <ul className="oc-readiness-rows" aria-label={label}>
       {rows.map((row) => (
-        <li key={row.key}>
+        <li key={row.key} role="group" aria-label={row.label}>
           <Row row={row} />
           {row.children?.map((child) => <Row key={child.key} row={child} nested />)}
           {row.addable && row.addable.length > 0 && (

@@ -153,3 +153,9 @@ export function entryName(entry: FrameworkEntry) {
 export function entryPack(entry: FrameworkEntry) {
   return entry.kind === "pack" ? entry.pack : entry.base ?? entry.members.find((member) => member.pack)?.pack;
 }
+
+/** A pack's name where packs are listed one by one: a family's part as `SOC 2 · Availability`, any other pack by its name. */
+export function packListName(pack: Pick<PackSummary, "origin" | "framework" | "name">) {
+  const found = familyPart(pack);
+  return found ? `${found.family.name} · ${found.part.label}` : pack.name;
+}

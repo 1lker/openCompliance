@@ -131,7 +131,7 @@ test("adopts the previewed starter set for the active frameworks with one owner"
 
   const frameworks = drawer.getByRole("group", { name: "Frameworks" });
   // Exact accessible names ensure framework marks stay decorative and never pollute the checkbox label.
-  await expect(frameworks.getByRole("checkbox", { name: "SOC 2 Security", exact: true })).toBeChecked();
+  await expect(frameworks.getByRole("checkbox", { name: "SOC 2 · Security", exact: true })).toBeChecked();
   await expect(frameworks.getByRole("checkbox", { name: "ISO/IEC 27001", exact: true })).toBeChecked();
   await expect(frameworks.getByRole("checkbox", { name: "GDPR", exact: true })).not.toBeChecked();
   await expect(frameworks.getByRole("checkbox", { name: "GDPR", exact: true })).toBeEnabled();

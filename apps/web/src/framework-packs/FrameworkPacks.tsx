@@ -60,7 +60,7 @@ type Props = {
 
 /** Which of the two proposed designs to draw (design review only). */
 function designChoice(): "a" | "b" {
-  try { return window.localStorage.getItem("oc-fw-design") === "b" ? "b" : "a"; } catch { return "a"; }
+  try { return window.localStorage.getItem("oc-fw-design") === "a" ? "a" : "b"; } catch { return "b"; }
 }
 
 const PEEK_PACK_PREFIX = "pack:";

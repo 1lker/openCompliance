@@ -486,7 +486,8 @@ test("Home, the frameworks list and the framework page show the same readiness f
   expect([percent, count]).toEqual([`${soc2.readiness!.percent}%`, `${soc2.readiness!.met} of ${soc2.readiness!.applicable}`]);
 
   await page.goto("/frameworks");
-  const listed = activeFramework(page, soc2.name);
+  // The list shows SOC 2 as one framework, whose figure is its one active category's.
+  const listed = activeFramework(page, "SOC 2");
   await expect(listed).toContainText(percent!);
   await expect(listed).toContainText(count!);
 
