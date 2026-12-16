@@ -492,7 +492,6 @@ test("loads Home queue and recent activity as skeletons with no bare spinners", 
     releaseActivity();
 
     const queue = page.getByRole("region", { name: "Needs attention", exact: true });
-    await queue.getByRole("button", { name: /^Waiting\b/ }).click();
     await expect(queue.getByRole("link", { name: sampleCheck.title, exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "Recent activity", exact: true }).getByRole("listitem")).toHaveCount(5);
   } finally {
@@ -652,11 +651,11 @@ function workOf(count: number, access: WorkspaceAccess): MyWork {
     evidenceRevisionDigest: null,
     title: `Failed check ${index}`,
     detail: "example/payments",
-    dueOn: "2026-12-01",
-    waitingSince: null,
+    dueOn: null,
+    waitingSince: "2026-12-03",
     count: 1,
   }));
-  return { ...myWork, access, groups: { ...myWork.groups, overdue: group(items), waiting: emptyGroup } };
+  return { ...myWork, access, groups: { ...myWork.groups, overdue: emptyGroup, waiting: group(items) } };
 }
 
 /** Opens Home as `access` with the queue held, reads how many skeleton rows it reserves, then lets the queue load. */

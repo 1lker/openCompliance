@@ -319,8 +319,6 @@ test("My work and Home's Needs attention say a failed check was self-reported, a
     ["/my-work", page.getByRole("main")],
   ] as const) {
     await page.goto(path);
-    // Home folds waiting work under its section; My work lists it open.
-    if (path === "/") await where.getByRole("button", { name: /^Waiting\b/ }).click();
     await expect(where.getByRole("listitem").filter({ hasText: scripted.title })).toContainText("Self-reported");
     await expect(where.getByRole("listitem").filter({ hasText: connector.title })).toContainText(connector.repository);
     await expect(where.getByRole("listitem").filter({ hasText: connector.title })).not.toContainText("Self-reported");

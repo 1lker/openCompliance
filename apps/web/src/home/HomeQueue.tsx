@@ -106,9 +106,9 @@ function homeQueueSummary(work: MyWork, omitSetup: boolean): { total: number; ex
   return { total: datedAndWaiting + noDateRecords, exact: true };
 }
 
-/** One section of the queue: a group of My work, or the connections that need a look, whichever group holds them. */
+/** One section of the queue: a group of My work, or one kind of the program's issues, whichever group holds them. */
 type QueueSection = {
-  key: "overdue" | "due" | "connections" | "waiting" | "later";
+  key: "overdue" | "due" | IssueSection["key"] | "waiting" | "later";
   label: string;
   /** Every record the section stands for, or `null` when that number is not known. */
   count: number | null;
@@ -124,16 +124,30 @@ function records(rows: readonly QueueRow[]) {
 }
 
 /**
- * The queue as My work groups it (DESIGN.md pattern 4). Overdue and due work are open; a connection that needs a look
- * has its own open section, so a folded group never hides it; waiting and later work are folded. Each count is the
- * group's whole total less the connections listed apart; Later has no count when the total of work with no date is not
- * known. Sections with no rows are left out.
+ * The program's issues: each kind has an open section of its own, so the folded Waiting group, which holds them, never
+ * hides one. They are all waiting work, so the section's link opens the waiting group of My work for its kind.
+ */
+const ISSUE_SECTIONS = [
+  { key: "connections", label: "Connections", kind: "connector_attention" },
+  { key: "failedChecks", label: "Failed checks", kind: "failed_check" },
+  { key: "followUps", label: "Auditor follow-ups", kind: "review_follow_up" },
+] as const;
+type IssueSection = (typeof ISSUE_SECTIONS)[number];
+const ISSUE_KINDS: readonly WorkKind[] = ISSUE_SECTIONS.map((section) => section.kind);
+
+/**
+ * The queue as My work groups it (DESIGN.md pattern 4). Overdue and due work are open; a connection that needs a look,
+ * a failed check and an auditor follow-up each have their own open section, so a folded group never hides one; the
+ * rest of the waiting work and later work are folded. Each count is the group's whole total less the issues listed
+ * apart; Later has no count when the total of work with no date is not known, and an issue section has none when the
+ * waiting group holds more than its first page, because the rows read cannot be told to be all of that kind.
+ * Sections with no rows are left out.
  */
 function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, program: boolean): QueueSection[] {
   const scope: Record<string, string> = program ? { scope: "everyone" } : {};
-  const isConnection = (row: QueueRow) => row.kind === "connector_attention";
-  const connections = firstRows.filter(isConnection);
-  const of = (groups: readonly WorkGroupKey[]) => firstRows.filter((row) => groups.includes(row.group) && !isConnection(row));
+  const isIssue = (row: QueueRow) => ISSUE_KINDS.includes(row.kind);
+  const issues = firstRows.filter(isIssue);
+  const of = (groups: readonly WorkGroupKey[]) => firstRows.filter((row) => groups.includes(row.group) && !isIssue(row));
   const count = (groups: readonly WorkGroupKey[]) => {
     let total = 0;
     for (const group of groups) {
@@ -141,7 +155,7 @@ function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, 
       if (groupTotal === null) return null;
       total += groupTotal;
     }
-    return total - records(connections.filter((row) => groups.includes(row.group)));
+    return total - records(issues.filter((row) => groups.includes(row.group)));
   };
   const todayOnly = work.dueSoonDays === null && work.groups.dueSoon.total === 0;
   const due: readonly WorkGroupKey[] = ["dueToday", "dueSoon"];
@@ -163,14 +177,19 @@ function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, 
       open: true,
       href: workspaceHref("my-work", { ...scope, urgency: todayOnly ? "due_today" : "due_soon,due_today" }),
     },
-    {
-      key: "connections",
-      label: "Connections",
-      count: records(connections),
-      rows: connections,
-      open: true,
-      href: workspaceHref("connectors"),
-    },
+    ...ISSUE_SECTIONS.map((issue): QueueSection => {
+      const rows = issues.filter((row) => row.kind === issue.kind);
+      return {
+        key: issue.key,
+        label: issue.label,
+        count: work.groups.waiting.nextCursor === null ? records(rows) : null,
+        rows,
+        open: true,
+        href: issue.kind === "connector_attention"
+          ? workspaceHref("connectors")
+          : workspaceHref("my-work", { ...scope, urgency: "waiting", kind: issue.kind }),
+      };
+    }),
     {
       key: "waiting",
       label: "Waiting",

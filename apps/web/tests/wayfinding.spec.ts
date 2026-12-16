@@ -494,8 +494,7 @@ test("Home Needs attention titles open record peeks with Open full record while 
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: reviewControl.title })).toHaveCount(0);
 
-  // Path 2: Click check row title -> stays on "/" with Check peek open! Waiting work starts folded.
-  await needsAttention.getByRole("button", { name: /^Waiting\b/ }).click();
+  // Path 2: Click check row title -> stays on "/" with Check peek open!
   await needsAttention.getByRole("link", { name: failedCheck.title, exact: true }).click();
   expect(new URL(page.url()).pathname).toBe("/");
   expect(new URL(page.url()).searchParams.get("peek")).toBe(`failed_check:${failedCheck.id}`);
@@ -1140,7 +1139,6 @@ test("Home record peeks keep loaded data and footer actions with a refresh notic
   const needsAttention = page.getByRole("region", { name: "Needs attention", exact: true });
 
   // 1. CheckPeek keeps loaded check content and Open full record CTA on a failed refetch, showing the shared refresh notice.
-  await needsAttention.getByRole("button", { name: /^Waiting\b/ }).click();
   await needsAttention.getByRole("link", { name: failedCheck.title, exact: true }).click();
   const checkPeek = page.getByRole("dialog", { name: failedCheck.title });
   await expect(checkPeek).toBeVisible();
