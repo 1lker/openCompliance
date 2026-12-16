@@ -9,6 +9,7 @@ use super::{
     ServiceAccount, SourceError, catalog, coverage_reason, error_detail, is_wildcard_cidr,
     parse_mongo_version, slug,
 };
+use crate::connector_contract::leavers::leaver_key;
 use crate::{
     connector_contract::{CheckResult, Coverage, CoverageReason, CoverageState, Outcome, Provider},
     hr_roster::{self, MatchKey},
@@ -859,7 +860,7 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
         let Some(email) = person.key(MatchKey::WorkEmail) else {
             undecided_count = undecided_count.saturating_add(1);
             facts.push_gap(
-                format!("leaver-{}", slug(&person.id)),
+                leaver_key(1, &person.id),
                 "Leaver missing work email",
                 format!(
                     "HR person {} ({person_source}) has status leaver with no work email (standing: {:?}).",
@@ -903,7 +904,13 @@ pub(super) fn eval_leavers_removed(ctx: &EvalCtx<'_>) -> CheckResult {
             "no matching Atlas account".to_owned()
         };
 
-        let key = format!("leaver-{}", slug(&person.id));
+        let order = match standing {
+            LeaverStanding::ActiveAfterGrace => 0,
+            LeaverStanding::NotDue => 2,
+            LeaverStanding::NoAccount => 3,
+            LeaverStanding::NoEndDate | LeaverStanding::NoWorkEmail | LeaverStanding::Ambiguous => 1,
+        };
+        let key = leaver_key(order, &person.id);
         let label = format!("Leaver standing: {:?}", standing);
         let detail = format!(
             "HR leaver {} ({email}, end_date={:?}, source={person_source}): {match_note}.",

@@ -2254,7 +2254,7 @@ async fn large_population_leavers_and_projects_trim_to_fit_portable_export() {
         .collect();
     for idx in 0..5 {
         assert!(
-            keys.contains(&format!("leaver-emp-fail-{idx}").as_str()),
+            keys.contains(&format!("who-left-0-emp-fail-{idx}").as_str()),
             "failing leaver {idx} dropped during trimming"
         );
     }

@@ -1541,7 +1541,7 @@ async fn leavers_emailless_members_duplicate_entries_hr_collisions_and_partial()
     let cleo_obs = leavers
         .observations()
         .iter()
-        .find(|o| o.key == "leaver-1-wkr-cleo")
+        .find(|o| o.key == "who-left-1-wkr-cleo")
         .expect("unmatched leaver must use order-1 undecided key");
     assert_eq!(cleo_obs.label, "Undecided");
     assert!(
@@ -1554,7 +1554,7 @@ async fn leavers_emailless_members_duplicate_entries_hr_collisions_and_partial()
         !leavers
             .observations()
             .iter()
-            .any(|o| o.key == "leaver-3-wkr-cleo")
+            .any(|o| o.key == "who-left-3-wkr-cleo")
     );
 
     // 316-39: Unmatched leaver with email-less member (`order == 1`, Undecided) sorts ahead of
@@ -1582,12 +1582,12 @@ async fn leavers_emailless_members_duplicate_entries_hr_collisions_and_partial()
     let undecided_pos = leavers
         .observations()
         .iter()
-        .position(|o| o.key == "leaver-1-wkr-cleo" && o.label == "Undecided")
+        .position(|o| o.key == "who-left-1-wkr-cleo" && o.label == "Undecided")
         .expect("undecided leaver observation missing");
     let not_due_pos = leavers
         .observations()
         .iter()
-        .position(|o| o.key == "leaver-2-wkr-ana" && o.label == "Not due yet")
+        .position(|o| o.key == "who-left-2-wkr-ana" && o.label == "Not due yet")
         .expect("not-due leaver observation missing");
     assert!(
         undecided_pos < not_due_pos,

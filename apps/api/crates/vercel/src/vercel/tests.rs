@@ -861,7 +861,7 @@ async fn leavers_removed_separates_unlisted_conflicts_from_omitted_leavers_on_ov
         check_mixed
             .observations()
             .iter()
-            .any(|o| o.key == "leaver-0-bamboohr:b-ana"),
+            .any(|o| o.key == "who-left-0-bamboohr:b-ana"),
         "failing leaver must be retained before conflicts and non-failing leavers"
     );
     assert!(
@@ -2008,7 +2008,7 @@ async fn leavers_removed_degrades_on_email_less_members_or_invites_while_preserv
         check
             .observations()
             .iter()
-            .any(|obs| obs.key == "leaver-1-wkr-cleo" && obs.label == "Undecided")
+            .any(|obs| obs.key == "who-left-1-wkr-cleo" && obs.label == "Undecided")
     );
     verify_all_portable(&results);
 

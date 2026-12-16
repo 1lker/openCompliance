@@ -1,5 +1,5 @@
 //! Consolidated cross-consumer single-HR `origin/main` (`cf7574966`) byte-for-byte parity tests
-//! (`412-13`).
+//! (`412-13`), updated for shared leaver keys and single-source Heroku removal evidence.
 //!
 //! When a workspace uses a single HR source (`roster.sources.is_empty()`), every HR-roster
 //! consumer must preserve its exact pre-PR `CheckResult` JSON shape, observation strings,
@@ -721,7 +721,7 @@ fn onepassword_single_hr_complete_and_incomplete_origin_main_parity() {
                 finished_at,
             ),
             obs(
-                "person-p-2",
+                "who-left-0-p-2",
                 "Person ben@northwind.example",
                 "HR status Leaver; matched 1Password user usr-ben (ACTIVE). Leaver left on 1 Dec 2026 and still holds an ACTIVE 1Password account past the 1-day grace period. 120-day events: 0 sign-ins (0 MFA successes, 0 failed MFA; last sign-in: none in last 120 days; last MFA sign-in: none in last 120 days), 0 MFA events (last: none at none in last 120 days).",
                 "1Password API, HR person p-2",
@@ -950,14 +950,14 @@ fn render_single_hr_complete_and_incomplete_origin_main_parity() {
         Outcome::Failed,
         vec![
             obs(
-                "leaver-p-ben",
+                "who-left-3-p-ben",
                 "Leaver removed",
                 "ben@northwind.example has no Render workspace membership (NoAccount).",
                 "Rippling people roster",
                 finished_at,
             ),
             obs(
-                "leaver-p-cleo",
+                "who-left-0-p-cleo",
                 "Leaver still active after grace",
                 "cleo@northwind.example left on 2026-12-01 and remains active in Render (usr-cleo, developer) past 1 grace days (ActiveAfterGrace).",
                 "Render GET /v1/owners/{ownerId}/members",
@@ -1215,21 +1215,21 @@ fn supabase_single_hr_complete_and_incomplete_origin_main_parity() {
                 finished_at,
             ),
             obs(
-                "leaver-0-0-p-cleo",
+                "who-left-0-p-cleo",
                 "Still a Supabase member",
                 "cleo@northwind.example left on 2026-12-01. Supabase account m-cleo still matches this email past the 1 grace days.",
                 "Rippling person p-cleo; Supabase Management API, members m-cleo",
                 finished_at,
             ),
             obs(
-                "leaver-1-1-p-no-email",
+                "who-left-1-p-no-email",
                 "Undecided",
                 "HR person p-no-email has no work email, so Supabase membership cannot be matched.",
                 "Rippling person p-no-email",
                 finished_at,
             ),
             obs(
-                "leaver-3-2-p-ben",
+                "who-left-3-p-ben",
                 "Removed",
                 "ben@northwind.example has no remaining Supabase organization membership.",
                 "Rippling person p-ben",
@@ -1895,14 +1895,14 @@ fn netlify_single_hr_complete_and_incomplete_origin_main_parity() {
                 finished_at,
             ),
             obs(
-                "leaver-0-p-cleo",
+                "who-left-0-p-cleo",
                 "Member still present",
                 "cleo@northwind.example left on 1 Dec 2026. Still a Netlify member (Developer) 5 days after the end date, past the 1 grace days.",
                 "Rippling person p-cleo; Netlify REST API, member(s) nm-cleo",
                 finished_at,
             ),
             obs(
-                "leaver-3-p-ben",
+                "who-left-3-p-ben",
                 "Removed",
                 "ben@northwind.example left on 1 Dec 2026. No Netlify team member has this email.",
                 "Rippling person p-ben",
@@ -2123,14 +2123,14 @@ fn vercel_single_hr_complete_and_incomplete_origin_main_parity() {
                 finished_at,
             ),
             obs(
-                "leaver-0-p-cleo",
+                "who-left-0-p-cleo",
                 "Still has Vercel access",
                 "cleo@northwind.example left on 1 Dec 2026. Vercel member member:uid-cleo (role MEMBER) remains active past the 1 grace days.",
                 "Rippling person p-cleo",
                 finished_at,
             ),
             obs(
-                "leaver-3-p-ben",
+                "who-left-3-p-ben",
                 "Removed",
                 "ben@northwind.example left on 1 Dec 2026. No Vercel team membership or unexpired invite found.",
                 "Rippling person p-ben",
@@ -2860,7 +2860,7 @@ async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
             coverage,
         };
 
-    // Complete passing single-HR roster (proves zero `ok-leaver-removed-*` facts)
+    // Complete passing single-HR roster with individual evidence of removal.
     let ws_pass = unique_workspace("ws-hk-s1");
     let (check_id_pass, record_pass) = run_case(
         ws_pass.clone(),
@@ -2882,13 +2882,22 @@ async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
     let expected_pass = CheckResult::new(
         heroku_collection(started_at, finished_at, Coverage::complete()),
         Outcome::Passed,
-        vec![obs(
-            "summary",
-            "Heroku leavers summary",
-            "HR roster (Rippling): 1 removed, 0 active past grace, 0 within grace/not yet due, 0 undecided.",
-            "Heroku Platform API v3 and HR roster",
-            finished_at,
-        )],
+        vec![
+            obs(
+                "summary",
+                "Heroku leavers summary",
+                "HR roster (Rippling): 1 removed, 0 active past grace, 0 within grace/not yet due, 0 undecided.",
+                "Heroku Platform API v3 and HR roster",
+                finished_at,
+            ),
+            obs(
+                "who-left-3-p-cleo",
+                "Leaver removed",
+                "cleo@northwind.example (from Rippling) has no remaining Heroku access.",
+                "Rippling person p-cleo",
+                finished_at,
+            ),
+        ],
         "Evaluated HR leaver removal across Heroku surfaces (0 still active).".to_owned(),
     );
     assert_persisted_origin_main_parity(
@@ -2942,12 +2951,19 @@ async fn heroku_single_hr_complete_and_incomplete_origin_main_parity() {
                 finished_at,
             ),
             obs(
-                "leaver-active-p-ana",
+                "who-left-0-p-ana",
                 "Leaver retains Heroku access",
                 format!(
                     "ana@northwind.example left on {leaver_end} (past 1-day grace window) and still appears on Heroku: Team northwind-prod member (role admin); Enterprise Account northwind-enterprise member (view, manage)."
                 ),
                 "Heroku Platform API v3 and HR roster",
+                finished_at,
+            ),
+            obs(
+                "who-left-3-p-cleo",
+                "Leaver removed",
+                "cleo@northwind.example (from Rippling) has no remaining Heroku access.",
+                "Rippling person p-cleo",
                 finished_at,
             ),
         ],
@@ -3129,7 +3145,7 @@ async fn mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity() {
         Outcome::Failed,
         vec![
             obs(
-                "leaver-p-cleo",
+                "who-left-3-p-cleo",
                 "Leaver standing: NoAccount",
                 format!(
                     "HR leaver p-cleo (cleo@northwind.example, end_date={:?}, source=Rippling): no matching Atlas account.",
@@ -3139,7 +3155,7 @@ async fn mongodb_atlas_single_hr_complete_and_incomplete_origin_main_parity() {
                 finished_at,
             ),
             obs(
-                "leaver-p-eng",
+                "who-left-0-p-eng",
                 "Leaver standing: ActiveAfterGrace",
                 format!(
                     "HR leaver p-eng (engineer@northwind.example, end_date={:?}, source=Rippling): Atlas org user usr-dev-1 (status ACTIVE, roles [\"ORG_MEMBER\"]).",

@@ -28,6 +28,7 @@ use super::{
     TeamMember, WEB_SERVICES_IP_ALLOWLIST_RESTRICTED, WEB_SERVICES_IP_ALLOWLIST_RESTRICTED_V1,
     WORKSPACE_AUDIT_LOGS_ACTIVE, coverage_reason,
 };
+use crate::connector_contract::leavers::leaver_key;
 use crate::{
     connector_contract::{
         CheckResult, Collection, CollectionRun, Coverage, CoverageReason, Observation, Outcome,
@@ -1510,7 +1511,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                 )
             };
             facts.push_undecided(
-                format!("leaver-{}", person.id),
+                leaver_key(1, &person.id),
                 "Undecided leaver (no work email)",
                 detail,
                 format!("{person_source} people roster"),
@@ -1532,7 +1533,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                     format!("{email} has no Render workspace membership (NoAccount).")
                 };
                 facts.push_pass(
-                    format!("leaver-{}", person.id),
+                    leaver_key(3, &person.id),
                     "Leaver removed",
                     detail,
                     format!("{person_source} people roster"),
@@ -1552,7 +1553,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                     )
                 };
                 facts.push_pass(
-                    format!("leaver-{}", person.id),
+                    leaver_key(3, &person.id),
                     "Leaver inactive",
                     detail,
                     member_source,
@@ -1573,7 +1574,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                     )
                 };
                 facts.push_undecided(
-                    format!("leaver-{}", person.id),
+                    leaver_key(1, &person.id),
                     "Undecided leaver (unknown status)",
                     detail,
                     member_source,
@@ -1594,7 +1595,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                     )
                 };
                 facts.push_undecided(
-                    format!("leaver-{}", person.id),
+                    leaver_key(1, &person.id),
                     "Undecided leaver (ambiguous)",
                     detail,
                     member_source,
@@ -1616,7 +1617,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                         )
                     };
                     facts.push_undecided(
-                        format!("leaver-{}", person.id),
+                        leaver_key(1, &person.id),
                         "Undecided leaver (no end date)",
                         detail,
                         format!("{person_source} people roster"),
@@ -1636,7 +1637,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                         )
                     };
                     facts.push_fail(
-                        format!("leaver-{}", person.id),
+                        leaver_key(0, &person.id),
                         "Leaver still active after grace",
                         detail,
                         member_source,
@@ -1654,7 +1655,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                         )
                     };
                     facts.push_pass(
-                        format!("leaver-{}", person.id),
+                        leaver_key(2, &person.id),
                         "Leaver not due yet",
                         detail,
                         member_source,
@@ -1672,7 +1673,7 @@ fn eval_leavers_removed(ctx: &Context<'_>, v1: bool) -> CheckResult {
                     format!("Multiple Render members share email {email} (Ambiguous).")
                 };
                 facts.push_undecided(
-                    format!("leaver-{}", person.id),
+                    leaver_key(1, &person.id),
                     "Undecided leaver (duplicate email)",
                     detail,
                     member_source,

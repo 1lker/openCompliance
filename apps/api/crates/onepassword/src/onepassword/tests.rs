@@ -2218,7 +2218,7 @@ fn multi_hr_composed_roster_attributes_sources_overrides_active_and_reports_conf
     let deel_obs = clean_check
         .observations()
         .iter()
-        .find(|obs| obs.key == "person-deel:d-left")
+        .find(|obs| obs.key == "who-left-3-deel:d-left")
         .unwrap();
     assert!(
         deel_obs.source.contains("Deel") && !deel_obs.source.contains("BambooHR"),
