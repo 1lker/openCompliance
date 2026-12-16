@@ -24,6 +24,16 @@
   <a href="docs/self-hosting.md"><img alt="Self-hosted with Docker Compose" src="https://img.shields.io/badge/self--hosted-Docker%20Compose-2496ED?logo=docker&logoColor=white"></a>
   <a href="deploy/cloud/README.md"><img alt="One-step deploy on GCP, AWS and Oracle Cloud" src="https://img.shields.io/badge/deploy-GCP%20%7C%20AWS%20%7C%20Oracle-555"></a>
   <img alt="Built with Rust and React" src="https://img.shields.io/badge/built%20with-Rust%20%2B%20React-B7410E?logo=rust&logoColor=white">
+
+  <a href="https://github.com/1lker/openCompliance/actions/workflows/checks.yml">
+    <img alt="Checks" src="https://github.com/1lker/openCompliance/actions/workflows/checks.yml/badge.svg">
+  </a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/1lker/openCompliance">
+    <img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/1lker/openCompliance/badge">
+  </a>
+  <a href="https://github.com/1lker/openCompliance/releases/latest">
+    <img alt="Latest release" src="https://img.shields.io/github/v/release/1lker/openCompliance?display_name=tag">
+  </a>
 </p>
 
 <p align="center">
