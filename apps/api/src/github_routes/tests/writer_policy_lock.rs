@@ -54,8 +54,20 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 220] {
+fn writers() -> [Writer; 221] {
     [
+        Writer {
+            name: "publish a Trust Center update",
+            method: Method::POST,
+            path: "/api/trust-center/updates",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "publication",
+                    "title": "Privacy notice", "body": "The notice has changed."
+                })
+            },
+            event: None,
+        },
         Writer {
             name: "plan an audit",
             method: Method::POST,
