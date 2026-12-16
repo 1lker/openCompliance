@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/incidents-actions-registers";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -39,7 +40,7 @@ function triggerBrowserDownload(blob: Blob, filename: string) {
 }
 
 function formatByteSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024) return translate("bytes", { size: formatCount(bytes) });
   if (bytes < 1024 * 1024) return translate("kib", { value: (bytes / 1024).toFixed(1) });
   return translate("mib", { value: (bytes / (1024 * 1024)).toFixed(2) });
 }
@@ -270,7 +271,7 @@ export function ActivityExportDialog({
       )}
 
       <Text color="secondary">
-        {t("exportsIncludeRecordedActivityMetadataOnlyAnd")} </Text>
+        {t("exportsIncludeRecordedActivityMetadataOnlyAnd")}</Text>
 
       <TightStack>
         <Text type="label">{t("format")}</Text>
@@ -335,7 +336,7 @@ export function ActivityExportDialog({
             </Facts>
             {receipt.contentDigest && (
               <Text type="supporting" color="secondary">
-                {t("matchThisSHA256FingerprintToCheck")} </Text>
+                {t("matchThisSHA256FingerprintToCheck")}</Text>
             )}
           </PeekBlock>
         </>

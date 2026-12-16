@@ -5,7 +5,7 @@ import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { listScopeEntries, scopeKinds } from "../program-scope/transport";
+import { listScopeEntries } from "../program-scope/transport";
 import { useScopeRecords } from "../program-scope/useScopeRecords";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
@@ -27,8 +27,8 @@ export function ClassificationField({ value, onChange, isDisabled }: {
 }) {
   const { t } = useTranslation("incidents-actions-registers");
   const options = useMemo(
-    () => normalizeTags([...SUGGESTED_TAGS, ...value]).map((tag) => ({ value: tag, label: tag })),
-    [value],
+    () => normalizeTags([...SUGGESTED_TAGS, ...value]).map((tag) => ({ value: tag, label: t(`tag_${tag}`, { defaultValue: tag }) })),
+    [value, t],
   );
   const problem = tagProblem(value);
   return (
@@ -75,7 +75,7 @@ export function ScopeEntryField({ access, value, onChange, isDisabled, onAccessC
       isDisabled={isDisabled || entries.status === "loading"}
       options={[
         { value: NO_SCOPE, label: t("notInScope") },
-        ...items.map((entry) => ({ value: entry.id, label: entry.name, description: scopeKinds[entry.kind] })),
+        ...items.map((entry) => ({ value: entry.id, label: entry.name, description: t(`scope_${entry.kind}`) })),
       ]}
       onChange={(next) => onChange(next && next !== NO_SCOPE ? next : null)}
       status={entries.status === "error" ? { type: "error", message: t("scopeEntriesCouldNotBeLoaded") } : undefined}

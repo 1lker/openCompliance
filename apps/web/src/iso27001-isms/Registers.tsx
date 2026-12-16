@@ -1,5 +1,4 @@
-import { Trans } from "react-i18next";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -28,7 +27,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { useRegisterApproval } from "./RegisterApproval";
 import RegisterDrawer from "./RegisterDrawer";
 import RegisterSuggestions, { suggestingKinds } from "./RegisterSuggestions";
@@ -66,7 +65,7 @@ function Snapshot({ record, previous, current }: { record: Revision; previous?: 
       <Facts placement="stack">
         {!current && <MetadataListItem label={labels.title}>{record.title}</MetadataListItem>}
         <MetadataListItem label={t("owner")}><Person person={record.owner} inline /></MetadataListItem>
-        <MetadataListItem label={t("status")}><LifecycleText kind="record" state={record.status} /></MetadataListItem>
+        <MetadataListItem label={t("status")}><RegisterLifecycle kind="record" state={record.status} /></MetadataListItem>
         <MetadataListItem label={t("nextReview")}>
           <DueText date={record.reviewOn} state={record.overdue ? "overdue" : "none"} />
         </MetadataListItem>
@@ -91,14 +90,14 @@ function Snapshot({ record, previous, current }: { record: Revision; previous?: 
       {record.reviewNote && <WrittenText>{record.reviewNote}</WrittenText>}
       {previous && (
         <TightStack>
-          {previous.title !== record.title && <Text>{labels.title} · {previous.title} → {record.title}</Text>}
-          {previous.details !== record.details && <WrittenText>{labels.details + " · " + previous.details + " → " + record.details}</WrittenText>}
-          {previous.response !== record.response && <WrittenText>{labels.response + " · " + previous.response + " → " + record.response}</WrittenText>}
+          {previous.title !== record.title && <Text>{t("changeSummary", { label: labels.title, before: previous.title, after: record.title })}</Text>}
+          {previous.details !== record.details && <WrittenText>{t("changeSummary", { label: labels.details, before: previous.details, after: record.details })}</WrittenText>}
+          {previous.response !== record.response && <WrittenText>{t("changeSummary", { label: labels.response, before: previous.response, after: record.response })}</WrittenText>}
           {previous.owner.id !== record.owner.id && (
             <InlineRow><Text>{t("owner")}</Text><Person person={previous.owner} inline /><Text>→</Text><Person person={record.owner} inline /></InlineRow>
           )}
           {previous.status !== record.status && (
-            <InlineRow><LifecycleText kind="record" state={previous.status} /><Text>→</Text><LifecycleText kind="record" state={record.status} /></InlineRow>
+            <InlineRow><RegisterLifecycle kind="record" state={previous.status} /><Text>→</Text><RegisterLifecycle kind="record" state={record.status} /></InlineRow>
           )}
           {previous.reviewOn !== record.reviewOn && (
             <Text>{t("nextReview2")} <DateText value={previous.reviewOn} /> → <DateText value={record.reviewOn} /></Text>
@@ -192,9 +191,9 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
   const columns: TableColumn<Revision>[] = [
     { key: "title", header: labels.title, width: proportional(2, { minWidth: 0 }), renderCell: title },
     { key: "owner", header: t("owner"), width: proportional(1.3, { minWidth: 0 }), renderCell: r => <Person person={r.owner} inline /> },
-    { key: "status", header: t("status"), width: proportional(1, { minWidth: 0 }), renderCell: r => <LifecycleText kind="record" state={r.status} /> },
+    { key: "status", header: t("status"), width: proportional(1, { minWidth: 0 }), renderCell: r => <RegisterLifecycle kind="record" state={r.status} /> },
     { key: "date", header: t("nextReview"), width: proportional(1, { minWidth: 0 }), renderCell: r => <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> },
-    { key: "revision", header: t("revision6"), width: proportional(0.8, { minWidth: 0 }), renderCell: r => <Text>{r.revision}</Text> },
+    { key: "revision", header: t("revision6"), width: proportional(0.8, { minWidth: 0 }), renderCell: r => <Text>{formatCount(r.revision)}</Text> },
   ];
   const narrow: TableColumn<Revision>[] = [{
     key: "title", header: labels.title, width: proportional(1, { minWidth: 0 }),
@@ -202,7 +201,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
       <ItemLines lead={title(r)} body={(
         <TightStack>
           <Person person={r.owner} inline />
-          <LifecycleText kind="record" state={r.status} />
+          <RegisterLifecycle kind="record" state={r.status} />
           <Text><Trans ns="incidents-actions-registers" i18nKey="nextReview3" components={{ date: <DueText date={r.reviewOn} state={r.overdue ? "overdue" : "none"} /> }} /></Text>
         </TightStack>
       )} />
@@ -231,12 +230,12 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
             columns={columns} narrowColumns={narrow} emptyState={filtered ? (
               <EmptyState variant="no-results" placement="region"
                 action={<Button label={t("clearFilters")} variant="secondary" onClick={() => filter({ q: null, state: null })} />}>
-                {t("noMatchingRecords")} </EmptyState>
+                {t("noMatchingRecords")}</EmptyState>
             ) : (
               <EmptyState variant="first-use" placement="region" hint={hasSuggestions
                 ? t("startFromASuggestionBelowOrUse", { noun: labels.noun })
                 : t("useAddToSetAReviewDate", { noun: labels.noun })}>
-                {t("noRecordsYet")} </EmptyState>
+                {t("noRecordsYet")}</EmptyState>
             )} />
           <Paging page={page} more={query.data.hasMore} setPage={setPage} />
         </>

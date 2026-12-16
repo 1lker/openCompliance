@@ -4,10 +4,9 @@ import { ApiError } from "../../shared/apiError";
 import { codePointLength, isValidText, trimProgramText } from "../../shared/decoders";
 import { SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../../shared/limits";
 import { createRequestId } from "../../shared/requestId";
-import { DEFAULT_SEVERITY_TIERS } from "../display";
+import { DEFAULT_SEVERITY_TIERS, severityLabel } from "../display";
 import type { CsfFunction, IncidentSettings, IncidentState, SeverityTierSetting, TimelineEntryKind } from "../types";
 
-export const RESPONSE_PHASE_HELPER = translate("lifecycleStageForReportingAndAuditTimelines");
 
 /** Maps an active incident status to its default response phase so the two pickers stay aligned. */
 export function defaultCsfFunctionForState(state: Exclude<IncidentState, "closed">): CsfFunction {
@@ -85,8 +84,8 @@ export function severityOptions(settings?: IncidentSettings): Array<{ value: str
   const tiers: readonly SeverityTierSetting[] = settings?.severityTiers.length ? settings.severityTiers : DEFAULT_SEVERITY_TIERS;
   return tiers.map((tier) => ({
     value: tier.severity,
-    label: `${tier.label} (${tier.code.toUpperCase()})`,
-    description: tier.criteria,
+    label: translate("severityOption", { label: severityLabel(tier.severity, settings), code: tier.code.toUpperCase() }),
+    description: tier.criteria === translate(`criteria_${tier.severity}`, { lng: "en" }) ? translate(`criteria_${tier.severity}`) : tier.criteria,
   }));
 }
 

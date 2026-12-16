@@ -1,5 +1,4 @@
-import { Trans } from "react-i18next";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -233,7 +232,7 @@ export default function NonconformityRecord({
           onBack();
         }}
       >
-        {t("correctiveActions")} </BreadcrumbItem>
+        {t("correctiveActions")}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{nc?.title ?? t("correctiveAction")}</BreadcrumbItem>
     </Breadcrumbs>
   );
@@ -277,7 +276,7 @@ export default function NonconformityRecord({
       <InlineRow key="pinned">
         <Text color="secondary">{t("viewingPinnedRevisionInReadOnlyMode", { revision: formatCount(nc.revision) })}</Text>
         <Link href={nonconformityHref(nc.id)}>
-          {t("viewLatestRevision")} </Link>
+          {t("viewLatestRevision")}</Link>
       </InlineRow>
     ) : null,
     detailQuery.isError ? (
@@ -304,9 +303,9 @@ export default function NonconformityRecord({
         panelId={panelId("effectiveness")}
         value="effectiveness"
         label={narrow ? t("reviews") : t("effectivenessReviews")}
-        endContent={<Text type="supporting">{detail.effectivenessReviews.length}</Text>}
+        endContent={<Text type="supporting">{formatCount(detail.effectivenessReviews.length)}</Text>}
       />
-      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("history")} endContent={<Text type="supporting">{detail.revisionCount}</Text>} />
+      <Tab id={tabId("history")} panelId={panelId("history")} value="history" label={t("history")} endContent={<Text type="supporting">{formatCount(detail.revisionCount)}</Text>} />
     </TabList>
   );
 
@@ -435,11 +434,11 @@ export default function NonconformityRecord({
                             pinnedEngagementId ? { tab: "findings", engagementId: pinnedEngagementId } : "findings",
                           )}
                         >
-                          {t("ia2")}{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
+                          {t("auditSource", { id: detail.internalAuditSource.auditId, title: detail.internalAuditSource.auditTitle })}
                         </Link>
                       ) : (
                         <Text>
-                          {t("ia2")}{detail.internalAuditSource.auditId} · {detail.internalAuditSource.auditTitle}
+                          {t("auditSource", { id: detail.internalAuditSource.auditId, title: detail.internalAuditSource.auditTitle })}
                         </Text>
                       )}
                       {detail.internalAuditSource.findingTitle && (
@@ -488,11 +487,11 @@ export default function NonconformityRecord({
                           pinnedEngagementId ? { engagementId: pinnedEngagementId } : undefined,
                         )}
                       >
-                        {t("mr")}{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
+                        {t("reviewSource", { id: detail.managementReviewSource.reviewId, title: detail.managementReviewSource.title })}
                       </Link>
                     ) : (
                       <Text>
-                        {t("mr")}{detail.managementReviewSource.reviewId} · {detail.managementReviewSource.title}
+                        {t("reviewSource", { id: detail.managementReviewSource.reviewId, title: detail.managementReviewSource.title })}
                       </Text>
                     )}
                   </MetadataListItem>

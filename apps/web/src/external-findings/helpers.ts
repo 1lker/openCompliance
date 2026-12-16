@@ -1,3 +1,4 @@
+import { translate } from "../i18n/incidents-actions-registers";
 import { allowedTypesText } from "../evidence-documents/DocumentUploadDrawer";
 import { declaredContentType, formatBytes, type DocumentLimits } from "../evidence-documents/transport";
 import { ApiError } from "../shared/apiError";
@@ -170,18 +171,18 @@ export const RETEST_OUTCOMES: ReadonlyArray<{
 }> = [
   {
     value: "resolved",
-    label: "Resolved",
-    description: "The issue has been remediated and verified.",
+    get label() { return translate("resolved"); },
+    get description() { return translate("reportTheIssueHasBeenRemediatedAnd"); },
   },
   {
     value: "still_open",
-    label: "Still open",
-    description: "The issue remains reproducible during retest.",
+    get label() { return translate("finding_still_open"); },
+    get description() { return translate("reportTheIssueRemainsReproducibleDuringRetest"); },
   },
   {
     value: "inconclusive",
-    label: "Inconclusive",
-    description: "Retest evidence did not confirm or rule out resolution.",
+    get label() { return translate("finding_inconclusive"); },
+    get description() { return translate("reportRetestEvidenceDidNotConfirmOr"); },
   },
 ];
 
@@ -252,27 +253,27 @@ export function reportErrorMessage(failure: unknown): string {
     if (failure.status === 409) {
       switch (failure.reason) {
         case "original_report_required":
-          return "An original report must be recorded before adding a retest. Refreshing report history.";
+          return translate("reportAnOriginalReportMustBeRecorded");
         case "original_report_already_recorded":
-          return "The original report was already recorded. Refreshing report history so you can submit a retest.";
+          return translate("reportTheOriginalReportWasAlreadyRecorded");
         case "retest_precedes_prior_assessment":
-          return "The retest assessment date cannot precede the latest recorded report. Refreshing report history.";
+          return translate("reportTheRetestAssessmentDateCannotPrecede");
         case "report_limit_reached":
-          return "This finding has reached the maximum number of report revisions.";
+          return translate("reportThisFindingHasReachedTheMaximum");
         case "request_id_reused":
-          return "This request ID was already used for different report inputs. Review and submit again.";
+          return translate("reportThisRequestIdWasAlreadyUsed");
         default:
-          return "Could not record report due to a state conflict. Refreshing finding details.";
+          return translate("reportCouldNotRecordReportDueTo");
       }
     }
     if (failure.status === 400 && failure.reason === "report_file_unavailable") {
-      return "The attached file is no longer available for this finding. Choose it again.";
+      return translate("reportTheAttachedFileIsNoLonger");
     }
     if (failure.status === 400) {
-      return "Check the assessment date, report document, and summary, then try again.";
+      return translate("reportCheckTheAssessmentDateReportDocument");
     }
   }
-  return "Could not record report. Try again.";
+  return translate("reportCouldNotRecordReportTryAgain");
 }
 
 export interface CreateFindingValidation {
@@ -385,12 +386,12 @@ export interface ReportDocumentInput {
 /** What is wrong with a chosen document; no file is missing, not wrong. Shared by the report and fix drawers. */
 export function chosenFileError(file: File | null, limits: DocumentLimits | null): string | undefined {
   if (file === null) return undefined;
-  if (file.size === 0) return "This file is empty.";
+  if (file.size === 0) return translate("reportThisFileIsEmpty");
   if (limits !== null && file.size > limits.maxBytes) {
-    return `This file is ${formatBytes(file.size)}; the limit is ${formatBytes(limits.maxBytes)}.`;
+    return translate("fileLimit", { size: formatBytes(file.size), limit: formatBytes(limits.maxBytes) });
   }
   if (limits !== null && !limits.contentTypes.includes(declaredContentType(file))) {
-    return `Attach ${allowedTypesText(limits)}.`;
+    return translate("attachFileType", { types: allowedTypesText(limits) });
   }
   return undefined;
 }
@@ -411,34 +412,34 @@ export function validateRecordReport(
   const normalizedSummary = summary.trim();
 
   const assessedOnError = normalizedAssessedOn !== "" && !isValidIsoDate(normalizedAssessedOn)
-    ? "Choose the assessment date."
+    ? translate("reportChooseTheAssessmentDate")
     : isRetest && latestAssessedOn && normalizedAssessedOn !== "" && normalizedAssessedOn < latestAssessedOn
-      ? `Retest date must be on or after ${formatDate(latestAssessedOn)}.`
+      ? translate("retestDate", { date: formatDate(latestAssessedOn) })
       : undefined;
   const fileError = mode === "file" ? chosenFileError(document.file, document.limits) : undefined;
   const docRefError = mode === "custodian" && normalizedDocRef !== "" && !isValidDocumentReference(normalizedDocRef)
-    ? "Use up to 160 letters, digits, dots, dashes or underscores."
+    ? translate("reportUseUpToLettersDigitsDots")
     : undefined;
   const docDigestError = mode === "custodian" && normalizedDocDigest !== "" && !isValidDocumentDigest(normalizedDocDigest)
-    ? "Use the full SHA-256 fingerprint, starting with sha256: and all in lowercase."
+    ? translate("reportUseTheFullShaFingerprintStarting")
     : undefined;
   const summaryError = normalizedSummary.includes("\0")
-    ? "Remove the null character from the summary."
+    ? translate("reportRemoveTheNullCharacterFromThe")
     : codePointLength(normalizedSummary) > TEXT_MAX
-      ? "Summary must be 2,000 characters or fewer."
+      ? translate("reportSummaryMustBeCharactersOrFewer")
       : undefined;
   const missing = isRetest && retestOutcome === null
-    ? "Choose the retest outcome."
+    ? translate("reportChooseTheRetestOutcome")
     : normalizedAssessedOn === ""
-      ? "Choose the assessment date."
+      ? translate("reportChooseTheAssessmentDate")
       : mode === "file" && document.file === null
-        ? "Choose the report file."
+        ? translate("reportChooseTheReportFile")
         : mode === "custodian" && normalizedDocRef === ""
-          ? "Enter the document reference."
+          ? translate("reportEnterTheDocumentReference")
           : mode === "custodian" && normalizedDocDigest === ""
-            ? "Enter the revision fingerprint."
+            ? translate("reportEnterTheRevisionFingerprint")
             : normalizedSummary === ""
-              ? "Enter a report summary."
+              ? translate("reportEnterAReportSummary")
               : undefined;
 
   return {

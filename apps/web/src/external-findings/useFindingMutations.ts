@@ -1,3 +1,4 @@
+import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { useCallback, useRef, useState, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import { uploadFailureMessages } from "../evidence-documents/DocumentUploadDrawer";
@@ -317,7 +318,7 @@ export function useFindingMutations({
       toast.done(
         savedReport.revisionNumber === 1
           ? t("originalReportRecordedRevision1")
-          : `Retest recorded (revision ${savedReport.revisionNumber}).`,
+          : t("retestRecorded", { revision: formatCount(savedReport.revisionNumber) }),
       );
       setDetailState((current) => (current.kind !== "ready" || current.details.id !== findingId) ? current : {
         ...current,

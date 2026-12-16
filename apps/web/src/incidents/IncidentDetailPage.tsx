@@ -1,5 +1,5 @@
-import { Trans } from "react-i18next";
-import { useTranslation } from "react-i18next";
+import { checklistItems } from "./constants";
+import { Trans, useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
@@ -49,7 +49,7 @@ import { Person } from "../ui/Person";
 import { Pager } from "../ui/states";
 import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { StatusMark } from "../ui/status/StatusMark";
 import { WrittenText } from "../ui/WrittenText";
 import { MANAGE_INCIDENTS_REQUIRES, meets } from "../workspace-session/capabilities";
@@ -313,8 +313,8 @@ function BreachAssessmentTab({
   onUpdate: () => void;
 }) {
   const { t } = useTranslation("incidents-actions-registers");
-  const art33Items = settings?.art33Checklist.length ? settings.art33Checklist : DEFAULT_ART33_CHECKLIST;
-  const art34Items = settings?.art34Checklist.length ? settings.art34Checklist : DEFAULT_ART34_CHECKLIST;
+  const art33Items = checklistItems(settings?.art33Checklist, DEFAULT_ART33_CHECKLIST);
+  const art34Items = checklistItems(settings?.art34Checklist, DEFAULT_ART34_CHECKLIST);
 
   if (!assessment) {
     return (
@@ -752,7 +752,7 @@ function DetailsTab({
                 description={(
                   <NestedWorkItemRow
                     state={(
-                      <LifecycleText
+                      <RegisterLifecycle
                         kind="remediation"
                         state={item.status === "completed" ? "closed" : "open"}
                       />
@@ -823,7 +823,9 @@ function DetailsTab({
                                 {pin.title}
                               </Link>
                               <Text type="supporting" color="secondary">
-                                {pin.redactRestrictedFields ? t("restrictedFieldsRedacted") : t("fullRecordShared")} {t("pinned")} <DateText value={pin.pinnedAt} withTime />
+                                <Trans ns="incidents-actions-registers" i18nKey="pinDetails"
+                                  values={{ visibility: pin.redactRestrictedFields ? t("restrictedFieldsRedacted") : t("fullRecordShared") }}
+                                  components={{ date: <DateText value={pin.pinnedAt} withTime /> }} />
                               </Text>
                             </ItemLines>
                             {canManage && (
@@ -1185,7 +1187,7 @@ export default function IncidentDetailPage({
         <Text weight="semibold">{t("restrictedFieldsRedactedForAuditReview")}</Text>
       </InlineRow>
       <Text color="secondary">
-        {t("sensitivePersonalDataBreachDetailsAndInternal")} </Text>
+        {t("sensitivePersonalDataBreachDetailsAndInternal")}</Text>
     </ItemLines>
   ) : undefined;
 
@@ -1200,7 +1202,7 @@ export default function IncidentDetailPage({
         value="timeline"
         label={t("timeline")}
         panelId="incident-panel-timeline"
-        endContent={<Text type="supporting">{incident.timelineCount}</Text>}
+        endContent={<Text type="supporting">{formatCount(incident.timelineCount)}</Text>}
       />
       {hasBreach && <Tab value="breach" label={t("breachAssessment")} panelId="incident-panel-breach" />}
       <Tab value="details" label={t("details")} panelId="incident-panel-details" />

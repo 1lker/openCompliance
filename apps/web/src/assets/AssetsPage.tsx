@@ -1,5 +1,5 @@
-import { Trans } from "react-i18next";
-import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/incidents-actions-registers";
+import { Trans, useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -29,7 +29,7 @@ import { PageHostProvider } from "../ui/layout/PageHostContext";
 import { PersonFact } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { RecordSystemDrawer } from "./RecordSystemDrawer";
 import { useAssetList } from "./queries";
@@ -78,11 +78,11 @@ const attentionCount: Record<AssetAttention, keyof AssetCounts> = {
 /** What an asset is and where it comes from, in two words: `GitHub repository`, or `System` for one recorded by hand. */
 export function assetKindText(asset: Pick<Asset, "kind" | "provider">): string {
   const source = sourceLabel(asset);
-  return source ? `${source} ${kindLabels[asset.kind].toLowerCase()}` : kindLabels[asset.kind];
+  return source ? translate("assetKind", { source, kind: kindLabels[asset.kind].toLowerCase() }) : kindLabels[asset.kind];
 }
 
 export function AssetStateText({ state }: { state: AssetState }) {
-  return <LifecycleText kind="asset" state={state} />;
+  return <RegisterLifecycle kind="asset" state={state} />;
 }
 
 function RowDate({ asset }: { asset: Asset }) {

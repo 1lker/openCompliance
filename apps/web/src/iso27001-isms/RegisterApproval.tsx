@@ -1,5 +1,4 @@
-import { Trans } from "react-i18next";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { translate } from "../i18n/incidents-actions-registers";
 import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
@@ -25,7 +24,7 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { reachesSection } from "../workspace-session/capabilities";
 import { registers, type Kind } from "./registerApi";
 import {
@@ -123,10 +122,10 @@ export function useRegisterApproval({ access, kind, isReady, onOpenRecord, onAcc
     <PageFailure kind="load" title={t("couldNotLoadTheRegisterSApproval")} isRetrying={query.isRefetching}
       onRetry={() => void query.refetch()} />
   ) : !data || (!approval && !data.recordCount) ? null : !approval ? (
-    <LifecycleText kind="register_approval" state="not_approved" />
+    <RegisterLifecycle kind="register_approval" state="not_approved" />
   ) : (
     <InlineFacts aria-label={t("registerApproval")}>
-      <LifecycleText kind="register_approval" state={data.state === "unchanged" ? "approved" : "changed"} />
+      <RegisterLifecycle kind="register_approval" state={data.state === "unchanged" ? "approved" : "changed"} />
       <Text><Trans ns="incidents-actions-registers" i18nKey="approved" components={{ date: <DateText value={approval.approvedAt} /> }} /></Text>
       <Person person={approval.approvedBy} inline />
       {approval.singleOperator && <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>}
@@ -296,7 +295,7 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
             <ApprovedBy approval={state.approval} />
           </MetadataListItem>
           <MetadataListItem label={t("changesSince")}>
-            <Text hasTabularNumbers>{state.changeCount}</Text>
+            <Text hasTabularNumbers>{formatCount(state.changeCount)}</Text>
           </MetadataListItem>
         </Facts>
       )}

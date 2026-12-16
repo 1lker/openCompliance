@@ -6,7 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
 import { ApiError, type WorkspaceAccess } from "../../api";
 import { listControlsPage } from "../../controls/transport";
 import { classificationLabels, listDocuments } from "../../evidence-documents/transport";
-import { listScopeEntries, scopeKinds } from "../../program-scope/transport";
+import { listScopeEntries } from "../../program-scope/transport";
 import { listRisks } from "../../risk-register/transport";
 import {
   ContentStack,
@@ -133,7 +133,7 @@ function LinkedRecordPicker({
         setLoadingMore(false);
       }
     }
-  }, [loadPage, noun, onAccessChange]);
+  }, [loadPage, noun, onAccessChange, t]);
 
   function toggleOpen() {
     if (open) {
@@ -288,7 +288,7 @@ export function AffectedSystemsField({
       items: page.items.map((entry) => ({
         id: entry.id,
         label: entry.name,
-        detail: scopeKinds[entry.kind],
+        detail: t(`scope_${entry.kind}`),
       })),
       nextToken: page.nextBefore,
     };

@@ -1,5 +1,4 @@
-import { Trans } from "react-i18next";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { translate } from "../i18n/incidents-actions-registers";
 import { formatCount } from "../ui/format";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -37,7 +36,7 @@ import {
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
 import { Pager } from "../ui/states";
 import { FindingRecordSkeleton } from "./FindingsFeedback";
@@ -125,7 +124,7 @@ function ReportHistoryRow({
   return (
     <TimelineEntry
       title={t("revision", { revisionNumber: report.revisionNumber })}
-      status={<LifecycleText kind="finding" state={report.outcome} />}
+      status={<RegisterLifecycle kind="finding" state={report.outcome} />}
       meta={[
         <Fragment key="by">{recorder}</Fragment>,
         <Fragment key="assessed"><Trans ns="incidents-actions-registers" i18nKey="assessed" components={{ date: <DateText value={report.assessedOn} /> }} /></Fragment>,
@@ -302,7 +301,7 @@ export function FindingDetailSheet({
         label={t("reports")}
         endContent={hasMultipleReportPages
           ? undefined
-          : <Text type="supporting" hasTabularNumbers>{details.reports.length}</Text>}
+          : <Text type="supporting" hasTabularNumbers>{formatCount(details.reports.length)}</Text>}
       />
       {showRemediationTab && (
         <Tab id={tabId("remediation")} panelId={panelId("remediation")} value="remediation" label={t("remediation")} />
@@ -334,7 +333,7 @@ export function FindingDetailSheet({
       type="record"
       breadcrumbs={crumbs}
       title={details.title}
-      status={<LifecycleText kind="finding" state={status} />}
+      status={<RegisterLifecycle kind="finding" state={status} />}
       headingRef={detailHeadingRef}
       primaryAction={isTester ? (
         <Button

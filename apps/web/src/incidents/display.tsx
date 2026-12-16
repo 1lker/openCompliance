@@ -1,10 +1,9 @@
-import { Trans } from "react-i18next";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { translate } from "../i18n/incidents-actions-registers";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { DateText } from "../ui/DateText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
   INCIDENT_STATE_LABELS,
@@ -41,21 +40,21 @@ export {
 
 /**
  * Incident lifecycle mark using the shared status kit (DESIGN.md §2.1, §2.3).
- * Uses `LifecycleText` for states already present in `src/ui/status/LifecycleText.tsx` and
+ * Uses `RegisterLifecycle` for states already present in `src/ui/status/LifecycleText.tsx` and
  * `StatusMark` for incident-specific in-progress states (`investigating`, `contained`).
  */
 export function IncidentStateText({ state }: { state: IncidentState }) {
   switch (state) {
     case "open":
-      return <LifecycleText kind="remediation" state="open" />;
+      return <RegisterLifecycle kind="remediation" state="open" />;
     case "investigating":
       return <StatusMark form="progress" label={INCIDENT_STATE_LABELS.investigating} />;
     case "contained":
       return <StatusMark form="progress" label={INCIDENT_STATE_LABELS.contained} />;
     case "resolved":
-      return <LifecycleText kind="follow_up" state="resolved" />;
+      return <RegisterLifecycle kind="follow_up" state="resolved" />;
     case "closed":
-      return <LifecycleText kind="remediation" state="closed" />;
+      return <RegisterLifecycle kind="remediation" state="closed" />;
   }
 }
 

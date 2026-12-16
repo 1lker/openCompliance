@@ -50,9 +50,9 @@ const APPLICABILITY_OPTIONS = [
 
 const IMPLEMENTATION_OPTIONS = [
   { value: "", get label() { return translate("notSet"); } },
-  { value: "not_implemented", label: IMPLEMENTATION_STATUS_LABELS.not_implemented },
-  { value: "in_progress", label: IMPLEMENTATION_STATUS_LABELS.in_progress },
-  { value: "implemented", label: IMPLEMENTATION_STATUS_LABELS.implemented },
+  { value: "not_implemented", get label() { return IMPLEMENTATION_STATUS_LABELS.not_implemented; } },
+  { value: "in_progress", get label() { return IMPLEMENTATION_STATUS_LABELS.in_progress; } },
+  { value: "implemented", get label() { return IMPLEMENTATION_STATUS_LABELS.implemented; } },
 ];
 
 function domainLabel(domain: string): string {
@@ -93,7 +93,7 @@ export default function SoaEntryDrawer({
         onClose={onClose}
         returnFocusFallbackRef={returnFocusFallbackRef}
         title={`${entry.annexACode} — ${entry.annexATitle}`}
-        subtitle={t("version3", { versionNumber: formatCount(version.versionNumber), value: version.status === "approved" ? translate("approvedImmutable") : translate("draft") })}
+        subtitle={t("version3", { versionNumber: formatCount(version.versionNumber), value: version.status === "approved" ? t("approvedImmutable") : t("draft") })}
       >
         <PeekBlock title={t("controlApplicability")}>
           <Facts placement="stack">
@@ -218,7 +218,7 @@ function DraftEntryFormDrawer({
     if (!pendingFocus) return;
     const target = pendingFocus === "justification"
       ? formRef.current?.querySelector<HTMLTextAreaElement>("textarea")
-      : formRef.current?.querySelector<HTMLElement>(t("roleComboboxAriaHaspopupListbox"));
+      : formRef.current?.querySelector<HTMLElement>('[role="combobox"], [aria-haspopup="listbox"]');
     target?.focus();
     setPendingFocus(null);
   }, [pendingFocus]);
@@ -367,7 +367,7 @@ function DraftEntryFormDrawer({
         </MetadataListItem>
         <MetadataListItem label={t("domain")}>{domainLabel(openedEntry.domain)}</MetadataListItem>
         <MetadataListItem label={t("currentLinkedControls")}>
-          <Text hasTabularNumbers>{openedEntry.linkedControls.length}</Text>
+          <Text hasTabularNumbers>{formatCount(openedEntry.linkedControls.length)}</Text>
         </MetadataListItem>
       </Facts>
 

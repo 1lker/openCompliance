@@ -180,7 +180,10 @@ export const DEFAULT_ART34_CHECKLIST: readonly ChecklistItemDefinition[] = [
 
 export function severityLabel(severity: IncidentSeverity, settings?: IncidentSettings): string {
   const configured = settings?.severityTiers.find((tier) => tier.severity === severity);
-  return configured ? configured.label : INCIDENT_SEVERITY_LABELS[severity];
+  const key = { critical: "critical", high: "high", medium: "medium", low: "lowSecurityEvent" }[severity];
+  return configured && configured.label !== translate(key, { lng: "en" })
+    ? configured.label
+    : INCIDENT_SEVERITY_LABELS[severity];
 }
 
 const ACTIVITY_KIND_LABELS: Record<string, string> = {
@@ -202,4 +205,14 @@ const ACTIVITY_KIND_LABELS: Record<string, string> = {
 
 export function activityKindLabel(kind: string): string {
   return ACTIVITY_KIND_LABELS[kind] ?? kind.replaceAll("_", " ");
+}
+
+
+export function checklistItems(items: readonly ChecklistItemDefinition[] | undefined, defaults: readonly ChecklistItemDefinition[]) {
+  if (!items?.length) return defaults;
+  return items.map(item => ({
+    ...item,
+    label: translate(item.id, { defaultValue: item.label }),
+    citation: translate(`${item.id}Citation`, { defaultValue: item.citation }),
+  }));
 }

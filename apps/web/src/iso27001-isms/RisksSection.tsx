@@ -152,7 +152,7 @@ function FreezeSnapshotDialog({
       }
     >
       <Text color="secondary">
-        {t("laterEditsToLiveRisksTreatmentPlan")} </Text>
+        {t("laterEditsToLiveRisksTreatmentPlan")}</Text>
       <TextInput
         label={t("snapshotTitle")}
         value={title}
@@ -514,7 +514,7 @@ export default function RisksSection({
             placement="region"
             hint={t("documentYourLikelihoodScaleImpactScaleRating")}
           >
-            {t("noRiskAssessmentMethodDocumentedYet")} </EmptyState>
+            {t("noRiskAssessmentMethodDocumentedYet")}</EmptyState>
         ) : (
           <>
             <Facts placement="page" aria-label={t("riskAssessmentMethodMetadata")}>
@@ -572,7 +572,7 @@ export default function RisksSection({
                 placement="region"
                 hint={t("freezeASnapshotToPreserveADated")}
               >
-                {t("noFrozenRiskAssessmentSnapshotsYet")} </EmptyState>
+                {t("noFrozenRiskAssessmentSnapshotsYet")}</EmptyState>
             )}
           />
         )}
@@ -587,16 +587,16 @@ export default function RisksSection({
       >
         <Facts placement="page" aria-label={t("liveRiskRegisterSummary")}>
           <MetadataListItem label={t("totalRisks")}>
-            <Text hasTabularNumbers>{riskSummary.totalRisks}</Text>
+            <Text hasTabularNumbers>{formatCount(riskSummary.totalRisks)}</Text>
           </MetadataListItem>
           <MetadataListItem label={t("untreatedRisks")}>
-            <Text hasTabularNumbers>{riskSummary.untreatedCount}</Text>
+            <Text hasTabularNumbers>{formatCount(riskSummary.untreatedCount)}</Text>
           </MetadataListItem>
           <MetadataListItem label={t("acceptedWithoutApproval")}>
-            <Text hasTabularNumbers>{riskSummary.acceptedWithoutApprovalCount}</Text>
+            <Text hasTabularNumbers>{formatCount(riskSummary.acceptedWithoutApprovalCount)}</Text>
           </MetadataListItem>
           <MetadataListItem label={t("overdueTreatmentItems")}>
-            <Text hasTabularNumbers>{riskSummary.overdueTreatmentItemCount}</Text>
+            <Text hasTabularNumbers>{formatCount(riskSummary.overdueTreatmentItemCount)}</Text>
           </MetadataListItem>
         </Facts>
       </Region>

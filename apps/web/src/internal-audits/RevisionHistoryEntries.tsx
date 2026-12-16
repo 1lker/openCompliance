@@ -1,5 +1,4 @@
-import { Trans } from "react-i18next";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { translate } from "../i18n/incidents-actions-registers";
 import { formatCount } from "../ui/format";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -67,6 +66,7 @@ function formatIdList(
 function formatActionCounts(total: number, open: number): string {
   if (total === 0) return "None";
   const completed = Math.max(0, total - open);
+  const noun = total === 1 ? "action" : "actions";
   if (completed === 0) return `${total} ${noun} (${open} open)`;
   if (open === 0) return `${total} ${noun} (${completed} completed)`;
   return `${total} ${noun} (${open} open, ${completed} completed)`;
@@ -730,8 +730,8 @@ function diffNonconformityRevisions(
       changes.push({
         key: "effectivenessReviewsCount",
         label: translate("effectivenessReviews"),
-        before: <Text hasTabularNumbers>{previous.effectivenessReviewsCount}</Text>,
-        after: <Text hasTabularNumbers>{rev.effectivenessReviewsCount}</Text>,
+        before: <Text hasTabularNumbers>{formatCount(previous.effectivenessReviewsCount)}</Text>,
+        after: <Text hasTabularNumbers>{formatCount(rev.effectivenessReviewsCount)}</Text>,
       });
     }
   }

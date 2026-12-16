@@ -194,7 +194,7 @@ function NonconformityPeek({
                   : <DueText date={nc.dueOn} state={nc.overdue ? "overdue" : "none"} />}
               </MetadataListItem>
               <MetadataListItem label={t("effectivenessReviews")}>
-                <Text hasTabularNumbers>{detail.effectivenessReviews.length}</Text>
+                <Text hasTabularNumbers>{formatCount(detail.effectivenessReviews.length)}</Text>
               </MetadataListItem>
             </Facts>
           </ContentStack>

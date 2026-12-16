@@ -27,9 +27,9 @@ import {
 import { Notice } from "../ui/states";
 
 const STATUS_OPTIONS: { value: IsmsObjectiveStatus; label: string }[] = [
-  { value: "active", label: OBJECTIVE_STATUS_LABELS.active },
-  { value: "met", label: OBJECTIVE_STATUS_LABELS.met },
-  { value: "retired", label: OBJECTIVE_STATUS_LABELS.retired },
+  { value: "active", get label() { return OBJECTIVE_STATUS_LABELS.active; } },
+  { value: "met", get label() { return OBJECTIVE_STATUS_LABELS.met; } },
+  { value: "retired", get label() { return OBJECTIVE_STATUS_LABELS.retired; } },
 ];
 
 export default function ObjectiveDrawer({

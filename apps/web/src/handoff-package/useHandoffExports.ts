@@ -18,7 +18,6 @@ const refusals: Record<string, string> = {
   get audit_handoff_too_large() { return translate("thisHandoffExceedsTheMaximumExportSize2"); },
   get redacted_derivative_required() { return translate("redactedCopiesAreRequiredBeforeExportingThis"); },
 };
-const GENERIC = translate("couldNotExportThePackageTryAgain");
 
 /** The engagement's export history while the panel is open, and the export action. */
 export function useHandoffExports({ access, engagementId, isOpen, onExported, onMissing, onAuthFailure }: {
@@ -192,7 +191,7 @@ export function useHandoffExports({ access, engagementId, isOpen, onExported, on
         return;
       }
       const code = apiErrorCode(failure);
-      setError((code && refusals[code]) || GENERIC);
+      setError((code && refusals[code]) || translate("couldNotExportThePackageTryAgain"));
       if (failure instanceof EngagementApiError && code === "redacted_derivative_required") {
         setMissingRedactions(failure.missingRedactions);
       }

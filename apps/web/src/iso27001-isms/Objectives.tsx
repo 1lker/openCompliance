@@ -1,6 +1,4 @@
-import { Trans } from "react-i18next";
-import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/incidents-actions-registers";
+import { Trans, useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -15,14 +13,13 @@ import { EmptyState, ItemLines, PageFailure, Region, RegisterTable, TableRowButt
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { ReadinessText } from "../ui/status/ReadinessText";
 import ObjectiveDrawer from "./ObjectiveDrawer";
 import { invalidateObjectiveQueries, ismsObjectivesQuery } from "./queries";
 import type { IsmsObjective } from "./transport";
 
 /** The objectives' name wherever the tab lists or opens them, with the clause that asks for them. */
-export const OBJECTIVES_LABEL = translate("informationSecurityObjectives62");
 export const OBJECTIVES_HEADING_ID = "isms-objectives";
 
 function objectiveLifecycleState(status: Exclude<IsmsObjective["status"], "met">) {
@@ -72,7 +69,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
       renderCell: (obj) => (
         obj.status === "met"
           ? <ReadinessText state="met" />
-          : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} />
+          : <RegisterLifecycle kind="record" state={objectiveLifecycleState(obj.status)} />
       ),
     },
     {
@@ -113,7 +110,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
             <TightStack>
               {obj.status === "met"
                 ? <ReadinessText state="met" size="supporting" />
-                : <LifecycleText kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
+                : <RegisterLifecycle kind="record" state={objectiveLifecycleState(obj.status)} size="supporting" />}
               <Text type="supporting" color="secondary"><Trans ns="incidents-actions-registers" i18nKey="target" components={{ date: <DateText value={obj.targetOn} /> }} /></Text>
               <Text type="supporting" color="secondary" hasTabularNumbers>
                 {t("control6", { count: obj.linkedControlIds.length, length: formatCount(obj.linkedControlIds.length) })}
@@ -145,7 +142,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
   return (
     <>
     <Region
-      title={OBJECTIVES_LABEL}
+      title={t("informationSecurityObjectives62")}
       headingId={OBJECTIVES_HEADING_ID}
       isFocusTarget
       actions={objectives.length > 0 ? addObjectiveButton : undefined}
@@ -173,7 +170,7 @@ export default function Objectives({ access, canManageObjectives, onAccessChange
               hint={t("addAClause62ObjectiveWith")}
               action={addObjectiveButton}
             >
-              {t("noISMSObjectivesRecordedYet")} </EmptyState>
+              {t("noISMSObjectivesRecordedYet")}</EmptyState>
           )}
         />
       )}

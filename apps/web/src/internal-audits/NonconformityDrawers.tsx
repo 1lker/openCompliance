@@ -61,8 +61,8 @@ const SEVERITY_OPTIONS = (Object.keys(SEVERITY_LABELS) as Severity[]).map((value
 }));
 
 const EDIT_STATUS_OPTIONS = [
-  { value: "open", label: NONCONFORMITY_STATUS_LABELS.open },
-  { value: "action_completed", label: NONCONFORMITY_STATUS_LABELS.action_completed },
+  { value: "open", get label() { return NONCONFORMITY_STATUS_LABELS.open; } },
+  { value: "action_completed", get label() { return NONCONFORMITY_STATUS_LABELS.action_completed; } },
 ];
 
 export type NonconformitySeed = {

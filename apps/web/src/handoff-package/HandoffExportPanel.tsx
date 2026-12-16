@@ -22,7 +22,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { truncateMiddle } from "../ui/truncate";
 import type {
   EngagementStateAtExport,
@@ -33,7 +33,6 @@ import type {
 import { useHandoffExports } from "./useHandoffExports";
 import { useHandoffPreview } from "./useHandoffPreview";
 
-const TITLE = translate("exportHandoffPackage");
 
 const PREVIEW_SECTION_LABELS: readonly { key: keyof HandoffPreviewSections; label: string }[] = [
   { key: "checks", get label() { return translate("checks"); } },
@@ -92,7 +91,7 @@ function ExportRow({ item }: { item: HandoffExport }) {
       )}
       description={(
         <TightStack>
-          <LifecycleText kind="engagement_at_export" state={item.engagementState as EngagementStateAtExport} />
+          <RegisterLifecycle kind="engagement_at_export" state={item.engagementState as EngagementStateAtExport} />
           <InlineRow>
             <Text type="supporting">{t("manifestDigest")}</Text>
             <Identifier value={item.packageDigest} label={t("manifestDigest2")} />
@@ -147,7 +146,7 @@ export function HandoffExportPanel({
   const handleExported = useCallback(() => {
     toast.done(t("packageExported"));
     void refreshPreview();
-  }, [refreshPreview, toast]);
+  }, [refreshPreview, toast, t]);
   const {
     history, loadedAt, status, busy, error, missingRedactions, loadingMore, retrying, retry, loadMore, exportPackage,
   } = useHandoffExports({
@@ -181,7 +180,7 @@ export function HandoffExportPanel({
 
   return (
     <InfoDrawer
-      title={TITLE}
+      title={t("exportHandoffPackage")}
       subtitle={t("signedArchiveForOfflineVerification")}
       isOpen={isOpen}
       onClose={onClose}
@@ -190,9 +189,7 @@ export function HandoffExportPanel({
         <>
           {blockingCount > 0 && (
             <Text type="supporting" color="secondary" role="status">
-              {blockingCount === 1
-                ? t("prepareARedactedCopyToExport")
-                : t("prepareRedactedCopiesToExport")}
+              {t("prepareCopies", { count: blockingCount })}
             </Text>
           )}
           <Button
@@ -255,7 +252,7 @@ export function HandoffExportPanel({
                     label={item.label}
                     endContent={(
                       <Text type="supporting" color="secondary" hasTabularNumbers>
-                        {item.count}
+                        {formatCount(item.count)}
                       </Text>
                     )}
                   />
@@ -272,7 +269,7 @@ export function HandoffExportPanel({
                 label={t("redacted")}
                 endContent={(
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {preview.redacted}
+                    {formatCount(preview.redacted)}
                   </Text>
                 )}
               />
@@ -281,7 +278,7 @@ export function HandoffExportPanel({
                 description={omittedDetail ?? undefined}
                 endContent={(
                   <Text type="supporting" color="secondary" hasTabularNumbers>
-                    {omittedTotal}
+                    {formatCount(omittedTotal)}
                   </Text>
                 )}
               />
@@ -291,13 +288,11 @@ export function HandoffExportPanel({
                 status="warning"
                 collapsible={false}
                 title={t("blockingExport")}
-                description={blockingCount === 1
-                  ? t("label1RecordAwaitsARedactedCopy")
-                  : t("recordsAwaitRedactedCopies", { blockingCount: formatCount(blockingCount) })}
+                description={t("awaitCopies", { count: blockingCount, blockingCount: formatCount(blockingCount) })}
               />
             )}
             <Text color="secondary">
-              {t("itRecordsWhatTheAuditTeamWas")} </Text>
+              {t("itRecordsWhatTheAuditTeamWas")}</Text>
           </>
         )}
       </PeekBlock>
@@ -317,7 +312,7 @@ export function HandoffExportPanel({
                 <Fingerprint value={history.signingFingerprint} label={t("signingKeyFingerprint")} />
               </TightStack>
               <Text color="secondary">
-                {t("shareThisFingerprintSeparatelyForOfflineVerification")} </Text>
+                {t("shareThisFingerprintSeparatelyForOfflineVerification")}</Text>
             </>
           )}
           {history && !history.signingFingerprint && (
@@ -351,7 +346,7 @@ export function HandoffExportPanel({
               placement="region"
               hint={t("exportsAppearHereWithTheirDigestAnd")}
             >
-              {t("noPackageExportedYet")} </EmptyState>
+              {t("noPackageExportedYet")}</EmptyState>
           )}
           {history && history.exports.length > 0 && (
             <Rows aria-label={t("pastExports")}>

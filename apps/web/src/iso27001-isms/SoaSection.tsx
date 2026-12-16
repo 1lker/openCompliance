@@ -40,7 +40,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { truncateMiddle } from "../ui/truncate";
 import {
   ANNEX_A_DOMAIN_LABELS,
@@ -71,10 +71,10 @@ type EntryFilter = "all" | "applicable" | "excluded" | "needs_justification" | "
 
 const DOMAIN_OPTIONS = [
   { value: "", get label() { return translate("allDomains"); } },
-  { value: "A.5", label: ANNEX_A_DOMAIN_LABELS["A.5"] },
-  { value: "A.6", label: ANNEX_A_DOMAIN_LABELS["A.6"] },
-  { value: "A.7", label: ANNEX_A_DOMAIN_LABELS["A.7"] },
-  { value: "A.8", label: ANNEX_A_DOMAIN_LABELS["A.8"] },
+  { value: "A.5", get label() { return ANNEX_A_DOMAIN_LABELS["A.5"]; } },
+  { value: "A.6", get label() { return ANNEX_A_DOMAIN_LABELS["A.6"]; } },
+  { value: "A.7", get label() { return ANNEX_A_DOMAIN_LABELS["A.7"]; } },
+  { value: "A.8", get label() { return ANNEX_A_DOMAIN_LABELS["A.8"]; } },
 ];
 
 const ENTRY_FILTER_OPTIONS = [
@@ -126,7 +126,7 @@ function NewDraftDialog({
         label: t("copyFromV", { versionNumber: formatCount(ver.versionNumber), title: ver.title }),
       })),
     ],
-    [approvedVersions],
+    [approvedVersions, t],
   );
 
   async function handleSubmit() {
@@ -273,7 +273,7 @@ export default function SoaSection({
   );
   const approvedVersions = useMemo(
     () => versions.filter((v) => v.status === "approved"),
-    [versions],
+    [versions, t],
   );
 
   const resolvedVersionId = useMemo(() => {
@@ -352,9 +352,9 @@ export default function SoaSection({
     () =>
       versions.map((ver) => ({
         value: ver.id,
-        label: `v${ver.versionNumber} · ${ver.status === "draft" ? translate("draft") : translate("approved")} — ${ver.title}`,
+        label: t("versionOption", { number: formatCount(ver.versionNumber), status: ver.status === "draft" ? t("draft") : t("approved2"), title: ver.title }),
       })),
-    [versions],
+    [versions, t],
   );
 
   async function handleSeedFromAdopted() {
@@ -596,13 +596,13 @@ export default function SoaSection({
                 onNavigate({ section: "soa", version: ver.id, entry: null }, true);
               }}
             >
-              {t("version4")} {ver.versionNumber} — {ver.title}
+              {t("versionTitle", { number: formatCount(ver.versionNumber), title: ver.title })}
             </Link>
           )}
           supporting={(
             <InlineFacts>
-              <InlineFact>{ver.applicableCount} {t("applicable2")}</InlineFact>
-              <InlineFact>{ver.excludedCount} {t("excluded")}</InlineFact>
+              <InlineFact>{t("applicableTotal", { total: formatCount(ver.applicableCount) })}</InlineFact>
+              <InlineFact>{t("excludedTotal", { total: formatCount(ver.excludedCount) })}</InlineFact>
               {ver.singleOperator && <InlineFact>{NO_INDEPENDENT_APPROVER}</InlineFact>}
             </InlineFacts>
           )}
@@ -614,7 +614,7 @@ export default function SoaSection({
       header: t("status"),
       width: proportional(1.0, { minWidth: 0 }),
       renderCell: (ver) => (
-        <LifecycleText kind="record" state={ver.status === "approved" ? "approved" : "draft"} />
+        <RegisterLifecycle kind="record" state={ver.status === "approved" ? "approved" : "draft"} />
       ),
     },
     {
@@ -676,13 +676,13 @@ export default function SoaSection({
                 onNavigate({ section: "soa", version: ver.id, entry: null }, true);
               }}
             >
-              {t("version4")} {ver.versionNumber} — {ver.title}
+              {t("versionTitle", { number: formatCount(ver.versionNumber), title: ver.title })}
             </Link>
           )}
           supporting={(
             <InlineFacts>
               <InlineFact>
-                <LifecycleText kind="record" state={ver.status === "approved" ? "approved" : "draft"} size="supporting" />
+                <RegisterLifecycle kind="record" state={ver.status === "approved" ? "approved" : "draft"} size="supporting" />
               </InlineFact>
               {ver.approvedAt && (
                 <InlineFact>
@@ -731,7 +731,7 @@ export default function SoaSection({
             <Button label={t("newDraft")} variant="secondary" onClick={() => setNewDraftOpen(true)} />
           ) : undefined}
         >
-          {t("noISO27001StatementOfApplicabilityYet")} </EmptyState>
+          {t("noISO27001StatementOfApplicabilityYet")}</EmptyState>
       ) : (
         <>
           <Region
@@ -778,7 +778,7 @@ export default function SoaSection({
               <Facts placement="page" aria-label={t("selectedSoAVersionSummary")}>
                 <MetadataListItem label={t("status")}>
                   <TightStack>
-                    <LifecycleText
+                    <RegisterLifecycle
                       kind="record"
                       state={currentVersion.status === "approved" ? "approved" : "draft"}
                     />
@@ -789,10 +789,10 @@ export default function SoaSection({
                 </MetadataListItem>
                 <MetadataListItem label={t("applicableExcluded")}>
                   <Text hasTabularNumbers>
-                    {currentVersion.applicableCount} {t("applicable")} {currentVersion.excludedCount} {t("excluded")} </Text>
+                    {t("applicabilityTotals", { included: formatCount(currentVersion.applicableCount), excluded: formatCount(currentVersion.excludedCount) })}</Text>
                 </MetadataListItem>
                 <MetadataListItem label={t("missingJustifications")}>
-                  <Text hasTabularNumbers>{currentVersion.missingJustificationCount}</Text>
+                  <Text hasTabularNumbers>{formatCount(currentVersion.missingJustificationCount)}</Text>
                 </MetadataListItem>
                 <MetadataListItem label={currentVersion.status === "approved" ? t("approvedBy") : t("lastUpdatedBy")}>
                   <TightStack>
@@ -904,7 +904,7 @@ export default function SoaSection({
                       />
                     )}
                   >
-                    {t("noAnnexAControlsMatch")} </EmptyState>
+                    {t("noAnnexAControlsMatch")}</EmptyState>
                 )}
               />
             )}

@@ -142,7 +142,7 @@ function StatementExportDialog({ access, statement, entries, onAccessError, onCl
         </MetadataListItem>
       </Facts>
       <Text color="secondary">
-        {t("includesTheStatementHeaderEachPinnedControl")} </Text>
+        {t("includesTheStatementHeaderEachPinnedControl")}</Text>
       {ready && (
         <>
           <Divider />

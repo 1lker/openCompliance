@@ -29,7 +29,6 @@ import {
   isValidIncidentText,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
-  RESPONSE_PHASE_HELPER,
   trimText,
   useIncidentWrite,
 } from "./formHelpers";
@@ -335,7 +334,7 @@ export function TimelineEntryDrawer({
 
       <Selector
         label={t("responsePhase")}
-        description={RESPONSE_PHASE_HELPER}
+        description={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={csfFunction}
         onChange={(value) => {

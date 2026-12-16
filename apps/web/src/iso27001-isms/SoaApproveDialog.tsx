@@ -1,5 +1,4 @@
 import { useTranslation } from "react-i18next";
-import { translate } from "../i18n/incidents-actions-registers";
 import { formatCount } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -24,8 +23,6 @@ import {
 } from "./transport";
 import { Notice } from "../ui/states";
 
-const NO_DECISION_REASON =
-  translate("recordAnExclusionOrAnImplementationStatus");
 
 export default function SoaApproveDialog({
   access,
@@ -117,7 +114,7 @@ export default function SoaApproveDialog({
       }
       if (code === "iso27001_soa_no_decisions") {
         resetRequestId();
-        setError(NO_DECISION_REASON);
+        setError(t("recordAnExclusionOrAnImplementationStatus"));
         return;
       }
       if (code === "revision_changed") {
@@ -158,7 +155,7 @@ export default function SoaApproveDialog({
         noteTooLong
           ? t("keepTheApprovalNoteWithinCharacters", { limit: formatCount(TEXT_MAX) })
           : !hasDecision
-            ? NO_DECISION_REASON
+            ? t("recordAnExclusionOrAnImplementationStatus")
             : undefined
       }
     >
@@ -192,14 +189,14 @@ export default function SoaApproveDialog({
         <MetadataListItem label={t("title")}>{version.title}</MetadataListItem>
         <MetadataListItem label={t("controls")}>
           <Text hasTabularNumbers>
-            {version.applicableCount} {t("applicable")} {version.excludedCount} {t("excluded")} </Text>
+            {t("applicabilityTotals", { included: formatCount(version.applicableCount), excluded: formatCount(version.excludedCount) })}</Text>
         </MetadataListItem>
         <MetadataListItem label={t("implementationStatusRecorded")}>
           <Text hasTabularNumbers>
-            {statusRecordedCount} {t("of")} {version.applicableCount} {t("applicable2")} </Text>
+            {t("recordedTotal", { recorded: formatCount(statusRecordedCount), included: formatCount(version.applicableCount) })}</Text>
         </MetadataListItem>
         <MetadataListItem label={t("missingJustifications")}>
-          <Text hasTabularNumbers>{version.missingJustificationCount}</Text>
+          <Text hasTabularNumbers>{formatCount(version.missingJustificationCount)}</Text>
         </MetadataListItem>
       </Facts>
 

@@ -1,5 +1,4 @@
-import { Trans } from "react-i18next";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -39,7 +38,7 @@ import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { DueText } from "../ui/status/DueText";
 import { EvidenceItemStateText } from "../ui/status/EvidenceItemStateText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
 import { traceGapLabel } from "./labels";
 import { ISO27001_PACK_KEY, iso27001Href, type Iso27001NavigateOptions, type Iso27001Route } from "./route";
@@ -163,10 +162,10 @@ export default function TraceabilitySection({
           supporting={(
             <TightStack>
               <Text type="supporting" color="secondary">
-                {t("inherent")} {formatLevelPair(row.inherentLikelihood, row.inherentImpact) ?? t("notAssessed")}
+                {t("inherentValue", { rating: formatLevelPair(row.inherentLikelihood, row.inherentImpact) ?? t("notAssessed") })}
               </Text>
               <Text type="supporting" color="secondary">
-                {t("residual")} {formatLevelPair(row.residualLikelihood, row.residualImpact) ?? t("notAssessed")}
+                {t("residualValue", { rating: formatLevelPair(row.residualLikelihood, row.residualImpact) ?? t("notAssessed") })}
               </Text>
             </TightStack>
           )}
@@ -219,7 +218,7 @@ export default function TraceabilitySection({
             )}
             {overdueItems > 0 && (
               <Text type="supporting" color="secondary" hasTabularNumbers>
-                {overdueItems} {t("overdue")} </Text>
+                {t("overdueTotal", { total: formatCount(overdueItems) })}</Text>
             )}
           </TightStack>
         );
@@ -272,7 +271,7 @@ export default function TraceabilitySection({
               <InlineFacts>
                 <InlineFact>{t("control6", { count: row.controls.length, length: formatCount(row.controls.length) })}</InlineFact>
                 <InlineFact>{t("policy2", { count: policyCount, policyCount: formatCount(policyCount) })}</InlineFact>
-                <InlineFact>{totalEvidenceNodes(row)} {t("evidence2")}</InlineFact>
+                <InlineFact>{t("evidenceTotal", { total: formatCount(totalEvidenceNodes(row)) })}</InlineFact>
               </InlineFacts>
             )}
             body={row.traceGaps.length > 0 ? (
@@ -357,7 +356,7 @@ export default function TraceabilitySection({
                 />
               )}
             >
-              {t("noRisksMatchTheCurrentFilter")} </EmptyState>
+              {t("noRisksMatchTheCurrentFilter")}</EmptyState>
           ) : (
             <EmptyState
               variant="first-use"
@@ -371,7 +370,7 @@ export default function TraceabilitySection({
                 />
               )}
             >
-              {t("noReduceMitigateRisksRecordedYet")} </EmptyState>
+              {t("noReduceMitigateRisksRecordedYet")}</EmptyState>
           )}
         />
       </Region>
@@ -433,7 +432,7 @@ export default function TraceabilitySection({
                       supporting={(
                         <InlineFacts>
                           <InlineFact>
-                            <LifecycleText kind="treatment_item" state={item.status} size="supporting" />
+                            <RegisterLifecycle kind="treatment_item" state={item.status} size="supporting" />
                           </InlineFact>
                           <InlineFact>
                             <Person person={item.owner} inline size="supporting" />

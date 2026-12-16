@@ -296,7 +296,7 @@ export function IncidentSettingsDrawer({
       ) : sourceSettings ? (
         <>
           <Heading id={reminderHeadingId} level={3} accessibilityLevel={2}>
-            {t("personalDataBreachReminderWindow")} </Heading>
+            {t("personalDataBreachReminderWindow")}</Heading>
 
           <NumberInput
             label={t("dueSoonReminderWindow")}
@@ -329,7 +329,7 @@ export function IncidentSettingsDrawer({
 
           <Divider />
           <Heading id={tiersHeadingId} level={3} accessibilityLevel={2}>
-            {t("severityTiers")} </Heading>
+            {t("severityTiers")}</Heading>
 
           {draft.tiers.map((tier, index) => {
             const labelField: SettingsField = `tier:${tier.severity}:label`;

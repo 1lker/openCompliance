@@ -1,5 +1,4 @@
-import { Trans } from "react-i18next";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { formatCount } from "../../ui/format";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Divider } from "@astryxdesign/core/Divider";
@@ -42,7 +41,6 @@ import {
   MAX_LINKED_SELECTIONS,
   MAX_TEXT_CHARS,
   MAX_TITLE_CHARS,
-  RESPONSE_PHASE_HELPER,
   severityOptions,
   trimText,
   useIncidentWrite,
@@ -111,7 +109,7 @@ type IncidentFormSnapshot = {
   linkedDocuments: LinkedOption[];
 };
 
-const csfOptions = CSF_FUNCTIONS.map((value) => ({ value, label: CSF_FUNCTION_LABELS[value] }));
+const csfOptions = CSF_FUNCTIONS.map((value) => ({ value, get label() { return CSF_FUNCTION_LABELS[value]; } }));
 const processingRoleOptions = BREACH_PROCESSING_ROLES.map((value) => ({
   value,
   get label() { return PROCESSING_ROLE_LABELS[value]; },
@@ -563,7 +561,7 @@ function IncidentFormDrawerBody({
 
       <Selector
         label={t("responsePhase")}
-        description={RESPONSE_PHASE_HELPER}
+        description={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={draft.csfFunction}
         onChange={(value) => setDraft((current) => ({ ...current, csfFunction: isCsfFunction(value) ? value : null }))}
@@ -576,7 +574,7 @@ function IncidentFormDrawerBody({
         <>
           <Divider />
           <Heading id={breachHeadingId} level={3} accessibilityLevel={2}>
-            {t("personalDataBreachClock")} </Heading>
+            {t("personalDataBreachClock")}</Heading>
           <Selector
             label={t("processingRole")}
             description={t("controllersNotifyAuthoritiesWithin72HoursProcessors")}
@@ -605,7 +603,7 @@ function IncidentFormDrawerBody({
 
       {incident && isBreachKind(draft.kind) && !isBreachKind(incident.kind) && (
         <Text color="secondary">
-          {t("afterSavingUseTheBreachAssessmentTab")} </Text>
+          {t("afterSavingUseTheBreachAssessmentTab")}</Text>
       )}
 
       <TextArea
@@ -622,7 +620,7 @@ function IncidentFormDrawerBody({
 
       <Divider />
       <Heading id={scopeHeadingId} level={3} accessibilityLevel={2}>
-        {t("scopeAndLinkedRecords")} </Heading>
+        {t("scopeAndLinkedRecords")}</Heading>
 
       <AffectedSystemsField
         access={access}

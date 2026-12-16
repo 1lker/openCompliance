@@ -73,7 +73,7 @@ type Task = "scope" | "classification" | "description" | "review" | "retire";
 
 function Classification({ tags }: { tags: readonly string[] }) {
   const { t } = useTranslation("incidents-actions-registers");
-  return tags.length > 0 ? <Text>{tags.join(", ")}</Text> : <Text color="secondary">{t("noTags")}</Text>;
+  return tags.length > 0 ? <Text>{tags.map(tag => t(`tag_${tag}`, { defaultValue: tag })).join(", ")}</Text> : <Text color="secondary">{t("noTags")}</Text>;
 }
 
 /** A value the provider reports, as text: a flag reads Yes or No, and a list its items. */
@@ -99,7 +99,7 @@ function field(side: AssetEvent["before"], key: string): unknown {
 }
 
 function tagsOf(value: unknown): string {
-  return Array.isArray(value) && value.length > 0 ? value.join(", ") : translate("noTags");
+  return Array.isArray(value) && value.length > 0 ? value.map(tag => translate(`tag_${tag}`, { defaultValue: tag })).join(", ") : translate("noTags");
 }
 
 function stateOf(value: unknown): string | undefined {

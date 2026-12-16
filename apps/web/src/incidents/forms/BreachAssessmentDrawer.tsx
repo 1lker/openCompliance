@@ -1,3 +1,4 @@
+import { checklistItems } from "../constants";
 import { useTranslation } from "react-i18next";
 import { translate } from "../../i18n/incidents-actions-registers";
 import { formatCount } from "../../ui/format";
@@ -400,8 +401,8 @@ function BreachAssessmentDrawerBody({
     if (focusCount > 0) focusFirstInvalid(formRef);
   }, [focusCount]);
 
-  const art33Items = settings?.art33Checklist.length ? settings.art33Checklist : DEFAULT_ART33_CHECKLIST;
-  const art34Items = settings?.art34Checklist.length ? settings.art34Checklist : DEFAULT_ART34_CHECKLIST;
+  const art33Items = checklistItems(settings?.art33Checklist, DEFAULT_ART33_CHECKLIST);
+  const art34Items = checklistItems(settings?.art34Checklist, DEFAULT_ART34_CHECKLIST);
   const isProcessor = draft.processingRole === "processor" || draft.processingRole === "both";
   const upgradingFromSecurity = incident.kind === "security";
   const submitLabel = upgradingFromSecurity ? t("flagBreach") : t("saveAssessment");
@@ -744,7 +745,7 @@ function BreachAssessmentDrawerBody({
   const breachStep = (
     <>
       <Heading level={3} accessibilityLevel={4}>
-        {t("awarenessClockAndRole")} </Heading>
+        {t("awarenessClockAndRole")}</Heading>
 
       <RadioList
         label={t("processingRole")}
@@ -832,7 +833,7 @@ function BreachAssessmentDrawerBody({
       />
 
       <Heading level={3} accessibilityLevel={4}>
-        {t("affectedPeopleDataAndMitigation")} </Heading>
+        {t("affectedPeopleDataAndMitigation")}</Heading>
 
       <TextInput
         label={t("categoriesOfDataSubjects")}

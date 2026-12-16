@@ -313,7 +313,7 @@ export function CloseIncidentDrawer({
             description={missingBreach.join(" ")}
             endContent={!onOpenBreachAssessment ? (
               <Link href={incidentDetailHref(incident.id, { tab: "breach" })} color="inherit">
-                {t("openBreachAssessment")} </Link>
+                {t("openBreachAssessment")}</Link>
             ) : undefined}
           />
         ) : (
@@ -404,7 +404,7 @@ export function CloseIncidentDrawer({
           <ContentStack>
             <InlineRow justify="between">
               <Heading id={followUpsHeadingId} level={3} accessibilityLevel={2}>
-                {t("followUpItems")} </Heading>
+                {t("followUpItems")}</Heading>
               <Button
                 type="button"
                 label={t("addFollowUpItem")}
@@ -414,7 +414,7 @@ export function CloseIncidentDrawer({
               />
             </InlineRow>
             <Text color="secondary">
-              {t("trackCorrectiveActionsAssignedAfterClosure")} </Text>
+              {t("trackCorrectiveActionsAssignedAfterClosure")}</Text>
 
             {followUps.map((item, index) => {
               const number = index + 1;

@@ -104,9 +104,7 @@ type ActiveDrawer =
 const incidentOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "closed">> = {
   noun: { get one() { return translate("incident2"); }, get many() { return translate("incidents2"); } },
   requestPrefix: "incident-owner",
-  describe: (count) => count === 1
-    ? translate("chooseANewOwnerFor1Selected")
-    : translate("chooseANewOwnerForSelectedIncidents", { total: formatCount(count) }),
+  describe: (count) => translate("chooseIncidentOwner", { count, total: formatCount(count) }),
   reassign: reassignIncidentOwners,
 };
 
@@ -431,12 +429,12 @@ export default function IncidentsRegister({
   const showFilters = Boolean(page && (filtered || sorted || pastFirstPage || modeTotal > 0 || incidents.length > 0));
   const searchLabel = isExercises ? t("searchExercises") : t("searchIncidents");
 
-  const kindOptions = INCIDENT_KINDS.map((value) => ({ value, label: INCIDENT_KIND_LABELS[value] }));
+  const kindOptions = INCIDENT_KINDS.map((value) => ({ value, get label() { return INCIDENT_KIND_LABELS[value]; } }));
   const severityOptions = INCIDENT_SEVERITIES.map((value) => ({
     value,
     label: severityLabel(value, page?.settings),
   }));
-  const stateOptions = INCIDENT_STATES.map((value) => ({ value, label: INCIDENT_STATE_LABELS[value] }));
+  const stateOptions = INCIDENT_STATES.map((value) => ({ value, get label() { return INCIDENT_STATE_LABELS[value]; } }));
 
   const closeIncidentTarget = drawer?.kind === "close"
     ? (drawer.incident ?? (loadedDetail?.id === drawer.incidentId ? loadedDetail : null))

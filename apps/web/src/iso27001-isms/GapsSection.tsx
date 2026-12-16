@@ -230,7 +230,7 @@ export default function GapsSection({
             />
           )}
         >
-          {t("statementOfApplicabilityNeeded")} </EmptyState>
+          {t("statementOfApplicabilityNeeded")}</EmptyState>
       </ContentStack>
     );
   }
@@ -294,14 +294,14 @@ export default function GapsSection({
               />
             )}
           >
-            {t("noGapsMatchTheCurrentFilter")} </EmptyState>
+            {t("noGapsMatchTheCurrentFilter")}</EmptyState>
         ) : (
           <EmptyState
             variant="first-use"
             placement="region"
             hint={t("applicableAnnexAControlsRiskTreatmentsAcceptances")}
           >
-            {t("noOpenISMSGapsFound")} </EmptyState>
+            {t("noOpenISMSGapsFound")}</EmptyState>
         )}
       />
 
@@ -315,7 +315,7 @@ export default function GapsSection({
             onClose={() => setLinkingPolicyControlId(undefined)}
             onLinked={(links) => {
               setLinkingPolicyControlId(undefined);
-              toast.done(links.length === 1 ? t("policyLinked") : t("policiesLinked", { length: formatCount(links.length) }));
+              toast.done(t("linkedPolicies", { count: links.length, length: formatCount(links.length) }));
               void queryClient.invalidateQueries({ queryKey: iso27001IsmsKeys.readinessRoot(access) });
             }}
             onScopeFailure={(failure) => {

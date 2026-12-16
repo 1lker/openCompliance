@@ -44,7 +44,6 @@ import {
   isValidOptionalText,
   isValidIncidentText,
   MAX_TEXT_CHARS,
-  RESPONSE_PHASE_HELPER,
   severityOptions,
   trimText,
   useIncidentWrite,
@@ -354,7 +353,7 @@ function ChangeStateDialog({
       />
       <Selector
         label={t("responsePhase")}
-        description={RESPONSE_PHASE_HELPER}
+        description={t("lifecycleStageForReportingAndAuditTimelines")}
         options={csfOptions}
         value={csfFunction}
         onChange={(value) => {

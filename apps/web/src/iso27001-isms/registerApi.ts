@@ -24,7 +24,7 @@ export type Kind = keyof typeof registers;
 export const kinds = Object.keys(registers) as Kind[];
 export const statuses = ["draft", "active", "retired"] as const;
 export type Status = typeof statuses[number];
-export const statusOptions = statuses.map(value => ({ value, label: value[0]!.toUpperCase() + value.slice(1) }));
+export const statusOptions = statuses.map(value => ({ value, get label() { return translate(value === "retired" ? "retired2" : value); } }));
 
 export type Revision = {
   kind: Kind;

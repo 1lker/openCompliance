@@ -14,7 +14,7 @@ import { controlRegisterKeys, type PeekedControlState } from "../controls/useCon
 import { classificationLabels, loadDocument } from "../evidence-documents/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates, ScopeLifecycle } from "../program-scope/ScopeStatus";
-import { isProgramRecordId, readScopeEntry, scopeKinds, type ScopeDetail } from "../program-scope/transport";
+import { isProgramRecordId, readScopeEntry, type ScopeDetail } from "../program-scope/transport";
 import RiskPeek, { type RiskPeekStatus } from "../risk-register/RiskPeek";
 import { readRisk } from "../risk-register/transport";
 import { workspaceHref } from "../routes/paths";
@@ -206,7 +206,7 @@ function LinkedScopePeek({
   return (
     <PeekPanel
       title={detail?.entry.name ?? fallbackTitle}
-      subtitle={detail ? scopeKinds[detail.entry.kind] : undefined}
+      subtitle={detail ? t(`scope_${detail.entry.kind}`) : undefined}
       isOpen
       wholeTimes
       focusKey={`scope:${entryId}`}

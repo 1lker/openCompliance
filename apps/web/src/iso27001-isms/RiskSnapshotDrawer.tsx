@@ -30,7 +30,7 @@ import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { Person } from "../ui/Person";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { WrittenText } from "../ui/WrittenText";
 import { riskStrategyLabel } from "./labels";
 import { riskAssessmentSnapshotDetailQuery } from "./queries";
@@ -102,7 +102,7 @@ export default function RiskSnapshotDrawer({
                 <Person person={snapshot.capturedBy} inline />
               </MetadataListItem>
               <MetadataListItem label={t("frozenRisks")}>
-                <Text hasTabularNumbers>{snapshot.riskCount}</Text>
+                <Text hasTabularNumbers>{formatCount(snapshot.riskCount)}</Text>
               </MetadataListItem>
               <MetadataListItem label={t("contentFingerprint")}>
                 <Identifier value={snapshot.contentDigest} label={t("contentFingerprint2")} />
@@ -192,8 +192,7 @@ export default function RiskSnapshotDrawer({
                           <TightStack>
                             {risk.linkedControls.map((ctrl) => (
                               <Text key={ctrl.controlId}>
-                                {ctrl.controlTitle} {t("rev")} {ctrl.controlRevision}
-                                {ctrl.annexACitations.length > 0 ? ` · ${ctrl.annexACitations.join(", ")}` : ""})
+                                {t("controlRevision", { title: ctrl.controlTitle, revision: formatCount(ctrl.controlRevision), references: ctrl.annexACitations.length > 0 ? ` · ${ctrl.annexACitations.join(", ")}` : "" })}
                               </Text>
                             ))}
                           </TightStack>
@@ -209,7 +208,7 @@ export default function RiskSnapshotDrawer({
                                 supporting={(
                                   <InlineFacts>
                                     <InlineFact>
-                                      <LifecycleText kind="treatment_item" state={item.status} size="supporting" />
+                                      <RegisterLifecycle kind="treatment_item" state={item.status} size="supporting" />
                                     </InlineFact>
                                     <InlineFact>
                                       <Person person={item.owner} inline size="supporting" />
@@ -233,7 +232,7 @@ export default function RiskSnapshotDrawer({
                         const singleOperator = (risk.acceptance.state === "approved" || risk.acceptance.state === "review_due")
                           && risk.acceptance.decision?.singleOperator === true;
                         const statusMark = (
-                          <LifecycleText
+                          <RegisterLifecycle
                             kind="risk_acceptance"
                             state={risk.acceptance.state}
                             detail={reviewLabel

@@ -40,7 +40,7 @@ function SubsetTile({ label, summary }: { label: string; summary: RequirementSub
     <StatTile
       label={<TileLabel>{label}</TileLabel>}
       progress={{ label: t("met", { label }), value: summary.met, max: Math.max(applicable, 1), isLabelHidden: true }}
-      facts={[<Text key="met" type="supporting" color="secondary" hasTabularNumbers>{t("ofMet", { met: summary.met, applicable })}</Text>]}
+      facts={[<Text key="met" type="supporting" color="secondary" hasTabularNumbers>{t("ofMet", { met: formatCount(summary.met), applicable: formatCount(applicable) })}</Text>]}
     />
   );
 }
@@ -178,7 +178,7 @@ export default function OverviewSection({
         {soaTile}
         <StatTile
           label={<TileLabel>{t("riskSnapshots")}</TileLabel>}
-          value={<Text hasTabularNumbers>{riskSummary.snapshotCount}</Text>}
+          value={<Text hasTabularNumbers>{formatCount(riskSummary.snapshotCount)}</Text>}
           facts={[(
             <Text key="risks" type="supporting" color="secondary" hasTabularNumbers>
               {t("liveRisk", { count: riskSummary.totalRisks, totalRisks: formatCount(riskSummary.totalRisks) })}
@@ -190,7 +190,7 @@ export default function OverviewSection({
         ) : (
           <StatTile
             label={<TileLabel>{t("openISMSGaps")}</TileLabel>}
-            value={<Text hasTabularNumbers>{gaps.length}</Text>}
+            value={<Text hasTabularNumbers>{formatCount(gaps.length)}</Text>}
             facts={[<Text key="kinds" type="supporting" color="secondary">{t("annexAPoliciesAndRisks")}</Text>]}
           />
         )}
@@ -221,7 +221,7 @@ export default function OverviewSection({
               </Actions>
             )}
           >
-            {t("isoIEC270012022IsNotActive")} </EmptyState>
+            {t("isoIEC270012022IsNotActive")}</EmptyState>
         </Region>
       )}
 
