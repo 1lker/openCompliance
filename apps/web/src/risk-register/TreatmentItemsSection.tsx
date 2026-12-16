@@ -42,6 +42,7 @@ import {
   TightStack,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { ControlPicker, type NamedControl } from "../ui/pickers/ControlPicker";
@@ -228,6 +229,7 @@ function TreatmentItemDrawer({
           )}
         />
       )}
+      <FormSection title={t("panelSections.basics")}>
       <TextInput
         label={t("risks.title")}
         value={title}
@@ -244,6 +246,9 @@ function TreatmentItemDrawer({
         isDisabled={locked}
         status={fieldStatus(problem, "description")}
       />
+      </FormSection>
+      <FormSection title={t("panelSections.plan")}>
+      <FieldPair>
       <PersonPicker
         access={access}
         role="operator"
@@ -263,6 +268,7 @@ function TreatmentItemDrawer({
         isDisabled={locked}
         status={fieldStatus(problem, "dueOn")}
       />
+      </FieldPair>
       <Selector
         label={t("risks.status")}
         options={statusOptions}
@@ -283,6 +289,7 @@ function TreatmentItemDrawer({
         isOptional
         isDisabled={locked}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

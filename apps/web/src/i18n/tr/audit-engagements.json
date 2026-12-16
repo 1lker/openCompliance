@@ -1621,5 +1621,11 @@
   "compactVersion": "{{title}} · v{{version}}",
   "documentVersionShort": "{{title}} v{{version}}",
   "countedState": "{{value}} {{label}}",
-  "versionEffectiveFrom": "Sürüm {{version}}, yürürlük başlangıcı:"
+  "versionEffectiveFrom": "Sürüm {{version}}, yürürlük başlangıcı:",
+  "basics": "Temel bilgiler",
+  "ownershipAndSchedule": "Sorumluluk ve takvim",
+  "file": "Dosya",
+  "panelSections": {
+    "rule": "Kural"
+  }
 }

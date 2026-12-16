@@ -288,7 +288,7 @@ function DsrErasureDrawer({
       isOpen={isOpen}
       size="wide"
       title={t("dsr.eraseEvidence")}
-      subtitle={t("dsr.eraseHint", { ref: request.requesterRef })}
+      subtitle={request.requesterRef}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={requiresLegalBasis ? t("dsr.recordBasisAndExecute") : t("dsr.executeErasure")}
@@ -315,6 +315,7 @@ function DsrErasureDrawer({
 
       <Selector
         label={t("dsr.evidenceClass")}
+        description={t("dsr.eraseDescription")}
         value={activeEvidenceClass}
         options={allowedOptions}
         onChange={(next) => {

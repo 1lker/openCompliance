@@ -159,8 +159,7 @@ function RestoreDrillPeekBody({
         />
       ) : undefined}
     >
-      <PeekBlock title={t("recovery.details")}>
-        <Facts placement="peek">
+      <Facts placement="peek">
           <MetadataListItem label={t("recovery.verification")}>
             <LifecycleText
               kind="restore_drill"
@@ -185,8 +184,7 @@ function RestoreDrillPeekBody({
               <DateText value={drill.recordedAt} withTime />
             </Text>
           </MetadataListItem>
-        </Facts>
-      </PeekBlock>
+      </Facts>
       <PeekBlock title={t("recovery.checks")}>
         <Facts placement="peek">
           <MetadataListItem label={t("recovery.database")}>

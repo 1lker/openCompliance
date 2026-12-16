@@ -11,6 +11,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { PersonRecord } from "../ui/Person";
@@ -133,44 +134,50 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
       disabledReason={missing}
       error={failure}
     >
-      <TextInput
-        label={t("title")}
-        value={title}
-        onChange={setTitle}
-        isDisabled={busy || locked}
-        description={locked ? t("fixedOnceTheOriginalReportIsRecorded") : undefined}
-        status={submitted && titleError ? { type: "error", message: titleError } : undefined}
-      />
-      <TextArea
-        label={t("scope")}
-        value={scope}
-        onChange={setScope}
-        isDisabled={busy || locked}
-        rows={4}
-        maxLength={TEXT_MAX}
-        description={locked ? t("fixedOnceTheOriginalReportIsRecorded") : t("whatWasTestedAndWhere")}
-        status={submitted && scopeError ? { type: "error", message: scopeError } : undefined}
-      />
-      <PersonPicker
-        access={access}
-        role="tester"
-        label={t("tester")}
-        value={testerId}
-        onChange={setTesterId}
-        onAuthFailure={(error) => onAccessChange(error?.status === 404 ? undefined : error)}
-        isDisabled={busy}
-        knownPeople={knownPeople(finding.tester)}
-      />
-      <PersonPicker
-        access={access}
-        role="operator"
-        label={t("remediationOwner")}
-        value={ownerId}
-        onChange={setOwnerId}
-        onAuthFailure={(error) => onAccessChange(error?.status === 404 ? undefined : error)}
-        isDisabled={busy}
-        knownPeople={knownPeople(finding.remediationOwner)}
-      />
+      <FormSection title={t("basics")}>
+        <TextInput
+          label={t("title")}
+          value={title}
+          onChange={setTitle}
+          isDisabled={busy || locked}
+          description={locked ? t("fixedOnceTheOriginalReportIsRecorded") : undefined}
+          status={submitted && titleError ? { type: "error", message: titleError } : undefined}
+        />
+        <TextArea
+          label={t("scope")}
+          value={scope}
+          onChange={setScope}
+          isDisabled={busy || locked}
+          rows={4}
+          maxLength={TEXT_MAX}
+          description={locked ? t("fixedOnceTheOriginalReportIsRecorded") : t("whatWasTestedAndWhere")}
+          status={submitted && scopeError ? { type: "error", message: scopeError } : undefined}
+        />
+      </FormSection>
+      <FormSection title={t("people")}>
+        <FieldPair>
+          <PersonPicker
+            access={access}
+            role="tester"
+            label={t("tester")}
+            value={testerId}
+            onChange={setTesterId}
+            onAuthFailure={(error) => onAccessChange(error?.status === 404 ? undefined : error)}
+            isDisabled={busy}
+            knownPeople={knownPeople(finding.tester)}
+          />
+          <PersonPicker
+            access={access}
+            role="operator"
+            label={t("remediationOwner")}
+            value={ownerId}
+            onChange={setOwnerId}
+            onAuthFailure={(error) => onAccessChange(error?.status === 404 ? undefined : error)}
+            isDisabled={busy}
+            knownPeople={knownPeople(finding.remediationOwner)}
+          />
+        </FieldPair>
+      </FormSection>
     </FormDrawer>
   );
 }

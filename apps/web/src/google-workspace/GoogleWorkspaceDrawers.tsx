@@ -4,11 +4,12 @@ import { ListItem } from "@astryxdesign/core/List";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { TEXT_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../ui/feedback";
-import { ContentStack, Region, Rows, TightStack } from "../ui/layout";
+import { ContentStack, Rows, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Person } from "../ui/Person";
 import GoogleAccountName from "./GoogleAccountName";
@@ -52,7 +53,6 @@ export function ConsentDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={reconnecting ? t("providers.googleWorkspace.reconnectGoogleWorkspace") : t("providers.googleWorkspace.connectGoogleWorkspace")}
-      subtitle={t("providers.googleWorkspace.googleAsksYouToApproveReadOnlyAccess")}
       size="wide"
       submitLabel={t("providers.googleWorkspace.continueToGoogle")}
       isSubmitting={busy}
@@ -61,7 +61,7 @@ export function ConsentDrawer({
       onSubmit={onContinue}
       onClose={onClose}
     >
-      <ContentStack>
+      <FormSection title={t("providers.common.access")} description={t("providers.googleWorkspace.googleAsksYouToApproveReadOnlyAccess")}>
         <Text as="p">
           {unattended
             ? t("providers.googleWorkspace.openComplianceKeepsAnEncryptedRefreshTokenFrom2")
@@ -73,7 +73,7 @@ export function ConsentDrawer({
         <ContentStack as="section" role="region" tabIndex={0} aria-label={t("providers.common.readOnlyPermissions")}>
           <GoogleScopeList scopes={scopes} />
         </ContentStack>
-      </ContentStack>
+      </FormSection>
     </FormDrawer>
   );
 }
@@ -84,11 +84,10 @@ const reasonRuleText = () => connectorText("providers.googleWorkspace.enterWhyAs
 /** Every decision kept for the account, newest first: what was decided, why, who decided and when. */
 function EarlierDecisions({ decisions }: { decisions: readonly GoogleRosterDecisionEntry[] }) {
   const { t } = useTranslation("evidence-connectors");
-  const headingId = useId();
   if (decisions.length === 0) return null;
   return (
-    <Region level={3} title={t("providers.googleWorkspace.earlierDecisions")} headingId={headingId}>
-      <Rows aria-labelledby={headingId}>
+    <FormSection title={t("providers.googleWorkspace.earlierDecisions")}>
+      <Rows aria-label={t("providers.googleWorkspace.earlierDecisions")}>
         {decisions.map((record) => (
           <ListItem
             key={`${record.decidedAt}-${record.decision}`}
@@ -102,7 +101,7 @@ function EarlierDecisions({ decisions }: { decisions: readonly GoogleRosterDecis
           />
         ))}
       </Rows>
-    </Region>
+    </FormSection>
   );
 }
 
@@ -173,9 +172,6 @@ export function RosterDecisionDrawer({
     <FormDrawer
       isOpen={target !== null}
       title={returning ? t("providers.googleWorkspace.returnToRoster") : t("providers.googleWorkspace.reviewAdministratorDifference")}
-      subtitle={returning
-        ? t("providers.googleWorkspace.laterCollectionsCheckThisAdministratorAgainTheDecision")
-        : t("providers.googleWorkspace.savesARosterDecisionKeepsItAndRecords")}
       size="wide"
       submitLabel={returning ? t("providers.googleWorkspace.returnToRoster") : t("providers.common.saveDecision")}
       isSubmitting={busy}
@@ -185,6 +181,7 @@ export function RosterDecisionDrawer({
       onClose={onClose}
     >
       {account && (
+        <FormSection title={t("providers.common.account")}>
         <GoogleAccountName
           userId={account.userId}
           email={account.email}
@@ -195,12 +192,17 @@ export function RosterDecisionDrawer({
             </Text>
           )}
         />
-      )}
       {difference && (
         <Text as="p" color="secondary">
           {differenceDescription(difference)}
         </Text>
       )}
+        </FormSection>
+      )}
+      <FormSection title={t("providers.common.decision")}
+        description={returning
+          ? t("providers.googleWorkspace.laterCollectionsCheckThisAdministratorAgainTheDecision")
+          : t("providers.googleWorkspace.savesARosterDecisionKeepsItAndRecords")}>
       {!returning && (
         <RadioList
           label={t("providers.common.decision")}
@@ -232,6 +234,7 @@ export function RosterDecisionDrawer({
         isDisabled={busy}
         status={fieldStatus(problem, "reason")}
       />
+      </FormSection>
       {account && <EarlierDecisions decisions={account.decisions} />}
     </FormDrawer>
   );

@@ -10,6 +10,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import { DateText } from "../ui/DateText";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { Facts, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { WrittenText } from "../ui/WrittenText";
 import { exceptionReasons, normalizeReason, type CheckException, type Decision, type ExceptionDraft } from "./transport";
@@ -69,6 +70,7 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
     <FormDrawer title={t("exceptions.recordDecision")} subtitle={checkTitle}
       submitLabel={t("exceptions.saveDecision")} isSubmitting={busy} error={serverError.shown} onFormChange={serverError.edited}
       isDirty={decision !== undefined || reason !== "" || singleOperator} onSubmit={submit} onClose={cancel}>
+      <FormSection title={t("exceptions.proposal")}>
       <Facts placement="peek">
         <MetadataListItem label={t("exceptions.proposedBy")}>
           <MemberPerson person={proposal.proposedBy} inline />
@@ -86,6 +88,8 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
         <Text type="label">{t("exceptions.proposalRationale")}</Text>
         <WrittenText as="p" color="secondary">{proposal.reason}</WrittenText>
       </TightStack>
+      </FormSection>
+      <FormSection title={t("exceptions.decision")}>
       <RadioList label={t("exceptions.decision")} value={decision ?? ""} isRequired isDisabled={busy}
         status={fieldStatus(problem, "decision") ?? (decision === "rejected" ? refusalStatus : undefined)}
         onChange={(value) => {
@@ -104,6 +108,7 @@ export default function ExceptionDecisionForm({ proposal, checkTitle, notIndepen
           value={singleOperator} isDisabled={busy} status={fieldStatus(problem, "approver") ?? refusalStatus}
           onChange={(value) => { setSingleOperator(value); choiceChanged(); }} />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

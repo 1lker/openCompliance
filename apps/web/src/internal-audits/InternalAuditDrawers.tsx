@@ -2,10 +2,8 @@ import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Divider } from "@astryxdesign/core/Divider";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { Selector } from "@astryxdesign/core/Selector";
-import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,8 +16,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { ContentStack } from "../ui/layout";
 import { formatMultiFilterValue } from "../ui/layout/FilterBar";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { PersonRecord } from "../ui/Person";
 import { personName } from "../ui/personName";
@@ -351,7 +349,7 @@ export function InternalAuditFormDrawer({
       title={existing ? t("reviseInternalAudit") : t("planInternalAudit")}
       subtitle={existing
         ? t("savesRevision", { revision: formatCount(existing.audit.revision + 1), title: existing.audit.title })
-        : t("recordScopeCriteriaAndAuditorIndependence")}
+        : undefined}
       size="wide"
       isOpen
       onClose={onClose}
@@ -362,94 +360,99 @@ export function InternalAuditFormDrawer({
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      <TextInput
-        label={t("auditTitle")}
-        value={title}
-        onChange={setTitle}
-        status={titleTooLong ? { type: "error", message: t("auditTitleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
-        isDisabled={busy}
-      />
-      <Selector
-        label={t("status")}
-        options={AUDIT_STATUS_OPTIONS}
-        value={status}
-        onChange={(value) => {
-          if (value === "planned" || value === "in_progress" || value === "completed") setStatus(value);
-        }}
-        isDisabled={busy}
-      />
-      <DateField
-        label={t("plannedDateUTC")}
-        value={toDateValue(plannedDate)}
-        onChange={(value) => setPlannedDate(value ?? "")}
-        isDisabled={busy}
-      />
-      <TextArea
-        label={t("auditScope")}
-        description={t("systemsTeamsProcessesOrLocationsCovered")}
-        value={scope}
-        onChange={setScope}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isDisabled={busy}
-      />
-      <TextArea
-        label={t("auditCriteria")}
-        description={t("policiesStandardsOrControlRequirementsEvaluatedAgainst")}
-        value={criteria}
-        onChange={setCriteria}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        isDisabled={busy}
-      />
-      <MultiSelector
-        triggerDisplay="labels"
-        label={t("frameworkReferences")}
-        placeholder={frameworks.isLoading ? t("loadingFrameworks") : t("chooseFrameworks")}
-        hasSearch
-        hasCreate
-        searchPlaceholder={t("searchOrAddFramework")}
-        formatValue={formatMultiFilterValue}
-        options={frameworkOptions}
-        value={frameworkCodes}
-        onChange={setFrameworkCodes}
-        status={frameworkCodesError ? { type: "error", message: frameworkCodesError } : undefined}
-        isOptional
-        isLoading={frameworks.isLoading}
-        isDisabled={busy}
-      />
-      <MultiSelector
-        triggerDisplay="labels"
-        label={t("auditedControls")}
-        description={t("checkedAgainstTheAuditorForIndependence")}
-        placeholder={loadingOptions ? t("loadingControls") : t("chooseAuditedControls")}
-        formatValue={formatMultiFilterValue}
-        options={controlOptions.map(({ value, label }) => ({ value, label }))}
-        value={auditedControlIds}
-        onChange={(next) => {
-          setAuditedControlIds(next);
-          setServerConflicts([]);
-        }}
-        status={auditedControlsError ? { type: "error", message: auditedControlsError } : undefined}
-        isOptional
-        isLoading={loadingOptions}
-        isDisabled={busy}
-      />
-      <MultiSelector
-        triggerDisplay="labels"
-        label={t("programScopeEntries")}
-        placeholder={loadingOptions ? t("loadingScopeEntries") : t("chooseScopeEntries")}
-        formatValue={formatMultiFilterValue}
-        options={scopeOptions}
-        value={scopeEntryIds}
-        onChange={setScopeEntryIds}
-        status={scopeEntriesError ? { type: "error", message: scopeEntriesError } : undefined}
-        isOptional
-        isLoading={loadingOptions}
-        isDisabled={busy}
-      />
-      <Divider />
-      <PeekBlock title={t("auditorAndIndependence")}>
+      <FormSection title={t("basics")} description={existing ? undefined : t("recordScopeCriteriaAndAuditorIndependence")}>
+        <TextInput
+          label={t("auditTitle")}
+          value={title}
+          onChange={setTitle}
+          status={titleTooLong ? { type: "error", message: t("auditTitleLimit", { limit: GOVERNANCE_TITLE_MAX }) } : undefined}
+          isDisabled={busy}
+        />
+        <FieldPair>
+          <Selector
+            label={t("status")}
+            options={AUDIT_STATUS_OPTIONS}
+            value={status}
+            onChange={(value) => {
+              if (value === "planned" || value === "in_progress" || value === "completed") setStatus(value);
+            }}
+            isDisabled={busy}
+          />
+          <DateField
+            label={t("plannedDateUTC")}
+            value={toDateValue(plannedDate)}
+            onChange={(value) => setPlannedDate(value ?? "")}
+            isDisabled={busy}
+          />
+        </FieldPair>
+      </FormSection>
+      <FormSection title={t("scope")}>
+        <TextArea
+          label={t("auditScope")}
+          description={t("systemsTeamsProcessesOrLocationsCovered")}
+          value={scope}
+          onChange={setScope}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isDisabled={busy}
+        />
+        <TextArea
+          label={t("auditCriteria")}
+          description={t("policiesStandardsOrControlRequirementsEvaluatedAgainst")}
+          value={criteria}
+          onChange={setCriteria}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          isDisabled={busy}
+        />
+        <MultiSelector
+          triggerDisplay="labels"
+          label={t("frameworkReferences")}
+          placeholder={frameworks.isLoading ? t("loadingFrameworks") : t("chooseFrameworks")}
+          hasSearch
+          hasCreate
+          searchPlaceholder={t("searchOrAddFramework")}
+          formatValue={formatMultiFilterValue}
+          options={frameworkOptions}
+          value={frameworkCodes}
+          onChange={setFrameworkCodes}
+          status={frameworkCodesError ? { type: "error", message: frameworkCodesError } : undefined}
+          isOptional
+          isLoading={frameworks.isLoading}
+          isDisabled={busy}
+        />
+        <MultiSelector
+          triggerDisplay="labels"
+          label={t("auditedControls")}
+          description={t("checkedAgainstTheAuditorForIndependence")}
+          placeholder={loadingOptions ? t("loadingControls") : t("chooseAuditedControls")}
+          formatValue={formatMultiFilterValue}
+          options={controlOptions.map(({ value, label }) => ({ value, label }))}
+          value={auditedControlIds}
+          onChange={(next) => {
+            setAuditedControlIds(next);
+            setServerConflicts([]);
+          }}
+          status={auditedControlsError ? { type: "error", message: auditedControlsError } : undefined}
+          isOptional
+          isLoading={loadingOptions}
+          isDisabled={busy}
+        />
+        <MultiSelector
+          triggerDisplay="labels"
+          label={t("programScopeEntries")}
+          placeholder={loadingOptions ? t("loadingScopeEntries") : t("chooseScopeEntries")}
+          formatValue={formatMultiFilterValue}
+          options={scopeOptions}
+          value={scopeEntryIds}
+          onChange={setScopeEntryIds}
+          status={scopeEntriesError ? { type: "error", message: scopeEntriesError } : undefined}
+          isOptional
+          isLoading={loadingOptions}
+          isDisabled={busy}
+        />
+      </FormSection>
+      <FormSection title={t("auditorAndIndependence")}>
         <ContentStack>
         <PersonPicker
           access={access}
@@ -519,15 +522,10 @@ export function InternalAuditFormDrawer({
           isDisabled={busy}
         />
         </ContentStack>
-      </PeekBlock>
+      </FormSection>
       {showFieldwork && (
-        <>
-          <Divider />
-          <PeekBlock title={t("auditFieldworkRecord")}>
+          <FormSection title={t("auditFieldworkRecord")} description={t("requiredWhenMarkingTheAuditCompleted")}>
             <ContentStack>
-            <Text color="secondary">
-              {t("requiredWhenMarkingTheAuditCompleted")}
-            </Text>
             <DateField
               label={t("auditDateUTC")}
               value={toDateValue(auditDate)}
@@ -563,8 +561,7 @@ export function InternalAuditFormDrawer({
               isDisabled={busy}
             />
             </ContentStack>
-          </PeekBlock>
-        </>
+          </FormSection>
       )}
     </FormDrawer>
   );

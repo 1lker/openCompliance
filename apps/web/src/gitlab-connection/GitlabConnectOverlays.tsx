@@ -7,6 +7,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { DEFAULT_INTERVAL_HOURS, isInterval, MAX_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import { FormDialog } from "../ui/overlay/Dialogs";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import {
@@ -130,7 +131,6 @@ function GitlabConnectDrawerInner({
       isOpen
       size="wide"
       title={title}
-      subtitle={subtitle}
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={isDirty}
@@ -139,6 +139,7 @@ function GitlabConnectDrawerInner({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.connection")} description={subtitle}>
       <TextInput
         label={t("providers.gitlab.gitlabBaseURL")}
         isOptional
@@ -181,6 +182,8 @@ function GitlabConnectDrawerInner({
           : undefined}
       />
 
+      </FormSection>
+      <FormSection title={t("providers.common.schedule")}>
       <CheckboxInput
         label={t("providers.common.enableScheduledCollection")}
         description={t("providers.gitlab.automaticallyCollectMergeRequestsAndProjectApprovalSettings")}
@@ -203,6 +206,7 @@ function GitlabConnectDrawerInner({
             : undefined}
         />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

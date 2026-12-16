@@ -10,6 +10,7 @@ import { useStableRequestId } from "../audit-engagements/useStableRequestId";
 import { isControlDate } from "../controls/transport";
 import { useDocumentPinAction } from "../controls/useDocumentPinAction";
 import { ApiError } from "../shared/apiError";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import {
@@ -240,6 +241,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
       disabledReason={submitted && missing ? missing : undefined}
       error={error ?? (pinAction.error || undefined)}
     >
+      <FormSection title={t("evidence.document")}>
       <FileInput
         label={t("evidence.file")}
         value={file}
@@ -262,6 +264,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
             status={submitted && titleProblem ? { type: "error", message: titleProblem } : undefined}
             isDisabled={fileLocked}
           />
+          <FieldPair>
           <Selector
             label={t("evidence.classification")}
             value={classification}
@@ -283,9 +286,12 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
             status={submitted && ownerProblem ? { type: "error", message: ownerProblem } : undefined}
             isDisabled={fileLocked}
           />
+          </FieldPair>
         </>
       )}
+      </FormSection>
       {canPin && (
+        <FormSection title={t("evidence.controls")}>
         <ControlPinFields
           label={t("evidence.pinToControls")}
           isOptional
@@ -305,6 +311,7 @@ export function DocumentUploadDrawer({ access, limits, target, onClose, onUpload
           evidenceOnProblem={submitted ? dateProblem : null}
           isDisabled={busy || pinAction.busy}
         />
+        </FormSection>
       )}
     </FormDrawer>
   );

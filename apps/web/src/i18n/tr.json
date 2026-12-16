@@ -46,7 +46,10 @@
     "revision": "Tedarikçi sürümü {{number}}",
     "loading": "Aktarım değerlendirmeleri yükleniyor",
     "missing": "Bu sürümde kaydedilmedi",
-    "signHint": "Adınız ve tarih bu kararla birlikte kaydedilecek."
+    "signHint": "Adınız ve tarih bu kararla birlikte kaydedilecek.",
+    "sectionTransfer": "Aktarım",
+    "sectionAssessment": "Değerlendirme",
+    "sectionDecision": "Karar"
   },
   "trustCenter": {
     "publishChanged": "PDF kontrol edilirken yeni bir sürüm eklendi. Sürümü gözden geçirip tekrar deneyin.",
@@ -68,7 +71,8 @@
     "reasonHint": "Kaydın neden yeniden kapsama alındığını açıklayın.",
     "reasonError": "Bir gerekçe girin.",
     "length": "En fazla {{limit}} karakter kullanın.",
-    "saved": "{{name}} için yeni dönem kaydedildi."
+    "saved": "{{name}} için yeni dönem kaydedildi.",
+    "descriptionTitle": "Açıklama"
   },
   "setupCheck": {
     "result": "Sunucu ve bağlayıcı kontrolleri",
@@ -365,7 +369,9 @@
     "emptyList": "Önce Riskler bölümüne bir risk ekleyin.",
     "noMatch": "Eşleşen risk yok.",
     "moreMatch": "Listeyi daraltmak için risk başlığından daha fazla karakter girin.",
-    "loadFailed": "Riskler yüklenemedi."
+    "loadFailed": "Riskler yüklenemedi.",
+    "basics": "Temel bilgiler",
+    "ownershipAndLinks": "Sahiplik ve bağlantılar"
   },
   "cookies": {
     "publicationEvent": "Çerez bildirimi yayımlandı",

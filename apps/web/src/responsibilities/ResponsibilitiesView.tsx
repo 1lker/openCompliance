@@ -421,7 +421,6 @@ function EditDrawer({ responsibility, busy, error, onClose, onSubmit }: {
     <FormDrawer
       cancelLabel={t("cancel")}
       title={t("responsibilities.edit", { name: responsibility.name })}
-      subtitle={t("responsibilities.unchanged")}
       isOpen
       onClose={onClose}
       onSubmit={() => {
@@ -437,6 +436,7 @@ function EditDrawer({ responsibility, busy, error, onClose, onSubmit }: {
     >
       <TextInput
         label={t("responsibilities.name")}
+        description={t("responsibilities.holderUnchanged")}
         value={name}
         onChange={setName}
         isDisabled={busy}

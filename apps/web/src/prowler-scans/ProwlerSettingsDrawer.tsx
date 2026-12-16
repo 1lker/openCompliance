@@ -250,7 +250,6 @@ export function ProwlerSettingsDrawer({
   return (
     <FormDrawer
       title={t("prowler.importSettings")}
-      subtitle={t("prowler.editSettings.subtitle")}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}

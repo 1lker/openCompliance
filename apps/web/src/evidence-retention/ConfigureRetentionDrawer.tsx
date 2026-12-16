@@ -10,6 +10,7 @@ import type { WorkspaceAccess } from "../api";
 import { ApiError } from "../shared/apiError";
 import { codePointLength } from "../shared/decoders";
 import { useActionToast } from "../ui/feedback";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { focusFirstInvalid } from "./formFocus";
 import { useUpdateRetentionRuleMutation } from "./queries";
@@ -133,7 +134,6 @@ export function ConfigureRetentionDrawer({
     <FormDrawer
       cancelLabel={t("cancel")}
       title={t("retention.configure.title", { name: classLabel.toLowerCase() })}
-      subtitle={rule ? t(`retention.classesHint.${rule.evidenceClass}`) : undefined}
       size="default"
       isOpen={open && rule !== null}
       onClose={onClose}
@@ -146,6 +146,7 @@ export function ConfigureRetentionDrawer({
       onFormChange={() => { if (error) setError(""); }}
       formRef={formRef}
     >
+      <FormSection title={t("connections.schedule")} description={rule ? t(`retention.classesHint.${rule.evidenceClass}`) : undefined}>
       <Text color="secondary">
         {t("retention.configure.hint")}
       </Text>
@@ -193,6 +194,7 @@ export function ConfigureRetentionDrawer({
         status={submitted && reasonError ? { type: "error", message: reasonError } : undefined}
         isDisabled={mutation.isPending}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

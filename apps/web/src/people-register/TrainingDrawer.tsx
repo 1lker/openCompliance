@@ -21,6 +21,7 @@ import { TEXT_MAX, TITLE_MAX, TRAINING_URL_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { trainingsQuery } from "./queries";
 import {
@@ -252,6 +253,7 @@ export default function TrainingDrawer({
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
+      <FormSection title={t("panelSections.basics")}>
       <TextInput
         label={t("trainingDrawer.title")}
         placeholder={t("trainingDrawer.forExampleSecurityAwareness2027")}
@@ -260,6 +262,17 @@ export default function TrainingDrawer({
         status={status("title")}
         isDisabled={busy}
       />
+      <TextArea
+        label={t("trainingDrawer.instructions")}
+        isOptional
+        description={t("trainingDrawer.shownToEachPersonBesideTheMaterial")}
+        value={description}
+        maxLength={TEXT_MAX}
+        onChange={setDescription}
+        isDisabled={busy}
+      />
+      </FormSection>
+      <FormSection title={t("panelSections.material")}>
       <RadioList
         label={t("trainingDrawer.material")}
         value={materialKind}
@@ -301,15 +314,9 @@ export default function TrainingDrawer({
           isDisabled={busy}
         />
       )}
-      <TextArea
-        label={t("trainingDrawer.instructions")}
-        isOptional
-        description={t("trainingDrawer.shownToEachPersonBesideTheMaterial")}
-        value={description}
-        maxLength={TEXT_MAX}
-        onChange={setDescription}
-        isDisabled={busy}
-      />
+      </FormSection>
+      <FormSection title={t("panelSections.schedule")}>
+      <FieldPair>
       <TextInput
         label={t("trainingDrawer.daysToComplete")}
         description={t("trainingDrawer.countedFromTheDayItIsAssigned")}
@@ -327,6 +334,9 @@ export default function TrainingDrawer({
         onChange={(value) => setRenewal(value ?? "once")}
         isDisabled={busy}
       />
+      </FieldPair>
+      </FormSection>
+      <FormSection title={t("panelSections.audience")}>
       <CheckboxInput
         label={t("trainingDrawer.assignToEveryone")}
         description={t("trainingDrawer.everyoneHint")}
@@ -364,6 +374,7 @@ export default function TrainingDrawer({
           isDisabled={busy}
         />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

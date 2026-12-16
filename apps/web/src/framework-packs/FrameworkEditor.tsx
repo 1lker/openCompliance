@@ -17,6 +17,7 @@ import { createRequestId } from "../shared/requestId";
 import { starterKeys } from "../starter-controls/queries";
 import { useActionToast } from "../ui/feedback";
 import { Actions } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { choices, controlOptions, editorKey, itemProblems, loadVersion, newVersion, saveVersion, slug,
   type Document, type Item, type Version } from "./editor";
@@ -114,7 +115,6 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
     }
     return (
       <FormDrawer title={t("customFrameworks")} size="wide" onClose={onClose} stepKey="choose"
-        subtitle={t("createAFrameworkResumeASharedDraftOr")}
         isDirty={false} isSubmitting={false} submitLabel={t("continue")}
         isSubmitDisabled={loading || Boolean(failed) || (source !== "@new" && !version.data)}
         secondaryActions={draft && version.data && !loading && !failed
@@ -127,7 +127,7 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
           setParents(selected.document.items.map((item) => item.parent === null ? null : positions.get(item.parent) ?? null));
           setInitial(selected);
         }}>
-        <Selector label={t("framework")} value={source} onChange={(value) => setSource(value ?? "@new")}
+        <Selector label={t("framework")} description={t("createAFrameworkResumeASharedDraftOr")} value={source} onChange={(value) => setSource(value ?? "@new")}
           options={[{ value: "@new", label: t("createCustomFramework") }, ...(catalogue.data ?? []).map((choice) => ({
             value: choice.framework, label: t(choice.draft ? "resumeDraft" : "newVersion", { name: choice.name }),
           }))]} hasSearch />
@@ -207,67 +207,72 @@ export function FrameworkEditor({ access, onClose, onAccessChange }: Props) {
   const hasChildren = parents.includes(index);
   return (
     <FormDrawer title={initial.baseEdition ? t("publishANewVersion") : t("customFramework")} size="wide"
-      subtitle={initial.baseEdition
-        ? t("editingACopyOfEdition1PublishingKeeps", { value: initial.baseEdition })
-        : t("useYourOwnWordsPublishingActivatesThisEdition")}
       stepKey="edit" formRef={form} onBack={!edited ? () => { setInitial(undefined); setIndex(0); setBlurred([]); setChecked(false); setError(""); } : undefined} onClose={onClose} isDirty={Boolean(edited)} error={error || undefined}
       isSubmitting={busy && Boolean(save.variables?.publish)} isSecondarySubmitting={busy && !save.variables?.publish}
       secondaryActions={<Button variant="secondary" label={t("saveDraft")} isDisabled={busy}
         isLoading={busy && !save.variables?.publish} onClick={() => submit(false)} />}
       onSubmit={() => submit(true)} submitLabel={t("publishVersion")}>
-      <TextInput label={t("frameworkName")} value={doc.name} isDisabled={busy}
-        {...check("name", fields.name)} onChange={(name) => change({ name })} />
-      <TextInput label={t("frameworkID")} value={doc.framework} description={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy || source !== "@new"}
-        {...check("framework", fields.framework)} onChange={(framework) => change({ framework })} />
-      <TextInput label={t("edition")} value={doc.edition} description={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy}
-        {...check("edition", fields.edition)} onChange={(edition) => change({ edition })} />
-      <TextArea label={t("sourceNote")} value={doc.sourceNote} isDisabled={busy}
-        {...check("sourceNote", fields.sourceNote)} onChange={(sourceNote) => change({ sourceNote })} />
-      <TextArea label={t("licenceNote")} value={doc.licenceNote} isDisabled={busy}
-        {...check("licenceNote", fields.licenceNote)} onChange={(licenceNote) => change({ licenceNote })} />
-      <Actions>
-        <Button label={t("addSection")} variant="secondary" isDisabled={busy} onClick={() => add(true)} />
-        <Button label={t("addRequirement")} variant="secondary" isDisabled={busy} onClick={() => add(false)} />
-      </Actions>
-      {item && <>
-        <Selector label={t("sectionsAndRequirements")} hasSearch value={String(index)} isDisabled={busy}
-          options={doc.items.map((row, i) => ({ value: String(i),
-            label: t("titleOfEntry", { type: row.section ? t("section") : t("requirement"), id: row.identifier || formatCount(i + 1), title: row.title || t("untitled") }) }))}
-          onChange={(value) => setIndex(Number(value))} />
-        <TextInput label={item.section ? t("sectionID") : t("requirementID")} value={item.identifier} isDisabled={busy}
-          {...check("id" + index, problems[index]?.identifier)} onChange={(identifier) => update({ identifier })} />
-        <TextInput label={t("title")} value={item.title} isDisabled={busy}
-          {...check("title" + index, problems[index]?.title)} onChange={(title) => update({ title })} />
-        <TextArea label={t("description")} description={t("describeItInYourOwnWords")} value={item.description ?? ""}
-          {...check("description" + index, problems[index]?.description)} isOptional isDisabled={busy}
-          onChange={(description) => update({ description: description || null })} />
-        {!item.section && <>
-          <Selector label={t("section")} value={parentPosition === null ? null : String(parentPosition)}
-            hasClear isOptional isDisabled={busy}
-            options={doc.items.flatMap((row, i) => row.section || i === parentPosition ? [{
-              value: String(i), label: [row.identifier, row.title].filter(Boolean).join(" ") || t("section1", { value: i + 1 }),
-            }] : [])} onChange={(parent) => {
-              setParents(parents.map((position, i) => i === index ? (parent === null ? null : Number(parent)) : position));
-              change({});
+      <FormSection title={t("basics")} description={initial.baseEdition ? t("editingACopyOfEdition1PublishingKeeps", { value: initial.baseEdition }) : t("useYourOwnWordsPublishingActivatesThisEdition")}>
+        <TextInput label={t("frameworkName")} value={doc.name} isDisabled={busy}
+          {...check("name", fields.name)} onChange={(name) => change({ name })} />
+        <FieldPair>
+          <TextInput label={t("frameworkID")} value={doc.framework} description={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy || source !== "@new"}
+            {...check("framework", fields.framework)} onChange={(framework) => change({ framework })} />
+          <TextInput label={t("edition")} value={doc.edition} description={translate("useLowercaseLettersAndDigitsSeparatedByOr")} isDisabled={busy}
+            {...check("edition", fields.edition)} onChange={(edition) => change({ edition })} />
+        </FieldPair>
+      </FormSection>
+      <FormSection title={t("sourceAndLicence")}>
+        <TextArea label={t("sourceNote")} value={doc.sourceNote} isDisabled={busy}
+          {...check("sourceNote", fields.sourceNote)} onChange={(sourceNote) => change({ sourceNote })} />
+        <TextArea label={t("licenceNote")} value={doc.licenceNote} isDisabled={busy}
+          {...check("licenceNote", fields.licenceNote)} onChange={(licenceNote) => change({ licenceNote })} />
+      </FormSection>
+      <FormSection title={t("outline")}>
+        <Actions>
+          <Button label={t("addSection")} variant="secondary" isDisabled={busy} onClick={() => add(true)} />
+          <Button label={t("addRequirement")} variant="secondary" isDisabled={busy} onClick={() => add(false)} />
+        </Actions>
+        {item && <>
+          <Selector label={t("sectionsAndRequirements")} hasSearch value={String(index)} isDisabled={busy}
+            options={doc.items.map((row, i) => ({ value: String(i),
+              label: t("titleOfEntry", { type: row.section ? t("section") : t("requirement"), id: row.identifier || formatCount(i + 1), title: row.title || t("untitled") }) }))}
+            onChange={(value) => setIndex(Number(value))} />
+          <TextInput label={item.section ? t("sectionID") : t("requirementID")} value={item.identifier} isDisabled={busy}
+            {...check("id" + index, problems[index]?.identifier)} onChange={(identifier) => update({ identifier })} />
+          <TextInput label={t("title")} value={item.title} isDisabled={busy}
+            {...check("title" + index, problems[index]?.title)} onChange={(title) => update({ title })} />
+          <TextArea label={t("description")} description={t("describeItInYourOwnWords")} value={item.description ?? ""}
+            {...check("description" + index, problems[index]?.description)} isOptional isDisabled={busy}
+            onChange={(description) => update({ description: description || null })} />
+          {!item.section && <>
+            <Selector label={t("section")} value={parentPosition === null ? null : String(parentPosition)}
+              hasClear isOptional isDisabled={busy}
+              options={doc.items.flatMap((row, i) => row.section || i === parentPosition ? [{
+                value: String(i), label: [row.identifier, row.title].filter(Boolean).join(" ") || t("section1", { value: i + 1 }),
+              }] : [])} onChange={(parent) => {
+                setParents(parents.map((position, i) => i === index ? (parent === null ? null : Number(parent)) : position));
+                change({});
+              }} />
+            <MultiSelector label={t("mappedControls")} value={item.controlIds} hasSearch hasClear isOptional
+              options={[...options, ...missing.map((value) => ({ value, label: t("unavailableControl") }))]}
+              triggerDisplay="labels" isDisabled={busy || !controls.data} onChange={(controlIds) => update({ controlIds })} />
+            {controls.isError && <Button label={t("retryLoadingControls")} variant="secondary" onClick={() => void controls.refetch()} />}
+            {controls.isSuccess && !options.length && <Text>{t("noControlsAvailableToMap")}</Text>}
+            {controls.isPending && <Text>{t("loadingControlsText")}</Text>}
+          </>}
+          {hasChildren && <Text>{t("removingThisItemMovesItsChildrenUpOne")}</Text>}
+          <Button label={item.section ? t("removeSection") : t("removeRequirement")} variant="secondary" isDisabled={busy}
+            onClick={() => {
+              setParents(parents.filter((_, i) => i !== index).map((position) => {
+                const next = position === index ? parentPosition : position;
+                return next !== null && next > index ? next - 1 : next;
+              }));
+              change({ items: doc.items.filter((_, i) => i !== index) });
+              setIndex(Math.max(0, index - 1));
             }} />
-          <MultiSelector label={t("mappedControls")} value={item.controlIds} hasSearch hasClear isOptional
-            options={[...options, ...missing.map((value) => ({ value, label: t("unavailableControl") }))]}
-            triggerDisplay="labels" isDisabled={busy || !controls.data} onChange={(controlIds) => update({ controlIds })} />
-          {controls.isError && <Button label={t("retryLoadingControls")} variant="secondary" onClick={() => void controls.refetch()} />}
-          {controls.isSuccess && !options.length && <Text>{t("noControlsAvailableToMap")}</Text>}
-          {controls.isPending && <Text>{t("loadingControlsText")}</Text>}
         </>}
-        {hasChildren && <Text>{t("removingThisItemMovesItsChildrenUpOne")}</Text>}
-        <Button label={item.section ? t("removeSection") : t("removeRequirement")} variant="secondary" isDisabled={busy}
-          onClick={() => {
-            setParents(parents.filter((_, i) => i !== index).map((position) => {
-              const next = position === index ? parentPosition : position;
-              return next !== null && next > index ? next - 1 : next;
-            }));
-            change({ items: doc.items.filter((_, i) => i !== index) });
-            setIndex(Math.max(0, index - 1));
-          }} />
-      </>}
+      </FormSection>
     </FormDrawer>
   );
 }

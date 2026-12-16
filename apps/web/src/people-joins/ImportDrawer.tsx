@@ -105,7 +105,6 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
     <FormDrawer
       isOpen={isOpen}
       title={copy.title}
-      subtitle={t("importDrawer.csvHint", { limit: importMaxLabel() })}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={copy.submitLabel}
@@ -119,7 +118,7 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
         label={copy.fileLabel}
         value={file}
         accept=".csv,text/csv"
-        description={IMPORT_COLUMNS_HINT[kind]}
+        description={`${t("importDrawer.csvHint", { limit: importMaxLabel() })} ${IMPORT_COLUMNS_HINT[kind]}`}
         isDisabled={isSubmitting}
         status={fieldStatus(problem, "file")}
         onChange={(next) => {

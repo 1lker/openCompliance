@@ -11,6 +11,7 @@ import type { WorkspaceAccess } from "../api";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DividerRows, InlineFacts, ItemLines } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   importPack, previewImport, type ImportPreview, type ImportSource, type PackProblem, type PackSummary,
@@ -203,74 +204,82 @@ export default function ImportPackDrawer({ access, isOpen, onClose, onImported, 
 
   return (
     <FormDrawer isOpen={isOpen} title={t("importCustomPack")} size="wide"
-      subtitle={t("customPacksAreLabelledCustomAndAreNever")} onClose={onClose}
+      onClose={onClose}
       onSubmit={() => void run(valid ? "import" : "check")} submitLabel={valid ? t("importAndActivate") : t("checkFile")}
       isSubmitting={busy} disabledReason={valid ? undefined : missing || undefined} error={error || undefined}
       isDirty={file !== null || framework !== "" || name !== "" || edition !== "" || sourceNote !== "" || licenceNote !== ""}>
-      <RadioList label={t("fileFormat")} value={format} orientation="horizontal" isDisabled={busy}
-        onChange={(value) => {
-          setFormat(value === "json" || isPublisherFormat(value) ? value : "csv");
-          setFile(null);
-          changed();
-        }}>
-        <RadioListItem value="csv" label={t("csv")} />
-        <RadioListItem value="json" label={t("packFileJSON")} />
-        <RadioListItem value="bsi_c5" label={t("bsiC5Archive")} />
-        <RadioListItem value="vda_isa" label={t("vdaISAWorkbook")} />
-        <RadioListItem value="iso_iec_42001" label={t("isoIEC42001EPUB")} />
-      </RadioList>
-      <FileInput key={openSession} label={t("file")} value={file} isDisabled={busy}
-        accept={isPublisherFormat(format) ? publisherFiles[format].accept : format === "csv" ? ".csv,text/csv" : ".json,application/json"}
-        description={isPublisherFormat(format) ? publisherFiles[format].description
-          : format === "csv" ? t("columnsIdentifierTitleParentAHeaderRowIs")
-          : t("fieldsFormatVersion1Or2FrameworkNameEdition")}
-        onChange={(value) => { setFile(Array.isArray(value) ? value[0] ?? null : value); changed(); }} />
-      {format === "json" && (
-        <CodeBlock
-          title={t("example")}
-          language="json"
-          isWrapped
-          code={jsonPackExample()}
-        />
-      )}
+      <FormSection title={t("packFile")} description={t("customPacksAreLabelledCustomAndAreNever")}>
+        <RadioList label={t("fileFormat")} value={format} orientation="horizontal" isDisabled={busy}
+          onChange={(value) => {
+            setFormat(value === "json" || isPublisherFormat(value) ? value : "csv");
+            setFile(null);
+            changed();
+          }}>
+          <RadioListItem value="csv" label={t("csv")} />
+          <RadioListItem value="json" label={t("packFileJSON")} />
+          <RadioListItem value="bsi_c5" label={t("bsiC5Archive")} />
+          <RadioListItem value="vda_isa" label={t("vdaISAWorkbook")} />
+          <RadioListItem value="iso_iec_42001" label={t("isoIEC42001EPUB")} />
+        </RadioList>
+        <FileInput key={openSession} label={t("file")} value={file} isDisabled={busy}
+          accept={isPublisherFormat(format) ? publisherFiles[format].accept : format === "csv" ? ".csv,text/csv" : ".json,application/json"}
+          description={isPublisherFormat(format) ? publisherFiles[format].description
+            : format === "csv" ? t("columnsIdentifierTitleParentAHeaderRowIs")
+            : t("fieldsFormatVersion1Or2FrameworkNameEdition")}
+          onChange={(value) => { setFile(Array.isArray(value) ? value[0] ?? null : value); changed(); }} />
+        {format === "json" && (
+          <CodeBlock
+            title={t("example")}
+            language="json"
+            isWrapped
+            code={jsonPackExample()}
+          />
+        )}
+      </FormSection>
       {format === "csv" && (
-        <>
-          <TextInput label={t("frameworkIdentifier")} description={t("lowercaseLettersDigitsAnd")}
-            value={framework}
-            isDisabled={busy} onChange={(value) => { setFramework(value); changed(); }} />
+        <FormSection title={t("details")}>
           <TextInput label={t("frameworkName")} value={name} isDisabled={busy}
             onChange={(value) => { setName(value); changed(); }} />
-          <TextInput label={t("edition")} description={t("lowercaseLettersDigitsAnd")}
-            value={edition}
-            isDisabled={busy} onChange={(value) => { setEdition(value); changed(); }} />
+          <FieldPair>
+            <TextInput label={t("frameworkIdentifier")} description={t("lowercaseLettersDigitsAnd")}
+              value={framework}
+              isDisabled={busy} onChange={(value) => { setFramework(value); changed(); }} />
+            <TextInput label={t("edition")} description={t("lowercaseLettersDigitsAnd")}
+              value={edition}
+              isDisabled={busy} onChange={(value) => { setEdition(value); changed(); }} />
+          </FieldPair>
           <TextInput label={t("sourceNote")} value={sourceNote} isDisabled={busy}
             onChange={(value) => { setSourceNote(value); changed(); }} />
           <TextInput label={t("licenceNote")} value={licenceNote} isDisabled={busy}
             onChange={(value) => { setLicenceNote(value); changed(); }} />
-        </>
+        </FormSection>
       )}
-      {preview && preview.problems.length > 0 && (
-        <Notice status="error"
-          title={t("fileProblems", { count: preview.problems.length, value: formatCount(preview.problems.length) })}>
-          <DividerRows kind="log" aria-label={t("problems")}>
-            {preview.problems.map((problem, index) => {
-              const place = problemPlaceParts(problem, format);
-              return (
-                <ItemLines
-                  key={index}
-                  lead={<Text>{problemText[problem.code]}</Text>}
-                  supporting={place.length > 0 ? <InlineFacts items={place} /> : undefined}
-                />
-              );
-            })}
-          </DividerRows>
-        </Notice>
-      )}
-      {valid && (
-        <Text as="p" role="status">
-          {preview.unchanged ? t("thisWorkspaceAlreadyHoldsThisExactPackImporting")
-            : t("importSummary", { value: preview.requirements.length, second: preview.name, third: preview.edition })}
-        </Text>
+      {((preview && preview.problems.length > 0) || valid) && (
+        <FormSection title={t("checkResult")}>
+          {preview && preview.problems.length > 0 && (
+            <Notice status="error"
+              title={t("fileProblems", { count: preview.problems.length, value: formatCount(preview.problems.length) })}>
+              <DividerRows kind="log" aria-label={t("problems")}>
+                {preview.problems.map((problem, index) => {
+                  const place = problemPlaceParts(problem, format);
+                  return (
+                    <ItemLines
+                      key={index}
+                      lead={<Text>{problemText[problem.code]}</Text>}
+                      supporting={place.length > 0 ? <InlineFacts items={place} /> : undefined}
+                    />
+                  );
+                })}
+              </DividerRows>
+            </Notice>
+          )}
+          {valid && (
+            <Text as="p" role="status">
+              {preview.unchanged ? t("thisWorkspaceAlreadyHoldsThisExactPackImporting")
+                : t("importSummary", { value: preview.requirements.length, second: preview.name, third: preview.edition })}
+            </Text>
+          )}
+        </FormSection>
       )}
     </FormDrawer>
   );

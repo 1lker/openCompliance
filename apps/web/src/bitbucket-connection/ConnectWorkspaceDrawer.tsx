@@ -4,6 +4,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { DEFAULT_INTERVAL_HOURS, isInterval, MAX_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   isValidEmail,
@@ -97,7 +98,6 @@ export function ConnectWorkspaceDrawer({
     <FormDrawer
       isOpen
       title={title}
-      subtitle={t("providers.bitbucket.verifiesYourServerCredentialAndConnectsThisBitbucket")}
       submitLabel={submitLabel}
       isSubmitting={busy}
       isDirty={dirty}
@@ -105,6 +105,7 @@ export function ConnectWorkspaceDrawer({
       onSubmit={handleSubmit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.connection")} description={t("providers.bitbucket.verifiesYourServerCredentialAndConnectsThisBitbucket")}>
       <TextInput
         label={t("providers.bitbucket.bitbucketWorkspace")}
         description={t("providers.bitbucket.workspaceSlugLowercaseLettersDigitsHyphensOrUnderscores")}
@@ -124,6 +125,8 @@ export function ConnectWorkspaceDrawer({
         isDisabled={busy}
         status={(submitted || touchedEmail) && emailError ? { type: "error", message: emailError } : undefined}
       />
+      </FormSection>
+      <FormSection title={t("providers.common.schedule")}>
       <CheckboxInput
         label={t("providers.common.enableScheduledCollection")}
         description={t("providers.bitbucket.automaticallyCollectBitbucketCloudEvidenceOnAFixed")}
@@ -144,6 +147,7 @@ export function ConnectWorkspaceDrawer({
           status={(submitted || touchedInterval) && intervalError ? { type: "error", message: intervalError } : undefined}
         />
       )}
+      </FormSection>
     </FormDrawer>
   );
 }

@@ -17,7 +17,7 @@ import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError"
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { clearToasts } from "../ui/feedback";
-import { Facts, InlineFacts, InlineRow, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
+import { Facts, InlineFacts, ListRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -237,6 +237,16 @@ export function EngagementPeek({
       <PeekPanel
         title={title}
         subtitle={subtitle}
+        status={engagement && activeLoad.status !== "missing" ? (
+          <>
+            <EngagementLifecycleState engagement={engagement} />
+            <EngagementPeriodState
+              state={engagement.periodState}
+              periodUntil={engagement.periodUntil}
+              asOfOn={engagement.asOfOn ?? undefined}
+            />
+          </>
+        ) : undefined}
         isOpen={!exporting}
         onClose={onClose}
         onPrevious={onPrevious}
@@ -270,15 +280,6 @@ export function EngagementPeek({
           <>
             {engagement && (
               <PeekBlock>
-                <InlineRow>
-                  <EngagementLifecycleState engagement={engagement} />
-                  <EngagementPeriodState
-                    state={engagement.periodState}
-                    periodUntil={engagement.periodUntil}
-                    asOfOn={engagement.asOfOn ?? undefined}
-                  />
-                </InlineRow>
-
                 <Facts placement="peek">
                   <MetadataListItem label={auditT("auditType")}>
                     {isAuditTypeStated(engagement.assuranceType)

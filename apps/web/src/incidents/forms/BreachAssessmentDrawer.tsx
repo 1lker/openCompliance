@@ -3,7 +3,6 @@ import { checklistItems } from "../constants";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { Heading } from "@astryxdesign/core/Heading";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -14,11 +13,11 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
-import { useIsNarrow } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { ContentStack, Facts, InlineFacts, InlineRow } from "../../ui/layout";
-import { FormDrawer, useFormDrawerRefusalHeld } from "../../ui/overlay/FormDrawer";
+import { FormSection } from "../../ui/forms/FormSection";
+import { FormDrawer, FormDrawerHeaderContent, useFormDrawerRefusalHeld } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { scrollDrawerToTop } from "../../ui/overlay/scrollDrawerToTop";
 import { Person } from "../../ui/Person";
@@ -287,7 +286,6 @@ function refusalOf(failure: unknown, draft: BreachDraft, delayReasonShown: boole
  */
 function BreachStepper({ step, isBusy, onStep }: { step: BreachStep; isBusy: boolean; onStep: (next: BreachStep) => void }) {
   const { t } = useTranslation("incidents-actions-registers");
-  const narrow = useIsNarrow();
   const refusalHeld = useFormDrawerRefusalHeld();
   const active = BREACH_STEPS.indexOf(step);
   const locked = isBusy || refusalHeld;
@@ -295,7 +293,7 @@ function BreachStepper({ step, isBusy, onStep }: { step: BreachStep; isBusy: boo
     <Stepper
       activeStep={active}
       label={t("breachAssessment")}
-      orientation={narrow ? "vertical" : "horizontal"}
+      orientation="horizontal"
       onStepClick={(index) => {
         const next = BREACH_STEPS[index];
         if (!locked && next && index < active) onStep(next);
@@ -743,9 +741,7 @@ function BreachAssessmentDrawerBody({
 
   const breachStep = (
     <>
-      <Heading level={3} accessibilityLevel={4}>
-        {t("awarenessClockAndRole")}</Heading>
-
+      <FormSection title={t("awarenessClockAndRole")}>
       <RadioList
         label={t("processingRole")}
         description={t("controllersNotifyAuthoritiesWithin72HoursProcessors")}
@@ -831,9 +827,9 @@ function BreachAssessmentDrawerBody({
         isDisabled={write.busy}
       />
 
-      <Heading level={3} accessibilityLevel={4}>
-        {t("affectedPeopleDataAndMitigation")}</Heading>
+      </FormSection>
 
+      <FormSection title={t("affectedPeopleDataAndMitigation")}>
       <TextInput
         label={t("categoriesOfDataSubjects")}
         description={t("commaSeparatedCategoriesSuchAsCustomersEmployees")}
@@ -979,11 +975,13 @@ function BreachAssessmentDrawerBody({
         isDisabled={write.busy}
         status={fieldStatus(problem, "dpoContact")}
       />
+      </FormSection>
     </>
   );
 
   const authorityStep = (
     <>
+      <FormSection title={t("decision")}>
       <RadioList
         label={t("authorityNotificationDecision")}
         description={t("requiredBeforeClosingReasoningIsRecordedEven")}
@@ -1111,6 +1109,9 @@ function BreachAssessmentDrawerBody({
         />
       )}
 
+      </FormSection>
+
+      <FormSection title={t("checklist")}>
       <CheckboxList
         label={t("authorityNotificationChecklist")}
         description={t("gdprArt33")}
@@ -1130,11 +1131,13 @@ function BreachAssessmentDrawerBody({
           />
         ))}
       </CheckboxList>
+      </FormSection>
     </>
   );
 
   const subjectsStep = (
     <>
+      <FormSection title={t("decision")}>
       <RadioList
         label={t("dataSubjectsNotificationDecision")}
         description={t("requiredBeforeClosingNotifyWithoutUndueDelay")}
@@ -1210,6 +1213,9 @@ function BreachAssessmentDrawerBody({
         />
       )}
 
+      </FormSection>
+
+      <FormSection title={t("checklist")}>
       <CheckboxList
         label={t("dataSubjectNoticeChecklist")}
         description={t("gdprArt34")}
@@ -1229,6 +1235,7 @@ function BreachAssessmentDrawerBody({
           />
         ))}
       </CheckboxList>
+      </FormSection>
     </>
   );
 
@@ -1251,7 +1258,9 @@ function BreachAssessmentDrawerBody({
       formRef={formRef}
       onBack={step !== "breach" ? () => goToStep(BREACH_STEPS[BREACH_STEPS.indexOf(step) - 1] ?? "breach") : undefined}
     >
-      <BreachStepper step={step} isBusy={write.busy} onStep={goToStep} />
+      <FormDrawerHeaderContent>
+        <BreachStepper step={step} isBusy={write.busy} onStep={goToStep} />
+      </FormDrawerHeaderContent>
       <ContentStack containerRef={stepContainer}>
         <VisuallyHidden as="h3" ref={stepHeading} tabIndex={-1}>
           {BREACH_STEP_LABELS[step]}

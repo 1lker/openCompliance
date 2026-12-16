@@ -201,7 +201,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
   return (
     <FormDrawer
       title={tVendor("addDomain")}
-      subtitle={tVendor("readDomain", { name: vendor.name })}
+      subtitle={vendor.name}
       onClose={onClose}
       onSubmit={() => {
         setTouched(true);
