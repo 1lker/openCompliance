@@ -143,7 +143,7 @@ export default function AddDomainDrawer({ isOpen, initial, busy, error, onSave, 
       onFormChange={serverError.edited}
       formRef={form}
     >
-      {!editing && <Text color="secondary">{t("providers.emailDomains.readsPublicDNSRecordsOnlyNoCredentialsNeeded")}</Text>}
+      {!editing && <Text type="supporting" color="secondary">{t("providers.emailDomains.readsPublicDNSRecordsOnlyNoCredentialsNeeded")}</Text>}
       {!editing && (
         <TextInput
           label={t("providers.emailDomains.domain")}
