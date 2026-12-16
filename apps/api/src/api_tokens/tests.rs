@@ -557,6 +557,8 @@ async fn a_token_is_refused_with_403_outside_its_scopes_and_with_401_on_every_se
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+
+    automation_scopes_are_independent_and_follow_current_permissions().await;
 }
 
 #[tokio::test]
@@ -1159,8 +1161,6 @@ async fn a_token_tracks_administration_from_a_custom_role() {
     assert_eq!(response.error(), "api_token_invalid");
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn automation_scopes_are_independent_and_follow_current_permissions() {
     async fn manager(pool: &PgPool, app: &Router, workspace: &str) -> String {
         let cookie = sign_in(pool, app, workspace, "admin").await;
