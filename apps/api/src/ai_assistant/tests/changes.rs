@@ -870,8 +870,27 @@ async fn an_assistants_change_and_its_mark_commit_together_or_not_at_all() {
             "repeat": "none",
         })
     };
+    // The changes go through a pool of one connection, so each runs on the connection the one
+    // before it used: the browser's change after the assistant's runs where the mark was set.
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    let single = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(crate::test_support::test_connect_options(&url))
+        .await
+        .unwrap();
+    let backend = || {
+        let single = single.clone();
+        async move {
+            sqlx::query_scalar::<_, i32>("SELECT pg_backend_pid()")
+                .fetch_one(&single)
+                .await
+                .unwrap()
+        }
+    };
+    let connection = backend().await;
+    let one = crate::api_tokens::tests::app(&single, None);
     let browser = |path: &'static str, body: Value| {
-        let (app, manager) = (app.clone(), manager.clone());
+        let (app, manager) = (one.clone(), manager.clone());
         async move {
             send(
                 &app,
@@ -885,7 +904,7 @@ async fn an_assistants_change_and_its_mark_commit_together_or_not_at_all() {
         }
     };
     let assistant = |tool: &'static str, path: &'static str, body: Value| {
-        let (app, writer) = (app.clone(), writer.clone());
+        let (app, writer) = (one.clone(), writer.clone());
         async move {
             let request = Request::post(path)
                 .header(header::CONTENT_TYPE, "application/json")
@@ -938,6 +957,7 @@ async fn an_assistants_change_and_its_mark_commit_together_or_not_at_all() {
         assert_eq!(browser(path, again).await, StatusCode::CREATED);
         assert_eq!(newest(&pool, &workspace, kind, table).await, by_browser);
     }
+    assert_eq!(backend().await, connection);
 
     // Activity shows the assistant's changes under the member, naming the token and the tool.
     let read = send(
