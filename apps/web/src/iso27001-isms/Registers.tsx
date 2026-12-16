@@ -28,7 +28,7 @@ import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import RegisterDrawer from "./RegisterDrawer";
 import RegisterSuggestions, { suggestingKinds } from "./RegisterSuggestions";
-import { refreshRegister, registerPage, registers, statuses, statusOptions, suggestionsKey, type Kind, type Revision, type Suggestion } from "./registerApi";
+import { refreshRegister, registerPage, registers, registerSuggestions, statuses, statusOptions, suggestionsKey, type Kind, type Revision, type Suggestion } from "./registerApi";
 import type { Iso27001NavigateOptions, Iso27001Route } from "./route";
 
 /** The heading a register is announced by when the tab opens it from its list of clauses. */
@@ -167,6 +167,8 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
     ...(route.q ? { q: route.q } : {}), ...(status ? { status } : {}),
   });
   const query = useQuery(options);
+  const suggested = useQuery({ ...registerSuggestions(access, kind), enabled: suggestingKinds.includes(kind) });
+  const hasSuggestions = Boolean(suggested.data?.some(suggestion => !suggestion.dismissed));
   const retain = query.data && isTransientFailure(query.error);
   const labels = registers[kind];
   const filtered = Boolean(route.q || status);
@@ -222,7 +224,11 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
                 No matching records
               </EmptyState>
             ) : (
-              <EmptyState variant="first-use" placement="region">No records yet</EmptyState>
+              <EmptyState variant="first-use" placement="region" hint={hasSuggestions
+                ? "Start from a suggestion below, or use Add " + labels.noun + "."
+                : "Use Add " + labels.noun + " to set a review date."}>
+                No records yet
+              </EmptyState>
             )} />
           <Paging page={page} more={query.data.hasMore} setPage={setPage} />
         </>
