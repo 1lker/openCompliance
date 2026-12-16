@@ -30,7 +30,7 @@ const INVALID_REQUEST: i64 = -32600;
 const METHOD_NOT_FOUND: i64 = -32601;
 const INVALID_PARAMS: i64 = -32602;
 
-const INSTRUCTIONS: &str = "Open Compliance is a compliance program workspace: frameworks, controls, automated tests, policies, risks, vendors, incidents and vulnerabilities. These tools read it as the member who created the token, with that member's role: a register the role cannot open answers that the role cannot read it. Nothing here changes the workspace. Lists are paged: pass nextBefore from an answer as before for the next page. To find failing tests, call list_check_results with result=failed.";
+const INSTRUCTIONS: &str = "Open Compliance is a compliance program workspace: frameworks, controls, automated tests, policies, risks, vendors, incidents and vulnerabilities. These tools read it as the member who created the token, with that member's role: a register the role cannot open answers that the role cannot read it. Nothing here changes the workspace. Lists are paged: pass nextBefore from an answer as before for the next page. To find failing tests, call list_check_results with result=failed. To check evidence, call list_controls with freshness=stale, then list_control_evidence for one control; list_evidence_documents reads the document library and get_connector_coverage what the connectors cover.";
 
 fn json_response(status: StatusCode, message: &Value) -> Response {
     (

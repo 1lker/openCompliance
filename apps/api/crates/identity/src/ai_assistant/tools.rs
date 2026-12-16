@@ -457,6 +457,43 @@ pub(crate) const TOOLS: &[Tool] = &[
         )],
     },
     Tool {
+        name: "list_control_evidence",
+        title: "Control evidence",
+        description: "The evidence a control asks for, item by item: each item's state (missing, current, due_soon, stale or not_applicable), when it falls due again, its latest document and the checks that cover it. Use a control ID from list_controls.",
+        path: "/controls/{id}/evidence-items",
+        arguments: &[
+            path("id", "The control's ID from list_controls."),
+            text(
+                "after",
+                "after",
+                "Cursor for the next page: copy nextAfter from the previous answer.",
+            ),
+        ],
+    },
+    Tool {
+        name: "list_evidence_documents",
+        title: "Evidence documents",
+        description: "The private evidence document library, newest first: each document's title, classification, owner, current version and retention date. Metadata only; the file itself is not returned.",
+        path: "/documents",
+        arguments: &[
+            text("query", "search", "Text the document title contains."),
+            one_of(
+                "classification",
+                "classification",
+                &["internal", "confidential", "restricted"],
+                "Only documents with this classification.",
+            ),
+            BEFORE,
+        ],
+    },
+    Tool {
+        name: "get_connector_coverage",
+        title: "Connector coverage",
+        description: "Which connectors are set up and what their tests cover: per connector its state (not_set_up, never_run, healthy, degraded or failing), last complete run and tests, with whether each test covers its whole scope now; per active framework how many requirements a shipped test maps to, how many have manual evidence only and how many a working test covers now.",
+        path: "/connector-coverage",
+        arguments: &[],
+    },
+    Tool {
         name: "my_work",
         title: "My work",
         description: "The open work assigned to the member: evidence requests, reviews, remediation tasks, policy acknowledgements and approvals, with due dates.",
@@ -700,6 +737,54 @@ mod tests {
             )
             .unwrap(),
             "/framework-packs/shipped/soc2/2017/readiness"
+        );
+    }
+
+    #[test]
+    fn the_evidence_tools_read_the_evidence_routes_and_name_only_their_own_arguments() {
+        let evidence = find("list_control_evidence").unwrap();
+        assert_eq!(
+            address(evidence, Some(&json!({"id": "12", "after": "30"}))).unwrap(),
+            "/controls/12/evidence-items?after=30"
+        );
+        assert_eq!(
+            address(evidence, Some(&json!({"id": "../12"}))).unwrap(),
+            "/controls/%2E%2E%2F12/evidence-items"
+        );
+        assert!(address(evidence, None).unwrap_err().0.contains("required"));
+        assert!(
+            address(evidence, Some(&json!({"id": "12", "page": 2})))
+                .unwrap_err()
+                .0
+                .contains("not an argument")
+        );
+
+        let documents = find("list_evidence_documents").unwrap();
+        assert_eq!(address(documents, None).unwrap(), "/documents");
+        assert_eq!(
+            address(
+                documents,
+                Some(
+                    &json!({"query": " audit log ", "classification": "restricted", "before": "9"})
+                )
+            )
+            .unwrap(),
+            "/documents?search=audit%20log&classification=restricted&before=9"
+        );
+        assert!(
+            address(documents, Some(&json!({"classification": "public"})))
+                .unwrap_err()
+                .0
+                .contains("one of")
+        );
+
+        let coverage = find("get_connector_coverage").unwrap();
+        assert_eq!(address(coverage, None).unwrap(), "/connector-coverage");
+        assert!(
+            address(coverage, Some(&json!({"provider": "github"})))
+                .unwrap_err()
+                .0
+                .contains("not an argument")
         );
     }
 }
