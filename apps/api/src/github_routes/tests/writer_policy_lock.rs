@@ -422,9 +422,7 @@ fn writers() -> [Writer; 220] {
             name: "assign a policy approver",
             method: Method::POST,
             path: "/api/program/policies/1/revisions/1/participants",
-            body: |workspace, member| {
-                json!({"workspaceId":workspace,"memberId":member,"target":member,"duty":"approver","add":true})
-            },
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"target":member,"duty":"approver","add":true}),
             event: Some("policy_approver_added"),
         },
         Writer {

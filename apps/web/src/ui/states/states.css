@@ -350,14 +350,46 @@
 }
 
 /* ── Skeletons ─────────────────────────────────────────────────────────────────────────────────────────────────
- * A line of text while it loads (`Line` in PageSkeleton.tsx): the body line box with a 12 px bar centred in it, so a
- * placeholder is as tall as its text and reads as words, not as a field. A peek's facts load as label and value
- * pairs in the peek's own two columns. */
+ * A placeholder has the shape of what replaces it (DESIGN.md 4.5): every part sits in the line box, row, card or
+ * grid cell the loaded page uses, so nothing moves when the data arrives. Lengths are tokens or the text steps'
+ * own custom properties; nothing here sets a colour (Astryx's skeleton fill) or a radius beyond the skeleton's own.
+ *
+ * `Line` (PageSkeleton.tsx): a line of text is its line box with a bar about 60% of it centred inside, so a
+ * placeholder is as tall as its text and reads as words, not as a field. Body 12 in 20, meta 10 in 17, the page title
+ * 20 in 34 (30 below 640 px), a tile's figure 20 in 32, Home's large figure 24 in 44. */
 .oc-skeleton-line {
+  --oc-skeleton-bar: var(--spacing-3);
   display: flex;
   align-items: center;
   inline-size: 100%;
+  min-inline-size: 0;
   block-size: var(--spacing-5);
+}
+
+.oc-skeleton-line[data-size="meta"] {
+  --oc-skeleton-bar: calc(var(--spacing-2) + var(--spacing-0-5));
+  block-size: calc(var(--oc-text-meta-size) * var(--oc-text-meta-leading));
+}
+
+.oc-skeleton-line[data-size="title"] {
+  --oc-skeleton-bar: var(--spacing-5);
+  block-size: var(--oc-page-title-leading);
+}
+
+.oc-skeleton-line[data-size="figure"] {
+  --oc-skeleton-bar: var(--spacing-5);
+  block-size: var(--spacing-8);
+}
+
+.oc-skeleton-line[data-size="display"] {
+  --oc-skeleton-bar: var(--spacing-6);
+  block-size: var(--spacing-11);
+}
+
+@media (width >= 40rem) {
+  .oc-skeleton-line[data-narrow-only="true"] {
+    display: none;
+  }
 }
 
 .oc-skeleton-inline {
@@ -370,4 +402,348 @@
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
   gap: var(--spacing-3);
+}
+
+/*
+ * A register or list row (`RegisterTable`, `ListRow`): the title line with the status chip at its end, the meta line
+ * `--spacing-0-5` under it, `--spacing-3` above and below; 63 px. The hairline between rows is painted, as the table
+ * paints its own, so it adds no height. Below 640 px the row stacks as the table's does: title, chip, meta lines.
+ */
+.oc-skeleton-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--spacing-4);
+  row-gap: var(--spacing-0-5);
+  padding-block: var(--spacing-3);
+}
+
+.oc-skeleton-row > .oc-skeleton-line:first-child {
+  grid-column: 1;
+}
+
+.oc-skeleton-row > .oc-skeleton-line:not(:first-child) {
+  grid-column: 1 / -1;
+}
+
+.oc-skeleton-row-status {
+  display: flex;
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.oc-skeleton-row + .oc-skeleton-row {
+  background-image: linear-gradient(var(--color-border), var(--color-border));
+  background-size: 100% 1px;
+  background-repeat: no-repeat;
+}
+
+@media (width < 40rem) {
+  .oc-skeleton-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-skeleton-row-status {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+/* Rows inside a card (a Home card, a framed list) sit on the card's own inset; a Home group's rows as its body does. */
+:is(.oc-home-card, .oc-skeleton-framed-list) > .oc-skeleton-rows {
+  padding-inline: var(--spacing-5);
+}
+
+.oc-home-card > .oc-skeleton-rows {
+  padding-block: var(--spacing-2) var(--spacing-1);
+}
+
+/* Home's cards (`home-cards.css`): a column of lines, the phase track, count lines, meters, a stat tile's bar. */
+.oc-skeleton-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  min-inline-size: 0;
+}
+
+.oc-skeleton-stack[data-gap="meter"] {
+  gap: var(--spacing-1-5);
+}
+
+.oc-skeleton-stats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-0-5);
+}
+
+.oc-skeleton-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+  block-size: var(--spacing-8);
+}
+
+.oc-skeleton-stat > .oc-skeleton-line:last-child {
+  justify-content: flex-end;
+  inline-size: auto;
+}
+
+.oc-skeleton-meters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-5);
+}
+
+.oc-skeleton-progress {
+  display: flex;
+  align-items: center;
+  block-size: var(--spacing-3);
+}
+
+/*
+ * The register's filter row (`Page toolbar`), as the loaded row stands:
+ * - `tabs-filters`: one 32 px line of view tabs (28 px pills), search, filter chips and sort, with the tab row's
+ *   hairline `--spacing-2` under it, in the selection toolbar's 44 px slot (`ViewTabs` holding a `FilterBar`);
+ * - `tabs`: the 28 px pills on their hairline (`AreaNav`), 37 px;
+ * - `filters`: the 32 px filter line alone, no hairline (`FilterBar`).
+ * What does not fit is clipped, never wrapped onto a line the loaded row does not have. Below 640 px the tabs keep
+ * their line (32 px pills) and the search takes the line under them at the touch height, as the loaded row folds.
+ */
+.oc-skeleton-toolbar {
+  --oc-skeleton-control: var(--size-element-md);
+  --oc-skeleton-pill: var(--size-element-sm);
+  display: grid;
+}
+
+.oc-skeleton-toolbar[data-variant="tabs-filters"] {
+  min-block-size: calc(var(--size-element-sm) + var(--spacing-4));
+}
+
+.oc-skeleton-toolbar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+  align-self: start;
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.oc-skeleton-toolbar:not([data-variant="filters"]) > .oc-skeleton-toolbar-row {
+  padding-block-end: var(--spacing-2);
+  border-block-end: 1px solid var(--color-border);
+}
+
+.oc-skeleton-toolbar-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  flex: none;
+}
+
+.oc-skeleton-toolbar-filters {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-3);
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-skeleton-toolbar[data-variant="filters"] .oc-skeleton-toolbar-filters {
+  justify-content: flex-start;
+}
+
+.oc-skeleton-toolbar-search {
+  display: flex;
+  flex: 0 1 calc(var(--spacing-12) * 5 + var(--spacing-6));
+  min-inline-size: calc(var(--spacing-12) * 3);
+}
+
+.oc-skeleton-toolbar-chip,
+.oc-skeleton-toolbar-sort {
+  display: flex;
+  flex: none;
+}
+
+.oc-skeleton-toolbar[data-variant="filters"] .oc-skeleton-toolbar-sort {
+  margin-inline-start: auto;
+}
+
+@media (width < 40rem) {
+  .oc-skeleton-toolbar {
+    --oc-skeleton-control: var(--spacing-11);
+    --oc-skeleton-pill: var(--size-element-md);
+  }
+
+  .oc-skeleton-toolbar-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--spacing-2);
+  }
+
+  .oc-skeleton-toolbar-search {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+  }
+
+  .oc-skeleton-toolbar-chip {
+    display: none;
+  }
+}
+
+/* A tab that is not the current one: its label in the 32 px pill's box, on the label's inset. */
+.oc-skeleton-tab {
+  display: flex;
+  align-items: center;
+  block-size: var(--spacing-8);
+  padding-inline: var(--spacing-3);
+}
+
+.oc-skeleton-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-1);
+  overflow: hidden;
+}
+
+/*
+ * A record's header while its title loads (`Page pending`), as `PageHeader` stands: the wayfinding line in its 28 px
+ * row, `--spacing-2` above the title line, the actions level with the title's first line. Below 640 px the title takes
+ * the whole line (two lines of it) and the actions the line under it, at the end.
+ */
+.oc-skeleton-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.oc-skeleton-crumbs {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--size-element-sm);
+}
+
+.oc-skeleton-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--spacing-2) var(--spacing-4);
+}
+
+.oc-skeleton-title {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.oc-skeleton-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  flex: none;
+  block-size: var(--oc-page-title-leading);
+  margin-inline-start: auto;
+}
+
+@media (width < 40rem) {
+  .oc-skeleton-title {
+    flex-basis: 100%;
+  }
+}
+
+/* The section title of a page whose regions have no frame, with an action at its end. */
+.oc-skeleton-region-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  min-block-size: var(--size-element-sm);
+}
+
+/* A list in one frame (a settings group, Frameworks' active list), on the container radius. */
+.oc-skeleton-framed-list {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+}
+
+/* The readiness rows of Frameworks' active list (`oc-readiness-row`) sit a step roomier than a register row. */
+.oc-skeleton-framed-list[data-rows-kind="readiness"] .oc-skeleton-row {
+  padding-block: var(--spacing-4);
+}
+
+.oc-skeleton-setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-4);
+  min-block-size: var(--spacing-11);
+  padding: var(--spacing-4) var(--spacing-5);
+}
+
+.oc-skeleton-setting > .oc-skeleton-line:last-child {
+  justify-content: flex-end;
+}
+
+.oc-skeleton-setting + .oc-skeleton-setting {
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-skeleton-catalogue-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-3);
+}
+
+.oc-skeleton-catalogue-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+/* A stepped form's steps (`Stepper`): four across with the bar over each name, or stacked with a dot where narrow. */
+.oc-skeleton-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--spacing-1);
+}
+
+.oc-skeleton-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  min-block-size: calc(var(--spacing-10) + var(--spacing-0-5));
+}
+
+.oc-skeleton-step-dot {
+  display: none;
+}
+
+@media (width < 40rem) {
+  .oc-skeleton-steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .oc-skeleton-step {
+    flex-direction: row;
+    align-items: center;
+    min-block-size: var(--spacing-11);
+  }
+
+  .oc-skeleton-step-bar {
+    display: none;
+  }
+
+  .oc-skeleton-step-dot {
+    display: flex;
+  }
+}
+
+.oc-skeleton-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
 }

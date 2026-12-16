@@ -379,12 +379,7 @@ export function VendorQuestionnairePage({
   if (!detail) {
     if (state.status === "loading") {
       return (
-        <Page type="record" hideHeader>
-          <ContentStack>
-            {resolvedCrumbs}
-            <PageSkeleton kind="record" label="Loading review questionnaire" />
-          </ContentStack>
-        </Page>
+        <PageSkeleton kind="record" label="Loading review questionnaire" breadcrumbs={crumbs} />
       );
     }
     return (

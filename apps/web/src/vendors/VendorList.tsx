@@ -26,7 +26,7 @@ import {
 import { Mark } from "../ui/marks/Mark";
 import { personName } from "../ui/personName";
 import { SortMenu } from "../ui/SortMenu";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import { vendorMark } from "./catalog";
 import {
   NO_TIER,
@@ -313,7 +313,7 @@ export function VendorList({
     >
       <ContentStack>
         {!page && state.status === "loading" ? (
-          <RegionSkeleton label="Loading vendors" rows={3} />
+          <PageSkeleton kind="register" label="Loading vendors" />
         ) : vendors.length > 0 ? (
           <>
           <RegisterTable

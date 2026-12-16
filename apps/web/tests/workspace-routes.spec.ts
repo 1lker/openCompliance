@@ -122,6 +122,8 @@ function pendingViewProp(element: unknown, expectedComponent: unknown): string |
   if (typeof record.type === "function" && record.props?.children !== undefined) {
     return pendingViewProp(record.props.children, expectedComponent);
   }
+  // A wrapper that picks the pending shape at render time (ScreenPending) passes its view on.
+  if (typeof record.type === "function" && typeof record.props?.view === "string") return record.props.view;
   return undefined;
 }
 
