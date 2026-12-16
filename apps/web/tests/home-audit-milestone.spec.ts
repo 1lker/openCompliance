@@ -160,6 +160,41 @@ test("states the next audit before the work on a phone and beside it from 1024 p
   }
 });
 
+test("tabs down the work, then the next audit, then the checks on a wide screen", async ({ page }) => {
+  const milestone = {
+    engagementId: "eng-dec", engagementTitle: "December review", kind: "period_ends", date: "2027-01-01",
+  } as const;
+  await routeHome(page, operator, milestone);
+  await page.route("**/api/overview", (route) => route.fulfill({
+    json: { ...overviewFor(operator, milestone), total: 2, passed: 1, failed: 1 },
+  }));
+  const request = {
+    kind: "evidence_request", primaryAction: "upload_evidence", id: "301", parentId: "701", revision: null, checkId: null,
+    evidenceRevisionDigest: null, title: "Upload the change record", detail: null, dueOn: "2026-12-01", waitingSince: null, count: 1,
+  } as const;
+  const work = { ...emptyMyWork, groups: { ...emptyMyWork.groups, overdue: { total: 1, items: [request], nextCursor: null } } };
+  await page.route("**/api/my-work*", (route) => route.fulfill({ json: work }));
+  await page.goto("/");
+  const queue = page.getByRole("region", { name: "Needs attention", exact: true });
+  await expect(queue.getByRole("link", { name: request.title, exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Next audit", exact: true })).toBeVisible();
+
+  // Starting in the queue, Tab never goes back to it from the next audit, which sits above the checks in the end column.
+  await queue.getByRole("link", { name: "View all", exact: true }).focus();
+  const places: string[] = [];
+  for (let step = 0; step < 14; step += 1) {
+    await page.keyboard.press("Tab");
+    places.push(await page.evaluate(() => {
+      const section = document.activeElement?.closest("section");
+      const heading = section?.getAttribute("aria-labelledby");
+      return (heading ? document.getElementById(heading)?.textContent : section?.getAttribute("aria-label")) ?? "";
+    }));
+  }
+  const visited = places.filter((place, index) => place !== places[index - 1]);
+  expect(visited.slice(0, 3)).toEqual(["Needs attention", "Next audit", "Checks"]);
+  expect(visited.filter((place) => place === "Needs attention")).toHaveLength(1);
+});
+
 test("formats a point-in-time audit milestone and updates when access end is nearest", async ({ page }) => {
   let milestone: NextAuditMilestone = {
     engagementId: "eng-type1",

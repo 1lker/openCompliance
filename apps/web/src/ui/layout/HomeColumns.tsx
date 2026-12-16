@@ -8,7 +8,9 @@ import "../ui.css";
  * program's facts sit beside it, one part wide, with no frame. `lead` is the one fact a phone states before the work
  * (the next audit): from 1024 px it heads the facts column. Below 1024 px all is one column: the lead, the work, then
  * the facts. The facts column is a region whose heading (`asideTitle`) is read, not drawn. When the work has nothing
- * to show, the facts take the whole width.
+ * to show, the facts take the whole width. The source order is the order of the wide layout (the work, the lead, the
+ * facts), so Tab goes down one column and then down the other; the lead's place before the work on a phone is the
+ * grid's alone.
  */
 export function HomeColumns({ lead, main, aside, asideTitle, asideHeadingId }: {
   lead?: ReactNode;
@@ -22,8 +24,8 @@ export function HomeColumns({ lead, main, aside, asideTitle, asideHeadingId }: {
   const id = asideHeadingId ?? generatedId;
   return (
     <div className="oc-home-columns" data-has-lead={lead ? "true" : undefined}>
-      {lead && <div className="oc-home-lead">{lead}</div>}
       <div className="oc-home-main">{main}</div>
+      {lead && <div className="oc-home-lead">{lead}</div>}
       <section className="oc-home-aside" aria-labelledby={id}>
         <VisuallyHidden as="h2" id={id}>{asideTitle}</VisuallyHidden>
         {aside}
