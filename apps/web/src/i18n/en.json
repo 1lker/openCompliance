@@ -1,10 +1,58 @@
 {
+  "impact": {
+    "title": "Transfer impact assessments",
+    "new": "New TIA",
+    "form": "New transfer impact assessment",
+    "save": "Record decision",
+    "saved": "Transfer assessment recorded.",
+    "empty": "No transfers outside the EEA have been assessed.",
+    "destination": "Destination outside the EEA",
+    "choose": "Choose a destination",
+    "description": "Data and purpose",
+    "descriptionHint": "Which personal data will the recipient use, and why?",
+    "mechanism": "Transfer mechanism",
+    "mechanismHint": "Identify the agreement or other basis for this transfer.",
+    "risks": "Risks at destination",
+    "risksHint": "Consider local laws, public authority access and available remedies.",
+    "safeguards": "Supplementary measures",
+    "safeguardsHint": "Describe technical, contractual and organisational protections.",
+    "residualRisk": "Residual risk",
+    "residualRiskHint": "What harm could still occur after these measures, and how likely is it?",
+    "decision": "Transfer decision",
+    "proceed": "Proceed with transfer",
+    "suspend": "Suspend transfer",
+    "invalid": "Complete this field.",
+    "invalidRisk": "Describe the remaining risk in up to 16,000 characters.",
+    "failed": "Could not load transfer assessments.",
+    "savingFailed": "Could not record the assessment. Try again.",
+    "stale": "The vendor changed. Reopen the latest vendor record before signing off.",
+    "signer": "Recorded by",
+    "revision": "Vendor revision {{number}}",
+    "loading": "Loading transfer assessments",
+    "missing": "Not recorded in this version",
+    "signHint": "Your name and the date will be saved with this decision."
+  },
   "account": {
     "language": "Interface language",
     "local": "Applies only to this browser.",
     "temporary": "This browser couldn’t save your choice. It applies until you reload.",
     "auto": "Browser ({{language}})",
     "preview": "Date and number format"
+  },
+  "scopeReturn": {
+    "action": "Bring back into scope",
+    "day": "First day back in scope (UTC)",
+    "dateHint": "Choose {{date}} or later. Earlier periods stay on record.",
+    "dateError": "Choose a day on or after {{date}}.",
+    "reason": "Reason",
+    "reasonHint": "Explain why this entry is back in scope.",
+    "reasonError": "Enter a reason.",
+    "length": "Use up to {{limit}} characters.",
+    "saved": "New period saved for {{name}}."
+  },
+  "setupCheck": {
+    "result": "Server and connector checks",
+    "coverage": "This list groups server checks by connector. Slack, Email domains and People joins have no server setup check. Prowler appears here because imports need a workspace."
   },
   "headings": {
     "overview": "Sign in to Open Compliance",

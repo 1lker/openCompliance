@@ -46,8 +46,22 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 215] {
+fn writers() -> [Writer; 216] {
     [
+        Writer {
+            name: "record a vendor transfer assessment",
+            method: Method::POST,
+            path: "/api/vendors/1/transfer-assessments",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "transfer-lock",
+                    "expectedRevision": 1, "destination": "US", "description": "Hosting",
+                    "mechanism": "Contract", "risks": "Disclosure", "safeguards": "Local keys",
+                    "residualRisk": "Metadata", "decision": "suspend"
+                })
+            },
+            event: None,
+        },
         Writer {
             name: "add a comment",
             method: Method::POST,

@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/controlsFrameworks";
+import { formatCount } from "../ui/format";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Code } from "@astryxdesign/core/Code";
@@ -80,13 +83,13 @@ function parseFilter(value: string): ProwlerRevisionFilter {
 function scopeKindLabel(kind: ProwlerScopeItemKind): string {
   switch (kind) {
     case "check":
-      return "Check";
+      return translate("check");
     case "region":
-      return "Region";
+      return translate("region");
     case "service":
-      return "Service";
+      return translate("service");
     case "check_region":
-      return "Check & region";
+      return translate("checkRegion");
   }
 }
 
@@ -105,17 +108,17 @@ function ProwlerVerdictMark({ verdict }: { verdict: ProwlerEffectiveVerdict }) {
 
 function scopeCountFacts(item: ProwlerScopeAssessmentView): string[] {
   if (item.assessmentState === "not_assessed") {
-    return [scopeKindLabel(item.itemKind), "No findings in latest scan"];
+    return [scopeKindLabel(item.itemKind), translate("noFindingsInLatestScan")];
   }
   const facts = [
     scopeKindLabel(item.itemKind),
-    `${item.findingCount} ${item.findingCount === 1 ? "finding" : "findings"}`,
+    translate("findingCount", { count: item.findingCount, value: formatCount(item.findingCount) }),
   ];
-  if (item.passedCount > 0) facts.push(`${item.passedCount} passed`);
-  if (item.failedCount > 0) facts.push(`${item.failedCount} failed`);
-  if (item.mutedCount > 0) facts.push(`${item.mutedCount} muted`);
-  if (item.exceptedCount > 0) facts.push(`${item.exceptedCount} excepted`);
-  if (item.insufficientEvidenceCount > 0) facts.push(`${item.insufficientEvidenceCount} insufficient`);
+  if (item.passedCount > 0) facts.push(translate("recordPassed", { value: formatCount(item.passedCount) }));
+  if (item.failedCount > 0) facts.push(translate("recordFailed", { value: formatCount(item.failedCount) }));
+  if (item.mutedCount > 0) facts.push(translate("recordMuted", { value: formatCount(item.mutedCount) }));
+  if (item.exceptedCount > 0) facts.push(translate("recordExcepted", { value: formatCount(item.exceptedCount) }));
+  if (item.insufficientEvidenceCount > 0) facts.push(translate("recordInsufficient", { value: formatCount(item.insufficientEvidenceCount) }));
   return facts;
 }
 
@@ -148,6 +151,7 @@ export default function ControlProwlerEvidence({
   onStaleControl: () => void;
   onReloadControl: (signal: AbortSignal) => Promise<unknown>;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const subsectionLevel = useControlSubsectionLevel();
   const vm = useControlProwlerEvidence({
@@ -207,10 +211,10 @@ export default function ControlProwlerEvidence({
 
   const filterOptions = showRevisionFilter
     ? [
-        { value: "all", label: "All retained revisions" },
+        { value: "all", label: t("allRetainedRevisions") },
         {
           value: "current",
-          label: `Current revision ${vm.effectiveCurrentRevision}`,
+          label: t("currentRevision1", { value: vm.effectiveCurrentRevision }),
         },
         ...vm.availableRevisions
           .filter((rev) => rev !== vm.effectiveCurrentRevision)
@@ -218,8 +222,8 @@ export default function ControlProwlerEvidence({
             value: `rev:${rev}`,
             label:
               rev < vm.effectiveCurrentRevision
-                ? `Revision ${rev} (read-only history)`
-                : `Revision ${rev}`,
+                ? t("revision1ReadOnlyHistory", { value: rev })
+                : t("revisionNumber", { value: rev }),
           })),
       ]
     : [];
@@ -293,7 +297,7 @@ export default function ControlProwlerEvidence({
       {canAttachLegacy && (
         <Button
           ref={attachButton}
-          label="Attach Prowler report"
+          label={t("attachProwlerReport")}
           variant="secondary"
           isDisabled={legacyBusy}
           onClick={vm.openUploadForm}
@@ -301,7 +305,7 @@ export default function ControlProwlerEvidence({
       )}
       {canReadScans && (
         <Button
-          label={canImportScans ? "Import Prowler scan" : "Prowler scans"}
+          label={canImportScans ? t("importProwlerScan") : t("prowlerScans")}
           variant="secondary"
           href={workspaceHref("prowler-scans")}
         />
@@ -311,7 +315,7 @@ export default function ControlProwlerEvidence({
 
   return (
     <Region
-      title="Prowler scanner results"
+      title={t("prowlerScannerResults")}
       mark={{ kind: "scanner", id: "prowler" }}
       level={sectionLevel}
       headingId="prowler-evidence-heading"
@@ -319,19 +323,19 @@ export default function ControlProwlerEvidence({
       actions={regionActions}
     >
       {(vm.findingsState.kind === "loading" || (vm.listState.kind === "loading" && !hasSummaryOrScope)) && (
-        <RegionSkeleton label="Loading Prowler scanner results" rows={2} />
+        <RegionSkeleton label={t("loadingProwlerScannerResults")} rows={2} />
       )}
 
       {vm.findingsState.kind === "scope_unavailable" && (
         <PageFailure
           kind="denied"
-          title="Prowler scanner results unavailable in this scope."
+          title={t("prowlerScannerResultsUnavailableInThisScope")}
           description={
             vm.findingsState.reason === "unauthorized"
-              ? "Operator workspace access is required to read Prowler scanner results."
+              ? t("operatorWorkspaceAccessIsRequiredToReadProwler")
               : vm.findingsState.reason === "demo_workspace"
-                ? "Prowler scanner import is disabled in the demo workspace."
-                : "This control or Prowler scanner scope is unavailable in the current workspace."
+                ? t("prowlerScannerImportIsDisabledInTheDemo")
+                : t("thisControlOrProwlerScannerScopeIsUnavailable")
           }
         />
       )}
@@ -348,26 +352,26 @@ export default function ControlProwlerEvidence({
         <ContentStack>
           {hasSummaryOrScope && (
             <ContentStack>
-              <Facts aria-label="Prowler scan summary">
-                <MetadataListItem label="Passing">
+              <Facts aria-label={t("prowlerScanSummary")}>
+                <MetadataListItem label={t("passing")}>
                   <Text hasTabularNumbers>{findingsData.summary.passingCount}</Text>
                 </MetadataListItem>
-                <MetadataListItem label="Failing">
+                <MetadataListItem label={t("failing")}>
                   <Text hasTabularNumbers>{findingsData.summary.failingCount}</Text>
                 </MetadataListItem>
-                <MetadataListItem label="Excepted">
+                <MetadataListItem label={t("excepted")}>
                   <Text hasTabularNumbers>{findingsData.summary.exceptedCount}</Text>
                 </MetadataListItem>
-                <MetadataListItem label="Insufficient evidence">
+                <MetadataListItem label={t("insufficientEvidence")}>
                   <Text hasTabularNumbers>{findingsData.summary.insufficientEvidenceCount}</Text>
                 </MetadataListItem>
-                <MetadataListItem label="Not assessed">
+                <MetadataListItem label={t("notAssessed")}>
                   <Text hasTabularNumbers>{findingsData.summary.notAssessedCount}</Text>
                 </MetadataListItem>
               </Facts>
               {findingsData.summary.notAssessedCount > 0 && (
                 <Text as="p" color="secondary">
-                  Unscanned expected scope is recorded as not assessed and never adds passing evidence to this control.
+                  {t("unscannedExpectedScopeIsRecordedAsNotAssessed")}
                 </Text>
               )}
             </ContentStack>
@@ -375,8 +379,8 @@ export default function ControlProwlerEvidence({
 
           {findingsData.scopeAssessments.length > 0 && (
             <ContentStack>
-              <Heading level={3} accessibilityLevel={subsectionLevel}>Expected scope</Heading>
-              <DividerRows aria-label="Expected Prowler scope">
+              <Heading level={3} accessibilityLevel={subsectionLevel}>{t("expectedScope")}</Heading>
+              <DividerRows aria-label={t("expectedProwlerScope")}>
                 {findingsData.scopeAssessments.map((item) => (
                   <ItemLines
                     key={`${item.itemKind}:${item.itemKey}`}
@@ -403,15 +407,15 @@ export default function ControlProwlerEvidence({
 
           {(hasSummaryOrScope || showFindingsFilter || showScopedEmpty) && (
             <ContentStack aria-busy={findingsBusy || undefined}>
-              <Heading level={3} accessibilityLevel={subsectionLevel}>Findings</Heading>
+              <Heading level={3} accessibilityLevel={subsectionLevel}>{t("findings")}</Heading>
 
               {showFindingsFilter && (
                 <FilterBar
                   count={
                     findingsData.findings.length > 0
                       ? [
-                          `${findingsData.findings.length} ${findingsData.findings.length === 1 ? "finding" : "findings"}`,
-                          vm.findingsPageNumber > 1 ? `page ${vm.findingsPageNumber}` : undefined,
+                          t("findingCount", { count: findingsData.findings.length, value: formatCount(findingsData.findings.length) }),
+                          vm.findingsPageNumber > 1 ? t("page1", { value: vm.findingsPageNumber }) : undefined,
                         ]
                           .filter(Boolean)
                           .join(" · ")
@@ -419,10 +423,10 @@ export default function ControlProwlerEvidence({
                   }
                 >
                   <FilterSelector
-                    label="Finding history"
+                    label={t("findingHistory")}
                     options={[
-                      { value: "current", label: "Current findings" },
-                      { value: "all", label: "Include superseded scans" },
+                      { value: "current", label: t("currentFindings") },
+                      { value: "all", label: t("includeSupersededScans") },
                     ]}
                     value={vm.includeSuperseded ? "all" : "current"}
                     defaultValue="current"
@@ -435,13 +439,13 @@ export default function ControlProwlerEvidence({
               {vm.findingsState.kind === "ready" && vm.findingsState.pagingStatus === "error" && (
                 <PageFailure
                   kind="load"
-                  title="Could not load Prowler scan findings."
+                  title={t("couldNotLoadProwlerScanFindings")}
                   onRetry={vm.retryFindingsPage}
                 />
               )}
 
               {findingsData.findings.length > 0 && (
-                <DividerRows aria-label="Prowler scan findings">
+                <DividerRows aria-label={t("prowlerScanFindings")}>
                   {findingsData.findings.map((finding) => {
                     const captionId = `prowler-finding-${finding.id}`;
                     return (
@@ -466,9 +470,9 @@ export default function ControlProwlerEvidence({
                                       <BreakAtSeparators value={finding.prowlerCheckId} />
                                     </bdi>
                                   </MachineText>,
-                                  <>Observed <DateText value={finding.observedAt} withTime /></>,
+                                  <>{t("observed")} <DateText value={finding.observedAt} withTime /></>,
                                   <Link href={prowlerScanRecordHref(finding.scanId)} color="inherit">
-                                    Scan #{finding.scanId}
+                                    {t("scan")}{finding.scanId}
                                   </Link>,
                                 ]}
                               />
@@ -481,7 +485,7 @@ export default function ControlProwlerEvidence({
                                       <BreakAtSeparators value={finding.resourceId} />
                                     </bdi>
                                   </MachineText>,
-                                  finding.scannerSuppressed ? "Muted in scanner" : undefined,
+                                  finding.scannerSuppressed ? t("mutedInScanner") : undefined,
                                 ]}
                               />
                             )}
@@ -489,7 +493,7 @@ export default function ControlProwlerEvidence({
                         )}
                         action={(
                           <Button
-                            label="Inspect receipt"
+                            label={t("inspectReceipt")}
                             aria-describedby={captionId}
                             variant="ghost"
                             onClick={() => void vm.openVerification(finding)}
@@ -507,20 +511,20 @@ export default function ControlProwlerEvidence({
                   headingLevel={subsectionLevel}
                   title={
                     vm.includeSuperseded
-                      ? "No Prowler scan findings have been recorded for this control yet."
-                      : "No current Prowler scan findings are recorded for this control."
+                      ? t("noProwlerScanFindingsHaveBeenRecordedFor")
+                      : t("noCurrentProwlerScanFindingsAreRecordedFor")
                   }
                   description={
                     canImportScans
-                      ? "Import a Prowler AWS scan to record findings for this control."
-                      : "Findings appear here after an administrator or program manager imports a Prowler AWS scan."
+                      ? t("importAProwlerAWSScanToRecordFindings")
+                      : t("findingsAppearHereAfterAnAdministratorOrProgram")
                   }
                 />
               )}
 
               {showFindingsPagination && (
                 <Pager
-                  label="Prowler scan findings pagination"
+                  label={t("prowlerScanFindingsPagination")}
                   page={vm.findingsPageNumber}
                   pageSize={REGISTER_PAGE_SIZE}
                   itemCount={findingsData.findings.length}
@@ -536,11 +540,11 @@ export default function ControlProwlerEvidence({
             <EmptyState
               isCompact
               headingLevel={subsectionLevel}
-              title="No Prowler scan findings have been imported for this control yet."
+              title={t("noProwlerScanFindingsHaveBeenImportedFor")}
               description={
                 canImportScans
-                  ? "Import a Prowler AWS scan to record findings and expected-scope coverage for this control."
-                  : "Prowler scan findings matching this control will appear here once imported."
+                  ? t("importAProwlerAWSScanToRecordFindingsText")
+                  : t("prowlerScanFindingsMatchingThisControlWillAppear")
               }
             />
           )}
@@ -559,24 +563,24 @@ export default function ControlProwlerEvidence({
         <ContentStack>
           {hasSummaryOrScope && <Divider />}
           {hasSummaryOrScope && (
-            <Heading level={3} accessibilityLevel={subsectionLevel}>Single-check Prowler attachments</Heading>
+            <Heading level={3} accessibilityLevel={subsectionLevel}>{t("singleCheckProwlerAttachments")}</Heading>
           )}
 
           {vm.attachAvailability?.kind === "revision_conflict" && (
             <Banner
               status="warning"
               role="alert"
-              title="The control revision changed"
+              title={t("theControlRevisionChanged")}
               description={
                 vm.reloadError
                 || (vm.attachAvailability.latestObservedRevision
-                  ? `Retained scanner results already reference control revision ${vm.attachAvailability.latestObservedRevision}. Reload the current control revision before attaching a new report.`
-                  : "Reload the current control revision, then select the Prowler report file again. Pending uploads are never retargeted to a different revision automatically.")
+                  ? t("retainedScannerResultsAlreadyReferenceControlRevision1", { value: vm.attachAvailability.latestObservedRevision })
+                  : t("reloadTheCurrentControlRevisionThenSelectThe"))
               }
               endContent={
                 <Button
                   ref={reloadButton}
-                  label="Reload control revision"
+                  label={t("reloadControlRevision")}
                   variant="secondary"
                   isLoading={vm.reloading}
                   isDisabled={legacyBusy}
@@ -589,8 +593,8 @@ export default function ControlProwlerEvidence({
           {vm.attachAvailability?.kind === "disabled_scope"
             && (vm.listState.page.evidence.length > 0 || vm.legacyDisabledMidSession) && (
             <NotSetUp
-              capability="Prowler report import"
-              consequence="Single-check Prowler reports cannot be attached to this control yet. Results already kept stay readable below."
+              capability={t("prowlerReportImport")}
+              consequence={t("singleCheckProwlerReportsCannotBeAttachedTo")}
               access={access}
               headingLevel={3}
               inSetupCheck={false}
@@ -603,16 +607,16 @@ export default function ControlProwlerEvidence({
               collapsible={false}
               isDismissable={!vm.attachAvailability.canReturnToCurrent}
               role="status"
-              title="Read-only scanner history"
+              title={t("readOnlyScannerHistory")}
               description={
                 vm.attachAvailability.reason === "older_revision"
-                  ? `Viewing retained scanner results for earlier control revision ${vm.attachAvailability.viewingRevision}. New Prowler reports can only be attached to current revision ${vm.attachAvailability.currentRevision}.`
-                  : "You have read-only access to retained scanner history and cannot attach new Prowler reports."
+                  ? t("viewingRetainedScannerResultsForEarlierControlRevision", { value: vm.attachAvailability.viewingRevision, second: vm.attachAvailability.currentRevision })
+                  : t("youHaveReadOnlyAccessToRetainedScanner")
               }
               endContent={
                 vm.attachAvailability.canReturnToCurrent ? (
                   <Button
-                    label="Return to current revision"
+                    label={t("returnToCurrentRevision")}
                     variant="secondary"
                     onClick={() => vm.changeRevisionFilter("current")}
                   />
@@ -623,9 +627,8 @@ export default function ControlProwlerEvidence({
 
           {!control.retirement && vm.attachAvailability?.kind === "allowed" && (
             <Text as="p" color="secondary">
-              Configured import scope: AWS account{" "}
-              <Code size="inherit">{vm.attachAvailability.configuredAccountId}</Code> · Attaching to
-              current control revision {control.revision}
+              {t("configuredImportScopeAWSAccount")}{" "}
+              <Code size="inherit">{vm.attachAvailability.configuredAccountId}</Code> {t("attachingToCurrentControlRevision")} {control.revision}
             </Text>
           )}
 
@@ -650,7 +653,7 @@ export default function ControlProwlerEvidence({
           {showRevisionFilter && (
             <FilterBar>
               <FilterSelector
-                label="Filter retained revisions"
+                label={t("filterRetainedRevisions")}
                 options={filterOptions}
                 value={serializeFilter(vm.revisionFilter)}
                 defaultValue="all"
@@ -661,47 +664,47 @@ export default function ControlProwlerEvidence({
           )}
 
           {vm.visibleEvidence.length > 0 ? (
-            <DividerRows aria-label="Retained Prowler scanner results">
+            <DividerRows aria-label={t("retainedProwlerScannerResults")}>
               {vm.visibleEvidence.map((item) => {
                 const revisionTag =
                   item.controlRevision === vm.effectiveCurrentRevision
-                    ? "current revision"
+                    ? t("currentRevision")
                     : item.controlRevision < vm.effectiveCurrentRevision
-                      ? "earlier revision"
-                      : "newer revision";
+                      ? t("earlierRevision")
+                      : t("newerRevision");
                 return (
                   <TightStack key={item.id}>
                     <InlineRow>
                       <Text weight="semibold">
-                        Prowler {item.scannerVersion} · <BreakAtSeparators value={item.checkId} />
+                        {t("prowler")} {item.scannerVersion} · <BreakAtSeparators value={item.checkId} />
                       </Text>
                       <ScannerVerdictText verdict={item.reportedVerdict} />
                       <ScannerCoverageText coverage={item.reportedCoverage} />
                       <ImportFreshnessText freshness={item.freshnessAtImport} />
                     </InlineRow>
                     <InlineRow>
-                      <MemberPerson person={item.submittedBy} secondary="Submitted by" inline />
+                      <MemberPerson person={item.submittedBy} secondary={t("submittedBy")} inline />
                       <InlineFacts
                         items={[
-                          `Control revision ${item.controlRevision} (${revisionTag})`,
-                          <>Observed <DateText value={item.observedAt} withTime /></>,
-                          <>Submitted <DateText value={item.recordedAt} withTime /></>,
+                          t("controlRevision12", { value: item.controlRevision, second: revisionTag }),
+                          <>{t("observed")} <DateText value={item.observedAt} withTime /></>,
+                          <>{t("submitted")} <DateText value={item.recordedAt} withTime /></>,
                         ]}
                       />
                     </InlineRow>
                     <InlineRow>
                       <Text type="supporting">
-                        AWS account <Code size="inherit">{item.accountId}</Code>
+                        {t("awsAccount")} <Code size="inherit">{item.accountId}</Code>
                       </Text>
                       <Text type="supporting">
-                        Resource{" "}
+                        {t("resource")}{" "}
                         <Code size="inherit">
                           <BreakAtSeparators value={item.resourceId} />
                         </Code>
                       </Text>
                       <InlineRow>
-                        <Text type="supporting">Source fingerprint</Text>
-                        <Identifier value={item.sourceDigest} label="source fingerprint" />
+                        <Text type="supporting">{t("sourceFingerprint")}</Text>
+                        <Identifier value={item.sourceDigest} label={t("sourceFingerprintText")} />
                       </InlineRow>
                     </InlineRow>
                   </TightStack>
@@ -714,20 +717,20 @@ export default function ControlProwlerEvidence({
               headingLevel={subsectionLevel}
               title={
                 vm.revisionFilter === "all"
-                  ? "No Prowler scanner results have been attached to this control yet."
+                  ? t("noProwlerScannerResultsHaveBeenAttachedTo")
                   : vm.revisionFilter === "current"
-                    ? `No Prowler scanner results have been attached to current revision ${vm.effectiveCurrentRevision} yet.`
-                    : `No Prowler scanner results recorded for control revision ${vm.revisionFilter}.`
+                    ? t("noProwlerScannerResultsHaveBeenAttachedToText", { value: vm.effectiveCurrentRevision })
+                    : t("noProwlerScannerResultsRecordedForControlRevision", { value: vm.revisionFilter })
               }
               description={
                 vm.attachAvailability?.kind === "allowed"
-                  ? "Attach a Prowler JSON-OCSF report file to keep scanner findings with this revision."
+                  ? t("attachAProwlerJSONOCSFReportFileTo")
                   : vm.attachAvailability?.kind === "revision_conflict"
-                    ? "Reload the current control revision before attaching a Prowler report."
+                    ? t("reloadTheCurrentControlRevisionBeforeAttachingA")
                     : vm.attachAvailability?.kind === "read_only_history"
                       && vm.attachAvailability.reason === "older_revision"
-                      ? "Switch to the current control revision to attach a Prowler report."
-                      : "An operator can attach a Prowler JSON-OCSF report file to this control."
+                      ? t("switchToTheCurrentControlRevisionToAttach")
+                      : t("anOperatorCanAttachAProwlerJSONOCSF")
               }
             />
           ) : null}
@@ -735,10 +738,10 @@ export default function ControlProwlerEvidence({
           {vm.listState.pagingStatus === "error" && (
             <PageFailure
               kind="load"
-              title="Could not load older Prowler scanner results."
+              title={t("couldNotLoadOlderProwlerScannerResults")}
               action={(
                 <Button
-                  label="Retry"
+                  label={t("retry")}
                   variant="secondary"
                   isDisabled={formOpen}
                   onClick={() => void vm.load(nextBefore)}
@@ -750,7 +753,7 @@ export default function ControlProwlerEvidence({
           {nextBefore && vm.listState.pagingStatus !== "error" && (
             <Actions>
               <Button
-                label="Load older Prowler results"
+                label={t("loadOlderProwlerResults")}
                 variant="secondary"
                 isLoading={vm.listState.pagingStatus === "loading"}
                 isDisabled={formOpen || vm.reloading}
@@ -767,13 +770,13 @@ export default function ControlProwlerEvidence({
             isOpen
             wholeTimes
             title={verification.finding.checkTitle}
-            subtitle={`Scan #${verification.finding.scanId} · Finding #${verification.finding.findingIndex}`}
+            subtitle={t("scan1Finding2", { value: verification.finding.scanId, second: verification.finding.findingIndex })}
             onClose={vm.closeVerification}
             footer={verification.kind === "ready" ? (
               <>
-                <ActionLink href={prowlerScanRecordHref(verification.finding.scanId)} label={`Open scan #${verification.finding.scanId}`} />
+                <ActionLink href={prowlerScanRecordHref(verification.finding.scanId)} label={t("openScan1", { value: verification.finding.scanId })} />
                 <Button
-                  label="Download receipt"
+                  label={t("downloadReceipt")}
                   variant="secondary"
                   onClick={() => {
                     if (verification.kind === "ready") {
@@ -785,7 +788,7 @@ export default function ControlProwlerEvidence({
             ) : undefined}
           >
             {verification.kind === "loading" && (
-              <PeekSkeleton label="Loading offline verification receipt" />
+              <PeekSkeleton label={t("loadingOfflineVerificationReceipt")} />
             )}
 
             {verification.kind === "error" && (
@@ -802,7 +805,7 @@ export default function ControlProwlerEvidence({
 
             {verification.kind === "ready" && (
               <>
-                <PeekBlock title="Finding status">
+                <PeekBlock title={t("findingStatus")}>
                   <ContentStack>
                     <InlineRow>
                       <ProwlerVerdictMark verdict={verification.finding.effectiveVerdict} />
@@ -810,45 +813,45 @@ export default function ControlProwlerEvidence({
                         <LifecycleText kind="record" state="superseded" />
                       )}
                       <Text type="supporting" color="secondary">
-                        Raw status: {verification.receipt.finding.rawStatusCode}
+                        {t("rawStatus")} {verification.receipt.finding.rawStatusCode}
                       </Text>
                     </InlineRow>
                     {verification.finding.scannerSuppressed && (
                       <Text color="secondary">
                         {verification.finding.suppressionNote
-                          ?? `Muted in scanner (${verification.finding.rawStatusCode}).`}
+                          ?? t("mutedInScanner1", { value: verification.finding.rawStatusCode })}
                       </Text>
                     )}
                     {verification.finding.superseded && verification.finding.supersededByScanId && (
                       <Text color="secondary">
-                        Superseded by{" "}
+                        {t("supersededBy")}{" "}
                         <TextLink
                           href={prowlerScanRecordHref(verification.finding.supersededByScanId)}
                         >
-                          Scan #{verification.finding.supersededByScanId}
+                          {t("scan")}{verification.finding.supersededByScanId}
                         </TextLink>
                         .
                       </Text>
                     )}
-                    <ActionLink isFlush href={evidenceHref(verification.finding.checkId)} label="Open recorded check in Evidence" />
+                    <ActionLink isFlush href={evidenceHref(verification.finding.checkId)} label={t("openRecordedCheckInEvidence")} />
                   </ContentStack>
                 </PeekBlock>
 
-                <PeekBlock title="Receipt summary">
+                <PeekBlock title={t("receiptSummary")}>
                   <Facts placement="peek">
-                    <MetadataListItem label="Format">
+                    <MetadataListItem label={t("format")}>
                       <MachineText>{verification.receipt.format}</MachineText>
                     </MetadataListItem>
-                    <MetadataListItem label="Scanner">
+                    <MetadataListItem label={t("scanner")}>
                       <Text>
-                        Prowler {verification.receipt.finding.scannerVersion} · OCSF{" "}
+                        {t("prowler")} {verification.receipt.finding.scannerVersion} {t("ocsf")}{" "}
                         {verification.receipt.finding.ocsfSchemaVersion}
                       </Text>
                     </MetadataListItem>
-                    <MetadataListItem label="AWS account">
+                    <MetadataListItem label={t("awsAccount")}>
                       <MachineText><bdi>{verification.receipt.finding.accountId}</bdi></MachineText>
                     </MetadataListItem>
-                    <MetadataListItem label="Reported">
+                    <MetadataListItem label={t("reported")}>
                       <ProwlerVerdictMark
                         verdict={
                           verification.receipt.finding.reportedVerdict === "pass"
@@ -859,52 +862,51 @@ export default function ControlProwlerEvidence({
                         }
                       />
                     </MetadataListItem>
-                    <MetadataListItem label="Observed">
+                    <MetadataListItem label={t("observed")}>
                       <DateText value={verification.receipt.finding.observedAt} withTime />
                     </MetadataListItem>
                   </Facts>
                 </PeekBlock>
 
-                <PeekBlock title="Attested finding">
+                <PeekBlock title={t("attestedFinding")}>
                   <Facts placement="peek">
-                    <MetadataListItem label="Prowler check">
+                    <MetadataListItem label={t("prowlerCheck")}>
                       <MachineText>
                         <bdi>
                           <BreakAtSeparators value={verification.receipt.finding.prowlerCheckId} />
                         </bdi>
                       </MachineText>
                     </MetadataListItem>
-                    <MetadataListItem label="Region & service">
+                    <MetadataListItem label={t("regionService")}>
                       <Text>{verification.receipt.finding.region} · {verification.receipt.finding.service}</Text>
                     </MetadataListItem>
-                    <MetadataListItem label="Resource">
+                    <MetadataListItem label={t("resource")}>
                       <MachineText>
                         <bdi>
                           <BreakAtSeparators value={verification.receipt.finding.resourceId} />
                         </bdi>
                       </MachineText>
                     </MetadataListItem>
-                    <MetadataListItem label="Source">
+                    <MetadataListItem label={t("source")}>
                       <Identifier
                         value={verification.receipt.finding.sourceDigest}
-                        label="source fingerprint"
+                        label={t("sourceFingerprintText")}
                       />
                     </MetadataListItem>
-                    <MetadataListItem label="Check">
+                    <MetadataListItem label={t("check")}>
                       <Identifier
                         value={verification.receipt.finding.checkId}
-                        label="check fingerprint"
+                        label={t("checkFingerprint")}
                       />
                     </MetadataListItem>
                   </Facts>
                 </PeekBlock>
 
-                <PeekBlock title="Offline verification">
+                <PeekBlock title={t("offlineVerification")}>
                   <Text as="p" color="secondary">
-                    Download this receipt and the stored report from Scan #
-                    {verification.finding.scanId}, then run{" "}
-                    <Code size="inherit">verify-prowler-evidence</Code> offline without database or
-                    network access.
+                    {t("downloadThisReceiptAndTheStoredReportFrom")}
+                    {verification.finding.scanId}{t("thenRun")}{" "}
+                    <Code size="inherit">{t("verifyProwlerEvidence")}</Code> {t("offlineWithoutDatabaseOrNetworkAccess")}
                   </Text>
                 </PeekBlock>
               </>

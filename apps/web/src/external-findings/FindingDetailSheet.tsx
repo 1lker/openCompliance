@@ -1,3 +1,4 @@
+import { TabCount } from "../ui/layout/TabCount";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -293,9 +294,7 @@ export function FindingDetailSheet({
         panelId={panelId("reports")}
         value="reports"
         label="Reports"
-        endContent={hasMultipleReportPages
-          ? undefined
-          : <Text type="supporting" hasTabularNumbers>{details.reports.length}</Text>}
+        endContent={<TabCount value={latestReport?.revisionNumber ?? details.reports.length} />}
       />
       {showRemediationTab && (
         <Tab id={tabId("remediation")} panelId={panelId("remediation")} value="remediation" label="Remediation" />

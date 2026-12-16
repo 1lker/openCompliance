@@ -51,7 +51,10 @@ import PublishDocumentDrawer from "./PublishDocumentDrawer";
 import PublishNewerVersionDialog from "./PublishNewerVersionDialog";
 import PublishedDocumentPeek, { TRUST_CENTER_PEEK_ID } from "./PublishedDocumentPeek";
 import PublishedDocumentsSection from "./PublishedDocumentsSection";
-import { parseTrustCenterSearch, trustCenterSearch } from "./route";
+import { AreaNav } from "../../ui/layout";
+import { ToggleCard } from "../../ui/layout/SettingRow";
+import { EmptyState } from "../../ui/states/EmptyState";
+import { parseTrustCenterSearch, sections, trustCenterHref, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
 import { isTrustCenterFailure, useTrustCenter } from "./useTrustCenter";
 import { PageUnavailable } from "../../routes/ViewUnavailable";
@@ -171,9 +174,9 @@ export default function TrustCenterView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const vm = useTrustCenter(access);
-  const requestsVm = useAccessRequests(access);
   const toast = useActionToast();
   const route = parseTrustCenterSearch(search);
+  const requestsVm = useAccessRequests(access, route.section === "access");
   const { recentlySavedRowId, markSaved, clearSaved } = useRecentlySavedRow(route.status);
 
   const [publishing, setPublishing] = useState(false);
@@ -504,7 +507,9 @@ export default function TrustCenterView({
 
   function openReadyStep(step: ReadyStep) {
     toast.clearFailures();
-    if (step === "summary") {
+    if (step === "document") {
+      onNavigateSearch(trustCenterSearch({ section: "documents" }));
+    } else if (step === "summary") {
       openSettings();
     } else {
       setContactError("");
@@ -594,7 +599,20 @@ export default function TrustCenterView({
     ? filteredDocuments[peekIndex + 1]
     : undefined;
 
-  const requestsWaiting = (requestsVm.requests ?? []).some((request) => request.status === "pending");
+  async function changePublication(key: "publicVisible" | "indexingEnabled", enabled: boolean) {
+    const result = await vm.updateSettings({
+      subprocessorsEnabled: overview.settings.subprocessorsEnabled,
+      [key]: enabled,
+    });
+    if (isTrustCenterFailure(result)) {
+      if (result.message) toast.failed(result.message);
+      return;
+    }
+    toast.done(key === "publicVisible"
+      ? enabled ? "Trust Center visible" : "Trust Center hidden"
+      : enabled ? "Indexing allowed" : "Indexing disabled");
+  }
+
   const accessRequests = (
     <AccessRequestsSection
       requests={requestsVm.requests}
@@ -612,7 +630,17 @@ export default function TrustCenterView({
   return (
     <Page
       type="register"
-      primaryAction={overview.documentStorageAvailable ? (
+      tabs={(
+        <AreaNav
+          label="Trust Center sections"
+          currentId={route.section}
+          items={sections.map(({ id, label }) => ({
+            id, label, href: trustCenterHref({ section: id }),
+            endContent: id === "access" && overview.pendingRequestCount > 0 ? overview.pendingRequestCount : undefined,
+          }))}
+        />
+      )}
+      primaryAction={route.section === "documents" && overview.documentStorageAvailable ? (
         <Button
           id={PUBLISH_DOCUMENT_BUTTON_ID}
           label="Publish document"
@@ -630,7 +658,7 @@ export default function TrustCenterView({
           onRetry={vm.retry}
         />
       ) : undefined}
-      facts={(
+      facts={route.section === "overview" && overview.settings.publicVisible && (
         <Facts placement="page">
           <MetadataListItem label="Public page">
             <CopyInline
@@ -664,6 +692,7 @@ export default function TrustCenterView({
 
           <PublishedDocumentPeek
             slug={overview.settings.slug}
+            publicVisible={overview.settings.publicVisible}
             documentId={publishing ? null : route.documentId}
             document={publishing ? undefined : openedDocument}
             notFound={!publishing && peekNotFound}
@@ -965,301 +994,341 @@ export default function TrustCenterView({
         </>
       )}
     >
-      {requestsWaiting && accessRequests}
+      {route.section === "overview" && (
+        <>
+          <ReadyToPublishSection
+            overview={overview}
+            busy={vm.isUpdatingSettings}
+            onOpen={openReadyStep}
+          />
 
-      <ReadyToPublishSection
-        overview={overview}
-        busy={vm.isUpdatingSettings}
-        onOpen={openReadyStep}
-      />
+          <Region title="Visibility">
+            <ToggleCard
+              title="Public Trust Center"
+              description="When hidden, private links still work until expiry or revocation."
+              checked={overview.settings.publicVisible}
+              disabled={vm.isUpdatingSettings}
+              onChange={(next) => void changePublication("publicVisible", next)}
+            />
+            <ToggleCard
+              title="Search engine indexing"
+              description="Allow search engines to list the visible page when it has public content."
+              checked={overview.settings.indexingEnabled}
+              disabled={vm.isUpdatingSettings}
+              onChange={(next) => void changePublication("indexingEnabled", next)}
+            />
+            <ToggleCard
+              title="Show frameworks"
+              description="List active frameworks and their status on the public page."
+              checked={overview.settings.frameworksEnabled}
+              disabled={vm.isUpdatingSettings}
+              onChange={(next) => void handleFrameworks(next)}
+            />
+          </Region>
 
-      <PublishedDocumentsSection
-        access={access}
-        documentStorageAvailable={overview.documentStorageAvailable}
-        documents={overview.documents}
-        filter={route.status}
-        openedId={route.documentId}
-        recentlySavedRowId={recentlySavedRowId}
-        onRecentlySavedEnd={clearSaved}
-        onFilterChange={setStatusFilter}
-        onOpenPeek={(documentId) => openPeek(documentId)}
-        onRequestEdit={(doc) => {
-          toast.clearFailures();
-          setEditDocError("");
-          setEditDocTask({ kind: "edit", document: doc, source: "table" });
-        }}
-        onRequestNewerVersion={(doc) => {
-          toast.clearFailures();
-          setEditDocError("");
-          setEditDocTask({ kind: "newer_version", document: doc, source: "table" });
-        }}
-        onRequestWithdraw={(doc) => {
-          toast.clearFailures();
-          setTask({ kind: "withdraw", document: doc, source: "table" });
-        }}
-      />
-
-      {!requestsWaiting && accessRequests}
-
-      <Region
-        title="Access to private documents"
-        actions={(
-          <Button
-            id={EDIT_ACCESS_SETTINGS_BUTTON_ID}
-            label="Edit"
-            variant="secondary"
-            isDisabled={vm.isUpdatingSettings}
-            onClick={() => {
+          <FrameworksSection
+            enabled={overview.settings.frameworksEnabled ?? false}
+            frameworks={overview.frameworks ?? []}
+            documents={overview.documents}
+            busy={vm.isUpdatingSettings}
+            onEdit={() => {
               toast.clearFailures();
-              setAccessSettingsError("");
-              setEditingAccess(true);
+              setFrameworksError("");
+              setEditingFrameworks(true);
             }}
           />
-        )}
-      >
-        <Facts placement="page">
-          <MetadataListItem label="Confidentiality agreement">
-            {overview.settings.ndaText ? (
-              <Text>Version {overview.settings.ndaVersion}, accepted before each first download</Text>
-            ) : (
-              <Text color="secondary">Not set</Text>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Links stay open">
-            <Text>{overview.settings.accessDays ?? 30} days by default</Text>
-          </MetadataListItem>
-          <MetadataListItem label="Approve on arrival">
-            {overview.settings.autoApproveDomains.length > 0 ? (
-              <ItemLines
-                lead={<Text><bdi>{overview.settings.autoApproveDomains.join(", ")}</bdi></Text>}
-                supporting={overview.emailAvailable ? undefined : "Waits for you until this server can send email"}
+        </>
+      )}
+
+      {route.section === "documents" && (
+        <PublishedDocumentsSection
+          access={access}
+          documentStorageAvailable={overview.documentStorageAvailable}
+          documents={overview.documents}
+          filter={route.status}
+          openedId={route.documentId}
+          recentlySavedRowId={recentlySavedRowId}
+          onRecentlySavedEnd={clearSaved}
+          onFilterChange={setStatusFilter}
+          onOpenPeek={(documentId) => openPeek(documentId)}
+          onRequestEdit={(doc) => {
+            toast.clearFailures();
+            setEditDocError("");
+            setEditDocTask({ kind: "edit", document: doc, source: "table" });
+          }}
+          onRequestNewerVersion={(doc) => {
+            toast.clearFailures();
+            setEditDocError("");
+            setEditDocTask({ kind: "newer_version", document: doc, source: "table" });
+          }}
+          onRequestWithdraw={(doc) => {
+            toast.clearFailures();
+            setTask({ kind: "withdraw", document: doc, source: "table" });
+          }}
+        />
+      )}
+
+      {route.section === "subprocessors" && (
+        <SubprocessorsSection
+          enabled={overview.settings.subprocessorsEnabled}
+          subprocessors={overview.subprocessors}
+          busy={vm.isUpdatingSettings}
+          onTurnOn={() => void handleTurnOnSubprocessors()}
+          onRequestTurnOff={() => {
+            toast.clearFailures();
+            setTask({ kind: "turn_off_subprocessors" });
+          }}
+        />
+      )}
+
+      {route.section === "access" && (
+        <>
+          {accessRequests}
+
+          <Region
+            title="Access to private documents"
+            actions={(
+              <Button
+                id={EDIT_ACCESS_SETTINGS_BUTTON_ID}
+                label="Edit"
+                variant="secondary"
+                isDisabled={vm.isUpdatingSettings}
+                onClick={() => {
+                  toast.clearFailures();
+                  setAccessSettingsError("");
+                  setEditingAccess(true);
+                }}
               />
-            ) : (
-              <Text color="secondary">Every request waits for you</Text>
             )}
-          </MetadataListItem>
-          <MetadataListItem label="Skip the agreement">
-            {overview.settings.ndaExempt.length > 0 ? (
-              <Text>
-                {overview.settings.ndaExempt.length === 1
-                  ? <bdi>{overview.settings.ndaExempt[0]}</bdi>
-                  : `${overview.settings.ndaExempt.length} addresses and domains`}
-              </Text>
-            ) : (
-              <Text color="secondary">Everyone accepts it</Text>
-            )}
-          </MetadataListItem>
-        </Facts>
-      </Region>
-
-      <FrameworksSection
-        enabled={overview.settings.frameworksEnabled ?? false}
-        frameworks={overview.frameworks ?? []}
-        documents={overview.documents}
-        busy={vm.isUpdatingSettings}
-        onTurnOn={() => void handleFrameworks(true)}
-        onTurnOff={() => void handleFrameworks(false)}
-        onEdit={() => {
-          toast.clearFailures();
-          setFrameworksError("");
-          setEditingFrameworks(true);
-        }}
-      />
-
-      <SubprocessorsSection
-        enabled={overview.settings.subprocessorsEnabled}
-        subprocessors={overview.subprocessors}
-        busy={vm.isUpdatingSettings}
-        onTurnOn={() => void handleTurnOnSubprocessors()}
-        onRequestTurnOff={() => {
-          toast.clearFailures();
-          setTask({ kind: "turn_off_subprocessors" });
-        }}
-      />
-
-      <Region
-        title="Public page"
-        actions={(
-          <Button
-            id={EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID}
-            label="Edit"
-            variant="secondary"
-            isDisabled={vm.isUpdatingSettings}
-            onClick={openSettings}
-          />
-        )}
-      >
-        <Facts placement="page">
-          <MetadataListItem label="Heading">
-            <WrittenText><bdi>{overview.settings.title}</bdi></WrittenText>
-          </MetadataListItem>
-          <MetadataListItem label="Summary">
-            {publicSummary ? (
-              <ProseMeasure>
-                <WrittenText>{publicSummary}</WrittenText>
-              </ProseMeasure>
-            ) : (
-              <Text color="secondary">No summary set</Text>
-            )}
-          </MetadataListItem>
-          <MetadataListItem label="Look">
-            <InlineRow>
-              {overview.settings.brandAccent ? (
-                <>
-                  <AccentSwatch color={publicAccentSwatch(overview.settings.brandAccent) ?? "currentColor"} />
-                  <Text>{brandAccentLabels[overview.settings.brandAccent]}</Text>
-                </>
-              ) : <Text>Neutral</Text>}
-              {overview.settings.faviconUrl
-                ? <FaviconPreview src={overview.settings.faviconUrl} alt="Favicon" />
-                : <Text color="secondary">default favicon</Text>}
-            </InlineRow>
-          </MetadataListItem>
-        </Facts>
-      </Region>
-
-      <Region
-        title="Contact and links"
-        actions={(
-          <Button
-            id={EDIT_CONTACT_BUTTON_ID}
-            label="Edit"
-            variant="secondary"
-            isDisabled={vm.isUpdatingSettings}
-            onClick={() => {
-              toast.clearFailures();
-              setContactError("");
-              setEditingContact(true);
-            }}
-          />
-        )}
-      >
-        <Facts placement="page">
-          <MetadataListItem label="Contact email">
-            {overview.settings.contactEmail
-              ? <Text><bdi>{overview.settings.contactEmail}</bdi></Text>
-              : <Text color="secondary">No contact email</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Privacy notice">
-            {overview.settings.privacyUrl ? (
-              <Link href={overview.settings.privacyUrl} target="_blank" rel="noopener noreferrer">
-                <BreakAtSeparators value={overview.settings.privacyUrl} />
-              </Link>
-            ) : <Text color="secondary">No privacy notice</Text>}
-          </MetadataListItem>
-          <MetadataListItem label="Links">
-            {overview.settings.links.length > 0 ? (
-              <DividerRows as="ul" aria-label="Links on the public page">
-                {overview.settings.links.map((link, index) => (
-                  <Link key={`${index}:${link.url}`} href={link.url} target="_blank" rel="noopener noreferrer">
-                    <bdi>{link.label}</bdi>
-                  </Link>
-                ))}
-              </DividerRows>
-            ) : <Text color="secondary">No links</Text>}
-          </MetadataListItem>
-        </Facts>
-      </Region>
-
-      <Region
-        title="Custom domain"
-        actions={(
-          <Button
-            id={EDIT_CUSTOM_DOMAIN_BUTTON_ID}
-            label={customDomain ? "Edit" : "Add domain"}
-            variant="secondary"
-            isDisabled={vm.isUpdatingSettings || vm.isCheckingDomain}
-            onClick={() => {
-              toast.clearFailures();
-              setDomainError("");
-              setEditingDomain(true);
-            }}
-          />
-        )}
-      >
-        {customDomain ? (
-          <DividerRows as="ul" aria-label="Custom domain">
-            <InlineRow>
-              <Text weight="semibold"><BreakAtSeparators value={customDomain.domain} /></Text>
-              {customDomain.verifiedAt
-                ? <LifecycleText kind="trust_center_domain" state="verified" detail={customDomain.serving ? "served here" : "point the site at it to serve"} />
-                : <LifecycleText kind="trust_center_domain" state="unverified" detail={customDomain.checkedAt ? <>checked <DateText value={customDomain.checkedAt} withTime /></> : undefined} />}
-            </InlineRow>
-            <Collapsible
-              key={customDomain.verifiedAt ? "verified" : "unverified"}
-              defaultIsOpen={!customDomain.verifiedAt}
-              trigger={<Text>DNS records</Text>}
-            >
-              <Facts placement="page">
-                <MetadataListItem label="TXT record">
-                  <ItemLines
-                    lead={<Identifier value={customDomain.verificationName} label="TXT record name" />}
-                    body={<Identifier value={customDomain.verificationValue} label="TXT record value" />}
-                  />
-                </MetadataListItem>
-                <MetadataListItem label={`${aliasRecordKind(customDomain.aliasTarget)} record`}>
-                  <ItemLines
-                    lead={<Identifier value={customDomain.domain} label={`${aliasRecordKind(customDomain.aliasTarget)} record name`} />}
-                    body={<Identifier value={customDomain.aliasTarget} label={`${aliasRecordKind(customDomain.aliasTarget)} record value`} isWhole />}
-                  />
-                </MetadataListItem>
-              </Facts>
-              <Actions>
-                <Button
-                  label="Check DNS"
-                  variant="secondary"
-                  isLoading={vm.isCheckingDomain}
-                  isDisabled={vm.isUpdatingSettings || vm.isCheckingDomain}
-                  onClick={() => void handleCheckCustomDomain()}
-                />
-              </Actions>
-            </Collapsible>
-          </DividerRows>
-        ) : <Text color="secondary">No custom domain. Visitors use the public link above.</Text>}
-      </Region>
-
-      <Region
-        title="Questions and answers"
-        actions={(
-          <Button
-            id={EDIT_FAQS_BUTTON_ID}
-            label="Add question"
-            variant="secondary"
-            isDisabled={vm.isUpdatingSettings || overview.settings.faqs.length >= TRUST_CENTER_FAQ_MAX}
-            onClick={() => {
-              toast.clearFailures();
-              setFaqsError("");
-              setEditingFaq("new");
-            }}
-          />
-        )}
-      >
-        {overview.settings.faqs.length > 0 ? (
-          <Rows aria-label="Questions on the public page">
-            {overview.settings.faqs.map((faq, index, all) => (
-              <ListRow
-                key={`${index}:${faq.question}`}
-                title={<bdi>{faq.question}</bdi>}
-                body={<Text color="secondary" maxLines={1}><bdi>{faq.answer}</bdi></Text>}
-                onActivate={() => { setFaqsError(""); setEditingFaq(index); }}
-                activateLabel={`Edit ${faq.question}`}
-                menu={(
-                  <MoreMenu
-                    alignment="end"
-                    label={`Actions for ${faq.question}`}
-                    items={[
-                      { label: "Edit", onClick: () => { setFaqsError(""); setEditingFaq(index); } },
-                      ...(index > 0 ? [{ label: "Move up", onClick: () => void handleMoveFaq(index, -1) }] : []),
-                      ...(index < all.length - 1 ? [{ label: "Move down", onClick: () => void handleMoveFaq(index, 1) }] : []),
-                      { label: "Remove", variant: "destructive" as const, onClick: () => { setFaqsError(""); setRemovingFaq(index); } },
-                    ]}
-                  />
+          >
+            <Facts placement="page">
+              <MetadataListItem label="Confidentiality agreement">
+                {overview.settings.ndaText ? (
+                  <Text>Version {overview.settings.ndaVersion}, accepted before each first download</Text>
+                ) : (
+                  <Text color="secondary">Not set</Text>
                 )}
+              </MetadataListItem>
+              <MetadataListItem label="Links stay open">
+                <Text>{overview.settings.accessDays ?? 30} days by default</Text>
+              </MetadataListItem>
+              <MetadataListItem label="Approve on arrival">
+                {overview.settings.autoApproveDomains.length > 0 ? (
+                  <ItemLines
+                    lead={<Text><bdi>{overview.settings.autoApproveDomains.join(", ")}</bdi></Text>}
+                    supporting={overview.emailAvailable ? undefined : "Waits for you until this server can send email"}
+                  />
+                ) : (
+                  <Text color="secondary">Every request waits for you</Text>
+                )}
+              </MetadataListItem>
+              {overview.settings.ndaText && <MetadataListItem label="Skip the agreement">
+                {overview.settings.ndaExempt.length > 0 ? (
+                  <Text>
+                    {overview.settings.ndaExempt.length === 1
+                      ? <bdi>{overview.settings.ndaExempt[0]}</bdi>
+                      : `${overview.settings.ndaExempt.length} addresses and domains`}
+                  </Text>
+                ) : (
+                  <Text color="secondary">Everyone accepts it</Text>
+                )}
+              </MetadataListItem>}
+            </Facts>
+          </Region>
+        </>
+      )}
+
+      {route.section === "branding" && (
+        <>
+          <Region
+            title="Public page"
+            actions={(
+              <Button
+                id={EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID}
+                label="Edit"
+                variant="secondary"
+                isDisabled={vm.isUpdatingSettings}
+                onClick={openSettings}
               />
-            ))}
-          </Rows>
-        ) : <Text color="secondary">No questions yet. Answer the ones buyers ask most, so they find them before they write.</Text>}
-      </Region>
+            )}
+          >
+            <Facts placement="page">
+              <MetadataListItem label="Heading">
+                <WrittenText><bdi>{overview.settings.title}</bdi></WrittenText>
+              </MetadataListItem>
+              <MetadataListItem label="Summary">
+                {publicSummary ? (
+                  <ProseMeasure>
+                    <WrittenText>{publicSummary}</WrittenText>
+                  </ProseMeasure>
+                ) : (
+                  <Text color="secondary">No summary set</Text>
+                )}
+              </MetadataListItem>
+              <MetadataListItem label="Look">
+                <InlineRow>
+                  {overview.settings.brandAccent ? (
+                    <>
+                      <AccentSwatch color={publicAccentSwatch(overview.settings.brandAccent) ?? "currentColor"} />
+                      <Text>{brandAccentLabels[overview.settings.brandAccent]}</Text>
+                    </>
+                  ) : <Text>Neutral</Text>}
+                  {overview.settings.faviconUrl
+                    ? <FaviconPreview src={overview.settings.faviconUrl} alt="Favicon" />
+                    : <Text color="secondary">default favicon</Text>}
+                </InlineRow>
+              </MetadataListItem>
+            </Facts>
+          </Region>
+
+          <Region
+            title="Contact and links"
+            actions={(
+              <Button
+                id={EDIT_CONTACT_BUTTON_ID}
+                label="Edit"
+                variant="secondary"
+                isDisabled={vm.isUpdatingSettings}
+                onClick={() => {
+                  toast.clearFailures();
+                  setContactError("");
+                  setEditingContact(true);
+                }}
+              />
+            )}
+          >
+            <Facts placement="page">
+              <MetadataListItem label="Contact email">
+                {overview.settings.contactEmail
+                  ? <Text><bdi>{overview.settings.contactEmail}</bdi></Text>
+                  : <Text color="secondary">No contact email</Text>}
+              </MetadataListItem>
+              <MetadataListItem label="Privacy notice">
+                {overview.settings.privacyUrl ? (
+                  <Link href={overview.settings.privacyUrl} target="_blank" rel="noopener noreferrer">
+                    <BreakAtSeparators value={overview.settings.privacyUrl} />
+                  </Link>
+                ) : <Text color="secondary">No privacy notice</Text>}
+              </MetadataListItem>
+              <MetadataListItem label="Links">
+                {overview.settings.links.length > 0 ? (
+                  <DividerRows as="ul" aria-label="Links on the public page">
+                    {overview.settings.links.map((link, index) => (
+                      <Link key={`${index}:${link.url}`} href={link.url} target="_blank" rel="noopener noreferrer">
+                        <bdi>{link.label}</bdi>
+                      </Link>
+                    ))}
+                  </DividerRows>
+                ) : <Text color="secondary">No links</Text>}
+              </MetadataListItem>
+            </Facts>
+          </Region>
+
+          <Region
+            title="Custom domain"
+            actions={(
+              <Button
+                id={EDIT_CUSTOM_DOMAIN_BUTTON_ID}
+                label={customDomain ? "Edit" : "Add domain"}
+                variant="secondary"
+                isDisabled={vm.isUpdatingSettings || vm.isCheckingDomain}
+                onClick={() => {
+                  toast.clearFailures();
+                  setDomainError("");
+                  setEditingDomain(true);
+                }}
+              />
+            )}
+          >
+            {customDomain ? (
+              <DividerRows as="ul" aria-label="Custom domain">
+                <InlineRow>
+                  <Text weight="semibold"><BreakAtSeparators value={customDomain.domain} /></Text>
+                  {customDomain.verifiedAt
+                    ? <LifecycleText kind="trust_center_domain" state="verified" detail={customDomain.serving ? "served here" : "point the site at it to serve"} />
+                    : <LifecycleText kind="trust_center_domain" state="unverified" detail={customDomain.checkedAt ? <>checked <DateText value={customDomain.checkedAt} withTime /></> : undefined} />}
+                </InlineRow>
+                <Collapsible
+                  key={customDomain.verifiedAt ? "verified" : "unverified"}
+                  defaultIsOpen={!customDomain.verifiedAt}
+                  trigger={<Text>DNS records</Text>}
+                >
+                  <Facts placement="page">
+                    <MetadataListItem label="TXT record">
+                      <ItemLines
+                        lead={<Identifier value={customDomain.verificationName} label="TXT record name" />}
+                        body={<Identifier value={customDomain.verificationValue} label="TXT record value" />}
+                      />
+                    </MetadataListItem>
+                    <MetadataListItem label={`${aliasRecordKind(customDomain.aliasTarget)} record`}>
+                      <ItemLines
+                        lead={<Identifier value={customDomain.domain} label={`${aliasRecordKind(customDomain.aliasTarget)} record name`} />}
+                        body={<Identifier value={customDomain.aliasTarget} label={`${aliasRecordKind(customDomain.aliasTarget)} record value`} isWhole />}
+                      />
+                    </MetadataListItem>
+                  </Facts>
+                  <Actions>
+                    <Button
+                      label="Check DNS"
+                      variant="secondary"
+                      isLoading={vm.isCheckingDomain}
+                      isDisabled={vm.isUpdatingSettings || vm.isCheckingDomain}
+                      onClick={() => void handleCheckCustomDomain()}
+                    />
+                  </Actions>
+                </Collapsible>
+              </DividerRows>
+            ) : <Text color="secondary">No custom domain configured.</Text>}
+          </Region>
+
+          <Region
+            title="Questions and answers"
+            actions={(
+              <Button
+                id={EDIT_FAQS_BUTTON_ID}
+                label="Add question"
+                variant="secondary"
+                isDisabled={vm.isUpdatingSettings || overview.settings.faqs.length >= TRUST_CENTER_FAQ_MAX}
+                onClick={() => {
+                  toast.clearFailures();
+                  setFaqsError("");
+                  setEditingFaq("new");
+                }}
+              />
+            )}
+          >
+            {overview.settings.faqs.length > 0 ? (
+              <Rows aria-label="Questions on the public page">
+                {overview.settings.faqs.map((faq, index, all) => (
+                  <ListRow
+                    key={`${index}:${faq.question}`}
+                    title={<bdi>{faq.question}</bdi>}
+                    body={<Text color="secondary" maxLines={1}><bdi>{faq.answer}</bdi></Text>}
+                    onActivate={() => { setFaqsError(""); setEditingFaq(index); }}
+                    activateLabel={`Edit ${faq.question}`}
+                    menu={(
+                      <MoreMenu
+                        alignment="end"
+                        label={`Actions for ${faq.question}`}
+                        items={[
+                          { label: "Edit", onClick: () => { setFaqsError(""); setEditingFaq(index); } },
+                          ...(index > 0 ? [{ label: "Move up", onClick: () => void handleMoveFaq(index, -1) }] : []),
+                          ...(index < all.length - 1 ? [{ label: "Move down", onClick: () => void handleMoveFaq(index, 1) }] : []),
+                          { label: "Remove", variant: "destructive" as const, onClick: () => { setFaqsError(""); setRemovingFaq(index); } },
+                        ]}
+                      />
+                    )}
+                  />
+                ))}
+              </Rows>
+            ) : <Text color="secondary">No questions yet. Answer the ones buyers ask most, so they find them before they write.</Text>}
+          </Region>
+        </>
+      )}
+
+      {route.section === "updates" && (
+        <EmptyState variant="first-use" headingLevel={2}>No updates published yet</EmptyState>
+      )}
     </Page>
   );
 }

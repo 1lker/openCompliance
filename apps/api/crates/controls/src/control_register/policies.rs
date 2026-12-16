@@ -443,7 +443,6 @@ pub struct PolicyListQuery {
     review: Option<String>,
 }
 
-#[derive(Default)]
 pub(crate) struct PolicyListFilters {
     states: Vec<String>,
     owners: Vec<String>,
@@ -524,7 +523,7 @@ pub async fn list(
             matches!(value, "overdue" | "scheduled" | "none")
         })?,
     };
-    let page = summaries(&mut tx, &member, before, false, search, &filters).await?;
+    let page = summaries(&mut tx, &member, before, search, &filters).await?;
     let acknowledgements = page.acknowledgements(&mut tx, &member).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(page.into_page(member, acknowledgements)))
@@ -581,37 +580,34 @@ impl PolicySummaries {
     }
 }
 
-/// Pages policy summaries newest first; `due_only` keeps policies due for review and `search` matches titles.
+/// Pages policy summaries newest first; `search` matches titles.
 pub(crate) async fn summaries(
     connection: &mut PgConnection,
     member: &Member,
     before: Option<i64>,
-    due_only: bool,
     search: Option<&str>,
     filters: &PolicyListFilters,
 ) -> Result<PolicySummaries, AppError> {
     let mut policies = sqlx::query_as::<_, PolicySummary>(sqlx::AssertSqlSafe(format!(
         "{SUMMARY_SELECT} AND ($2::bigint IS NULL OR policy.id<$2)
-         AND (NOT $4 OR COALESCE(schedule.review_due,false))
-         AND ($5::text IS NULL OR strpos(lower(head.title), lower($5)) > 0)
+         AND ($4::text IS NULL OR strpos(lower(head.title), lower($4)) > 0)
          AND (
-             cardinality($6::text[]) = 0
-             OR head_state.state::text = ANY($6::text[])
-             OR (schedule.in_force_revision IS NOT NULL AND 'in_force' = ANY($6::text[]))
+             cardinality($5::text[]) = 0
+             OR head_state.state::text = ANY($5::text[])
+             OR (schedule.in_force_revision IS NOT NULL AND 'in_force' = ANY($5::text[]))
          )
-         AND (cardinality($7::text[]) = 0 OR policy.owner_member_id = ANY($7::text[]))
+         AND (cardinality($6::text[]) = 0 OR policy.owner_member_id = ANY($6::text[]))
          AND (
-             cardinality($8::text[]) = 0
-             OR (schedule.next_review_on IS NOT NULL AND COALESCE(schedule.review_due, false) AND 'overdue' = ANY($8::text[]))
-             OR (schedule.next_review_on IS NOT NULL AND NOT COALESCE(schedule.review_due, false) AND 'scheduled' = ANY($8::text[]))
-             OR (schedule.next_review_on IS NULL AND 'none' = ANY($8::text[]))
+             cardinality($7::text[]) = 0
+             OR (schedule.next_review_on IS NOT NULL AND COALESCE(schedule.review_due, false) AND 'overdue' = ANY($7::text[]))
+             OR (schedule.next_review_on IS NOT NULL AND NOT COALESCE(schedule.review_due, false) AND 'scheduled' = ANY($7::text[]))
+             OR (schedule.next_review_on IS NULL AND 'none' = ANY($7::text[]))
          )
          ORDER BY policy.id DESC LIMIT $3"
     )))
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
-    .bind(due_only)
     .bind(search)
     .bind(&filters.states)
     .bind(&filters.owners)

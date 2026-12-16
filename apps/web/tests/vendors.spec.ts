@@ -139,7 +139,7 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   expect(writes[1]!.body.requestId).toBe(writes[0]!.body.requestId);
   await expect(page.getByRole("button", { name: "Mark in use", exact: true })).toBeVisible();
 
-  await page.getByRole("button", { name: "More actions for Courier Mail" }).click();
+  await page.getByRole("button", { name: /^Vendor status:/ }).click();
   await page.getByRole("menuitem", { name: "Offboard" }).click();
   const offboard = page.getByRole("dialog", { name: "Offboard vendor" });
   const offboardSubmit = offboard.getByRole("button", { name: "Offboard", exact: true });
@@ -160,7 +160,7 @@ test("operator approves a personal-data vendor only with a recorded reason, then
   await expect(toast(page, "Courier Mail ended.")).toBeVisible();
   expect(writes[2]!.body).toMatchObject({ expectedRevision: 3, endedOn: today, dataDisposition: "deleted", confirmation: "Deletion certificate received." });
   await expect(page.getByRole("button", { name: "Record review", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "More actions for Courier Mail" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Vendor status:/ })).toBeVisible();
 });
 
 test("testers and participants never request vendors", async ({ page }) => {
