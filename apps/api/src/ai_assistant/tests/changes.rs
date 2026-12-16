@@ -175,6 +175,27 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     assert!(!failed, "{text}");
     let resolved: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(resolved["resolution"]["by"]["id"], "manager");
+    // Resolving it again changes nothing and answers the thread as it stands; Activity still
+    // records the call, so each call is recorded once.
+    let (failed, text) = call(
+        &app,
+        &writer,
+        "resolve_comment_thread",
+        json!({"comment_id": thread}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let again: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(again["resolution"], resolved["resolution"]);
+    let recorded: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND ai_assistant_tool = 'resolve_comment_thread'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, 2);
     let mut reply = comment("A reply");
     reply["reply_to_id"] = json!(thread);
     let (failed, text) = call(&app, &writer, "add_comment", reply.clone()).await;
@@ -222,26 +243,30 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     );
     assert_ne!(saved[0].1, saved[1].1);
 
-    // Activity names every call of a change tool that reached its route under its token, a change
-    // the route refused apart from one it made; the comments themselves are recorded under the
-    // member as in the browser.
-    let made = events(&pool, &workspace, "ai_assistant_write").await;
-    let tools: Vec<&str> = made
-        .iter()
-        .map(|(_, tool, _)| tool.as_deref().unwrap())
-        .collect();
-    assert_eq!(
-        tools,
-        [
-            "add_comment",
-            "resolve_comment_thread",
-            "reopen_comment_thread",
-            "add_comment",
-        ]
-    );
+    // Activity records each change under the member as in the browser, and the event the route
+    // recorded names the token and the tool. A call that changed nothing is recorded under the
+    // token as a read, and a change the route refused apart from both.
+    let marked = |tool: &str| ("manager".to_owned(), Some(tool.to_owned()), Some(writer_id));
+    for (kind, made) in [
+        (
+            "record_comment_added",
+            vec![marked("add_comment"), marked("add_comment")],
+        ),
+        (
+            "record_comment_thread_resolved",
+            vec![marked("resolve_comment_thread")],
+        ),
+        (
+            "record_comment_thread_reopened",
+            vec![marked("reopen_comment_thread")],
+        ),
+    ] {
+        assert_eq!(events(&pool, &workspace, kind).await, made, "{kind}");
+    }
     assert!(
-        made.iter()
-            .all(|(member, _, token)| member == "manager" && *token == Some(writer_id))
+        events(&pool, &workspace, "ai_assistant_write")
+            .await
+            .is_empty()
     );
     let refusals = events(&pool, &workspace, "ai_assistant_write_refused").await;
     assert_eq!(
@@ -260,15 +285,8 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
         ]
     );
     assert_eq!(
-        events(&pool, &workspace, "record_comment_added")
-            .await
-            .len(),
-        2
-    );
-    assert!(
-        events(&pool, &workspace, "ai_assistant_read")
-            .await
-            .is_empty()
+        events(&pool, &workspace, "ai_assistant_read").await,
+        [marked("resolve_comment_thread")]
     );
 
     // A member whose role may make no change cannot allow one, and Settings says so; a grant from
@@ -318,8 +336,10 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     .await;
     assert_eq!(demoted.body["error"]["code"], -32602, "{}", demoted.text);
     assert_eq!(
-        events(&pool, &workspace, "ai_assistant_write").await.len(),
-        made.len()
+        events(&pool, &workspace, "record_comment_added")
+            .await
+            .len(),
+        2
     );
     assert_eq!(
         events(&pool, &workspace, "ai_assistant_write_refused")
@@ -387,7 +407,7 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
     let reader = assistant(&reader_id, vec![Scope::AiAssistant]);
     assert!(!reader.allows_changes());
     let refused = reader
-        .changing(app.clone().oneshot(comment("no-grant")))
+        .changing("add_comment", app.clone().oneshot(comment("no-grant")))
         .await;
     assert_eq!(status(refused.unwrap()), StatusCode::FORBIDDEN);
     // Without an assistant the request has no session and no origin.
@@ -396,7 +416,7 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
     // Changing, the token's member comments.
     let made = writer
         .clone()
-        .changing(app.clone().oneshot(comment("changing")))
+        .changing("add_comment", app.clone().oneshot(comment("changing")))
         .await;
     assert_eq!(status(made.unwrap()), StatusCode::CREATED);
 
@@ -406,7 +426,7 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
         vec![Scope::AiAssistant, Scope::AiAssistantWrite],
     );
     let refused = claimed
-        .changing(app.clone().oneshot(comment("claimed")))
+        .changing("add_comment", app.clone().oneshot(comment("claimed")))
         .await;
     assert_eq!(status(refused.unwrap()), StatusCode::UNAUTHORIZED);
     // So is a change of a token revoked since its call proved it.
@@ -421,7 +441,7 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
     assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
     assert_eq!(revoked.body["token"]["allowsChanges"], true);
     let refused = writer
-        .changing(app.clone().oneshot(comment("revoked")))
+        .changing("add_comment", app.clone().oneshot(comment("revoked")))
         .await;
     assert_eq!(status(refused.unwrap()), StatusCode::UNAUTHORIZED);
 
@@ -432,6 +452,14 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
             .await
             .unwrap();
     assert_eq!(made, 1);
+    assert_eq!(
+        events(&pool, &workspace, "record_comment_added").await,
+        [(
+            "manager".to_owned(),
+            Some("add_comment".to_owned()),
+            Some(writer_id.parse::<i64>().unwrap())
+        )]
+    );
 }
 
 #[tokio::test]
@@ -548,23 +576,25 @@ async fn an_assistant_creates_a_task_only_for_a_member_who_manages_the_program()
     );
     assert!(saved[0].2.as_deref().unwrap().starts_with("mcp-"));
 
-    // Activity names both calls that reached the route under the token, the task made apart from
-    // the one refused, and records the task under the member as in the browser.
+    // Activity records the task under the member as in the browser, naming the token and the
+    // tool, and the call the route refused under the token apart from it.
     let call = (
         "manager".to_owned(),
         Some("create_task".to_owned()),
         Some(writer_id),
     );
-    for kind in ["ai_assistant_write", "ai_assistant_write_refused"] {
+    for kind in ["ad_hoc_task_recorded", "ai_assistant_write_refused"] {
         assert_eq!(
             events(&pool, &workspace, kind).await,
             std::slice::from_ref(&call),
             "{kind}"
         );
     }
-    let recorded = events(&pool, &workspace, "ad_hoc_task_recorded").await;
-    assert_eq!(recorded.len(), 1, "{recorded:?}");
-    assert_eq!(recorded[0].0, "manager");
+    assert!(
+        events(&pool, &workspace, "ai_assistant_write")
+            .await
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -725,7 +755,10 @@ async fn another_workspaces_record_answers_a_change_exactly_like_a_missing_one()
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(body.to_string()))
                 .unwrap();
-            let response = assistant.changing(app.oneshot(request)).await.unwrap();
+            let response = assistant
+                .changing("add_comment", app.oneshot(request))
+                .await
+                .unwrap();
             let status = response.status();
             let body = axum::body::to_bytes(response.into_body(), usize::MAX)
                 .await
@@ -777,4 +810,231 @@ async fn another_workspaces_record_answers_a_change_exactly_like_a_missing_one()
     .await
     .unwrap();
     assert_eq!(comments, [(workspace, None)]);
+}
+
+/// The member, tool and token the newest `kind` event of `workspace` names, and whether the
+/// transaction that recorded it also wrote the newest row of `table`, the change it records.
+async fn newest(
+    pool: &PgPool,
+    workspace: &str,
+    kind: &str,
+    table: &'static str,
+) -> (String, Option<String>, Option<i64>, bool) {
+    sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT e.member_id, e.ai_assistant_tool, e.api_token_id,
+                COALESCE(e.xmin = (SELECT r.xmin FROM {table} r WHERE r.workspace_id = e.workspace_id
+                                   ORDER BY r.id DESC LIMIT 1), false)
+         FROM access_events e
+         WHERE e.workspace_id = $1 AND e.kind = $2
+         ORDER BY e.id DESC LIMIT 1"
+    )))
+    .bind(workspace)
+    .bind(kind)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_assistants_change_and_its_mark_commit_together_or_not_at_all() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let presets = [Preset::Administrator, Preset::ComplianceManager];
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator, &presets).await;
+    assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
+    let (writer_id, _) = changing_token(&app, &manager, "writer").await;
+    let writer_id: i64 = writer_id.parse().unwrap();
+    let writer = Assistant::for_token(&ApiToken {
+        workspace_id: workspace.clone(),
+        id: writer_id,
+        name: "writer".to_owned(),
+        created_by_member_id: "manager".to_owned(),
+        creator: access::Member::new(&workspace, "manager", Role::Operator, &presets),
+        scopes: vec![Scope::AiAssistant, Scope::AiAssistantWrite],
+    })
+    .unwrap();
+    let due_on = (chrono::Utc::now().date_naive() + chrono::Days::new(14)).to_string();
+    // The comment and task routes' bodies, as the browser and the MCP server send them.
+    let comment = |request_id: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": "manager", "requestId": request_id,
+            "recordKind": "test", "recordId": RULE, "body": "Checked the failing runs.",
+        })
+    };
+    let task = |request_id: &str| {
+        json!({
+            "workspaceId": workspace, "memberId": "manager", "requestId": request_id,
+            "title": "Rotate the deploy keys", "ownerMemberId": "manager", "dueOn": due_on,
+            "repeat": "none",
+        })
+    };
+    // The changes go through a pool of one connection, so each runs on the connection the one
+    // before it used: the browser's change after the assistant's runs where the mark was set.
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    let single = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(crate::test_support::test_connect_options(&url))
+        .await
+        .unwrap();
+    let backend = || {
+        let single = single.clone();
+        async move {
+            sqlx::query_scalar::<_, i32>("SELECT pg_backend_pid()")
+                .fetch_one(&single)
+                .await
+                .unwrap()
+        }
+    };
+    let connection = backend().await;
+    let one = crate::api_tokens::tests::app(&single, None);
+    let browser = |path: &'static str, body: Value| {
+        let (app, manager) = (one.clone(), manager.clone());
+        async move {
+            send(
+                &app,
+                Method::POST,
+                path,
+                Credentials::Session(&manager),
+                Some(body),
+            )
+            .await
+            .status
+        }
+    };
+    let assistant = |tool: &'static str, path: &'static str, body: Value| {
+        let (app, writer) = (one.clone(), writer.clone());
+        async move {
+            let request = Request::post(path)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(body.to_string()))
+                .unwrap();
+            writer
+                .changing(tool, app.oneshot(request))
+                .await
+                .unwrap()
+                .status()
+        }
+    };
+    let by_browser = ("manager".to_owned(), None, None, true);
+    let by = |tool: &str| {
+        (
+            "manager".to_owned(),
+            Some(tool.to_owned()),
+            Some(writer_id),
+            true,
+        )
+    };
+
+    // In the browser the route's event names no token; an assistant's change the route records in
+    // the same transaction as the change, naming the token and the tool. The mark ends with that
+    // transaction: the browser's next change names no token again.
+    let requests = ["browser", "assistant", "browser-again"];
+    for (tool, path, kind, table, [first, through_assistant, again]) in [
+        (
+            "add_comment",
+            "/api/comments",
+            "record_comment_added",
+            "record_comments",
+            requests.map(comment),
+        ),
+        (
+            "create_task",
+            "/api/work-items/ad-hoc",
+            "ad_hoc_task_recorded",
+            "ad_hoc_tasks",
+            requests.map(task),
+        ),
+    ] {
+        assert_eq!(browser(path, first).await, StatusCode::CREATED);
+        assert_eq!(newest(&pool, &workspace, kind, table).await, by_browser);
+        assert_eq!(
+            assistant(tool, path, through_assistant).await,
+            StatusCode::CREATED
+        );
+        assert_eq!(newest(&pool, &workspace, kind, table).await, by(tool));
+        assert_eq!(browser(path, again).await, StatusCode::CREATED);
+        assert_eq!(newest(&pool, &workspace, kind, table).await, by_browser);
+    }
+    assert_eq!(backend().await, connection);
+
+    // Activity shows the assistant's changes under the member, naming the token and the tool.
+    let read = send(
+        &app,
+        Method::GET,
+        "/api/workspace/activity",
+        Credentials::Session(&manager),
+        None,
+    )
+    .await;
+    assert_eq!(read.status, StatusCode::OK, "{}", read.text);
+    let shown: Vec<Value> = read.body["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| {
+            event["kind"] == "record_comment_added" || event["kind"] == "ad_hoc_task_recorded"
+        })
+        .map(|event| {
+            json!([
+                event["kind"],
+                event["memberId"],
+                event["apiTokenName"],
+                event["aiAssistantTool"]
+            ])
+        })
+        .collect();
+    let in_browser = |kind: &str| json!([kind, "manager", null, null]);
+    assert_eq!(
+        shown,
+        [
+            in_browser("ad_hoc_task_recorded"),
+            json!([
+                "ad_hoc_task_recorded",
+                "manager",
+                "Claude Desktop",
+                "create_task"
+            ]),
+            in_browser("ad_hoc_task_recorded"),
+            in_browser("record_comment_added"),
+            json!([
+                "record_comment_added",
+                "manager",
+                "Claude Desktop",
+                "add_comment"
+            ]),
+            in_browser("record_comment_added"),
+        ],
+        "{}",
+        read.text
+    );
+
+    // When the mark cannot be recorded, here a tool name Activity refuses, the route's transaction
+    // fails: neither the change nor any event of it is kept.
+    let counts = || {
+        let pool = pool.clone();
+        let workspace = workspace.clone();
+        async move {
+            sqlx::query_as::<_, (i64, i64, i64)>(
+                "SELECT (SELECT count(*) FROM record_comments WHERE workspace_id = $1),
+                        (SELECT count(*) FROM ad_hoc_tasks WHERE workspace_id = $1),
+                        (SELECT count(*) FROM access_events WHERE workspace_id = $1)",
+            )
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        }
+    };
+    let before = counts().await;
+    assert_eq!((before.0, before.1), (3, 3));
+    for (path, body) in [
+        ("/api/comments", comment("unmarked")),
+        ("/api/work-items/ad-hoc", task("unmarked")),
+    ] {
+        let status = assistant("Not a tool", path, body).await;
+        assert!(status.is_server_error(), "{path}: {status}");
+    }
+    assert_eq!(counts().await, before);
 }

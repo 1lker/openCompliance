@@ -579,9 +579,6 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if let Some(rule) = &event.custom_rule_title {
         return ("custom_rule", String::new(), rule.clone());
     }
-    if let Some(token) = &event.api_token_name {
-        return ("api_token", String::new(), token.clone());
-    }
     if let Some(rule_id) = &event.test_rule_id {
         return (
             "test",
@@ -611,6 +608,11 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
             id.clone(),
             event.audit_engagement_title.clone().unwrap_or_default(),
         );
+    }
+    // Last: an event that also names a record of its own, such as a change an AI assistant made,
+    // exports that record, and its summary names the assistant.
+    if let Some(token) = &event.api_token_name {
+        return ("api_token", String::new(), token.clone());
     }
     ("workspace", String::new(), String::new())
 }
@@ -736,6 +738,12 @@ fn event_summary(event: &ActivityEvent) -> String {
         parts.push(format!("Refusal: {refusal}"));
     }
     if let Some(tool) = &event.ai_assistant_tool {
+        // A change an AI assistant made names its own record; the token says which assistant.
+        if let Some(token) = &event.api_token_name
+            && primary_record(event).0 != "api_token"
+        {
+            parts.push(format!("AI assistant: {token}"));
+        }
         parts.push(format!("Tool: {tool}"));
     }
     if let Some(update) = &event.trust_center_document_update {
@@ -1071,6 +1079,71 @@ mod tests {
                 open_compliance_core::canonical_json::sha256_prefixed(&rendered.bytes);
             assert_eq!(rendered.content_digest, expected_digest);
         }
+    }
+
+    #[test]
+    fn a_change_an_assistant_made_names_its_record_and_the_assistant() {
+        let mut added = sample_event("1", "record_comment_added", "owner", "Priya Shah");
+        added.api_token_name = Some("Claude".to_owned());
+        added.ai_assistant_tool = Some("add_comment".to_owned());
+        added.record_comment = Some(super::super::ActivityRecordComment {
+            record_kind: crate::record_comments::RecordKind::Test,
+            record_id: "github.change-approval".to_owned(),
+            record_title: Some("Change approval".to_owned()),
+            control_id: None,
+            comment_id: "7".to_owned(),
+        });
+        assert_eq!(
+            primary_record(&added),
+            (
+                "test",
+                "github.change-approval".to_owned(),
+                "Change approval".to_owned()
+            )
+        );
+        assert_eq!(
+            event_summary(&added),
+            "AI assistant: Claude; Tool: add_comment"
+        );
+        // So does a change whose event names a record the export checks later, such as a test or
+        // an engagement: the token is the record only of an event that names no other.
+        let mut tested = sample_event("3", "test_settings_changed", "owner", "Priya Shah");
+        tested.test_rule_id = Some("github.change-approval".to_owned());
+        tested.test_title = Some("Change approval".to_owned());
+        let mut engaged = sample_event("4", "audit_engagement_released", "owner", "Priya Shah");
+        engaged.audit_engagement_id = Some("eng-1".to_owned());
+        engaged.audit_engagement_title = Some("SOC 2 Type II".to_owned());
+        for (mut event, record) in [
+            (
+                tested,
+                (
+                    "test",
+                    "github.change-approval".to_owned(),
+                    "Change approval".to_owned(),
+                ),
+            ),
+            (
+                engaged,
+                ("engagement", "eng-1".to_owned(), "SOC 2 Type II".to_owned()),
+            ),
+        ] {
+            event.api_token_name = Some("Claude".to_owned());
+            event.ai_assistant_tool = Some("add_comment".to_owned());
+            assert_eq!(primary_record(&event), record);
+            assert_eq!(
+                event_summary(&event),
+                "AI assistant: Claude; Tool: add_comment"
+            );
+        }
+        // A change with no record of its own, and a read, name the token as their record.
+        let mut task = sample_event("2", "ad_hoc_task_recorded", "owner", "Priya Shah");
+        task.api_token_name = Some("Claude".to_owned());
+        task.ai_assistant_tool = Some("create_task".to_owned());
+        assert_eq!(
+            primary_record(&task),
+            ("api_token", String::new(), "Claude".to_owned())
+        );
+        assert_eq!(event_summary(&task), "Tool: create_task");
     }
 
     #[test]
