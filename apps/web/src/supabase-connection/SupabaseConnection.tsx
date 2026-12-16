@@ -134,7 +134,7 @@ const COVERAGE_KINDS: Record<SupabaseCheckSummary["coverage"], Coverage> = {
   unknown: "not_assessed",
 };
 
-const COLLECTION_PAUSED_MESSAGE =
+const collectionPausedMessage = () =>
   connectorText("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis");
 
 function buildTestRows(run: SupabaseRun | null): SupabaseTestRow[] {
@@ -363,7 +363,7 @@ export default function SupabaseConnection({ access }: {
           toast.failed(t("providers.supabase.supabaseIsDisconnected"));
           refresh();
         } else if (error instanceof ApiError && error.code === "collection_paused") {
-          toast.failed(COLLECTION_PAUSED_MESSAGE);
+          toast.failed(collectionPausedMessage());
           refresh();
         } else if (error instanceof ApiError && error.status === 404) {
           toast.failed(t("providers.supabase.noSupabaseOrganizationIsConnectedToThisWorkspace"));
@@ -373,7 +373,7 @@ export default function SupabaseConnection({ access }: {
         }
       },
     });
-  }, [startRun, refresh, toast]);
+  }, [startRun, refresh, t, toast]);
 
   const openSchedule = useCallback(() => {
     toast.clearFailures();
@@ -394,7 +394,7 @@ export default function SupabaseConnection({ access }: {
         const message = error instanceof ApiError && error.code === "connector_disconnected"
           ? t("providers.supabase.supabaseIsDisconnected")
           : error instanceof ApiError && error.code === "collection_paused"
-            ? COLLECTION_PAUSED_MESSAGE
+            ? collectionPausedMessage()
             : error instanceof ApiError && error.status === 404
               ? t("providers.supabase.noSupabaseOrganizationIsConnectedToThisWorkspace")
               : t("providers.common.theScheduleCouldNotBeSavedTryAgain");
@@ -403,7 +403,7 @@ export default function SupabaseConnection({ access }: {
         refresh();
       },
     });
-  }, [saveSchedule, toast, refresh]);
+  }, [saveSchedule, t, toast, refresh]);
 
   const confirmDisconnect = useCallback(() => {
     setDisconnectError("");
@@ -415,13 +415,13 @@ export default function SupabaseConnection({ access }: {
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "collection_paused"
-          ? COLLECTION_PAUSED_MESSAGE
+          ? collectionPausedMessage()
           : t("providers.supabase.supabaseCouldNotBeDisconnectedTryAgain");
         setDisconnectError(message);
         refresh();
       },
     });
-  }, [mutateConnection, toast, refresh]);
+  }, [mutateConnection, t, toast, refresh]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
@@ -429,13 +429,13 @@ export default function SupabaseConnection({ access }: {
       onError: (error) => {
         if (isAuthError(error)) return;
         const message = error instanceof ApiError && error.code === "collection_paused"
-          ? COLLECTION_PAUSED_MESSAGE
+          ? collectionPausedMessage()
           : t("providers.supabase.supabaseCouldNotBeReconnectedTryAgain");
         toast.failed(message);
         refresh();
       },
     });
-  }, [mutateConnection, toast, refresh]);
+  }, [mutateConnection, t, toast, refresh]);
 
   const testRows = load.kind === "ready" && load.connection.configured
     ? buildTestRows(load.connection.latestRun)

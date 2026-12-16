@@ -76,12 +76,6 @@ const KANDJI_TESTS = [
   },
 ] as const;
 
-const ACCESS_DESCRIPTION_SETUP =
-  connectorText("providers.kandji.createTheAPITokenUnderADedicatedService");
-
-const ACCESS_DESCRIPTION_CONNECTED =
-  connectorText("providers.kandji.theReadOnlyGETPermissionsTheBearerAPI");
-
 type KandjiTestRow = {
   ruleId: string;
   title: string;
@@ -538,7 +532,7 @@ export default function KandjiConnection({ access }: {
           permissions={connection.permissions.length > 0 && (
             <AccessRegion
               permissions={connection.permissions}
-              description={ACCESS_DESCRIPTION_SETUP}
+              description={t("providers.kandji.createTheAPITokenUnderADedicatedService")}
             />
           )}
         />
@@ -686,7 +680,7 @@ export default function KandjiConnection({ access }: {
 
       <AccessRegion
         permissions={connection.permissions}
-        description={ACCESS_DESCRIPTION_CONNECTED}
+        description={t("providers.kandji.theReadOnlyGETPermissionsTheBearerAPI")}
       />
     </Page>
   );

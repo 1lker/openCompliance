@@ -23,9 +23,6 @@ import {
 import { testSetupConnection } from "./testSetupConnection";
 import type { ConnectorProvider } from "./transport";
 
-/** The heading of the steps a server administrator follows to turn a connector on. */
-export const TURN_ON_TITLE = connectorText("connectors.howToTurnItOn");
-
 /** How a connector's credentials are made, where the page itself offers the first step. */
 const CREDENTIAL_STEPS: Partial<Record<ConnectorProvider, string>> = {
   get github() { return connectorText("connectors.chooseCreateGitHubAppAboveSaveThe"); },

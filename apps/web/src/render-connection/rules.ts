@@ -53,7 +53,7 @@ export const PLAN_LABELS: Record<RenderPlan, string> = {
 
 export const PLAN_OPTIONS: { value: RenderPlan; label: string }[] = (
   ["unknown", "hobby", "pro", "scale", "enterprise"] as const
-).map((value) => ({ value, label: PLAN_LABELS[value] }));
+).map((value) => ({ value, get label() { return PLAN_LABELS[value]; } }));
 
 export function isRenderPlan(value: string | null): value is RenderPlan {
   return value !== null && Object.hasOwn(PLAN_LABELS, value);

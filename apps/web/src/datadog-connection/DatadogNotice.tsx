@@ -29,8 +29,8 @@ const listFormat = () => new Intl.ListFormat(i18n.language, { type: "conjunction
 const requiredRetentionLabelText = () => connectorText("providers.datadog.requiredLogRetentionPeriod");
 
 export const PARAMETER_LABELS: Record<string, string> = {
-  minLogRetentionDays: requiredRetentionLabelText(),
-  min_log_retention_days: requiredRetentionLabelText(),
+  get minLogRetentionDays() { return requiredRetentionLabelText(); },
+  get min_log_retention_days() { return requiredRetentionLabelText(); },
 };
 
 const FAILURES: Record<DatadogRunFailure, { status: "error" | "warning"; title: string; description: ReactNode }> = {

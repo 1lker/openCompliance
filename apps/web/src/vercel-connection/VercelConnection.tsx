@@ -70,7 +70,7 @@ function PermissionName({ value }: { value: string }) {
   );
 }
 
-const COLLECTION_PAUSED_MESSAGE =
+const collectionPausedMessage = () =>
   connectorText("providers.vercel.collectionIsPausedUntilAnAdministratorConfirmsThis2");
 
 type Load = { kind: "loading" } | { kind: "error" } | { kind: "ready"; connection: Connection };
@@ -357,7 +357,7 @@ export default function VercelConnection({ access }: {
           toast.failed(t("providers.vercel.vercelIsDisconnected"));
           refresh();
         } else if (error instanceof ApiError && error.code === "collection_paused") {
-          toast.failed(COLLECTION_PAUSED_MESSAGE);
+          toast.failed(collectionPausedMessage());
           refresh();
         } else if (error instanceof ApiError && error.status === 404) {
           toast.failed(t("providers.vercel.vercelIsNotConfiguredForThisWorkspace"));
@@ -367,7 +367,7 @@ export default function VercelConnection({ access }: {
         }
       },
     });
-  }, [startRun, refresh, toast]);
+  }, [startRun, refresh, t, toast]);
 
   const openSchedule = useCallback(() => {
     toast.clearFailures();
@@ -389,7 +389,7 @@ export default function VercelConnection({ access }: {
         if (error instanceof ApiError && error.code === "connector_disconnected") {
           message = t("providers.vercel.vercelIsDisconnected");
         } else if (error instanceof ApiError && error.code === "collection_paused") {
-          message = COLLECTION_PAUSED_MESSAGE;
+          message = collectionPausedMessage();
         } else if (error instanceof ApiError && error.status === 404) {
           message = t("providers.vercel.vercelIsNotConfiguredForThisWorkspace");
         }
@@ -398,7 +398,7 @@ export default function VercelConnection({ access }: {
         refresh();
       },
     });
-  }, [saveSchedule, toast, refresh]);
+  }, [saveSchedule, t, toast, refresh]);
 
   const confirmDisconnect = useCallback(() => {
     setDisconnectError("");
@@ -411,12 +411,12 @@ export default function VercelConnection({ access }: {
         if (isAuthError(error)) return;
         setDisconnectError(
           error instanceof ApiError && error.code === "collection_paused"
-            ? COLLECTION_PAUSED_MESSAGE
+            ? collectionPausedMessage()
             : t("providers.vercel.vercelCouldNotBeDisconnectedTryAgain"),
         );
       },
     });
-  }, [mutateConnection, toast]);
+  }, [mutateConnection, t, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
@@ -425,12 +425,12 @@ export default function VercelConnection({ access }: {
         if (isAuthError(error)) return;
         toast.failed(
           error instanceof ApiError && error.code === "collection_paused"
-            ? COLLECTION_PAUSED_MESSAGE
+            ? collectionPausedMessage()
             : t("providers.vercel.vercelCouldNotBeReconnectedTryAgain"),
         );
       },
     });
-  }, [mutateConnection, toast]);
+  }, [mutateConnection, t, toast]);
 
   const testRows = load.kind === "ready" && load.connection.configured
     ? buildTestRows(load.connection.latestRun)

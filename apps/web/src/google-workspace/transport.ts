@@ -55,15 +55,15 @@ export const GOOGLE_SCOPES = [
 ] as const;
 /** What each read-only scope lets collection read, in words. */
 export const GOOGLE_SCOPE_NAMES: Readonly<Record<string, string>> = {
-  [GOOGLE_DIRECTORY_READ_SCOPE]: connectorText("providers.googleWorkspace.readUsers"),
-  [GOOGLE_ROLE_READ_SCOPE]: connectorText("providers.googleWorkspace.readAdministratorRoles"),
-  [GOOGLE_GROUP_MEMBER_READ_SCOPE]: connectorText("providers.googleWorkspace.readGroupMembers"),
-  [GOOGLE_POLICY_READ_SCOPE]: connectorText("providers.googleWorkspace.read2StepVerificationPolicies"),
-  [GOOGLE_ORGUNIT_READ_SCOPE]: connectorText("providers.googleWorkspace.readOrganizationalUnits"),
-  [GOOGLE_CHROME_POLICY_READ_SCOPE]: connectorText("providers.googleWorkspace.readChromeBrowserPolicies"),
-  [GOOGLE_CHROMEOS_DEVICES_READ_SCOPE]: connectorText("providers.googleWorkspace.readChromeOSDevices"),
-  [GOOGLE_MOBILE_DEVICES_READ_SCOPE]: connectorText("providers.googleWorkspace.readMobileDevices"),
-  [GOOGLE_CHROME_REPORTS_READ_SCOPE]: connectorText("providers.googleWorkspace.readChromeBrowserAndExtensionReports"),
+  get [GOOGLE_DIRECTORY_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readUsers"); },
+  get [GOOGLE_ROLE_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readAdministratorRoles"); },
+  get [GOOGLE_GROUP_MEMBER_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readGroupMembers"); },
+  get [GOOGLE_POLICY_READ_SCOPE]() { return connectorText("providers.googleWorkspace.read2StepVerificationPolicies"); },
+  get [GOOGLE_ORGUNIT_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readOrganizationalUnits"); },
+  get [GOOGLE_CHROME_POLICY_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readChromeBrowserPolicies"); },
+  get [GOOGLE_CHROMEOS_DEVICES_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readChromeOSDevices"); },
+  get [GOOGLE_MOBILE_DEVICES_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readMobileDevices"); },
+  get [GOOGLE_CHROME_REPORTS_READ_SCOPE]() { return connectorText("providers.googleWorkspace.readChromeBrowserAndExtensionReports"); },
 };
 export const GOOGLE_DIRECTORY_CALLBACK_PATH = "/api/connectors/google-workspace/callback";
 export const GOOGLE_DIRECTORY_EXPORT_FORMAT = "open-compliance.google-directory-run.v1";

@@ -32,9 +32,6 @@ import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 /** How often a connector screen reads its state again while it is open. */
 export const REVALIDATE_INTERVAL_MS = 15_000;
 
-/** Shown in the roster drawer when the roster changed after it opened; the drawer then shows what is current. */
-export const ROSTER_CHANGED_MESSAGE = connectorText("providers.googleWorkspace.thisAdministratorSRolesOrRosterStateChanged");
-
 /** The server refused a roster decision because the roster changed after the drawer opened. */
 class RosterChangedError extends Error {
   constructor() {
@@ -332,7 +329,7 @@ export function useGoogleWorkspaceConnector(
         }
       }
     },
-    [access, cancelMutations, toast],
+    [access, cancelMutations, t, toast],
   );
 
   /**
@@ -394,7 +391,7 @@ export function useGoogleWorkspaceConnector(
         t("providers.googleWorkspace.couldNotSaveTheScheduleTryAgain"),
         true,
       ),
-    [access, change],
+    [access, change, t],
   );
 
   const disableSchedule = useCallback(
@@ -406,7 +403,7 @@ export function useGoogleWorkspaceConnector(
         t("providers.googleWorkspace.couldNotDisableTheScheduleTryAgain"),
         false,
       ),
-    [access, change],
+    [access, change, t],
   );
 
   const decide = useCallback(
@@ -433,9 +430,11 @@ export function useGoogleWorkspaceConnector(
         decision === "accept" ? t("providers.googleWorkspace.differenceAccepted") : t("providers.googleWorkspace.administratorExcluded"),
         t("providers.googleWorkspace.couldNotSaveTheDecisionTryAgain"),
         true,
-        (failure) => (failure instanceof RosterChangedError ? ROSTER_CHANGED_MESSAGE : null),
+        (failure) => failure instanceof RosterChangedError
+          ? connectorText("providers.googleWorkspace.thisAdministratorSRolesOrRosterStateChanged")
+          : null,
       ),
-    [access, change],
+    [access, change, t],
   );
 
   const disconnect = useCallback(
@@ -466,7 +465,7 @@ export function useGoogleWorkspaceConnector(
         t("providers.googleWorkspace.couldNotDisconnectGoogleWorkspaceTryAgain"),
         true,
       ),
-    [access, change, toast],
+    [access, change, t, toast],
   );
 
   return {

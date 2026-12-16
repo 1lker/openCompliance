@@ -76,8 +76,8 @@ const INSTALL_ERRORS: Record<string, string> = {
   get slack_exchange_failed() { return connectorText("providers.slack.slackDidNotFinishTheInstallConnectAgain"); },
   get slack_unavailable() { return connectorText("providers.slack.slackDidNotAnswerConnectAgain"); },
   get slack_token_refused() { return connectorText("providers.slack.slackRefusedTheInstallConnectAgain"); },
-  [returned.sessionEnded]: sessionEndedMessage(returned),
-  [returned.roleNotAllowed]: roleNotAllowedMessage(returned),
+  get [returned.sessionEnded]() { return sessionEndedMessage(returned); },
+  get [returned.roleNotAllowed]() { return roleNotAllowedMessage(returned); },
   get slack_origin_refused() { return connectorText("providers.slack.slackCouldNotBeConnectedFromThatPage"); },
 };
 const installFailedText = () => connectorText("providers.slack.slackNotConnectedConnectAgain");

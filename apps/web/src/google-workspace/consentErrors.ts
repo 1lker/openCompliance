@@ -9,8 +9,8 @@ const CONSENT_ERRORS: Record<string, string> = {
   get invalid_google_consent() { return connectorText("providers.googleWorkspace.googleWorkspaceApprovalExpiredConnectAgain"); },
   get google_exchange_failed() { return connectorText("providers.googleWorkspace.googleDidNotFinishTheConnectionConnectAgain"); },
   get google_disconnected() { return connectorText("providers.googleWorkspace.googleWorkspaceWasDisconnectedBeforeApprovalFinished"); },
-  [returned.sessionEnded]: sessionEndedMessage(returned),
-  [returned.roleNotAllowed]: roleNotAllowedMessage(returned),
+  get [returned.sessionEnded]() { return sessionEndedMessage(returned); },
+  get [returned.roleNotAllowed]() { return roleNotAllowedMessage(returned); },
   get google_origin_refused() { return connectorText("providers.googleWorkspace.googleWorkspaceCouldNotBeConnectedFromThat"); },
 };
 

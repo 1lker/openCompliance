@@ -8,9 +8,6 @@ import { Person } from "../ui/Person";
 import { truncateMiddle } from "../ui/truncate";
 import type { EntraRoleHeld, EntraRoleHolding, EntraRoleScope } from "./transport";
 
-/** Shown where Microsoft Graph returned no name: it is not a person with an avatar and not an empty name. */
-export const NAME_NOT_READ_LABEL = connectorText("providers.entra.nameNotRead");
-
 export const HELD_LABELS: Record<EntraRoleHeld, string> = {
   get active() { return connectorText("providers.common.active4"); },
   get eligible() { return connectorText("providers.entra.eligibleThroughPIM"); },
@@ -93,7 +90,7 @@ export function EntraAccountIdentity({
           secondary={trimmedDisplay && trimmedUpn ? <bdi><BreakAtSeparators value={trimmedUpn} /></bdi> : undefined}
         />
       ) : (
-        <Text color="secondary">{NAME_NOT_READ_LABEL}</Text>
+        <Text color="secondary">{t("providers.entra.nameNotRead")}</Text>
       )}
       {showIdLine && <Text type="supporting" color="secondary">{t("providers.entra.id")} {truncateMiddle(objectId)}</Text>}
       {supporting}

@@ -21,7 +21,6 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { truncateMiddle } from "../ui/truncate";
 import {
   EntraAccountIdentity,
-  NAME_NOT_READ_LABEL,
   entraAccountLabel,
   formatEntraRoles,
   type EntraAccountIdentityInfo,
@@ -712,7 +711,7 @@ function AddAccountDrawer({
           {candidates.map((candidate) => {
             const trimmedDisplay = candidate.displayName?.trim() || "";
             const trimmedUpn = candidate.userPrincipalName?.trim() || "";
-            const label = trimmedDisplay || trimmedUpn || NAME_NOT_READ_LABEL;
+            const label = trimmedDisplay || trimmedUpn || t("providers.entra.nameNotRead");
             const rolesText = formatEntraRoles(candidate.roles);
             const description = [
               trimmedDisplay && trimmedUpn ? trimmedUpn : null,
