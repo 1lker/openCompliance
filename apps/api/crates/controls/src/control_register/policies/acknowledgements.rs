@@ -732,7 +732,7 @@ pub async fn acknowledge_all(
 /// Records the member's acknowledgement of assignment `id` with the evidence a single
 /// acknowledgement keeps: the exact revision, its digest and the request. Answers `201` for a new
 /// acknowledgement and `200` when `request_id` already recorded it.
-async fn acknowledge_assignment(
+pub async fn acknowledge_assignment(
     connection: &mut PgConnection,
     member: &Member,
     id: i64,

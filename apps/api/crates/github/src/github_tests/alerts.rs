@@ -16,7 +16,7 @@ use serde_json::Value;
 use sqlx::PgConnection;
 
 use super::{
-    evaluate::{CodeScanning, CodeScanningState, Evaluation, Gap, RepositoryFacts, Source, unread},
+    evaluate::{Evaluation, Gap, RepositoryFacts, Source, unread},
     rules::{
         CODE_SCANNING_CRITICAL_HIGH, DEPENDABOT_CRITICAL, DEPENDABOT_HIGH, DEPENDABOT_MEDIUM_LOW,
         SECRET_ALERTS_RESOLVED,
@@ -91,19 +91,7 @@ impl Family {
     pub fn on(self, facts: &RepositoryFacts) -> Source<bool> {
         match self {
             Self::Dependabot => facts.dependabot_alerts,
-            Self::CodeScanning => {
-                let CodeScanning {
-                    default_setup,
-                    analyses,
-                } = facts.code_scanning;
-                match (default_setup, analyses) {
-                    (Ok(CodeScanningState::On), _) | (_, Some(Ok(CodeScanningState::On))) => {
-                        Ok(true)
-                    }
-                    (Err(gap), _) | (_, Some(Err(gap))) => Err(gap),
-                    _ => Ok(false),
-                }
-            }
+            Self::CodeScanning => facts.code_scanning.on(),
             Self::SecretScanning => match &facts.secret_scanning {
                 Err(gap) => Err(*gap),
                 Ok((Some(scanning), _)) if scanning == "enabled" => Ok(true),

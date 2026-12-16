@@ -13,19 +13,15 @@ import {
   type InstallationIdentity,
 } from "./transport";
 
-const DRILL_PERMANENT_FALLBACK =
-  "This copy is confirmed as a restore drill and cannot be switched to production. Restore the backup again and confirm it as production.";
-const GENERIC_CONFIRM_ERROR = "Could not confirm installation mode. Try again.";
-
-function confirmErrorMessage(error: unknown): string {
+function confirmErrorKey(error: unknown): string {
   if (apiErrorCode(error) === "drill_mode_permanent") {
     const payload = (error as { payload?: unknown }).payload;
     if (isRecord(payload) && typeof payload.message === "string" && payload.message.trim().length > 0) {
-      return payload.message;
+      return "recovery.install.permanentError";
     }
-    return DRILL_PERMANENT_FALLBACK;
+    return "recovery.install.permanentFallback";
   }
-  return GENERIC_CONFIRM_ERROR;
+  return "recovery.install.confirmFailed";
 }
 
 /**
@@ -52,7 +48,7 @@ export function useInstallationIdentity(
   });
 
   const confirm = useCallback(
-    async (mode: ConfirmableInstallationMode): Promise<{ ok: true; identity: InstallationIdentity } | { ok: false; error: string }> => {
+    async (mode: ConfirmableInstallationMode): Promise<{ ok: true; identity: InstallationIdentity } | { ok: false; errorKey: string }> => {
       try {
         const identity = await mutation.mutateAsync(mode);
         return { ok: true, identity };
@@ -60,9 +56,9 @@ export function useInstallationIdentity(
         if (isAuthError(failure)) {
           queryClient.removeQueries({ queryKey: installationIdentityKeys.all(access) });
           onAccessChange(failure);
-          return { ok: false, error: "" };
+          return { ok: false, errorKey: "" };
         }
-        return { ok: false, error: confirmErrorMessage(failure) };
+        return { ok: false, errorKey: confirmErrorKey(failure) };
       }
     },
     [access, mutation, onAccessChange, queryClient],

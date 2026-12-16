@@ -112,6 +112,8 @@ async fn a_repeating_task_lands_in_its_owners_work_and_comes_back_once_completed
     assert_eq!(following["outcome"], Value::Null);
     assert!(following["dueOn"].as_str().unwrap() > created["dueOn"].as_str().unwrap());
     assert_eq!(f.queued_tasks(&owner).await, vec![next]);
+    // A signed Slack command completes the weekly task once for its owner; a replay or another member changes nothing.
+    crate::task_sync::tests::signed_slack_actions_are_scoped_and_replay_safe().await;
 }
 
 #[tokio::test]
@@ -217,6 +219,8 @@ async fn edits_name_the_version_they_read_and_contributors_reach_only_their_own_
         (StatusCode::NOT_FOUND, StatusCode::NOT_FOUND)
     );
     assert_eq!(foreign_body, missing_body);
+    // A tracker cannot reassign a task as a contributor, and a corrective action it completes waits for review.
+    crate::task_sync::tests::tracker_cannot_reassign_as_contributor_or_close_without_review().await;
 }
 
 #[tokio::test]

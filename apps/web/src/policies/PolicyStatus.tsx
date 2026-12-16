@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Text } from "@astryxdesign/core/Text";
 import { DueText } from "../ui/status/DueText";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -6,7 +8,8 @@ import type { Policy, PolicyState } from "./transport";
 
 /** The policy's state, then its revision as plain text beside the mark: `Approved · Revision 1`. */
 export default function PolicyStatus({ state, revision, size }: { state: PolicyState; revision?: number; size?: StatusTextSize }) {
-  return <LifecycleText kind="policy" state={state} detail={revision === undefined ? undefined : `Revision ${revision}`} size={size} />;
+  const { t } = useTranslation("policies-risks-checks");
+  return <LifecycleText kind="policy" state={state} detail={revision === undefined ? undefined : t("policies.numberedRevision", { value: formatInlineCount(revision) })} size={size} />;
 }
 
 export function PolicyNextReview({ policy, prefix, size }: {
@@ -14,21 +17,23 @@ export function PolicyNextReview({ policy, prefix, size }: {
   prefix?: string;
   size?: StatusTextSize;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const date = policy.inForceRevision === null ? null : policy.nextReviewOn;
-  return <DueText date={date} state={policy.reviewDue ? "overdue" : "none"} prefix={prefix} noDateText="No review date" size={size} />;
+  return <DueText date={date} state={policy.reviewDue ? "overdue" : "none"} prefix={prefix} noDateText={t("policies.noReviewDate")} size={size} />;
 }
 
 /** Which revision is in force, when the policy's state does not already say it. */
 export function InForceNote({ policy }: { policy: { state: PolicyState; inForceRevision: number | null } }) {
+  const { t } = useTranslation("policies-risks-checks");
   if (policy.state === "in_force") return null;
   return (
     <Text as="span" type="supporting" color="secondary">
-      {policy.inForceRevision === null ? "Nothing in force" : `Revision ${policy.inForceRevision} in force`}
+      {policy.inForceRevision === null ? t("policies.nothingInForce") : t("policies.inForceRevision", { value: formatInlineCount(policy.inForceRevision) })}
     </Text>
   );
 }
 
 /** Acknowledgements of the revision in force: "3 of 5 acknowledged", or that nobody is asked to acknowledge it. */
 export function acknowledgementText({ acknowledged, assigned }: { acknowledged: number; assigned: number }): string {
-  return assigned === 0 ? "No acknowledgements assigned" : `${acknowledged} of ${assigned} acknowledged`;
+  return assigned === 0 ? translate("policies.noAcknowledgementsAssigned") : translate("policies.acknowledgedRatio", { acknowledged: formatInlineCount(acknowledged), assigned: formatInlineCount(assigned) });
 }

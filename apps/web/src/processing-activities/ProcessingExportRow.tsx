@@ -1,8 +1,10 @@
 import type { ReactNode } from "react";
+import { Trans, useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { translate } from "../i18n/privacy";
 import { DateText } from "../ui/DateText";
-import { formatCount } from "../ui/format";
 import { InlineFacts, ListRow } from "../ui/layout";
-import { processingRoleLabels, type ProcessingActivityExportSummary } from "./types";
+import { exportFormatKeys, processingRoleKeys, type ProcessingActivityExportSummary } from "./types";
 
 /** Hands a downloaded export to the browser as a file. */
 export function saveExportFile(blob: Blob, filename: string) {
@@ -18,8 +20,11 @@ export function saveExportFile(blob: Blob, filename: string) {
 }
 
 /** What a saved export is called in a list and in a sentence: the register view and the article it answers. */
-export function exportTitle(item: Pick<ProcessingActivityExportSummary, "role" | "article">): string {
-  return `${processingRoleLabels[item.role]} register, ${item.article}`;
+export function exportTitle(item: Pick<ProcessingActivityExportSummary, "role">): string {
+  return translate("processing.registerTitle", {
+    role: translate(processingRoleKeys[item.role]),
+    article: translate(`processing.registerArticle.${item.role}`),
+  });
 }
 
 /**
@@ -31,21 +36,30 @@ export function ProcessingExportRow({ item, onDownload, menu }: {
   onDownload: () => void;
   menu?: ReactNode;
 }) {
+  const { t } = useTranslation("privacy");
   const title = exportTitle(item);
   return (
     <ListRow
       title={title}
-      activateHint="download"
+      activateHint={t("processing.download")}
       onActivate={onDownload}
       meta={(
         <InlineFacts
           items={[
             item.asOf
-              ? <>As of <DateText value={item.asOf} withTime={item.asOf.includes("T")} /></>
-              : "Current register",
-            `${formatCount(item.activityCount)} ${item.activityCount === 1 ? "activity" : "activities"}`,
-            item.format.toUpperCase(),
-            <>Saved <DateText value={item.createdAt} /> by {item.createdBy.displayName}</>,
+              ? <Trans
+                  ns="privacy"
+                  i18nKey="processing.asOfDateSummary"
+                  components={{ date: <DateText value={item.asOf} withTime={item.asOf.includes("T")} /> }}
+                />
+              : t("processing.currentRegister"),
+            t("processing.activityCount", { count: item.activityCount, number: formatNumber(item.activityCount) }),
+            t(exportFormatKeys[item.format]),
+            <Trans
+              ns="privacy"
+              i18nKey="processing.savedBy"
+              components={{ when: <DateText value={item.createdAt} />, who: <>{item.createdBy.displayName}</> }}
+            />,
           ]}
         />
       )}

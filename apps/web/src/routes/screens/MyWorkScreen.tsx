@@ -1,9 +1,12 @@
+import { useTranslation } from "react-i18next";
+import { PageHostProvider } from "../../ui/layout/PageHostContext";
 import MyWork from "../../my-work/MyWork";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { useWorkspaceRoute } from "../workspaceRouteContext";
 import OverviewFallback from "./OverviewFallback";
 
 export default function MyWorkScreen() {
+  const { t } = useTranslation("workspace-admin");
   const {
     access,
     sessionKey,
@@ -17,12 +20,14 @@ export default function MyWorkScreen() {
   return verifyingNavigation
     ? <WorkspacePending view="my-work" />
     : (
-      <MyWork
-        key={sessionKey}
-        access={access}
-        search={search}
-        onNavigateSearch={onNavigateSearch}
-        onAccessChange={onAccessChange}
-      />
+      <PageHostProvider title={t("myWork.title")}>
+        <MyWork
+          key={sessionKey}
+          access={access}
+          search={search}
+          onNavigateSearch={onNavigateSearch}
+          onAccessChange={onAccessChange}
+        />
+      </PageHostProvider>
     );
 }

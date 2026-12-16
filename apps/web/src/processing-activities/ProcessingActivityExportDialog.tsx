@@ -6,6 +6,9 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useTranslation } from "react-i18next";
+import { formatNumber } from "../i18n";
+import { formatInlineCount, translate } from "../i18n/privacy";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { listAuditEngagements } from "../audit-engagements/transport";
 import { isControlDate } from "../controls/transport";
@@ -21,8 +24,8 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { useCreateProcessingExportMutation, useSelectEngagementExportMutation } from "./queries";
 import { downloadSavedProcessingExport, exportProcessingActivitiesRegister } from "./transport";
 import {
-  processingActivityErrorMessage,
-  processingRoleLabels,
+  processingActivityErrorKey,
+  processingRoleKeys,
   type ExportFormat,
   type ProcessingActivityExportSummary,
   type ProcessingRole,
@@ -45,20 +48,25 @@ function triggerBrowserDownload(blob: Blob, filename: string) {
 }
 
 function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024) return translate("processing.bytes", { number: formatInlineCount(bytes) });
+  const kb = bytes < 1024 * 1024;
+  const number = formatNumber(bytes / (kb ? 1024 : 1024 * 1024), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+    useGrouping: false,
+  });
+  return translate(kb ? "processing.kilobytes" : "processing.megabytes", { number });
 }
 
 function buildAsOfParam(asOfDate: DateValue, asOfTime: string): { value: string | null; error: string } {
   if (!asOfDate) {
-    if (asOfTime.trim()) return { value: null, error: "Choose an as-of date before entering a time." };
+    if (asOfTime.trim()) return { value: null, error: "processing.chooseAsOfDate" };
     return { value: null, error: "" };
   }
   const trimmedTime = asOfTime.trim();
   if (!trimmedTime) return { value: asOfDate, error: "" };
   if (!TIME_PATTERN.test(trimmedTime)) {
-    return { value: null, error: "Enter time in 24-hour UTC format (HH:MM or HH:MM:SS)." };
+    return { value: null, error: "processing.invalidTime" };
   }
   const normalized = trimmedTime.length === 5 ? `${trimmedTime}:00` : trimmedTime;
   return { value: `${asOfDate}T${normalized}Z`, error: "" };
@@ -68,7 +76,7 @@ interface ExportReceipt {
   filename: string;
   byteSize: number;
   contentDigest: string | null;
-  article: string;
+  role: ProcessingRole;
   asOf: string | null;
   activityCount?: number;
   savedExport?: ProcessingActivityExportSummary;
@@ -94,6 +102,7 @@ export default function ProcessingActivityExportDialog({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("privacy");
   const toast = useActionToast();
   const [role, setRole] = useState<ProcessingRole>(initialRole);
   const [format, setFormat] = useState<ExportFormat>("csv");
@@ -150,7 +159,7 @@ export default function ProcessingActivityExportDialog({
       || dateRejected
       || (currentDate !== undefined && !isControlDate(currentDate));
     if (isDateInvalid) {
-      setDateError("Enter a valid calendar date.");
+      setDateError("processing.calendarDate");
       setFocusInvalidCount((count) => count + 1);
       return;
     }
@@ -186,13 +195,13 @@ export default function ProcessingActivityExportDialog({
           filename: downloaded.filename,
           byteSize: snapshot.byteSize,
           contentDigest: snapshot.contentDigest,
-          article: snapshot.article,
+          role: snapshot.role,
           asOf: snapshot.asOf,
           activityCount: snapshot.activityCount,
           savedExport: snapshot,
           engagementTitle: chosenEngagement?.title,
         });
-        toast.done("Export saved and added to engagement.");
+        toast.done(t("processing.exportSaved"));
       } else {
         const downloaded = await exportProcessingActivitiesRegister(
           { role, format, asOf: currentAsOf.value },
@@ -204,10 +213,10 @@ export default function ProcessingActivityExportDialog({
           filename: downloaded.filename,
           byteSize: downloaded.blob.size,
           contentDigest: downloaded.contentDigest,
-          article: role === "controller" ? "Article 30(1)" : "Article 30(2)",
+          role,
           asOf: currentAsOf.value,
         });
-        toast.done("Export downloaded.");
+        toast.done(t("processing.exportDownloaded"));
       }
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -215,7 +224,7 @@ export default function ProcessingActivityExportDialog({
         onAccessChange(failure);
         return;
       }
-      setError(processingActivityErrorMessage(failure, "The export could not be created. Try again."));
+      setError(processingActivityErrorKey(failure, "processing.exportFailed"));
     } finally {
       if (active.current === controller) {
         active.current = null;
@@ -228,51 +237,51 @@ export default function ProcessingActivityExportDialog({
     <FormDialog
       isOpen={isOpen}
       onClose={onClose}
-      title="Export processing register"
-      subtitle="GDPR Article 30 register export"
+      title={t("processing.exportTitle")}
+      subtitle={t("processing.exportSubtitle")}
       onSubmit={() => void runExport()}
-      submitLabel={engagementId ? "Save and select export" : "Download export"}
-      cancelLabel="Close"
+      submitLabel={engagementId ? t("processing.saveExport") : t("processing.downloadExport")}
+      cancelLabel={t("processing.close")}
       isSubmitting={busy}
-      error={error || undefined}
+      error={error ? t(error) : undefined}
       formRef={formRef}
       useFormLayout={false}
     >
       <FormLayout defaultOptionality="required">
         <RadioList
-          label="Register view"
+          label={t("processing.registerView")}
           value={role}
           isDisabled={busy}
           onChange={(value) => { setRole(value === "processor" ? "processor" : "controller"); setError(""); }}
         >
           <RadioListItem
             value="controller"
-            label={processingRoleLabels.controller}
-            description="Legal basis, data categories, recipients, transfers, retention, and security measures (GDPR Art. 30(1))."
+            label={t(processingRoleKeys.controller)}
+            description={t("processing.controllerExportHint")}
             align="first-line"
           />
           <RadioListItem
             value="processor"
-            label={processingRoleLabels.processor}
-            description="Controller details, processing categories, transfers, and security measures (GDPR Art. 30(2))."
+            label={t(processingRoleKeys.processor)}
+            description={t("processing.processorExportHint")}
             align="first-line"
           />
         </RadioList>
 
         <RadioList
-          label="Format"
+          label={t("processing.format")}
           value={format}
           orientation="horizontal"
           isDisabled={busy}
           onChange={(value) => { setFormat(value === "json" ? "json" : "csv"); setError(""); }}
         >
-          <RadioListItem value="csv" label="CSV" />
-          <RadioListItem value="json" label="JSON" />
+          <RadioListItem value="csv" label={t("processing.exportFormat.csv")} />
+          <RadioListItem value="json" label={t("processing.exportFormat.json")} />
         </RadioList>
 
         <DateField
-          label="As-of date (UTC)"
-          description="Leave blank for the current register. An earlier date exports revisions active on that date."
+          label={t("processing.asOfDate")}
+          description={t("processing.asOfDateHint")}
           isOptional
           value={asOfDate}
           onChange={(value) => {
@@ -290,32 +299,32 @@ export default function ProcessingActivityExportDialog({
           onBlur={() => {
             const { value, rejected } = committedDate.current;
             if (rejected || (value !== undefined && !isControlDate(value))) {
-              setDateError("Enter a valid calendar date.");
+              setDateError("processing.calendarDate");
             } else {
               setDateError(undefined);
             }
           }}
-          status={dateError ? { type: "error", message: dateError } : undefined}
+          status={dateError ? { type: "error", message: t(dateError) } : undefined}
           isDisabled={busy}
         />
 
         {asOfDate && (
           <TextInput
-            label="As-of time (UTC)"
-            description="24-hour HH:MM or HH:MM:SS. Blank means the end of the day."
+            label={t("processing.asOfTime")}
+            description={t("processing.asOfTimeHint")}
             isOptional
             value={asOfTime}
             onChange={(value) => { setAsOfTime(value); setError(""); }}
             isDisabled={busy}
-            status={submitted && asOf.error ? { type: "error", message: asOf.error } : undefined}
+            status={submitted && asOf.error ? { type: "error", message: t(asOf.error) } : undefined}
           />
         )}
 
         {openEngagements.length > 0 && (
           <Selector
-            label="Audit engagement"
-            description="Saves a snapshot and attaches it for the engagement reviewer."
-            placeholder="Download only"
+            label={t("processing.engagement")}
+            description={t("processing.engagementHint")}
+            placeholder={t("processing.downloadOnly")}
             isOptional
             hasClear
             value={engagementId || null}
@@ -330,37 +339,37 @@ export default function ProcessingActivityExportDialog({
       </FormLayout>
 
       <Text color="secondary">
-        This export organizes recorded processing activities for review and does not determine legal compliance.
+        {t("processing.exportNotice")}
       </Text>
 
       {receipt && (
         <Facts placement="peek">
-          <MetadataListItem label="File">
+          <MetadataListItem label={t("processing.file")}>
             <Text>{receipt.filename}</Text>
           </MetadataListItem>
-          <MetadataListItem label="Article">
-            <Text>{receipt.article}</Text>
+          <MetadataListItem label={t("processing.articleLabel")}>
+            <Text>{receipt.savedExport ? t(`processing.registerArticle.${receipt.role}`) : t(`processing.article.${receipt.role}`)}</Text>
           </MetadataListItem>
           {receipt.activityCount !== undefined && (
-            <MetadataListItem label="Activities">
-              <Text hasTabularNumbers>{receipt.activityCount}</Text>
+            <MetadataListItem label={t("processing.exportedActivities")}>
+              <Text hasTabularNumbers>{formatInlineCount(receipt.activityCount)}</Text>
             </MetadataListItem>
           )}
-          <MetadataListItem label="As of">
+          <MetadataListItem label={t("processing.asOf")}>
             {receipt.asOf
               ? <Text><DateText value={receipt.asOf} withTime={receipt.asOf.includes("T")} /></Text>
-              : <Text>Current register</Text>}
+              : <Text>{t("processing.currentRegister")}</Text>}
           </MetadataListItem>
-          <MetadataListItem label="Size">
+          <MetadataListItem label={t("processing.size")}>
             <Text>{formatBytes(receipt.byteSize)}</Text>
           </MetadataListItem>
           {receipt.contentDigest && (
-            <MetadataListItem label="Digest">
-              <Identifier value={receipt.contentDigest} label="export digest" />
+            <MetadataListItem label={t("processing.digest")}>
+              <Identifier value={receipt.contentDigest} label={t("processing.exportDigest")} />
             </MetadataListItem>
           )}
           {receipt.engagementTitle && (
-            <MetadataListItem label="Selected in engagement">
+            <MetadataListItem label={t("processing.selectedInEngagement")}>
               <Text>{receipt.engagementTitle}</Text>
             </MetadataListItem>
           )}

@@ -30,6 +30,7 @@ fn a_reply_reads_back_as_its_outcome() {
         Unstampable::TooLarge,
         Unstampable::Encrypted,
         Unstampable::Unreadable,
+        Unstampable::InsufficientMemory,
     ] {
         assert_eq!(read_reply(vec![refusal(reason)]), Err(reason));
     }
@@ -52,6 +53,8 @@ async fn a_child_that_ends_without_a_reply_refuses_the_file() {
         let reply = stamp_in(Command::new(program), LINE, b"%PDF-1.7", STAMP_TIME).await;
         assert_eq!(reply, Err(Unstampable::Unreadable), "{program}");
     }
+    // A child that reports a memory shortage before reading the request refuses even a full pipe.
+    a_shortage_before_reading_the_request_refuses_even_a_full_pipe().await;
 }
 
 #[tokio::test]
@@ -119,6 +122,8 @@ fn the_memory_budget_is_what_the_cgroup_limit_leaves_of_the_memory_available() {
         Some(2_048_000 * 1024)
     );
     assert_eq!(kilobytes("MemTotal: 16384000 kB\n", "MemAvailable:"), None);
+    // The sandbox's own limits come from every parent in both cgroup hierarchies.
+    the_stamp_sandbox_obeys_parent_limits_in_both_hierarchies();
 }
 
 #[test]
@@ -135,4 +140,40 @@ fn a_limit_never_rises_above_the_hard_limit_the_process_inherited() {
     assert_eq!(within(None, 10), 10);
     assert_eq!(within(Some(5), 10), 5);
     assert_eq!(within(Some(20), 10), 10);
+}
+
+fn the_stamp_sandbox_obeys_parent_limits_in_both_hierarchies() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    let write = |name: &str, value: &str| std::fs::write(root.join(name), value).unwrap();
+    std::fs::create_dir_all(root.join("team/api")).unwrap();
+    write("memory.max", "100");
+    write("memory.current", "10");
+    write("team/memory.max", "60");
+    write("team/memory.current", "20");
+    write("team/api/memory.max", "max");
+    assert_eq!(hierarchy_room("0::/", root), Some(90));
+    assert_eq!(hierarchy_room("0::/team/api", root), Some(40));
+    assert_eq!(hierarchy_room("2:cpu:/team/api", root), None);
+    std::fs::create_dir_all(root.join("memory/team/api")).unwrap();
+    write("memory/team/memory.limit_in_bytes", "75");
+    write("memory/team/memory.usage_in_bytes", "60");
+    write(
+        "memory/team/memory.stat",
+        "inactive_file 1\ntotal_inactive_file 5",
+    );
+    let legacy = "3:cpu,memory:/team/api";
+    assert_eq!(hierarchy_room(legacy, root), Some(20));
+    assert_eq!(hierarchy_room(&format!("0::/\n{legacy}"), root), Some(20));
+}
+
+async fn a_shortage_before_reading_the_request_refuses_even_a_full_pipe() {
+    assert!(stamp_budget(Err(io::ErrorKind::NotFound.into()), 0, None).is_err());
+    assert!(stamp_budget(Ok(1), 0, None).is_err());
+    assert!(stamp_budget(Ok(u64::MAX), 100, Some(101)).is_err());
+    let mut child = Command::new("sh");
+    child.arg("-c").arg(format!("exit {NO_MEMORY}"));
+    let pdf = vec![0; MAX_WATERMARK_BYTES];
+    let result = stamp_in(child, LINE, &pdf, STAMP_TIME).await;
+    assert_eq!(result, Err(Unstampable::InsufficientMemory));
 }

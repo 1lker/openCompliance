@@ -16,7 +16,7 @@ export type ChangeActionKind =
 
 export interface ChangePrimaryAction {
   kind: ChangeActionKind;
-  label: string;
+  labelKey: string;
 }
 
 export function canCreateChange(access: WorkspaceAccess): boolean {
@@ -109,43 +109,43 @@ export function resolveChangePrimaryAction(
 ): ChangePrimaryAction | null {
   if (record.state === "draft") {
     if (record.changeType === "emergency" && canImplementChange(access, record)) {
-      return { kind: "implement", label: "Record implementation" };
+      return { kind: "implement", labelKey: "changes.recordImplementation" };
     }
     if (canSubmitChange(access, record)) {
-      return { kind: "submit", label: "Submit for approval" };
+      return { kind: "submit", labelKey: "changes.submit" };
     }
     return null;
   }
   if (record.state === "awaiting_approval") {
     if (canApproveChangeIndependently(access, record)) {
-      return { kind: "approve", label: "Approve change" };
+      return { kind: "approve", labelKey: "changes.approve" };
     }
     if (record.changeType === "emergency" && canImplementChange(access, record)) {
-      return { kind: "implement", label: "Record implementation" };
+      return { kind: "implement", labelKey: "changes.recordImplementation" };
     }
     return null;
   }
   if (record.state === "approved") {
     return canImplementChange(access, record)
-      ? { kind: "implement", label: "Record implementation" }
+      ? { kind: "implement", labelKey: "changes.recordImplementation" }
       : null;
   }
   if (record.state === "implemented") {
     if (record.changeType === "emergency" && record.approvedAt === null) {
       if (canApproveChangeIndependently(access, record)) {
-        return { kind: "approve", label: "Approve emergency change" };
+        return { kind: "approve", labelKey: "changes.approveEmergency" };
       }
       return canCloseChange(access, record, allowSoloEmergencyClose)
-        ? { kind: "close", label: "Close without approval" }
+        ? { kind: "close", labelKey: "changes.closeWithoutApproval" }
         : null;
     }
     return canCloseChange(access, record, allowSoloEmergencyClose)
-      ? { kind: "close", label: "Close change" }
+      ? { kind: "close", labelKey: "changes.close" }
       : null;
   }
   if (record.state === "implemented_without_approval") {
     return canCloseChange(access, record, allowSoloEmergencyClose)
-      ? { kind: "close", label: "Close change" }
+      ? { kind: "close", labelKey: "changes.close" }
       : null;
   }
   return null;

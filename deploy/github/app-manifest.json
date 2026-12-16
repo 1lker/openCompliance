@@ -1,7 +1,7 @@
 {
   "name": "Open Compliance",
   "url": "https://compliance.example.com",
-  "description": "Read-only evidence collection for Open Compliance: pull request approvals, branch protection, code security settings and default configurations, code scanning, open Dependabot, code scanning and secret scanning alerts, security issues, the organization's two-factor requirement, owners and member linkage to current people.",
+  "description": "Read-only evidence collection for Open Compliance: pull request approvals, branch protection, code security settings and default configurations, code scanning, open Dependabot, code scanning and secret scanning alerts, security issues, the organization's two-factor requirement, owner approvals, and two-factor sign-in and person linkage for members and outside collaborators.",
   "public": false,
   "redirect_url": "https://compliance.example.com/github",
   "default_events": [],

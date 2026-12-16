@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "../i18n/people";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -6,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError, isAuthError } from "../shared/apiError";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { IMPORT_COLUMNS_HINT, IMPORT_MAX_LABEL, SOURCE_KIND_LABELS, refusalText, type ImportKind } from "./text";
+import { IMPORT_COLUMNS_HINT, importMaxLabel, SOURCE_KIND_LABELS, refusalText, type ImportKind } from "./text";
 import { importRefusal, type PeopleJoinsImportFile, type TrainingCsvSource } from "./transport";
 
 type Field = "file";
@@ -18,16 +20,16 @@ const COPY: Record<ImportKind, {
   submitLabel: string;
 }> = {
   screening: {
-    title: "Import screening file",
-    fileLabel: "Screening file",
-    sourcePlaceholder: "Pre-employment screening CSV",
-    submitLabel: "Import file",
+    get title() { return translate("importDrawer.importScreeningFile"); },
+    get fileLabel() { return translate("importDrawer.screeningFile"); },
+    get sourcePlaceholder() { return translate("importDrawer.preEmploymentScreeningCSV"); },
+    get submitLabel() { return translate("importDrawer.importFile"); },
   },
   training: {
-    title: "Import training file",
-    fileLabel: "Training file",
-    sourcePlaceholder: "Training completion CSV",
-    submitLabel: "Import file",
+    get title() { return translate("importDrawer.importTrainingFile"); },
+    get fileLabel() { return translate("importDrawer.trainingFile"); },
+    get sourcePlaceholder() { return translate("importDrawer.trainingCompletionCSV"); },
+    get submitLabel() { return translate("importDrawer.importFile"); },
   },
 };
 
@@ -36,10 +38,10 @@ function failureText(failure: unknown, kind: ImportKind): string {
   const refusal = importRefusal(failure);
   if (refusal) return refusalText(refusal, kind);
   if (failure instanceof ApiError) {
-    if (failure.status === 413) return `The file is larger than ${IMPORT_MAX_LABEL}. Nothing was imported.`;
-    if (failure.status === 400) return "The source name or the file name was refused. Use plain text without a link or a file path.";
+    if (failure.status === 413) return translate("importDrawer.fileTooLarge", { limit: importMaxLabel() });
+    if (failure.status === 400) return translate("importDrawer.invalidFileName");
   }
-  return "The file could not be imported. Try again.";
+  return translate("importDrawer.importFailed");
 }
 
 /**
@@ -55,6 +57,7 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
   /** Resolves when the server kept the file and rejects with the server's answer when it did not. */
   onImport: (upload: PeopleJoinsImportFile, sourceKind: TrainingCsvSource) => Promise<void>;
 }) {
+  const { t } = useTranslation("people");
   const copy = COPY[kind];
   const [file, setFile] = useState<File | null>(null);
   const [sourceName, setSourceName] = useState("");
@@ -83,7 +86,7 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
   async function submit() {
     if (isSubmitting) return;
     if (!file) {
-      setProblem({ field: "file", message: "Choose a CSV file to import." });
+      setProblem({ field: "file", message: translate("importDrawer.chooseACSVFileToImport") });
       setFocusInvalid((count) => count + 1);
       return;
     }
@@ -102,7 +105,7 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
     <FormDrawer
       isOpen={isOpen}
       title={copy.title}
-      subtitle={`CSV with a header row, UTF-8, up to ${IMPORT_MAX_LABEL}.`}
+      subtitle={t("importDrawer.csvHint", { limit: importMaxLabel() })}
       onClose={onClose}
       onSubmit={() => void submit()}
       submitLabel={copy.submitLabel}
@@ -128,7 +131,7 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
       />
       {kind === "training" && (
         <RadioList
-          label="Exported from"
+          label={t("importDrawer.exportedFrom")}
           value={sourceKind}
           isDisabled={isSubmitting}
           onChange={(value) => {
@@ -140,7 +143,7 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
         </RadioList>
       )}
       <TextInput
-        label="Source name"
+        label={t("importDrawer.sourceName")}
         isOptional
         placeholder={copy.sourcePlaceholder}
         value={sourceName}
@@ -149,8 +152,8 @@ export default function ImportDrawer({ kind, isOpen, isSubmitting, onClose, onIm
         onChange={setSourceName}
       />
       <CheckboxInput
-        label="Complete export"
-        description="Clear it for a partial export. The checks then read as insufficient evidence."
+        label={t("importDrawer.completeExport")}
+        description={t("importDrawer.partialHint")}
         value={complete}
         isDisabled={isSubmitting}
         onChange={setComplete}

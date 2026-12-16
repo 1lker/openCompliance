@@ -1,3 +1,5 @@
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, type MouseEvent } from "react";
@@ -10,14 +12,13 @@ import { ContentStack, Facts, FoldedRows, InlineFacts, InlineRow, ListRow, Regio
 import { ParentViewLink } from "../ui/layout/ArrivalBackLink";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { ReadinessText } from "../ui/status/ReadinessText";
-import Objectives, { OBJECTIVES_HEADING_ID, OBJECTIVES_LABEL } from "./Objectives";
+import Objectives, { OBJECTIVES_HEADING_ID } from "./Objectives";
 import { ismsObjectivesQuery } from "./queries";
 import { kinds, registers, type Kind } from "./registerApi";
 import Registers, { REGISTER_HEADING_ID } from "./Registers";
 import { ISO27001_PACK_KEY, iso27001Href, type Iso27001NavigateOptions, type Iso27001Route, type Iso27001Section } from "./route";
 import type { ClauseMetric, ClauseRegisterLink, IsmsClauseStatus } from "./transport";
 
-const TAB_LABEL = "Clauses 4–10";
 /** The `tab` value of the objectives' view, beside the six register kinds. */
 const OBJECTIVES_VIEW = "objectives";
 /** The clauses whose documented information each register holds; a register no clause names is listed after them. */
@@ -30,12 +31,7 @@ const REGISTER_CLAUSES: Record<string, readonly Kind[]> = {
 const OBJECTIVES_CLAUSE = "6";
 const otherRegisters = kinds.filter(kind => !Object.values(REGISTER_CLAUSES).some(list => list.includes(kind)));
 
-const ROLE_METRIC_SINGULAR: Record<string, [string, string]> = {
-  role_operators: ["Operator", "Operators"],
-  role_reviewers: ["Reviewer", "Reviewers"],
-  role_testers: ["Tester", "Testers"],
-  role_participants: ["Participant", "Participants"],
-};
+const roleMetrics = new Set(["role_operators", "role_reviewers", "role_testers", "role_participants"]);
 
 /** Counts of work that waits on someone: shown under the clause's title while they are not zero, never folded away. */
 const ACTION_METRICS = new Set([
@@ -54,20 +50,19 @@ function needsAction(metric: ClauseMetric): boolean {
 /** A clause's metrics as label and value, with the workspace's role counts folded into its `Workspace members` fact. */
 function clauseMetricFacts(metrics: readonly ClauseMetric[]): { label: string; value: string }[] {
   const roleParts = metrics
-    .filter((metric) => Object.hasOwn(ROLE_METRIC_SINGULAR, metric.key) && metric.count > 0)
+    .filter((metric) => roleMetrics.has(metric.key) && metric.count > 0)
     .map((metric) => {
-      const [singular, plural] = ROLE_METRIC_SINGULAR[metric.key]!;
-      return `${metric.count} ${metric.count === 1 ? singular : plural}`;
+      return translate(metric.key, { count: metric.count, total: formatCount(metric.count) });
     });
   const facts: { label: string; value: string }[] = [];
   for (const metric of metrics) {
-    if (Object.hasOwn(ROLE_METRIC_SINGULAR, metric.key)) continue;
+    if (roleMetrics.has(metric.key)) continue;
     if (metric.key === "risk_method_documented") {
-      facts.push({ label: "Risk assessment method", value: metric.count > 0 ? "Documented" : "Not documented" });
+      facts.push({ label: translate("riskAssessmentMethod"), value: metric.count > 0 ? translate("documented") : translate("notDocumented") });
     } else if (metric.key === "active_members_total" && roleParts.length > 0) {
-      facts.push({ label: metric.label, value: `${metric.count} (${roleParts.join(", ")})` });
+      facts.push({ label: translate(`metric_${metric.key}`, { defaultValue: metric.label }), value: translate("membersAndRoles", { total: formatCount(metric.count), roles: roleParts.join(", ") }) });
     } else {
-      facts.push({ label: metric.label, value: String(metric.count) });
+      facts.push({ label: translate(`metric_${metric.key}`, { defaultValue: metric.label }), value: formatCount(metric.count) });
     }
   }
   return facts;
@@ -121,6 +116,7 @@ export default function ClausesSection({
   onNavigate: (next: Partial<Iso27001Route>, options?: Iso27001NavigateOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const register = canManageObjectives && isOneOf(kinds, route.register) ? route.register : null;
   const view = register ?? (route.register === OBJECTIVES_VIEW ? OBJECTIVES_VIEW : null);
   const objectivesQuery = useQuery(ismsObjectivesQuery(access, true));
@@ -148,7 +144,7 @@ export default function ClausesSection({
     return (
       <ContentStack>
         <ParentViewLink
-          label={TAB_LABEL}
+          label={t("clauses410")}
           href={iso27001Href(viewRoute(null))}
           onNavigateBack={(event: MouseEvent) => {
             if (!isPlainLinkClick(event)) return;
@@ -186,7 +182,7 @@ export default function ClausesSection({
       return (
         <ListRow
           key={`${link.view}:${link.section ?? ""}`}
-          title={link.label}
+          title={t(`link_${link.label}`, { defaultValue: link.label })}
           href={clauseLinkHref(clause.clause, link)}
           onActivate={section ? () => onNavigate({ section }) : undefined}
           status={<RowGoEnd count={link.count} />}
@@ -202,7 +198,7 @@ export default function ClausesSection({
         <ListRow
           key={OBJECTIVES_VIEW}
           titleId={id}
-          title={OBJECTIVES_LABEL}
+          title={t("informationSecurityObjectives62")}
           href={iso27001Href(viewRoute(OBJECTIVES_VIEW))}
           onActivate={() => open(OBJECTIVES_VIEW, id)}
           status={<RowGoEnd count={objectivesQuery.data?.length} />}
@@ -215,7 +211,7 @@ export default function ClausesSection({
   return (
     <>
       {clauses.map((clause) => {
-        const title = `Clause ${clause.clause} — ${clause.title}`;
+        const title = t("clause", { clause: clause.clause, title: t(`clause${clause.clause}`, { defaultValue: clause.title }) });
         const rows = clauseRows(clause);
         const pending = clauseMetricFacts(clause.metrics.filter(needsAction));
         const facts = clauseMetricFacts(clause.metrics.filter(metric => !needsAction(metric)));
@@ -231,10 +227,9 @@ export default function ClausesSection({
                     href={packHref(ISO27001_PACK_KEY, clause.clause)}
                     type="inherit"
                     color="inherit"
-                    label={`View requirement of clause ${clause.clause}`}
+                    label={t("viewRequirementOfClause", { clause: clause.clause })}
                   >
-                    View requirement
-                  </Link>
+                    {t("viewRequirement")}</Link>
                 )}
               </InlineRow>
             ) : undefined}
@@ -243,17 +238,17 @@ export default function ClausesSection({
             ) : undefined}
           >
             {facts.length > 0 && (
-              <FoldedRows label="Live metrics">
-                <Facts placement="peek" aria-label={`Clause ${clause.clause} live metrics`} items={facts} />
+              <FoldedRows label={t("liveMetrics")}>
+                <Facts placement="peek" aria-label={t("clauseLiveMetrics", { clause: clause.clause })} items={facts} />
               </FoldedRows>
             )}
-            {rows.length > 0 && <Rows kind="links" aria-label={`Clause ${clause.clause} records`}>{rows}</Rows>}
+            {rows.length > 0 && <Rows kind="links" aria-label={t("clauseRecords", { clause: clause.clause })}>{rows}</Rows>}
           </Region>
         );
       })}
       {canManageObjectives && otherRegisters.length > 0 && (
-        <Region title="Annex A registers">
-          <Rows kind="links" aria-label="Annex A registers">{otherRegisters.map(kind => registerRow("annex", kind, []))}</Rows>
+        <Region title={t("annexARegisters")}>
+          <Rows kind="links" aria-label={t("annexARegisters")}>{otherRegisters.map(kind => registerRow("annex", kind, []))}</Rows>
         </Region>
       )}
     </>

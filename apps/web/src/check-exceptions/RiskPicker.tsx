@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Selector } from "@astryxdesign/core/Selector";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -19,6 +20,7 @@ export default function RiskPicker({ access, value, disabled, onChange, onAccess
   onChange: (risk?: RiskChoice) => void;
   onAccessError: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [risks, setRisks] = useState<RiskChoice[]>([]);
   const [nextBefore, setNextBefore] = useState<string | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -51,22 +53,22 @@ export default function RiskPicker({ access, value, disabled, onChange, onAccess
     return () => lifetime.current?.abort();
   }, [load]);
 
-  const options = [{ value: NO_RISK, label: "No risk" }, ...risks.map((risk) => ({ value: risk.id, label: risk.title }))];
+  const options = [{ value: NO_RISK, label: t("exceptions.noRisk") }, ...risks.map((risk) => ({ value: risk.id, label: risk.title }))];
   return (
     <TightStack>
-      <Selector label="Accepted risk" description="The risk from the risk register this exception accepts."
+      <Selector label={t("exceptions.acceptedRisk")} description={t("exceptions.riskHint")}
         options={options} value={value?.id ?? NO_RISK} isDisabled={disabled || status === "loading"}
         isOptional onChange={(id) => onChange(risks.find((risk) => risk.id === id))} />
       {status === "error" && (
         <PageFailure
           kind="load"
-          title="Could not load risks."
+          title={t("exceptions.loadRisksFailed")}
           onRetry={() => void load(null)}
         />
       )}
       {status === "ready" && nextBefore !== null && (
         <Actions>
-          <Button type="button" label="Load more risks" variant="ghost" isDisabled={disabled}
+          <Button type="button" label={t("exceptions.moreRisks")} variant="ghost" isDisabled={disabled}
             onClick={() => void load(nextBefore)} />
         </Actions>
       )}

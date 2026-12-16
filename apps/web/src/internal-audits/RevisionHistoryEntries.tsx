@@ -1,3 +1,6 @@
+import { auditText } from "../i18n/audit-review";
+import { formatCount, translate } from "../i18n/incidents-actions-registers";
+import { Trans, useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { Fragment, type ReactNode } from "react";
@@ -41,7 +44,8 @@ type SnapshotFact = {
 };
 
 function Absent() {
-  return <Text color="secondary">None</Text>;
+  const { t: auditT } = useTranslation("audit-review");
+  return <Text color="secondary">{auditT("none")}</Text>;
 }
 
 function norm(value: string | null | undefined): string {
@@ -55,23 +59,22 @@ function sortedIdKey(ids: readonly string[]): string {
 function formatIdList(
   ids: readonly string[],
   labels: ReadonlyMap<string, string> | undefined,
-  fallbackPrefix: string,
+  referenceKey: "controlReference" | "scopeReference" | "auditId" | "actionId",
 ): string {
-  return ids.map((id) => labels?.get(id) ?? `${fallbackPrefix}${id}`).join(", ");
+  return ids.map((id) => labels?.get(id) ?? auditText(referenceKey, { id })).join(", ");
 }
 
 function formatActionCounts(total: number, open: number): string {
-  if (total === 0) return "None";
+  if (total === 0) return auditText("none");
   const completed = Math.max(0, total - open);
-  const noun = total === 1 ? "action" : "actions";
-  if (completed === 0) return `${total} ${noun} (${open} open)`;
-  if (open === 0) return `${total} ${noun} (${completed} completed)`;
-  return `${total} ${noun} (${open} open, ${completed} completed)`;
+  if (completed === 0) return auditText("actionsOpen", { count: total, total: formatCount(total), open: formatCount(open) });
+  if (open === 0) return auditText("actionsDone", { count: total, total: formatCount(total), completed: formatCount(completed) });
+  return auditText("actionTotals", { count: total, total: formatCount(total), open: formatCount(open), completed: formatCount(completed) });
 }
 
 function renderAuditorValue(entry: InternalAudit, showLinkage: boolean): ReactNode {
   const linkageLabel = showLinkage
-    ? (entry.auditorMemberId ? "Workspace member" : "External")
+    ? (entry.auditorMemberId ? auditText("workspaceMember") : auditText("external"))
     : null;
   if (entry.auditor) {
     const displayName = personName(entry.auditor);
@@ -90,9 +93,9 @@ function renderAuditorValue(entry: InternalAudit, showLinkage: boolean): ReactNo
 function formatAttendeesText(attendees: readonly ManagementReviewAttendee[], showLinkage = false): string {
   return attendees
     .map((a) => {
-      const base = `${a.name} (${a.roleTitle})`;
+      const base = auditText("attendeeWithRole", { name: a.name, role: a.roleTitle });
       if (!showLinkage) return base;
-      return `${base} · ${a.memberId ? "Workspace member" : "External"}`;
+      return auditText("attendeeLink", { attendee: base, linkage: a.memberId ? auditText("workspaceMember") : auditText("external") });
     })
     .join(", ");
 }
@@ -102,27 +105,28 @@ function attendeesKey(attendees: readonly ManagementReviewAttendee[]): string {
 }
 
 function formatDecisionText(decision: ManagementReviewDecision): string {
-  return `${DECISION_CATEGORY_LABELS[decision.category]}: ${decision.summary}`;
+  return auditText("decisionText", { category: DECISION_CATEGORY_LABELS[decision.category], summary: decision.summary });
 }
 
 function formatInputItem(item: ManagementReviewInputItem | undefined): string {
   if (!item || item.status === "pending") return REVIEW_INPUT_STATUS_LABELS.pending;
   if (item.status === "addressed") {
-    return item.summary ? `${REVIEW_INPUT_STATUS_LABELS.addressed} — ${item.summary}` : REVIEW_INPUT_STATUS_LABELS.addressed;
+    return item.summary ? auditText("inputText", { status: REVIEW_INPUT_STATUS_LABELS.addressed, detail: item.summary }) : REVIEW_INPUT_STATUS_LABELS.addressed;
   }
   return item.notApplicableReason
-    ? `${REVIEW_INPUT_STATUS_LABELS.not_applicable} — ${item.notApplicableReason}`
+    ? auditText("inputText", { status: REVIEW_INPUT_STATUS_LABELS.not_applicable, detail: item.notApplicableReason })
     : REVIEW_INPUT_STATUS_LABELS.not_applicable;
 }
 
 function noChangesText(showNoChange: boolean, hasUnseenFields: boolean): string | undefined {
   if (!showNoChange) return undefined;
-  return hasUnseenFields ? "No visible field changes." : "No fields changed.";
+  return hasUnseenFields ? auditText("noVisibleFieldChanges") : auditText("noFieldsChanged");
 }
 
 function FullRevisionFacts({ facts }: { facts: readonly SnapshotFact[] }) {
+  const { t: auditT } = useTranslation("audit-review");
   return (
-    <Facts placement="stack" aria-label="Full revision">
+    <Facts placement="stack" aria-label={auditT("fullRevision")}>
       {facts.map((fact) => (
         <MetadataListItem key={fact.key} label={fact.label}>
           {fact.value}
@@ -147,18 +151,18 @@ function diffAuditRevisions(
     if (rev.status !== previous.status) {
       changes.push({
         key: "status",
-        label: "Status",
+        label: auditText("status"),
         before: <AuditStatusText status={previous.status} />,
         after: <AuditStatusText status={rev.status} />,
       });
     }
     if (rev.title !== previous.title) {
-      changes.push({ key: "title", label: "Title", before: <Text>{previous.title}</Text>, after: <Text>{rev.title}</Text> });
+      changes.push({ key: "title", label: auditText("title"), before: <Text>{previous.title}</Text>, after: <Text>{rev.title}</Text> });
     }
     if (rev.plannedDate !== previous.plannedDate) {
       changes.push({
         key: "plannedDate",
-        label: "Planned date",
+        label: auditText("plannedDate"),
         before: <DateText value={previous.plannedDate} />,
         after: <DateText value={rev.plannedDate} />,
       });
@@ -166,7 +170,7 @@ function diffAuditRevisions(
     if ((rev.auditDate ?? null) !== (previous.auditDate ?? null)) {
       changes.push({
         key: "auditDate",
-        label: "Audit date",
+        label: auditText("auditDate"),
         before: previous.auditDate ? <DateText value={previous.auditDate} /> : <Absent />,
         after: rev.auditDate ? <DateText value={rev.auditDate} /> : <Absent />,
       });
@@ -177,7 +181,7 @@ function diffAuditRevisions(
       const linkageChanged = Boolean(previous.auditorMemberId) !== Boolean(rev.auditorMemberId);
       changes.push({
         key: "auditor",
-        label: "Auditor",
+        label: auditText("auditor"),
         before: renderAuditorValue(previous, linkageChanged),
         after: renderAuditorValue(rev, linkageChanged),
       });
@@ -185,7 +189,7 @@ function diffAuditRevisions(
     if (norm(rev.scope) !== norm(previous.scope)) {
       changes.push({
         key: "scope",
-        label: "Scope",
+        label: auditText("scope"),
         isProse: true,
         before: <WrittenText>{previous.scope}</WrittenText>,
         after: <WrittenText>{rev.scope}</WrittenText>,
@@ -194,7 +198,7 @@ function diffAuditRevisions(
     if (norm(rev.criteria) !== norm(previous.criteria)) {
       changes.push({
         key: "criteria",
-        label: "Criteria",
+        label: auditText("criteria"),
         isProse: true,
         before: <WrittenText>{previous.criteria}</WrittenText>,
         after: <WrittenText>{rev.criteria}</WrittenText>,
@@ -203,7 +207,7 @@ function diffAuditRevisions(
     if (norm(rev.independenceNote) !== norm(previous.independenceNote)) {
       changes.push({
         key: "independenceNote",
-        label: "Independence note",
+        label: auditText("independenceNote"),
         isProse: true,
         before: <WrittenText>{previous.independenceNote}</WrittenText>,
         after: <WrittenText>{rev.independenceNote}</WrittenText>,
@@ -212,7 +216,7 @@ function diffAuditRevisions(
     if (norm(rev.independenceConflictReason) !== norm(previous.independenceConflictReason)) {
       changes.push({
         key: "independenceConflictReason",
-        label: "Independence conflict reason",
+        label: auditText("independenceConflictReason"),
         isProse: true,
         before: previous.independenceConflictReason ? <WrittenText>{previous.independenceConflictReason}</WrittenText> : <Absent />,
         after: rev.independenceConflictReason ? <WrittenText>{rev.independenceConflictReason}</WrittenText> : <Absent />,
@@ -221,12 +225,12 @@ function diffAuditRevisions(
     if (sortedIdKey(previous.independenceConflictControlIds) !== sortedIdKey(rev.independenceConflictControlIds)) {
       changes.push({
         key: "independenceConflictControlIds",
-        label: "Independence conflicts",
+        label: auditText("independenceConflicts"),
         before: previous.independenceConflictControlIds.length > 0
-          ? <Text>{formatIdList(previous.independenceConflictControlIds, controlLabels, "Control ")}</Text>
+          ? <Text>{formatIdList(previous.independenceConflictControlIds, controlLabels, "controlReference")}</Text>
           : <Absent />,
         after: rev.independenceConflictControlIds.length > 0
-          ? <Text>{formatIdList(rev.independenceConflictControlIds, controlLabels, "Control ")}</Text>
+          ? <Text>{formatIdList(rev.independenceConflictControlIds, controlLabels, "controlReference")}</Text>
           : <Absent />,
       });
     }
@@ -237,12 +241,12 @@ function diffAuditRevisions(
     ) {
       changes.push({
         key: "auditedControlIds",
-        label: "Audited controls",
+        label: auditText("auditedControls"),
         before: previous.auditedControlIds.length > 0
-          ? <Text>{formatIdList(previous.auditedControlIds, controlLabels, "Control ")}</Text>
+          ? <Text>{formatIdList(previous.auditedControlIds, controlLabels, "controlReference")}</Text>
           : <Absent />,
         after: rev.auditedControlIds.length > 0
-          ? <Text>{formatIdList(rev.auditedControlIds, controlLabels, "Control ")}</Text>
+          ? <Text>{formatIdList(rev.auditedControlIds, controlLabels, "controlReference")}</Text>
           : <Absent />,
       });
     }
@@ -253,12 +257,12 @@ function diffAuditRevisions(
     ) {
       changes.push({
         key: "scopeEntryIds",
-        label: "Program scope entries",
+        label: auditText("programScopeEntries"),
         before: previous.scopeEntryIds.length > 0
-          ? <Text>{formatIdList(previous.scopeEntryIds, scopeEntryLabels, "Scope entry ")}</Text>
+          ? <Text>{formatIdList(previous.scopeEntryIds, scopeEntryLabels, "scopeReference")}</Text>
           : <Absent />,
         after: rev.scopeEntryIds.length > 0
-          ? <Text>{formatIdList(rev.scopeEntryIds, scopeEntryLabels, "Scope entry ")}</Text>
+          ? <Text>{formatIdList(rev.scopeEntryIds, scopeEntryLabels, "scopeReference")}</Text>
           : <Absent />,
       });
     }
@@ -267,7 +271,7 @@ function diffAuditRevisions(
     if (prevFrameworks !== nextFrameworks) {
       changes.push({
         key: "frameworkCodes",
-        label: "Framework references",
+        label: auditText("frameworkReferences"),
         before: previous.frameworkCodes.length > 0 ? <Text>{previous.frameworkCodes.map(formatFramework).join(", ")}</Text> : <Absent />,
         after: rev.frameworkCodes.length > 0 ? <Text>{rev.frameworkCodes.map(formatFramework).join(", ")}</Text> : <Absent />,
       });
@@ -275,7 +279,7 @@ function diffAuditRevisions(
     if (norm(rev.testingGuardrails) !== norm(previous.testingGuardrails)) {
       changes.push({
         key: "testingGuardrails",
-        label: "Safe testing boundaries",
+        label: auditText("safeTestingBoundaries"),
         isProse: true,
         before: previous.testingGuardrails ? <WrittenText>{previous.testingGuardrails}</WrittenText> : <Absent />,
         after: rev.testingGuardrails ? <WrittenText>{rev.testingGuardrails}</WrittenText> : <Absent />,
@@ -284,7 +288,7 @@ function diffAuditRevisions(
     if (norm(rev.areasCovered) !== norm(previous.areasCovered)) {
       changes.push({
         key: "areasCovered",
-        label: "Areas covered",
+        label: auditText("areasCovered"),
         isProse: true,
         before: previous.areasCovered ? <WrittenText>{previous.areasCovered}</WrittenText> : <Absent />,
         after: rev.areasCovered ? <WrittenText>{rev.areasCovered}</WrittenText> : <Absent />,
@@ -293,7 +297,7 @@ function diffAuditRevisions(
     if (norm(rev.evidenceReviewed) !== norm(previous.evidenceReviewed)) {
       changes.push({
         key: "evidenceReviewed",
-        label: "Evidence reviewed",
+        label: auditText("evidenceReviewed"),
         isProse: true,
         before: previous.evidenceReviewed ? <WrittenText>{previous.evidenceReviewed}</WrittenText> : <Absent />,
         after: rev.evidenceReviewed ? <WrittenText>{rev.evidenceReviewed}</WrittenText> : <Absent />,
@@ -302,7 +306,7 @@ function diffAuditRevisions(
     if (norm(rev.summary) !== norm(previous.summary)) {
       changes.push({
         key: "summary",
-        label: "Summary",
+        label: auditText("summary"),
         isProse: true,
         before: previous.summary ? <WrittenText>{previous.summary}</WrittenText> : <Absent />,
         after: rev.summary ? <WrittenText>{rev.summary}</WrittenText> : <Absent />,
@@ -311,9 +315,9 @@ function diffAuditRevisions(
     if (rev.findingCount !== previous.findingCount && addedFindings.length === 0) {
       changes.push({
         key: "findingCount",
-        label: "Findings",
-        before: <Text hasTabularNumbers>{previous.findingCount}</Text>,
-        after: <Text hasTabularNumbers>{rev.findingCount}</Text>,
+        label: auditText("findings"),
+        before: <Text hasTabularNumbers>{formatCount(previous.findingCount)}</Text>,
+        after: <Text hasTabularNumbers>{formatCount(rev.findingCount)}</Text>,
       });
     }
   }
@@ -321,7 +325,7 @@ function diffAuditRevisions(
   for (const finding of addedFindings) {
     changes.push({
       key: `finding:${finding.id}`,
-      label: "Finding recorded",
+      label: auditText("findingRecorded"),
       after: (
         <InlineRow>
           <Text>{finding.title}</Text>
@@ -349,6 +353,7 @@ export function InternalAuditRevisionItem({
   controlLabels?: ReadonlyMap<string, string>;
   scopeEntryLabels?: ReadonlyMap<string, string>;
 }) {
+  const { t: auditT } = useTranslation("audit-review");
   const changes = diffAuditRevisions(rev, previous, findings, formatFramework, controlLabels, scopeEntryLabels);
   const hasUnseenFields = previous !== undefined && (
     rev.auditedControlIds === null
@@ -357,45 +362,45 @@ export function InternalAuditRevisionItem({
     || previous.scopeEntryIds === null
   );
   const snapshot: SnapshotFact[] = [
-    { key: "status", label: "Status", value: <AuditStatusText status={rev.status} /> },
-    { key: "title", label: "Title", value: <Text>{rev.title}</Text> },
+    { key: "status", label: auditT("status"), value: <AuditStatusText status={rev.status} /> },
+    { key: "title", label: auditT("title"), value: <Text>{rev.title}</Text> },
     {
       key: "auditor",
-      label: "Auditor",
+      label: auditT("auditor"),
       value: renderAuditorValue(rev, false),
     },
-    { key: "plannedDate", label: "Planned date", value: <DateText value={rev.plannedDate} /> },
-    ...(rev.auditDate ? [{ key: "auditDate", label: "Audit date", value: <DateText value={rev.auditDate} /> }] : []),
-    { key: "scope", label: "Scope", value: <WrittenText>{rev.scope}</WrittenText> },
-    { key: "criteria", label: "Criteria", value: <WrittenText>{rev.criteria}</WrittenText> },
-    { key: "independenceNote", label: "Independence note", value: <WrittenText>{rev.independenceNote}</WrittenText> },
+    { key: "plannedDate", label: auditT("plannedDate"), value: <DateText value={rev.plannedDate} /> },
+    ...(rev.auditDate ? [{ key: "auditDate", label: auditT("auditDate"), value: <DateText value={rev.auditDate} /> }] : []),
+    { key: "scope", label: auditT("scope"), value: <WrittenText>{rev.scope}</WrittenText> },
+    { key: "criteria", label: auditT("criteria"), value: <WrittenText>{rev.criteria}</WrittenText> },
+    { key: "independenceNote", label: auditT("independenceNote"), value: <WrittenText>{rev.independenceNote}</WrittenText> },
     ...(rev.independenceConflictReason
-      ? [{ key: "independenceConflictReason", label: "Independence conflict reason", value: <WrittenText>{rev.independenceConflictReason}</WrittenText> }]
+      ? [{ key: "independenceConflictReason", label: auditT("independenceConflictReason"), value: <WrittenText>{rev.independenceConflictReason}</WrittenText> }]
       : []),
     ...(rev.testingGuardrails
-      ? [{ key: "testingGuardrails", label: "Safe testing boundaries", value: <WrittenText>{rev.testingGuardrails}</WrittenText> }]
+      ? [{ key: "testingGuardrails", label: auditT("safeTestingBoundaries"), value: <WrittenText>{rev.testingGuardrails}</WrittenText> }]
       : []),
     ...(rev.frameworkCodes.length > 0
-      ? [{ key: "frameworks", label: "Framework references", value: <Text>{rev.frameworkCodes.map(formatFramework).join(", ")}</Text> }]
+      ? [{ key: "frameworks", label: auditT("frameworkReferences"), value: <Text>{rev.frameworkCodes.map(formatFramework).join(", ")}</Text> }]
       : []),
     ...(rev.auditedControlIds && rev.auditedControlIds.length > 0
-      ? [{ key: "auditedControls", label: "Audited controls", value: <Text>{formatIdList(rev.auditedControlIds, controlLabels, "Control ")}</Text> }]
+      ? [{ key: "auditedControls", label: auditT("auditedControls"), value: <Text>{formatIdList(rev.auditedControlIds, controlLabels, "controlReference")}</Text> }]
       : []),
     ...(rev.scopeEntryIds && rev.scopeEntryIds.length > 0
-      ? [{ key: "scopeEntries", label: "Program scope entries", value: <Text>{formatIdList(rev.scopeEntryIds, scopeEntryLabels, "Scope entry ")}</Text> }]
+      ? [{ key: "scopeEntries", label: auditT("programScopeEntries"), value: <Text>{formatIdList(rev.scopeEntryIds, scopeEntryLabels, "scopeReference")}</Text> }]
       : []),
-    ...(rev.areasCovered ? [{ key: "areas", label: "Areas covered", value: <WrittenText>{rev.areasCovered}</WrittenText> }] : []),
-    ...(rev.evidenceReviewed ? [{ key: "evidence", label: "Evidence reviewed", value: <WrittenText>{rev.evidenceReviewed}</WrittenText> }] : []),
-    ...(rev.summary ? [{ key: "summary", label: "Summary", value: <WrittenText>{rev.summary}</WrittenText> }] : []),
+    ...(rev.areasCovered ? [{ key: "areas", label: auditT("areasCovered"), value: <WrittenText>{rev.areasCovered}</WrittenText> }] : []),
+    ...(rev.evidenceReviewed ? [{ key: "evidence", label: auditT("evidenceReviewed"), value: <WrittenText>{rev.evidenceReviewed}</WrittenText> }] : []),
+    ...(rev.summary ? [{ key: "summary", label: auditT("summary"), value: <WrittenText>{rev.summary}</WrittenText> }] : []),
   ];
 
   return (
     <TimelineEntry
-      title={`Revision ${rev.revision}`}
+      title={auditT("revisionNumber", { revision: formatCount(rev.revision) })}
       status={<AuditStatusText status={rev.status} />}
       meta={[
-        rev.revision === 1 && "Created",
-        rev.revisedBy ? personName(rev.revisedBy) : "Recorded",
+        rev.revision === 1 && auditT("created"),
+        rev.revisedBy ? personName(rev.revisedBy) : auditT("recorded"),
         <DateText key="at" value={rev.revisedAt} withTime />,
       ]}
       changes={rev.revision > 1 ? changes : undefined}
@@ -417,18 +422,18 @@ function diffReviewRevisions(
   if (rev.status !== previous.status) {
     changes.push({
       key: "status",
-      label: "Status",
+      label: auditText("status"),
       before: <ReviewStatusText status={previous.status} />,
       after: <ReviewStatusText status={rev.status} />,
     });
   }
   if (rev.title !== previous.title) {
-    changes.push({ key: "title", label: "Title", before: <Text>{previous.title}</Text>, after: <Text>{rev.title}</Text> });
+    changes.push({ key: "title", label: auditText("title"), before: <Text>{previous.title}</Text>, after: <Text>{rev.title}</Text> });
   }
   if (rev.reviewDate !== previous.reviewDate) {
     changes.push({
       key: "reviewDate",
-      label: "Meeting date",
+      label: auditText("meetingDate"),
       before: <DateText value={previous.reviewDate} />,
       after: <DateText value={rev.reviewDate} />,
     });
@@ -436,7 +441,7 @@ function diffReviewRevisions(
   if (norm(rev.summary) !== norm(previous.summary)) {
     changes.push({
       key: "summary",
-      label: "Summary",
+      label: auditText("summary"),
       isProse: true,
       before: previous.summary ? <WrittenText>{previous.summary}</WrittenText> : <Absent />,
       after: rev.summary ? <WrittenText>{rev.summary}</WrittenText> : <Absent />,
@@ -450,7 +455,7 @@ function diffReviewRevisions(
     const nextAttendees = showLinkage ? formatAttendeesText(rev.attendees, true) : nextPlain;
     changes.push({
       key: "attendees",
-      label: "Attendees",
+      label: auditText("attendees"),
       before: prevAttendees ? <Text>{prevAttendees}</Text> : <Absent />,
       after: nextAttendees ? <Text>{nextAttendees}</Text> : <Absent />,
     });
@@ -477,7 +482,7 @@ function diffReviewRevisions(
   if (prevDecisions !== nextDecisions) {
     changes.push({
       key: "decisions",
-      label: "Decisions",
+      label: auditText("decisions"),
       isProse: true,
       before: prevDecisions ? <WrittenText>{prevDecisions}</WrittenText> : <Absent />,
       after: nextDecisions ? <WrittenText>{nextDecisions}</WrittenText> : <Absent />,
@@ -493,7 +498,7 @@ function diffReviewRevisions(
   ) {
     changes.push({
       key: "actions",
-      label: "Assigned actions",
+      label: auditText("assignedActions"),
       before: previous.actionsCount > 0
         ? <Text hasTabularNumbers>{formatActionCounts(previous.actionsCount, previous.openActionsCount)}</Text>
         : <Absent />,
@@ -510,12 +515,12 @@ function diffReviewRevisions(
   ) {
     changes.push({
       key: "internalAuditIds",
-      label: "Linked internal audits",
+      label: auditText("linkedInternalAudits"),
       before: previous.internalAuditIds.length > 0
-        ? <Text>{formatIdList(previous.internalAuditIds, auditLabels, "IA-")}</Text>
+        ? <Text>{formatIdList(previous.internalAuditIds, auditLabels, "auditId")}</Text>
         : <Absent />,
       after: rev.internalAuditIds.length > 0
-        ? <Text>{formatIdList(rev.internalAuditIds, auditLabels, "IA-")}</Text>
+        ? <Text>{formatIdList(rev.internalAuditIds, auditLabels, "auditId")}</Text>
         : <Absent />,
     });
   }
@@ -527,12 +532,12 @@ function diffReviewRevisions(
   ) {
     changes.push({
       key: "nonconformityIds",
-      label: "Linked corrective actions",
+      label: auditText("linkedCorrectiveActions"),
       before: previous.nonconformityIds.length > 0
-        ? <Text>{formatIdList(previous.nonconformityIds, nonconformityLabels, "NC-")}</Text>
+        ? <Text>{formatIdList(previous.nonconformityIds, nonconformityLabels, "actionId")}</Text>
         : <Absent />,
       after: rev.nonconformityIds.length > 0
-        ? <Text>{formatIdList(rev.nonconformityIds, nonconformityLabels, "NC-")}</Text>
+        ? <Text>{formatIdList(rev.nonconformityIds, nonconformityLabels, "actionId")}</Text>
         : <Absent />,
     });
   }
@@ -553,6 +558,7 @@ export function ManagementReviewRevisionItem({
   nonconformityLabels?: ReadonlyMap<string, string>;
   isScopedView?: boolean;
 }) {
+  const { t: auditT } = useTranslation("audit-review");
   const changes = diffReviewRevisions(rev, previous, auditLabels, nonconformityLabels);
   const hasUnseenFields = previous !== undefined && (
     isScopedView
@@ -567,34 +573,34 @@ export function ManagementReviewRevisionItem({
   );
   const coveredCount = rev.addressedCount + rev.notApplicableCount;
   const snapshot: SnapshotFact[] = [
-    { key: "status", label: "Status", value: <ReviewStatusText status={rev.status} /> },
-    { key: "title", label: "Title", value: <Text>{rev.title}</Text> },
-    { key: "reviewDate", label: "Meeting date", value: <DateText value={rev.reviewDate} /> },
+    { key: "status", label: auditT("status"), value: <ReviewStatusText status={rev.status} /> },
+    { key: "title", label: auditT("title"), value: <Text>{rev.title}</Text> },
+    { key: "reviewDate", label: auditT("meetingDate"), value: <DateText value={rev.reviewDate} /> },
     {
       key: "inputs",
-      label: "Topics covered",
-      value: <Text hasTabularNumbers>{coveredCount} of {MANAGEMENT_REVIEW_INPUTS.length}</Text>,
+      label: auditT("topicsCovered"),
+      value: <Text hasTabularNumbers>{auditT("topicRatio", { covered: formatCount(coveredCount), total: formatCount(MANAGEMENT_REVIEW_INPUTS.length) })}</Text>,
     },
     ...(rev.attendees.length > 0
-      ? [{ key: "attendees", label: "Attendees", value: <Text>{formatAttendeesText(rev.attendees)}</Text> }]
+      ? [{ key: "attendees", label: auditT("attendees"), value: <Text>{formatAttendeesText(rev.attendees)}</Text> }]
       : []),
     ...(rev.decisions.length > 0
-      ? [{ key: "decisions", label: "Decisions", value: <WrittenText>{rev.decisions.map(formatDecisionText).join("\n")}</WrittenText> }]
+      ? [{ key: "decisions", label: auditT("decisions"), value: <WrittenText>{rev.decisions.map(formatDecisionText).join("\n")}</WrittenText> }]
       : []),
     ...(rev.actionsCount !== null && rev.openActionsCount !== null && rev.actionsCount > 0
       ? [{
           key: "actions",
-          label: "Assigned actions",
+          label: auditT("assignedActions"),
           value: <Text hasTabularNumbers>{formatActionCounts(rev.actionsCount, rev.openActionsCount)}</Text>,
         }]
       : []),
     ...(rev.internalAuditIds && rev.internalAuditIds.length > 0
-      ? [{ key: "internalAudits", label: "Linked internal audits", value: <Text>{formatIdList(rev.internalAuditIds, auditLabels, "IA-")}</Text> }]
+      ? [{ key: "internalAudits", label: auditT("linkedInternalAudits"), value: <Text>{formatIdList(rev.internalAuditIds, auditLabels, "auditId")}</Text> }]
       : []),
     ...(rev.nonconformityIds && rev.nonconformityIds.length > 0
-      ? [{ key: "nonconformities", label: "Linked corrective actions", value: <Text>{formatIdList(rev.nonconformityIds, nonconformityLabels, "NC-")}</Text> }]
+      ? [{ key: "nonconformities", label: auditT("linkedCorrectiveActions"), value: <Text>{formatIdList(rev.nonconformityIds, nonconformityLabels, "actionId")}</Text> }]
       : []),
-    ...(rev.summary ? [{ key: "summary", label: "Summary", value: <WrittenText>{rev.summary}</WrittenText> }] : []),
+    ...(rev.summary ? [{ key: "summary", label: auditT("summary"), value: <WrittenText>{rev.summary}</WrittenText> }] : []),
     ...rev.inputs
       .filter((item) => item.status !== "pending")
       .map((item) => ({
@@ -606,13 +612,13 @@ export function ManagementReviewRevisionItem({
 
   return (
     <TimelineEntry
-      title={`Revision ${rev.revision}`}
+      title={auditT("revisionNumber", { revision: formatCount(rev.revision) })}
       status={<ReviewStatusText status={rev.status} />}
       meta={[
-        rev.revision === 1 && "Created",
-        rev.revisedBy ? personName(rev.revisedBy) : "Recorded",
+        rev.revision === 1 && auditT("created"),
+        rev.revisedBy ? personName(rev.revisedBy) : auditT("recorded"),
         <DateText key="at" value={rev.revisedAt} withTime />,
-        `${coveredCount} of ${MANAGEMENT_REVIEW_INPUTS.length} topics covered`,
+        auditT("topicsCoveredCount", { covered: formatCount(coveredCount), total: formatCount(MANAGEMENT_REVIEW_INPUTS.length) }),
       ]}
       changes={rev.revision > 1 ? changes : undefined}
       noChanges={rev.revision > 1 ? noChangesText(previous !== undefined, hasUnseenFields) : undefined}
@@ -633,18 +639,18 @@ function diffNonconformityRevisions(
     if (rev.status !== previous.status) {
       changes.push({
         key: "status",
-        label: "Status",
+        label: translate("status"),
         before: <NonconformityStatusText status={previous.status} />,
         after: <NonconformityStatusText status={rev.status} />,
       });
     }
     if (rev.title !== previous.title) {
-      changes.push({ key: "title", label: "Title", before: <Text>{previous.title}</Text>, after: <Text>{rev.title}</Text> });
+      changes.push({ key: "title", label: translate("title"), before: <Text>{previous.title}</Text>, after: <Text>{rev.title}</Text> });
     }
     if (rev.severity !== previous.severity) {
       changes.push({
         key: "severity",
-        label: "Severity",
+        label: translate("severity"),
         before: <Text>{SEVERITY_LABELS[previous.severity]}</Text>,
         after: <Text>{SEVERITY_LABELS[rev.severity]}</Text>,
       });
@@ -652,7 +658,7 @@ function diffNonconformityRevisions(
     if (rev.ownerMemberId !== previous.ownerMemberId) {
       changes.push({
         key: "owner",
-        label: "Owner",
+        label: translate("owner"),
         before: <Person person={previous.owner} inline />,
         after: <Person person={rev.owner} inline />,
       });
@@ -660,7 +666,7 @@ function diffNonconformityRevisions(
     if (rev.dueOn !== previous.dueOn) {
       changes.push({
         key: "dueOn",
-        label: "Due date",
+        label: translate("dueDate"),
         before: <DateText value={previous.dueOn} />,
         after: <DateText value={rev.dueOn} />,
       });
@@ -668,7 +674,7 @@ function diffNonconformityRevisions(
     if (norm(rev.dueReason) !== norm(previous.dueReason)) {
       changes.push({
         key: "dueReason",
-        label: "Due date note",
+        label: translate("dueDateNote"),
         isProse: true,
         before: previous.dueReason ? <WrittenText>{previous.dueReason}</WrittenText> : <Absent />,
         after: rev.dueReason ? <WrittenText>{rev.dueReason}</WrittenText> : <Absent />,
@@ -677,15 +683,15 @@ function diffNonconformityRevisions(
     if ((rev.controlId ?? null) !== (previous.controlId ?? null)) {
       changes.push({
         key: "control",
-        label: "Related control",
-        before: previous.controlId ? <Text>{previous.controlTitle ?? `Control ${previous.controlId}`}</Text> : <Absent />,
-        after: rev.controlId ? <Text>{rev.controlTitle ?? `Control ${rev.controlId}`}</Text> : <Absent />,
+        label: translate("relatedControl"),
+        before: previous.controlId ? <Text>{previous.controlTitle ?? translate("controlReference", { controlId: previous.controlId })}</Text> : <Absent />,
+        after: rev.controlId ? <Text>{rev.controlTitle ?? translate("controlReference", { controlId: rev.controlId })}</Text> : <Absent />,
       });
     }
     if (norm(rev.description) !== norm(previous.description)) {
       changes.push({
         key: "description",
-        label: "Description",
+        label: translate("description"),
         isProse: true,
         before: <WrittenText>{previous.description}</WrittenText>,
         after: <WrittenText>{rev.description}</WrittenText>,
@@ -694,7 +700,7 @@ function diffNonconformityRevisions(
     if (norm(rev.correction) !== norm(previous.correction)) {
       changes.push({
         key: "correction",
-        label: "Immediate correction",
+        label: translate("immediateCorrection"),
         isProse: true,
         before: previous.correction ? <WrittenText>{previous.correction}</WrittenText> : <Absent />,
         after: rev.correction ? <WrittenText>{rev.correction}</WrittenText> : <Absent />,
@@ -703,7 +709,7 @@ function diffNonconformityRevisions(
     if (norm(rev.rootCause) !== norm(previous.rootCause)) {
       changes.push({
         key: "rootCause",
-        label: "Root cause",
+        label: translate("rootCause"),
         isProse: true,
         before: previous.rootCause ? <WrittenText>{previous.rootCause}</WrittenText> : <Absent />,
         after: rev.rootCause ? <WrittenText>{rev.rootCause}</WrittenText> : <Absent />,
@@ -712,7 +718,7 @@ function diffNonconformityRevisions(
     if (norm(rev.correctiveAction) !== norm(previous.correctiveAction)) {
       changes.push({
         key: "correctiveAction",
-        label: "Corrective action",
+        label: translate("correctiveAction"),
         isProse: true,
         before: previous.correctiveAction ? <WrittenText>{previous.correctiveAction}</WrittenText> : <Absent />,
         after: rev.correctiveAction ? <WrittenText>{rev.correctiveAction}</WrittenText> : <Absent />,
@@ -726,9 +732,9 @@ function diffNonconformityRevisions(
     ) {
       changes.push({
         key: "effectivenessReviewsCount",
-        label: "Effectiveness reviews",
-        before: <Text hasTabularNumbers>{previous.effectivenessReviewsCount}</Text>,
-        after: <Text hasTabularNumbers>{rev.effectivenessReviewsCount}</Text>,
+        label: translate("effectivenessReviews"),
+        before: <Text hasTabularNumbers>{formatCount(previous.effectivenessReviewsCount)}</Text>,
+        after: <Text hasTabularNumbers>{formatCount(rev.effectivenessReviewsCount)}</Text>,
       });
     }
   }
@@ -736,7 +742,7 @@ function diffNonconformityRevisions(
   for (const review of addedReviews) {
     changes.push({
       key: `effectiveness:${review.id}`,
-      label: "Effectiveness review",
+      label: translate("effectivenessReview"),
       after: (
         <TightStack>
           <EffectivenessOutcomeText outcome={review.outcome} />
@@ -758,33 +764,34 @@ export function NonconformityRevisionItem({
   previous: Nonconformity | undefined;
   effectivenessReviews: readonly EffectivenessReview[];
 }) {
+  const { t } = useTranslation("incidents-actions-registers");
   const changes = diffNonconformityRevisions(rev, previous, effectivenessReviews);
   const snapshot: SnapshotFact[] = [
-    { key: "status", label: "Status", value: <NonconformityStatusText status={rev.status} /> },
-    { key: "title", label: "Title", value: <Text>{rev.title}</Text> },
-    { key: "severity", label: "Severity", value: <Text>{SEVERITY_LABELS[rev.severity]}</Text> },
-    { key: "owner", label: "Owner", value: <Person person={rev.owner} inline /> },
-    { key: "dueOn", label: "Due date", value: <DateText value={rev.dueOn} /> },
+    { key: "status", label: t("status"), value: <NonconformityStatusText status={rev.status} /> },
+    { key: "title", label: t("title"), value: <Text>{rev.title}</Text> },
+    { key: "severity", label: t("severity"), value: <Text>{SEVERITY_LABELS[rev.severity]}</Text> },
+    { key: "owner", label: t("owner"), value: <Person person={rev.owner} inline /> },
+    { key: "dueOn", label: t("dueDate"), value: <DateText value={rev.dueOn} /> },
     ...(rev.controlId
-      ? [{ key: "control", label: "Related control", value: <Text>{rev.controlTitle ?? `Control ${rev.controlId}`}</Text> }]
+      ? [{ key: "control", label: t("relatedControl"), value: <Text>{rev.controlTitle ?? t("controlReference", { controlId: rev.controlId })}</Text> }]
       : []),
-    { key: "description", label: "Description", value: <WrittenText>{rev.description}</WrittenText> },
-    ...(rev.correction ? [{ key: "correction", label: "Immediate correction", value: <WrittenText>{rev.correction}</WrittenText> }] : []),
-    ...(rev.rootCause ? [{ key: "rootCause", label: "Root cause", value: <WrittenText>{rev.rootCause}</WrittenText> }] : []),
-    ...(rev.correctiveAction ? [{ key: "correctiveAction", label: "Corrective action", value: <WrittenText>{rev.correctiveAction}</WrittenText> }] : []),
-    ...(rev.dueReason ? [{ key: "dueReason", label: "Due date note", value: <WrittenText>{rev.dueReason}</WrittenText> }] : []),
+    { key: "description", label: t("description"), value: <WrittenText>{rev.description}</WrittenText> },
+    ...(rev.correction ? [{ key: "correction", label: t("immediateCorrection"), value: <WrittenText>{rev.correction}</WrittenText> }] : []),
+    ...(rev.rootCause ? [{ key: "rootCause", label: t("rootCause"), value: <WrittenText>{rev.rootCause}</WrittenText> }] : []),
+    ...(rev.correctiveAction ? [{ key: "correctiveAction", label: t("correctiveAction"), value: <WrittenText>{rev.correctiveAction}</WrittenText> }] : []),
+    ...(rev.dueReason ? [{ key: "dueReason", label: t("dueDateNote"), value: <WrittenText>{rev.dueReason}</WrittenText> }] : []),
   ];
 
   return (
     <TimelineEntry
-      title={`Revision ${rev.revision}`}
+      title={t("revisionNumberLabel", { revision: formatCount(rev.revision) })}
       status={<NonconformityStatusText status={rev.status} />}
       meta={[
-        rev.revision === 1 && "Created",
-        rev.handover && "Handed over",
-        rev.revisedBy ? personName(rev.revisedBy) : "Recorded",
+        rev.revision === 1 && t("created"),
+        rev.handover && t("handedOver"),
+        rev.revisedBy ? personName(rev.revisedBy) : t("recorded"),
         <DateText key="at" value={rev.revisedAt} withTime />,
-        <Fragment key="due">Due <DateText value={rev.dueOn} /></Fragment>,
+        <Fragment key="due"><Trans ns="incidents-actions-registers" i18nKey="dueDateText" components={{ date: <DateText value={rev.dueOn} /> }} /></Fragment>,
       ]}
       changes={rev.revision > 1 ? changes : undefined}
       noChanges={rev.revision > 1 ? noChangesText(previous !== undefined, false) : undefined}

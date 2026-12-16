@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -8,10 +10,11 @@ import { applicabilityLabels, implementationLabels, type StatementEntry } from "
 
 /** Revision, then the implementation status once one is recorded. */
 export function StatementEntryMeta({ entry }: { entry: StatementEntry }) {
+  const { t } = useTranslation("audit-review");
   return (
     <InlineFacts
       items={[
-        `Revision ${entry.controlRevision}`,
+        t("revisionNumber", { revision: formatCount(entry.controlRevision) }),
         entry.implementationStatus ? implementationLabels[entry.implementationStatus] : false,
       ]}
     />
@@ -25,15 +28,16 @@ export function StatementDecision({ entry }: { entry: StatementEntry }) {
 
 /** The statement's own rationale, the control's rationale (muted, named when both exist), and the control's scope. */
 function EntryBody({ entry }: { entry: StatementEntry }) {
+  const { t } = useTranslation("audit-review");
   return (
     <>
       {entry.rationale && <WrittenText>{entry.rationale}</WrittenText>}
       {entry.controlApplicabilityRationale && (
         <WrittenText color="secondary">
-          {entry.rationale ? `Control rationale: ${entry.controlApplicabilityRationale}` : entry.controlApplicabilityRationale}
+          {entry.rationale ? t("rationaleText", { rationale: entry.controlApplicabilityRationale }) : entry.controlApplicabilityRationale}
         </WrittenText>
       )}
-      <WrittenText color="secondary">Scope: {entry.controlScope}</WrittenText>
+      <WrittenText color="secondary">{t("scopeText", { scope: entry.controlScope })}</WrittenText>
     </>
   );
 }
@@ -68,11 +72,12 @@ export default function StatementControlList({
   activeControlId?: string | null;
   originLabel?: string;
 }) {
+  const { t } = useTranslation("audit-review");
   const usePeek = !useIsNarrow();
 
   const rows = (
     <OriginScope origin={controlHref ? originLabel : undefined}>
-      <Rows aria-label="Statement controls">
+      <Rows aria-label={t("statementControls")}>
         {entries.map((entry) => (
           <ListRow
             key={entry.controlId}
@@ -96,8 +101,8 @@ export default function StatementControlList({
     <TightStack>
       <Text as="p" type="supporting" color="secondary" hasTabularNumbers>
         {pageStart !== undefined && (pageStart > 0 || entries.length < total)
-          ? `Showing ${entries.length > 0 ? pageStart + 1 : 0}–${pageStart + entries.length} of ${total} ${total === 1 ? "control" : "controls"}`
-          : `${entries.length} of ${total} ${total === 1 ? "control" : "controls"}`}
+          ? t("showingControls", { start: formatCount(entries.length > 0 ? pageStart + 1 : 0), end: formatCount(pageStart + entries.length), count: total, total: formatCount(total) })
+          : t("controlRange", { shown: formatCount(entries.length), count: total, total: formatCount(total) })}
       </Text>
       {rows}
     </TightStack>

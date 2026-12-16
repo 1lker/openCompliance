@@ -118,6 +118,8 @@ pub enum Unstampable {
     Encrypted,
     /// The file cannot be read as a PDF whose every page the line reaches.
     Unreadable,
+    /// The server cannot establish enough memory to start the stamp safely.
+    InsufficientMemory,
 }
 
 impl Unstampable {
@@ -126,6 +128,7 @@ impl Unstampable {
             Self::TooLarge => ErrorCode::PdfTooLarge,
             Self::Encrypted => ErrorCode::PdfEncrypted,
             Self::Unreadable => ErrorCode::PdfUnreadable,
+            Self::InsufficientMemory => ErrorCode::PdfInsufficientMemory,
         }
     }
 }
@@ -149,32 +152,47 @@ pub(crate) fn stamps(content_type: &str) -> bool {
     content_type.eq_ignore_ascii_case(PDF_MEDIA_TYPE)
 }
 
-/// The bytes a grant download serves: a PDF with `line` on every page, any other file as stored.
-pub(crate) async fn served(
-    content_type: &str,
-    bytes: Vec<u8>,
-    line: String,
-) -> Result<Vec<u8>, Unstampable> {
-    if !stamps(content_type) {
-        return Ok(bytes);
-    }
-    off_the_workers(line, bytes).await
+/// Reserve capacity before loading the blob, without holding a database connection.
+pub(crate) struct StampSlot(Option<tokio::sync::OwnedSemaphorePermit>);
+
+pub(crate) async fn reserve(content_type: &str) -> StampSlot {
+    let permit = if stamps(content_type) {
+        Some(
+            Arc::clone(&STAMPS)
+                .acquire_owned()
+                .await
+                .expect("the stamp semaphore is never closed"),
+        )
+    } else {
+        None
+    };
+    StampSlot(permit)
 }
 
-/// Whether every grant download of this file can carry its line: the stamp runs with the longest
-/// line a download can have, in every printable ASCII letter, so that its font is as large as an
-/// address's, on the day whose date the line prints longest this year.
-pub(crate) async fn check(content_type: &str, bytes: Vec<u8>) -> Result<(), Unstampable> {
-    if !stamps(content_type) {
-        return Ok(());
+impl StampSlot {
+    /// The bytes a grant download serves: a PDF with `line` on every page, any other file as stored.
+    pub(crate) async fn served(self, bytes: Vec<u8>, line: String) -> Result<Vec<u8>, Unstampable> {
+        let Some(slot) = self.0 else {
+            return Ok(bytes);
+        };
+        off_the_workers(slot, line, bytes).await
     }
-    let letters = || ('!'..='~').cycle();
-    let longest = line(
-        &letters().take(EMAIL_MAX).collect::<String>(),
-        &letters().take(TITLE_MAX).collect::<String>(),
-        longest_date(Utc::now().year()),
-    );
-    off_the_workers(longest, bytes).await.map(drop)
+
+    /// Whether every grant download of this file can carry its line: the stamp runs with the longest
+    /// line a download can have, in every printable ASCII letter, so that its font is as large as an
+    /// address's, on the day whose date the line prints longest this year.
+    pub(crate) async fn check(self, bytes: Vec<u8>) -> Result<(), Unstampable> {
+        let Some(slot) = self.0 else {
+            return Ok(());
+        };
+        let letters = || ('!'..='~').cycle();
+        let longest = line(
+            &letters().take(EMAIL_MAX).collect::<String>(),
+            &letters().take(TITLE_MAX).collect::<String>(),
+            longest_date(Utc::now().year()),
+        );
+        off_the_workers(slot, longest, bytes).await.map(drop)
+    }
 }
 
 /// The day of `year` whose date the line prints longest: the 28th, which every month has with two
@@ -189,14 +207,14 @@ fn longest_date(year: i32) -> DateTime<Utc> {
 /// Stamps `pdf` with `line` once a stamp slot is free, in a child process, or on a blocking
 /// thread in tests. The slot stays taken until the stamp ends, also when the request that asked
 /// for it is gone; a panic in the PDF library counts as an unreadable file.
-async fn off_the_workers(line: String, pdf: Vec<u8>) -> Result<Vec<u8>, Unstampable> {
+async fn off_the_workers(
+    slot: tokio::sync::OwnedSemaphorePermit,
+    line: String,
+    pdf: Vec<u8>,
+) -> Result<Vec<u8>, Unstampable> {
     if pdf.len() > MAX_WATERMARK_BYTES {
         return Err(Unstampable::TooLarge);
     }
-    let slot = Arc::clone(&STAMPS)
-        .acquire_owned()
-        .await
-        .map_err(|_| Unstampable::Unreadable)?;
     let on_this_process = ON_THIS_PROCESS.load(Ordering::Relaxed);
     tokio::spawn(async move {
         let _slot = slot;

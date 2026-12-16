@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
@@ -56,6 +57,7 @@ export default function PinnedManualEvidence({
   onAuthFailure: (error?: ApiError) => void;
   onEngagementMissing: () => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const [inspection, setInspection] = useState<Inspection>();
   const request = useRef<AbortController | null>(null);
 
@@ -93,7 +95,7 @@ export default function PinnedManualEvidence({
           || (response.evidence.documentDigest ?? null) !== (target.documentDigest ?? null)
         )
       ) {
-        setInspection({ selection, target, result: { kind: "error", message: "The selected custody record does not match this feedback." } });
+        setInspection({ selection, target, result: { kind: "error", message: auditT("theSelectedCustodyRecordDoesNotMatchThisFeedback") } });
         return;
       }
       setInspection({ selection, target, result: { kind: "ready", evidence: response.evidence } });
@@ -107,7 +109,7 @@ export default function PinnedManualEvidence({
       const missing = isNotFoundError(failure);
       setInspection({
         selection, target,
-        result: { kind: "error", message: missing ? "This pinned manual evidence is unavailable." : "Could not load pinned manual evidence." },
+        result: { kind: "error", message: missing ? auditT("thisPinnedManualEvidenceIsUnavailable") : auditT("couldNotLoadPinnedManualEvidence") },
       });
       if (missing) onEngagementMissing();
     }
@@ -121,13 +123,13 @@ export default function PinnedManualEvidence({
 
   return (
     <Region
-      title="Pinned manual evidence"
+      title={auditT("pinnedManualEvidence")}
       headingId="pinned-manual-evidence-heading"
       level={headingLevel}
       isFocusTarget
     >
       <ContentStack>
-        <Rows aria-label="Pinned manual evidence items">
+        <Rows aria-label={auditT("pinnedManualEvidenceItems")}>
           {selections.map((selection) => {
             const key = selectionKey(selection);
             const label = pinnedManualEvidenceLabel(selection);
@@ -144,15 +146,15 @@ export default function PinnedManualEvidence({
                   />
                 ) : undefined}
                 onActivate={() => void inspect(selection)}
-                activateLabel={`Inspect ${label}`}
+                activateLabel={auditT("inspectLabel", { label })}
                 isCurrent={selected}
                 menu={selected && ready && onOpenFeedback ? (
                   <MoreMenu
-                    label={`Review actions for ${label}`}
+                    label={auditT("reviewActionsForLabel", { label })}
                     alignment="end"
                     items={[
                       {
-                        label: "Record disposition",
+                        label: auditT("recordDisposition"),
                         onClick: () => {
                           const target: DispositionSelection = {
                             kind: "manual_evidence",
@@ -165,7 +167,7 @@ export default function PinnedManualEvidence({
                         },
                       },
                       {
-                        label: "Open follow-up",
+                        label: auditT("openFollowUp"),
                         onClick: () => {
                           const target: DispositionSelection = {
                             kind: "manual_evidence",
@@ -184,7 +186,7 @@ export default function PinnedManualEvidence({
             );
           })}
         </Rows>
-        {active?.result.kind === "loading" && <RegionSkeleton label="Loading pinned manual evidence" rows={2} />}
+        {active?.result.kind === "loading" && <RegionSkeleton label={auditT("loadingPinnedManualEvidence")} rows={2} />}
         {ready && <ManualEvidenceMetadata evidence={ready.evidence} canDownload={access.role === "operator"} />}
         {active?.result.kind === "error" && (
           <PageFailure

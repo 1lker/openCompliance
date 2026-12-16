@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { useToast } from "@astryxdesign/core/Toast";
@@ -161,6 +162,7 @@ export function useActionToast(): ActionToast {
       own.clear();
     };
   }, []);
+  const { t } = useTranslation("shell-home");
   return useMemo(() => {
     function action(label: string, run: () => void, dismiss: { current: () => void }) {
       return createElement(Button, {
@@ -177,10 +179,10 @@ export function useActionToast(): ActionToast {
         const uniqueID = `done:${message}`;
         const dismiss = { current: () => {} };
         const endContent = options.undo
-          ? action("Undo", options.undo, dismiss)
+          ? action(t("shell.undo"), options.undo, dismiss)
           : options.href
             ? createElement(Button, {
-                label: "View",
+                label: t("shell.view"),
                 variant: "ghost",
                 href: options.href,
                 onClick: (event: MouseEvent) => {
@@ -206,9 +208,9 @@ export function useActionToast(): ActionToast {
         const uniqueID = `failed:${message}`;
         const dismiss = { current: () => {} };
         const endContent = options.retry
-          ? action("Retry", options.retry, dismiss)
+          ? action(t("shell.retry"), options.retry, dismiss)
           : options.reload
-            ? action("Reload", options.reload, dismiss)
+            ? action(t("shell.reload"), options.reload, dismiss)
             : undefined;
         const hide = showToast({
           body: failedToastBody(message),
@@ -236,5 +238,5 @@ export function useActionToast(): ActionToast {
         });
       },
     };
-  }, [showToast]);
+  }, [showToast, t]);
 }

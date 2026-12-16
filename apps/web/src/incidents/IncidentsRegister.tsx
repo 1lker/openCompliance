@@ -1,3 +1,7 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
+import { Icon } from "@astryxdesign/core/Icon";
+import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -59,7 +63,9 @@ import {
   TimelineEntryDrawer,
   type SingleFactAction,
 } from "./forms";
+import IncidentFollowUps from "./IncidentFollowUps";
 import IncidentPeek from "./IncidentPeek";
+import { incidentListTabs, isListMode, listTabRoute } from "./listTabs";
 import { incidentKeys, useIncidentCacheSync, useIncidentDetail, useIncidentsPage } from "./queries";
 import { reassignIncidentOwners } from "./transport";
 import {
@@ -99,15 +105,27 @@ type ActiveDrawer =
 
 /** Bulk Reassign owner on the Incidents list; closed incidents keep their owner. */
 const incidentOwnerBatch: OwnerBatchRegister<OwnerBatchOutcome<"unchanged" | "closed">> = {
-  noun: { one: "incident", many: "incidents" },
+  noun: { get one() { return translate("incidentNoun"); }, get many() { return translate("incidentsNoun"); } },
   requestPrefix: "incident-owner",
-  describe: (count) => count === 1
-    ? "Choose a new owner for 1 selected incident. If this member already owns it or it is closed, it will be left unchanged."
-    : `Choose a new owner for ${count} selected incidents. Incidents already owned by this member or closed are left unchanged.`,
+  describe: (count) => translate("chooseIncidentOwner", { count, total: formatCount(count) }),
   reassign: reassignIncidentOwners,
 };
 
-export default function IncidentsRegister({
+type IncidentsRegisterProps = {
+  access: WorkspaceAccess;
+  search: string;
+  onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
+  onAccessChange: (error?: ApiError) => void;
+};
+
+/** Incidents: the lists of live incidents and exercises, and the follow-up items of every closing review. */
+export default function IncidentsRegister(props: IncidentsRegisterProps) {
+  const showsFollowUps = parseIncidentsRegisterRoute(props.search).mode === "follow-ups"
+    && meets(props.access, MANAGE_INCIDENTS_REQUIRES);
+  return showsFollowUps ? <IncidentFollowUps {...props} /> : <IncidentsList {...props} />;
+}
+
+function IncidentsList({
   access,
   search,
   onNavigateSearch,
@@ -118,7 +136,12 @@ export default function IncidentsRegister({
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const route = useMemo(() => parseIncidentsRegisterRoute(search), [search]);
+  const { t } = useTranslation("incidents-actions-registers");
+  // The Follow-ups list of a member who may not read it falls back to the incidents.
+  const route = useMemo(() => {
+    const parsed = parseIncidentsRegisterRoute(search);
+    return parsed.mode === "follow-ups" ? { ...parsed, mode: "incidents" as const } : parsed;
+  }, [search]);
   const narrow = useIsNarrow();
   const toast = useActionToast();
   const canManage = meets(access, MANAGE_INCIDENTS_REQUIRES);
@@ -179,7 +202,7 @@ export default function IncidentsRegister({
     getLabel: (incident) => incident.title,
     canReassign: reachesSection(access, "reassignIncidentOwners"),
     register: incidentOwnerBatch,
-    toolbarLabel: "Bulk incident actions",
+    toolbarLabel: t("bulkIncidentActions"),
     scopeKey: savedRowScopeKey,
     tableRef,
     onAccessChange,
@@ -298,7 +321,7 @@ export default function IncidentsRegister({
     const items: MoreMenuProps["items"] = [
       {
         id: "open",
-        label: "Open full record",
+        label: t("openFullRecord"),
         onClick: () => {
           onNavigateSearch(buildIncidentDetailSearch(incident.id, "timeline", returnQuery), { replace: false });
         },
@@ -307,24 +330,24 @@ export default function IncidentsRegister({
     if (!canManage) return items;
     if (incident.state !== "closed") {
       items.push(
-        { id: "owner", label: "Change owner", onClick: () => setSingleFact({ action: "owner", incident }) },
-        { id: "severity", label: "Change severity", onClick: () => setSingleFact({ action: "severity", incident }) },
+        { id: "owner", label: t("changeOwner"), onClick: () => setSingleFact({ action: "owner", incident }) },
+        { id: "severity", label: t("changeSeverity"), onClick: () => setSingleFact({ action: "severity", incident }) },
       );
     }
     items.push(
       {
         id: "state",
-        label: incident.state === "closed" ? "Reopen incident" : "Change status",
+        label: incident.state === "closed" ? t("reopenIncident") : t("changeStatus"),
         onClick: () => setSingleFact({ action: "state", incident }),
       },
-      { id: "engagement", label: "Pin to engagement", onClick: () => setSingleFact({ action: "engagement", incident }) },
+      { id: "engagement", label: t("pinToEngagement"), onClick: () => setSingleFact({ action: "engagement", incident }) },
     );
     if (incident.state !== "closed") {
       items.push(
         { type: "divider" },
         {
           id: "close",
-          label: "Close incident",
+          label: t("closeIncident"),
           onClick: () => setDrawer({
             kind: "close",
             incidentId: incident.id,
@@ -368,7 +391,7 @@ export default function IncidentsRegister({
   // status, and the row's actions in its "…".
   const columns: TableColumn<IncidentSummary>[] = [{
     key: "incident",
-    header: isExercises ? "Exercise" : "Incident",
+    header: isExercises ? t("exercise") : t("incident"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (incident) => (
       <RowSummary
@@ -384,11 +407,11 @@ export default function IncidentsRegister({
           />
         )}
         date={isBreachKind(incident.kind)
-          ? (incident.breach ? <BreachClockFact breach={incident.breach} /> : "Not a breach")
+          ? (incident.breach ? <BreachClockFact breach={incident.breach} /> : t("notABreach"))
           : undefined}
         menu={(
           <MoreMenu
-            label={`More actions for ${incident.title}`}
+            label={t("moreActionsForRecord", { title: incident.title })}
             alignment="end"
             items={rowMenuItems(incident)}
           />
@@ -397,7 +420,6 @@ export default function IncidentsRegister({
     ),
   }];
 
-  const noun = isExercises ? "exercises" : "incidents";
   const currentPageNumber = sorted ? route.page : route.before ? Math.max(cursorTrail.cursors.length, 1) + 1 : 1;
   const pastFirstPage = sorted ? route.page > 1 : route.before !== null;
   const hasMore = sorted ? (page?.hasMore ?? false) : (page?.nextBefore ?? null) !== null;
@@ -405,11 +427,10 @@ export default function IncidentsRegister({
   const pastDeadlineCount = page && !isExercises && !filtered ? page.summary.breachesPastDeadline : 0;
   // The count is a plain number; "of" appears only when this page holds part of what matches. A breach past its
   // 72-hour deadline is counted across every page, in ink, when there is one.
-  const countNoun = page && page.total === 1 ? (isExercises ? "exercise" : "incident") : noun;
   const countText = page
     ? page.total > incidents.length
-      ? `${incidents.length} of ${page.total} ${countNoun}`
-      : `${page.total} ${countNoun}`
+      ? (isExercises ? t("ofExercise", { count: page.total, length: formatCount(incidents.length), total: formatCount(page.total) }) : t("ofIncident", { count: page.total, length: formatCount(incidents.length), total: formatCount(page.total) }))
+      : (isExercises ? t("exerciseCount", { count: page.total, total: formatCount(page.total) }) : t("incidentCount", { count: page.total, total: formatCount(page.total) }))
     : undefined;
   const countFacts = countText && pastDeadlineCount > 0
     ? (
@@ -417,7 +438,7 @@ export default function IncidentsRegister({
         <InlineFacts
           items={[
             countText,
-            <Text key="past-deadline" type="supporting" color="primary">{`${pastDeadlineCount} past the 72-hour deadline`}</Text>,
+            <Text key="past-deadline" type="supporting" color="primary">{t("pastThe72HourDeadline", { pastDeadlineCount: formatCount(pastDeadlineCount) })}</Text>,
           ]}
         />
       </Text>
@@ -427,14 +448,14 @@ export default function IncidentsRegister({
     ? (isExercises ? page.summary.exerciseCount : page.summary.totalIncidents)
     : 0;
   const showFilters = Boolean(page && (filtered || sorted || pastFirstPage || modeTotal > 0 || incidents.length > 0));
-  const searchLabel = isExercises ? "Search exercises" : "Search incidents";
+  const searchLabel = isExercises ? t("searchExercises") : t("searchIncidents");
 
-  const kindOptions = INCIDENT_KINDS.map((value) => ({ value, label: INCIDENT_KIND_LABELS[value] }));
+  const kindOptions = INCIDENT_KINDS.map((value) => ({ value, get label() { return INCIDENT_KIND_LABELS[value]; } }));
   const severityOptions = INCIDENT_SEVERITIES.map((value) => ({
     value,
     label: severityLabel(value, page?.settings),
   }));
-  const stateOptions = INCIDENT_STATES.map((value) => ({ value, label: INCIDENT_STATE_LABELS[value] }));
+  const stateOptions = INCIDENT_STATES.map((value) => ({ value, get label() { return INCIDENT_STATE_LABELS[value]; } }));
 
   const closeIncidentTarget = drawer?.kind === "close"
     ? (drawer.incident ?? (loadedDetail?.id === drawer.incidentId ? loadedDetail : null))
@@ -561,22 +582,22 @@ export default function IncidentsRegister({
       </OverlayPresence>
 
       <OverlayPresence value={canManage && drawer?.kind === "close" && !closeIncidentTarget}>
-        <InfoDrawer title="Close incident" isOpen onClose={() => setDrawer(null)}>
+        <InfoDrawer title={t("closeIncident")} isOpen onClose={() => setDrawer(null)}>
           {detailQuery.notFound ? (
             <EmptyState
               isCompact
               headingLevel={3}
-              title="Incident not found"
-              description="It may not exist, or it may not be shared with you."
+              title={t("incidentNotFound")}
+              description={t("itMayNotExistOrItMay")}
             />
           ) : detailQuery.isError ? (
             <PageFailure
               kind="load"
-              title="Could not load incident."
+              title={t("couldNotLoadIncident")}
               onRetry={detailQuery.retry}
             />
           ) : (
-            <PeekSkeleton label="Loading incident" />
+            <PeekSkeleton label={t("loadingIncident")} />
           )}
         </InfoDrawer>
       </OverlayPresence>
@@ -597,8 +618,8 @@ export default function IncidentsRegister({
 
   // The overlays stay when the register withdraws: a drawer that holds a refused save keeps what was entered.
   if (list.unavailable) {
-    return (
-      <Page type="register" overlays={drawer !== null ? overlays : undefined}>
+    return withRegisterLocale(
+      <Page type="register" title={t("incidents")} overlays={drawer !== null ? overlays : undefined}>
         <PageUnavailable />
       </Page>
     );
@@ -621,27 +642,27 @@ export default function IncidentsRegister({
   const facetSelectors = (
     <>
       <MultiSelector
-        label="Kind"
+        label={t("kind")}
         isLabelHidden
-        placeholder="Kind"
+        placeholder={t("kind")}
         hasClear
         value={route.kinds}
         options={kindOptions}
         onChange={(values) => updateFilters({ kinds: values as IncidentKind[] })}
       />
       <MultiSelector
-        label="Severity"
+        label={t("severity")}
         isLabelHidden
-        placeholder="Severity"
+        placeholder={t("severity")}
         hasClear
         value={route.severities}
         options={severityOptions}
         onChange={(values) => updateFilters({ severities: values as IncidentSeverity[] })}
       />
       <MultiSelector
-        label="Status"
+        label={t("status")}
         isLabelHidden
-        placeholder="Status"
+        placeholder={t("status")}
         hasClear
         value={route.states}
         options={stateOptions}
@@ -651,25 +672,27 @@ export default function IncidentsRegister({
   );
 
   const activeFacetCount = route.kinds.length + route.severities.length + route.states.length;
-  const filterBarLabel = isExercises ? "Filter exercises" : "Filter incidents";
+  const filterBarLabel = isExercises ? t("filterExercises") : t("filterIncidents");
   const sortControl = (
     <SortMenu
+      label={t("sort")}
+      currentOrderLabel={(order) => t("sortOrder", { order })}
       options={INCIDENT_SORT_OPTIONS}
       value={route.sort}
       onChange={(sort) => updateFilters({ sort })}
     />
   );
   const filterBar = showFilters ? (
-    <FilterBar
+    <FilterBar overflowLabels={overflowLabels}
       label={filterBarLabel}
       count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countFacts}
       endContent={sortControl}
     >
       {searchInput}
       {narrow ? (
-        <NarrowFilters activeCount={activeFacetCount}>
-{facetSelectors}
-</NarrowFilters>
+        <NarrowFilters activeCount={activeFacetCount} label={overflowLabels.more} triggerLabel={activeFacetCount ? overflowLabels.trigger(activeFacetCount) : t("filterButton")}>
+          {facetSelectors}
+        </NarrowFilters>
       ) : facetSelectors}
     </FilterBar>
   ) : undefined;
@@ -677,23 +700,17 @@ export default function IncidentsRegister({
   // Live incidents and exercises are the tabs row; the list's search, filters and count sit at its right end
   // (tabs.md, toolbar.md).
   const selectMode = (value: string) => {
-    updateFilters({ mode: value === "exercises" ? "exercises" : "incidents", peekId: null });
+    if (!isListMode(value)) return;
+    if (value === "follow-ups") {
+      onNavigateSearch(buildIncidentsRegisterSearch(listTabRoute(route, value)), { replace: true, settled: true });
+      return;
+    }
+    updateFilters({ mode: value, peekId: null });
   };
   const listTabs = page ? (
     <ViewTabs
-      label="Incident lists"
-      tabs={[
-        {
-          id: "incidents",
-          label: "Incidents",
-          href: incidentsRegisterHref({ ...route, mode: "incidents", before: null, page: 1, peekId: null, openCreate: false }),
-        },
-        {
-          id: "exercises",
-          label: "Exercises",
-          href: incidentsRegisterHref({ ...route, mode: "exercises", before: null, page: 1, peekId: null, openCreate: false }),
-        },
-      ]}
+      label={t("incidentLists")}
+      tabs={incidentListTabs(route, canManage)}
       currentId={route.mode}
       onSelect={selectMode}
       end={filterBar}
@@ -704,29 +721,31 @@ export default function IncidentsRegister({
     <SelectionToolbarSlot filterBar={listTabs} selectionToolbar={!isAutoHeight ? ownerBatch.selectionToolbar : undefined} />
   ) : undefined;
 
-  return (
+  return withRegisterLocale(
     <Page
       type="register"
+      title={t("incidents")}
       primaryAction={canManage ? (
         <Button
           id="record-incident"
-          label={isExercises ? "Record exercise" : "Record incident"}
+          icon={<Icon icon="oc:add" />}
+          label={isExercises ? t("recordExercise") : t("recordIncident")}
           variant="primary"
           onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}
         />
       ) : undefined}
       secondaryActions={canManage ? (
         <PageHeaderMenu
-          label="More incident actions"
+          label={t("moreIncidentActions")}
           items={[
             {
               id: isExercises ? "record-incident" : "record-exercise",
-              label: isExercises ? "Record incident" : "Record exercise",
+              label: isExercises ? t("recordIncident") : t("recordExercise"),
               onClick: () => setDrawer({ kind: "create", defaultExercise: !isExercises }),
             },
             {
               id: "settings",
-              label: "Incident settings",
+              label: t("incidentSettings"),
               onClick: () => setDrawer({ kind: "settings" }),
             },
           ]}
@@ -742,15 +761,15 @@ export default function IncidentsRegister({
             <PageFailure
               kind="refresh"
               announcement="alert"
-              title="Incidents could not be refreshed."
-              description={list.loadedAt ? undefined : "Showing the last loaded list."}
+              title={t("incidentsCouldNotBeRefreshed")}
+              description={list.loadedAt ? undefined : t("showingTheLastLoadedList")}
               loadedAt={list.loadedAt || undefined}
               onRetry={list.retry}
             />
           ) : (
             <PageFailure
               kind="load"
-              title="Incidents could not be loaded."
+              title={t("incidentsCouldNotBeLoaded")}
               onRetry={list.retry}
             />
           )
@@ -761,7 +780,7 @@ export default function IncidentsRegister({
           <RegisterTable
             kind="records"
             tableRef={tableRef}
-            aria-label={isExercises ? "Exercises" : "Incidents"}
+            aria-label={isExercises ? t("exercises") : t("incidents")}
             aria-busy={list.isFetching}
             data={incidents}
             idKey="id"
@@ -772,7 +791,7 @@ export default function IncidentsRegister({
             onRecentlySavedEnd={clearSaved}
             pagination={(pastFirstPage || hasMore) ? (
               <Pager
-                label="Incident pages"
+                label={t("incidentPages")}
                 page={currentPageNumber}
                 pageSize={REGISTER_PAGE_SIZE}
                 itemCount={incidents.length}
@@ -789,11 +808,11 @@ export default function IncidentsRegister({
           <EmptyState
             isCompact
             headingLevel={3}
-            title={`No ${noun} on this page`}
-            description="The list changed since this page was opened."
+            title={isExercises ? t("noExercisesOnThisPage") : t("noIncidentsOnThisPage")}
+            description={t("theListChangedSinceThisPageWas")}
             actions={
               <Button
-                label="Go to the first page"
+                label={t("goToTheFirstPage")}
                 variant="secondary"
                 onClick={() => updateRoute({ before: null, page: 1 }, { replace: true, settled: true })}
               />
@@ -803,22 +822,22 @@ export default function IncidentsRegister({
           <EmptyState
             isCompact
             headingLevel={2}
-            title={`No ${noun} match`}
-            description="Change or clear the filters to see more records."
-            actions={<Button label="Clear filters" variant="secondary" onClick={clearFilters} />}
+            title={isExercises ? t("noExercisesMatch") : t("noIncidentsMatch")}
+            description={t("changeOrClearTheFiltersToSee")}
+            actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />}
           />
         ) : page && (
           <EmptyState
             isCompact
             headingLevel={2}
-            title={isExercises ? "No exercises recorded yet" : "No incidents recorded yet"}
+            title={isExercises ? t("noExercisesRecordedYet") : t("noIncidentsRecordedYet")}
             description={isExercises
               ? (canManage
-                ? "Record a tabletop drill or recovery exercise separately from live incidents."
-                : "Exercises shared through your audit engagements appear here.")
+                ? t("recordATabletopDrillOrRecoveryExercise")
+                : t("exercisesSharedThroughYourAuditEngagementsAppear"))
               : (canManage
-                ? "Start a record to log response timelines, breach clocks, and follow-up actions."
-                : "Incidents shared through your audit engagements appear here.")}
+                ? t("startARecordToLogResponseTimelines")
+                : t("incidentsSharedThroughYourAuditEngagementsAppear"))}
           />
         )}
       </ContentStack>

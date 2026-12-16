@@ -1,3 +1,4 @@
+import { i18n } from "../../i18n";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Icon } from "@astryxdesign/core/Icon";
@@ -6,6 +7,8 @@ import { VStack } from "@astryxdesign/core/VStack";
 import type { ReactNode } from "react";
 import { Identifier } from "../Identifier";
 import "../ui.css";
+
+const t = i18n.getFixedT(null, "shell-home");
 
 /**
  * A whole-page state for a page that cannot show anything: an address that matches no
@@ -59,18 +62,18 @@ function defaults(kind: FullPageStateKind, grantedBy: string | undefined) {
   switch (kind) {
     case "not-found":
       return {
-        title: "Page not found",
-        description: "This address does not match any page. It may have moved, or the link is incomplete.",
+        title: t("loading.pageNotFound"),
+        description: t("states.thisAddressDoesNotMatchAny"),
       };
     case "load-failed":
       return {
-        title: "Could not load this page",
-        description: "The server did not answer in time. Nothing was changed; try again in a moment.",
+        title: t("states.couldNotLoadThisPage"),
+        description: t("states.theServerDidNotAnswerIn"),
       };
     case "no-access":
       return {
-        title: "You do not have access to this page",
-        description: `Your role in this workspace does not include it. Ask ${grantedBy ?? "an administrator of this workspace"} for access.`,
+        title: t("states.youDoNotHaveAccessTo"),
+        description: t("states.denied", { admin: grantedBy ?? t("states.anAdministratorOfThisWorkspace") }),
       };
   }
 }
@@ -100,17 +103,17 @@ export function FullPageState({
 }: FullPageStateProps) {
   const fallback = defaults(kind, grantedBy);
   const canGoBack = typeof window !== "undefined" && window.history.length > 1;
-  const back = canGoBack ? <Button label="Go back" variant="secondary" onClick={goBack} /> : null;
+  const back = canGoBack ? <Button label={t("states.goBack")} variant="secondary" onClick={goBack} /> : null;
   const homeLink = home ? <Button label={home.label} variant={kind === "load-failed" ? "secondary" : "primary"} href={home.href} /> : null;
   const actions = kind === "load-failed" ? (
     <>
-      {onRetry && <Button label="Retry" variant="primary" isLoading={isRetrying} onClick={onRetry} />}
+      {onRetry && <Button label={t("shell.retry")} variant="primary" isLoading={isRetrying} onClick={onRetry} />}
       {back ?? homeLink}
     </>
   ) : (
     <>
       {kind === "no-access" && onRecheck
-        ? <Button label="Recheck access" variant="secondary" onClick={onRecheck} />
+        ? <Button label={t("states.recheckAccess")} variant="secondary" onClick={onRecheck} />
         : back}
       {homeLink}
     </>
@@ -128,7 +131,7 @@ export function FullPageState({
         {kind === "load-failed" && reference && (
           <Text type="supporting" color="secondary">
             <span className="oc-full-page-state-reference">
-              Reference <Identifier value={shortReference(reference)} label="error reference" isWhole />
+              {t("states.reference")} <Identifier value={shortReference(reference)} label={t("states.errorReference")} isWhole />
             </span>
           </Text>
         )}
@@ -137,7 +140,6 @@ export function FullPageState({
   );
 }
 
-const RECORD_NOT_FOUND_LINE = "It may not exist in this workspace, or it may not be shared with you.";
 
 /**
  * A record page whose record does not exist (or is not shared with the reader): the shared not-found state inside the
@@ -158,7 +160,7 @@ export function RecordNotFound({ title, description, back }: {
       isRecord
       headingLevel={2}
       title={title}
-      description={description ?? RECORD_NOT_FOUND_LINE}
+      description={description ?? t("states.itMayNotExistInThis")}
       home={back}
     />
   );

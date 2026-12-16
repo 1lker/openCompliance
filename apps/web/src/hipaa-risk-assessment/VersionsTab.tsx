@@ -1,5 +1,6 @@
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { useTranslation } from "react-i18next";
 import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { progressFacts, versionDateFact, versionText, VersionStateText } from "./labels";
 import type { VersionSummary } from "./transport";
@@ -14,9 +15,10 @@ export function VersionsTab({ versions, shownVersion, hrefFor }: {
   shownVersion: number;
   hrefFor: (version: number) => string;
 }) {
+  const { t } = useTranslation("privacy");
   const columns: TableColumn<VersionSummary>[] = [{
     key: "version",
-    header: "Version",
+    header: t("hipaa.version"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (version) => (
       <RowSummary
@@ -35,7 +37,7 @@ export function VersionsTab({ versions, shownVersion, hrefFor }: {
   return (
     <RegisterTable
       kind="records"
-      aria-label="Versions"
+      aria-label={t("hipaa.tabs.versions")}
       data={versions}
       idKey="version"
       columns={columns}

@@ -1,3 +1,4 @@
+import { translate } from "../i18n/auditEngagements";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { sameMemberScope } from "../shared/access";
@@ -163,11 +164,11 @@ export function useAuditEngagements({
         setLoadingPage(false);
         if (isTurn) {
           failedTurnRef.current = targetCursors;
-          setErrorMessage("Could not load that page of audit engagements.");
+          setErrorMessage(translate("couldNotLoadThatPageOfAuditEngagements"));
         } else if (hasLoadedRef.current) {
           setStale(true);
         } else {
-          setErrorMessage("Could not load audit engagements.");
+          setErrorMessage(translate("couldNotLoadAuditEngagements"));
         }
       },
     );

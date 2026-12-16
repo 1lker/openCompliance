@@ -1,3 +1,7 @@
+import { useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
+import { Button } from "@astryxdesign/core/Button";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { i18n } from "../i18n";
 import { Scenarios } from "./Scenarios";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -5,15 +9,16 @@ import { Text } from "@astryxdesign/core/Text";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
 import { MemberPerson } from "../people/useMemberPeople";
-import { personInSentence, ScopePageActions } from "../program-scope/ScopeRecords";
+import { personInSentence } from "../program-scope/ScopeRecords";
 import { isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import {
+  Actions,
   ContentStack,
+  PageFailure,
   DividerRows,
   EmptyState,
   Facts,
@@ -43,19 +48,20 @@ interface RiskFieldRow {
 }
 
 function Absent() {
-  return <Text color="secondary">None</Text>;
+  const { t } = useTranslation("policies-risks-checks");
+  return <Text color="secondary">{t("risks.none")}</Text>;
 }
 
 const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
   {
     key: "title",
-    label: "Title",
+    get label() { return translate("risks.title"); },
     read: (risk) => risk.title,
     show: (risk) => <Text>{risk.title}</Text>,
   },
   {
     key: "riskStatement",
-    label: "Risk statement",
+    get label() { return translate("risks.statement"); },
     read: (risk) => risk.riskStatement,
     show: (risk) => <WrittenText>{risk.riskStatement}</WrittenText>,
   },
@@ -67,13 +73,13 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
   },
   {
     key: "owner",
-    label: "Owner",
+    get label() { return translate("risks.owner"); },
     read: (risk) => `${risk.ownerMemberId}:${risk.ownerActive ? "1" : "0"}`,
     show: (risk) => <MemberPerson person={risk.owner} operator={risk.ownerActive} inline />,
   },
   {
     key: "scopeEntries",
-    label: "Scope entries",
+    get label() { return translate("risks.scopeEntries"); },
     read: (risk) => (risk.scopeEntries.length > 0 ? risk.scopeEntries.map((entry) => entry.id).join(",") : null),
     show: (risk) => (risk.scopeEntries.length > 0
       ? <Text>{risk.scopeEntries.map((entry) => entry.name).join(", ")}</Text>
@@ -81,7 +87,7 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
   },
   {
     key: "inherentRating",
-    label: "Inherent rating",
+    get label() { return translate("risks.inherentRating"); },
     read: (risk) => formatRatingPair(risk),
     show: (risk) => {
       const pair = formatRatingPair(risk);
@@ -90,7 +96,7 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
   },
   {
     key: "residualRating",
-    label: "Residual rating",
+    get label() { return translate("risks.residualRating"); },
     read: (risk) => formatRatingPair(risk, "residual"),
     show: (risk) => {
       const pair = formatRatingPair(risk, "residual");
@@ -99,19 +105,19 @@ const RISK_HISTORY_FIELDS: readonly RiskFieldRow[] = [
   },
   {
     key: "treatmentStrategy",
-    label: "Treatment strategy",
+    get label() { return translate("risks.strategy"); },
     read: (risk) => risk.treatment?.strategy ?? null,
     show: (risk) => (risk.treatment ? <Text>{treatmentStrategies[risk.treatment.strategy]}</Text> : <Absent />),
   },
   {
     key: "treatmentRationale",
-    label: "Treatment rationale",
+    get label() { return translate("risks.treatmentRationale"); },
     read: (risk) => risk.treatment?.rationale ?? null,
     show: (risk) => (risk.treatment ? <WrittenText>{risk.treatment.rationale}</WrittenText> : <Absent />),
   },
   {
     key: "annexACodes",
-    label: "ISO 27001 Annex A codes",
+    get label() { return translate("risks.annexCodes"); },
     read: (risk) => ((risk.annexACodes?.length ?? 0) > 0 ? risk.annexACodes!.join(",") : null),
     show: (risk) => ((risk.annexACodes?.length ?? 0) > 0
       ? (
@@ -144,9 +150,10 @@ function diffRisk(previous: Risk, current: Risk): RenderedChange[] {
 }
 
 function FullRevisionFacts({ risk }: { risk: Risk }) {
+  const { t } = useTranslation("policies-risks-checks");
   const populated = RISK_HISTORY_FIELDS.filter((field) => field.read(risk) !== null);
   return (
-    <Facts placement="stack" aria-label="Full revision">
+    <Facts placement="stack" aria-label={t("risks.fullRevision")}>
       {populated.map((field) => (
         <MetadataListItem key={field.key} label={field.label}>
           {field.show(risk)}
@@ -163,11 +170,12 @@ function FullRevisionFacts({ risk }: { risk: Risk }) {
  * (including "No independent approver" when self-approved), and collapsed full revision snapshot.
  */
 function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previous?: Risk; handoverReason?: string }) {
+  const { t } = useTranslation("policies-risks-checks");
   const actor = handoverReason !== undefined
-    ? `Handed over by ${personInSentence(risk.revisedBy ?? risk.revisedByMemberId)}`
+    ? t("risks.handedOver", { person: personInSentence(risk.revisedBy ?? risk.revisedByMemberId) })
     : risk.revision > 1
-      ? `Reassessed by ${personInSentence(risk.revisedBy ?? risk.revisedByMemberId)}`
-      : `Recorded by ${personInSentence(risk.createdBy ?? risk.createdByMemberId)}`;
+      ? t("risks.reassessed", { person: personInSentence(risk.revisedBy ?? risk.revisedByMemberId) })
+      : t("risks.recorded", { person: personInSentence(risk.createdBy ?? risk.createdByMemberId) });
   const timestamp = risk.revision > 1 ? risk.revisedAt : risk.createdAt;
   const changes = previous ? diffRisk(previous, risk) : [];
   const governanceDecision = risk.acceptance && risk.acceptance.riskRevision === risk.revision && risk.acceptance.decision
@@ -184,25 +192,25 @@ function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previou
 
   return (
     <TimelineEntry
-      title={`Revision ${risk.revision}`}
+      title={t("risks.revisionNumber", { revision: formatInlineCount(risk.revision) })}
       status={risk.treatment?.strategy === "accept" && (risk.acceptance || ownerAccepted) ? (
         <LifecycleText
           kind="risk_acceptance"
           state={risk.acceptance ? risk.acceptance.state : "approved"}
-          detail={!risk.acceptance && ownerAccepted ? "owner sign-off" : undefined}
+          detail={!risk.acceptance && ownerAccepted ? t("risks.ownerApproval") : undefined}
         />
       ) : undefined}
-      meta={[risk.revision === 1 && "Created", actor, <DateText key="at" value={timestamp} withTime />]}
+      meta={[risk.revision === 1 && t("risks.created"), actor, <DateText key="at" value={timestamp} withTime />]}
       changes={risk.revision > 1 && previous ? changes : undefined}
-      noChanges={risk.revision > 1 && previous ? "No risk fields changed." : undefined}
+      noChanges={risk.revision > 1 && previous ? t("risks.noChanges") : undefined}
       full={<FullRevisionFacts risk={risk} />}
     >
       {handoverReason !== undefined && <WrittenText as="p">{handoverReason}</WrittenText>}
 
       {hasAcceptanceFacts && (
-        <Facts placement="stack" aria-label="Acceptance activity">
+        <Facts placement="stack" aria-label={t("risks.acceptanceActivity")}>
           {ownerAccepted && (
-            <MetadataListItem label="Owner sign-off">
+            <MetadataListItem label={t("risks.ownerSignOff")}>
               <InlineFacts tone="body">
                 <InlineFact>{personInSentence(ownerAccepted.acceptedBy ?? ownerAccepted.acceptedByMemberId)}</InlineFact>
                 <InlineFact><DateText value={ownerAccepted.acceptedAt} withTime /></InlineFact>
@@ -210,7 +218,7 @@ function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previou
             </MetadataListItem>
           )}
           {governanceDecision && (
-            <MetadataListItem label={governanceDecision.decision === "approved" ? "Approved by" : "Rejected by"}>
+            <MetadataListItem label={governanceDecision.decision === "approved" ? t("risks.approvedBy") : t("risks.rejectedBy")}>
               <TightStack>
                 <InlineFacts tone="body">
                   <InlineFact>
@@ -219,13 +227,13 @@ function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previou
                   <InlineFact><DateText value={governanceDecision.decidedAt} withTime /></InlineFact>
                 </InlineFacts>
                 {(singleOperator || governanceDecision.singleOperator) && (
-                  <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>
+                  <Text type="supporting" color="secondary">{t("exceptions.noIndependentApprover")}</Text>
                 )}
               </TightStack>
             </MetadataListItem>
           )}
           {governanceWithdrawal && (
-            <MetadataListItem label="Withdrawn by">
+            <MetadataListItem label={t("risks.withdrawnBy")}>
               <InlineFacts tone="body">
                 <InlineFact>
                   {personInSentence(governanceWithdrawal.withdrawnBy ?? governanceWithdrawal.withdrawnByMemberId)}
@@ -241,22 +249,24 @@ function RevisionEntry({ risk, previous, handoverReason }: { risk: Risk; previou
 }
 
 function LifecycleEntry({ event }: { event: RiskLifecycleEvent }) {
+  const { t } = useTranslation("policies-risks-checks");
+  const person = personInSentence(event.recordedBy ?? event.recordedByMemberId);
   const isClosed = event.kind === "closed";
   return (
     <ContentStack>
       <TightStack>
         <InlineRow>
-          <Text weight="semibold">{isClosed ? "Risk closed" : "Risk reopened"}</Text>
+          <Text weight="semibold">{isClosed ? t("risks.closedEvent") : t("risks.reopenedEvent")}</Text>
           {isClosed
             ? <LifecycleText kind="remediation" state="closed" />
             : <LifecycleText kind="record" state="active" />}
         </InlineRow>
         <InlineFacts>
           <InlineFact>
-            {isClosed ? "Closed by" : "Reopened by"} {personInSentence(event.recordedBy ?? event.recordedByMemberId)}
+            {isClosed ? t("risks.closedByPerson", { person }) : t("risks.reopened", { person })}
           </InlineFact>
           <InlineFact><DateText value={event.recordedAt} withTime /></InlineFact>
-          <InlineFact>At revision {event.riskRevision}</InlineFact>
+          <InlineFact>{t("risks.atRevision", { revision: formatInlineCount(event.riskRevision) })}</InlineFact>
         </InlineFacts>
       </TightStack>
       <WrittenText as="p">{event.reason}</WrittenText>
@@ -273,6 +283,7 @@ export default function RiskHistory({ current, access, onAccessError }: {
   access: WorkspaceAccess;
   onAccessError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const queryKey = riskRegisterKeys.revisions(access, current.id);
   const keyHash = JSON.stringify(queryKey);
   const lifetime = useRef<AbortController | null>(null);
@@ -362,10 +373,15 @@ export default function RiskHistory({ current, access, onAccessError }: {
     return { revisions: orderedRevisions, revisionByNumber: seenRevs, handoverReasons, timeline: combined };
   }, [cursor, data]);
 
+  function load() {
+    if (query.isFetching) return;
+    readByHand(() => (cursor === null ? query.refetch() : query.fetchNextPage()));
+  }
+
   return (
     <>
       {timeline.length > 0 ? (
-        <DividerRows aria-label="Risk revisions">
+        <DividerRows aria-label={t("risks.revisions")}>
           {timeline.map((entry) => (
             entry.kind === "revision" ? (
               <RevisionEntry
@@ -384,20 +400,21 @@ export default function RiskHistory({ current, access, onAccessError }: {
           headingLevel={2}
           variant="first-use"
           placement="region"
-          hint="Reassessing this risk records each revision here."
+          hint={t("risks.revisionsHint")}
         >
-          No risk revisions recorded
+          {t("risks.noRevisions")}
         </EmptyState>
       )}
-      <ScopePageActions
-        label="risk revisions"
-        status={status}
-        hasOlder={cursor !== null}
-        load={() => {
-          if (query.isFetching) return;
-          readByHand(() => (cursor === null ? query.refetch() : query.fetchNextPage()));
-        }}
-      />
+      {status === "error" ? (
+        <PageFailure kind="load" title={cursor === null ? t("risks.revisionsFailed") : t("risks.olderRevisionsFailed")}
+          action={<Button type="button" label={t("risks.retry")} variant="secondary" onClick={load} />} />
+      ) : status === "loading" ? (
+        <RegionSkeleton label={t("risks.loadingRevisions")} rows={2} />
+      ) : cursor !== null && (
+        <Actions>
+          <Button type="button" label={t("risks.loadOlder")} variant="secondary" onClick={load} />
+        </Actions>
+      )}
     </>
   );
 }

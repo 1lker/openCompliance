@@ -38187,15 +38187,8 @@
               }
             }
           },
-          "404": {
-            "description": "Only the approval example offers a role switch",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
+          "204": {
+            "description": "No example role switch is available"
           }
         },
         "x-required-capability": "public"
@@ -68859,7 +68852,7 @@
             }
           },
           "503": {
-            "description": "Document storage is not configured",
+            "description": "Document storage is not configured, or there is not enough memory to watermark the PDF (pdf_insufficient_memory)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73382,6 +73375,40 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/task-sync/{provider}": {
+      "post": {
+        "tags": [
+          "crate::task_sync"
+        ],
+        "operationId": "receive",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "description": "linear, asana or slack",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Provider delivery processed"
+          },
+          "401": {
+            "description": "Invalid signature or timestamp"
+          },
+          "404": {
+            "description": "Integration disabled"
+          },
+          "503": {
+            "description": "Retry delivery"
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/test-catalog": {
       "get": {
         "tags": [
@@ -74851,6 +74878,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Not enough memory to watermark the PDF (pdf_insufficient_memory)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         },
         "x-required-capability": "program_management:workspace"
@@ -74956,6 +74993,16 @@
           },
           "500": {
             "description": "Document could not be updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Not enough memory to watermark the PDF (pdf_insufficient_memory)",
             "content": {
               "application/json": {
                 "schema": {
@@ -76964,6 +77011,372 @@
         "x-required-capability": "program_management:workspace | approval:workspace | reviewer"
       }
     },
+    "/api/vendors/{id}/agreements": {
+      "get": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "listVendorAgreements",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agreement files, signature and renewal dates.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "title"
+                        ],
+                        "properties": {
+                          "file": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/DocumentVersionRef",
+                                "description": "A pinned version in this workspace's evidence library."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "kind": {
+                            "$ref": "#/components/schemas/VendorAgreementKind"
+                          },
+                          "renewalOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "signedOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "replaceVendorAgreements",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/VendorRevisionBinding"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "items"
+                    ],
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "title"
+                          ],
+                          "properties": {
+                            "file": {
+                              "oneOf": [
+                                {
+                                  "$ref": "#/components/schemas/DocumentVersionRef",
+                                  "description": "A pinned version in this workspace's evidence library."
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "kind": {
+                              "$ref": "#/components/schemas/VendorAgreementKind"
+                            },
+                            "renewalOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "signedOn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ],
+                              "format": "date"
+                            },
+                            "title": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "description": "The complete replacement list. Send an empty list to clear the section.",
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Section saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "title"
+                        ],
+                        "properties": {
+                          "file": {
+                            "oneOf": [
+                              {
+                                "$ref": "#/components/schemas/DocumentVersionRef",
+                                "description": "A pinned version in this workspace's evidence library."
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "kind": {
+                            "$ref": "#/components/schemas/VendorAgreementKind"
+                          },
+                          "renewalOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "signedOn": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date"
+                          },
+                          "title": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale section, reused request, ended vendor or unavailable evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/vendors/{id}/approval": {
       "post": {
         "tags": [
@@ -78463,6 +78876,903 @@
           },
           "500": {
             "description": "The revision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/services": {
+      "get": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "listVendorServices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Services provided and data shared per service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "description",
+                          "dataShared"
+                        ],
+                        "properties": {
+                          "dataShared": {
+                            "$ref": "#/components/schemas/DataShared"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "replaceVendorServices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/VendorRevisionBinding"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "items"
+                    ],
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "description",
+                            "dataShared"
+                          ],
+                          "properties": {
+                            "dataShared": {
+                              "$ref": "#/components/schemas/DataShared"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "description": "The complete replacement list. Send an empty list to clear the section.",
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Section saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "description",
+                          "dataShared"
+                        ],
+                        "properties": {
+                          "dataShared": {
+                            "$ref": "#/components/schemas/DataShared"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale section, reused request, ended vendor or unavailable evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/stakeholders": {
+      "get": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "listVendorStakeholders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Business, technical and security responsibilities by member ID.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "memberId"
+                        ],
+                        "properties": {
+                          "memberId": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "$ref": "#/components/schemas/VendorStakeholderRole"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "replaceVendorStakeholders",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/VendorRevisionBinding"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "items"
+                    ],
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "role",
+                            "memberId"
+                          ],
+                          "properties": {
+                            "memberId": {
+                              "type": "string"
+                            },
+                            "role": {
+                              "$ref": "#/components/schemas/VendorStakeholderRole"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "description": "The complete replacement list. Send an empty list to clear the section.",
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Section saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "role",
+                          "memberId"
+                        ],
+                        "properties": {
+                          "memberId": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "$ref": "#/components/schemas/VendorStakeholderRole"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale section, reused request, ended vendor or unavailable evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/vendors/{id}/subprocessors": {
+      "get": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "listVendorSubprocessors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Subprocessors, purposes and countries.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "purpose",
+                          "country"
+                        ],
+                        "properties": {
+                          "country": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "purpose": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "put": {
+        "tags": [
+          "vendors::sections"
+        ],
+        "operationId": "replaceVendorSubprocessors",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Vendor ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/VendorRevisionBinding"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "items"
+                    ],
+                    "properties": {
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "name",
+                            "purpose",
+                            "country"
+                          ],
+                          "properties": {
+                            "country": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "purpose": {
+                              "type": "string"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        "description": "The complete replacement list. Send an empty list to clear the section.",
+                        "maxItems": 100
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Section saved or replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "access",
+                    "vendorId",
+                    "revision",
+                    "items"
+                  ],
+                  "properties": {
+                    "access": {
+                      "$ref": "#/components/schemas/Member"
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "name",
+                          "purpose",
+                          "country"
+                        ],
+                        "properties": {
+                          "country": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "purpose": {
+                            "type": "string"
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    },
+                    "revision": {
+                      "type": "integer",
+                      "format": "int32",
+                      "description": "Pass this section's revision as expectedRevision on the next PUT."
+                    },
+                    "vendorId": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record unavailable in this workspace",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Stale section, reused request, ended vendor or unavailable evidence",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -84750,6 +86060,12 @@
               "null"
             ],
             "description": "Title of the applicability statement the event is about."
+          },
+          "syncRecord": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "testRuleId": {
             "type": [
@@ -114453,6 +115769,7 @@
           "pause_interval_overlaps",
           "payload_too_large",
           "pdf_encrypted",
+          "pdf_insufficient_memory",
           "pdf_too_large",
           "pdf_unreadable",
           "people_joins_import_invalid",
@@ -180882,6 +182199,15 @@
           }
         }
       },
+      "VendorAgreementKind": {
+        "type": "string",
+        "enum": [
+          "dpa",
+          "msa",
+          "nda",
+          "other"
+        ]
+      },
       "VendorCatalogResponse": {
         "type": "object",
         "description": "API response for `GET /api/vendors/catalog`.",
@@ -181902,6 +183228,14 @@
             "type": "string"
           }
         }
+      },
+      "VendorStakeholderRole": {
+        "type": "string",
+        "enum": [
+          "business_owner",
+          "technical_owner",
+          "security_contact"
+        ]
       },
       "VendorStatus": {
         "type": "string",
@@ -183964,6 +185298,7 @@
           "assign_remediation",
           "review_audit",
           "record_vendor_review",
+          "renew_vendor_agreement",
           "review_policy",
           "assign_owner",
           "open_connection",
@@ -184191,7 +185526,7 @@
               "string",
               "null"
             ],
-            "description": "Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task, its vendor; for an incident closing follow-up, its parent incident; for an auditor's follow-up on an engagement, its engagement."
+            "description": "Control that holds an evidence request or whose review opened a remediation task; for a vendor finding's remediation task or agreement renewal, its vendor; for an incident closing follow-up, its parent incident; for an auditor's follow-up on an engagement, its engagement."
           },
           "primaryAction": {
             "$ref": "#/components/schemas/WorkAction",
@@ -184225,7 +185560,7 @@
       },
       "WorkItemKey": {
         "type": "object",
-        "description": "Identifies one open work item in a bulk request or outcome. `parentId` names the owning control\nfor `evidence_request` items.",
+        "description": "Identifies one open work item in a bulk request or outcome. `parentId` names the owning control\nfor evidence requests or the vendor for agreement renewals.",
         "required": [
           "kind",
           "id"
@@ -184260,6 +185595,7 @@
           "engagement",
           "vendor_review",
           "vendor_certificate",
+          "vendor_agreement_renewal",
           "failed_check",
           "insufficient_evidence",
           "policy_approval",

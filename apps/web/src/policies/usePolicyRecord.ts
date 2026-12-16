@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -42,11 +44,11 @@ export type PolicyRecordState =
   | { kind: "ready"; detail: PolicyDetail };
 
 const confirmations: Record<PolicyRecordWrite["kind"], (revision: number) => string> = {
-  edit_draft: (revision) => `Draft revision ${revision} updated.`,
-  revise: (revision) => `Draft revision ${revision} saved.`,
-  submit: (revision) => `Revision ${revision} submitted for review.`,
-  review: (revision) => `Review recorded for revision ${revision}.`,
-  publish: (revision) => `Revision ${revision} published.`,
+  edit_draft: (revision) => translate("policies.draftUpdated", { value: formatInlineCount(revision) }),
+  revise: (revision) => translate("policies.draftSaved", { value: formatInlineCount(revision) }),
+  submit: (revision) => translate("policies.revisionSubmitted", { value: formatInlineCount(revision) }),
+  review: (revision) => translate("policies.revisionReviewed", { value: formatInlineCount(revision) }),
+  publish: (revision) => translate("policies.revisionPublished", { value: formatInlineCount(revision) }),
 };
 
 function pinRecordWrite(write: PolicyRecordWrite) {
@@ -77,6 +79,7 @@ export function usePolicyRecord(
   initialHandoff: PolicyRecordHandoffData | undefined,
   onAccessChange: (error?: ApiError) => void,
 ) {
+  const { t } = useTranslation("policies-risks-checks");
   const [state, setState] = useState<PolicyRecordState>(() =>
     policyId === null
       ? { kind: "missing" }
@@ -90,7 +93,8 @@ export function usePolicyRecord(
   );
   const [action, setAction] = useState<PolicyAction>();
   const [writing, setWriting] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey && t(errorKey);
   const [errorCode, setErrorCode] = useState("");
   /** The placeholders the server listed when it refused to submit the open draft. */
   const [refusal, setRefusal] = useState<string[]>();
@@ -121,7 +125,7 @@ export function usePolicyRecord(
     pendingRequest.current = undefined;
     setWriting(false);
     setAction(undefined);
-    setError("");
+    setErrorKey("");
     setErrorCode("");
     setRefusal(undefined);
   }, []);
@@ -154,7 +158,7 @@ export function usePolicyRecord(
     active.current = controller;
     writePending.current = mutation;
     setWriting(mutation);
-    setError("");
+    setErrorKey("");
     setErrorCode("");
     setRefusal(undefined);
     void operation(controller.signal).catch((failure: unknown) => {
@@ -183,7 +187,7 @@ export function usePolicyRecord(
     );
     if (signal.aborted) return;
     if (detail.policy.currentRevision < address.minimum) {
-      throw new Error("The current policy revision could not be confirmed");
+      throw new Error(translate("policies.theCurrentPolicyRevisionCouldNotBeConfirmed"));
     }
     clearPolicyRecordHandoff(sessionKey, address.id);
     setState({ kind: "ready", detail });
@@ -267,7 +271,7 @@ export function usePolicyRecord(
         setRefusal(placeholders);
       } else if (code === "request_id_reused") {
         pendingRequest.current = undefined;
-        setError("This request conflicts with a saved operation. Review the details before retrying.");
+        setErrorKey("policies.requestConflict");
       } else if (
         code === "revision_changed"
         || code === "revision_already_reviewed"
@@ -283,18 +287,18 @@ export function usePolicyRecord(
           publication,
         });
       } else if (code === "independent_approver_required") {
-        setError("You wrote this revision. Ask another operator to approve it, or record a single-operator approval.");
+        setErrorKey("policies.authorApproval");
       } else if (code === "effective_date_before_scheduled_revision") {
-        setError("Choose an effective date on or after the date of the revision already scheduled.");
+        setErrorKey("policies.scheduledRevisionDate");
       } else if (code === "revision_limit_reached") {
-        setError("This policy has reached its revision limit.");
+        setErrorKey("policies.thisPolicyHasReachedItsRevisionLimit");
       } else {
-        setError(
+        setErrorKey(
           write.kind === "publish"
-            ? "Could not publish the revision. Try again."
+            ? "policies.couldNotPublishTheRevisionTryAgain"
             : write.kind === "review"
-              ? "Could not record the review. Try again."
-              : "Could not save the draft. Try again.",
+              ? "policies.couldNotRecordTheReviewTryAgain"
+              : "policies.couldNotSaveTheDraftTryAgain",
         );
       }
     }, true);
@@ -340,14 +344,14 @@ export function usePolicyRecord(
       ) {
         return;
       }
-      setError("");
+      setErrorKey("");
       setErrorCode("");
       setRefusal(undefined);
       setAction(next);
     },
     cancel: () => {
       if (writePending.current) return;
-      setError("");
+      setErrorKey("");
       setErrorCode("");
       setRefusal(undefined);
       setAction(undefined);
