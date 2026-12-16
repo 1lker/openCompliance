@@ -270,6 +270,8 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("risk_closed", "Risk closed"),
     ("risk_reopened", "Risk reopened"),
     ("record_comment_added", "Comment added"),
+    ("record_comment_edited", "Comment edited"),
+    ("record_comment_deleted", "Comment deleted"),
     ("record_comment_thread_resolved", "Comment thread resolved"),
     ("record_comment_thread_reopened", "Comment thread reopened"),
     (
@@ -930,6 +932,7 @@ mod tests {
     const DYNAMIC_CHECKS: &[&str] = &[
         include_str!("../../../../migrations/0309_custom_framework_editor.sql"),
         include_str!("../../../../migrations/0327_ad_hoc_tasks_and_not_relevant.sql"),
+        include_str!("../../../../migrations/0328_comment_edits_and_sign_in_factors.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -968,7 +971,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 389);
+        assert_eq!(db_kinds.len(), 391);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

@@ -8,8 +8,10 @@
 //! when. A comment can mention members who may take part, and each open mention is work in the
 //! mentioned member's My work until they reply on the record, mark it done, or the thread is
 //! resolved. A mention is also sent to the mentioned member through the per-member notification
-//! channels, without the comment. Adding a comment, resolving and reopening a thread are workspace
-//! activity, recorded without the comment.
+//! channels, without the comment. Its author can edit a comment while its thread is open, and
+//! delete it: a deleted comment keeps its place while replies stand under it, without its text, and
+//! its mentions no longer ask anyone. Adding, editing and deleting a comment, resolving and
+//! reopening a thread are workspace activity, recorded without the comment.
 //!
 //! Who may read a record is one SQL predicate per kind ([`readable_by`]), built from the same
 //! permission matrix the record's own routes use, so the caller's check, the mentionable members,
@@ -274,6 +276,13 @@ const THREAD_RESOLVED: &str = "EXISTS (SELECT 1 FROM record_comments root
     WHERE (root.workspace_id,root.id)=(comment.workspace_id,COALESCE(comment.reply_to_id,comment.id))
       AND root.resolved_at IS NOT NULL)";
 
+/// SQL predicate: the `record_comments` row `comment` still shows: it is not deleted, or it opens a
+/// thread that has a reply that is not deleted.
+const SHOWN: &str = "(comment.deleted_at IS NULL OR (comment.reply_to_id IS NULL AND EXISTS (
+    SELECT 1 FROM record_comments reply
+    WHERE (reply.workspace_id,reply.reply_to_id)=(comment.workspace_id,comment.id)
+      AND reply.deleted_at IS NULL)))";
+
 /// SQL predicate: the `workspace_members` row `m` is not a deactivated member.
 const NOT_DEACTIVATED: &str = "NOT EXISTS (SELECT 1 FROM workspace_member_profiles profile
     WHERE (profile.workspace_id,profile.member_id)=(m.workspace_id,m.member_id)
@@ -403,6 +412,12 @@ pub struct Comment {
     author: PersonRef,
     body: String,
     created_at: DateTime<Utc>,
+    /// When its author last edited it; null when it was never edited.
+    #[schema(required = true)]
+    edited_at: Option<DateTime<Utc>>,
+    /// True when its author deleted it: it stays only to hold the replies under it, and its body is
+    /// empty.
+    deleted: bool,
     /// Members the comment mentions, in the order they were named.
     mentions: Vec<PersonRef>,
     /// True when the comment mentions the signed-in member, its thread is not resolved, and they
@@ -458,6 +473,8 @@ struct CommentRow {
     author: DbJson<PersonRef>,
     body: String,
     created_at: DateTime<Utc>,
+    edited_at: Option<DateTime<Utc>>,
+    deleted: bool,
     mentions: DbJson<Vec<PersonRef>>,
     mention_open: bool,
     resolved_at: Option<DateTime<Utc>>,
@@ -484,6 +501,8 @@ impl From<CommentRow> for Comment {
             author: row.author.0,
             body: row.body,
             created_at: row.created_at,
+            edited_at: row.edited_at,
+            deleted: row.deleted,
             mentions: row.mentions.0,
             mention_open: row.mention_open,
         }
@@ -495,7 +514,8 @@ impl From<CommentRow> for Comment {
 fn comments_sql(filter: &str) -> String {
     format!(
         "SELECT comment.id::text AS id,comment.reply_to_id::text AS reply_to_id,{author} AS author,
-                comment.body,comment.created_at,
+                comment.body,comment.created_at,comment.edited_at,
+                comment.deleted_at IS NOT NULL AS deleted,
                 COALESCE((SELECT jsonb_agg({mentioned} ORDER BY mention.position)
                           FROM record_comment_mentions mention
                           WHERE (mention.workspace_id,mention.comment_id)=(comment.workspace_id,comment.id)),
@@ -543,7 +563,7 @@ async fn threads_of(
     if !ids.is_empty() {
         let rows = sqlx::query_as::<_, CommentRow>(sqlx::AssertSqlSafe(format!(
             "{} ORDER BY comment.id",
-            comments_sql("comment.reply_to_id=ANY($3)")
+            comments_sql("comment.reply_to_id=ANY($3) AND comment.deleted_at IS NULL")
         )))
         .bind(&member.workspace_id)
         .bind(&member.member_id)
@@ -697,10 +717,10 @@ pub async fn list(
     }
     let mut roots = sqlx::query_as::<_, CommentRow>(sqlx::AssertSqlSafe(format!(
         "{} ORDER BY comment.id DESC LIMIT $6",
-        comments_sql(
+        comments_sql(&format!(
             "comment.record_kind=$3 AND comment.record_id=$4 AND comment.reply_to_id IS NULL
-             AND ($5::bigint IS NULL OR comment.id<$5)"
-        )
+                 AND {SHOWN} AND ($5::bigint IS NULL OR comment.id<$5)"
+        ))
     )))
     .bind(&member.workspace_id)
     .bind(&member.member_id)
@@ -718,11 +738,13 @@ pub async fn list(
         None
     };
     let mut threads = threads_of(&mut tx, &member, roots).await?;
-    let (total, open_threads) = sqlx::query_as::<_, (i64, i64)>(
-        "SELECT count(*),count(*) FILTER (WHERE reply_to_id IS NULL AND resolved_at IS NULL)
-         FROM record_comments
-         WHERE workspace_id=$1 AND record_kind=$2 AND record_id=$3",
-    )
+    let (total, open_threads) = sqlx::query_as::<_, (i64, i64)>(sqlx::AssertSqlSafe(format!(
+        "SELECT count(*) FILTER (WHERE comment.deleted_at IS NULL),
+                count(*) FILTER (WHERE comment.reply_to_id IS NULL AND comment.resolved_at IS NULL
+                                   AND {SHOWN})
+         FROM record_comments comment
+         WHERE comment.workspace_id=$1 AND comment.record_kind=$2 AND comment.record_id=$3"
+    )))
     .bind(&member.workspace_id)
     .bind(kind.as_str())
     .bind(&id)
@@ -802,7 +824,8 @@ pub async fn open_threads(
          JOIN workspace_members m ON (m.workspace_id,m.member_id)=($1,$2)
          JOIN LATERAL ({record}) record ON TRUE
          WHERE comment.workspace_id=$1 AND comment.record_kind=$3
-           AND comment.reply_to_id IS NULL AND comment.resolved_at IS NULL AND {readable}
+           AND comment.reply_to_id IS NULL AND comment.resolved_at IS NULL AND {SHOWN}
+           AND {readable}
          GROUP BY comment.record_id
          ORDER BY comment.record_id",
         record = record_sql(kind, "comment.record_id"),
@@ -899,6 +922,8 @@ fn mentioned_ids(member: &Member, ids: &[String]) -> Result<Vec<String>, AppErro
 #[derive(Clone, Copy)]
 enum CommentActivity {
     Added,
+    Edited,
+    Deleted,
     ThreadResolved,
     ThreadReopened,
 }
@@ -907,6 +932,8 @@ impl CommentActivity {
     const fn kind(self) -> &'static str {
         match self {
             Self::Added => "record_comment_added",
+            Self::Edited => "record_comment_edited",
+            Self::Deleted => "record_comment_deleted",
             Self::ThreadResolved => "record_comment_thread_resolved",
             Self::ThreadReopened => "record_comment_thread_reopened",
         }
@@ -1014,12 +1041,14 @@ pub async fn create(
 
     if let Some(reply_to) = reply_to {
         // Held until the reply is saved, so a thread is not resolved under it.
-        let root = sqlx::query_as::<_, ThreadRoot>(
-            "SELECT reply_to_id IS NULL AS is_root,resolved_at IS NOT NULL AS resolved
-             FROM record_comments
-             WHERE workspace_id=$1 AND id=$2 AND record_kind=$3 AND record_id=$4
-             FOR SHARE",
-        )
+        let root = sqlx::query_as::<_, ThreadRoot>(sqlx::AssertSqlSafe(format!(
+            "SELECT comment.reply_to_id IS NULL AS is_root,
+                    comment.resolved_at IS NOT NULL AS resolved
+             FROM record_comments comment
+             WHERE comment.workspace_id=$1 AND comment.id=$2 AND comment.record_kind=$3
+               AND comment.record_id=$4 AND {SHOWN}
+             FOR SHARE OF comment"
+        )))
         .bind(&member.workspace_id)
         .bind(reply_to)
         .bind(kind.as_str())
@@ -1306,6 +1335,171 @@ pub async fn reopen(
     payload: Result<Json<ThreadResolutionChange>, JsonRejection>,
 ) -> Result<Json<CommentThread>, AppError> {
     change_resolution(&state, &headers, id, payload, false).await
+}
+
+/// Changes the text of a comment the signed-in member wrote.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CommentEdit {
+    workspace_id: String,
+    member_id: String,
+    /// The comment's new text, up to 4,000 characters. Its mentions stay as they were.
+    body: String,
+}
+
+/// Deletes a comment the signed-in member wrote.
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CommentDeletion {
+    workspace_id: String,
+    member_id: String,
+}
+
+#[derive(FromRow)]
+struct OwnComment {
+    body: String,
+    deleted: bool,
+    thread_resolved: bool,
+}
+
+/// Comment `id` when the signed-in member wrote it and may still read its record, locked for the
+/// change; not found otherwise, as for a comment of another workspace.
+async fn own_comment(
+    connection: &mut PgConnection,
+    member: &Member,
+    id: i64,
+) -> Result<OwnComment, AppError> {
+    readable_comment(&mut *connection, member, id).await?;
+    // Held until the change is saved, so the thread is not resolved under it.
+    sqlx::query(
+        "SELECT 1 FROM record_comments comment
+         JOIN record_comments root ON root.workspace_id=comment.workspace_id
+              AND root.id=COALESCE(comment.reply_to_id,comment.id)
+         WHERE comment.workspace_id=$1 AND comment.id=$2
+         FOR SHARE OF root",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    sqlx::query_as::<_, OwnComment>(sqlx::AssertSqlSafe(format!(
+        "SELECT comment.body,comment.deleted_at IS NOT NULL AS deleted,
+                {THREAD_RESOLVED} AS thread_resolved
+         FROM record_comments comment
+         WHERE comment.workspace_id=$1 AND comment.id=$2 AND comment.author_member_id=$3"
+    )))
+    .bind(&member.workspace_id)
+    .bind(id)
+    .bind(&member.member_id)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)
+}
+
+#[utoipa::path(
+    post, path = "/api/comments/{id}/edit", operation_id = "editRecordComment",
+    params(("id" = String, Path, description = "Comment ID")),
+    request_body = CommentEdit,
+    responses(
+        (status = 200, description = "The comment with its new text and when it was edited; the same text again changes nothing", body = Comment),
+        (status = 400, description = "Invalid comment ID or text", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding, or role refused", body = ApiError),
+        (status = 404, description = "Comment unavailable in this scope, deleted, or written by another member", body = ApiError),
+        (status = 409, description = "The comment's thread is resolved (comment_thread_resolved)", body = ApiError),
+        (status = 500, description = "The comment could not be saved", body = ApiError)
+    )
+)]
+pub async fn edit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    id: Result<Path<String>, PathRejection>,
+    payload: Result<Json<CommentEdit>, JsonRejection>,
+) -> Result<Json<Comment>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Path(id) = id.map_err(|_| invalid())?;
+    let id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_member(&member, &input.workspace_id, &input.member_id)?;
+    let body = text(&input.body, BODY_MAX)?;
+    let own = own_comment(&mut tx, &member, id).await?;
+    if own.deleted {
+        return Err(not_found());
+    }
+    if own.thread_resolved {
+        return Err(conflict(ErrorCode::CommentThreadResolved));
+    }
+    if own.body != body {
+        sqlx::query(
+            "UPDATE record_comments SET body=$3,edited_at=statement_timestamp()
+             WHERE workspace_id=$1 AND id=$2",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(&body)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        record_activity(&mut tx, &member, CommentActivity::Edited, id).await?;
+    }
+    let mut comment = comment_by_id(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    people::as_seen_by(member.role, std::iter::once(&mut comment));
+    Ok(Json(comment))
+}
+
+#[utoipa::path(
+    post, path = "/api/comments/{id}/delete", operation_id = "deleteRecordComment",
+    params(("id" = String, Path, description = "Comment ID")),
+    request_body = CommentDeletion,
+    responses(
+        (status = 200, description = "The comment is deleted: its text is gone, its mentions ask no one, and it shows only while replies stand under it; deleting it again changes nothing", body = Comment),
+        (status = 400, description = "Invalid comment ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Origin, session binding, or role refused", body = ApiError),
+        (status = 404, description = "Comment unavailable in this scope, or written by another member", body = ApiError),
+        (status = 500, description = "The comment could not be deleted", body = ApiError)
+    )
+)]
+pub async fn delete(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    id: Result<Path<String>, PathRejection>,
+    payload: Result<Json<CommentDeletion>, JsonRejection>,
+) -> Result<Json<Comment>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Path(id) = id.map_err(|_| invalid())?;
+    let id = positive_id(&id)?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    bind_member(&member, &input.workspace_id, &input.member_id)?;
+    let own = own_comment(&mut tx, &member, id).await?;
+    if !own.deleted {
+        sqlx::query(
+            "UPDATE record_comments SET body='',deleted_at=statement_timestamp()
+             WHERE workspace_id=$1 AND id=$2",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        sqlx::query(
+            "UPDATE record_comment_mentions SET done_at=COALESCE(done_at,statement_timestamp())
+             WHERE workspace_id=$1 AND comment_id=$2",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        record_activity(&mut tx, &member, CommentActivity::Deleted, id).await?;
+    }
+    let mut comment = comment_by_id(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    people::as_seen_by(member.role, std::iter::once(&mut comment));
+    Ok(Json(comment))
 }
 
 #[cfg(test)]

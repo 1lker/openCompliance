@@ -1892,6 +1892,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/comments/{id}/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["deleteRecordComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/comments/{id}/done": {
         parameters: {
             query?: never;
@@ -1902,6 +1918,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["markRecordCommentMentionDone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/comments/{id}/edit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["editRecordComment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -15660,6 +15692,16 @@ export interface components {
             body: string;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * @description True when its author deleted it: it stays only to hold the replies under it, and its body is
+             *     empty.
+             */
+            deleted: boolean;
+            /**
+             * Format: date-time
+             * @description When its author last edited it; null when it was never edited.
+             */
+            editedAt: string | null;
             id: string;
             /**
              * @description True when the comment mentions the signed-in member, its thread is not resolved, and they
@@ -15673,6 +15715,18 @@ export interface components {
              *     thread.
              */
             replyToId: string | null;
+        };
+        /** @description Deletes a comment the signed-in member wrote. */
+        CommentDeletion: {
+            memberId: string;
+            workspaceId: string;
+        };
+        /** @description Changes the text of a comment the signed-in member wrote. */
+        CommentEdit: {
+            /** @description The comment's new text, up to 4,000 characters. Its mentions stay as they were. */
+            body: string;
+            memberId: string;
+            workspaceId: string;
         };
         /** @description A thread: the comment that opened it and its replies. A resolved thread stays readable. */
         CommentThread: {
@@ -17329,12 +17383,33 @@ export interface components {
             /** @description Optional validated ISO/IEC 27001:2022 Annex A identifiers (`A.5.1`-`A.8.34`). */
             annexACodes?: string[];
             impact?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent impact from 1 to 5, banded like `likelihoodScore`.
+             */
+            impactScore?: number | null;
             likelihood?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent likelihood from 1 to 5. Sets `likelihood` to its band (1-2 low, 3 medium, 4-5
+             *     high); a `likelihood` sent alone takes the score 1, 3 or 5.
+             */
+            likelihoodScore?: number | null;
             memberId: string;
             ownerMemberId: string;
             requestId: string;
             residualImpact?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual impact from 1 to 5, banded like `likelihoodScore`.
+             */
+            residualImpactScore?: number | null;
             residualLikelihood?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual likelihood from 1 to 5, banded like `likelihoodScore`.
+             */
+            residualLikelihoodScore?: number | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
             /** @description Up to 30 program scope entry IDs. */
@@ -26556,6 +26631,12 @@ export interface components {
             retentionDueAt?: string | null;
             role: components["schemas"]["Role"] | null;
             /**
+             * @description Whether the member's latest identity sign-in used a second factor, as the identity
+             *     provider reported it. Null when they have not signed in with the provider since this is
+             *     recorded, or the provider did not say.
+             */
+            secondFactor?: boolean | null;
+            /**
              * Format: date-time
              * @description When personal profile fields were scrubbed to a retention tombstone.
              */
@@ -31221,14 +31302,34 @@ export interface components {
             exceptions: components["schemas"]["RiskException"][];
             id: string;
             impact: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent impact from 1 to 5; `impact` is its band.
+             */
+            impactScore?: number | null;
             likelihood: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent likelihood from 1 to 5; `likelihood` is its band.
+             */
+            likelihoodScore?: number | null;
             /** @description The owner by display name. */
             owner: components["schemas"]["PersonRef"];
             ownerAcceptance: components["schemas"]["RiskOwnerAcceptance"] | null;
             ownerActive: boolean;
             ownerMemberId: string;
             residualImpact?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual impact from 1 to 5; `residualImpact` is its band.
+             */
+            residualImpactScore?: number | null;
             residualLikelihood?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual likelihood from 1 to 5; `residualLikelihood` is its band.
+             */
+            residualLikelihoodScore?: number | null;
             /** Format: date-time */
             revisedAt: string;
             revisedBy: components["schemas"]["PersonRef"];
@@ -34403,12 +34504,32 @@ export interface components {
             /** Format: int32 */
             expectedRevision: number;
             impact?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent impact from 1 to 5.
+             */
+            impactScore?: number | null;
             likelihood?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Inherent likelihood from 1 to 5; see `CreateProgramRisk.likelihoodScore`.
+             */
+            likelihoodScore?: number | null;
             memberId: string;
             ownerMemberId: string;
             requestId: string;
             residualImpact?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual impact from 1 to 5.
+             */
+            residualImpactScore?: number | null;
             residualLikelihood?: components["schemas"]["RiskLevel"] | null;
+            /**
+             * Format: int32
+             * @description Residual likelihood from 1 to 5.
+             */
+            residualLikelihoodScore?: number | null;
             /** @description Up to 2,000 characters after trimming. */
             riskStatement: string;
             /** @description Up to 30 program scope entry IDs. */
@@ -34793,6 +34914,13 @@ export interface components {
             id: string;
             kind: components["schemas"]["ScopeKind"];
             name: string;
+        };
+        /** @description A likelihood and an impact score from 1 to 5. */
+        RiskScores: {
+            /** Format: int32 */
+            impact: number;
+            /** Format: int32 */
+            likelihood: number;
         };
         RiskTreatment: {
             /** @description Explanation of the planned treatment, up to 2,000 characters after trimming. */
@@ -38973,11 +39101,17 @@ export interface components {
         };
         VendorRisk: {
             inherent: components["schemas"]["RiskLevel"] | null;
+            inherentScores?: components["schemas"]["RiskScores"] | null;
             residual: components["schemas"]["RiskLevel"] | null;
+            residualScores?: components["schemas"]["RiskScores"] | null;
+            treatment?: components["schemas"]["RiskTreatmentStrategy"] | null;
         };
         VendorRiskInput: {
             inherent?: components["schemas"]["RiskLevel"] | null;
+            inherentScores?: components["schemas"]["RiskScores"] | null;
             residual?: components["schemas"]["RiskLevel"] | null;
+            residualScores?: components["schemas"]["RiskScores"] | null;
+            treatment?: components["schemas"]["RiskTreatmentStrategy"] | null;
         };
         /** @description One listed domain and what was last read for it. */
         VendorSignalDomain: {
@@ -49990,6 +50124,78 @@ export interface operations {
             };
         };
     };
+    deleteRecordComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentDeletion"];
+            };
+        };
+        responses: {
+            /** @description The comment is deleted: its text is gone, its mentions ask no one, and it shows only while replies stand under it; deleting it again changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            /** @description Invalid comment ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Comment unavailable in this scope, or written by another member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The comment could not be deleted */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     markRecordCommentMentionDone: {
         parameters: {
             query?: never;
@@ -50052,6 +50258,87 @@ export interface operations {
                 };
             };
             /** @description The mention could not be marked done */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    editRecordComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Comment ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentEdit"];
+            };
+        };
+        responses: {
+            /** @description The comment with its new text and when it was edited; the same text again changes nothing */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comment"];
+                };
+            };
+            /** @description Invalid comment ID or text */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, session binding, or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Comment unavailable in this scope, deleted, or written by another member */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The comment's thread is resolved (comment_thread_resolved) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The comment could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -76887,7 +77174,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Member ID or identity already in use, or the request ID was used for a different request */
+            /** @description Member ID, identity or contact email already in use by a member who is not deactivated, or the request ID was used for a different request */
             409: {
                 headers: {
                     [name: string]: unknown;

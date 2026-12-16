@@ -481,6 +481,26 @@ fn escape_like_prefix(prefix: &str) -> String {
     pattern
 }
 
+/// Whether a member who has not been deactivated already has this contact email, in any letter
+/// case: an invited member who has not signed in yet counts.
+pub(crate) async fn email_taken(
+    connection: &mut PgConnection,
+    workspace: &str,
+    email: &str,
+) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (
+             SELECT 1 FROM workspace_members m
+             JOIN workspace_member_profiles p USING (workspace_id, member_id)
+             WHERE m.workspace_id = $1 AND lower(p.contact_email) = lower($2)
+         )",
+    )
+    .bind(workspace)
+    .bind(email)
+    .fetch_one(connection)
+    .await
+}
+
 /// Allocates the next free member ID for `workspace` inside the caller's workspace-locked
 /// transaction. Checks both active memberships and historical member profiles so a generated ID
 /// never collides with a deactivated member's attribution.
@@ -769,7 +789,7 @@ pub(crate) async fn page(
     sqlx::query_as(concat!(
         "SELECT member_id, display_name, contact_email, role, presets, custom_role_name,
                 deactivated_at, identity_linked, code_expires_at, last_signed_in_at,
-                retention_due_at, tombstoned_at
+                second_factor, retention_due_at, tombstoned_at
          FROM (
              SELECT COALESCE(m.member_id, p.member_id) AS member_id,
                     ",
@@ -800,7 +820,9 @@ pub(crate) async fn page(
                          WHERE e.workspace_id = $1 AND e.kind = 'example_role_switched'
                            AND e.member_id = COALESCE(m.member_id, p.member_id)
                          ORDER BY e.occurred_at DESC LIMIT 1)
-                    ) AS last_signed_in_at
+                    ) AS last_signed_in_at,
+                    (SELECT f.second_factor FROM member_sign_in_factors f
+                     WHERE f.workspace_id = $1 AND f.member_id = m.member_id) AS second_factor
              FROM (SELECT * FROM effective_workspace_members WHERE workspace_id = $1) m
              FULL JOIN (SELECT * FROM workspace_member_profiles WHERE workspace_id = $1) p
                  USING (member_id)

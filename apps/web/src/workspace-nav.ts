@@ -10,6 +10,7 @@ import {
   ChangesIcon,
   ConnectorsIcon,
   FrameworksIcon,
+  HomeIcon,
   InboxIcon,
   PoliciesIcon,
   PrivacyIcon,
@@ -380,7 +381,7 @@ export type RailNavKey = RailView | typeof pinnedFooterItem | typeof inboxItem;
 export const viewIcons: Record<RailNavKey, NavIcon> = {
   inbox: InboxIcon,
   "my-work": "success",
-  overview: "viewColumns",
+  overview: HomeIcon,
   evidence: "copy",
   tests: TestsIcon,
   connectors: ConnectorsIcon,

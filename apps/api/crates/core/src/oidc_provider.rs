@@ -219,6 +219,45 @@ pub struct Identity {
     pub display_name: Option<String>,
     /// Validated email address from the provider's `email` claim, when present.
     pub email: Option<String>,
+    /// Whether the sign-in used a second factor, by the authentication context the deployment
+    /// requires or by the ID token's `amr` claim (RFC 8176). `None` when neither settles it.
+    pub second_factor: Option<bool>,
+}
+
+/// The kind of factor an `amr` value (RFC 8176) names: something the person knows, has, or is.
+/// `None` for a value that names no one factor, or that this list does not know.
+fn factor_kind(method: &str) -> Option<u8> {
+    match method {
+        "pwd" | "pin" | "kba" => Some(0),
+        "otp" | "sms" | "tel" | "hwk" | "swk" | "sc" => Some(1),
+        "fpt" | "face" | "iris" | "retina" | "vbm" => Some(2),
+        _ => None,
+    }
+}
+
+/// Whether a sign-in used a second factor. Yes when the deployment requires an authentication
+/// context (the callback refuses a token without it), when `amr` names `mfa`, or when it names
+/// factors of two kinds. No only when every `amr` value is a known method of one kind. Otherwise
+/// the sign-in does not say, and the answer is `None`.
+fn second_factor(methods: Option<&[&str]>, acr_required: bool) -> Option<bool> {
+    if acr_required {
+        return Some(true);
+    }
+    let methods = methods.filter(|methods| !methods.is_empty())?;
+    if methods.contains(&"mfa") {
+        return Some(true);
+    }
+    let kinds: Vec<Option<u8>> = methods.iter().map(|method| factor_kind(method)).collect();
+    let mut known: Vec<u8> = kinds.iter().flatten().copied().collect();
+    known.sort_unstable();
+    known.dedup();
+    if known.len() >= 2 {
+        Some(true)
+    } else if known.len() == 1 && kinds.iter().all(Option::is_some) {
+        Some(false)
+    } else {
+        None
+    }
 }
 
 #[derive(Default)]
@@ -486,6 +525,10 @@ impl Provider {
         {
             return Err(Error::InvalidIdentity);
         }
+        let methods: Option<Vec<&str>> = claims
+            .auth_method_refs()
+            .map(|methods| methods.iter().map(|method| method.as_str()).collect());
+        let second_factor = second_factor(methods.as_deref(), self.required_acr.is_some());
         let id_claims = PersonClaims::from_id_token(claims);
         let user_info_claims =
             if id_claims.full_name.is_none()
@@ -516,6 +559,7 @@ impl Provider {
             subject: subject.to_owned(),
             display_name,
             email,
+            second_factor,
         })
     }
 }
@@ -589,6 +633,31 @@ fn configured_url(url: &Url, allow_loopback_http: bool) -> bool {
             Host::Ipv6(host) => host.is_loopback(),
         },
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod second_factor_tests {
+    use super::second_factor;
+
+    #[test]
+    fn a_sign_in_names_a_second_factor_by_its_methods_or_by_the_required_context() {
+        assert_eq!(second_factor(Some(&["pwd", "mfa"][..]), false), Some(true));
+        assert_eq!(second_factor(Some(&["pwd", "otp"][..]), false), Some(true));
+        assert_eq!(second_factor(Some(&["hwk", "fpt"][..]), false), Some(true));
+        // One known method, or several of one kind, is one factor.
+        assert_eq!(second_factor(Some(&["pwd"][..]), false), Some(false));
+        assert_eq!(second_factor(Some(&["otp"][..]), false), Some(false));
+        assert_eq!(second_factor(Some(&["sms", "tel"][..]), false), Some(false));
+        // A value this list does not know leaves the answer open.
+        assert_eq!(second_factor(Some(&["ngcmfa"][..]), false), None);
+        assert_eq!(second_factor(Some(&["hwk", "user"][..]), false), None);
+        assert_eq!(second_factor(Some(&["mca"][..]), false), None);
+        assert_eq!(second_factor(Some(&[][..]), false), None);
+        assert_eq!(second_factor(None, false), None);
+        // The required authentication context is the approved MFA flow, whatever `amr` says.
+        assert_eq!(second_factor(Some(&["pwd"][..]), true), Some(true));
+        assert_eq!(second_factor(None, true), Some(true));
     }
 }
 

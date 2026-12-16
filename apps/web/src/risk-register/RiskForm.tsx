@@ -16,11 +16,16 @@ import { PersonPicker } from "../ui/pickers/PersonPicker";
 import RiskScopePicker from "./RiskScopePicker";
 import { useIso27001Active } from "./useIso27001Active";
 import {
-  ANNEX_A_CODES, normalizeRisk, riskLevels, treatmentStrategies,
+  ANNEX_A_CODES, impactScores, likelihoodScores, normalizeRisk, RISK_SCORES, riskScoresOf, treatmentStrategies,
   type Risk, type RiskDefinition, type RiskField, type RiskScopeSelection,
 } from "./transport";
 
-const levels = Object.entries(riskLevels).map(([value, label]) => ({ value, label }));
+const likelihoodOptions = RISK_SCORES.map((score) => ({ value: String(score), label: `${score} ${likelihoodScores[score]}` }));
+const impactOptions = RISK_SCORES.map((score) => ({ value: String(score), label: `${score} ${impactScores[score]}` }));
+
+function scoreText(score: number | null): string | null {
+  return score === null ? null : String(score);
+}
 const strategies = Object.entries(treatmentStrategies).map(([value, label]) => ({ value, label }));
 const annexAOptions = ANNEX_A_CODES.map((code) => ({ value: code, label: code }));
 
@@ -56,10 +61,11 @@ export default function RiskForm({
   const [ownerMemberId, setOwnerMemberId] = useState(defaultOwnerId);
   const [owners, setOwners] = useState<ReadonlySet<string>>(() => new Set());
   const [scopeEntries, setScopeEntries] = useState<RiskScopeSelection[]>(initial?.scopeEntries ?? []);
-  const [likelihood, setLikelihood] = useState<string | null>(initial?.likelihood ?? null);
-  const [impact, setImpact] = useState<string | null>(initial?.impact ?? null);
-  const [residualLikelihood, setResidualLikelihood] = useState<string | null>(initial?.residualLikelihood ?? null);
-  const [residualImpact, setResidualImpact] = useState<string | null>(initial?.residualImpact ?? null);
+  const initialScores = riskScoresOf(initial ?? {});
+  const [likelihood, setLikelihood] = useState<string | null>(scoreText(initialScores.likelihood));
+  const [impact, setImpact] = useState<string | null>(scoreText(initialScores.impact));
+  const [residualLikelihood, setResidualLikelihood] = useState<string | null>(scoreText(initialScores.residualLikelihood));
+  const [residualImpact, setResidualImpact] = useState<string | null>(scoreText(initialScores.residualImpact));
   const [annexACodes, setAnnexACodes] = useState<string[]>(initial?.annexACodes ?? []);
   // Annex A codes are asked for only where ISO 27001 is active, or when this risk already carries some.
   const asksAnnexA = useIso27001Active(access) || (initial?.annexACodes?.length ?? 0) > 0;
@@ -119,10 +125,10 @@ export default function RiskForm({
     || riskStatement !== (initial?.riskStatement ?? "")
     || ownerMemberId !== defaultOwnerId
     || !sameScopeIds(scopeEntries, initial?.scopeEntries ?? [])
-    || likelihood !== (initial?.likelihood ?? null)
-    || impact !== (initial?.impact ?? null)
-    || residualLikelihood !== (initial?.residualLikelihood ?? null)
-    || residualImpact !== (initial?.residualImpact ?? null)
+    || likelihood !== scoreText(initialScores.likelihood)
+    || impact !== scoreText(initialScores.impact)
+    || residualLikelihood !== scoreText(initialScores.residualLikelihood)
+    || residualImpact !== scoreText(initialScores.residualImpact)
     || !sameCodeSet(annexACodes, initial?.annexACodes ?? [])
     || strategy !== (initial?.treatment?.strategy ?? null)
     || rationale !== (initial?.treatment?.rationale ?? "");
@@ -200,7 +206,7 @@ export default function RiskForm({
         <Selector
           label="Likelihood"
           placeholder="Not set"
-          options={levels}
+          options={likelihoodOptions}
           value={likelihood}
           onChange={(value) => { setLikelihood(value); clearProblem("likelihood"); }}
           hasClear
@@ -211,7 +217,7 @@ export default function RiskForm({
         <Selector
           label="Impact"
           placeholder="Not set"
-          options={levels}
+          options={impactOptions}
           value={impact}
           onChange={(value) => { setImpact(value); clearProblem("impact"); }}
           hasClear
@@ -221,9 +227,9 @@ export default function RiskForm({
         />
         <Selector
           label="Residual likelihood"
-          description="Qualitative likelihood after planned treatment controls take effect."
+          description="Likelihood after planned treatment controls take effect."
           placeholder="Not set"
-          options={levels}
+          options={likelihoodOptions}
           value={residualLikelihood}
           onChange={(value) => { setResidualLikelihood(value); clearProblem("residualLikelihood"); }}
           hasClear
@@ -233,9 +239,9 @@ export default function RiskForm({
         />
         <Selector
           label="Residual impact"
-          description="Qualitative impact after planned treatment controls take effect."
+          description="Impact after planned treatment controls take effect."
           placeholder="Not set"
-          options={levels}
+          options={impactOptions}
           value={residualImpact}
           onChange={(value) => { setResidualImpact(value); clearProblem("residualImpact"); }}
           hasClear
