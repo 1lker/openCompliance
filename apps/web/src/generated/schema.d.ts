@@ -12815,6 +12815,8 @@ export interface components {
              * @description When a member reviews a manual asset next.
              */
             reviewDueOn?: string | null;
+            /** @description Whether the review day of an active asset has passed, by the server's clock. */
+            reviewOverdue: boolean;
             scopeEntry?: components["schemas"]["AssetScopeEntry"] | null;
             state: components["schemas"]["AssetState"];
         };

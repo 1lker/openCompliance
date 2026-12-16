@@ -26,6 +26,7 @@ const repository: Asset = {
   details: { archived: false } as unknown as Asset["details"],
   description: null,
   reviewDueOn: null,
+  reviewOverdue: false,
   firstSeenAt: "2026-11-01T09:00:00Z",
   lastSeenAt: "2026-12-15T06:00:00Z",
   changedAt: "2026-12-15T06:00:00Z",
@@ -109,6 +110,34 @@ test("an operator narrows the inventory by kind and opens an asset from its row"
   await expect(page.getByRole("heading", { level: 1, name: "Priya's MacBook" })).toBeVisible();
   await page.getByRole("link", { name: "Assets", exact: true }).last().click();
   await expect(page).toHaveURL(/\/connectors\/assets\?kind=device$/);
+});
+
+test("the list marks an overdue review and an active asset with no owner", async ({ page }) => {
+  await routeWorkspace(page, operator);
+  const overdue: Asset = {
+    ...repository,
+    id: "20",
+    kind: "system",
+    provider: null,
+    providerId: null,
+    name: "Office badge readers",
+    details: {} as Asset["details"],
+    classification: [],
+    scopeEntry: null,
+    reviewDueOn: "2026-12-01",
+    reviewOverdue: true,
+  };
+  const upcoming: Asset = { ...overdue, id: "21", name: "Visitor log", reviewDueOn: "2027-06-30", reviewOverdue: false };
+  const unowned: Asset = { ...repository, id: "13", name: "northwind/billing-api", owner: null };
+  await page.route(/\/api\/assets(?:\?|$)/, (route) => route.fulfill({ json: listOf(operator, [overdue, upcoming, unowned]) }));
+
+  await page.goto("/connectors/assets");
+  const rows = page.getByRole("table", { name: "Assets" }).getByRole("row");
+  await expect(rows.filter({ hasText: "Office badge readers" }).getByText("Overdue")).toBeVisible();
+  await expect(rows.filter({ hasText: "northwind/billing-api" }).getByText("No owner")).toBeVisible();
+  const notDue = rows.filter({ hasText: "Visitor log" });
+  await expect(notDue).toContainText("Review");
+  await expect(notDue.getByText("Overdue")).toHaveCount(0);
 });
 
 test("changing one decision sends the asset's other decisions as they stand, and a retired asset offers no changes", async ({ page }) => {
