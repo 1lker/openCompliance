@@ -16,13 +16,14 @@ export function auditPhase(audit: Pick<AuditEngagement, "periodState" | "complet
 
 /**
  * The next audit's phases in order (Home's audit-phase timeline): preparation until the period starts, the period
- * itself, the auditor's review of the items, then the report. The tile's line above already names the next date
- * and the review count, so the phases carry only their names.
+ * itself, the auditor's review of the items, then the report. They run down the Next audit block in the facts column,
+ * one row each, so a phase name never breaks in a narrow column. The lines above already name the next date and the
+ * review count, so the phases carry only their names.
  */
 export function AuditPhases({ audit }: { audit: AuditEngagement }) {
   const active = auditPhase(audit);
   return (
-    <Stepper activeStep={active} label="Audit phases" orientation="horizontal">
+    <Stepper activeStep={active} label="Audit phases" orientation="vertical">
       {PHASES.map((phase, index) => (
         <Step key={phase} step={index} label={phase} />
       ))}
