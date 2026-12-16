@@ -242,7 +242,7 @@ function ApproveDialog({ access, kind, state, onClose, onAccessChange }: {
     mutationFn: () => {
       const current = new AbortController();
       controller.current = current;
-      return approveRegister(access, kind, state.currentDigest, trimmed, singleOperator, request.current,
+      return approveRegister(access, kind, state.currentDigest, trimmed, singleOperator && (state.editedByYou || needsSingleOperator), request.current,
         current.signal);
     },
     onSuccess: () => {
