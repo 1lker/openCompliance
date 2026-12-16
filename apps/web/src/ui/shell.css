@@ -66,12 +66,6 @@ dialog.oc-command-menu {
   }
 }
 
-/* Scrollbars inside the app follow the theme: on the emphasized border colour, with no track. */
-.signed-workspace,
-.signed-workspace * {
-  scrollbar-color: var(--color-border-emphasized) transparent;
-}
-
 /* On a touch screen the shortcut and the palette's key hints mean nothing, so they are left out there. */
 @media (pointer: coarse) {
   .oc-command-shortcut,
@@ -94,6 +88,21 @@ dialog.oc-command-menu {
   --oc-sb-fg: var(--color-text-primary);
   --oc-sb-fg-muted: color-mix(in srgb, var(--color-text-primary) 70%, transparent);
   --oc-sb-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/*
+ * One scroller per view. The panel scrolls a view that takes its natural height (every page on a phone); a page that
+ * fills the panel scrolls its own content and leaves the panel nothing to scroll. So the page is given the panel's
+ * height under the slim row, not the panel's whole height: with the whole height it was one row too tall, the panel
+ * scrolled 48 px beside the page's own scrollbar, and the page title slid under the row.
+ */
+.signed-workspace {
+  --oc-inset-header-size: 48px;
+}
+
+.oc-inset-body {
+  block-size: calc(100% - var(--oc-inset-header-size));
+  min-inline-size: 0;
 }
 
 /* Variant "inset": the sidebar sits on the canvas and the page is a rounded panel on it. */
@@ -121,7 +130,7 @@ dialog.oc-command-menu {
   display: flex;
   align-items: center;
   gap: var(--spacing-2);
-  block-size: 48px;
+  block-size: var(--oc-inset-header-size);
   padding-inline: 12px 16px;
   box-sizing: border-box;
   background-color: var(--oc-canvas-bg);

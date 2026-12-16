@@ -54,6 +54,9 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 - The record in a `SplitView` reading pane is a `DetailPane`: `PaneHeader`, one `Notice` for a record that needs attention, `PaneProperties`, then `Region` cards (DESIGN.md "Reading pane of a split view").
 - `SplitView` only for the Evidence inspector, audit evidence review and the requirement tree (no `ResizeHandle` or
   `useResizable` in screens, lint).
+- One scroller per view: the page's content at a desktop width, the shell's panel on a phone, never both. Do not put
+  `overflow: auto` on a region of a page. In a split, pass `detailKey` so the reading pane returns to its top when the
+  record changes; an `embedded` split keeps its reading pane sticky beside the list (DESIGN.md §4.8).
 
 ## Check
 
