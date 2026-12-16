@@ -1,3 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { reachesSection } from "./workspace-session/capabilities";
+import { AuditProgramme } from "./audit-engagements/AuditProgramme";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -96,6 +99,9 @@ export default function AuditEngagements({
     [committedQuery, list, stateFilter],
   );
 
+  const { t } = useTranslation();
+  const canPlan = reachesSection(access, "manageGovernance");
+  const programme = canPlan && !requestedEngagementId && new URLSearchParams(search).get("list") === "programme";
   const toast = useActionToast();
   const [creating, setCreating] = useState(false);
   const [hasSeenEngagements, setHasSeenEngagements] = useState(false);
@@ -155,7 +161,7 @@ export default function AuditEngagements({
   } = useAuditEngagements({
     access,
     verifyingNavigation,
-    enabled: !requestedEngagementId,
+    enabled: !requestedEngagementId && !programme,
     urlAfter: requestedAfter,
     filters: access.role === "operator" ? listFilters : undefined,
     onAfterChange: handleAfterChange,
@@ -288,7 +294,7 @@ export default function AuditEngagements({
     );
   }
 
-  if (loading && engagements.length === 0) {
+  if (!programme && loading && engagements.length === 0) {
     return (
       <Page type="register">
         <EngagementsSkeleton />
@@ -296,7 +302,7 @@ export default function AuditEngagements({
     );
   }
 
-  if (errorMessage && engagements.length === 0 && !loadedAt) {
+  if (!programme && errorMessage && engagements.length === 0 && !loadedAt) {
     return (
       <Page type="register">
         <PageFailure
@@ -484,24 +490,38 @@ export default function AuditEngagements({
     </FilterBar>
   ) : undefined;
 
+  const programmeHref = engagementHref() + "?list=programme";
   // Open and Closed are the list's tabs row, under the Audits sections, with its search, status and count at the right
   // end (tabs.md, toolbar.md), as on Access reviews. Each tab carries its list's count under the search.
-  const tabCount = (id: EngagementListId) => (counts
+  const tabCount = (id: EngagementListId) => (!programme && counts
     ? <Text type="supporting" color="secondary" hasTabularNumbers>{counts[id]}</Text>
     : undefined);
-  const listTabs = showFilterBar ? (
+  const listTabs = (showFilterBar || canPlan) ? (
     <ViewTabs
       label="Engagement lists"
       level="secondary"
       tabs={[
         { id: "open", label: "Open", href: engagementHref({ list: "open", q: committedQuery }), endContent: tabCount("open") },
         { id: "closed", label: "Closed", href: engagementHref({ list: "closed", q: committedQuery }), endContent: tabCount("closed") },
+        ...(canPlan ? [{ id: "programme", label: t("programme.tab"), href: programmeHref }] : []),
       ]}
-      currentId={list}
-      onSelect={(id) => selectList(id === "closed" ? "closed" : "open")}
-      end={filterBar}
+      currentId={programme ? "programme" : list}
+      onSelect={(id) => {
+        if (id === "programme") onNavigateSearch("?view=engagements&list=programme");
+        else if (programme) onNavigateSearch(buildEngagementsSearch({ list: id === "closed" ? "closed" : "open" }));
+        else selectList(id === "closed" ? "closed" : "open");
+      }}
+      end={programme ? undefined : filterBar}
     />
   ) : undefined;
+
+  if (programme) {
+    return (
+      <PageHostProvider areaTabs={auditsListTabs(access, "engagements", undefined)}>
+        <AuditProgramme access={access} toolbar={listTabs} onAccessChange={handleAuthFailure} />
+      </PageHostProvider>
+    );
+  }
 
   const filteredEmptyState = (
     <EmptyState

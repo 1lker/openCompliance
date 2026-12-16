@@ -9,17 +9,20 @@ Rules: DESIGN.md §4.4, §4.6, §4.10, §1.6 Footer, §1.8. Components: `apps/we
 `ActionLink.tsx`, `ArrivalBackLink.tsx`, `menuOrder.ts`, `Rows.tsx` (`RowHoverActions`), `ui/PageHeader.tsx`,
 `ui/pageHeaderActions.tsx`, `ui/SortMenu.tsx`, `ui/overlay/OverlayFooterActions.tsx`.
 
-## Links: nothing is underlined at rest
+## Links: nothing is underlined, at rest or on hover
 
 | What it is | Use |
 | --- | --- |
-| Words inside a sentence or a fact | `TextLink` (semibold, text colour, underline on hover and focus only). Pass no `weight` or `hasUnderline` (lint). |
+| Words inside a sentence or a fact | `TextLink` (semibold, text colour, never underlined; hover shows the faint hover fill, focus the ring). Pass no `weight` or `hasUnderline` (lint). |
 | A step on its own: `View all`, `Show all 27`, `Review gaps`, `Back to vendors`, an empty state's way out | `ActionLink`. `href` → arrow after; label `Back to …` → arrow before; `isExternal` → `↗`; `onClick` without `href` → `⌄`. Under a list: `<Actions isFlush>`. Give `aria-label` when the label needs its section (`Show all 45 in Past due`). |
-| A row title | the row's `Link`, primary ink, `href` to the peek or record |
+| A row title | the row's `Link`, primary ink, `href` to the peek or record; the row paints the hover |
 | The way back after a cross-area link | `ArrivalBackLink`, drawn by `Page` on the wayfinding line |
 | A whole card that goes somewhere | `Tile href` / the card itself; nothing inside it is a second link |
+| A catalogue card that opens a preview | `CatalogueCard onOpen`: the whole card is the target, its one action stays on top |
 
-- Never `Link hasUnderline` (lint in `src/ui`; the last screen sites are listed in the component map's follow-ups).
+- Never `hasUnderline` and never `text-decoration: underline` (lint in every file, `scripts/no-underline-check.mjs` for
+  stylesheets; only `@media (forced-colors: active)` underlines). `ui/ui.css` strips Astryx's hover underline from every
+  `Link` and gives it the hover fill; a row, card or tab that owns its hover turns that fill off.
 - A `Link` never has `onClick` without `href`. A `Button` never navigates, except as `ActionLink` (a ghost `Button`
   with `href` is refused in screens) and the peek footer's `Open full record`.
 

@@ -54,8 +54,21 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 219] {
+fn writers() -> [Writer; 220] {
     [
+        Writer {
+            name: "plan an audit",
+            method: Method::POST,
+            path: "/api/audit-programme",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "audit": { "id": "audit-lock", "revision": 0,
+                    "framework": "iso27001", "scope": "Platform", "auditType": "Surveillance",
+                    "targetStart": "2028-03-01", "targetEnd": "2028-03-15" }
+                })
+            },
+            event: None,
+        },
         Writer {
             name: "publish a cookie banner",
             method: Method::PUT,
