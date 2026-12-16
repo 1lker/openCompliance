@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Typeahead, TypeaheadItem, type SearchableItem, type SearchSource } from "@astryxdesign/core/Typeahead";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
@@ -35,6 +36,7 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
   pick: CatalogPick;
   isDisabled: boolean;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const allowed = meets(access, READ_VENDOR_CATALOG_REQUIRES);
   const read = useQuery({ ...catalogQuery(access), enabled: allowed });
   const vendors = read.data?.vendors;
@@ -52,7 +54,7 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
     return (
       <PageFailure
         kind="load"
-        title="The vendor catalog could not be loaded."
+        title={tVendor("catalogLoadFailed")}
         isRetrying={read.isFetching}
         onRetry={() => { void read.refetch(); }}
       />
@@ -60,9 +62,9 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
   }
   return (
     <Typeahead<CatalogItem>
-      label="Start from a catalog vendor"
+      label={tVendor("startFromACatalogVendor")}
       isOptional
-      placeholder={vendors ? "Search the catalog" : "Loading the catalog"}
+      placeholder={vendors ? tVendor("searchTheCatalog") : tVendor("loadingTheCatalog")}
       searchSource={source}
       value={shown ? toItem(shown) : null}
       onChange={(item) => {
@@ -75,8 +77,8 @@ export function VendorCatalogPicker({ access, pick, isDisabled }: {
       maxMenuItems={EVERY_RESULT}
       startIcon="search"
       isDisabled={isDisabled || !vendors || pick.checking}
-      emptySearchText="No catalog vendor matches this search"
-      status={pick.failed ? { type: "error", message: `The register could not be checked for ${pick.failed.name}. Pick it again.` } : undefined}
+      emptySearchText={tVendor("noCatalogMatch")}
+      status={pick.failed ? { type: "error", message: tVendor("catalogCheckFailed", { name: pick.failed.name }) } : undefined}
       renderItem={(item) => {
         const vendor = byId.get(item.id);
         const mark = vendor ? catalogMark(vendor) : null;
