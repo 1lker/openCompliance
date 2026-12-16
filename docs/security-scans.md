@@ -27,6 +27,7 @@ Every exception lives next to the tool's config with a `Reason:` and a review da
 
 - `deny.toml` (cargo-deny) and `osv-scanner.toml` (osv-scanner; `effectiveUntil` forces a re-review)
 - `.trivyignore`, `.hadolint.yaml`, `.semgrepignore`
+- a `nosemgrep` comment with the reason on the finding's line; the weekly workflow leaves those findings out of the upload, because code scanning would open them as alerts anyway
 - `.gitleaks.toml` (regex allowlists) and `.gitleaksignore` (fingerprints of reviewed findings in old commits)
 
 The same tools, and more, run locally and offline with `scripts/security-scan.sh`; see [scripts/security-scan.md](../scripts/security-scan.md). Parser fuzzing (Area 6) also runs here weekly (`fuzz.yml`). Its targets link the controls crate and with it the AWS SDK, and a fuzz-instrumented build of `aws-sdk-ec2` alone needs more memory than a standard runner has, so the workflow builds in 16 codegen units, one compiler at a time, and `scripts/security-scan/fuzz/prepare.py` builds every `aws-sdk-*` crate unoptimized and without debug info; the fuzz targets never run connector code. To reproduce a crash, download the `fuzz-crashes` artifact and run the target's binary from a local Area 6 build with the crash file as its argument.
