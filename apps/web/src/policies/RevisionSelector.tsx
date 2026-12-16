@@ -1,7 +1,7 @@
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useScopeRecords } from "../program-scope/useScopeRecords";
+import { usePagedScopeRecords } from "../program-scope/useScopeRecords";
 import { formatDate } from "../ui/format";
 import { listPolicyRevisions, type PolicyRevision } from "./transport";
 
@@ -13,7 +13,7 @@ export function RevisionSelector({ access, latest, onSelect, onAccessError }: {
 }) {
   const read = useCallback((before: string | null, signal: AbortSignal) =>
     listPolicyRevisions(access, latest.policyId, before, signal), [access, latest.policyId]);
-  const records = useScopeRecords(read, onAccessError);
+  const records = usePagedScopeRecords(read, onAccessError);
   const revisions = records.isPageCurrent ? records.page?.items : undefined;
   return (
     <DropdownMenu alignment="end" button={{ label: "Versions", size: "sm", variant: "secondary" }}>
