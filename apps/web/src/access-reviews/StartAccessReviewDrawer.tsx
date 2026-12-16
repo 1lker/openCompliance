@@ -1,15 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
-import { Card } from "@astryxdesign/core/Card";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { FileInput } from "@astryxdesign/core/FileInput";
-import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { VStack } from "@astryxdesign/core/VStack";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -23,6 +20,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
+import { ContentStack, InlineRow, TightStack, Tile } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
@@ -238,24 +236,24 @@ export default function StartAccessReviewDrawer({
         <Text color="secondary">Include everyone who can sign in to this workspace.</Text>
       )}
       {empty || retryInventory ? (
-        <Card padding={4}>
-          <VStack gap={3}>
-            <HStack gap={3} vAlign="center">
-              {systems.map(([id, name]) => (
-                <span title={name} key={id}><Mark kind="connector" id={id} size="lg" inline>{null}</Mark></span>
+        <Tile>
+          <ContentStack>
+            <InlineRow>
+              {systems.map(([id]) => (
+                <Mark key={id} kind="connector" id={id} size="lg" inline>{null}</Mark>
               ))}
-            </HStack>
-            <VStack gap={1}>
+            </InlineRow>
+            <TightStack>
               <Text weight="medium">{retryInventory ? "Could not load systems" : "No systems connected"}</Text>
               <Text color="secondary">
                 {retryInventory ? "Try again or import an account list." : "Connect Google Workspace, Okta, Microsoft Entra ID, GitHub or AWS to capture access when the review starts."}
               </Text>
-            </VStack>
+            </TightStack>
             {empty && !isRoleRestricted(access, "connectors") && (
               <Link href={workspaceHref("connectors")} hasUnderline>Set up a connector</Link>
             )}
-          </VStack>
-        </Card>
+          </ContentStack>
+        </Tile>
       ) : source === "connected" && (
         <CheckboxList
           label="Connected systems" hasDividers value={providers} isDisabled={busy}
