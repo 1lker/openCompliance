@@ -291,12 +291,12 @@ pub(super) async fn write(
         )
         .bind(w)
         .bind(&member)
-        .fetch_one(db)
+        .fetch_one(&mut *db)
         .await?
     } else {
         sqlx::query_scalar("INSERT INTO scim_users(workspace_id,member_id,user_name,external_id) VALUES ($1,$2,$3,$4)
             ON CONFLICT (workspace_id,member_id) DO UPDATE SET user_name=$3,external_id=$4 RETURNING id")
-            .bind(w).bind(&member).bind(key).bind(external).fetch_one(db).await?
+            .bind(w).bind(&member).bind(key).bind(external).fetch_one(&mut *db).await?
     };
     if !deleting
         && old["emails"][0]["value"]
