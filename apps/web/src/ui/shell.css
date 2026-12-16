@@ -698,3 +698,10 @@ dialog.oc-command-menu {
   inset-inline-start: calc(50% + var(--spacing-1-5));
   box-shadow: 0 0 0 calc(2 * var(--border-width)) var(--oc-rail-bg);
 }
+
+/* With large text (WCAG 1.4.4, see above) the item keeps only its word: the icon pill gives way. */
+@media (width < 20rem) {
+  .workspace-tab-bar-item > .oc-inbox-trigger {
+    display: none;
+  }
+}
