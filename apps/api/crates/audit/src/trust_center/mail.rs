@@ -5,7 +5,7 @@ use std::{sync::LazyLock, time::Duration};
 use super::*;
 
 #[derive(Deserialize)]
-pub(super) struct Copy {
+pub(super) struct MailCopy {
     pub(super) updates: String,
     confirm: String,
     instructions: String,
@@ -13,13 +13,13 @@ pub(super) struct Copy {
     unsubscribe: String,
 }
 
-pub(super) static ENGLISH: LazyLock<Copy> = LazyLock::new(|| {
+pub(super) static ENGLISH: LazyLock<MailCopy> = LazyLock::new(|| {
     serde_json::from_str(include_str!(
         "../../../../../web/src/i18n/en/trust-mail.json"
     ))
     .expect("English Trust Center messages")
 });
-static TURKISH: LazyLock<Copy> = LazyLock::new(|| {
+static TURKISH: LazyLock<MailCopy> = LazyLock::new(|| {
     serde_json::from_str(include_str!(
         "../../../../../web/src/i18n/tr/trust-mail.json"
     ))
@@ -68,11 +68,24 @@ impl Delivery {
 
 /// Deliver one message. A stalled worker's lease expires and another process can retry.
 /// The digest comparison prevents an old completion from cancelling a newer request.
-pub async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
+async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    if open_compliance_core::installation_identity::is_paused_held(&mut tx)
+        .await
+        .map_err(errors::database_unavailable)?
+    {
+        return Ok(false);
+    }
     let token =
         access::random_token().map_err(|_| AppError::internal(ErrorCode::EntropyUnavailable))?;
     let digest =
         access::digest_token(&token).ok_or(AppError::internal(ErrorCode::EntropyUnavailable))?;
+    // SMTP may accept a message just before the worker loses its connection. Keep every
+    // issued digest for the seven bounded attempts so the first email still works.
     let delivery: Option<Delivery> = sqlx::query_as(
         "WITH due AS (
             SELECT m.id, s.email, s.language, COALESCE(t.title, $1) AS site, u.title, u.body
@@ -87,7 +100,7 @@ pub async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppE
             ORDER BY m.next_attempt, m.id LIMIT 1 FOR UPDATE OF m SKIP LOCKED
          )
          UPDATE trust_center_mail m
-         SET attempts = attempts + 1, token_digest = $2,
+         SET attempts = attempts + 1, token_digests = array_append(token_digests, $2::bytea),
              next_attempt = CASE WHEN attempts < 6
                  THEN statement_timestamp() + interval '1 minute' * (1 << attempts) END
          FROM due WHERE m.id = due.id
@@ -95,16 +108,17 @@ pub async fn deliver_one(state: &AppState, mailer: &Mailer) -> Result<bool, AppE
     )
     .bind(DEFAULT_TITLE)
     .bind(digest.as_slice())
-    .fetch_optional(&state.pool)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     let Some(delivery) = delivery else {
         return Ok(false);
     };
     let (subject, body) = delivery.message(&state.access, &token);
     if mailer.send(&delivery.email, subject, body).await.is_ok() {
         sqlx::query(
-            "UPDATE trust_center_mail SET next_attempt = NULL WHERE id = $1 AND token_digest = $2",
+            "UPDATE trust_center_mail SET next_attempt = NULL WHERE id = $1 AND token_digests @> ARRAY[$2::bytea]",
         )
         .bind(delivery.id)
         .bind(digest.as_slice())
@@ -130,8 +144,13 @@ pub async fn run(state: AppState, mailer: Option<Mailer>) {
             _ = tokio::time::sleep(Duration::from_secs(5)), if mailer.is_some() => {
                 if let Some(mailer) = &mailer {
                     for _ in 0..50 {
-                        if !matches!(deliver_one(&state, mailer).await, Ok(true)) {
-                            break;
+                        match deliver_one(&state, mailer).await {
+                            Ok(true) => (),
+                            Ok(false) => break,
+                            Err(_) => {
+                                tracing::warn!("Could not process Trust Center mail");
+                                break;
+                            }
                         }
                     }
                 }

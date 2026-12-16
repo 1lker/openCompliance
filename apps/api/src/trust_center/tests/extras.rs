@@ -434,4 +434,106 @@ async fn a_request_from_an_approved_domain_is_approved_and_its_link_emailed() {
     assert_eq!(request["status"], "pending");
     assert_eq!(request["autoApprovedDomain"], Value::Null);
     assert_eq!(request["documents"][0]["documentVersion"], Value::Null);
+
+    check_subscription_boundary(&fx, &with_mail).await;
+}
+
+/// Exercise tokens for this fixture only. The background mailer is off in router tests.
+async fn check_subscription_boundary(fx: &Fixture, app: &Router) {
+    let path = format!("/api/public/trust-center/{}/subscriptions", fx.workspace);
+    for email in ["reader@example.invalid", "READER@example.invalid"] {
+        let (status, _, bytes) = send_raw(
+            app,
+            Method::POST,
+            &path,
+            None,
+            Some(json!({"email":email, "language":"en"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        assert!(bytes.is_empty());
+    }
+
+    let post = |request_id: &str| {
+        json!({
+            "workspaceId": fx.workspace, "memberId":"priya", "requestId":request_id,
+            "title":"Updated notice", "body":"The privacy notice has changed."
+        })
+    };
+    let publish_path = "/api/trust-center/updates";
+    let (status, _) = call_json(
+        app,
+        Method::POST,
+        publish_path,
+        Some(&fx.operator),
+        Some(post("before")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let issue = |digest: [u8; 32]| async move {
+        sqlx::query("UPDATE trust_center_mail SET token_digests = ARRAY[$2::bytea] WHERE workspace_id = $1")
+            .bind(&fx.workspace)
+            .bind(digest.as_slice())
+            .execute(&fx.pool)
+            .await
+            .unwrap()
+            .rows_affected()
+    };
+    // One confirmation despite casing and retries. No update goes to an unverified address.
+    let token = access::random_token().unwrap();
+    assert_eq!(issue(access::digest_token(&token).unwrap()).await, 1);
+    for (url, expected) in [
+        (
+            "/api/public/trust-center/other/subscriptions/confirm".to_owned(),
+            StatusCode::NOT_FOUND,
+        ),
+        (format!("{path}/unsubscribe"), StatusCode::NOT_FOUND),
+        (format!("{path}/confirm"), StatusCode::NO_CONTENT),
+        (format!("{path}/confirm"), StatusCode::NOT_FOUND),
+    ] {
+        let (status, _) =
+            call_json(app, Method::POST, &url, None, Some(json!({"token":token}))).await;
+        assert_eq!(status, expected);
+    }
+    for expected in [StatusCode::CREATED, StatusCode::OK] {
+        let (status, _) = call_json(
+            app,
+            Method::POST,
+            publish_path,
+            Some(&fx.operator),
+            Some(post("after")),
+        )
+        .await;
+        assert_eq!(status, expected);
+    }
+    let token = access::random_token().unwrap();
+    assert_eq!(issue(access::digest_token(&token).unwrap()).await, 1);
+    let public = public_page(fx).await;
+    assert_eq!(public["updates"].as_array().unwrap().len(), 2);
+    assert!(!public.to_string().contains("example.invalid"));
+    assert!(!public.to_string().contains(&token));
+
+    let (status, _) = settings(fx, app, json!({"publicVisible":false})).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call_json(
+        app,
+        Method::POST,
+        publish_path,
+        Some(&fx.operator),
+        Some(post("hidden")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = call_json(
+        app,
+        Method::POST,
+        &format!("{path}/unsubscribe"),
+        None,
+        Some(json!({"token":token})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, feed) = call_json(app, Method::GET, publish_path, Some(&fx.operator), None).await;
+    assert_eq!(feed["subscriberCount"], 0);
+    assert_eq!(issue(access::digest_token(&token).unwrap()).await, 0);
 }

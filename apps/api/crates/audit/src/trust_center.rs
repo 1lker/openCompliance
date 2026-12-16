@@ -560,6 +560,14 @@ async fn is_visible(connection: &mut PgConnection, slug: &str) -> Result<bool, A
     if present.is_none() {
         return Ok(false);
     }
+    // The exclusive settings lock also covers the first save, when there is no row yet.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(hashtextextended('trust_center_settings:' || $1, 0))",
+    )
+    .bind(slug)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
     let visible: Option<bool> = sqlx::query_scalar(
         "SELECT public_visible FROM trust_center_settings WHERE workspace_id = $1 FOR SHARE",
     )

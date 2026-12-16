@@ -73,7 +73,7 @@ pub async fn subscribe(
         sqlx::query(
             "INSERT INTO trust_center_mail (workspace_id, subscriber_id) VALUES ($1, $2)
              ON CONFLICT (workspace_id, subscriber_id, update_id) DO UPDATE SET
-                 token_digest = NULL, next_attempt = statement_timestamp(), attempts = 0",
+                 token_digests = '{}', next_attempt = statement_timestamp(), attempts = 0",
         )
         .bind(&slug)
         .bind(id)
@@ -129,7 +129,7 @@ pub async fn confirm(
          WHERE s.workspace_id = $1 AND s.confirmed_at IS NULL
            AND s.requested_at > statement_timestamp() - interval '24 hours'
            AND m.workspace_id = s.workspace_id AND m.subscriber_id = s.id
-           AND m.update_id IS NULL AND m.token_digest = $2
+           AND m.update_id IS NULL AND m.token_digests @> ARRAY[$2::bytea]
          RETURNING m.id",
     )
     .bind(&slug)
@@ -138,12 +138,14 @@ pub async fn confirm(
     .await
     .map_err(errors::database_unavailable)?
     .ok_or_else(not_found)?;
-    let deleted = sqlx::query("DELETE FROM trust_center_mail WHERE id = $1 AND token_digest = $2")
-        .bind(id)
-        .bind(digest.as_slice())
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
+    let deleted = sqlx::query(
+        "DELETE FROM trust_center_mail WHERE id = $1 AND token_digests @> ARRAY[$2::bytea]",
+    )
+    .bind(id)
+    .bind(digest.as_slice())
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     if deleted.rows_affected() != 1 {
         return Err(not_found());
     }
@@ -173,7 +175,7 @@ pub async fn unsubscribe(
         "DELETE FROM trust_center_subscribers s USING trust_center_mail m
          WHERE s.workspace_id = $1 AND s.confirmed_at IS NOT NULL
            AND m.workspace_id = s.workspace_id AND m.subscriber_id = s.id
-           AND m.update_id IS NOT NULL AND m.token_digest = $2",
+           AND m.update_id IS NOT NULL AND m.token_digests @> ARRAY[$2::bytea]",
     )
     .bind(&slug)
     .bind(digest.as_slice())

@@ -23,14 +23,14 @@ CREATE TABLE trust_center_subscribers (
 CREATE UNIQUE INDEX trust_center_subscriber_address ON trust_center_subscribers (workspace_id, lower(email));
 CREATE INDEX trust_center_unconfirmed ON trust_center_subscribers (requested_at) WHERE confirmed_at IS NULL;
 
--- A missing update_id means a confirmation email. Only digests are kept, one per message,
+-- A missing update_id means a confirmation email. Only digests are kept, one per attempt,
 -- so even an older update's unsubscribe link works until that subscription is removed.
 CREATE TABLE trust_center_mail (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     workspace_id text NOT NULL,
     subscriber_id bigint NOT NULL,
     update_id bigint,
-    token_digest bytea UNIQUE CHECK (octet_length(token_digest) = 32),
+    token_digests bytea[] NOT NULL DEFAULT '{}' CHECK (cardinality(token_digests) <= 7),
     attempts integer NOT NULL DEFAULT 0,
     next_attempt timestamptz DEFAULT statement_timestamp(),
     FOREIGN KEY (workspace_id, subscriber_id)
@@ -38,6 +38,7 @@ CREATE TABLE trust_center_mail (
     FOREIGN KEY (workspace_id, update_id) REFERENCES trust_center_updates (workspace_id, id),
     UNIQUE NULLS NOT DISTINCT (workspace_id, subscriber_id, update_id)
 );
+CREATE INDEX trust_center_mail_tokens ON trust_center_mail USING gin (token_digests);
 CREATE INDEX trust_center_mail_due ON trust_center_mail (next_attempt, id) WHERE next_attempt IS NOT NULL;
 
 -- One fixed-size counter per public form and workspace. Never record visitor IPs or form data.

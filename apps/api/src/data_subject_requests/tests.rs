@@ -879,6 +879,57 @@ async fn privacy_capability_and_role_boundaries_redact_non_privacy_operators_and
             assert_eq!(resp["error"], "role_not_allowed", "{label} {path}");
         }
     }
+
+    // Public web intake cannot pick an owner or mark an identity verified. A retry creates
+    // one pending request, and only the privacy holder can see what the visitor typed.
+    let public = format!("/api/public/trust-center/{workspace}/privacy-requests");
+    let submission = json!({
+        "requestId":"visitor-retry", "email":"visitor@example.invalid",
+        "details":"Private message from a visitor", "requestType":"access"
+    });
+    let mut forged = submission.clone();
+    forged["identityVerificationStatus"] = json!("verified");
+    let (st, _) = send_json(&app, Method::POST, &public, None, Some(forged)).await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+    for expected in [StatusCode::CREATED, StatusCode::OK] {
+        let (st, _, response) =
+            send_raw(&app, Method::POST, &public, None, Some(submission.clone())).await;
+        assert_eq!(st, expected);
+        assert!(response.is_empty());
+    }
+    let (st, list) = send_json(&app, Method::GET, BASE, Some(&admin_cookie), None).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(list["counts"]["total"], 2);
+    let visitor = &list["requests"][0];
+    assert_eq!(visitor["identityVerificationStatus"], "pending");
+    let path = format!("{BASE}/{}", visitor["id"].as_str().unwrap());
+    let (st, detail) = send_json(&app, Method::GET, &path, Some(&admin_cookie), None).await;
+    assert_eq!(st, StatusCode::OK);
+    for response in [&list, &detail] {
+        assert!(!response.to_string().contains("visitor@example.invalid"));
+        assert!(
+            !response
+                .to_string()
+                .contains("Private message from a visitor")
+        );
+    }
+    let (st, private) = send_json(
+        &app,
+        Method::GET,
+        &format!("{path}/requester"),
+        Some(&privacy_cookie),
+        None,
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(
+        private["requesterDetails"]["contactEmail"],
+        submission["email"]
+    );
+    assert_eq!(
+        private["requesterDetails"]["identifyingNotes"],
+        submission["details"]
+    );
 }
 
 #[tokio::test]
