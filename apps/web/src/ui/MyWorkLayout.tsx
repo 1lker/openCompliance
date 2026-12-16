@@ -1,5 +1,5 @@
 import { Avatar } from "@astryxdesign/core/Avatar";
-import { Button } from "@astryxdesign/core/Button";
+import { IconButton } from "@astryxdesign/core/IconButton";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -73,7 +73,7 @@ export function WorkListRow({
       selection={bulk ? (
         onSelect && <CheckboxInput label={`Select ${title}`} isLabelHidden value={selected} onChange={onSelect} />
       ) : onComplete ? (
-        <Button variant="ghost" label={`Complete ${title}`} isLabelHidden icon={<Icon icon="oc:notRun" />} onClick={onComplete} />
+        <IconButton variant="ghost" label={`Complete ${title}`} icon={<Icon icon="oc:notRun" />} onClick={onComplete} />
       ) : null}
       status={(
         <>
