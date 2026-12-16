@@ -4,6 +4,7 @@ export {
   ChangesIcon,
   ConnectorsIcon,
   FrameworksIcon,
+  HomeIcon,
   IncidentsIcon,
   InboxIcon,
   PoliciesIcon,

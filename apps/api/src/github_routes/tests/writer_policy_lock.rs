@@ -42,8 +42,22 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 198] {
+fn writers() -> [Writer; 200] {
     [
+        Writer {
+            name: "edit a comment",
+            method: Method::POST,
+            path: "/api/comments/1/edit",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member, "body": "Edited text"}),
+            event: Some("record_comment_edited"),
+        },
+        Writer {
+            name: "delete a comment",
+            method: Method::POST,
+            path: "/api/comments/1/delete",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("record_comment_deleted"),
+        },
         Writer {
             name: "save a custom framework draft",
             method: Method::POST,
