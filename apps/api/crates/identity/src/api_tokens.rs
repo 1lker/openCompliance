@@ -45,6 +45,9 @@ pub struct ApiTokenRow {
     name: String,
     /// What the token may do, least first.
     scopes: Vec<Scope>,
+    /// Whether an AI assistant token may also change the workspace through the MCP server, as its
+    /// member allowed when it was made; false for every other token.
+    allows_changes: bool,
     /// The custom rules a token with the push scope may report results for, by identifier; empty
     /// for a token without it.
     custom_rules: Vec<TokenCustomRule>,
@@ -124,10 +127,13 @@ impl From<StoredRow> for ApiTokenRow {
     fn from(row: StoredRow) -> Self {
         let mut scopes: Vec<Scope> = row.scopes.iter().filter_map(|s| Scope::parse(s)).collect();
         scopes.sort();
+        let allows_changes = scopes.contains(&Scope::AiAssistantWrite);
+        scopes.retain(|scope| *scope != Scope::AiAssistantWrite);
         Self {
             id: row.id,
             name: row.name,
             scopes,
+            allows_changes,
             custom_rules: row.custom_rules,
             controls: row.controls,
             evidence_requests: row.evidence_requests,
@@ -416,7 +422,10 @@ impl CreateApiToken {
         scopes.dedup();
         // An AI assistant token reads as its creator: each member creates their own, alone, in
         // AI assistants (`ai_assistant::create_token`), never here.
-        if scopes.is_empty() || scopes.contains(&Scope::AiAssistant) {
+        if scopes.is_empty()
+            || scopes.contains(&Scope::AiAssistant)
+            || scopes.contains(&Scope::AiAssistantWrite)
+        {
             return Err(errors::invalid());
         }
         let mut custom_rules = self.custom_rules;

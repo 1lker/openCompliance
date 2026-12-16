@@ -1,0 +1,383 @@
+//! AI assistants that change the workspace: only with their member's grant, only through the tools
+//! that change it, as the member, and only where the member's role may.
+
+use axum::{
+    Router,
+    body::Body,
+    http::{Method, Request, StatusCode, header},
+};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tower::ServiceExt;
+
+use super::{TOKENS, call, create_token_allowing, rpc, sign_in, token, turn};
+use crate::{
+    access::{self, Role, assistant::Assistant},
+    api_tokens::tests::{Credentials, app, database, send},
+    capabilities::Preset,
+};
+use open_compliance_core::api_tokens::{ApiToken, Scope};
+
+/// A test every workspace has, so a comment needs no record made first.
+const RULE: &str = "github.change-approval";
+
+/// A token whose member allowed changes: its ID and its value.
+async fn changing_token(app: &Router, cookie: &str, request_id: &str) -> (String, String) {
+    let created = create_token_allowing(app, cookie, request_id, Some(true)).await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.text);
+    assert_eq!(created.body["token"]["scopes"], json!(["ai_assistant"]));
+    assert_eq!(created.body["token"]["allowsChanges"], true);
+    (
+        created.body["token"]["id"].as_str().unwrap().to_owned(),
+        created.body["value"].as_str().unwrap().to_owned(),
+    )
+}
+
+async fn tool_names(app: &Router, value: &str) -> Vec<String> {
+    let listed = rpc(app, value, 3, "tools/list", json!({})).await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.text);
+    listed.body["result"]["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+async fn events(
+    pool: &PgPool,
+    workspace: &str,
+    kind: &str,
+) -> Vec<(String, Option<String>, Option<i64>)> {
+    sqlx::query_as(
+        "SELECT member_id, ai_assistant_tool, api_token_id FROM access_events
+         WHERE workspace_id = $1 AND kind = $2 ORDER BY id",
+    )
+    .bind(workspace)
+    .bind(kind)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_that_member() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let manager = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "manager",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ComplianceManager],
+    )
+    .await;
+    let participant = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "participant",
+        Role::Participant,
+        &[],
+    )
+    .await;
+    assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
+    let comment = |body: &str| json!({"record_kind": "test", "record_id": RULE, "body": body});
+
+    // A token made without the grant is offered no tool that changes the workspace, and its call
+    // of one is refused before anything is recorded.
+    let (_, reader) = token(&app, &manager, "reader").await;
+    let names = tool_names(&app, &reader).await;
+    assert!(names.iter().any(|name| name == "list_controls"));
+    assert!(!names.iter().any(|name| name == "add_comment"), "{names:?}");
+    let refused = rpc(
+        &app,
+        &reader,
+        4,
+        "tools/call",
+        json!({"name": "add_comment", "arguments": comment("From a reader")}),
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::OK, "{}", refused.text);
+    assert_eq!(refused.body["error"]["code"], -32602, "{}", refused.text);
+    assert!(
+        events(&pool, &workspace, "ai_assistant_write")
+            .await
+            .is_empty()
+    );
+
+    // A token the member allowed to change lists the reads and the changes.
+    let (writer_id, writer) = changing_token(&app, &manager, "writer").await;
+    let writer_id: i64 = writer_id.parse().unwrap();
+    let names = tool_names(&app, &writer).await;
+    for tool in [
+        "list_controls",
+        "add_comment",
+        "resolve_comment_thread",
+        "reopen_comment_thread",
+    ] {
+        assert!(names.iter().any(|name| name == tool), "{tool}: {names:?}");
+    }
+
+    // It comments as the member.
+    let (failed, text) = call(
+        &app,
+        &writer,
+        "add_comment",
+        comment("Checked the failing runs."),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let added: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(added["author"]["id"], "manager");
+    let thread = added["id"].as_str().unwrap().to_owned();
+
+    // Fields the tool does not name, such as whose comment it is, never reach the route.
+    let mut smuggled = comment("As someone else");
+    smuggled["memberId"] = json!("participant");
+    let (failed, text) = call(&app, &writer, "add_comment", smuggled).await;
+    assert!(failed && text.contains("memberId"), "{text}");
+
+    // It resolves the thread, which then takes no reply, and reopens it.
+    let (failed, text) = call(
+        &app,
+        &writer,
+        "resolve_comment_thread",
+        json!({"comment_id": thread}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let resolved: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(resolved["resolution"]["by"]["id"], "manager");
+    let mut reply = comment("A reply");
+    reply["reply_to_id"] = json!(thread);
+    let (failed, text) = call(&app, &writer, "add_comment", reply.clone()).await;
+    assert!(
+        failed && text.contains("comment_thread_resolved") && text.contains("Nothing changed"),
+        "{text}"
+    );
+    let (failed, text) = call(
+        &app,
+        &writer,
+        "reopen_comment_thread",
+        json!({"comment_id": thread}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let (failed, text) = call(&app, &writer, "add_comment", reply).await;
+    assert!(!failed, "{text}");
+
+    // The grant changes nothing a role may do: a participant reads no test, so their assistant
+    // cannot comment on one.
+    let (participant_token, participants) = changing_token(&app, &participant, "participant").await;
+    let (failed, text) = call(
+        &app,
+        &participants,
+        "add_comment",
+        comment("From a participant"),
+    )
+    .await;
+    assert!(failed, "{text}");
+
+    // Two comments, both the member's, each under its own request ID.
+    let saved: Vec<(String, String)> = sqlx::query_as(
+        "SELECT author_member_id, request_id FROM record_comments
+         WHERE workspace_id = $1 ORDER BY id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(saved.len(), 2, "{saved:?}");
+    assert!(
+        saved
+            .iter()
+            .all(|(author, request)| author == "manager" && request.starts_with("mcp-"))
+    );
+    assert_ne!(saved[0].1, saved[1].1);
+
+    // Activity names every call of a change tool under its token, refused ones included; the
+    // comments themselves are recorded under the member as in the browser.
+    let calls = events(&pool, &workspace, "ai_assistant_write").await;
+    let tools: Vec<&str> = calls
+        .iter()
+        .map(|(_, tool, _)| tool.as_deref().unwrap())
+        .collect();
+    assert_eq!(
+        tools,
+        [
+            "add_comment",
+            "resolve_comment_thread",
+            "add_comment",
+            "reopen_comment_thread",
+            "add_comment",
+            "add_comment",
+        ]
+    );
+    assert!(
+        calls[..5]
+            .iter()
+            .all(|(member, _, token)| member == "manager" && *token == Some(writer_id))
+    );
+    assert_eq!(calls[5].0, "participant");
+    assert_eq!(calls[5].2, Some(participant_token.parse().unwrap()));
+    assert_eq!(
+        events(&pool, &workspace, "record_comment_added")
+            .await
+            .len(),
+        2
+    );
+    assert!(
+        events(&pool, &workspace, "ai_assistant_read")
+            .await
+            .is_empty()
+    );
+
+    // A member whose role may make no change cannot allow one; a grant from a role the member no
+    // longer holds offers and makes no change.
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
+    let refused = create_token_allowing(&app, &tester, "tester-writer", Some(true)).await;
+    assert_eq!(refused.status, StatusCode::BAD_REQUEST, "{}", refused.text);
+    let (_, testers) = token(&app, &tester, "tester-reader").await;
+    assert!(
+        !tool_names(&app, &testers)
+            .await
+            .iter()
+            .any(|name| name == "add_comment")
+    );
+    sqlx::query(
+        "UPDATE workspace_members SET role = 'tester'
+         WHERE workspace_id = $1 AND member_id = 'participant'",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        !tool_names(&app, &participants)
+            .await
+            .iter()
+            .any(|name| name == "add_comment")
+    );
+    let demoted = rpc(
+        &app,
+        &participants,
+        5,
+        "tools/call",
+        json!({"name": "add_comment", "arguments": comment("After the role changed")}),
+    )
+    .await;
+    assert_eq!(demoted.body["error"]["code"], -32602, "{}", demoted.text);
+    assert_eq!(
+        events(&pool, &workspace, "ai_assistant_write").await.len(),
+        calls.len()
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let presets = [Preset::Administrator, Preset::ComplianceManager];
+    let manager = sign_in(&pool, &app, &workspace, "manager", Role::Operator, &presets).await;
+    assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
+    let (writer_id, _) = changing_token(&app, &manager, "writer").await;
+    let (reader_id, _) = token(&app, &manager, "reader").await;
+    let assistant = |id: &str, scopes: Vec<Scope>| {
+        Assistant::for_token(&ApiToken {
+            workspace_id: workspace.clone(),
+            id: id.parse().unwrap(),
+            name: "test".to_owned(),
+            created_by_member_id: "manager".to_owned(),
+            creator: access::Member::new(&workspace, "manager", Role::Operator, &presets),
+            scopes,
+        })
+        .unwrap()
+    };
+    // The comment route as the MCP server sends it: no session, no browser origin.
+    let comment = |request_id: &str| {
+        Request::builder()
+            .method(Method::POST)
+            .uri("/api/comments")
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({
+                    "workspaceId": workspace,
+                    "memberId": "manager",
+                    "requestId": request_id,
+                    "recordKind": "test",
+                    "recordId": RULE,
+                    "body": "From an assistant",
+                })
+                .to_string(),
+            ))
+            .unwrap()
+    };
+    let status = |response: axum::response::Response| response.status();
+
+    let writer = assistant(
+        &writer_id,
+        vec![Scope::AiAssistant, Scope::AiAssistantWrite],
+    );
+    assert!(writer.allows_changes());
+    // Reading, even a token allowed to change changes nothing.
+    let read = writer
+        .clone()
+        .reading(app.clone().oneshot(comment("reading")))
+        .await;
+    assert_eq!(status(read.unwrap()), StatusCode::FORBIDDEN);
+    // A token without the grant changes nothing, whatever it runs as.
+    let reader = assistant(&reader_id, vec![Scope::AiAssistant]);
+    assert!(!reader.allows_changes());
+    let refused = reader
+        .changing(app.clone().oneshot(comment("no-grant")))
+        .await;
+    assert_eq!(status(refused.unwrap()), StatusCode::FORBIDDEN);
+    // Without an assistant the request has no session and no origin.
+    let nobody = app.clone().oneshot(comment("nobody")).await;
+    assert_eq!(status(nobody.unwrap()), StatusCode::FORBIDDEN);
+    // Changing, the token's member comments.
+    let made = writer
+        .clone()
+        .changing(app.clone().oneshot(comment("changing")))
+        .await;
+    assert_eq!(status(made.unwrap()), StatusCode::CREATED);
+
+    // A grant the token's row does not hold is refused inside the route's transaction.
+    let claimed = assistant(
+        &reader_id,
+        vec![Scope::AiAssistant, Scope::AiAssistantWrite],
+    );
+    let refused = claimed
+        .changing(app.clone().oneshot(comment("claimed")))
+        .await;
+    assert_eq!(status(refused.unwrap()), StatusCode::UNAUTHORIZED);
+    // So is a change of a token revoked since its call proved it.
+    let revoked = send(
+        &app,
+        Method::POST,
+        &format!("{TOKENS}/{writer_id}/revoke"),
+        Credentials::Session(&manager),
+        None,
+    )
+    .await;
+    assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
+    assert_eq!(revoked.body["token"]["allowsChanges"], true);
+    let refused = writer
+        .changing(app.clone().oneshot(comment("revoked")))
+        .await;
+    assert_eq!(status(refused.unwrap()), StatusCode::UNAUTHORIZED);
+
+    let made: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM record_comments WHERE workspace_id = $1")
+            .bind(&workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(made, 1);
+}

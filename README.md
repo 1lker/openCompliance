@@ -45,7 +45,7 @@
 - **Trust Center.** A public security page for your customers, served on its own domain if you like, with no sign-in or API surface exposed.
 - **My work.** Everyone gets one list of what is overdue, due soon and waiting on them, plus a daily email digest and Slack, Teams or webhook alerts.
 - **Access.** Single sign-on with OpenID Connect and MFA, invitation links, separate roles for your team, auditors, testers and policy signers, and a full activity log.
-- **Automation and AI.** A versioned API with scoped tokens, and a read-only MCP server so AI assistants can answer questions about your program.
+- **Automation and AI.** A versioned API with scoped tokens, and an MCP server so AI assistants can answer questions about your program and, when a member allows it, comment on its records.
 
 <table>
   <tr>

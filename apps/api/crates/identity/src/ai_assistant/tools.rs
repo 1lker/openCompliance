@@ -528,7 +528,7 @@ pub(crate) fn describe(tool: &Tool) -> Value {
 
 /// Percent-encodes everything but letters, digits, `-` and `_`, so a value is one path segment
 /// and never a dot segment.
-fn encode(value: &str) -> String {
+pub(crate) fn encode(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_') {

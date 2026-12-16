@@ -37,7 +37,9 @@ The file goes through the document library's own checks: the same allow-listed t
 
 ## AI assistants (MCP server)
 
-`POST /api/v1/mcp` is a read-only MCP server (streamable HTTP, one JSON answer per request). An administrator turns it on in Settings, AI assistants; until then it refuses every call. Every member, auditors, testers and participants included, connects their own assistant, which reads only what that member's role reads and changes nothing. Activity records every tool call.
+`POST /api/v1/mcp` is an MCP server (streamable HTTP, one JSON answer per request). An administrator turns it on in Settings, AI assistants; until then it refuses every call. Every member, auditors, testers and participants included, connects their own assistant, which reads only what that member's role reads. Activity records every tool call.
+
+An assistant changes nothing unless its member allowed it when they connected it: `allowChanges` when they create a token, or allowing changes when a client that asks for the `write` scope signs them in. Only a member whose role takes part in comment discussions (an internal member or a participant, not an auditor or a tester) can allow it. Only then does `tools/list` offer the tools that change the workspace (`add_comment`, `resolve_comment_thread` and `reopen_comment_thread`), each while the member's role may use it, and a connection without the grant that calls one gets a JSON-RPC error. Each change goes through the same route, role check and record as in the browser, as the member; the member's token list shows the grant as `allowsChanges`, and revoking the token stops changes at once.
 
 An assistant connects in one of two ways:
 
@@ -45,7 +47,7 @@ An assistant connects in one of two ways:
 - **Sign-in (OAuth 2.1).** ChatGPT, claude.ai and other clients that cannot hold a pasted token sign the member in. The deployment is its own authorization server, and its issuer is `APP_ORIGIN`:
   - The client reads `/.well-known/oauth-protected-resource` (also under `/api/v1/mcp`) and `/.well-known/oauth-authorization-server`. The MCP server's `401` names the first in `WWW-Authenticate`.
   - It registers itself at `POST /api/oauth/register` (RFC 7591). It is a public client and proves each code with PKCE (`S256`). The deployment takes at most 100 new clients an hour.
-  - It sends the member's browser to `/settings/ai-assistants`. There the member allows or refuses it, and the browser returns to the client with a one-time code (5 minutes) and `iss` (RFC 9207).
+  - It sends the member's browser to `/settings/ai-assistants`. There the member allows or refuses it, and the browser returns to the client with a one-time code (5 minutes) and `iss` (RFC 9207). A client that asks for the scope `read write` asks to change the workspace too; the member allows that separately, and the token answer's `scope` says what was granted (`read`, or `read write`).
   - It trades the code at `POST /api/oauth/token` for an access token (1 hour) and a refresh token. Each refresh replaces both tokens. The connection ends `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` after its last refresh, and never later than `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` after it was allowed.
   - The connection shows up as one of the member's AI assistant tokens, under the client's name. Revoking it there stops reads and refreshes. A code traded twice revokes the token it was traded for.
 
