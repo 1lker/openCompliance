@@ -8,6 +8,7 @@ import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { REGISTER_PAGE_SIZE } from "../../shared/limits";
 import { formatDateTime } from "../../ui/format";
 import { PageFailure, TightStack } from "../../ui/layout";
+import { FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { Pager } from "../../ui/states";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
@@ -252,7 +253,7 @@ export function TimelineEntryDrawer({
     <FormDrawer
       isOpen={isOpen}
       title="Add timeline entry"
-      subtitle={`${incident.reference} · Permanent log entry. Choose Correction to update an earlier entry.`}
+      subtitle={`${incident.reference} · ${incident.title}`}
       size="wide"
       onClose={onClose}
       onSubmit={submit}
@@ -263,6 +264,7 @@ export function TimelineEntryDrawer({
       onFormChange={write.clearError}
       formRef={formRef}
     >
+      <FormSection title="Entry" description="Permanent log entry. Choose Correction to update an earlier entry.">
       <Selector
         label="Entry kind"
         options={kindOptions}
@@ -330,31 +332,6 @@ export function TimelineEntryDrawer({
         </TightStack>
       )}
 
-      <Selector
-        label="Response phase"
-        description={RESPONSE_PHASE_HELPER}
-        options={csfOptions}
-        value={csfFunction}
-        onChange={(value) => {
-          setPhaseManuallyChosen(true);
-          setCsfFunction(isCsfFunction(value) ? value : null);
-        }}
-        hasClear
-        isOptional
-        isDisabled={write.busy}
-      />
-
-      <DateTimeField
-        label="Occurred"
-        description="Leave blank to use the current UTC time."
-        value={occurredAt}
-        onChange={(value) => { setOccurredAt(value); setDateProblem(null); }}
-        onBlur={blurOccurredAt}
-        isOptional
-        isDisabled={write.busy}
-        error={dateProblem}
-      />
-
       <TextInput
         label="Summary"
         description="Short headline shown in the timeline list."
@@ -381,6 +358,34 @@ export function TimelineEntryDrawer({
         isDisabled={write.busy}
         status={fieldStatus(problem, "body")}
       />
+      </FormSection>
+
+      <FormSection title="Phase and time">
+      <Selector
+        label="Response phase"
+        description={RESPONSE_PHASE_HELPER}
+        options={csfOptions}
+        value={csfFunction}
+        onChange={(value) => {
+          setPhaseManuallyChosen(true);
+          setCsfFunction(isCsfFunction(value) ? value : null);
+        }}
+        hasClear
+        isOptional
+        isDisabled={write.busy}
+      />
+
+      <DateTimeField
+        label="Occurred"
+        description="Leave blank to use the current UTC time."
+        value={occurredAt}
+        onChange={(value) => { setOccurredAt(value); setDateProblem(null); }}
+        onBlur={blurOccurredAt}
+        isOptional
+        isDisabled={write.busy}
+        error={dateProblem}
+      />
+      </FormSection>
     </FormDrawer>
   );
 }

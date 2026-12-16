@@ -238,7 +238,6 @@ export function ProwlerSettingsDrawer({
   return (
     <FormDrawer
       title="Import settings"
-      subtitle="AWS account and expected scope checked on each imported scan."
       size="wide"
       isOpen={isOpen}
       onClose={onClose}

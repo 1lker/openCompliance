@@ -195,7 +195,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
   return (
     <FormDrawer
       title="Add domain"
-      subtitle={`Read ${vendor.name}'s public signals for a domain it uses.`}
+      subtitle={vendor.name}
       onClose={onClose}
       onSubmit={() => {
         setTouched(true);

@@ -5,6 +5,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
 import { DateField, toDateValue } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { ClassificationField, ScopeEntryField, useAssetWrite } from "./AssetFields";
@@ -113,17 +114,23 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
       disabledReason={missing ?? undefined}
       isSubmitDisabled={Boolean(missing)}
     >
+      <FormSection title="Basics">
       <TextInput label="Name" value={fields.name} onChange={set("name")} isDisabled={write.busy} isRequired />
       <TextArea label="Description" isOptional rows={3} value={fields.description} onChange={set("description")}
         isDisabled={write.busy} />
+      </FormSection>
+      <FormSection title="Ownership and scope">
       <PersonPicker access={access} role="operator" label="Owner" value={fields.ownerMemberId ?? ""}
         onChange={(value: string) => set("ownerMemberId")(value || null)} onAuthFailure={onAccessChange}
         isDisabled={write.busy} />
       <ScopeEntryField access={access} value={fields.scopeEntryId} onChange={set("scopeEntryId")} isDisabled={write.busy}
         onAccessChange={onAccessChange} />
+      </FormSection>
+      <FormSection title="Classification and review">
       <ClassificationField value={fields.classification} onChange={set("classification")} isDisabled={write.busy} />
       <DateField label="Next review" value={toDateValue(fields.reviewDueOn ?? "")}
         onChange={(value) => set("reviewDueOn")(value ?? null)} isDisabled={write.busy} isRequired />
+      </FormSection>
     </FormDrawer>
   );
 }

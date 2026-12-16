@@ -134,6 +134,7 @@ export default function IncidentPeek({
     <PeekPanel
       title={record?.title ?? "Incident"}
       subtitle={subtitle}
+      status={!notFound && record ? <IncidentStateText state={record.state} /> : undefined}
       isOpen={isOpen && incidentId !== null}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -150,8 +151,6 @@ export default function IncidentPeek({
       focusKey={incidentId}
     >
       <ContentStack>
-        {!notFound && record && <IncidentStateText state={record.state} />}
-
         {isError && (
           <PageFailure
             kind={record ? "refresh" : "load"}

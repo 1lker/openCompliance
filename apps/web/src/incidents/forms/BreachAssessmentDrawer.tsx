@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
-import { Heading } from "@astryxdesign/core/Heading";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -11,11 +10,11 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../../api";
-import { useIsNarrow } from "../../ui/breakpoints";
 import { DateText } from "../../ui/DateText";
 import { fieldStatus, type FieldProblem } from "../../ui/feedback";
 import { ContentStack, Facts, InlineFacts, InlineRow } from "../../ui/layout";
-import { FormDrawer, useFormDrawerRefusalHeld } from "../../ui/overlay/FormDrawer";
+import { FormSection } from "../../ui/forms/FormSection";
+import { FormDrawer, FormDrawerHeaderContent, useFormDrawerRefusalHeld } from "../../ui/overlay/FormDrawer";
 import { OverlayPresence, useOverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { scrollDrawerToTop } from "../../ui/overlay/scrollDrawerToTop";
 import { Person } from "../../ui/Person";
@@ -283,7 +282,6 @@ function refusalOf(failure: unknown, draft: BreachDraft, delayReasonShown: boole
  * Continue, which checks the step shown, so no step is announced as completed that was not.
  */
 function BreachStepper({ step, isBusy, onStep }: { step: BreachStep; isBusy: boolean; onStep: (next: BreachStep) => void }) {
-  const narrow = useIsNarrow();
   const refusalHeld = useFormDrawerRefusalHeld();
   const active = BREACH_STEPS.indexOf(step);
   const locked = isBusy || refusalHeld;
@@ -291,7 +289,7 @@ function BreachStepper({ step, isBusy, onStep }: { step: BreachStep; isBusy: boo
     <Stepper
       activeStep={active}
       label="Breach assessment"
-      orientation={narrow ? "vertical" : "horizontal"}
+      orientation="horizontal"
       onStepClick={(index) => {
         const next = BREACH_STEPS[index];
         if (!locked && next && index < active) onStep(next);
@@ -737,10 +735,7 @@ function BreachAssessmentDrawerBody({
 
   const breachStep = (
     <>
-      <Heading level={3} accessibilityLevel={4}>
-        Awareness clock and role
-      </Heading>
-
+      <FormSection title="Awareness clock and role">
       <RadioList
         label="Processing role"
         description="Controllers notify authorities within 72 hours; processors notify controllers (GDPR Art. 33)."
@@ -826,10 +821,9 @@ function BreachAssessmentDrawerBody({
         isDisabled={write.busy}
       />
 
-      <Heading level={3} accessibilityLevel={4}>
-        Affected people, data, and mitigation
-      </Heading>
+      </FormSection>
 
+      <FormSection title="Affected people, data, and mitigation">
       <TextInput
         label="Categories of data subjects"
         description="Comma-separated categories, such as Customers, Employees, Contractors."
@@ -975,11 +969,13 @@ function BreachAssessmentDrawerBody({
         isDisabled={write.busy}
         status={fieldStatus(problem, "dpoContact")}
       />
+      </FormSection>
     </>
   );
 
   const authorityStep = (
     <>
+      <FormSection title="Decision">
       <RadioList
         label="Authority notification decision"
         description="Required before closing. Reasoning is recorded even when not notifying (GDPR Art. 33(5))."
@@ -1107,6 +1103,9 @@ function BreachAssessmentDrawerBody({
         />
       )}
 
+      </FormSection>
+
+      <FormSection title="Checklist">
       <CheckboxList
         label="Authority notification checklist"
         description="GDPR Art. 33"
@@ -1126,11 +1125,13 @@ function BreachAssessmentDrawerBody({
           />
         ))}
       </CheckboxList>
+      </FormSection>
     </>
   );
 
   const subjectsStep = (
     <>
+      <FormSection title="Decision">
       <RadioList
         label="Data subjects notification decision"
         description="Required before closing. Notify without undue delay when high risk is likely (GDPR Art. 34)."
@@ -1206,6 +1207,9 @@ function BreachAssessmentDrawerBody({
         />
       )}
 
+      </FormSection>
+
+      <FormSection title="Checklist">
       <CheckboxList
         label="Data subject notice checklist"
         description="GDPR Art. 34"
@@ -1225,6 +1229,7 @@ function BreachAssessmentDrawerBody({
           />
         ))}
       </CheckboxList>
+      </FormSection>
     </>
   );
 
@@ -1245,7 +1250,9 @@ function BreachAssessmentDrawerBody({
       formRef={formRef}
       onBack={step !== "breach" ? () => goToStep(BREACH_STEPS[BREACH_STEPS.indexOf(step) - 1] ?? "breach") : undefined}
     >
-      <BreachStepper step={step} isBusy={write.busy} onStep={goToStep} />
+      <FormDrawerHeaderContent>
+        <BreachStepper step={step} isBusy={write.busy} onStep={goToStep} />
+      </FormDrawerHeaderContent>
       <ContentStack containerRef={stepContainer}>
         <VisuallyHidden as="h3" ref={stepHeading} tabIndex={-1}>
           {BREACH_STEP_LABELS[step]}

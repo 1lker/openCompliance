@@ -18,7 +18,8 @@ import {
 } from "../evidence-documents/transport";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
-import { ContentStack, FormRow, ItemLines, PageFailure, TokenList } from "../ui/layout";
+import { ItemLines, PageFailure, TokenList } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
@@ -368,13 +369,13 @@ export function ChangeImplementationDrawer({
         />
       )}
 
-      {isEmergencyAwaitingPostHoc && (
-        <Text color="secondary">
-          This emergency change remains marked emergency permanently and requires independent follow-up approval after implementation.
-        </Text>
-      )}
-
-      <FormRow>
+      <FormSection
+        title="Implementation"
+        description={isEmergencyAwaitingPostHoc
+          ? "This emergency change remains marked emergency permanently and requires independent follow-up approval after implementation."
+          : undefined}
+      >
+      <FieldPair>
         <DateField
           label="Actual date (UTC)"
           value={toDateFieldValue(actualDate)}
@@ -412,7 +413,7 @@ export function ChangeImplementationDrawer({
           onBlur={() => validateOnBlur("actualTime")}
           status={fieldStatus(problem, "actualTime")}
         />
-      </FormRow>
+      </FieldPair>
 
       <RadioList
         label="Outcome"
@@ -453,8 +454,9 @@ export function ChangeImplementationDrawer({
         onBlur={() => validateOnBlur("notes")}
         status={fieldStatus(problem, "notes")}
       />
+      </FormSection>
 
-      <ContentStack>
+      <FormSection title="Evidence">
         <TextInput
           label="Search evidence documents"
           description="Link before/after screenshots, audit logs or config exports."
@@ -554,7 +556,7 @@ export function ChangeImplementationDrawer({
             onChange={handleDocumentPageChange}
           />
         )}
-      </ContentStack>
+      </FormSection>
     </FormDrawer>
   );
 }

@@ -24,6 +24,7 @@ import {
   RegisterTable,
   TightStack,
 } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -455,7 +456,7 @@ function ChangeCsvImportDrawerContent({
       isBackDisabled={preview ? busy : undefined}
     >
       {!preview ? (
-        <>
+        <FormSection title="Source and file">
           <TextInput
             label="Source name"
             description="External ticketing or change system, such as Jira or ServiceNow."
@@ -544,7 +545,7 @@ function ChangeCsvImportDrawerContent({
               </Actions>
             </TightStack>
           </FoldedRows>
-        </>
+        </FormSection>
       ) : (
         <ContentStack>
           {hasInvalidRows && (
@@ -564,6 +565,7 @@ function ChangeCsvImportDrawerContent({
             />
           )}
 
+          <FormSection title="Summary">
           <Facts placement="page">
             <MetadataListItem label="Source">{preview.sourceName}</MetadataListItem>
             <MetadataListItem label="Total rows">{preview.summary.totalRows}</MetadataListItem>
@@ -571,7 +573,9 @@ function ChangeCsvImportDrawerContent({
             <MetadataListItem label="Duplicates">{preview.summary.duplicateCount}</MetadataListItem>
             <MetadataListItem label="Invalid">{preview.summary.invalidCount}</MetadataListItem>
           </Facts>
+          </FormSection>
 
+          <FormSection title="Rows">
           {previewRows.length === 0 ? (
             <Text color="secondary">No rows were parsed from this CSV.</Text>
           ) : (
@@ -585,6 +589,7 @@ function ChangeCsvImportDrawerContent({
               verticalAlign="middle"
             />
           )}
+          </FormSection>
         </ContentStack>
       )}
     </FormDrawer>

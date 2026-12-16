@@ -1,7 +1,6 @@
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
-import { Divider } from "@astryxdesign/core/Divider";
 import { Heading } from "@astryxdesign/core/Heading";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -545,7 +544,7 @@ export function VendorRiskDrawer({ access, vendor, onClose, onSaved, onAccessCha
   const scoreFields = (
     name: "Inherent" | "Residual", draft: ScoreDraft, set: (next: ScoreDraft) => void,
   ) => (
-    <>
+    <FieldPair>
       <Selector label={`${name} likelihood`} placeholder="Choose likelihood"
         options={likelihoodOptions} value={draft.likelihood} hasClear isOptional={name === "Residual"}
         isDisabled={write.busy}
@@ -554,15 +553,19 @@ export function VendorRiskDrawer({ access, vendor, onClose, onSaved, onAccessCha
         options={impactOptions} value={draft.impact} hasClear isOptional={name === "Residual"}
         isDisabled={write.busy}
         onChange={(value) => set({ ...draft, impact: value })} />
-    </>
+    </FieldPair>
   );
   return (
     <Shell task="risk" subtitle={vendor.name} busy={write.busy} error={write.error}
       missing={missing ?? (!isDirty ? "Make a change to save." : null)} isDirty={isDirty} onClose={onClose} onSubmit={save}>
+      <FormSection title="Inherent risk">
       {scoreFields("Inherent", inherent, setInherent)}
+      </FormSection>
+      <FormSection title="Treatment and residual risk">
       <Selector label="Treatment" placeholder="Choose treatment" options={treatmentOptions} value={treatment}
         hasClear isOptional isDisabled={write.busy} onChange={setTreatment} />
       {scoreFields("Residual", residual, setResidual)}
+      </FormSection>
     </Shell>
   );
 }
@@ -632,6 +635,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
     <Shell task="tier" subtitle={`${vendor.name} · ${dataSharedLabels[vendor.dataShared]}`} busy={write.busy}
       error={write.error} missing={missing} isDirty={isDirty} returnFocusFallbackRef={returnFocusFallbackRef} onClose={onClose}
       onSubmit={saveTier}>
+      <FormSection title="Questions">
       {applicableQuestions.map((question) => {
         const help = question.help?.trim() || undefined;
         return (
@@ -642,6 +646,8 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
           </RadioList>
         );
       })}
+      </FormSection>
+      <FormSection title="Result" description="The tier sets how often this vendor is reviewed and what a review must examine.">
       <Facts
         placement="stack"
         items={[
@@ -655,9 +661,7 @@ export function TierDrawer({ access, vendor, tiering, returnFocusFallbackRef, on
           ...(requiredEvidence ? [{ label: "Review must examine", value: <Text>{requiredEvidence}</Text> }] : []),
         ]}
       />
-      <Text as="p" type="supporting" color="secondary">
-        The tier sets how often this vendor is reviewed and what a review must examine.
-      </Text>
+      </FormSection>
     </Shell>
   );
 }
@@ -908,14 +912,12 @@ export function ReviewDrawer({
   const pickerTitle = picker
     ? (documentPicker.mode === "upload" ? reviewDocumentUploadTitles[picker.kind] : reviewDocumentPickerTitles[picker.kind])
     : titles.review;
-  const pickerSubtitle = picker
-    ? (documentPicker.mode === "upload" ? reviewDocumentUploadSubtitle : reviewDocumentPickerSubtitle)
-    : vendor.name;
+  const pickerNote = documentPicker.mode === "upload" ? reviewDocumentUploadSubtitle : reviewDocumentPickerSubtitle;
   const pickerUploadUnavailable = picker !== null && documentPicker.uploadUnavailable;
   return (
     <FormDrawer
       title={pickerTitle}
-      subtitle={pickerSubtitle}
+      subtitle={vendor.name}
       size="wide"
       formRef={formRef}
       returnFocusFallbackRef={returnFocusFallbackRef}
@@ -930,14 +932,15 @@ export function ReviewDrawer({
       error={picker ? (documentPicker.mode === "upload" ? (documentPicker.uploadError ?? undefined) : undefined) : (banner ?? undefined)}
     >
       {picker ? (
-        <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef} />
+        <DocumentVersionPickerFields picker={documentPicker} containerRef={pickerRef}>
+          <Text type="supporting" color="secondary">{pickerNote}</Text>
+        </DocumentVersionPickerFields>
       ) : (
         <>
+          <FormSection title="Evidence examined">
           <DateField label="Reviewed on" value={dateValue(reviewedOn)} isDisabled={write.busy}
             status={write.fieldReason === "review_date_in_future" ? { type: "error", message: reasonMessages.review_date_in_future } : undefined}
             onChange={(value) => { setReviewedOn(value ?? null); write.clearFieldReason(); }} />
-          <ContentStack as="section" aria-label="Evidence examined">
-            {rule && required.length > 0 && <Heading level={3} accessibilityLevel={2}>Evidence examined</Heading>}
             <DocumentField id={reviewFieldIds.report} label="Report received" isOptional={!required.includes("report")} value={report} isDisabled={write.busy}
               status={evidenceStatus("report")} onChoose={() => setPicker({ kind: "report", mode: "existing" })}
               onUpload={canUpload ? () => setPicker({ kind: "report", mode: "upload" }) : undefined}
@@ -976,14 +979,16 @@ export function ReviewDrawer({
                   onClear={() => { setCertificateDocument(null); write.clearFieldReason(); }} />
               </>
             )}
-          </ContentStack>
+          </FormSection>
+          <FormSection title="Decision">
           <RadioList label="Decision" value={decision ?? ""} onChange={(value) => setDecision(value as ReviewDecision)} isDisabled={write.busy}>
             {options(decisionLabels).map((option) => <RadioListItem key={option.value} value={option.value} label={option.label} />)}
           </RadioList>
           <TextArea label="Notes" isOptional value={notes} onChange={setNotes} rows={3} maxLength={TEXT_MAX} isDisabled={write.busy} />
+          </FormSection>
+          <FormSection title="Findings">
           {prefilledFindings.length > 0 && (
             <ContentStack as="section" aria-label="Questionnaire findings">
-              <Divider />
               <Heading level={3} accessibilityLevel={2}>Questionnaire findings</Heading>
               {prefilledFindings.map((entry, index) => (
                 <TightStack key={entry.key}>
@@ -1044,6 +1049,7 @@ export function ReviewDrawer({
               onAccessChange={onAccessChange}
             />
           )}
+          </FormSection>
         </>
       )}
     </FormDrawer>

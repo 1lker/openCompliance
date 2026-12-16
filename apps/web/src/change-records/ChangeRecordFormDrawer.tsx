@@ -9,7 +9,7 @@ import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem } from "../ui/feedback";
-import { FormRow } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   CHANGE_ACTION_NOT_FOUND_MESSAGES,
@@ -416,9 +416,6 @@ export function ChangeRecordFormDrawer({
     <FormDrawer
       isOpen={isOpen}
       title={isEditing ? "Edit change record" : "New change record"}
-      subtitle={isEditing
-        ? "Update this draft change before submitting it for approval."
-        : "Record the change details, impact, testing and rollback plan."}
       size="wide"
       onClose={onClose}
       onSubmit={() => void runSave(false)}
@@ -441,6 +438,7 @@ export function ChangeRecordFormDrawer({
         />
       ) : undefined}
     >
+      <FormSection title="Basics">
       <TextInput
         label="Title"
         value={values.title}
@@ -467,6 +465,10 @@ export function ChangeRecordFormDrawer({
         status={fieldStatus(problem, "description")}
       />
 
+      </FormSection>
+
+      <FormSection title="Classification">
+      <FieldPair>
       <Selector
         label="System"
         description={systemDescription}
@@ -491,6 +493,7 @@ export function ChangeRecordFormDrawer({
         }}
         status={fieldStatus(problem, "category")}
       />
+      </FieldPair>
 
       <RadioList
         label="Change type"
@@ -519,7 +522,10 @@ export function ChangeRecordFormDrawer({
         ))}
       </RadioList>
 
-      <FormRow>
+      </FormSection>
+
+      <FormSection title="Planning">
+      <FieldPair>
         <DateField
           label="Planned date (UTC)"
           isOptional
@@ -563,8 +569,24 @@ export function ChangeRecordFormDrawer({
           }}
           status={fieldStatus(problem, "plannedTime")}
         />
-      </FormRow>
+      </FieldPair>
 
+      <TextInput
+        label="Linked ticket reference"
+        description="External ticket ID or URL, such as OPS-412."
+        isOptional
+        value={values.linkedTicketRef}
+        isDisabled={busy}
+        onChange={(next) => {
+          updateField("linkedTicketRef", next);
+          clearProblem("linkedTicketRef");
+        }}
+        onBlur={() => validateOnBlur("linkedTicketRef")}
+        status={fieldStatus(problem, "linkedTicketRef")}
+      />
+      </FormSection>
+
+      <FormSection title="Risk and rollback">
       <TextArea
         label="Risk and impact note"
         description="Impact on authentication, encryption, logging, availability, or personal data."
@@ -609,20 +631,8 @@ export function ChangeRecordFormDrawer({
         onBlur={() => validateOnBlur("rollbackPlan")}
         status={fieldStatus(problem, "rollbackPlan")}
       />
+      </FormSection>
 
-      <TextInput
-        label="Linked ticket reference"
-        description="External ticket ID or URL, such as OPS-412."
-        isOptional
-        value={values.linkedTicketRef}
-        isDisabled={busy}
-        onChange={(next) => {
-          updateField("linkedTicketRef", next);
-          clearProblem("linkedTicketRef");
-        }}
-        onBlur={() => validateOnBlur("linkedTicketRef")}
-        status={fieldStatus(problem, "linkedTicketRef")}
-      />
     </FormDrawer>
   );
 }

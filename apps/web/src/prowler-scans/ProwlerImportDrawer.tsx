@@ -10,6 +10,7 @@ import { prowlerScanRecordHref } from "../routes/paths";
 import { EVIDENCE_OBJECT_MAX_BYTES } from "../shared/limits";
 import { fieldStatus, useActionToast, useServerError, type FieldProblem } from "../ui/feedback";
 import { Facts, MachineText } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { ProwlerExportInstructions } from "./ProwlerExportInstructions";
 import {
@@ -115,7 +116,6 @@ export function ProwlerImportDrawer({
   return (
     <FormDrawer
       title="Import Prowler scan"
-      subtitle={`Upload a Prowler AWS report up to ${MAX_IMPORT_SIZE_LABEL}. No AWS credentials are stored or called.`}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
@@ -148,6 +148,7 @@ export function ProwlerImportDrawer({
         />
       )}
 
+      <FormSection title="Import target" description="No AWS credentials are stored or called.">
       <Facts placement="peek" aria-label="Import target">
         <MetadataListItem label="AWS account">
           {settings?.expectedAccountId
@@ -161,7 +162,9 @@ export function ProwlerImportDrawer({
           {MAX_IMPORT_SIZE_LABEL}
         </MetadataListItem>
       </Facts>
+      </FormSection>
 
+      <FormSection title="Report">
       <FileInput
         label="Prowler JSON-OCSF report"
         value={file}
@@ -180,6 +183,7 @@ export function ProwlerImportDrawer({
       >
         <ProwlerExportInstructions settings={settings} />
       </Collapsible>
+      </FormSection>
     </FormDrawer>
   );
 }
