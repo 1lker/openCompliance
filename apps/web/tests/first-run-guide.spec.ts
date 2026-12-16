@@ -129,6 +129,24 @@ test("an administrator adds the website from Settings, and an address that is no
   await expect(settings.getByRole("button", { name: "Change website", exact: true })).toBeVisible();
 });
 
+test("the read-only public example refuses a website save in the dialog, and Settings stays open", async ({ page }) => {
+  await mockSetup(page);
+  await page.route("**/api/workspace/website", (route) => route.fulfill({ status: 403, json: { error: "example_read_only" } }));
+  await page.goto("/settings/workspace");
+
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await settings.getByRole("button", { name: "Add website", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Website", exact: true });
+  await dialog.getByRole("textbox", { name: /^Website/ }).fill("https://northwind.example");
+  await dialog.getByRole("button", { name: "Save website", exact: true }).click();
+  await expect(dialog.locator("form").getByText(/read-only, so changes are not saved/)).toBeVisible();
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/dialog.png` });
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(settings.getByRole("button", { name: "Add website", exact: true })).toBeVisible();
+  await expect(page.getByText("View unavailable", { exact: true })).toHaveCount(0);
+  if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/settings.png` });
+});
+
 test("an administrator uploads a logo and removes it again", async ({ page }) => {
   const state = await mockSetup(page);
   await page.goto("/settings/workspace");
