@@ -1,4 +1,5 @@
-import { formatCount, translate } from "../i18n/incidents-actions-registers";
+import { Icon } from "@astryxdesign/core/Icon";
+import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -77,7 +78,7 @@ const attentionCount: Record<AssetAttention, keyof AssetCounts> = {
 /** What an asset is and where it comes from, in two words: `GitHub repository`, or `System` for one recorded by hand. */
 export function assetKindText(asset: Pick<Asset, "kind" | "provider">): string {
   const source = sourceLabel(asset);
-  return source ? translate("assetKind", { source, kind: kindLabels[asset.kind].toLowerCase() }) : kindLabels[asset.kind];
+  return source ? translate(`source_${asset.kind}`, { source }) : kindLabels[asset.kind];
 }
 
 export function AssetStateText({ state }: { state: AssetState }) {
@@ -133,7 +134,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     : undefined;
 
   const filterBar = (
-    <FilterBar
+    <FilterBar overflowLabels={overflowLabels}
       label={t("filterAssets")}
       count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
     >
@@ -243,7 +244,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       <Page
         type="register"
         primaryAction={(
-          <Button label={t("addSystem")} variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
+          <Button label={t("addSystem")} icon={<Icon icon="oc:add" />} variant="primary" onClick={() => navigate({ ...route, openRecord: true }, false)} />
         )}
         notice={notice}
         overlays={(

@@ -1,3 +1,4 @@
+import { Icon } from "@astryxdesign/core/Icon";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -297,6 +298,7 @@ export default function Iso27001IsmsWorkspace({
           return (
             <Button
               label={t("newDraft")}
+              icon={<Icon icon="oc:add" />}
               variant="primary"
               onClick={(event) => {
                 event.currentTarget.focus();
@@ -333,7 +335,7 @@ export default function Iso27001IsmsWorkspace({
       case "gaps":
         return undefined;
     }
-  }, [data, route.section, route.version, canManageSoa, canApproveSoa, canManageRisk, seedingSoa, handleSeedSoa, navigate]);
+  }, [data, route.section, route.version, canManageSoa, canApproveSoa, canManageRisk, seedingSoa, handleSeedSoa, navigate, t]);
 
   // While no method is documented the page's one primary is Document method, and freezing a snapshot (which the server
   // allows without one) waits in the header's "..." for the same members.

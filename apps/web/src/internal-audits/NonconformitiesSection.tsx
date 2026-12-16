@@ -1,4 +1,4 @@
-import { formatCount, translate } from "../i18n/incidents-actions-registers";
+import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -363,7 +363,7 @@ export default function NonconformitiesSection({
         : t("correctiveActionCount", { count: list.totalCount, totalCount: formatCount(list.totalCount) });
 
   const filterBar = (
-    <FilterBar count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
+    <FilterBar overflowLabels={overflowLabels} count={narrow ? <VisuallyHidden role="status">{statusSummary}</VisuallyHidden> : statusSummary}>
       <TextInput
         label={t("searchCorrectiveActions")}
         isLabelHidden

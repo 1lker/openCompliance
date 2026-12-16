@@ -1,3 +1,4 @@
+import { Icon } from "@astryxdesign/core/Icon";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -271,6 +272,7 @@ export default function InternalAuditsView({
     ) : effectiveSection === "corrective-actions" ? (
       <Button
         label={t("newCorrectiveAction")}
+        icon={<Icon icon="oc:add" />}
         variant="primary"
         onClick={() => setDrawer({ kind: "create-nc", seed: null })}
       />

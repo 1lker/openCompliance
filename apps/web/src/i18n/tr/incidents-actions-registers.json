@@ -1556,7 +1556,6 @@
   "theSource": "Kaynak",
   "approvedImmutable": "Onaylandı (değiştirilemez)",
   "draft": "Taslak",
-  "assetKind": "{{source}} {{kind}}",
   "scope_system": "Sistem",
   "scope_entity": "Kuruluş birimi",
   "scope_environment": "Ortam",
@@ -1717,5 +1716,13 @@
   "tierHeading": "{{code}} · {{label}}",
   "timeWithDate": "{{date}}, {{time}}",
   "dateInterval": "{{start}} – {{end}}",
-  "opinionNotice": "Bu kayıtlar, kanıtları ve denetim ekibinin bu kanıtlara ilişkin kararlarını gösterir. Denetim görüşü veya belgelendirme kararı bağımsız denetçiye veya belgelendirme kuruluşuna aittir ve Open Compliance içinde kaydedilmez."
+  "opinionNotice": "Bu kayıtlar, kanıtları ve denetim ekibinin bu kanıtlara ilişkin kararlarını gösterir. Denetim görüşü veya belgelendirme kararı bağımsız denetçiye veya belgelendirme kuruluşuna aittir ve Open Compliance içinde kaydedilmez.",
+  "moreFilters": "Diğer filtreler",
+  "activeFilters": "Filtreler ({{total}})",
+  "sort": "Sırala",
+  "sortOrder": "Sıralama: {{order}}",
+  "source_repository": "{{source}} deposu",
+  "source_account": "{{source}} hesabı",
+  "source_device": "{{source}} cihazı",
+  "source_system": "{{source}} sistemi"
 }

@@ -1,4 +1,4 @@
-import { formatCount } from "../i18n/incidents-actions-registers";
+import { overflowLabels, formatCount } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -211,7 +211,7 @@ function Register({ access, kind, route, onNavigate, onAccessChange }: Props) {
   return (
     <Region title={labels.label} headingId={REGISTER_HEADING_ID} isFocusTarget actions={<>{add}{approval.action}</>} menu={approval.menu}>
       {hasToolbar && (
-        <FilterBar label={t("registerFilters")}>
+        <FilterBar overflowLabels={overflowLabels} label={t("registerFilters")}>
           <TextInput label={t("searchTitles")} type="search" startIcon="search" hasClear value={search.draft}
             onChange={value => search.onChange(Array.from(value).slice(0, TITLE_MAX).join(""))}
             onKeyDown={search.onKeyDown} />

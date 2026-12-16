@@ -1,4 +1,4 @@
-import { formatCount, translate } from "../i18n/incidents-actions-registers";
+import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
@@ -758,7 +758,7 @@ export default function SoaSection({
               ) : undefined
             }
           >
-            <FilterBar label={t("selectStatementOfApplicabilityVersion")}>
+            <FilterBar overflowLabels={overflowLabels} label={t("selectStatementOfApplicabilityVersion")}>
               <FilterSelector
                 label={t("statementOfApplicabilityVersion")}
                 isScope
@@ -826,7 +826,7 @@ export default function SoaSection({
                 : t("approvedVersionEntriesAreImmutableSelectAny")
             }
           >
-            <FilterBar
+            <FilterBar overflowLabels={overflowLabels}
               label={t("filterAnnexAControls")}
               count={detail ? t("ofControls", { length: formatCount(filteredEntries.length), length2: formatCount(detail.entries.length) }) : undefined}
             >

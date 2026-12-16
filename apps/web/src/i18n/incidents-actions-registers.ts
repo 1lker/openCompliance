@@ -21,3 +21,10 @@ export function formatDateTime(value: string) {
 export function formatCount(value: number) {
   return i18n.language === "en" ? englishCount(value) : formatNumber(value);
 }
+
+export const overflowLabels = {
+  get more() { return translate("moreFilters"); },
+  trigger(activeCount: number) {
+    return activeCount ? translate("activeFilters", { total: formatCount(activeCount) }) : translate("filters");
+  },
+};

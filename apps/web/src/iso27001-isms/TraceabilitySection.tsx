@@ -1,4 +1,4 @@
-import { formatCount } from "../i18n/incidents-actions-registers";
+import { overflowLabels, formatCount } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -304,7 +304,7 @@ export default function TraceabilitySection({
         )}
       >
         {rows.length > 0 && (
-          <FilterBar
+          <FilterBar overflowLabels={overflowLabels}
             label={t("filterTraceabilityChains")}
             count={filteredRows.length === rows.length
               ? t("riskCount", { count: rows.length, length: formatCount(rows.length) })

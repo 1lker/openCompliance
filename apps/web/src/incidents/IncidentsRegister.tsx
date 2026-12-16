@@ -1,4 +1,5 @@
-import { formatCount, translate } from "../i18n/incidents-actions-registers";
+import { Icon } from "@astryxdesign/core/Icon";
+import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -653,22 +654,24 @@ export default function IncidentsRegister({
   const filterBarLabel = isExercises ? t("filterExercises") : t("filterIncidents");
   const sortControl = (
     <SortMenu
+      label={t("sort")}
+      currentOrderLabel={(order) => t("sortOrder", { order })}
       options={INCIDENT_SORT_OPTIONS}
       value={route.sort}
       onChange={(sort) => updateFilters({ sort })}
     />
   );
   const filterBar = showFilters ? (
-    <FilterBar
+    <FilterBar overflowLabels={overflowLabels}
       label={filterBarLabel}
       count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countFacts}
       endContent={sortControl}
     >
       {searchInput}
       {narrow ? (
-        <NarrowFilters activeCount={activeFacetCount}>
-{facetSelectors}
-</NarrowFilters>
+        <NarrowFilters activeCount={activeFacetCount} label={overflowLabels.more} triggerLabel={overflowLabels.trigger(activeFacetCount)}>
+          {facetSelectors}
+        </NarrowFilters>
       ) : facetSelectors}
     </FilterBar>
   ) : undefined;
@@ -710,6 +713,7 @@ export default function IncidentsRegister({
       primaryAction={canManage ? (
         <Button
           id="record-incident"
+          icon={<Icon icon="oc:add" />}
           label={isExercises ? t("recordExercise") : t("recordIncident")}
           variant="primary"
           onClick={() => setDrawer({ kind: "create", defaultExercise: isExercises })}

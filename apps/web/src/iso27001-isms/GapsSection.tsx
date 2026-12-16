@@ -1,4 +1,4 @@
-import { formatCount, translate } from "../i18n/incidents-actions-registers";
+import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -236,7 +236,7 @@ export default function GapsSection({
 
   return (
     <ContentStack as="section" aria-label={t("iso27001ISMSGaps")}>
-      <FilterBar
+      <FilterBar overflowLabels={overflowLabels}
         label={t("filterISMSGaps")}
         count={
           hasFilters

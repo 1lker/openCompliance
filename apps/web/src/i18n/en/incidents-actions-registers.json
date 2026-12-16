@@ -1556,7 +1556,6 @@
   "theSource": "the source",
   "approvedImmutable": "Approved (immutable)",
   "draft": "Draft",
-  "assetKind": "{{source}} {{kind}}",
   "scope_system": "System",
   "scope_entity": "Organizational entity",
   "scope_environment": "Environment",
@@ -1717,5 +1716,13 @@
   "tierHeading": "{{code}} · {{label}}",
   "timeWithDate": "{{date}}, {{time}}",
   "dateInterval": "{{start}} – {{end}}",
-  "opinionNotice": "These records show evidence and the audit team's dispositions on it. The audit opinion or certification decision belongs to the independent auditor or certification body and is not recorded in Open Compliance."
+  "opinionNotice": "These records show evidence and the audit team's dispositions on it. The audit opinion or certification decision belongs to the independent auditor or certification body and is not recorded in Open Compliance.",
+  "moreFilters": "More filters",
+  "activeFilters": "Filters ({{total}})",
+  "sort": "Sort",
+  "sortOrder": "Sort: {{order}}",
+  "source_repository": "{{source}} repository",
+  "source_account": "{{source}} account",
+  "source_device": "{{source}} device",
+  "source_system": "{{source}} system"
 }
