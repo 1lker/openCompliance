@@ -175,6 +175,27 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     assert!(!failed, "{text}");
     let resolved: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(resolved["resolution"]["by"]["id"], "manager");
+    // Resolving it again changes nothing and answers the thread as it stands; Activity still
+    // records the call, so each call is recorded once.
+    let (failed, text) = call(
+        &app,
+        &writer,
+        "resolve_comment_thread",
+        json!({"comment_id": thread}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let again: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(again["resolution"], resolved["resolution"]);
+    let recorded: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events
+         WHERE workspace_id = $1 AND ai_assistant_tool = 'resolve_comment_thread'",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(recorded, 2);
     let mut reply = comment("A reply");
     reply["reply_to_id"] = json!(thread);
     let (failed, text) = call(&app, &writer, "add_comment", reply.clone()).await;
@@ -223,8 +244,8 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     assert_ne!(saved[0].1, saved[1].1);
 
     // Activity records each change under the member as in the browser, and the event the route
-    // recorded names the token and the tool. A change the route refused is recorded under the
-    // token apart from them, and nothing records a change made a second time.
+    // recorded names the token and the tool. A call that changed nothing is recorded under the
+    // token as a read, and a change the route refused apart from both.
     let marked = |tool: &str| ("manager".to_owned(), Some(tool.to_owned()), Some(writer_id));
     for (kind, made) in [
         (
@@ -263,10 +284,9 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
             ),
         ]
     );
-    assert!(
-        events(&pool, &workspace, "ai_assistant_read")
-            .await
-            .is_empty()
+    assert_eq!(
+        events(&pool, &workspace, "ai_assistant_read").await,
+        [marked("resolve_comment_thread")]
     );
 
     // A member whose role may make no change cannot allow one, and Settings says so; a grant from

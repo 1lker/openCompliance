@@ -101,8 +101,9 @@ enum Call {
 /// The Activity event of a read, recorded before it is made.
 const READ: &str = "ai_assistant_read";
 
-/// The Activity event of a change its route refused. A change the route made is recorded by the
-/// route, in its own transaction, under the member and naming the token and the tool.
+/// The Activity event of a change its route refused. The call of a change the route answered is
+/// recorded in the route's own transaction, under the member and naming the token and the tool: on
+/// the event the route records, or as a read when the call changed nothing (`access::assistant`).
 const REFUSED_CHANGE: &str = "ai_assistant_write_refused";
 
 /// The error code of a refusal's body, or `invalid_request` when it names none.
@@ -342,8 +343,8 @@ pub async fn serve(
                     internal.post(&sent.path, &sent.body, ANSWER_LIMIT, &extensions),
                 )
                 .await?;
-            // A refused change made nothing for the route to record: it is recorded here, once
-            // the route answered. A failure leaves only the refusal out of Activity, and the
+            // The route keeps no record of a change it refused: the refusal is recorded here,
+            // once the route answered. A failure leaves only the refusal out of Activity, and the
             // assistant is still told what happened.
             if !changed.status.is_success()
                 && let Err(error) =

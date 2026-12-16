@@ -5,9 +5,8 @@
 //! same narrowing apply, so the assistant reads and changes exactly what the member may in the
 //! browser. Every route that changes state refuses it with `route_guard::WRONG_ROLE` unless it is
 //! changing: a call of one of the MCP server's tools that change the workspace, with a token
-//! whose member allowed changes. A change's transaction is marked with the token and the tool, and
-//! every Activity event it records names them (`access_events_mark_ai_assistant_change`), so a
-//! change is recorded as the assistant's in the same commit, or not made at all.
+//! whose member allowed changes. The guard records the call of such a tool in the route's own
+//! transaction (`mark_change`), so the call and the change commit together or not at all.
 
 use std::future::Future;
 
@@ -98,9 +97,7 @@ pub(super) fn is_change() -> bool {
 /// transaction ends. A member who left the workspace reads as no member; `session_member` refuses
 /// a reviewer whose audit access has ended, as it refuses their session. For a change it also
 /// holds the token's row, and reads as no member once the token is revoked, has expired or no
-/// longer allows changes, so a revocation cannot commit between this check and the change. While
-/// the token is current it marks the transaction with the token and the tool, and every Activity
-/// event the transaction records names them.
+/// longer allows changes, so a revocation cannot commit between this check and the change.
 pub(super) async fn member(
     connection: &mut PgConnection,
     assistant: &Assistant,
@@ -121,9 +118,9 @@ pub(super) async fn member(
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let (Some(_), Some(tool)) = (&member, assistant.changing) else {
+    if member.is_none() || assistant.changing.is_none() {
         return Ok(member);
-    };
+    }
     let current = sqlx::query_scalar::<_, bool>(
         "SELECT true FROM api_tokens
          WHERE workspace_id = $1 AND id = $2 AND created_by_member_id = $3
@@ -135,21 +132,46 @@ pub(super) async fn member(
     .bind(assistant.token_id)
     .bind(&assistant.member_id)
     .bind(api_tokens::Scope::AiAssistantWrite.as_str())
-    .fetch_optional(&mut *connection)
+    .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?
     .is_some();
-    if !current {
-        return Ok(None);
-    }
+    Ok(member.filter(|_| current))
+}
+
+/// Records an assistant's change in the route's own transaction, once `member` has held the
+/// token's row in it and found the token current. The call is recorded under the token as a read
+/// naming the tool, and the transaction is marked with the token, the tool and that record. Every
+/// Activity event the transaction then records names the token and the tool, and the first one
+/// takes the record's place (`access_events_mark_ai_assistant_change`). So a change the route
+/// records is recorded once, as the assistant's; a call that changes nothing, such as resolving a
+/// thread already resolved, stays recorded as a read; and either commits with the route's
+/// transaction, or neither does.
+pub(super) async fn mark_change(connection: &mut PgConnection) -> Result<(), AppError> {
+    let Some(assistant) = current() else {
+        return Ok(());
+    };
+    let Some(tool) = assistant.changing else {
+        return Ok(());
+    };
     sqlx::query(
-        "SELECT set_config('app.ai_assistant_token', $1, true),
-                set_config('app.ai_assistant_tool', $2, true)",
+        "WITH call AS (
+             INSERT INTO access_events
+                 (workspace_id, member_id, kind, api_token_id, ai_assistant_tool)
+             VALUES ($1, $2, 'ai_assistant_read', $3, $4)
+             RETURNING id, api_token_id, ai_assistant_tool
+         )
+         SELECT set_config('app.ai_assistant_call', id::text, true),
+                set_config('app.ai_assistant_token', api_token_id::text, true),
+                set_config('app.ai_assistant_tool', ai_assistant_tool, true)
+         FROM call",
     )
-    .bind(assistant.token_id.to_string())
+    .bind(&assistant.workspace_id)
+    .bind(&assistant.member_id)
+    .bind(assistant.token_id)
     .bind(tool)
     .execute(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    Ok(member)
+    Ok(())
 }
