@@ -356,7 +356,8 @@ test("counts every open item when a group holds more than its first page", async
   await page.route("**/api/my-work*", (route) => route.fulfill({ json: { ...myWork, groups: { ...myWork.groups, overdue: more } } }));
   await page.goto("/");
   await expect(queue(page).getByRole("button", { name: "Overdue 4", exact: true })).toBeVisible();
-  await expect(queueRows(page)).toHaveCount(1);
+  // The overdue request and the failed check, which keeps an open section of its own.
+  await expect(queueRows(page)).toHaveCount(2);
   await expect(queue(page).getByRole("link", { name: "3 more", exact: true })).toHaveAttribute("href", "/my-work?scope=everyone&urgency=overdue");
   await expect(queue(page).getByText("Everyone · 6 open", { exact: true })).toBeVisible();
 });

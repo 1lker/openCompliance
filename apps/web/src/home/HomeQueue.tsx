@@ -125,7 +125,8 @@ function records(rows: readonly QueueRow[]) {
 
 /**
  * The program's issues: each kind has an open section of its own, so the folded Waiting group, which holds them, never
- * hides one. They are all waiting work, so the section's link opens the waiting group of My work for its kind.
+ * hides one. An issue with a due date stays in the group its date puts it in. The section's link opens the waiting group
+ * of My work for its kind.
  */
 const ISSUE_SECTIONS = [
   { key: "connections", label: "Connections", kind: "connector_attention" },
@@ -145,7 +146,7 @@ const ISSUE_KINDS: readonly WorkKind[] = ISSUE_SECTIONS.map((section) => section
  */
 function queueSections(work: MyWork, firstRows: QueueRow[], omitSetup: boolean, program: boolean): QueueSection[] {
   const scope: Record<string, string> = program ? { scope: "everyone" } : {};
-  const isIssue = (row: QueueRow) => ISSUE_KINDS.includes(row.kind);
+  const isIssue = (row: QueueRow) => row.group === "waiting" && ISSUE_KINDS.includes(row.kind);
   const issues = firstRows.filter(isIssue);
   const of = (groups: readonly WorkGroupKey[]) => firstRows.filter((row) => groups.includes(row.group) && !isIssue(row));
   const count = (groups: readonly WorkGroupKey[]) => {
