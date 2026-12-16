@@ -1,3 +1,4 @@
+import { HStack } from "@astryxdesign/core/HStack";
 import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -150,15 +151,12 @@ export function ExampleConnectorSummary({ provider, access, inHeader = false }: 
       <Region
         title="Tests"
         meta={(
-          <>
-            {entries.length === 1 ? "1 test" : `${entries.length} tests`}
+          <HStack as="span" gap={2} vAlign="center" wrap="wrap">
+            <span>{entries.length === 1 ? "1 test" : `${entries.length} tests`}</span>
             {failing > 0 && (
-              <>
-                {" "}
-                <StatusMark form="attention" label={`${failing} ${failing === 1 ? "needs" : "need"} attention`} size="supporting" />
-              </>
+              <StatusMark form="attention" label={`${failing} ${failing === 1 ? "needs" : "need"} attention`} size="supporting" />
             )}
-          </>
+          </HStack>
         )}
         description={`The latest example result of each ${display.label} test. Open a test for its runs, settings and the controls it evidences.`}
         actions={entries.length > 0 ? <ActionLink href={testsHref} label="Open on Tests" /> : undefined}
