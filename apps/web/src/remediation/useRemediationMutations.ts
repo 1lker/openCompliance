@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState, type MutableRefObject } from "react";
 import type { WorkspaceAccess } from "../api";
 import { ApiError, isAuthError } from "../shared/apiError";
-import { describeRemediationError } from "./selectors";
+import { remediationErrorKey } from "./selectors";
 import {
   assignRemediation,
   RemediationTimeoutError,
@@ -18,9 +18,8 @@ export interface UseRemediationMutationsOptions {
   isGenCurrent: (startedGen: number) => boolean;
   handleAuthError: (failure: ApiError, reqSignal: AbortSignal, isCurrent: () => boolean) => Promise<void>;
   setFeedback: (feedback: ActionFeedback | undefined) => void;
-  assignErrorTitle: string;
-  verifyErrorTitle: string;
-  verifyFallbackDescription: string;
+  assignErrorKey: string;
+  verifyFallbackKey: string;
 }
 
 export function useRemediationMutations({
@@ -31,9 +30,8 @@ export function useRemediationMutations({
   isGenCurrent,
   handleAuthError,
   setFeedback,
-  assignErrorTitle,
-  verifyErrorTitle,
-  verifyFallbackDescription,
+  assignErrorKey,
+  verifyFallbackKey,
 }: UseRemediationMutationsOptions) {
   const [busyMutation, setBusyMutation] = useState<"assign" | "verify">();
   const mutationPending = useRef(false);
@@ -94,20 +92,20 @@ export function useRemediationMutations({
         setFeedback({
           status: "warning",
           source: "assign",
-          title: assignErrorTitle === "Could not save remediation ownership"
-            ? "Remediation assignment rejected"
-            : assignErrorTitle,
-          description: describeRemediationError(failure, "Could not save remediation ownership."),
+          title: assignErrorKey === "remediation.saveOwnershipError"
+            ? "remediation.assignmentRejected"
+            : assignErrorKey,
+          description: remediationErrorKey(failure, "remediation.saveOwnership"),
         });
       } else {
         const timedOut = failure instanceof RemediationTimeoutError;
         setFeedback({
           status: "error",
           source: "assign",
-          title: timedOut ? "Assignment request timed out." : assignErrorTitle,
+          title: timedOut ? "remediation.assignmentTimeout" : assignErrorKey,
           description: timedOut
             ? undefined
-            : describeRemediationError(failure, "Could not save owner. Try again."),
+            : remediationErrorKey(failure, "remediation.saveOwnerError"),
         });
       }
     } finally {
@@ -119,7 +117,7 @@ export function useRemediationMutations({
   }, [
     access.memberId,
     access.workspaceId,
-    assignErrorTitle,
+    assignErrorKey,
     handleAuthError,
     isGenCurrent,
     lifetime,
@@ -171,20 +169,18 @@ export function useRemediationMutations({
         setFeedback({
           status: "warning",
           source: "verify",
-          title: verifyErrorTitle === "Could not verify remediation"
-            ? "Verification proof rejected"
-            : verifyErrorTitle,
-          description: describeRemediationError(failure, verifyFallbackDescription),
+          title: "remediation.proofRejected",
+          description: remediationErrorKey(failure, verifyFallbackKey),
         });
       } else {
         const timedOut = failure instanceof RemediationTimeoutError;
         setFeedback({
           status: "error",
           source: "verify",
-          title: timedOut ? "Verification request timed out." : verifyErrorTitle,
+          title: timedOut ? "remediation.verificationTimeout" : "remediation.verifyRemediationError",
           description: timedOut
             ? undefined
-            : describeRemediationError(failure, verifyFallbackDescription),
+            : remediationErrorKey(failure, verifyFallbackKey),
         });
       }
     } finally {
@@ -202,8 +198,7 @@ export function useRemediationMutations({
     nextRequestGen,
     recordConfirmedSuccess,
     setFeedback,
-    verifyErrorTitle,
-    verifyFallbackDescription,
+    verifyFallbackKey,
   ]);
 
   return {

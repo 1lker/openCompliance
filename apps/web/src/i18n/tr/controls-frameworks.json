@@ -1874,5 +1874,8 @@
   "saveScope": "Kapsam atamasını kaydet",
   "chooseScope": "En az bir kapsam kaydı seçin.",
   "scopeEmpty": "Henüz kapsam kaydı yok. Program kapsamı bölümünden kayıt ekleyin.",
-  "skippedEnded_other": "Seçilen {{value}} {{second}} kaydının tümü sona ermiş"
+  "skippedEnded_other": "Seçilen {{value}} {{second}} kaydının tümü sona ermiş",
+  "basics": "Temel bilgiler",
+  "ownership": "Sahiplik",
+  "reviewSchedule": "Gözden geçirme takvimi"
 }

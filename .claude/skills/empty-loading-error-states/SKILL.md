@@ -14,7 +14,7 @@ Rules: DESIGN.md §4.5, "Skeletons and loading states", "Loading and refresh". C
 - `EmptyState` from `ui/states`: title says what is missing (`No incidents recorded yet`, `No vendors match`); at most
   one sentence (what will appear or what to do); at most one action, a secondary `Button` or an `ActionLink`, never
   ghost and never the header's primary again.
-- Look comes from the host (`placement`): on the page a dashed blank slate, centred; inside a `Region`, peek, drawer or
+- Look comes from the host (`placement`): on the page a blank slate in a solid hairline frame (never dashed), centred; inside a `Region`, peek, drawer or
   dialog quiet and start-aligned with no frame. An empty Settings pane is framed and centred.
 - A filter that matched nothing: `No <records> match` with `Clear filters`. No illustration in a list's empty state.
 - New code does not import Astryx `EmptyState`; old sites move when their file is touched.

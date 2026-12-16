@@ -1,3 +1,5 @@
+import { formatCount } from "../format";
+import { useTranslation } from "react-i18next";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
@@ -17,7 +19,7 @@ export type HomeTone = "danger" | "attention" | "neutral";
 
 /** A count beside a title, as a quiet pill; tinted when the tone says the count is late or due. */
 function CountPill({ count, tone = "neutral" }: { count: number; tone?: HomeTone }) {
-  return <span className="oc-home-count" data-tone={tone}>{count}</span>;
+  return <span className="oc-home-count" data-tone={tone}>{formatCount(count)}</span>;
 }
 
 /**
@@ -141,7 +143,7 @@ export function StatLines({ items, label }: { items: readonly HomeStat[]; label:
           <span className="oc-home-stat-line">
             {item.swatch && <span className="oc-home-swatch" data-swatch={item.swatch} aria-hidden />}
             <span className="oc-home-stat-label">{item.label}</span>
-            <span className="oc-home-stat-count">{item.count.toLocaleString("en-GB")}</span>
+            <span className="oc-home-stat-count">{formatCount(item.count)}</span>
           </span>
         );
         return (
@@ -192,6 +194,7 @@ export function StackedBar({ parts }: { parts: readonly { key: string; count: nu
  * with the step's name under it. On a phone only the current step's name shows, with "2 of 4" beside it.
  */
 export function PhaseTrack({ steps, current, label }: { steps: readonly string[]; current: number; label: string }) {
+  const { t } = useTranslation("shell-home");
   return (
     <div className="oc-home-phases">
       <ol className="oc-home-phase-track" aria-label={label}>
@@ -202,7 +205,7 @@ export function PhaseTrack({ steps, current, label }: { steps: readonly string[]
               <span className="oc-home-phase-bar" aria-hidden />
               <span className="oc-home-phase-name">
                 {step}
-                {state === "done" && <VisuallyHidden> (done)</VisuallyHidden>}
+                {state === "done" && <VisuallyHidden>{t("home.finished")}</VisuallyHidden>}
               </span>
             </li>
           );
@@ -210,7 +213,7 @@ export function PhaseTrack({ steps, current, label }: { steps: readonly string[]
       </ol>
       {current < steps.length && (
         <span className="oc-home-phase-now" aria-hidden>
-          {steps[current]} · {current + 1} of {steps.length}
+          {t("home.phase", { step: steps[current], current: formatCount(current + 1), total: formatCount(steps.length) })}
         </span>
       )}
     </div>

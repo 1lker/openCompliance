@@ -68,7 +68,7 @@
 /* ── Empty state ───────────────────────────────────────────────────────────────────────────────────────────────
  * Two placements, chosen by where the state stands, so the 350 call sites need no prop:
  * - On the page (a register with no records, a search that matched nothing, a tab with nothing in it): a blank
- *   slate, as shadcn's Empty (outline), Vercel and Polaris draw it. A dashed hairline frame at the container
+ *   slate, as Vercel and Polaris draw it. A solid hairline frame at the container
  *   radius, the text centred in a 26rem column, the title at the large step in medium weight, the description in
  *   secondary ink, the one action under it.
  * - Inside a region, a peek, a drawer or a dialog: no frame and no centring. The title in body size at medium
@@ -84,7 +84,7 @@
   box-sizing: border-box;
   inline-size: 100%;
   padding: var(--spacing-10) var(--spacing-6);
-  border: 1px dashed var(--oc-gray-a7);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-container);
   text-align: center;
 }
@@ -161,14 +161,14 @@
 
 /*
  * A settings pane is a page inside the settings dialog: an empty pane, or an empty group on it (API tokens, Message
- * templates), takes the page's blank slate again (a dashed frame, the text centred), not the quiet inline line of a
+ * templates), takes the page's blank slate again (a solid hairline frame, the text centred), not the quiet inline line of a
  * dialog. The frame is a little shorter than on a page.
  */
 .oc-settings-dialog-pane :is(.oc-page-regions, .oc-region) :is(.astryx-empty-state, .oc-empty-state):not([data-placement="region"]) {
   align-items: center;
   gap: var(--spacing-3);
   padding: var(--spacing-8) var(--spacing-6);
-  border: 1px dashed var(--oc-gray-a7);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-container);
   text-align: center;
 }

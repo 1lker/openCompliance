@@ -14,7 +14,8 @@ import { Link } from "@astryxdesign/core/Link";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
-import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { useTranslation } from "react-i18next";
+import { RecordNavigation, useRecordPanel, type PanelSection } from "../ui/layout/RecordNavigation";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -129,7 +130,7 @@ import {
 import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
 import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
-import { withdrawAuditCheckRevision, withdrawAuditExternalReport } from "./transport";
+import { listAuditEngagements, withdrawAuditCheckRevision, withdrawAuditExternalReport } from "./transport";
 import type {
   AuditFeedbackEvent,
   AuditSelection,
@@ -177,9 +178,6 @@ function hasAnyOpenDialog(): boolean {
     isDialogElementOpen(dialog),
   );
 }
-
-/** Section tabs are links that navigate on their own click, so the strip's change callback has nothing to do. */
-function followSectionLink(): void {}
 
 function RequestCount({ access, id }: { access: WorkspaceAccess; id: string }) {
   const list = useQuery({
@@ -307,7 +305,7 @@ export function EngagementDetailSheet({
       const next = parseEngagementSection(nextId) ?? "overview";
       const params = new URLSearchParams({ view: "engagements", engagement: engagementId });
       if (next !== "overview") params.set("section", next);
-      navigateWorkspaceSearch(`?${params.toString()}`, { settled: true });
+      navigateWorkspaceSearch(`?${params.toString()}`, { settled: true, replace: true });
     },
     [engagementId, navigateWorkspaceSearch],
   );
@@ -859,6 +857,8 @@ export function EngagementDetailSheet({
     }
   }, [detail, requestedSection]);
 
+  const { t } = useTranslation("recordNavigation");
+  const panel = useRecordPanel();
   useRecordTitle(detail?.engagement.title);
 
   const crumbs = (
@@ -1642,35 +1642,35 @@ export function EngagementDetailSheet({
       + (detail.nonconformities?.length ?? 0)
     : 0;
 
-  const availableSections: { id: EngagementSectionId; label: string; endContent?: ReactNode }[] = [
-    { id: "overview", label: "Overview" },
-    ...(hasTeamSection ? [{ id: "team" as const, label: "Audit team", endContent: <TabCount value={detail.reviewers.length} /> }] : []),
+  const availableSections: PanelSection<EngagementSectionId>[] = [
+    { id: "overview", label: t("overview") },
+    ...(hasTeamSection ? [{ id: "team" as const, label: t("team"), endContent: <TabCount value={detail.reviewers.length} /> }] : []),
     ...(hasEvidenceSection
       ? [{
         id: "evidence" as const,
-        label: "Selected evidence",
+        label: t("evidence"),
         endContent: <TabCount value={selectedEvidenceCount} />,
       }]
       : []),
-    ...(hasGovernanceSection ? [{ id: "governance" as const, label: "Policies & scope" }] : []),
+    ...(hasGovernanceSection ? [{ id: "governance" as const, label: t("governance") }] : []),
     ...(hasGovernanceRecords
       ? [{
         id: "records" as const,
-        label: "Governance records",
+        label: t("records"),
         endContent: <TabCount value={govRecordCount} />,
       }]
       : []),
-    ...(hasRequestsSection ? [{ id: "requests" as const, label: "Requests", endContent: <RequestCount access={access} id={engagement.id} /> }] : []),
-    ...(hasSamplesSection ? [{ id: "samples" as const, label: "Samples", endContent: <SampleCount access={access} id={engagement.id} /> }] : []),
+    ...(hasRequestsSection ? [{ id: "requests" as const, label: t("requests"), endContent: <RequestCount access={access} id={engagement.id} /> }] : []),
+    ...(hasSamplesSection ? [{ id: "samples" as const, label: t("samples"), endContent: <SampleCount access={access} id={engagement.id} /> }] : []),
     ...(hasFeedbackSection
       ? [{
         id: "feedback" as const,
-        label: "Feedback",
+        label: t("feedback"),
         endContent: <TabCount value={detail.feedbackCount === undefined && (feedbackLoading || feedbackError)
           ? undefined : feedbackTabCount} />,
       }]
       : []),
-    { id: "details", label: "Details" },
+    { id: "details", label: t("details") },
   ];
   const availableSectionIds = new Set<EngagementSectionId>(availableSections.map((item) => item.id));
   let activeSection: EngagementSectionId =
@@ -1913,19 +1913,27 @@ export function EngagementDetailSheet({
     />
   ) : undefined;
 
-  // Each section tab is a link to the address the section always had, so it opens like any link.
-  const sectionTabs = (
-    <TabList value={activeSection} onChange={followSectionLink} aria-label="Audit engagement sections">
-      {availableSections.map((section) => (
-        <Tab
-          key={section.id}
-          value={section.id}
-          label={section.label}
-          href={engagementHref({ engagementId: engagement.id, section: section.id })}
-          endContent={section.endContent}
-        />
-      ))}
-    </TabList>
+  const navigation = (
+    <RecordNavigation key={engagement.id} target={panel} title={engagement.title}
+      back={{ href: workspaceHref("engagements"), label: t("engagements") }}
+      label={t("engagementSections")} current={activeSection}
+      sections={availableSections.map((section) => ({
+        ...section,
+        href: engagementHref({ engagementId: engagement.id, section: section.id }),
+        onSelect: () => selectSection(section.id),
+      }))}
+      source={{
+        access, queryKey: auditEngagementKeys.switcher, id: engagement.id, switchLabel: t("engagement"), onAccessChange: onAuthFailure,
+        href: (engagementId) => engagementHref({ engagementId, section: activeSection }),
+        read: async (search, cursor, signal) => {
+          const page = await listAuditEngagements(cursor ?? undefined, signal, { q: search });
+          return {
+            access: page.access, next: page.nextAfter,
+            records: page.engagements.map(({ id, title }) => ({ id, label: title })),
+          };
+        },
+      }}
+    />
   );
 
   const itemNavigation = activeSelection && !isInvalidItem && (previousSelection || nextSelection) ? (
@@ -1973,7 +1981,7 @@ export function EngagementDetailSheet({
         title={engagement.title}
         headingId="engagement-detail-heading"
         headingRef={headingRef}
-        tabs={sectionTabs}
+        tabs={!panel && navigation}
         status={(
           <InlineRow>
             <EngagementLifecycleState engagement={engagement} />
@@ -1988,7 +1996,7 @@ export function EngagementDetailSheet({
         secondaryActions={secondaryActions}
         notice={notice}
         facts={facts}
-        overlays={overlays}
+        overlays={<>{panel && navigation}{overlays}</>}
       >
         {hasReviewSummary && detail.reviewSummary && (
           <EngagementReviewSummary summary={detail.reviewSummary} />

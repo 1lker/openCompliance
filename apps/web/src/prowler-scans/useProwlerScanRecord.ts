@@ -1,3 +1,4 @@
+import { translate } from "../i18n/securityOperations";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -37,13 +38,13 @@ function classifyDetailError(error: unknown): Exclude<ProwlerScanRecordState, { 
     if (error.status === 409) {
       return {
         kind: "conflict",
-        message: "This Prowler scan changed before it could be read. Reload to view the current state.",
+        message: translate("prowler.record.conflict"),
       };
     }
   }
   return {
     kind: "error",
-    message: "The Prowler scan record could not be loaded. Try again.",
+    message: translate("prowler.record.retry"),
   };
 }
 

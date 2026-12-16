@@ -1,3 +1,7 @@
+import { formatInlineCount, translate } from "../i18n/securityOperations";
+import { i18n } from "../i18n";
+import { LINKED_ITEMS_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
+
 /**
  * CSV import column definitions and template builder derived directly from the API importer
  * (`apps/api/crates/controls/src/vulnerabilities/import.rs::map_header`).
@@ -15,11 +19,11 @@ export interface VulnerabilityCsvColumn {
 }
 
 export const VULNERABILITY_CSV_COLUMNS: readonly VulnerabilityCsvColumn[] = [
-  { header: "Title", required: true, example: "OpenSSL out-of-bounds read" },
+  { header: "Title", required: true, get example() { return translate("vulnerabilities.exampleTitle"); } },
   { header: "Severity", required: true, example: "high" },
   { header: "Found date", required: true, example: "2026-12-01" },
   { header: "External key", required: false, example: "SCAN-001" },
-  { header: "Description", required: false, example: "Outdated OpenSSL package on ingress gateway." },
+  { header: "Description", required: false, get example() { return translate("vulnerabilities.exampleDescription"); } },
   { header: "Severity scale", required: false, example: "cvss_v3" },
   { header: "CVSS score", required: false, example: "7.5" },
   { header: "CVSS vector", required: false, example: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N" },
@@ -35,6 +39,38 @@ export const REQUIRED_CSV_COLUMNS: readonly string[] = VULNERABILITY_CSV_COLUMNS
 export const OPTIONAL_CSV_COLUMNS: readonly string[] = VULNERABILITY_CSV_COLUMNS
   .filter((column) => !column.required)
   .map((column) => column.header);
+
+// The preview API returns full messages instead of error codes. Match only known
+// messages, retaining the original CSV field values and any unrecognized response.
+const ROW_ERROR_KEYS = [
+  "vulnerabilities.csvTitle",
+  "vulnerabilities.csvDescription",
+  "vulnerabilities.csvSeverity",
+  "vulnerabilities.csvScale",
+  "vulnerabilities.csvScore",
+  "vulnerabilities.csvVector",
+  "vulnerabilities.csvFutureDate",
+  "vulnerabilities.csvDateFormat",
+  "vulnerabilities.csvScope",
+  "vulnerabilities.csvOwner",
+  "vulnerabilities.csvReferences",
+  "vulnerabilities.csvExternalKey",
+  "vulnerabilities.csvDuplicate",
+];
+
+export function importRowError(message: string): string {
+  if (i18n.language === "en") return message;
+  const value = /'([\s\S]*)'/.exec(message)?.[1] ?? "";
+  const original = { lng: "en", titleMax: TITLE_MAX, textMax: TEXT_MAX, itemsMax: LINKED_ITEMS_MAX, value };
+  const key = ROW_ERROR_KEYS.find((candidate) => translate(candidate, original) === message);
+  if (!key) return message;
+  return translate(key, {
+    value,
+    titleMax: formatInlineCount(TITLE_MAX),
+    textMax: formatInlineCount(TEXT_MAX),
+    itemsMax: formatInlineCount(LINKED_ITEMS_MAX),
+  });
+}
 
 function escapeCsvCell(value: string): string {
   if (/[",\r\n]/.test(value)) {

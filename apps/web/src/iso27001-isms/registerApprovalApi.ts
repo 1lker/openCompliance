@@ -1,3 +1,4 @@
+import { translate } from "../i18n/incidents-actions-registers";
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { isPersonOf } from "../people/personRecord";
@@ -101,7 +102,7 @@ async function readApproval(access: WorkspaceAccess, kind: Kind, after: string |
     || (approval === null) !== (state === "not_approved")
     || (approval !== null && !validApproval(approval, kind))
     || (state === "changed_since_approval") !== (changeCount > 0)) {
-    throw new Iso27001ScopeError("Invalid register approval");
+    throw new Iso27001ScopeError(translate("invalidRegisterApproval"));
   }
   return {
     state, approval: approval as RegisterApproval | null, changes, changeCount, nextAfter, recordCount, editedByYou,
@@ -136,7 +137,7 @@ export async function approveRegister(access: WorkspaceAccess, kind: Kind, expec
   const approval = record.approval;
   if (!validApproval(approval, kind) || approval.contentDigest !== expectedDigest
     || approval.singleOperator !== singleOperator) {
-    throw new Iso27001ScopeError("Invalid register approval receipt");
+    throw new Iso27001ScopeError(translate("invalidRegisterApprovalReceipt"));
   }
   return approval;
 }

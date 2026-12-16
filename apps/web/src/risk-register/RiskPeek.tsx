@@ -78,6 +78,7 @@ export default function RiskPeek({
     <PeekPanel
       title={risk ? risk.title : "Risk"}
       subtitle={risk ? `Risk · Revision ${risk.revision}` : undefined}
+      status={risk ? <RiskStatusCell risk={risk} /> : undefined}
       isOpen={isOpen}
       onClose={onClose}
       onPrevious={onPrevious}
@@ -117,7 +118,6 @@ export default function RiskPeek({
       ) : (
         <>
           <ContentStack>
-            <RiskStatusCell risk={risk} />
             {risk.draft && !risk.closure && (
               <Text color="secondary">
                 Added from the common risks with a suggested rating and treatment. Reassess it to confirm or change them.
@@ -149,7 +149,9 @@ export default function RiskPeek({
                 <DateText value={risk.revisedAt} withTime />
               </MetadataListItem>
             </Facts>
-            <WrittenText as="p">{risk.riskStatement}</WrittenText>
+            <PeekBlock title="Risk statement">
+              <WrittenText as="p">{risk.riskStatement}</WrittenText>
+            </PeekBlock>
           </ContentStack>
           {risk.closure && (
             <PeekBlock title="Closure">

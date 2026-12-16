@@ -9,13 +9,13 @@ export const CHANGE_RECORD_TABS: readonly ChangeRecordTab[] = ["overview", "impl
 /** The order of a register address that names none: who must act first. */
 export const DEFAULT_CHANGE_SORT: ChangeSort = "needs_action";
 
-export const CHANGE_SORT_OPTIONS: { value: ChangeSort; label: string }[] = [
-  { value: "needs_action", label: "Needs action first" },
-  { value: "newest", label: "Newest first" },
-  { value: "title_asc", label: "Title (A–Z)" },
-  { value: "title_desc", label: "Title (Z–A)" },
-  { value: "date_desc", label: "Latest date" },
-  { value: "date_asc", label: "Earliest date" },
+export const CHANGE_SORT_OPTIONS: { value: ChangeSort; labelKey: string }[] = [
+  { value: "needs_action", labelKey: "changes.needsActionFirst" },
+  { value: "newest", labelKey: "changes.newestFirst" },
+  { value: "title_asc", labelKey: "changes.titleAscending" },
+  { value: "title_desc", labelKey: "changes.titleDescending" },
+  { value: "date_desc", labelKey: "changes.latestDate" },
+  { value: "date_asc", labelKey: "changes.earliestDate" },
 ];
 
 export interface ChangeRegisterRoute {
