@@ -22,7 +22,7 @@ const HEADER: [&str; 14] = [
     "Status or applicable",
     "Likelihood",
     "Impact",
-    "Score",
+    "Likelihood x impact",
     "Band",
     "Linked risk ID",
     "Note",

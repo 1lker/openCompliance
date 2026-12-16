@@ -93,7 +93,7 @@ async function routeWorkspace(page: Page) {
   await page.route(/\/api\/hipaa-sra\/catalogue$/, (route) => route.fulfill({ json: catalogue }));
 }
 
-test("an operator rates a threat into the risk register, completes the version and starts the next one", async ({ page }) => {
+test("an operator rates a threat into the risk register, completes the version and starts the next one", { tag: "@narrow" }, async ({ page }) => {
   await routeWorkspace(page);
   const server = assessmentServer();
   const ratingWrites: unknown[] = [];

@@ -579,6 +579,17 @@ async fn the_export_lists_every_safeguard_and_threat_and_neutralises_formulas() 
         }
     ))
     .unwrap();
+    // A low product can still band high, and a medium one stays medium: the band is the register's.
+    for (threat, likelihood, impact) in [("ransomware", 4, 1), ("fire-or-flood", 3, 3)] {
+        call!(pool, |db| store::rate(
+            db,
+            &priya,
+            id,
+            threat,
+            &rating_input(true, Some(likelihood), Some(impact))
+        ))
+        .unwrap();
+    }
 
     let (name, bytes) = call!(pool, |db| store::export(db, &priya, id, 1)).unwrap();
     assert_eq!(name, format!("hipaa-security-risk-assessment-{id}-v1.csv"));
@@ -614,6 +625,10 @@ async fn the_export_lists_every_safeguard_and_threat_and_neutralises_formulas() 
     );
     assert_eq!(&laptop[10], own.as_str());
     assert_eq!(&laptop[11], "'@SUM(A1)");
+    let ransomware = rows.iter().find(|row| &row[1] == "ransomware").unwrap();
+    assert_eq!((&ransomware[8], &ransomware[9]), ("4", "High"));
+    let flood = rows.iter().find(|row| &row[1] == "fire-or-flood").unwrap();
+    assert_eq!((&flood[8], &flood[9]), ("9", "Medium"));
     let unanswered = rows.iter().find(|row| &row[1] == RISK_ANALYSIS).unwrap();
     assert_eq!(&unanswered[5], "Not answered");
     assert_eq!(
