@@ -401,13 +401,18 @@ async fn named_policy_votes_and_signatures_gate_publication() {
     let id = created["revision"]["policyId"].as_str().unwrap();
     let base = format!("{POLICIES}/{id}/revisions/1");
     let participants = format!("{base}/participants");
-    for (duty, target) in [
-        ("approver", "a"),
-        ("approver", "b"),
-        ("signatory", "signer"),
+    for (duty, target, add) in [
+        ("approver", "writer", true),
+        ("approver", "writer", false),
+        ("approver", "writer", false),
+        ("approver", "a", true),
+        ("approver", "b", true),
+        ("signatory", "a", true),
+        ("signatory", "a", false),
+        ("signatory", "signer", true),
     ] {
         let mut body =
-            json!({"workspaceId":ws,"memberId":"writer","duty":duty,"target":target,"add":true});
+            json!({"workspaceId":ws,"memberId":"writer","duty":duty,"target":target,"add":add});
         let result = call(&app, &participants, Some(&writer), Some(body.clone())).await;
         assert_eq!(result.0, StatusCode::OK, "{result:?}");
         body["workspaceId"] = json!(foreign);
@@ -489,6 +494,11 @@ async fn named_policy_votes_and_signatures_gate_publication() {
         .1["content"],
         "Check every request."
     );
+    let reopen = json!({"workspaceId":ws,"memberId":"signer"});
+    assert_eq!(
+        call(&app, &path, Some(&signer), Some(reopen)).await.0,
+        StatusCode::OK
+    );
     let signed = call(&app, &path, Some(&signer), Some(sign.clone())).await;
     assert_eq!(signed.0, StatusCode::OK, "{signed:?}");
     assert_eq!(
@@ -499,6 +509,35 @@ async fn named_policy_votes_and_signatures_gate_publication() {
         call(&app, &publish, Some(&b), Some(publication)).await.0,
         StatusCode::CREATED
     );
+    // Retries, refused actions and the rolled-back early publication leave no extra events.
+    let (status, activity) = call(
+        &app,
+        "/api/workspace/activity?reads=include",
+        Some(&writer),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let events = activity["events"].as_array().unwrap();
+    for (kind, member, actor) in [
+        ("policy_approver_added", "a", Some("writer")),
+        ("policy_approver_added", "b", Some("writer")),
+        ("policy_approver_removed", "writer", Some("writer")),
+        ("policy_signatory_added", "signer", Some("writer")),
+        ("policy_signatory_removed", "a", Some("writer")),
+        ("policy_approval_recorded", "a", None),
+        ("policy_revision_reviewed", "b", None),
+        ("policy_signature_viewed", "signer", None),
+        ("policy_revision_signed", "signer", None),
+    ] {
+        let mut matches = events.iter().filter(|event| {
+            event["kind"] == kind && event["memberId"] == member && event["policyId"] == id
+        });
+        let event = matches.next().unwrap_or_else(|| panic!("missing {kind}"));
+        assert_eq!(event["actorMemberId"].as_str(), actor);
+        assert_eq!(event["policyRevision"], 1);
+        assert!(matches.next().is_none(), "duplicate {kind}");
+    }
     let unassigned = sign_in(&pool, &app, &ws, "unassigned", Role::Participant).await;
     for file in ["signed", "certificate"] {
         let download = format!("{path}/{file}");

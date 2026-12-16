@@ -393,6 +393,7 @@ pub async fn review(
                 if schedule.effective_from.is_some() {
                     return Err(errors::conflict(ErrorCode::RevisionNotApproved));
                 }
+                record_event(&mut tx, &member, id, number, "policy_approval_recorded").await?;
                 let revision = revision(&mut tx, &member, id, number).await?;
                 tx.commit().await.map_err(errors::database_unavailable)?;
                 return Ok((

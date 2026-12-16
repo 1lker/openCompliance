@@ -14,7 +14,8 @@ use utoipa::ToSchema;
 
 use super::{
     PolicyLifecycleState, PolicyReviewDecision, PolicyRevisionResponse, bind_session, invalid,
-    not_found, pdf, positive_id, require_current, require_policy, revision, revision_number,
+    not_found, pdf, positive_id, record_event, require_current, require_policy, revision,
+    revision_number,
 };
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
@@ -64,14 +65,18 @@ pub async fn change(
     if revision(&mut tx, &member, id, n).await?.state != PolicyLifecycleState::Draft {
         return Err(errors::conflict(ErrorCode::RevisionNotDraft));
     }
-    if !matches!(input.duty.as_str(), "approver" | "signatory") {
-        return Err(invalid());
-    }
-    if input.add {
+    let kind = match (input.duty.as_str(), input.add) {
+        ("approver", true) => "policy_approver_added",
+        ("approver", false) => "policy_approver_removed",
+        ("signatory", true) => "policy_signatory_added",
+        ("signatory", false) => "policy_signatory_removed",
+        _ => return Err(invalid()),
+    };
+    let result = if input.add {
         let sql=format!("INSERT INTO policy_participants (workspace_id,policy_id,revision,duty,member_id,assigned_by)
             SELECT $1,$2,$3,$4,m.member_id,$6 FROM workspace_members m
             WHERE m.workspace_id=$1 AND m.member_id=$5 AND ($4='signatory' OR {}) ON CONFLICT DO NOTHING",APPROVE.member_sql("m"));
-        if sqlx::query(sqlx::AssertSqlSafe(sql))
+        sqlx::query(sqlx::AssertSqlSafe(sql))
             .bind(&member.workspace_id)
             .bind(id)
             .bind(n)
@@ -81,15 +86,39 @@ pub async fn change(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?
-            .rows_affected()
-            != 1
-        {
-            return Err(invalid());
-        }
     } else {
-        sqlx::query("DELETE FROM policy_participants WHERE workspace_id=$1 AND policy_id=$2 AND revision=$3 AND duty=$4 AND member_id=$5")
-            .bind(&member.workspace_id).bind(id).bind(n).bind(&input.duty).bind(&input.target)
-            .execute(&mut *tx).await.map_err(errors::database_input)?;
+        sqlx::query(
+            "DELETE FROM policy_participants
+             WHERE workspace_id=$1 AND policy_id=$2 AND revision=$3 AND duty=$4 AND member_id=$5",
+        )
+        .bind(&member.workspace_id)
+        .bind(id)
+        .bind(n)
+        .bind(&input.duty)
+        .bind(&input.target)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_input)?
+    };
+    if result.rows_affected() == 0 && input.add {
+        return Err(invalid());
+    }
+    if result.rows_affected() == 1 {
+        // Activity uses member_id for the affected person when an operator acts on their behalf.
+        sqlx::query(
+            "INSERT INTO access_events
+                (workspace_id,member_id,actor_member_id,kind,policy_id,policy_revision)
+             VALUES ($1,$2,$3,$4,$5,$6)",
+        )
+        .bind(&member.workspace_id)
+        .bind(&input.target)
+        .bind(&member.member_id)
+        .bind(kind)
+        .bind(id)
+        .bind(n)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     }
     let revision = revision(&mut tx, &member, id, n).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -209,7 +238,7 @@ pub async fn act(
     require_current(&mut tx, &member, policy, n).await?;
     let workspace = &member.workspace_id;
     if input.consent.is_none() && input.full_name.is_none() {
-        sqlx::query(
+        let viewed = sqlx::query(
             "UPDATE document_signature_requests SET viewed_at=clock_timestamp()
             WHERE workspace_id=$1 AND id=$2 AND member_id=$3 AND viewed_at IS NULL",
         )
@@ -219,6 +248,9 @@ pub async fn act(
         .execute(&mut *tx)
         .await
         .map_err(errors::database_input)?;
+        if viewed.rows_affected() == 1 {
+            record_event(&mut tx, &member, policy, n, "policy_signature_viewed").await?;
+        }
     }
     let mut doc:SignatureDocument=sqlx::query_as("SELECT title,content,revision,viewed_at,NULL::timestamptz AS signed_at
         FROM document_signature_requests WHERE workspace_id=$1 AND id=$2 AND member_id=$3 AND viewed_at IS NOT NULL")
@@ -254,6 +286,7 @@ pub async fn act(
             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)")
             .bind(workspace).bind(id).bind(doc.viewed_at).bind(consented).bind(signed).bind(name).bind(pdf).bind(cert)
             .execute(&mut *tx).await.map_err(errors::database_input)?;
+        record_event(&mut tx, &member, policy, n, "policy_revision_signed").await?;
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(doc))

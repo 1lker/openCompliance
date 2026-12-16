@@ -25,6 +25,7 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "audit_internal_audit_read",
     "audit_management_review_read",
     "audit_nonconformity_read",
+    "policy_signature_viewed",
     "audit_policy_read",
     "audit_policy_roster_read",
     "audit_iso27001_soa_read",
@@ -200,6 +201,13 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ),
     ("applicability_statement_exported", "Statement exported"),
     ("policy_revision_recorded", "Policy revision recorded"),
+    ("policy_approver_added", "Policy approver added"),
+    ("policy_approver_removed", "Policy approver removed"),
+    ("policy_signatory_added", "Policy signatory added"),
+    ("policy_signatory_removed", "Policy signatory removed"),
+    ("policy_approval_recorded", "Policy approval recorded"),
+    ("policy_signature_viewed", "Policy viewed for signing"),
+    ("policy_revision_signed", "Policy revision signed"),
     ("policy_revision_reviewed", "Policy revision reviewed"),
     ("policy_revision_published", "Policy revision published"),
     (
@@ -968,6 +976,7 @@ mod tests {
         include_str!("../../../../migrations/0335_workspace_brand.sql"),
         include_str!("../../../../migrations/0338_isms_register_suggestions.sql"),
         include_str!("../../../../migrations/0339_isms_register_approvals.sql"),
+        include_str!("../../../../migrations/0401_policy_signatures.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -1006,7 +1015,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 404);
+        assert_eq!(db_kinds.len(), 411);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

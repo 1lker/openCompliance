@@ -375,14 +375,14 @@ fn writers() -> [Writer; 215] {
             body: |workspace, member| {
                 json!({"workspaceId":workspace,"memberId":member,"target":member,"duty":"approver","add":true})
             },
-            event: None,
+            event: Some("policy_approver_added"),
         },
         Writer {
             name: "view a document for signing",
             method: Method::POST,
             path: "/api/document-signatures/1",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member}),
-            event: None,
+            event: Some("policy_signature_viewed"),
         },
         Writer {
             name: "change a policy owner",
