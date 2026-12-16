@@ -35,7 +35,8 @@ export function InfoDrawer({ title, mark, subtitle, size = "wide", isOpen, onClo
   title: string;
   /** The framework or connector the panel is about: its mark is drawn before the title. */
   mark?: MarkRef;
-  subtitle?: string;
+  /** The line under the title: a short phrase, or one line of facts (`InlineFacts`), such as a reference and its kind. */
+  subtitle?: ReactNode;
   /** Panel width: info panels default to `wide` (half the window, from 40rem up to the theme's wide-panel cap); below 640 px every panel fills the width. */
   size?: "default" | "wide";
   isOpen: boolean;
