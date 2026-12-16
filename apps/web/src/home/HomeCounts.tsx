@@ -145,7 +145,7 @@ function FrameworkLine({ access, entry, pack }: { access: WorkspaceAccess; entry
         </Link>
       )}
       figure={figure && hasPercent ? t("home.percent", { value: formatCount(figure.percent!) }) : undefined}
-      bar={figure && hasPercent
+      bar={figure && values
         ? <ProgressBar label={t("home.readiness")} isLabelHidden value={figure.met} max={Math.max(figure.applicable, 1)} formatValueLabel={() => t("home.short", values)} />
         : undefined}
       detail={gap ? t("home.gap", { countText: count, gap }) : count}
