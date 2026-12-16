@@ -19,7 +19,7 @@ import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { HIPAA_PACK_ID, RISK_ASSESSMENT_TAB } from "../hipaa-risk-assessment/route";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
 import { notePageBehindNavigation } from "../settings/pageBehind";
-import { firstAllowedSettingsHref } from "../settings/sections";
+import { firstAllowedSettingsHref, isAccountSection } from "../settings/sections";
 import { PublicTrustCenterShell } from "../trust-center/public/PublicTrustCenterShell";
 import { PageFailure } from "../ui/layout";
 import { PageSkeleton } from "../ui/states/PageSkeleton";
@@ -180,11 +180,11 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const settingsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.settings,
-    validateSearch: searchParams(),
+    validateSearch: searchParams("section"),
     ...screenOptions("settings", () => import("./screens/SettingsIndexScreen")),
-    beforeLoad: ({ context }) => {
+    beforeLoad: ({ context, location }) => {
       const { access } = context.session;
-      if (!access) return;
+      if (!access || isAccountSection(location.searchStr)) return;
       const target = firstAllowedSettingsHref(access);
       if (!target) throw new ViewRestrictedError("settings");
       throw redirect({ href: target, replace: true });

@@ -7,6 +7,7 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 
 export type SettingsSectionId =
+  | "account"
   | "workspace"
   | "server-health"
   | "audits"
@@ -23,6 +24,7 @@ export type SettingsSectionId =
 
 export type SettingsSectionView = Extract<
   WorkspaceView,
+  | "settings"
   | "setup-check"
   | "members"
   | "api-tokens"
@@ -91,6 +93,7 @@ const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
     icon: "oc:workspace",
     opensAsPage: true,
   },
+  { id: "account", label: "Account", view: "settings", group: "workspace", icon: "oc:settings" },
   { id: "import", label: "Import", view: "migrations", group: "data", icon: "upload", opensAsPage: true },
   { id: "activity", label: "Activity log", view: "activity", group: "data", icon: "oc:activityLog", opensAsPage: true },
 ];
@@ -98,10 +101,14 @@ const SECTION_DEFINITIONS: readonly Omit<SettingsSection, "href">[] = [
 /** Canonical Settings sections in the dialog's list order, resolving paths through `workspaceHref`. */
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = SECTION_DEFINITIONS.map((section) => ({
   ...section,
-  href: section.view === "setup-check" && section.id !== "workspace"
+  href: section.id === "account" || (section.view === "setup-check" && section.id !== "workspace")
     ? workspaceHref(section.view, { section: section.id })
     : workspaceHref(section.view),
 }));
+
+export function isAccountSection(search: string) {
+  return new URLSearchParams(search).get("section") === "account";
+}
 
 const SETTINGS_PATH = workspaceHref("settings");
 

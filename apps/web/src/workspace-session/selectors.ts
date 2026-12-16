@@ -184,7 +184,8 @@ export function isRoleRestricted(
   view: WorkspaceView,
 ): boolean {
   if (!access) return false;
-  if (view === "settings") return SETTINGS_SECTION_VIEWS.every((child) => isRoleRestricted(access, child));
+  // Account preferences are local and available to every signed-in member.
+  if (view === "settings") return false;
   if (view === "privacy") return PRIVACY_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (view === "audits") return AUDITS_AREA_VIEWS.every((child) => isRoleRestricted(access, child));
   if (lacksViewCapability(access, view)) return true;

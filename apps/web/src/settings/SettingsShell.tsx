@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { parseMigrationsRoute } from "../migrations/route";
 import { viewSearchForLocation, workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
@@ -8,6 +9,7 @@ import { startHref } from "../workspace-nav";
 import { readPageBehind } from "./pageBehind";
 import { StartPageBehind } from "./StartPageBehind";
 import {
+  isAccountSection,
   SETTINGS_GROUPS,
   settingsSectionForView,
   visibleSettingsSections,
@@ -43,16 +45,18 @@ function settingsItem(): HTMLElement | null {
  */
 export default function SettingsShell({ view, children }: SettingsShellProps): ReactNode {
   const { access, search, onNavigateSearch } = useWorkspaceRoute();
-  const currentSection = view === "settings" ? undefined : settingsSectionForView(view, search);
+  const { t } = useTranslation();
+  const currentSection = view === "settings" && !isAccountSection(search) ? undefined : settingsSectionForView(view, search);
   const [behind] = useState(readPageBehind);
   const closing = useRef(false);
 
   const visibleSections = useMemo(
-    () => (access ? visibleSettingsSections(access) : []),
-    [access],
+    () => (access ? visibleSettingsSections(access) : []).map((section) =>
+      section.id === "account" ? { ...section, label: t("account.title") } : section),
+    [access, t],
   );
 
-  const title = currentSection?.label;
+  const title = visibleSections.find((section) => section.id === currentSection?.id)?.label;
 
   // Set once the reader asks to close, so focus goes back to the rail's Settings item when the dialog unmounts.
   const closeRequested = useRef(false);

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { firstAllowedSettingsHref } from "../../settings/sections";
+import AccountSection from "../../settings/AccountSection";
+import { firstAllowedSettingsHref, isAccountSection } from "../../settings/sections";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { viewSearchForLocation } from "../paths";
 import { ViewUnavailable } from "../WorkspaceRouteOutlet";
@@ -11,8 +12,9 @@ import { useWorkspaceRoute } from "../workspaceRouteContext";
  * permitted Settings section (or renders `ViewUnavailable` when none is allowed).
  */
 export default function SettingsIndexScreen() {
-  const { access, verifyingNavigation, onNavigateSearch } = useWorkspaceRoute();
-  const targetHref = access ? firstAllowedSettingsHref(access) : undefined;
+  const { access, search, verifyingNavigation, onNavigateSearch } = useWorkspaceRoute();
+  const account = isAccountSection(search);
+  const targetHref = access && !account ? firstAllowedSettingsHref(access) : undefined;
 
   useEffect(() => {
     if (!access || verifyingNavigation || !targetHref) return;
@@ -23,6 +25,7 @@ export default function SettingsIndexScreen() {
     return <WorkspacePending view="settings" />;
   }
 
+  if (account) return <AccountSection />;
   if (!targetHref) {
     return <ViewUnavailable access={access} view="settings" />;
   }
