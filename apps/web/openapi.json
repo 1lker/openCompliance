@@ -13234,6 +13234,98 @@
         "x-required-capability": "any_internal_member | participant | reviewer"
       }
     },
+    "/api/comments/{id}/delete": {
+      "post": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "deleteRecordComment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Comment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentDeletion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The comment is deleted: its text is gone, its mentions ask no one, and it shows only while replies stand under it; deleting it again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid comment ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Comment unavailable in this scope, or written by another member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The comment could not be deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant"
+      }
+    },
     "/api/comments/{id}/done": {
       "post": {
         "tags": [
@@ -13314,6 +13406,108 @@
           },
           "500": {
             "description": "The mention could not be marked done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | participant"
+      }
+    },
+    "/api/comments/{id}/edit": {
+      "post": {
+        "tags": [
+          "open_compliance_views::record_comments"
+        ],
+        "operationId": "editRecordComment",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Comment ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentEdit"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The comment with its new text and when it was edited; the same text again changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid comment ID or text",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, session binding, or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Comment unavailable in this scope, deleted, or written by another member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The comment's thread is resolved (comment_thread_resolved)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The comment could not be saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -45846,7 +46040,7 @@
             }
           },
           "409": {
-            "description": "Member ID or identity already in use, or the request ID was used for a different request",
+            "description": "Member ID, identity or contact email already in use by a member who is not deactivated, or the request ID was used for a different request",
             "content": {
               "application/json": {
                 "schema": {
@@ -92084,6 +92278,8 @@
           "author",
           "body",
           "createdAt",
+          "editedAt",
+          "deleted",
           "mentions",
           "mentionOpen"
         ],
@@ -92097,6 +92293,18 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "deleted": {
+            "type": "boolean",
+            "description": "True when its author deleted it: it stays only to hold the replies under it, and its body is\nempty."
+          },
+          "editedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When its author last edited it; null when it was never edited."
           },
           "id": {
             "type": "string"
@@ -92120,6 +92328,45 @@
             "description": "The comment that opened the thread this comment replies to; null for a comment that opens a\nthread."
           }
         }
+      },
+      "CommentDeletion": {
+        "type": "object",
+        "description": "Deletes a comment the signed-in member wrote.",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CommentEdit": {
+        "type": "object",
+        "description": "Changes the text of a comment the signed-in member wrote.",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "The comment's new text, up to 4,000 characters. Its mentions stay as they were."
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "CommentThread": {
         "type": "object",
@@ -130811,6 +131058,13 @@
                 "type": "null"
               }
             ]
+          },
+          "secondFactor": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether the member's latest identity sign-in used a second factor, as the identity\nprovider reported it. Null when they have not signed in with the provider since this is\nrecorded, or the provider did not say."
           },
           "tombstonedAt": {
             "type": [
