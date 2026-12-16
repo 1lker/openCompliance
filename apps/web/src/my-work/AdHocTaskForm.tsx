@@ -128,6 +128,7 @@ export function AdHocTaskForm({ access, task, today, onClose, onSaved, onAccessE
   const busy = save.isPending;
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={task ? t("myWork.task.editTask") : t("myWork.task.new")}
       subtitle={task?.title}
       onClose={onClose}

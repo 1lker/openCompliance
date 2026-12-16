@@ -1,4 +1,5 @@
 {
+  "cancel": "Cancel",
   "settings": {
     "drafting": "AI drafting",
     "loadingDraft": "Loading drafting settings",
@@ -243,7 +244,6 @@
     "classification": "Default document classification",
     "nextReview": "Default next review date (UTC)",
     "nextHint": "Used for migrated controls without a review date.",
-    "cancel": "Cancel",
     "alreadyImported": "This export was already imported",
     "reuse": "Confirming again reuses existing records and does not duplicate evidence.",
     "openReport": "Open existing report",

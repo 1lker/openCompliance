@@ -76,7 +76,8 @@ function DraftingRow({ access, saved }: { access: WorkspaceAccess; saved: Drafti
           </>
         }
       />
-      {removing && <ConfirmDialog title={t("settings.confirmRemove")} description={t("settings.keyNeeded")}
+      {removing && <ConfirmDialog
+        cancelLabel={t("cancel")} title={t("settings.confirmRemove")} description={t("settings.keyNeeded")}
         actionLabel={t("settings.removeKey")} isBusy={remove.isPending} onClose={() => setRemoving(undefined)}
         error={remove.isError ? t("settings.removeFailed") : undefined}
         onConfirm={() => remove.mutate(removing)} />}
@@ -122,7 +123,8 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
       ? t("settings.stale")
       : t("settings.checkModel");
   return (
-    <FormDrawer title={t("settings.drafting")} size="wide" isDirty={dirty} isSubmitting={busy} onClose={close}
+    <FormDrawer
+      cancelLabel={t("cancel")} title={t("settings.drafting")} size="wide" isDirty={dirty} isSubmitting={busy} onClose={close}
       onSubmit={() => save.mutate()} submitLabel={t("settings.save")} error={save.isError ? error : undefined}
       isSubmitDisabled={!dirty || !baseUrl.trim() || !model.trim()}>
       <ToggleCard title={t("settings.enable")} checked={enabled} onChange={setEnabled} disabled={busy}

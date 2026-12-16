@@ -81,6 +81,7 @@ export default function WorkspaceLogoDialog({ access, hasLogo, isOpen, onClose }
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={t("settings.logo")}
       submitLabel={t("settings.saveLogo")}

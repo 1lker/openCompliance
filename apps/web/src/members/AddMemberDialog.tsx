@@ -118,7 +118,8 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
       : draft[field] !== emptyDraft[field],
   );
   return (
-    <FormDrawer isOpen={isOpen} title={mode === "many" ? t("members.addMany") : t("members.add")} size={draft.role === "operator" ? "wide" : "default"}
+    <FormDrawer
+      cancelLabel={t("cancel")} isOpen={isOpen} title={mode === "many" ? t("members.addMany") : t("members.add")} size={draft.role === "operator" ? "wide" : "default"}
       subtitle={mode === "many"
         ? t("members.manyHint")
         : method === "accessCode"

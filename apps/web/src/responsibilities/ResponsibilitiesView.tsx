@@ -313,6 +313,7 @@ export default function ResponsibilitiesView({
       <OverlayPresence value={clearTask}>
         {(active) => (
           <ConfirmDialog
+            cancelLabel={t("cancel")}
             onClose={() => setTask(undefined)}
             title={t("responsibilities.removeTitle", { name: active.responsibility.name })}
             description={t("responsibilities.removeHint")}
@@ -418,6 +419,7 @@ function EditDrawer({ responsibility, busy, error, onClose, onSubmit }: {
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={t("responsibilities.edit", { name: responsibility.name })}
       subtitle={t("responsibilities.unchanged")}
       isOpen

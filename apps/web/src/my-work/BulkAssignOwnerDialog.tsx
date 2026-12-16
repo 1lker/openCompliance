@@ -131,6 +131,7 @@ export default function BulkAssignOwnerDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen
       title={t("myWork.bulk.assignOwner")}
       subtitle={subtitle}

@@ -34,6 +34,7 @@ export default function ChangePresetsDialog({ member, busy, error, onSubmit, onC
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       title={t("members.changePermissionsFor", { name: memberLabel(member) })}
       subtitle={[!hasDisplayName(member) && member.memberId, current.length && t("members.currentPermissions", { presets: presetLabels(current) })]
         .filter(Boolean).join(" · ") || undefined}

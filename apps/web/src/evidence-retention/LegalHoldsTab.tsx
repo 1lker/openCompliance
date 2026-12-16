@@ -409,6 +409,7 @@ export function LegalHoldsTab({
       )}
 
       <ReasonDialog
+        cancelLabel={t("cancel")}
         isOpen={releasingHold !== null}
         onClose={closeRelease}
         title={releasingHold ? t("retention.holds.releaseQuestion", { title: releasingHold.title }) : t("retention.holds.releaseTitle")}

@@ -144,6 +144,7 @@ export function AdminInstallationNotice({
         )}
       />
       <ConfirmDialog
+        cancelLabel={t("cancel")}
         isOpen={pendingMode !== null}
         title={dialogTitle}
         description={dialogDescription}

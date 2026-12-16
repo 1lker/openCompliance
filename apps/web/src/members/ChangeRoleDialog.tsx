@@ -32,6 +32,7 @@ export default function ChangeRoleDialog({ member, busy, error, onSubmit, onClos
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       title={t("members.changeRoleFor", { name: memberLabel(member) })}
       subtitle={[!hasDisplayName(member) && member.memberId, t("members.roleNow", { role: memberRoles[member.role] })].filter(Boolean).join(" · ")}
       onClose={onClose}

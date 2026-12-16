@@ -209,6 +209,7 @@ export default function HandoverDrawer({
   const moved = waiting ? movedSentence(waiting.handedOver) : "";
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={t("members.handover.title", { name })}
       subtitle={purpose === "deactivate" ? t("members.handover.beforeDeactivate") : t("members.handover.beforeChange")}
       size="wide"

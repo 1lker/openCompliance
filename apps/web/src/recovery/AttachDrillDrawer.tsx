@@ -213,6 +213,7 @@ export function AttachDrillDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen && drill !== null}
       title={t("recovery.attach")}
       size="wide"

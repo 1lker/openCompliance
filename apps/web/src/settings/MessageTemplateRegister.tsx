@@ -108,6 +108,7 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
   if (kind === "delete") {
     return (
       <ConfirmDialog
+        cancelLabel={t("cancel")}
         title={t("settings.confirmTemplate")}
         description={t("settings.deleteNotice", { title: row.title })}
         actionLabel={t("settings.deleteTemplate")}
@@ -134,6 +135,7 @@ function TemplateEditor({ access, action, close }: { access: WorkspaceAccess; ac
     : !dirty ? t("settings.change") : undefined;
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen
       size="wide"
       title={row ? t("settings.editTemplate") : t("settings.addTemplate")}

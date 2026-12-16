@@ -234,6 +234,7 @@ export function RecordRestoreDrillDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={t("recovery.record")}
       subtitle={t("recovery.form.subtitle")}

@@ -382,6 +382,7 @@ export default function EvidenceRetentionPage({
       />
 
       <ReasonDialog
+        cancelLabel={t("cancel")}
         isOpen={runDialogOpen}
         onClose={closeRunDialog}
         title={t("retention.page.question")}

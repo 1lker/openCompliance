@@ -190,6 +190,7 @@ export function PlaceLegalHoldDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={t("retention.placeHold")}
       subtitle={t("retention.place.subtitle")}
       isOpen={open}

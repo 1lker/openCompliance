@@ -131,6 +131,7 @@ export function ConfigureRetentionDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={t("retention.configure.title", { name: classLabel.toLowerCase() })}
       subtitle={rule ? t(`retention.classesHint.${rule.evidenceClass}`) : undefined}
       size="default"

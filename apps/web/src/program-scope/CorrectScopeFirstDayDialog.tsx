@@ -94,6 +94,7 @@ export default function CorrectScopeFirstDayDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       onClose={close}
       title={reenter ? t("translation:scopeReturn.action") : t("scope.correct")}

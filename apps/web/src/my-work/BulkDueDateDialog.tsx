@@ -100,6 +100,7 @@ export default function BulkDueDateDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen
       title={t("myWork.bulk.moveDueDate")}
       subtitle={subtitle}

@@ -60,6 +60,7 @@ export default function RetireScopeDialog({ isOpen, entry, openWork, busy, error
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       onClose={close}
       title={t("scope.confirmRetire", { name: entry.name })}

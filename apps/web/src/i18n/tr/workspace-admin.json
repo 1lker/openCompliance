@@ -1,4 +1,5 @@
 {
+  "cancel": "İptal",
   "settings": {
     "drafting": "Yapay zekâ ile taslak oluşturma",
     "loadingDraft": "Taslak ayarları yükleniyor",
@@ -243,7 +244,6 @@
     "classification": "Varsayılan belge sınıflandırması",
     "nextReview": "Varsayılan sonraki inceleme tarihi (UTC)",
     "nextHint": "İnceleme tarihi olmayan kontroller aktarılırken kullanılır.",
-    "cancel": "İptal",
     "alreadyImported": "Bu dosya daha önce içe aktarıldı",
     "reuse": "Tekrar onaylarsanız mevcut kayıtlar kullanılır ve kanıtlar çoğaltılmaz.",
     "openReport": "Mevcut raporu aç",

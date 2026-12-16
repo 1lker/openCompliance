@@ -223,6 +223,7 @@ export function AdHocTaskDrawer({ access, taskId, originLabel, onClose, onEdit, 
     return (
       <>
         <FormDrawer
+          cancelLabel={t("cancel")}
           title={task.title}
           subtitle={t("myWork.task.title")}
           onClose={onClose}

@@ -484,7 +484,7 @@ export default function MigrationRehearsal({
               <Actions align="end" stretchBelow="narrow">
                 <Button
                   type="button"
-                  label={t("migrations.cancel")}
+                  label={t("cancel")}
                   variant="ghost"
                   isDisabled={previewMutation.isPending}
                   onClick={() => {

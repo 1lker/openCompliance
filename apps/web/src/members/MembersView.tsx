@@ -638,6 +638,7 @@ export default function MembersView({
       <OverlayPresence value={deactivateTask}>
         {(active) => (
           <ConfirmDialog
+            cancelLabel={t("cancel")}
             onClose={() => closeTask(active.fromPeek ? { kind: "peek" } : { kind: "menu", memberId: active.member.memberId })}
             title={t(isPendingInvitation(active.member) ? "members.confirmRevoke" : "members.confirmDeactivate", {
               name: memberLabel(active.member),

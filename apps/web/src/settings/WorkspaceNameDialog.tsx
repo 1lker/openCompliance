@@ -62,6 +62,7 @@ export default function WorkspaceNameDialog({ access, name, isOpen, onClose }: {
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={t("settings.workspaceName")}
       submitLabel={t("settings.saveName")}

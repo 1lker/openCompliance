@@ -251,6 +251,7 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={t("assistants.tokens.createTitle")}
       onClose={onClose}
       onSubmit={submit}
@@ -472,6 +473,7 @@ export default function AiAssistantsView({ access, search = "", onNavigateSearch
       <OverlayPresence value={revokeTask}>
         {(active) => (
           <ConfirmDialog
+            cancelLabel={t("cancel")}
             onClose={() => setTask(undefined)}
             title={t("assistants.tokens.revokeName", { name: active.token.name })}
             description={active.token.allowsChanges

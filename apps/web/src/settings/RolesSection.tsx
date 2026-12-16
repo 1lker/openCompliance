@@ -149,7 +149,8 @@ function RoleDialog({ dialog, after, access, options, available, onClose }: {
     }
   }
   return (
-    <FormDialog title={title} submitLabel={title} onClose={onClose} onSubmit={submit} isSubmitting={save.isPending}
+    <FormDialog
+      cancelLabel={t("cancel")} title={title} submitLabel={title} onClose={onClose} onSubmit={submit} isSubmitting={save.isPending}
       error={problem ? nameProblemText(problem) : (save.isError ? t("settings.roleFailed") : undefined)}>
       {dialog.action === "create" ? <>
         <TextInput label={t("settings.name")} value={name} isRequired hasAutoFocus isDisabled={save.isPending}

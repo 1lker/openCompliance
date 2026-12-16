@@ -96,6 +96,7 @@ export default function ScopeEntryForm({ editing, busy, error, save, close }: {
     || (editing === undefined && inScopeFrom !== today);
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={title}
       subtitle={editing
         ? t("scope.revisionHint", { kind: scopeKinds[editing.kind], number: formatInlineCount(editing.revision + 1) })

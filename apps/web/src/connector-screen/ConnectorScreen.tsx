@@ -597,6 +597,7 @@ export default function ConnectorScreen<C extends BaseConnection>({ access, defi
       </OverlayPresence>
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
+          cancelLabel={t("cancel")}
           onClose={() => setConfirmingDisconnect(false)}
           title={t("connections.confirmDisconnect", { label })}
           description={t("connections.disconnectHint")}

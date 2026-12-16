@@ -68,6 +68,7 @@ export default function WorkspaceWebsiteDialog({ access, website, isOpen, onClos
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={t("settings.website")}
       submitLabel={t("settings.saveSite")}

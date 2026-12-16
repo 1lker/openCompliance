@@ -43,6 +43,7 @@ export function NotRelevantDialog({ taskTitle, busy, error, onSubmit, onClose }:
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen
       title={t("myWork.task.notRelevant")}
       subtitle={taskTitle}
