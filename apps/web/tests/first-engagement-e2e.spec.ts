@@ -727,7 +727,7 @@ test(
       // 8b. Audit -> invite the auditor to the engagement; every stage except Systems is now done.
       await clickStageAction(page, "Audit", /\/audits\/engagements$/);
       await openRecord(page, engagementTitle);
-      await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: "Audit team", exact: true }).click();
+      await page.getByRole("navigation", { name: "Audit engagement sections", exact: true }).getByRole("link", { name: /^Audit team\b/ }).click();
       await page.getByRole("button", { name: "Invite reviewer", exact: true }).click();
       const inviteDrawer = page.getByRole("dialog", { name: "Invite reviewer", exact: true });
       await expect(inviteDrawer).toBeVisible();
