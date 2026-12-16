@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** Interface text and the code that writes exports, trust pages and the README. */
+/** Interface text, the code that writes exports and trust pages, the README and the published docs. */
 const SCANNED = [
   "apps/web/src",
   "apps/api/crates/audit/src/audit_engagement",
@@ -25,9 +25,13 @@ const SCANNED = [
   "apps/api/crates/controls/src/isms_registers",
   "apps/api/crates/core/src/trust_center_site.rs",
   "README.md",
+  "docs",
+  "website",
 ];
+/** Directories that hold dependencies or build output, never written text. */
+const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", ".astro", ".next", ".docusaurus"]);
 const SKIPPED = [/\/generated\//, /\/tests?\//, /(^|\/)tests?\.rs$/, /\.test\.tsx?$/, /\.spec\.tsx?$/];
-const EXTENSIONS = /\.(tsx?|rs|md|html)$/;
+const EXTENSIONS = /\.(tsx?|rs|mdx?|html|astro)$/;
 const CATALOGUE = /^apps\/web\/src\/i18n\/.*\.json$/;
 
 /** Each rule names a verdict the product never gives. */
@@ -77,7 +81,9 @@ function files(path) {
   const stats = statSync(absolute, { throwIfNoEntry: false });
   if (!stats) return [];
   if (stats.isFile()) return [path];
-  return readdirSync(absolute).flatMap((name) => files(join(path, name)));
+  return readdirSync(absolute)
+    .filter((name) => !SKIPPED_DIRECTORIES.has(name))
+    .flatMap((name) => files(join(path, name)));
 }
 
 function selfTest() {
