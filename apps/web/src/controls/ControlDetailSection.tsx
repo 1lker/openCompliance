@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { CommentCount } from "../comments/CommentCount";
 import { TabCount } from "../ui/layout/TabCount";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -76,20 +77,21 @@ export function useStaleControlPins(): StaleControlPins {
 export type EvidenceAddKind = "add_item" | "pin_doc" | "link_check" | "record_manual";
 
 export function ControlFactsStrip({ control }: { control: Control }) {
+  const { t } = useTranslation("controls-frameworks");
   // Below 640 the strip is one column, so each value keeps to one line to leave the tab content on the first screen.
   const narrow = useIsNarrow();
   return (
-    <Facts aria-label="Control facts">
-      <MetadataListItem label="Owner">
+    <Facts aria-label={t("controlFacts")}>
+      <MetadataListItem label={t("owner")}>
         <MemberPerson person={control.owner} operator={control.ownerActive} />
       </MetadataListItem>
       {control.applicability === "excluded" && control.health?.state !== "excluded" && (
-        <MetadataListItem label="Applicability">
+        <MetadataListItem label={t("applicability")}>
           {applicabilityLabel(control)}
         </MetadataListItem>
       )}
       {!control.retirement && (
-        <MetadataListItem label="Evidence health">
+        <MetadataListItem label={t("evidenceHealth")}>
           {control.health || control.freshness ? (
             <ControlHealthMark control={control} stacked={!narrow} />
           ) : (
@@ -100,16 +102,16 @@ export function ControlFactsStrip({ control }: { control: Control }) {
         </MetadataListItem>
       )}
       {!control.retirement && (
-        <MetadataListItem label="Next review">
+        <MetadataListItem label={t("nextReview")}>
           <NextReview control={control} showInterval stacked={!narrow} />
         </MetadataListItem>
       )}
-      <MetadataListItem label="Revision">
+      <MetadataListItem label={t("revision")}>
         {narrow ? (
-          <InlineFacts tone="body" items={[`Revision ${control.revision}`, <DateText value={control.revisedAt} />]} />
+          <InlineFacts tone="body" items={[t("revisionNumber", { value: control.revision }), <DateText value={control.revisedAt} />]} />
         ) : (
           <TightStack>
-            <Text as="span" hasTabularNumbers>Revision {control.revision}</Text>
+            <Text as="span" hasTabularNumbers>{t("revisionNumber", { value: control.revision })}</Text>
             <Text type="supporting" color="secondary"><DateText value={control.revisedAt} /></Text>
           </TightStack>
         )}
@@ -119,34 +121,35 @@ export function ControlFactsStrip({ control }: { control: Control }) {
 }
 
 function ControlDefinitionDetails({ control, hideObjective = false }: { control: Control; hideObjective?: boolean }) {
+  const { t } = useTranslation("controls-frameworks");
   const sectionLevel = useControlSectionLevel();
   const showApplicability = control.applicability === "excluded" || Boolean(control.applicabilityRationale);
   return (
-    <Region title="Definition" level={sectionLevel} headingId="control-definition-heading">
-      <Facts aria-label="Definition">
+    <Region title={t("definition")} level={sectionLevel} headingId="control-definition-heading">
+      <Facts aria-label={t("definition")}>
         {!hideObjective && (
-          <MetadataListItem label="Objective">
+          <MetadataListItem label={t("objective")}>
             <WrittenText>{control.objective}</WrittenText>
           </MetadataListItem>
         )}
-        <MetadataListItem label="Scope">
+        <MetadataListItem label={t("scope")}>
           <WrittenText>{control.scope}</WrittenText>
         </MetadataListItem>
-        <MetadataListItem label="Evidence type">
+        <MetadataListItem label={t("evidenceType")}>
           <InlineFacts tone="body" items={evidenceLabelParts(control)} />
         </MetadataListItem>
         {control.externalCode && (
-          <MetadataListItem label="External code">
+          <MetadataListItem label={t("externalCode")}>
             <MachineText as="span">{control.externalCode}</MachineText>
           </MetadataListItem>
         )}
         {control.evidenceCadence === "periodic_manual" && control.evidenceAssignee && (
-          <MetadataListItem label="Evidence assignee">
+          <MetadataListItem label={t("evidenceAssignee")}>
             <MemberPerson person={control.evidenceAssignee} />
           </MetadataListItem>
         )}
         {showApplicability && (
-          <MetadataListItem label="Applicability">
+          <MetadataListItem label={t("applicability")}>
             {control.applicabilityRationale ? (
               <TightStack>
                 <Text>{applicabilityLabel(control)}</Text>
@@ -213,6 +216,7 @@ export default function ControlDetailSection({
   onRefreshControl?: () => void;
   onControlChange: (change: ControlSchedule | Control) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   useRecordTitle(control.title);
   const queryClient = useQueryClient();
   const [localTab, setLocalTab] = useState<ControlTab>("evidence");
@@ -268,10 +272,10 @@ export default function ControlDetailSection({
   }, [access, control.id, handleEvidenceChanged, queryClient]);
 
   const extraAddActions = useMemo(() => (canChange && !evidenceAddInHeader ? [
-    { label: "Pin document", onClick: () => setPinDocSignal((n) => n + 1) },
-    { label: "Link check", onClick: () => setLinkCheckSignal((n) => n + 1) },
-    { label: "Record manual evidence", onClick: () => setRecordManualSignal((n) => n + 1) },
-  ] : undefined), [canChange, evidenceAddInHeader]);
+    { label: t("pinDocument"), onClick: () => setPinDocSignal((n) => n + 1) },
+    { label: t("linkCheck"), onClick: () => setLinkCheckSignal((n) => n + 1) },
+    { label: t("recordManualEvidence"), onClick: () => setRecordManualSignal((n) => n + 1) },
+  ] : undefined), [canChange, evidenceAddInHeader, t]);
 
   const tabRegions = (
     <>
@@ -462,7 +466,7 @@ export default function ControlDetailSection({
       {!titleInPageHeader && (
         <TightStack>
           <Heading level={2} id="control-detail-heading" tabIndex={-1} ref={headingRef}>{control.title}</Heading>
-          <Text as="p" color="secondary">Revision {control.revision}</Text>
+          <Text as="p" color="secondary">{t("revisionNumber", { value: control.revision })}</Text>
         </TightStack>
       )}
       {banner}
@@ -473,7 +477,7 @@ export default function ControlDetailSection({
           value={tab}
           onChange={(value) => { if (isControlTab(value)) selectTab(value); }}
           hasDivider
-          aria-label="Control sections"
+          aria-label={t("controlSections")}
         >
           {CONTROL_TABS.map((item) => (
             <Tab

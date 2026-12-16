@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -21,7 +22,6 @@ import { DateText } from "../ui/DateText";
 import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, NarrowFilters, Rows } from "../ui/layout";
 import { useIsNarrow } from "../ui/breakpoints";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
-import { SELF_REPORTED } from "./CheckSourceFacts";
 import { clearReturnFocus, pendingReturnFocus } from "./returnFocus";
 import {
   EMPTY_EVIDENCE_FILTERS,
@@ -75,6 +75,7 @@ export function CheckTable({
   onSelect: (check: CheckSummary) => void;
   onFiltersChange?: (filters: EvidenceFilters, options?: { replace?: boolean }) => void;
 }) {
+  const { t } = useTranslation("controls-frameworks");
   const pageSearch = evidencePageSearch(cursor, filters);
   const hasFilters = hasActiveEvidenceFilters(filters);
 
@@ -217,7 +218,7 @@ export function CheckTable({
   function renderRow(check: CheckSummary) {
     const selected = check.id === selectedId;
     const label = check.selfReported
-      ? `${check.title} ${check.repository} ${SELF_REPORTED}`
+      ? `${check.title} ${check.repository} ${t("selfReported")}`
       : `${check.title} ${check.repository}`;
     return (
       <ListRow
@@ -229,11 +230,11 @@ export function CheckTable({
             items={[
               <bdi key="subject"><BreakAtSeparators value={check.repository} /></bdi>,
               // At most three facts: a self-reported check says so in place of its date, which the open check shows.
-              check.selfReported ? SELF_REPORTED : <DateText key="checked" value={check.checkedAt} />,
+              check.selfReported ? t("selfReported") : <DateText key="checked" value={check.checkedAt} />,
             ]}
           />
         )}
-        metaTitle={check.selfReported ? `${check.repository}, ${SELF_REPORTED}` : check.repository}
+        metaTitle={check.selfReported ? `${check.repository}, ${t("selfReported")}` : check.repository}
         href={hrefForViewSearch(openCheckSearch(pageSearch, check))}
         activateLabel={label}
         isCurrent={selected}
