@@ -35,6 +35,7 @@ import { CatalogueNav } from "./CatalogueNav";
 import { Group, Specimen } from "./catalogue";
 import { FormGroups, MarksGroup, OverlayGroups } from "./FormSections";
 import { InlineFactsGroup, ListGroups, PageLayoutGroups } from "./LayoutSections";
+import { StateGroups } from "./StateSections";
 import { MoreStatusGroups } from "./StatusSections";
 import "./gallery.css";
 
@@ -397,6 +398,8 @@ export default function Gallery() {
               <PageSkeleton kind="form" label="Loading form" hideHeader />
             </Specimen>
           </Group>
+
+          <StateGroups />
         </main>
       </div>
     </Theme>
