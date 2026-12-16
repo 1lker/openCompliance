@@ -46,7 +46,7 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 213] {
+fn writers() -> [Writer; 214] {
     [
         Writer {
             name: "add a comment",
@@ -449,6 +449,16 @@ fn writers() -> [Writer; 213] {
             path: "/api/workspace/logo",
             body: |_, _| json!({}),
             event: Some("workspace_logo_changed"),
+        },
+        Writer {
+            name: "map a SCIM group",
+            method: Method::PUT,
+            path: "/api/workspace/scim",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,
+                "requestId":"scim-map","groupId":"1","preset":"approver"})
+            },
+            event: Some("scim_mapping_changed"),
         },
         Writer {
             name: "create a custom role",

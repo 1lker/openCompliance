@@ -14,7 +14,12 @@ use crate::{
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
-        .route("/workspace/scim", route_guard::get(Members(ADMINISTER), scim::settings))
+        .route(
+            "/workspace/scim",
+            route_guard::get(Members(ADMINISTER), scim::settings)
+                .put(Members(ADMINISTER), scim::map_group)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
         .route("/v1/scim/v2/{workspace}/Users",
             route_guard::get(Token(Scope::Scim), scim::list_users)
                 .post(Token(Scope::Scim), scim::create_user)

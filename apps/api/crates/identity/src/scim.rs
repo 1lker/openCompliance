@@ -18,42 +18,16 @@ mod directory;
 mod routes;
 pub use routes::*;
 
-#[utoipa::path(get,path="/api/workspace/scim",operation_id="scimSettings",
-    responses((status=200,description="Provisioning tokens without secrets and recent changes")))]
-pub async fn settings(
-    State(state): State<AppState>,
-    headers: HeaderMap,
-    extension: Option<Extension<Settings>>,
-) -> Result<Json<Value>, AppError> {
-    let (mut tx, actor) = access::guard(&state, &headers).await?;
-    let statement = admin::row_statement(
-        "AND t.scopes = ARRAY['scim'] AND t.revoked_at IS NULL AND t.expires_at > statement_timestamp() ORDER BY t.id DESC",
-    );
-    let tokens: Vec<admin::ApiTokenRow> =
-        sqlx::query_as::<_, admin::StoredRow>(sqlx::AssertSqlSafe(statement.as_str()))
-            .bind(&actor.workspace_id)
-            .fetch_all(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?
-            .into_iter()
-            .map(Into::into)
-            .collect();
-    let events: Vec<Value> = sqlx::query_scalar(
-        "SELECT jsonb_build_object('action',action,'at',recorded_at,'token',t.name)
-         FROM scim_events e JOIN api_tokens t ON (e.workspace_id,e.token_id)=(t.workspace_id,t.id)
-         WHERE e.workspace_id=$1 ORDER BY e.id DESC LIMIT 20",
-    )
-    .bind(&actor.workspace_id)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-    let expiry = admin::expiry_choice(&mut tx, admin::settings(extension))
-        .await
-        .map_err(errors::database_unavailable)?
-        .choice;
-    Ok(Json(
-        json!({"access":actor,"tokens":tokens,"events":events,"expiry":expiry}),
-    ))
+mod settings;
+use crate::capabilities::Preset;
+pub use settings::*;
+
+fn payload_error(error: JsonRejection) -> Failure {
+    if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        Failure(StatusCode::PAYLOAD_TOO_LARGE, "Payload too large")
+    } else {
+        invalid()
+    }
 }
 
 #[derive(Deserialize)]
@@ -171,13 +145,14 @@ async fn serve(
             read(&mut tx, w, kind, id, page).await?,
         ));
     }
-    let (id, action) = directory::write(&mut tx, &token, kind, id, action).await?;
-    sqlx::query("INSERT INTO scim_events(workspace_id,token_id,action) VALUES ($1,$2,$3)")
-        .bind(w)
-        .bind(token.id)
-        .bind(format!("{} {action}", kind.name()))
+    // Attribution travels with every membership event in this transaction only.
+    sqlx::query("SELECT set_config('app.scim_token', $1, true)")
+        .bind(token.id.to_string())
         .execute(&mut *tx)
         .await?;
+    let (id, action) = directory::write(&mut tx, &token, kind, id, action).await?;
+    api_tokens::event(&mut tx, &token, "scim_sync").await?;
+    prune(&mut tx, w).await?;
     let result = if action == "deleted" {
         StatusCode::NO_CONTENT.into_response()
     } else {

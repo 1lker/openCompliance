@@ -26,6 +26,7 @@ define_openapi! {
         workspace_brand::upload_logo,
         workspace_brand::remove_logo,
         scim::settings,
+        scim::map_group,
         scim::list_users,
         scim::create_user,
         scim::read_user,

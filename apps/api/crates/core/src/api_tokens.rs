@@ -680,7 +680,13 @@ pub(crate) async fn admit(
     let (stored, creator) = found(&mut connection, &presented, false).await?;
     let counted = count(&mut connection, &stored).await?;
     let token = stored.token(creator);
-    let within_limit = counted.requests <= settings.requests_per_minute;
+    // Directory imports use several requests per user. Other scopes keep the normal budget.
+    let limit = if token.scopes == [Scope::Scim] && scope == Scope::Scim {
+        settings.requests_per_minute.saturating_mul(20)
+    } else {
+        settings.requests_per_minute
+    };
+    let within_limit = counted.requests <= limit;
     if let Some(lapse) = lapse(counted.revoked, counted.expired) {
         if within_limit {
             record_refusal(&mut connection, &token, lapse).await;

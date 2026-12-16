@@ -81,6 +81,26 @@ fn patch(kind: Kind, mut data: Value, body: Value) -> Result<Value, Failure> {
                 );
                 continue;
             }
+            // Profile attributes not represented in the workspace are accepted without
+            // persisting arbitrary directory data. Formatted names feed displayName.
+            if kind == Kind::Users {
+                match lower.as_str() {
+                    "name" if val.is_object() => {
+                        if let Some(formatted) = val.get("formatted") {
+                            data["displayName"] = formatted.clone();
+                        }
+                        continue;
+                    }
+                    "name.givenname"
+                    | "name.familyname"
+                    | "name.middlename"
+                    | "title"
+                    | "preferredlanguage"
+                    | "phonenumbers"
+                    | "phonenumbers[type eq \"work\"].value" => continue,
+                    _ => {}
+                }
+            }
             let field = match lower.as_str() {
                 "externalid" => "externalId",
                 "displayname" => "displayName",
@@ -141,6 +161,7 @@ pub(super) async fn write(
         Action::Delete => old.clone(),
         _ => return Err(invalid()),
     };
+    let source = Source::from(token);
     let external = data.get("externalId").map(|v| text(v, 256)).transpose()?;
     let key = text(
         &data[kind.key()],
@@ -154,10 +175,11 @@ pub(super) async fn write(
         "updated"
     };
     if kind == Kind::Groups {
-        return Ok((
-            group(db, token, id, &key, external, data.get("members"), deleting).await?,
-            verb,
-        ));
+        let id = group(db, token, id, &key, external, data.get("members"), deleting).await?;
+        source
+            .event(db, id, None, Some(id), &format!("Group {verb}"), None)
+            .await?;
+        return Ok((id, verb));
     }
     let actor = &token.created_by_member_id;
     let active = match data.get("active") {
@@ -238,7 +260,14 @@ pub(super) async fn write(
         };
         store::add(db, &input, actor, SignInSetup::Provisioned).await?;
         if let Some(id) = id {
-            apply_roles(db, token, id).await?;
+            sqlx::query(
+                "UPDATE scim_users SET applied_presets='{}' WHERE workspace_id=$1 AND id=$2",
+            )
+            .bind(w)
+            .bind(id)
+            .execute(&mut *db)
+            .await?;
+            apply_roles(db, &source, id, None).await?;
             verb = "reactivated";
         }
     } else if !deleting {
@@ -261,14 +290,27 @@ pub(super) async fn write(
             "DELETE FROM scim_users WHERE workspace_id=$1 AND member_id=$2 RETURNING id",
         )
         .bind(w)
-        .bind(member)
+        .bind(&member)
         .fetch_one(db)
         .await?
     } else {
         sqlx::query_scalar("INSERT INTO scim_users(workspace_id,member_id,user_name,external_id) VALUES ($1,$2,$3,$4)
             ON CONFLICT (workspace_id,member_id) DO UPDATE SET user_name=$3,external_id=$4 RETURNING id")
-            .bind(w).bind(member).bind(key).bind(external).fetch_one(db).await?
+            .bind(w).bind(&member).bind(key).bind(external).fetch_one(db).await?
     };
+    if !deleting
+        && old["emails"][0]["value"]
+            .as_str()
+            .is_some_and(|before| before != email)
+    {
+        api_tokens::event(db, token, "scim_contact_changed").await?;
+        source
+            .event(db, id, Some(&member), None, "Contact email changed", None)
+            .await?;
+    }
+    source
+        .event(db, id, Some(&member), None, &format!("User {verb}"), None)
+        .await?;
     Ok((id, verb))
 }
 
@@ -297,8 +339,15 @@ async fn group(
         sqlx::query_scalar("INSERT INTO scim_groups(workspace_id,display_name,external_id) VALUES ($1,$2,$3) RETURNING id")
             .bind(w).bind(name).bind(external).fetch_one(&mut *db).await?
     };
-    let mut affected: BTreeSet<i64> = sqlx::query_scalar(
-        "DELETE FROM scim_memberships WHERE workspace_id=$1 AND group_id=$2 RETURNING user_id",
+    let source = Source::from(token);
+    let mapped: Option<Preset> =
+        sqlx::query_scalar("SELECT preset FROM scim_groups WHERE workspace_id=$1 AND id=$2")
+            .bind(w)
+            .bind(id)
+            .fetch_one(&mut *db)
+            .await?;
+    let previous: BTreeSet<i64> = sqlx::query_scalar(
+        "SELECT user_id FROM scim_memberships WHERE workspace_id=$1 AND group_id=$2",
     )
     .bind(w)
     .bind(id)
@@ -306,76 +355,99 @@ async fn group(
     .await?
     .into_iter()
     .collect();
-    if deleting {
-        sqlx::query("DELETE FROM scim_groups WHERE workspace_id=$1 AND id=$2")
-            .bind(w)
-            .bind(id)
-            .execute(&mut *db)
-            .await?;
-    } else if let Some(members) = members {
-        let users: Vec<_> = ids(members)?.into_iter().collect();
+    let desired = if deleting {
+        BTreeSet::new()
+    } else {
+        members.map(ids).transpose()?.unwrap_or_default()
+    };
+    let removed: Vec<_> = previous.difference(&desired).copied().collect();
+    let added: Vec<_> = desired.difference(&previous).copied().collect();
+    if !added.is_empty() {
         let inserted = sqlx::query(
             "INSERT INTO scim_memberships(workspace_id,group_id,user_id)
             SELECT workspace_id,$2,id FROM scim_users WHERE workspace_id=$1 AND id=ANY($3)",
         )
         .bind(w)
         .bind(id)
-        .bind(&users)
+        .bind(&added)
         .execute(&mut *db)
         .await?;
-        if inserted.rows_affected() != users.len() as u64 {
+        if inserted.rows_affected() != added.len() as u64 {
             return Err(invalid());
         }
-        affected.extend(users);
     }
-    for user in affected {
-        apply_roles(db, token, user).await?;
+    if deleting {
+        if mapped.is_some() {
+            source.mapping(db, id, mapped, None).await?;
+        }
+        sqlx::query("DELETE FROM scim_groups WHERE workspace_id=$1 AND id=$2")
+            .bind(w)
+            .bind(id)
+            .execute(&mut *db)
+            .await?;
+    } else if !removed.is_empty() {
+        sqlx::query("DELETE FROM scim_memberships WHERE workspace_id=$1 AND group_id=$2 AND user_id=ANY($3)")
+            .bind(w).bind(id).bind(&removed).execute(&mut *db).await?;
+    }
+    if mapped.is_some() {
+        for user in added.into_iter().chain(removed) {
+            apply_roles(db, &source, user, Some(id)).await?;
+        }
     }
     Ok(id)
 }
 
-async fn apply_roles(db: &mut PgConnection, token: &ApiToken, user: i64) -> Result<(), Failure> {
-    let w = &token.workspace_id;
-    let Some(member) = sqlx::query_scalar::<_, String>(
-        "SELECT u.member_id FROM scim_users u JOIN workspace_members USING(workspace_id,member_id)
-        WHERE u.workspace_id=$1 AND u.id=$2",
-    )
-    .bind(w)
-    .bind(user)
-    .fetch_optional(&mut *db)
-    .await?
-    else {
-        return Ok(());
-    };
-    if member == token.created_by_member_id {
-        return Err(Failure(StatusCode::FORBIDDEN, "Cannot change token owner"));
-    }
-    let names: Vec<String> = sqlx::query_scalar(
-        "SELECT lower(g.display_name) FROM scim_memberships m JOIN scim_groups g
-        ON (g.workspace_id,g.id)=(m.workspace_id,m.group_id) WHERE m.workspace_id=$1 AND m.user_id=$2",
+/// Only replace a grant still owned by provisioning. A local role, custom assignment,
+/// or change to the last applied presets takes precedence over later syncs.
+pub(super) async fn apply_roles(
+    db: &mut PgConnection,
+    source: &Source<'_>,
+    user: i64,
+    group: Option<i64>,
+) -> Result<(), MemberError> {
+    let w = source.workspace;
+    let Some((member,previous))=sqlx::query_as::<_,(String,Vec<Preset>)>(
+        "SELECT u.member_id,u.applied_presets FROM scim_users u
+         JOIN workspace_members m USING(workspace_id,member_id)
+         WHERE u.workspace_id=$1 AND u.id=$2 AND m.custom_role_id IS NULL
+           AND ((m.role='participant' AND cardinality(u.applied_presets)=0)
+             OR (m.role='operator' AND cardinality(u.applied_presets)>0 AND m.presets=u.applied_presets))
+         FOR UPDATE OF m")
+        .bind(w).bind(user).fetch_optional(&mut *db).await? else{return Ok(());};
+    let mut presets: Vec<Preset> = sqlx::query_scalar(
+        "SELECT DISTINCT g.preset FROM scim_memberships m JOIN scim_groups g
+         ON (g.workspace_id,g.id)=(m.workspace_id,m.group_id)
+         WHERE m.workspace_id=$1 AND m.user_id=$2 AND g.preset IS NOT NULL",
     )
     .bind(w)
     .bind(user)
     .fetch_all(&mut *db)
     .await?;
-    let mut presets: Vec<_> = names
-        .iter()
-        .filter_map(|name| match name.as_str() {
-            "compliance manager" => Some(Preset::ComplianceManager),
-            "control owner" => Some(Preset::ControlOwner),
-            "contributor" => Some(Preset::Contributor),
-            "approver" => Some(Preset::Approver),
-            _ => None,
-        })
-        .collect();
     presets.sort();
+    if presets == previous {
+        return Ok(());
+    }
     let role = if presets.is_empty() {
         Role::Participant
     } else {
         Role::Operator
     };
-    match store::change_role(db, w, &member, role, &presets, &token.created_by_member_id).await {
-        Ok(()) | Err(MemberError::RoleUnchanged) => Ok(()),
-        Err(e) => Err(e.into()),
-    }
+    store::change_role(db, w, &member, role, &presets, source.actor).await?;
+    sqlx::query("UPDATE scim_users SET applied_presets=$3 WHERE workspace_id=$1 AND id=$2")
+        .bind(w)
+        .bind(user)
+        .bind(&presets)
+        .execute(&mut *db)
+        .await?;
+    source
+        .event(
+            db,
+            user,
+            Some(&member),
+            group,
+            "Member access changed",
+            Some((&previous, &presets)),
+        )
+        .await?;
+    Ok(())
 }
