@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
@@ -17,6 +18,7 @@ import {
   FilterBar,
   FilterSelector,
   InlineFacts,
+  Notice,
   Page,
   PageFailure,
   RegisterTable,
@@ -101,6 +103,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation();
   const narrow = useIsNarrow();
   const route = parseAssetsRoute(search);
   const list = useAssetList(access, route, onAccessChange);
@@ -196,6 +199,19 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
 
   const showFilters = filtered || route.page > 1 || Boolean(page && page.counts.total + page.matching > 0);
 
+  function sourceFacts(asset: Asset) {
+    if (asset.provider !== "aws") return [assetKindText(asset)];
+    const { service, region, ownerTag, ownerTagUnreadable }: Record<string, unknown> = asset.details;
+    const type = service === "RDS cluster" ? t("awsInventory.cluster") : service;
+    return [
+      typeof type === "string" ? t("awsInventory.service", { service: type }) : assetKindText(asset),
+      typeof region === "string" && region,
+      typeof ownerTag === "string" && ownerTag.trim()
+        ? t("awsInventory.owner", { owner: ownerTag })
+        : t(ownerTagUnreadable ? "awsInventory.unreadable" : "awsInventory.untagged"),
+    ];
+  }
+
   const columns: TableColumn<Asset>[] = [{
     key: "asset",
     header: "Asset",
@@ -207,11 +223,13 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         meta={(
           <InlineFacts
             items={[
-              assetKindText(asset),
+              ...sourceFacts(asset),
               asset.owner
                 ? personInSentence(asset.owner)
-                : <PersonFact key="owner" person={null} open={asset.state === "active"} />,
-              scopeText(asset),
+                : asset.provider === "aws"
+                  ? !narrow && t("awsInventory.unassigned")
+                  : <PersonFact key="owner" person={null} open={asset.state === "active"} />,
+              (asset.provider !== "aws" || !narrow) && scopeText(asset),
             ]}
           />
         )}
@@ -231,6 +249,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       description={page ? "Showing the last loaded list." : undefined}
       onRetry={list.retry}
     />
+  ) : (!route.kind || route.kind === "system") && page?.syncs?.some((sync) => sync.provider === "aws" && !sync.complete) ? (
+    <Notice status="warning" title={t("awsInventory.partial")} description={t("awsInventory.retry")} />
   ) : undefined;
 
   const closeDrawer = () => navigate({ ...route, openRecord: false });
@@ -304,7 +324,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
             <EmptyState
               headingLevel={2}
               title="No assets yet"
-              description="Repositories, accounts and devices appear here once a connector lists them. Add a system that no connector lists."
+              description={t("awsInventory.empty")}
             />
           )}
         </ContentStack>

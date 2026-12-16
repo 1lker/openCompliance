@@ -1,3 +1,5 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -32,7 +34,7 @@ import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const GWS_MARK = { kind: "connector", id: "google_workspace" } as const;
-const SCHEDULE_SUBTITLE = "Scheduled runs collect with the stored refresh token, without a browser.";
+const scheduleSubtitleText = () => connectorText("providers.googleWorkspace.scheduledRunsCollectWithTheStoredRefreshToken");
 
 /** The drawer's account as the latest status shows it, so a refreshed roster replaces what the drawer opened with. */
 function currentTarget(
@@ -51,10 +53,10 @@ function currentTarget(
 function rosterSummary(roster: GoogleWorkspaceStatus["roster"]): string {
   const checked = roster.entries.filter((entry) => entry.state === "expected").length;
   if (roster.differences.length > 0) {
-    return `${roster.differences.length} difference${roster.differences.length === 1 ? "" : "s"} open`;
+    return connectorText("providers.googleWorkspace.openDifferences", { count: roster.differences.length, amount: connectorCount(roster.differences.length) });
   }
-  if (checked === 0) return "None confirmed";
-  return checked === 1 ? "1 account" : `${checked} accounts`;
+  if (checked === 0) return connectorText("providers.googleWorkspace.noneConfirmed");
+  return connectorText("providers.common.accountsCount", { count: checked, amount: connectorCount(checked) });
 }
 
 /** The one notice the page shows (DESIGN.md pattern 18), most pressing first. */
@@ -73,11 +75,12 @@ function PageNotice({
   status: GoogleWorkspaceStatus | null;
   onRefresh: () => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   if (refreshFailed) {
     return (
       <PageFailure
         kind="refresh"
-        title="Google Workspace data could not be refreshed"
+        title={t("providers.googleWorkspace.googleWorkspaceDataCouldNotBeRefreshed")}
         loadedAt={loadedAt}
         onRetry={onRefresh}
       />
@@ -91,8 +94,8 @@ function PageNotice({
       <Banner
         status="error"
         role="alert"
-        title="Google no longer accepts the stored access"
-        description="The schedule stays on, and each scheduled run records insufficient evidence until an operator reconnects or disables the schedule. Earlier collections and checks stay. Any operator in this workspace can reconnect."
+        title={t("providers.googleWorkspace.googleNoLongerAcceptsTheStoredAccess")}
+        description={t("providers.googleWorkspace.theScheduleStaysOnAndEachScheduledRun")}
       />
     );
   }
@@ -100,11 +103,11 @@ function PageNotice({
     return (
       <Banner
         status="warning"
-        title="Google did not grant every requested scope"
+        title={t("providers.googleWorkspace.googleDidNotGrantEveryRequestedScope")}
         description={(
           <TightStack>
             <Text as="p">
-              Coverage stays partial and affected tests cannot pass until an operator reconnects and grants:
+              {t("providers.googleWorkspace.coverageStaysPartialAndAffectedTestsCannotPass")}
             </Text>
             <GoogleScopeList scopes={status.missingScopes} />
           </TightStack>
@@ -122,6 +125,7 @@ export default function GoogleWorkspaceConnector({
   access: WorkspaceAccess;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const {
     viewState,
@@ -176,7 +180,7 @@ export default function GoogleWorkspaceConnector({
         <ConnectorNotSetUp
           provider="google_workspace"
           labelledBy={headingId}
-          consequence="Google Workspace collections and scheduled collection are not available in the example workspace. Collections run only in private workspaces that use shared sign-in with multi-factor authentication."
+          consequence={t("providers.googleWorkspace.googleWorkspaceCollectionsAndScheduledCollectionAreNot")}
           access={access}
         />
       </Page>
@@ -197,8 +201,8 @@ export default function GoogleWorkspaceConnector({
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load Google Workspace"
-          description="The latest collection could not be retrieved. Try again."
+          title={t("providers.googleWorkspace.couldNotLoadGoogleWorkspace")}
+          description={t("providers.googleWorkspace.theLatestCollectionCouldNotBeRetrievedTry")}
           onRetry={refresh}
         />
       </Page>
@@ -213,9 +217,9 @@ export default function GoogleWorkspaceConnector({
   if (notSetUp && !hasLatest) {
     const consequence = !viewState.oidc
       ? status === null
-        ? "Google Workspace tests cannot run until this server uses shared single sign-in with multi-factor authentication and has Google Workspace settings for this workspace."
-        : "Google Workspace tests cannot run until this server uses shared single sign-in with multi-factor authentication."
-      : "Google Workspace tests cannot run until the server has Google Workspace settings for this workspace.";
+        ? t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilThisServer")
+        : t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilThisServer2")
+      : t("providers.googleWorkspace.googleWorkspaceTestsCannotRunUntilTheServer");
     return (
       <Page
         type="connection"
@@ -225,7 +229,7 @@ export default function GoogleWorkspaceConnector({
         notice={viewState.refreshFailed ? (
           <PageFailure
             kind="refresh"
-            title="Google Workspace data could not be refreshed"
+            title={t("providers.googleWorkspace.googleWorkspaceDataCouldNotBeRefreshed")}
             loadedAt={viewState.loadedAt}
             onRetry={refresh}
           />
@@ -261,21 +265,21 @@ export default function GoogleWorkspaceConnector({
   const runAction = canStartConsent ? (
     revoked ? (
       <Button
-        label="Reconnect"
+        label={t("providers.common.reconnect")}
         variant="primary"
         isDisabled={blocked || busy}
         onClick={openConsent}
       />
     ) : connected ? (
       <Button
-        label={hasLatest ? "Run again" : "Run now"}
+        label={hasLatest ? t("providers.common.runAgain") : t("providers.common.runNow")}
         variant="secondary"
         isDisabled={blocked || busy}
         onClick={openConsent}
       />
     ) : (
       <Button
-        label="Connect Google Workspace"
+        label={t("providers.googleWorkspace.connectGoogleWorkspace")}
         variant="primary"
         isDisabled={blocked || busy}
         onClick={openConsent}
@@ -287,7 +291,7 @@ export default function GoogleWorkspaceConnector({
     <>
       {canEnableSchedule && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={busy}
           onClick={openSchedule}
@@ -295,15 +299,15 @@ export default function GoogleWorkspaceConnector({
       )}
       {runAction}
       <PageHeaderMenu
-        label="More Google Workspace actions"
+        label={t("providers.googleWorkspace.moreGoogleWorkspaceActions")}
         items={[
-          ...(canEditSchedule ? [{ label: "Edit schedule", isDisabled: busy, onClick: openSchedule }] : []),
-          ...(canDisableSchedule ? [{ label: "Disable schedule", isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
+          ...(canEditSchedule ? [{ label: t("providers.common.editSchedule"), isDisabled: busy, onClick: openSchedule }] : []),
+          ...(canDisableSchedule ? [{ label: t("providers.common.disableSchedule"), isDisabled: busy, onClick: () => disableSchedule(intervalHours) }] : []),
           ...((canEditSchedule || canDisableSchedule) ? [{ type: "divider" as const }] : []),
           ...connectionHeaderLinks,
           ...(canDisconnect ? [
             { type: "divider" as const },
-            { label: "Disconnect", variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
+            { label: t("providers.common.disconnect"), variant: "destructive" as const, isDisabled: busy, onClick: openDisconnect },
           ] : []),
         ]}
       />
@@ -342,30 +346,30 @@ export default function GoogleWorkspaceConnector({
   const customerId = viewState.latest?.receipt.customerId ?? viewState.connector?.resources[0] ?? null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Customer">
-          {customerId ? <Identifier value={customerId} label="Google customer ID" /> : "Not read yet"}
+        <MetadataListItem label={t("providers.googleWorkspace.customer")}>
+          {customerId ? <Identifier value={customerId} label={t("providers.googleWorkspace.googleCustomerID")} /> : t("providers.googleWorkspace.notReadYet")}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {!status || !unattended ? "Not set up" : scheduleEnabled ? intervalText(intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {!status || !unattended ? t("providers.googleWorkspace.notSetUp") : scheduleEnabled ? intervalText(intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {viewState.latest
             ? <DateText value={viewState.latest.recordedAt} withTime />
             : viewState.connector?.lastCompleteRunAt
               ? <DateText value={viewState.connector.lastCompleteRunAt} withTime />
-              : "No run yet"}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {blocked
-            ? "Stopped"
+            ? t("providers.common.stopped")
             : scheduleEnabled && schedule?.nextRunAt
               ? <DateText value={schedule.nextRunAt} withTime />
-              : "Not scheduled"}
+              : t("providers.common.notScheduled")}
         </MetadataListItem>
         {status && (
-          <MetadataListItem label="Roster">{rosterSummary(status.roster)}</MetadataListItem>
+          <MetadataListItem label={t("providers.googleWorkspace.roster")}>{rosterSummary(status.roster)}</MetadataListItem>
         )}
       </Facts>
     </ContentStack>
@@ -379,7 +383,7 @@ export default function GoogleWorkspaceConnector({
         reconnecting={hasGrant || revoked}
         scopes={status?.requestedScopes ?? GOOGLE_SCOPES}
         busy={startingConsent}
-        error={consentState.kind === "error" ? "Google could not be reached to start the approval. Try again." : ""}
+        error={consentState.kind === "error" ? t("providers.googleWorkspace.googleCouldNotBeReachedToStartThe") : ""}
         onContinue={() => void startConsent()}
         onClose={() => setConsenting(false)}
       />
@@ -398,7 +402,7 @@ export default function GoogleWorkspaceConnector({
           intervalHours={intervalHours}
           busy={action === "schedule"}
           error={scheduleError}
-          subtitle={SCHEDULE_SUBTITLE}
+          subtitle={scheduleSubtitleText()}
           onSave={(hours) => void submitSchedule(hours)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -407,9 +411,9 @@ export default function GoogleWorkspaceConnector({
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Google Workspace?"
-          description="Open Compliance revokes the stored token at Google, deletes it, stops the schedule and marks the connector disconnected. Earlier collections and checks stay. To collect again, reconnect on the Connectors screen."
-          actionLabel="Disconnect"
+          title={t("providers.googleWorkspace.disconnectGoogleWorkspace")}
+          description={t("providers.googleWorkspace.openComplianceRevokesTheStoredTokenAtGoogle")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={action === "disconnect"}
           error={disconnectError || undefined}
           onConfirm={() => void confirmDisconnect()}
@@ -440,13 +444,13 @@ export default function GoogleWorkspaceConnector({
       overlays={overlays}
     >
       {notSetUp && (
-        <ContentStack as="section" aria-label={!viewState.oidc ? "Shared sign-in" : "New collections"}>
+        <ContentStack as="section" aria-label={!viewState.oidc ? t("providers.googleWorkspace.sharedSignIn") : t("providers.googleWorkspace.newCollections")}>
           <NotSetUp
-            capability={!viewState.oidc ? "Shared sign-in" : "New collections"}
+            capability={!viewState.oidc ? t("providers.googleWorkspace.sharedSignIn") : t("providers.googleWorkspace.newCollections")}
             headingLevel={2}
             consequence={!viewState.oidc
-              ? "New Google Workspace collections cannot start until this server uses shared single sign-in with multi-factor authentication. Earlier collections stay readable and can still be exported."
-              : "New Google Workspace collections cannot start until the server has Google Workspace settings for this workspace. Earlier collections stay readable and can still be exported."}
+              ? t("providers.googleWorkspace.newGoogleWorkspaceCollectionsCannotStartUntilThis")
+              : t("providers.googleWorkspace.newGoogleWorkspaceCollectionsCannotStartUntilThe")}
             access={access}
           />
         </ContentStack>

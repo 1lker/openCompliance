@@ -1,8 +1,10 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useId, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { hasCompleteCollection } from "../connectors/runCoverage";
 import { connectionHeaderLinks } from "../connectors/connectionMenu";
@@ -57,11 +59,11 @@ type ScheduleChange = { intervalHours: number; enabled: boolean };
 const SHIPPED_TESTS = [
   {
     ruleId: MONITORED_RULE_ID,
-    title: "In-scope repositories actively scanned by Snyk",
+    get title() { return connectorText("providers.snyk.inScopeRepositoriesActivelyScannedBySnyk"); },
   },
   {
     ruleId: SLA_RULE_ID,
-    title: "Critical and high Snyk findings fixed within deadline",
+    get title() { return connectorText("providers.snyk.criticalAndHighSnykFindingsFixedWithinDeadline"); },
   },
 ] as const;
 
@@ -75,10 +77,10 @@ function orgScopeText(connection: Connection): string | null {
   const orgs = connection.latestRun?.orgs ?? [];
   if (connection.orgId) {
     const pinned = orgs.find((org) => org.id === connection.orgId);
-    return pinned ? pinned.name : "Pinned organization";
+    return pinned ? pinned.name : connectorText("providers.snyk.pinnedOrganization");
   }
   if (orgs.length === 1) return orgs[0]!.name;
-  if (orgs.length > 1) return `${orgs.length} organizations`;
+  if (orgs.length > 1) return connectorText("providers.snyk.organizations", { v0: connectorCount(orgs.length) });
   return null;
 }
 
@@ -87,39 +89,39 @@ function testSummaryText(ruleId: string, connection: Connection): string | null 
   if (!run || (run.failure && !hasObservedOrgData(run))) return null;
   if (ruleId === MONITORED_RULE_ID) {
     if (isRepositoriesUnreadable(run.monitored)) return null;
-    if (run.monitored.inScopeRepositories === 0) return "No repositories in scope";
-    if (hasUnsetScanWindow(run.monitored)) return "Scan window not set";
+    if (run.monitored.inScopeRepositories === 0) return connectorText("providers.snyk.noRepositoriesInScope");
+    if (hasUnsetScanWindow(run.monitored)) return connectorText("providers.snyk.scanWindowNotSet");
     if (
       run.monitored.monitoredRecent === 0
       && run.monitored.notDecided === run.monitored.inScopeRepositories
     ) {
       return null;
     }
-    return `${run.monitored.monitoredRecent} of ${run.monitored.inScopeRepositories} recent`;
+    return connectorText("providers.snyk.ofRecent", { v0: connectorCount(run.monitored.monitoredRecent), v1: connectorCount(run.monitored.inScopeRepositories) });
   }
   if (ruleId === SLA_RULE_ID) {
     const overdue = run.sla.overdueCritical + run.sla.overdueHigh;
-    if (overdue > 0) return overdue === 1 ? "1 finding past deadline" : `${overdue} findings past deadline`;
+    if (overdue > 0) return connectorText("providers.snyk.findingsPastDeadline", { count: overdue, amount: connectorCount(overdue) });
     if (!hasCompleteCollection(run.sla)) return null;
-    if (run.sla.inScopeRepositories === 0) return "No repositories in scope";
+    if (run.sla.inScopeRepositories === 0) return connectorText("providers.snyk.noRepositoriesInScope");
     const open = run.sla.openCritical + run.sla.openHigh;
     if (open > 0) {
       if (hasUnsetDeadlines(run.sla)) {
-        return open === 1 ? "1 open · deadline not set" : `${open} open · deadline not set`;
+        return connectorText("providers.snyk.openDeadlineNotSet", { count: open, amount: connectorCount(open) });
       }
       if (hasUnsetScanWindow(run.sla)) {
-        return open === 1 ? "1 open · scan window not set" : `${open} open · scan window not set`;
+        return connectorText("providers.snyk.openScanWindowNotSet", { count: open, amount: connectorCount(open) });
       }
       if (run.sla.outcome === "passed") {
-        return open === 1 ? "1 open within deadline" : `${open} open within deadline`;
+        return connectorText("providers.snyk.openWithinDeadline", { count: open, amount: connectorCount(open) });
       }
-      return open === 1 ? "1 open · scan coverage incomplete" : `${open} open · scan coverage incomplete`;
+      return connectorText("providers.snyk.openScanCoverageIncomplete", { count: open, amount: connectorCount(open) });
     }
-    if (hasUnsetScanWindow(run.sla)) return "Scan window not set";
+    if (hasUnsetScanWindow(run.sla)) return connectorText("providers.snyk.scanWindowNotSet");
     if (isScanCoverageIncompleteForSla(run.sla) || run.sla.outcome !== "passed") {
-      return "Scan coverage incomplete";
+      return connectorText("providers.snyk.scanCoverageIncomplete");
     }
-    return "No open critical or high findings";
+    return connectorText("providers.snyk.noOpenCriticalOrHighFindings");
   }
   return null;
 }
@@ -174,17 +176,18 @@ function buildTestRows(connection: Connection): SnykTestRow[] {
 
 function scheduleErrorMessage(error: unknown, enabled: boolean): string {
   if (error instanceof ApiError) {
-    if (error.code === "connector_disconnected") return "Snyk is disconnected.";
-    if (error.code === "invalid_schedule_interval") return "Enter a whole number from 1 to 168 hours.";
+    if (error.code === "connector_disconnected") return connectorText("providers.snyk.snykIsDisconnected");
+    if (error.code === "invalid_schedule_interval") return connectorText("providers.common.enterAWholeNumberFrom1To1682");
     if (error.status === 404 || error.code === "not_found") {
-      return "Snyk is not configured for this workspace.";
+      return connectorText("providers.snyk.snykIsNotConfiguredForThisWorkspace");
     }
   }
-  return enabled ? "The schedule could not be saved. Try again." : "The schedule could not be turned off. Try again.";
+  return enabled ? connectorText("providers.common.theScheduleCouldNotBeSavedTryAgain") : connectorText("providers.common.theScheduleCouldNotBeTurnedOffTry");
 }
 
 /** The Snyk Enterprise connection this workspace reads: its two checks, scanned repositories, findings, and read-only access. */
 export default function SnykConnection({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation("evidence-connectors");
   const headingId = useId();
   const toast = useActionToast();
   const [editingSchedule, setEditingSchedule] = useState(false);
@@ -230,28 +233,28 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   const runNow = useCallback(() => {
     toast.clearFailures();
     startRun(undefined, {
-      onSuccess: () => toast.done("Run started"),
+      onSuccess: () => toast.done(t("providers.common.runStarted")),
       onError: (error) => {
         if (isAuthError(error)) return;
         if (error instanceof ApiError && error.status === 409) {
           if (error.code === "snyk_run_in_progress") {
-            toast.failed("A Snyk run is already in progress.");
+            toast.failed(t("providers.snyk.aSnykRunIsAlreadyInProgress"));
           } else if (error.code === "connector_disconnected") {
-            toast.failed("Snyk is disconnected.");
+            toast.failed(t("providers.snyk.snykIsDisconnected"));
           } else if (error.code === "collection_paused") {
-            toast.failed("Collection is paused until an administrator confirms this restored installation.");
+            toast.failed(t("providers.common.collectionIsPausedUntilAnAdministratorConfirmsThis"));
           } else {
-            toast.failed("The Snyk check could not start right now.");
+            toast.failed(t("providers.snyk.theSnykCheckCouldNotStartRightNow"));
           }
           refresh();
           return;
         }
         if (error instanceof ApiError && (error.status === 404 || error.code === "not_found")) {
-          toast.failed("Snyk is not configured for this workspace.");
+          toast.failed(t("providers.snyk.snykIsNotConfiguredForThisWorkspace"));
           refresh();
           return;
         }
-        toast.failed("The Snyk check could not run.", { retry: runNow });
+        toast.failed(t("providers.snyk.theSnykCheckCouldNotRun"), { retry: runNow });
       },
     });
   }, [startRun, refresh, toast]);
@@ -267,7 +270,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
     saveSchedule(change, {
       onSuccess: () => {
         setEditingSchedule(false);
-        toast.done(change.enabled ? "Schedule saved" : "Schedule turned off");
+        toast.done(change.enabled ? t("providers.common.scheduleSaved") : t("providers.common.scheduleTurnedOff"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
@@ -284,29 +287,26 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
     mutateConnection(false, {
       onSuccess: () => {
         setConfirmingDisconnect(false);
-        toast.done("Snyk is disconnected.");
+        toast.done(t("providers.snyk.snykIsDisconnected"));
       },
       onError: (error) => {
         if (isAuthError(error)) return;
-        setDisconnectError("Snyk could not be disconnected. Try again.");
+        setDisconnectError(t("providers.snyk.snykCouldNotBeDisconnectedTryAgain"));
       },
     });
   }, [mutateConnection, toast]);
 
   const reconnect = useCallback(() => {
     mutateConnection(true, {
-      onSuccess: () => toast.done("Snyk is connected again."),
+      onSuccess: () => toast.done(t("providers.snyk.snykIsConnectedAgain")),
       onError: (error) => {
         if (isAuthError(error)) return;
-        toast.failed("Snyk could not be reconnected.", { retry: reconnect });
+        toast.failed(t("providers.snyk.snykCouldNotBeReconnected"), { retry: reconnect });
       },
     });
   }, [mutateConnection, toast]);
 
-  const testRows = useMemo(
-    () => (load.kind === "ready" && load.connection.configured ? buildTestRows(load.connection) : []),
-    [load],
-  );
+  const testRows = load.kind === "ready" && load.connection.configured ? buildTestRows(load.connection) : [];
 
   if (load.kind === "loading") return <WorkspacePending view="snyk" />;
 
@@ -324,8 +324,8 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
         <PageFailure
           kind="load"
           headingLevel={2}
-          title="Could not load the Snyk connection"
-          description="The connection and the latest results could not be read. Try again."
+          title={t("providers.snyk.couldNotLoadTheSnykConnection")}
+          description={t("providers.common.theConnectionAndTheLatestResultsCouldNot")}
           onRetry={() => void query.refetch()}
         />
       </Page>
@@ -340,7 +340,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
           provider="snyk"
           labelledBy={headingId}
           access={access}
-          consequence="Repository scan coverage and critical or high remediation deadline checks cannot run until Snyk is set up."
+          consequence={t("providers.snyk.repositoryScanCoverageAndCriticalOrHighRemediation")}
         />
       </Page>
     );
@@ -349,13 +349,13 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
   const { running, disconnected, schedule } = connection;
   const scheduleOn = schedule?.enabled ?? false;
   const intervalHours = schedule?.intervalHours ?? DEFAULT_INTERVAL_HOURS;
-  const runLabel = connection.latestRun ? "Run again" : "Run now";
+  const runLabel = connection.latestRun ? t("providers.common.runAgain2") : t("providers.common.runNow");
 
   const headerActions = (
     <>
       {!scheduleOn && (
         <Button
-          label="Enable schedule"
+          label={t("providers.common.enableSchedule")}
           variant="secondary"
           isDisabled={savingSchedule || disconnected}
           onClick={openSchedule}
@@ -369,12 +369,12 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
         onClick={runNow}
       />
       <PageHeaderMenu
-        label="Snyk connection actions"
+        label={t("providers.snyk.snykConnectionActions")}
         items={[
           ...(scheduleOn ? [
-            { label: "Edit schedule", isDisabled: savingSchedule || disconnected, onClick: openSchedule },
+            { label: t("providers.common.editSchedule"), isDisabled: savingSchedule || disconnected, onClick: openSchedule },
             {
-              label: "Disable schedule",
+              label: t("providers.common.disableSchedule"),
               isDisabled: savingSchedule,
               onClick: () => changeSchedule({ intervalHours, enabled: false }, false),
             },
@@ -383,9 +383,9 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
           ...connectionHeaderLinks,
           { type: "divider" as const },
           ...(disconnected
-            ? [{ label: "Reconnect", isDisabled: togglingConnection, onClick: reconnect }]
+            ? [{ label: t("providers.common.reconnect"), isDisabled: togglingConnection, onClick: reconnect }]
             : [{
-              label: "Disconnect",
+              label: t("providers.common.disconnect"),
               variant: "destructive" as const,
               isDisabled: togglingConnection,
               onClick: () => {
@@ -412,33 +412,33 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
     : null;
 
   const facts = (
-    <ContentStack as="section" aria-label="Connection">
+    <ContentStack as="section" aria-label={t("providers.common.connection")}>
       <Facts placement="page">
-        <MetadataListItem label="Region">
+        <MetadataListItem label={t("providers.common.region")}>
           {connection.region ? (
             <TightStack>
               <MachineText>{connection.region}</MachineText>
               {orgScope && <Text type="supporting" color="secondary">{orgScope}</Text>}
             </TightStack>
-          ) : "Not available"}
+          ) : t("providers.common.notAvailable")}
         </MetadataListItem>
-        <MetadataListItem label="Schedule">
-          {schedule?.enabled ? intervalText(schedule.intervalHours) : "Off"}
+        <MetadataListItem label={t("providers.common.schedule")}>
+          {schedule?.enabled ? intervalText(schedule.intervalHours) : t("providers.common.off")}
         </MetadataListItem>
-        <MetadataListItem label="Latest run">
+        <MetadataListItem label={t("providers.common.latestRun")}>
           {running
             ? <LifecycleText kind="connector_run" state="running" />
             : run
               ? <DateText value={run.finishedAt} withTime />
-              : "No run yet"}
+              : t("providers.common.noRunYet")}
         </MetadataListItem>
-        <MetadataListItem label="Next run">
+        <MetadataListItem label={t("providers.common.nextRun")}>
           {connection.nextRunAt
             ? <DateText value={connection.nextRunAt} withTime />
-            : disconnected ? "Stopped" : "Not scheduled"}
+            : disconnected ? t("providers.common.stopped") : t("providers.common.notScheduled")}
         </MetadataListItem>
         {vulnerabilitySync && (
-          <MetadataListItem label="Vulnerability register">
+          <MetadataListItem label={t("providers.snyk.vulnerabilityRegister")}>
             {syncSummaryText(vulnerabilitySync)}
           </MetadataListItem>
         )}
@@ -454,7 +454,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
           intervalHours={intervalHours}
           busy={savingSchedule}
           error={scheduleError}
-          subtitle="Scheduled runs read Snyk at this interval, in UTC, until you turn the schedule off."
+          subtitle={t("providers.snyk.scheduledRunsReadSnykAtThisIntervalIn")}
           onSave={(hours) => changeSchedule({ intervalHours: hours, enabled: true }, true)}
           onClose={() => setEditingSchedule(false)}
         />
@@ -463,9 +463,9 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
       <OverlayPresence value={confirmingDisconnect}>
         <ConfirmDialog
           onClose={() => setConfirmingDisconnect(false)}
-          title="Disconnect Snyk?"
-          description="No new run starts, including scheduled runs. Every earlier run, check and receipt stays readable and exportable. You can reconnect later."
-          actionLabel="Disconnect"
+          title={t("providers.snyk.disconnectSnyk")}
+          description={t("providers.common.noNewRunStartsIncludingScheduledRunsEvery")}
+          actionLabel={t("providers.common.disconnect")}
           isBusy={togglingConnection}
           error={disconnectError || undefined}
           onConfirm={confirmDisconnect}
@@ -485,7 +485,7 @@ export default function SnykConnection({ access }: { access: WorkspaceAccess }) 
       overlays={overlays}
     >
       <Region
-        title="Tests"
+        title={t("providers.common.tests")}
         meta={running ? <LifecycleText kind="connector_run" state="running" /> : undefined}
       >
         <SnykTestsTable rows={testRows} running={running} />

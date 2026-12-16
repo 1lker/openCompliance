@@ -1,3 +1,5 @@
+import { connectorText } from "../connectors/connectorText";
+import { useTranslation } from "react-i18next";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { reasonText, testHref } from "../test-catalog/display";
@@ -19,7 +21,7 @@ const COVERAGE_KINDS: Record<PagerdutyAuditTrailAssessment["coverage"], Coverage
 };
 
 function auditCoverageDetail(audit: PagerdutyAuditTrailAssessment): string | undefined {
-  if (audit.planGated) return "Not on this plan";
+  if (audit.planGated) return connectorText("providers.pagerduty.notOnThisPlan");
   if (audit.coverageReasons.length === 0) return undefined;
   return reasonText(audit.coverageReasons);
 }
@@ -28,44 +30,45 @@ function auditCoverageDetail(audit: PagerdutyAuditTrailAssessment): string | und
  * Concise summary of PagerDuty's plan-gated Admin Audit Records API availability check.
  */
 export default function PagerDutyAuditTrailRegion({ connection }: { connection: PagerdutyConnection }) {
+  const { t } = useTranslation("evidence-connectors");
   const run = connection.latestRun;
   const audit = run?.auditTrail ?? null;
 
   return (
     <Region
-      title="Audit trail"
-      description="Checks whether PagerDuty's Admin Audit Records API is included on this account's plan and readable."
-      actions={<ActionLink href={testHref(AUDIT_TRAIL_RULE_ID)} label="Test details" />}
+      title={t("providers.pagerduty.auditTrail")}
+      description={t("providers.pagerduty.checksWhetherPagerDutySAdminAuditRecordsAPI")}
+      actions={<ActionLink href={testHref(AUDIT_TRAIL_RULE_ID)} label={t("providers.pagerduty.testDetails")} />}
     >
-      <Facts placement="page" aria-label="Audit trail summary">
-        <MetadataListItem label="Status">
+      <Facts placement="page" aria-label={t("providers.pagerduty.auditTrailSummary")}>
+        <MetadataListItem label={t("providers.common.status")}>
           <CheckResultBadge result={audit ? audit.outcome : "not_run"} />
         </MetadataListItem>
-        <MetadataListItem label="Coverage">
+        <MetadataListItem label={t("providers.pagerduty.coverage")}>
           {audit ? (
             <CoverageText coverage={COVERAGE_KINDS[audit.coverage]} detail={auditCoverageDetail(audit)} />
           ) : (
-            <Text color="secondary">Not run yet</Text>
+            <Text color="secondary">{t("providers.common.notRunYet")}</Text>
           )}
         </MetadataListItem>
-        <MetadataListItem label="Records read">
+        <MetadataListItem label={t("providers.pagerduty.recordsRead")}>
           {!audit
-            ? <Text color="secondary">Not run yet</Text>
+            ? <Text color="secondary">{t("providers.common.notRunYet")}</Text>
             : audit.planGated
-              ? <Text color="secondary">Not on this plan</Text>
+              ? <Text color="secondary">{t("providers.pagerduty.notOnThisPlan")}</Text>
               : audit.coverage === "complete"
                 ? <Text hasTabularNumbers>{String(audit.recordCount)}</Text>
-                : <Text color="secondary">Not read</Text>}
+                : <Text color="secondary">{t("providers.common.notRead")}</Text>}
         </MetadataListItem>
-        <MetadataListItem label="Latest event">
+        <MetadataListItem label={t("providers.pagerduty.latestEvent")}>
           {audit?.latestExecutionTime ? (
             <DateText value={audit.latestExecutionTime} withTime />
           ) : audit?.planGated ? (
-            <Text color="secondary">Not on this plan</Text>
+            <Text color="secondary">{t("providers.pagerduty.notOnThisPlan")}</Text>
           ) : audit && audit.coverage === "complete" ? (
-            <Text color="secondary">None in window</Text>
+            <Text color="secondary">{t("providers.pagerduty.noneInWindow")}</Text>
           ) : (
-            <Text color="secondary">Not available</Text>
+            <Text color="secondary">{t("providers.common.notAvailable")}</Text>
           )}
         </MetadataListItem>
       </Facts>

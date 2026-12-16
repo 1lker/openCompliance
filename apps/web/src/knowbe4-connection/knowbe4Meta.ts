@@ -1,3 +1,4 @@
+import { connectorCount, connectorText } from "../connectors/connectorText";
 import { hasCompleteCollection, resolveRunUnsetSettings } from "../connectors/runCoverage";
 import type { CoverageReason, TestCatalogEntry, TestScopeState } from "../test-catalog/transport";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
@@ -14,23 +15,23 @@ export const KNOWBE4_MARK = { kind: "connector", id: "knowbe4" } as const;
 export const KNOWBE4_RULES = [
   {
     ruleId: TRAINING_COMPLETION_RULE_ID,
-    title: "Every active person completed security awareness training in the window",
+    get title() { return connectorText("providers.knowbe4.everyActivePersonCompletedSecurityAwarenessTrainingIn"); },
   },
 ] as const;
 
 /** Research names emitted in `missingParameters[]`, mapped to Test Settings labels. */
 export const PARAMETER_LABELS: Readonly<Record<string, string>> = {
-  trainingWindowDays: "Training completion window",
-  onboardingGraceDays: "New-hire onboarding grace days",
-  excludedEmails: "Excluded work emails",
+  get trainingWindowDays() { return connectorText("providers.knowbe4.trainingCompletionWindow"); },
+  get onboardingGraceDays() { return connectorText("providers.knowbe4.newHireOnboardingGraceDays"); },
+  get excludedEmails() { return connectorText("providers.knowbe4.excludedWorkEmails"); },
 };
 
 export const OFFICIAL_KNOWBE4_REGIONS: Readonly<Record<string, string>> = {
-  "https://us.api.knowbe4.com": "US (us.api.knowbe4.com)",
-  "https://eu.api.knowbe4.com": "EU (eu.api.knowbe4.com)",
-  "https://ca.api.knowbe4.com": "CA (ca.api.knowbe4.com)",
-  "https://uk.api.knowbe4.com": "UK (uk.api.knowbe4.com)",
-  "https://de.api.knowbe4.com": "DE (de.api.knowbe4.com)",
+  get "https://us.api.knowbe4.com"() { return connectorText("providers.knowbe4.usUsApiKnowbe4Com"); },
+  get "https://eu.api.knowbe4.com"() { return connectorText("providers.knowbe4.euEuApiKnowbe4Com"); },
+  get "https://ca.api.knowbe4.com"() { return connectorText("providers.knowbe4.caCaApiKnowbe4Com"); },
+  get "https://uk.api.knowbe4.com"() { return connectorText("providers.knowbe4.ukUkApiKnowbe4Com"); },
+  get "https://de.api.knowbe4.com"() { return connectorText("providers.knowbe4.deDeApiKnowbe4Com"); },
 };
 
 export const COVERAGE_KINDS: Record<Knowbe4Assessment["coverage"], Coverage> = {
@@ -76,28 +77,28 @@ export function knowBe4RegionLabel(baseUrl: string | null, regionLabel: string |
   }
   if (baseUrl) return baseUrl.replace(/^https?:\/\//, "");
   if (regionLabel) return regionLabel.toUpperCase();
-  return "Not available";
+  return connectorText("providers.common.notAvailable");
 }
 
 export function formatDays(days: number | null): string {
-  if (days === null) return "Not set";
-  return days === 1 ? "1 day" : `${days} days`;
+  if (days === null) return connectorText("providers.common.notSet");
+  return connectorText("providers.common.days2", { count: days, amount: connectorCount(days) });
 }
 
 export function formatExcludedEmails(emails: readonly string[] | null): string {
-  if (emails === null) return "Not set";
-  if (emails.length === 0) return "None";
+  if (emails === null) return connectorText("providers.common.notSet");
+  if (emails.length === 0) return connectorText("providers.common.none");
   if (emails.length <= 2) return emails.join(", ");
-  return `${emails.length} excluded`;
+  return connectorText("providers.common.excluded", { v0: connectorCount(emails.length) });
 }
 
 export function rosterFactText(run: Knowbe4Run | null): string {
-  if (!run) return "Read on next run";
-  if (run.failure !== null) return "Not read";
-  if (!run.assessment.rosterSource) return "None recorded";
+  if (!run) return connectorText("providers.common.readOnNextRun");
+  if (run.failure !== null) return connectorText("providers.common.notRead");
+  if (!run.assessment.rosterSource) return connectorText("providers.common.noneRecorded");
   return run.assessment.rosterComplete
     ? run.assessment.rosterSource
-    : `${run.assessment.rosterSource} (incomplete)`;
+    : connectorText("providers.common.incomplete", { v0: run.assessment.rosterSource });
 }
 
 /** Whether the latest run read KnowBe4 cleanly, but the workspace lacked a complete HR roster. */
@@ -121,36 +122,36 @@ export function notEvaluatedReason(connection: Knowbe4Connection, runLabel: stri
   const run = connection.latestRun;
   if (!run) {
     return connection.disconnected
-      ? "No run yet. Reconnect KnowBe4 to compare active HR roster people against KnowBe4 training enrolments."
-      : `No run yet. Choose ${runLabel} to read users, campaigns, and enrolments from KnowBe4 and match them against the HR roster.`;
+      ? connectorText("providers.knowbe4.noRunYetReconnectKnowBe4ToCompareActive")
+      : connectorText("providers.knowbe4.noRunYetChooseToReadUsersCampaigns", { v0: runLabel });
   }
   if (run.failure !== null) {
-    return "The latest run could not read the KnowBe4 Reporting API key file, so no active people were evaluated.";
+    return connectorText("providers.knowbe4.theLatestRunCouldNotReadTheKnowBe4");
   }
   if (connection.scopes.some((scope) => scope.granted === false)) {
-    return "KnowBe4 refused access to a required Reporting API endpoint, so no active people were evaluated.";
+    return connectorText("providers.knowbe4.knowbe4RefusedAccessToARequiredReportingAPI");
   }
   if (run.assessment.coverageReasons.includes("rate_limit")) {
-    return "KnowBe4 rate-limited the Reporting API listing, so no active people were evaluated.";
+    return connectorText("providers.knowbe4.knowbe4RateLimitedTheReportingAPIListingSo");
   }
   if (run.assessment.coverageReasons.includes("pagination_gap")) {
-    return "KnowBe4 cursor pagination ended early or repeated a cursor, so no active people were evaluated.";
+    return connectorText("providers.knowbe4.knowbe4CursorPaginationEndedEarlyOrRepeatedA");
   }
   if (connection.health === "revoked") {
-    return "KnowBe4 refused the Reporting API Bearer token, so no active people were evaluated.";
+    return connectorText("providers.knowbe4.knowbe4RefusedTheReportingAPIBearerTokenSo");
   }
   if (run.assessment.coverageReasons.includes("out_of_licence")) {
-    return "This KnowBe4 subscription plan does not include Reporting API access, so no active people were evaluated.";
+    return connectorText("providers.knowbe4.thisKnowBe4SubscriptionPlanDoesNotIncludeReporting");
   }
   if (isMissingOrIncompleteRoster(connection)) {
     return run.assessment.rosterSource
-      ? `The latest HR roster from ${run.assessment.rosterSource} is incomplete, so no active people were evaluated.`
-      : "No HR roster is recorded for this workspace yet, so no active people were evaluated.";
+      ? connectorText("providers.knowbe4.theLatestHRRosterFromIsIncompleteSo", { v0: run.assessment.rosterSource })
+      : connectorText("providers.knowbe4.noHRRosterIsRecordedForThisWorkspace");
   }
   if (isAnonymizedOrUnidentifiableResponse(connection)) {
-    return "KnowBe4 returned anonymized or unidentifiable user or enrolment records, so training completion could not be evaluated.";
+    return connectorText("providers.knowbe4.knowbe4ReturnedAnonymizedOrUnidentifiableUserOrEnrolment");
   }
-  return "The latest run did not read KnowBe4 training records in full, so no active people were evaluated.";
+  return connectorText("providers.knowbe4.theLatestRunDidNotReadKnowBe4Training");
 }
 
 function timestampMs(value: string): number {
@@ -187,8 +188,8 @@ export function buildKnowBe4TestRows(
       && hasCompleteCollection(run.assessment)
       && run.assessment.inScope > 0
       ? run.assessment.withinOnboardingGrace > 0
-        ? `${run.assessment.completed} of ${run.assessment.inScope} completed · ${run.assessment.withinOnboardingGrace} within onboarding grace`
-        : `${run.assessment.completed} of ${run.assessment.inScope} completed`
+        ? connectorText("providers.knowbe4.ofCompletedWithinOnboardingGrace", { v0: connectorCount(run.assessment.completed), v1: connectorCount(run.assessment.inScope), v2: run.assessment.withinOnboardingGrace })
+        : connectorText("providers.common.ofCompleted", { v0: connectorCount(run.assessment.completed), v1: connectorCount(run.assessment.inScope) })
       : null;
     const runFinishedAt = run ? timestampMs(run.finishedAt) : Number.NEGATIVE_INFINITY;
 
