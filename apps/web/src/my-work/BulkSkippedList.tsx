@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { Rows, TightStack } from "../ui/layout";
@@ -12,11 +13,12 @@ export type BulkSkippedEntry = {
  * Names each selected work item that a bulk action will skip, with the reason it stays unchanged.
  */
 export function BulkSkippedList({ items }: { items: readonly BulkSkippedEntry[] }) {
+  const { t } = useTranslation("workspace-admin");
   if (items.length === 0) return null;
   return (
     <TightStack>
-      <Text type="label">Will be skipped</Text>
-      <Rows kind="log" aria-label="Skipped items">
+      <Text type="label">{t("myWork.bulk.willSkip")}</Text>
+      <Rows kind="log" aria-label={t("myWork.bulk.skipped")}>
         {items.map((entry) => (
           <ListItem
             key={entry.key}

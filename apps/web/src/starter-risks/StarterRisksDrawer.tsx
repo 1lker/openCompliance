@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { Heading } from "@astryxdesign/core/Heading";
@@ -12,28 +14,25 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, EmptyState, InlineFacts, InlineRow, PageFailure, TightStack } from "../ui/layout";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { starterRiskKeys, starterRisksQuery } from "./queries";
 import { adoptStarterRisks, type OfferedRisk } from "./transport";
 
-/** "1 risk" or "3 risks". */
-function riskCount(count: number): string {
-  return count === 1 ? "1 risk" : `${count} risks`;
-}
-
 /** How many of the controls the entry names are already in the register. */
 function controlsFact(entry: OfferedRisk): string {
   const inRegister = entry.controls.filter((control) => control.controlId !== null).length;
   const total = entry.controls.length;
-  if (inRegister === 0) return total === 1 ? "Its control is not in the register yet" : `None of its ${total} controls in the register yet`;
-  return `Links ${inRegister} of ${total} ${total === 1 ? "control" : "controls"}`;
+  const amount = { count: total, value: formatInlineCount(total) };
+  if (inRegister === 0) return translate("risks.noRegisteredControls", amount);
+  return translate("risks.linksControls", { ...amount, linked: formatInlineCount(inRegister) });
 }
 
 const conflicts: Record<string, string> = {
-  library_changed: "The list of common risks changed since you opened it. Nothing was added. Close this and open it again.",
-  entry_unavailable: "Some of these risks were added in the meantime. Nothing was added. Close this and open it again.",
+  get library_changed() { return translate("risks.libraryChanged"); },
+  get entry_unavailable() { return translate("risks.alreadyAdded"); },
 };
 
 /**
@@ -48,6 +47,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
   /** The risks were created; the register shows them as drafts. */
   onAdded: (count: number) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
   const toast = useActionToast();
   const libraryRead = useQuery({ ...starterRisksQuery(access), enabled: isOpen });
@@ -77,7 +77,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
     onSuccess: (adoption) => {
       void queryClient.invalidateQueries({ queryKey: riskRegisterKeys.riskLists(access) });
       void queryClient.invalidateQueries({ queryKey: starterRiskKeys.library(access), exact: true });
-      toast.done(`${riskCount(adoption.created.length)} added as drafts.`);
+      toast.done(t("risks.draftsAdded", { count: adoption.created.length, value: formatInlineCount(adoption.created.length) }));
       onAdded(adoption.created.length);
       onClose();
     },
@@ -88,7 +88,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
       }
       const code = apiErrorCode(failure);
       const conflict = code ? conflicts[code] : undefined;
-      setError(conflict ?? "Could not add the risks. Nothing was added. Try again.");
+      setError(conflict ?? t("risks.addFailed"));
       if (conflict) {
         requestId.current = createRequestId("starter-risks");
         void queryClient.invalidateQueries({ queryKey: starterRiskKeys.library(access), exact: true });
@@ -109,41 +109,43 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
 
   const content = !library ? (
     libraryRead.isError ? (
-      <PageFailure kind="load" title="Could not load the common risks." onRetry={() => void libraryRead.refetch()} />
+      <PageFailure kind="load" title={t("risks.commonFailed")} onRetry={() => void libraryRead.refetch()} />
     ) : (
-      <RegionSkeleton label="Loading common risks" rows={3} />
+      <RegionSkeleton label={t("risks.loadingCommon")} rows={3} />
     )
   ) : offered.length === 0 ? (
     <EmptyState
       variant="first-use"
-      hint="Every common risk is already in the register."
+      hint={t("risks.allAdded")}
     >
-      Nothing left to add
+      {t("risks.noneLeft")}
     </EmptyState>
   ) : (
-    <ContentStack>
-      <PersonPicker access={access} role="operator" label="Owner" value={owner}
-        description="Owns every added risk. You can change the owner of each risk later."
+    <FormSection title={t("risks.risks")} description={t("risks.commonHint")}>
+      <PersonPicker access={access} role="operator" label={t("risks.owner")} value={owner}
+        description={t("risks.ownerHintForCommon")}
         onChange={(value) => { setOwner(value); changed(); }} onAuthFailure={onAccessChange} isRequired isDisabled={busy} />
       <InlineRow>
-        <Text role="status" hasTabularNumbers>{selected.length} of {offered.length} selected</Text>
-        <Button label="Select all" variant="ghost" isDisabled={busy || selected.length === offered.length}
+        <Text role="status" hasTabularNumbers>
+          {t("risks.selectedOfTotal", { selected: formatInlineCount(selected.length), total: formatInlineCount(offered.length) })}
+        </Text>
+        <Button label={t("risks.selectAll")} variant="ghost" isDisabled={busy || selected.length === offered.length}
           onClick={() => { setSelected(offered.map((entry) => entry.id)); changed(); }} />
-        <Button label="Clear" variant="ghost" isDisabled={busy || selected.length === 0}
+        <Button label={t("risks.clear")} variant="ghost" isDisabled={busy || selected.length === 0}
           onClick={() => { setSelected([]); changed(); }} />
       </InlineRow>
       {adoptedCount > 0 && (
         <Text color="secondary">
-          {adoptedCount === 1 ? "1 common risk is already in the register and is not offered again."
-            : `${adoptedCount} common risks are already in the register and are not offered again.`}
+          {t("risks.commonInRegister", { count: adoptedCount, value: formatInlineCount(adoptedCount) })}
         </Text>
       )}
       {groups.map((group) => {
         const ids = group.entries.map((entry) => entry.id);
+        const category = t(`risks.categories.${group.id}`, { defaultValue: group.name });
         return (
           <ContentStack key={group.id}>
-            <Heading level={3}>{group.name}</Heading>
-            <CheckboxList label={`${group.name} risks`} isLabelHidden hasDividers isDisabled={busy}
+            <Heading level={3}>{category}</Heading>
+            <CheckboxList label={t("risks.categoryRisks", { category })} isLabelHidden hasDividers isDisabled={busy}
               value={selected.filter((id) => ids.includes(id))}
               onChange={(value) => {
                 setSelected((current) => [...current.filter((id) => !ids.includes(id)), ...value]);
@@ -162,17 +164,16 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
           </ContentStack>
         );
       })}
-    </ContentStack>
+    </FormSection>
   );
 
   return (
-    <FormDrawer isOpen={isOpen} title="Add common risks" size="wide"
-      subtitle="Each risk starts as a draft with a suggested likelihood, impact and treatment, linked to the controls already in your register. Reassess a draft to make it yours."
+    <FormDrawer isOpen={isOpen} title={t("risks.addCommon")} size="wide"
       isDirty={selected.length > 0} onClose={onClose} onSubmit={offered.length > 0 ? submit : undefined}
-      submitLabel={selected.length > 0 ? `Add ${riskCount(selected.length)}` : "Add risks"}
-      cancelLabel={offered.length === 0 && library ? "Close" : "Cancel"}
+      submitLabel={selected.length > 0 ? t("risks.addCount", { count: selected.length, value: formatInlineCount(selected.length) }) : t("risks.addRisks")}
+      cancelLabel={offered.length === 0 && library ? t("risks.close") : t("risks.cancel")}
       isSubmitting={busy} isSubmitDisabled={!library}
-      disabledReason={library && offered.length > 0 && selected.length === 0 ? "Select at least one risk." : undefined}
+      disabledReason={library && offered.length > 0 && selected.length === 0 ? t("risks.selectOne") : undefined}
       error={error || undefined}>
       {content}
     </FormDrawer>

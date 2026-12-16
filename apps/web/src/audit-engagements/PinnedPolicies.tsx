@@ -1,3 +1,5 @@
+import { inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { DateText } from "../ui/DateText";
 import { formatDate } from "../ui/format";
 import { InlineFacts, ListRow, Rows } from "../ui/layout";
@@ -20,13 +22,14 @@ export default function PinnedPolicies({
   activePolicy?: { policyId: string; revision: number } | null;
   onInspect?: (policy: SelectedPolicy) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   return (
     <Region
-      title={`Policies (${items.length})`}
+      title={auditT("policiesValue", { value: inlineCount(items.length) })}
       headingId="pinned-policies-heading"
       level={headingLevel}
     >
-      <Rows aria-label="Pinned policy versions">
+      <Rows aria-label={auditT("pinnedPolicyVersions")}>
         {items.map((policy) => {
           const key = policyVersionSelectionKey(policy);
           const disposition = dispositions?.get(key);
@@ -35,11 +38,11 @@ export default function PinnedPolicies({
             && activePolicy.policyId === policy.policyId
             && activePolicy.revision === policy.revision,
           );
-          const versionText = `Version ${policy.revision}, in force from ${formatDate(policy.effectiveFrom)}${policy.supersededOn ? ` – ${formatDate(policy.supersededOn)}` : ""}`;
+          const versionText = auditT("versionRevisionInForceFromEffectiveFromDate", { revision: inlineCount(policy.revision), effectiveFrom: formatDate(policy.effectiveFrom), date: policy.supersededOn ? ` – ${formatDate(policy.supersededOn)}` : "" });
           const metaTitle = [
             versionText,
-            policy.approval ? `Approved by ${policy.approval.reviewedBy.displayName}` : null,
-            policy.frozen ? "Frozen" : (policy.supersededOn === null ? "Current" : null),
+            policy.approval ? auditT("approvedByDisplayName", { displayName: policy.approval.reviewedBy.displayName }) : null,
+            policy.frozen ? auditT("frozen") : (policy.supersededOn === null ? auditT("current") : null),
           ].filter(Boolean).join(" · ");
           return (
             <ListRow
@@ -54,18 +57,17 @@ export default function PinnedPolicies({
               meta={(
                 <InlineFacts
                   items={[
-                    <>
-                      Version {policy.revision}, in force from <DateText value={policy.effectiveFrom} />
+                    <>{auditT("versionEffectiveFrom", { version: inlineCount(policy.revision) })} <DateText value={policy.effectiveFrom} />
                       {policy.supersededOn ? <> – <DateText value={policy.supersededOn} /></> : null}
                     </>,
-                    policy.approval ? `Approved by ${policy.approval.reviewedBy.displayName}` : undefined,
-                    policy.frozen ? "Frozen" : (policy.supersededOn === null ? "Current" : undefined),
+                    policy.approval ? auditT("approvedByDisplayName", { displayName: policy.approval.reviewedBy.displayName }) : undefined,
+                    policy.frozen ? auditT("frozen") : (policy.supersededOn === null ? auditT("current") : undefined),
                   ]}
                 />
               )}
               metaTitle={metaTitle}
               onActivate={onInspect ? () => onInspect(policy) : undefined}
-              activateLabel={onInspect ? `Inspect ${policy.title}, version ${policy.revision}` : undefined}
+              activateLabel={onInspect ? auditT("inspectTitleVersionRevision", { title: policy.title, revision: inlineCount(policy.revision) }) : undefined}
               isCurrent={selected}
             />
           );

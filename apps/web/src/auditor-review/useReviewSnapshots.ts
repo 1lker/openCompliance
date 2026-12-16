@@ -1,3 +1,5 @@
+import { auditText } from "../i18n/audit-review";
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -22,12 +24,13 @@ export function useReviewSnapshots({
   revalidateSession: (fallbackError?: ApiError, callerSignal?: AbortSignal) => Promise<boolean>;
   triggerScopeRecheck: (scope: ReviewNotFoundScope) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const initialSnapshot = (): SnapshotState | undefined =>
     confirmed404?.kind === "snapshot"
       ? {
           kind: "error",
           digest: confirmed404.digest,
-          message: "This historical evidence snapshot is not retained for the selected revision.",
+          message: t("thisHistoricalEvidenceSnapshotIsNotRetainedFor"),
         }
       : undefined;
   const effectiveToken = scopeToken ?? checkId;
@@ -105,7 +108,7 @@ export function useReviewSnapshots({
       setSnapshot({
         kind: "error",
         digest,
-        message: "The archived evidence snapshot could not be retrieved or verified.",
+        message: auditText("theArchivedEvidenceSnapshotCouldNotBeRetrieved"),
       });
     } finally {
       if (snapshotAbortRef.current === controller) snapshotAbortRef.current = undefined;

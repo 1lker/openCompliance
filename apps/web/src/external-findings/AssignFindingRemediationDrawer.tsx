@@ -1,3 +1,5 @@
+import { auditText } from "../i18n/audit-review";
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useRef } from "react";
 import type { WorkspaceAccess } from "../api";
 import AssignTaskDrawer, { type AssignableTask, type AssignCopy } from "../connector-remediation/AssignTaskDrawer";
@@ -18,8 +20,8 @@ import type { PersonRecord } from "../ui/Person";
  */
 function severityDescription(isConfirmed: boolean): string {
   return isConfirmed
-    ? "Sets the default due date, counted from the original report's assessment date."
-    : "Sets the default due date, counted from the day the finding was recorded.";
+    ? auditText("dueFromAssessment")
+    : auditText("dueFromRecord");
 }
 
 /**
@@ -50,6 +52,7 @@ export function AssignFindingRemediationDrawer({
   onAssigned: (saved: RemediationTaskRecord) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const requestRef = useRef<{ key: string; id: string } | null>(null);
   const mountedRef = useRef<AbortController | null>(null);
 
@@ -94,7 +97,7 @@ export function AssignFindingRemediationDrawer({
   }, [access, findingId, onAccessChange, onAssigned]);
 
   const copy: AssignCopy = {
-    openTitle: "Assign remediation",
+    openTitle: t("assignRemediation"),
     subtitle: findingTitle,
     severityDescription: severityDescription(isConfirmed),
   };

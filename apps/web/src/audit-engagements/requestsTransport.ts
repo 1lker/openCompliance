@@ -1,3 +1,4 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { isPersonOf } from "../people/personRecord";
@@ -266,7 +267,7 @@ const HEADERS = { key: ["key", "id", "ref", "reference", "#"], title: ["title", 
 export function previewImport(text: string): ImportPreview {
   const table = parseCsv(text);
   const [first] = table;
-  if (!first) return { rows: [], problems: ["The file is empty."] };
+  if (!first) return { rows: [], problems: [translate("theFileIsEmpty")] };
   const header = first.map((value) => value.trim().toLowerCase());
   const column = (names: readonly string[]) => header.findIndex((value) => names.includes(value));
   const key = column(HEADERS.key);
@@ -274,7 +275,7 @@ export function previewImport(text: string): ImportPreview {
   const detail = column(HEADERS.detail);
   const due = column(HEADERS.due);
   if (key < 0 || title < 0) {
-    return { rows: [], problems: ["The first row must name a key column and a title column, for example: key,title,detail,due."] };
+    return { rows: [], problems: [translate("theFirstRowMustNameAKeyColumnAnd")] };
   }
   const rows: ImportRowInput[] = [];
   const problems: string[] = [];
@@ -286,13 +287,13 @@ export function previewImport(text: string): ImportPreview {
     const rowDetail = detail >= 0 ? (cells[detail] ?? "").trim() : "";
     const rowDue = due >= 0 ? (cells[due] ?? "").trim() : "";
     if (!rowKey || !rowTitle) {
-      problems.push(`Row ${line}: a key and a title are needed.`);
+      problems.push(translate("rowLineAKeyAndATitleAreNeeded", { line: inlineCount(line) }));
       return;
     }
-    if (rowKey.length > 100) problems.push(`Row ${line}: the key is longer than 100 characters.`);
-    if (rowTitle.length > 200) problems.push(`Row ${line}: the title is longer than 200 characters.`);
-    if (rowDue && !ISO_DATE.test(rowDue)) problems.push(`Row ${line}: write the due date as YYYY-MM-DD.`);
-    if (seen.has(rowKey)) problems.push(`Row ${line}: the key ${rowKey} appears twice.`);
+    if (rowKey.length > 100) problems.push(translate("rowLineTheKeyIsLongerThan100Characters", { line: inlineCount(line) }));
+    if (rowTitle.length > 200) problems.push(translate("rowLineTheTitleIsLongerThan200Characters", { line: inlineCount(line) }));
+    if (rowDue && !ISO_DATE.test(rowDue)) problems.push(translate("rowLineWriteTheDueDateAsYYYYMM", { line: inlineCount(line) }));
+    if (seen.has(rowKey)) problems.push(translate("rowLineTheKeyRowKeyAppearsTwice", { line: inlineCount(line), rowKey }));
     seen.add(rowKey);
     rows.push({
       key: rowKey,
@@ -301,7 +302,7 @@ export function previewImport(text: string): ImportPreview {
       ...(rowDue ? { auditorDueOn: rowDue } : {}),
     });
   });
-  if (rows.length > 200) problems.push("One import takes up to 200 requests. Split the file.");
+  if (rows.length > 200) problems.push(translate("oneImportTakesUpTo200RequestsSplitThe"));
   return { rows, problems };
 }
 

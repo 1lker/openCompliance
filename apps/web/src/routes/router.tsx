@@ -339,7 +339,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const incidentsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.incidents,
-    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "sort", "before", "page", "peek", "new"),
+    validateSearch: searchParams("q", "kind", "severity", "state", "mode", "sort", "before", "page", "peek", "new", "followUp", "owner"),
     ...screenOptions("incidents", () => import("./screens/IncidentsScreen")),
   });
   const incidentDetailRoute = createRoute({
@@ -377,6 +377,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.members,
     validateSearch: searchParams("q", "peek"),
     ...screenOptions("members", () => import("./screens/MembersScreen")),
+  });
+  const scimRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths.scim,
+    validateSearch: searchParams(),
+    ...screenOptions("scim", () => import("./screens/ScimScreen")),
   });
   const apiTokensRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -1014,6 +1020,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       policyRecordRoute,
       assignedPoliciesRoute,
       membersRoute,
+      scimRoute,
       apiTokensRoute,
       aiAssistantsRoute,
       activityRoute,

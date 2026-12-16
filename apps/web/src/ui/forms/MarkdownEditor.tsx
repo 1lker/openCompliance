@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
 import { DropdownMenu, DropdownMenuItem } from "@astryxdesign/core/DropdownMenu";
 import { Field } from "@astryxdesign/core/Field";
@@ -60,6 +62,7 @@ export function MarkdownEditor({
   /** False where the form already counts the placeholders and has a field for each (Start from a template). */
   hasPlaceholderCount?: boolean;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const [mode, setMode] = useState<Mode>("write");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
@@ -151,12 +154,12 @@ export function MarkdownEditor({
           <HStack gap={1} vAlign="center" wrap="wrap" className="oc-markdown-editor-tools">
             {hasPlaceholderCount && placeholderCount > 0 && (
               <Button variant="ghost" size="sm" isDisabled={isDisabled}
-                label={placeholderCount === 1 ? "1 placeholder left" : `${placeholderCount} placeholders left`}
-                tooltip="Select the next placeholder to replace it"
+                label={t("policies.placeholdersLeft", { count: placeholderCount, value: formatInlineCount(placeholderCount) })}
+                tooltip={t("policies.editorNextPlaceholder")}
                 onClick={selectNextPlaceholder} />
             )}
             {sections.length > 1 && (
-              <DropdownMenu button={{ label: "Sections", variant: "ghost", size: "sm", isDisabled }} alignment="end">
+              <DropdownMenu button={{ label: t("policies.editorSections"), variant: "ghost", size: "sm", isDisabled }} alignment="end">
                 {sections.map((section) => (
                   <DropdownMenuItem key={section.line} label={section.label} onClick={() => goToSection(section)} />
                 ))}
@@ -164,10 +167,10 @@ export function MarkdownEditor({
             )}
           </HStack>
           <div className="oc-markdown-editor-view">
-            <SegmentedControl label="Write or preview" size="sm" value={mode} isDisabled={isDisabled}
+            <SegmentedControl label={t("policies.editorMode")} size="sm" value={mode} isDisabled={isDisabled}
               onChange={(next) => changeMode(next === "preview" ? "preview" : "write")}>
-              <SegmentedControlItem value="write" label="Write" />
-              <SegmentedControlItem value="preview" label="Preview" />
+              <SegmentedControlItem value="write" label={t("policies.editorWrite")} />
+              <SegmentedControlItem value="preview" label={t("policies.editorPreview")} />
             </SegmentedControl>
           </div>
         </div>
@@ -175,11 +178,11 @@ export function MarkdownEditor({
           <TextArea ref={textareaRef} label={label} isLabelHidden value={value} rows={rows} isDisabled={isDisabled}
             onChange={(next) => onChange(next)} onBlur={() => onBlur?.()} status={status} />
         ) : (
-          <div ref={previewRef} className="oc-markdown-preview" role="region" aria-label="Preview">
+          <div ref={previewRef} className="oc-markdown-preview" role="region" aria-label={t("policies.editorPreview")}>
             {value.trim() ? (
               <MarkdownText text={value} placeholders={placeholders} />
             ) : (
-              <Text as="p" color="secondary">Nothing to preview yet.</Text>
+              <Text as="p" color="secondary">{t("policies.editorEmpty")}</Text>
             )}
           </div>
         )}

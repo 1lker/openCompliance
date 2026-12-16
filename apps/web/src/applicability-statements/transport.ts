@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { auditText } from "../i18n/audit-review";
 import type { WorkspaceAccess } from "../api";
 import { isValidMemberId } from "../assignment-members/transport";
 import { isRevisionNumber } from "../controls/controlChoices";
@@ -28,10 +30,10 @@ export type StatementInput = Pick<Create, "title" | "entries">;
 type Implementation = NonNullable<StatementEntry["implementationStatus"]>;
 export type DraftEntry = { control: Control; rationale: string; implementationStatus: Implementation | null };
 export const implementationLabels: Record<Implementation, string> = {
-  not_implemented: "Not implemented", in_progress: "In progress", implemented: "Implemented",
+  get not_implemented() { return auditText("notImplemented"); }, get in_progress() { return auditText("inProgress"); }, get implemented() { return auditText("implemented"); },
 };
 export const applicabilityLabels: Record<StatementEntry["applicability"], string> = {
-  applicable: "Applicable", excluded: "Excluded",
+  get applicable() { return auditText("applicable"); }, get excluded() { return auditText("excluded"); },
 };
 const statementsPath = "/api/program/applicability-statements";
 
@@ -145,16 +147,16 @@ export function normalizeStatement(
   rawTitle: string, selected: readonly DraftEntry[],
 ): { value: StatementInput } | { error: FieldProblem<StatementField> } {
   const title = trimProgramText(rawTitle);
-  if (!isTrimmedText(title, TITLE_MAX)) return { error: { field: "title", message: `Enter a title of up to ${TITLE_MAX} characters.` } };
+  if (!isTrimmedText(title, TITLE_MAX)) return { error: { field: "title", message: auditText("statementTitleLimit", { limit: TITLE_MAX }) } };
   if (!selected.length) {
-    return { error: { field: "entries", message: "Select at least one control revision." } };
+    return { error: { field: "entries", message: auditText("selectAtLeastOneControlRevision") } };
   }
   const entries = selected.map(({ control, rationale, implementationStatus }) => ({
     controlId: control.id, controlRevision: control.revision, rationale: trimProgramText(rationale) || null, implementationStatus,
   }));
   const tooLong = entries.find(({ rationale }) => rationale !== null && !isTrimmedText(rationale, SHORT_REASON_MAX));
   if (tooLong) {
-    return { error: { field: `rationale:${tooLong.controlId}`, message: `Keep each statement rationale to ${SHORT_REASON_MAX.toLocaleString("en")} characters or fewer.` } };
+    return { error: { field: `rationale:${tooLong.controlId}`, message: auditText("rationaleLimit", { limit: formatCount(SHORT_REASON_MAX) }) } };
   }
   entries.sort((left, right) => Number(BigInt(left.controlId) - BigInt(right.controlId)));
   return { value: { title, entries } };

@@ -25,6 +25,7 @@ import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { ContentStack, InlineRow, TightStack, Tile } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -220,6 +221,7 @@ export default function StartAccessReviewDrawer({
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
+      <FormSection title="Scope">
       <TextInput
         label={t("reviewName")}
         placeholder={t("nameExample")}
@@ -306,6 +308,9 @@ export default function StartAccessReviewDrawer({
           />
         </>
       )}
+      </FormSection>
+      <FormSection title="Review">
+      <FieldPair>
       <PersonPicker
         access={access}
         role="operator"
@@ -319,6 +324,8 @@ export default function StartAccessReviewDrawer({
         isDisabled={busy}
       />
       <DateField label={t("dueDate")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={busy} />
+      </FieldPair>
+      </FormSection>
     </FormDrawer>
   );
 }

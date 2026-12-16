@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
@@ -46,6 +48,7 @@ export default function TreatmentControls({
   onReloadRisk: (signal: AbortSignal) => Promise<unknown>;
   onPeekControl?: (controlId: string, revision?: number) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const id = risk.id;
   const queryClient = useQueryClient();
   const isClosed = Boolean(risk.closure);
@@ -96,7 +99,7 @@ export default function TreatmentControls({
   const ended = all.filter((link) => link.unlinkedAt !== null);
   // One page holds every link, or the risk says how many of its links are active: the pages mix active and ended links.
   const activeCount = isPaged ? risk.treatmentControlCount : active.length;
-  const countOnPage = (count: number) => (isPaged ? `${count} on this page` : String(count));
+  const countOnPage = (count: number) => (isPaged ? t("risks.countOnPage", { value: formatInlineCount(count) }) : formatInlineCount(count));
 
   const formVisible = canManage && !needsReload && formOpen;
   const needsReloadRef = useRef(needsReload);
@@ -141,17 +144,17 @@ export default function TreatmentControls({
       });
       if (signal.aborted || result === null) return;
       setFormOpen(false);
-      toast.done(result.status === 200 ? "Treatment control already linked." : "Treatment control linked.");
+      toast.done(result.status === 200 ? t("risks.alreadyLinked") : t("risks.controlLinked"));
     }, (failure) => {
       if (failure instanceof ApiError && failure.status === 409 && failure.code === "revision_changed") {
         onStaleRisk();
         setFormOpen(false);
       } else if (failure instanceof ApiError && failure.status === 409 && failure.code === "risk_closed") {
-        setError("This risk is closed. Reopen it before linking a treatment control.");
+        setError(t("risks.closedBeforeLink"));
       } else if (failure instanceof ApiError && failure.status === 409 && failure.code === "control_retired") {
-        setError("This control is retired and cannot be linked as a treatment control.");
+        setError(t("risks.retiredControl"));
       } else {
-        setError("Could not link the treatment control. Try again.");
+        setError(t("risks.linkFailed"));
       }
     });
   }
@@ -167,7 +170,7 @@ export default function TreatmentControls({
       unlinkRequests.current.delete(link.id);
       setUnlinking(undefined);
       setUnlinkError("");
-      toast.done("Treatment control unlinked.");
+      toast.done(t("risks.unlinked"));
     }, (failure) => {
       const code = failure instanceof ApiError ? failure.code : undefined;
       if (failure instanceof ApiError && failure.status === 409 && code === "link_already_ended") {
@@ -175,14 +178,14 @@ export default function TreatmentControls({
         setUnlinking(undefined);
         setUnlinkError("");
         void queryClient.invalidateQueries({ queryKey, exact: true });
-        toast.done("Treatment control was already unlinked.");
+        toast.done(t("risks.alreadyUnlinked"));
       } else if (code === "request_id_reused") {
         unlinkRequests.current.delete(link.id);
-        setUnlinkError("This request conflicts with an earlier unlink. Try again.");
+        setUnlinkError(t("risks.unlinkConflict"));
       } else if (failure instanceof ApiError && failure.status === 409 && code === "risk_closed") {
-        setUnlinkError("This risk is closed. Reopen it before unlinking a treatment control.");
+        setUnlinkError(t("risks.closedBeforeUnlink"));
       } else {
-        setUnlinkError("Could not unlink the treatment control. Try again.");
+        setUnlinkError(t("risks.unlinkFailed"));
       }
     });
   }
@@ -190,12 +193,12 @@ export default function TreatmentControls({
   return (
     <>
       <Region
-        title="Treatment controls"
-        meta={links.page ? (activeCount === undefined ? countOnPage(active.length) : String(activeCount)) : undefined}
+        title={t("risks.treatmentControls")}
+        meta={links.page ? (activeCount === undefined ? countOnPage(active.length) : formatInlineCount(activeCount)) : undefined}
         actions={canManage && !needsReload && links.page ? (
           <Button
             ref={addButton}
-            label="Add treatment control"
+            label={t("risks.addControl")}
             variant="ghost"
             isDisabled={loading || busy || formOpen}
             onClick={() => { setError(""); setFormOpen(true); }}
@@ -203,15 +206,15 @@ export default function TreatmentControls({
         ) : undefined}
       >
         {needsReload && (
-          <Banner status="warning" role="alert" title="The risk revision changed"
-            description={error || "Reload the current risk revision, then select a control again."}
+          <Banner status="warning" role="alert" title={t("risks.riskChanged")}
+            description={error || t("risks.reloadBeforeLink")}
             endContent={(
-              <Button ref={reloadButton} label="Reload risk revision" variant="secondary" isLoading={busy} isDisabled={loading}
-                onClick={() => void act(onReloadRisk, () => setError("Could not load the current risk revision."), true)} />
+              <Button ref={reloadButton} label={t("risks.reloadRevision")} variant="secondary" isLoading={busy} isDisabled={loading}
+                onClick={() => void act(onReloadRisk, () => setError(t("risks.currentRiskFailed")), true)} />
             )} />
         )}
         {active.length > 0 ? (
-          <Rows aria-label="Linked treatment controls">
+          <Rows aria-label={t("risks.linkedControls")}>
             {active.map((link) => (
               <ListItem
                 key={link.id}
@@ -229,20 +232,20 @@ export default function TreatmentControls({
                 ) : link.controlTitle}
                 description={(
                   <InlineFacts>
-                    <InlineFact>Control revision {link.controlRevision}</InlineFact>
-                    <InlineFact>Linked at risk revision {link.riskRevision}</InlineFact>
+                    <InlineFact>{t("risks.controlRevision", { revision: formatInlineCount(link.controlRevision) })}</InlineFact>
+                    <InlineFact>{t("risks.linkedRevision", { revision: formatInlineCount(link.riskRevision) })}</InlineFact>
                     <InlineFact>
-                      Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
+                      {t("risks.linkedBy", { person: personInSentence(link.linkedBy ?? link.linkedByMemberId) })}{" "}
                       <DateText value={link.linkedAt} withTime />
                     </InlineFact>
                   </InlineFacts>
                 )}
                 endContent={canManage ? (
                   <MoreMenu
-                    label={`More actions for ${link.controlTitle}`}
+                    label={t("risks.moreItemActions", { title: link.controlTitle })}
                     isDisabled={busy || formOpen}
                     items={[{
-                      label: "Unlink",
+                      label: t("risks.unlink"),
                       variant: "destructive",
                       onClick: () => { setUnlinkError(""); setUnlinking(link); },
                     }]}
@@ -256,23 +259,23 @@ export default function TreatmentControls({
             variant="first-use"
             placement="region"
             hint={canManage
-              ? "Link a control that mitigates or monitors this risk."
-              : "No controls are linked to treat or monitor this risk."}
+              ? t("risks.linkHint")
+              : t("risks.noControlsHint")}
           >
-            No treatment controls linked
+            {t("risks.noControls")}
           </EmptyState>
         ) : (
           <EmptyState
             variant="first-use"
             placement="region"
-            hint="Use Previous or Next to find this risk's active treatment controls."
+            hint={t("risks.findControlsHint")}
           >
-            No active links on this page
+            {t("risks.noActiveLinks")}
           </EmptyState>
         ))}
         {ended.length > 0 && (
-          <Region title="Earlier links" level={3} meta={countOnPage(ended.length)}>
-            <Rows aria-label="Unlinked treatment controls">
+          <Region title={t("risks.earlierLinks")} level={3} meta={countOnPage(ended.length)}>
+            <Rows aria-label={t("risks.unlinkedControls")}>
               {ended.map((link) => (
                 <ListItem
                   key={link.id}
@@ -291,11 +294,11 @@ export default function TreatmentControls({
                   description={(
                     <InlineFacts>
                       <InlineFact>
-                        Linked by {personInSentence(link.linkedBy ?? link.linkedByMemberId)}{" "}
+                        {t("risks.linkedBy", { person: personInSentence(link.linkedBy ?? link.linkedByMemberId) })}{" "}
                         <DateText value={link.linkedAt} withTime />
                       </InlineFact>
                       <InlineFact>
-                        Unlinked by {personInSentence(link.unlinkedBy ?? link.unlinkedByMemberId ?? "")}{" "}
+                        {t("risks.unlinkedBy", { person: personInSentence(link.unlinkedBy ?? link.unlinkedByMemberId ?? "") })}{" "}
                         {link.unlinkedAt && <DateText value={link.unlinkedAt} withTime />}
                       </InlineFact>
                     </InlineFacts>
@@ -305,16 +308,16 @@ export default function TreatmentControls({
             </Rows>
           </Region>
         )}
-        {links.status === "loading" && <RegionSkeleton label="Loading treatment controls" rows={2} />}
+        {links.status === "loading" && <RegionSkeleton label={t("risks.loadingControls")} rows={2} />}
         {links.status === "error" && (
-          <PageFailure kind="load" title="Could not load treatment controls." onRetry={() => links.load()}
+          <PageFailure kind="load" title={t("risks.controlsFailed")} onRetry={() => links.load()}
             isRetrying={links.busy} />
         )}
-        <RecordPages label="Treatment control pages" page={links.pageNumber} hasMore={links.hasNext}
+        <RecordPages label={t("risks.controlPages")} page={links.pageNumber} hasMore={links.hasNext}
           pageSize={REGISTER_PAGE_SIZE} itemCount={all.length}
           isDisabled={busy || formOpen || links.busy} onChange={links.goTo}
           failure={links.pageFailed
-            ? { title: "Could not load more treatment controls.", onRetry: links.retryPage, isRetrying: links.busy }
+            ? { title: t("risks.moreControlsFailed"), onRetry: links.retryPage, isRetrying: links.busy }
             : undefined} />
         <OverlayPresence value={formVisible}>
           <TreatmentControlForm
@@ -332,11 +335,11 @@ export default function TreatmentControls({
             <ConfirmDialog
               isOpen
               onClose={() => { if (!busy) { setUnlinking(undefined); setUnlinkError(""); } }}
-              title={`Unlink ${activeUnlinking.controlTitle}?`}
-              description="The control is removed from this risk's active treatment controls. The link history stays recorded."
+              title={t("risks.unlinkQuestion", { title: activeUnlinking.controlTitle })}
+              description={t("risks.unlinkEffect")}
               error={unlinkError || undefined}
-              actionLabel={unlinkError ? "Retry unlink" : "Unlink"}
-              cancelLabel="Cancel"
+              actionLabel={unlinkError ? t("risks.retryUnlink") : t("risks.unlink")}
+              cancelLabel={t("risks.cancel")}
               isBusy={busy}
               onConfirm={() => confirmUnlink(activeUnlinking)}
             />

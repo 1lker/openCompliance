@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { isScopeFailure } from "../program-scope/useScopeRecords";
@@ -51,6 +52,7 @@ export function useAudiencePeoplePicker({
   seedPeople,
   onScopeError,
 }: UseAudiencePeoplePickerOptions): AudiencePeoplePickerState {
+  const { t } = useTranslation("policies-risks-checks");
   const scopeKey = sessionScopeKey(access).join("\0");
   const [searchQuery, setSearchQuery] = useState("");
   const trimmedQuery = searchQuery.trim();
@@ -60,7 +62,8 @@ export function useAudiencePeoplePicker({
   const [hasLoaded, setHasLoaded] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMultiplePages, setHasMultiplePages] = useState(false);
-  const [error, setError] = useState("");
+  const [errorKey, setErrorKey] = useState("");
+  const error = errorKey && t(errorKey);
   const [failedAction, setFailedAction] = useState<"initial" | "more" | null>(null);
   const [loadedById, setLoadedById] = useState<Map<string, PolicyDirectoryPerson>>(() => new Map());
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -78,7 +81,7 @@ export function useAudiencePeoplePicker({
     setNextBefore(null);
     setHasLoaded(false);
     setHasMultiplePages(false);
-    setError("");
+    setErrorKey("");
     setFailedAction(null);
   }, [scopeKey]);
 
@@ -97,7 +100,7 @@ export function useAudiencePeoplePicker({
       moreAbortRef.current = null;
       setLoading(false);
       setLoadingMore(false);
-      setError("");
+      setErrorKey("");
       setFailedAction(null);
       setSearchQuery("");
       setHasLoaded(false);
@@ -117,7 +120,7 @@ export function useAudiencePeoplePicker({
     setNextBefore(null);
     setLoading(true);
     setLoadingMore(false);
-    setError("");
+    setErrorKey("");
     setFailedAction(null);
 
     void listAudiencePeople(
@@ -139,7 +142,7 @@ export function useAudiencePeoplePicker({
         });
         setHasLoaded(true);
         setLoading(false);
-        setError("");
+        setErrorKey("");
         setFailedAction(null);
       },
       (failure: unknown) => {
@@ -150,7 +153,7 @@ export function useAudiencePeoplePicker({
           return;
         }
         setFailedAction("initial");
-        setError("Could not load directory people. Try again.");
+        setErrorKey("ack.loadPeopleFailed");
       },
     );
 
@@ -168,7 +171,7 @@ export function useAudiencePeoplePicker({
     const controller = new AbortController();
     moreAbortRef.current = controller;
     setLoadingMore(true);
-    setError("");
+    setErrorKey("");
     setFailedAction(null);
 
     void listAudiencePeople(
@@ -202,7 +205,7 @@ export function useAudiencePeoplePicker({
           return;
         }
         setFailedAction("more");
-        setError("Could not load more directory people. Try again.");
+        setErrorKey("ack.loadMorePeopleFailed");
       },
     ).finally(() => {
       if (moreAbortRef.current === controller) moreAbortRef.current = null;

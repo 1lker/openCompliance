@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -13,8 +15,8 @@ import type { StarterLibrary } from "../starter-controls/transport";
 import { ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { MarkdownEditor } from "../ui/forms/MarkdownEditor";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { linkPolicyControls } from "./linksTransport";
 import { invalidateLinkReads, invalidatePolicyData } from "./queries";
 import {
@@ -67,6 +69,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   onSaved: () => void;
   onScopeFailure: (failure: unknown) => boolean;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<string>();
   const [placeholderValues, setPlaceholderValues] = useState<Record<string, string>>({});
@@ -138,19 +141,19 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   const normalizedDraft = template ? normalizePolicyDraft(resolvedTitle, resolvedContent) : undefined;
 
   const missing = !templates.data
-    ? (failed(templates) ? "The templates could not be loaded." : "Loading the templates.")
-    : !template ? "Choose a template."
-      : !plan ? (failed(library) ? "The controls could not be loaded." : "Loading the controls.")
-        : !normalizedDraft ? "Enter a policy title and policy text." : "";
+    ? (failed(templates) ? t("policies.templatesUnavailable") : t("policies.loadingTheTemplates"))
+    : !template ? t("policies.chooseTemplateRequired")
+      : !plan ? (failed(library) ? t("policies.controlsUnavailable") : t("policies.loadingTheControls"))
+        : !normalizedDraft ? t("policies.enterAPolicyTitleAndPolicyText") : "";
 
   const failedReads: { label: string; read: TemplateRead<unknown> }[] = [
     ...(failed(templates) ? [{ label: "templates", read: templates }] : []),
     ...(failed(library) ? [{ label: "controls", read: library }] : []),
   ];
   const loadFailure = failedReads.length === 2
-    ? "Could not load the templates and controls."
+    ? t("policies.couldNotLoadTheTemplatesAndControls")
     : failedReads[0]
-      ? `Could not load the ${failedReads[0].label}.`
+      ? t(failedReads[0].label === "templates" ? "policies.loadTemplatesFailed" : "policies.loadControlsFailed")
       : undefined;
   const canRetry = failedReads.length > 0 && failedReads.every(({ read }) => read.status === "error");
 
@@ -219,44 +222,48 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       const code = apiErrorCode(failure);
       if (code === "request_id_reused") {
         attempts.current.delete(template.id);
-        setError("This request conflicts with a saved operation. Choose the template again.");
+        setError(t("policies.templateConflict"));
       } else if (attempt.saved) {
         if (!attempt.reported) {
           attempt.reported = true;
           invalidatePolicyData(queryClient, access, { keepMountedList: true });
           onSaved();
         }
-        setError("The draft was saved, but it could not be linked to its controls. Try again to finish linking it.");
+        setError(t("policies.couldNotLinkSavedDraft"));
       } else {
-        setError("Could not create the draft. Try again.");
+        setError(t("policies.couldNotCreateTheDraftTryAgain"));
       }
     }
   }
 
   return (
-    <FormDrawer isOpen={isOpen} title="Start from a template" size="wide" isDirty={chosen !== initialId || hasEdits}
-      onClose={onClose} onSubmit={() => void submit()} submitLabel="Create draft" isSubmitting={create.isPending}
+    <FormDrawer isOpen={isOpen} title={t("policies.startFromATemplate")} size="wide" isDirty={chosen !== initialId || hasEdits}
+      onClose={onClose} onSubmit={() => void submit()} submitLabel={t("policies.createDraft")} isSubmitting={create.isPending}
       disabledReason={missing || undefined} error={error || undefined}>
+      <FormSection title={t("policies.template")}>
       {loadFailure && (
         <PageFailure
           kind="load"
           title={loadFailure}
-          description={!canRetry ? "Reload the page to try again." : undefined}
+          description={!canRetry ? t("policies.reloadThePageToTryAgain") : undefined}
           onRetry={canRetry ? () => failedReads.forEach(({ read }) => read.refetch()) : undefined}
         />
       )}
-      <Selector label="Template" options={options} value={chosen}
+      <Selector label={t("policies.template")} options={options} value={chosen}
         onChange={(value) => selectTemplate(value ?? undefined)}
-        hasSearch searchPlaceholder="Search templates by title" isDisabled={create.isPending || !templates.data}
+        hasSearch searchPlaceholder={t("policies.searchTemplatesByTitle")} isDisabled={create.isPending || !templates.data}
         isLoading={!templates.data && !failed(templates)}
-        placeholder={templates.data ? "Choose a template" : failed(templates) ? "Templates could not be loaded" : "Loading templates"} emptyText="No templates match." />
+        placeholder={templates.data ? t("policies.chooseATemplate") : failed(templates) ? t("policies.templateLoadFailed") : t("policies.loadingTemplates")} emptyText={t("policies.noTemplatesMatch")} />
+      {template && plan && (
+        <TemplateFacts template={template} plan={plan} remainingCount={remainingPlaceholders.length} />
+      )}
+      </FormSection>
       {template && plan && (
         <TemplateSummary
           template={template}
           plan={plan}
           placeholderFields={placeholderFields}
           placeholderValues={placeholderValues}
-          remainingCount={remainingPlaceholders.length}
           title={resolvedTitle}
           content={resolvedContent}
           busy={create.isPending}
@@ -269,42 +276,23 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   );
 }
 
-function TemplateSummary({
-  template,
-  plan,
-  placeholderFields,
-  placeholderValues,
-  remainingCount,
-  title,
-  content,
-  busy,
-  onPlaceholderChange,
-  onTitleChange,
-  onContentChange,
-}: {
+function TemplateFacts({ template, plan, remainingCount }: {
   template: PolicyTemplate;
   plan: ReturnType<typeof planTemplate>;
-  placeholderFields: readonly PlaceholderField[];
-  placeholderValues: Record<string, string>;
   remainingCount: number;
-  title: string;
-  content: string;
-  busy: boolean;
-  onPlaceholderChange: (tokens: readonly string[], value: string) => void;
-  onTitleChange: (value: string) => void;
-  onContentChange: (value: string) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   return (
-    <ContentStack>
+    <>
       <Text as="p" dir="auto">{template.purpose}</Text>
       <Facts
         placement="stack"
         items={[
-          { label: "Placeholders to fill in", value: <Text as="span" hasTabularNumbers>{remainingCount}</Text> },
+          { label: t("policies.placeholdersToFillIn"), value: <Text as="span" hasTabularNumbers>{formatInlineCount(remainingCount)}</Text> },
           {
-            label: "Active frameworks",
+            label: t("policies.activeFrameworks"),
             value: plan.frameworks.length === 0 ? (
-              <Text as="span" color="secondary">None lists this policy</Text>
+              <Text as="span" color="secondary">{t("policies.noneListsThisPolicy")}</Text>
             ) : (
               <TightStack>
                 {plan.frameworks.map((served) => (
@@ -322,17 +310,45 @@ function TemplateSummary({
           },
         ]}
       />
+    </>
+  );
+}
+
+function TemplateSummary({
+  template,
+  plan,
+  placeholderFields,
+  placeholderValues,
+  title,
+  content,
+  busy,
+  onPlaceholderChange,
+  onTitleChange,
+  onContentChange,
+}: {
+  template: PolicyTemplate;
+  plan: ReturnType<typeof planTemplate>;
+  placeholderFields: readonly PlaceholderField[];
+  placeholderValues: Record<string, string>;
+  title: string;
+  content: string;
+  busy: boolean;
+  onPlaceholderChange: (tokens: readonly string[], value: string) => void;
+  onTitleChange: (value: string) => void;
+  onContentChange: (value: string) => void;
+}) {
+  const { t } = useTranslation("policies-risks-checks");
+  return (
+    <>
       {template.guidance.length > 0 && (
-        <PeekBlock title="Guidance">
-          <Text as="p" type="supporting" color="secondary">For you while you adapt the template. Not added to the policy.</Text>
-          <Rows aria-label="Guidance for this template">
+        <FormSection title={t("policies.guidance")} description={t("policies.guidanceHint")}>
+          <Rows aria-label={t("policies.guidanceForThisTemplate")}>
             {template.guidance.map((note) => <ListItem key={note} label={<Text dir="auto">{note}</Text>} />)}
           </Rows>
-        </PeekBlock>
+        </FormSection>
       )}
       {placeholderFields.length > 0 && (
-        <PeekBlock title="Placeholders">
-          <ContentStack>
+        <FormSection title={t("policies.placeholders")}>
             {placeholderFields.map((field) => (
               <TextInput
                 key={field.id}
@@ -344,19 +360,19 @@ function TemplateSummary({
                 onChange={(value) => onPlaceholderChange(field.tokens, value)}
               />
             ))}
-          </ContentStack>
-        </PeekBlock>
+        </FormSection>
       )}
-      <Collapsible defaultIsOpen={false} trigger={<Text as="span" weight="semibold">Review and edit draft text</Text>}>
+      <FormSection title={t("policies.draftText")}>
+      <Collapsible defaultIsOpen={false} trigger={<Text as="span" weight="semibold">{t("policies.reviewAndEditDraftText")}</Text>}>
         <ContentStack>
           <TextInput
-            label="Policy title"
+            label={t("policies.policyTitle")}
             value={title}
             isDisabled={busy}
             onChange={onTitleChange}
           />
           <MarkdownEditor
-            label="Policy text"
+            label={t("policies.policyText")}
             value={content}
             rows={10}
             isDisabled={busy}
@@ -366,26 +382,26 @@ function TemplateSummary({
           />
         </ContentStack>
       </Collapsible>
-      <PeekBlock title="Linked to">
+      </FormSection>
+      <FormSection title={t("policies.linkedTo")}>
         {plan.links.length === 0 ? (
-          <Text as="p" color="secondary">The draft is linked to no control.</Text>
+          <Text as="p" color="secondary">{t("policies.theDraftIsLinkedToNoControl")}</Text>
         ) : (
-          <Rows aria-label="Controls the draft is linked to">
+          <Rows aria-label={t("policies.controlsTheDraftIsLinkedTo")}>
             {plan.links.map((link) => <ListItem key={link.controlId} label={<Text dir="auto">{link.title}</Text>} />)}
           </Rows>
         )}
-      </PeekBlock>
+      </FormSection>
       {plan.skipped.length > 0 && (
-        <PeekBlock title="Not linked">
+        <FormSection title={t("policies.notLinked")}>
           <Text as="p" color="secondary">
-            {plan.skipped.length === 1 ? "This control is not added yet. Add it, then link the policy to it."
-              : "These controls are not added yet. Add them, then link the policy to them."}
+            {t("policies.addThenLink", { count: plan.skipped.length })}
           </Text>
-          <Rows aria-label="Controls the draft is not linked to">
+          <Rows aria-label={t("policies.controlsTheDraftIsNotLinkedTo")}>
             {plan.skipped.map((skipped) => <ListItem key={skipped.entryId} label={<Text dir="auto">{skipped.title}</Text>} />)}
           </Rows>
-        </PeekBlock>
+        </FormSection>
       )}
-    </ContentStack>
+    </>
   );
 }

@@ -1,3 +1,5 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
@@ -31,24 +33,25 @@ function IntervalStatus({ interval }: { interval: ContinuityInterval }) {
 }
 
 function gapText(gaps: number) {
-  if (gaps === 0) return "No gaps";
-  return gaps === 1 ? "1 gap" : `${gaps} gaps`;
+  if (gaps === 0) return translate("noGaps");
+  return translate("counts.gap", { count: gaps, value: inlineCount(gaps) });
 }
 
 function CheckIntervals({ check, position }: { check: CheckContinuity; position: number }) {
-  const name = check.repository ?? `an unnamed repository (${position})`;
+  const { t: auditT } = useTranslation("audit-engagements");
+  const name = check.repository ?? auditT("anUnnamedRepositoryPosition", { position: inlineCount(position) });
   return (
     <TightStack>
       <InlineRow>
         <Text weight="semibold">{name}</Text>
         <Text type="supporting" color="secondary" hasTabularNumbers>{gapText(check.gaps)}</Text>
       </InlineRow>
-      <DividerRows kind="log" aria-label={`Collection of ${name} over the period`}>
+      <DividerRows kind="log" aria-label={auditT("collectionOfNameOverThePeriod", { name })}>
         {check.intervals.map((interval) => (
           <InlineRow key={interval.from}>
             <IntervalStatus interval={interval} />
             <Text type="supporting" color="secondary" hasTabularNumbers>
-              <DateText value={interval.from} withTime /> to <DateText value={interval.until} withTime />
+              <DateText value={interval.from} withTime /> {auditT("to")} <DateText value={interval.until} withTime />
             </Text>
           </InlineRow>
         ))}
@@ -63,16 +66,17 @@ function NoRepository({ continuity, periodState, canConnect }: {
   periodState: PeriodState;
   canConnect: boolean;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   if (periodState === "not_started") {
-    return <EmptyState isCompact title="The period has not started" description="Collection is listed here once the period starts." headingLevel={3} />;
+    return <EmptyState isCompact title={auditT("thePeriodHasNotStarted")} description={auditT("collectionIsListedHereOnceThePeriodStarts")} headingLevel={3} />;
   }
   if (!continuity.githubConnected) {
     const githubSetup = providerDisplay.github.setup;
     return (
       <EmptyState
         isCompact
-        title="GitHub is not connected"
-        description="Once GitHub is connected and repositories are selected, their collection is listed here."
+        title={auditT("githubIsNotConnected")}
+        description={auditT("onceGitHubIsConnectedAndRepositoriesAreSelectedTheir")}
         headingLevel={3}
         actions={canConnect && githubSetup.href !== null
           ? <Button label={githubSetup.label} variant="secondary" href={githubSetup.href} />
@@ -83,8 +87,8 @@ function NoRepository({ continuity, periodState, canConnect }: {
   return (
     <EmptyState
       isCompact
-      title="No GitHub repository in scope"
-      description="No GitHub repository was selected for collection during the period."
+      title={auditT("noGitHubRepositoryInScope")}
+      description={auditT("noGitHubRepositoryWasSelectedForCollectionDuringThe")}
       headingLevel={3}
     />
   );
@@ -110,6 +114,7 @@ export default function EngagementContinuity({
   onContinuityStatus?: (status: { githubConnected: boolean; hasContent: boolean }) => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const { load, retry } = useEngagementContinuity({ access, engagementId, loadedAt, onAuthFailure });
   const ready = load.status === "ready" ? load.continuity : undefined;
   const hasContent = ready
@@ -124,16 +129,16 @@ export default function EngagementContinuity({
   const unchecked = ready ? ready.uncheckedConnectors : [];
   return (
     <Region
-      title="GitHub collection continuity"
+      title={auditT("githubCollectionContinuity")}
       headingId="engagement-continuity-heading"
       level={2}
       mark={{ kind: "connector", id: "github" }}
-      description="When GitHub collected each repository in scope during the period. Every interval without complete collection is a gap."
+      description={auditT("whenGitHubCollectedEachRepositoryInScopeDuringThe")}
     >
       <ContentStack>
         {unchecked.length > 0 && (
           <TightStack>
-            <Text as="p" id="engagement-continuity-unchecked" type="supporting" color="secondary">Not checked here:</Text>
+            <Text as="p" id="engagement-continuity-unchecked" type="supporting" color="secondary">{auditT("notCheckedHere")}</Text>
             <DividerRows kind="log" aria-labelledby="engagement-continuity-unchecked">
               {unchecked.map((provider) => (
                 <Mark key={provider} kind="connector" id={provider}>
@@ -143,18 +148,18 @@ export default function EngagementContinuity({
             </DividerRows>
           </TightStack>
         )}
-        {load.status === "loading" && <RegionSkeleton label="Loading collection continuity" rows={3} />}
+        {load.status === "loading" && <RegionSkeleton label={auditT("loadingCollectionContinuity")} rows={3} />}
         {load.status === "error" && (
           <PageFailure
             kind="load"
-            title="Collection continuity could not be loaded"
+            title={auditT("collectionContinuityCouldNotBeLoaded")}
             onRetry={retry}
           />
         )}
         {load.status === "ready" && (load.continuity.checks.length === 0
           ? <NoRepository continuity={load.continuity} periodState={periodState} canConnect={access.role === "operator"} />
           : (
-            <DividerRows aria-label="GitHub repositories">
+            <DividerRows aria-label={auditT("githubRepositories")}>
               {load.continuity.checks.map((check, index) => (
                 <CheckIntervals key={check.repositoryId} check={check} position={index + 1} />
               ))}

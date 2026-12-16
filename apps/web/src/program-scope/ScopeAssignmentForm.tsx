@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { translate } from "../i18n/controlsFrameworks";
 import { formatCount } from "../ui/format";
 import { useState } from "react";
@@ -30,6 +31,7 @@ export default function ScopeAssignmentForm({ access, controlTitle, busy, error,
   save: (entries: ScopeEntry[]) => void;
   cancel: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const [selection, setSelection] = useState<ScopeSelectionItem[]>([]);
   const selectedEntries = selection.map(toScopeEntry).filter((entry): entry is ScopeEntry => entry !== undefined);
   const singleSelected = selectedEntries.length === 1 ? selectedEntries[0] : undefined;
@@ -40,6 +42,7 @@ export default function ScopeAssignmentForm({ access, controlTitle, busy, error,
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={translate("assignScopeEntry")}
       subtitle={controlTitle}
       size="wide"

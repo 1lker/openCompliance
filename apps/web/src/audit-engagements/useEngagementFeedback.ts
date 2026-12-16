@@ -1,3 +1,4 @@
+import { translate } from "../i18n/auditEngagements";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { sameMemberScope } from "../shared/access";
@@ -73,7 +74,7 @@ export function useEngagementFeedbackLedger({
           return;
         }
         setLoading(false);
-        setError("Could not load reviewer feedback.");
+        setError(translate("couldNotLoadReviewerFeedback"));
       },
     );
 
@@ -116,7 +117,7 @@ export function useEngagementFeedbackLedger({
         onEngagementMissing();
         return;
       }
-      setError("Could not load older feedback entries.");
+      setError(translate("couldNotLoadOlderFeedbackEntries"));
     } finally {
       if (!signal.aborted) setLoadingMore(false);
     }
@@ -207,7 +208,7 @@ export function useFollowUpThread({
           return;
         }
         setLoading(false);
-        setError("Could not load follow-up thread.");
+        setError(translate("couldNotLoadFollowUpThread"));
       },
     );
 
@@ -260,7 +261,7 @@ export function useFollowUpThread({
         onEngagementMissing();
         return;
       }
-      setError("Could not load older thread replies.");
+      setError(translate("couldNotLoadOlderThreadReplies"));
     } finally {
       if (!signal.aborted) setLoadingMore(false);
     }

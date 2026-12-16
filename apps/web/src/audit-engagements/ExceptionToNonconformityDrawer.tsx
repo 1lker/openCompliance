@@ -1,3 +1,6 @@
+import { translate, inlineCount } from "../i18n/auditEngagements";
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { Selector } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -18,6 +21,7 @@ import { codePointLength } from "../shared/decoders";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { isValidIsoDate } from "./helpers";
@@ -27,14 +31,16 @@ function toDateValue(value: string): DateInputProps["value"] {
   return isValidIsoDate(value) ? (value as DateInputProps["value"]) : undefined;
 }
 
-const SEVERITY_OPTIONS = (Object.keys(SEVERITY_LABELS) as Severity[]).map((value) => ({
-  value,
-  label: SEVERITY_LABELS[value],
-}));
+function severityOptions() {
+  return (Object.keys(SEVERITY_LABELS) as Severity[]).map((value) => ({
+    value,
+    label: SEVERITY_LABELS[value],
+  }));
+}
 
 function buildInitialValues(discoveredOn: string, selectionLabel: string, message: string | null | undefined) {
   return {
-    title: `Exception noted: ${selectionLabel}`.slice(0, GOVERNANCE_TITLE_MAX),
+    title: translate("exceptionNotedSelectionLabel", { selectionLabel }).slice(0, GOVERNANCE_TITLE_MAX),
     description: message ?? "",
     severity: "high" as Severity,
     dueOn: defaultDueDateForSeverity(discoveredOn, "high"),
@@ -64,6 +70,7 @@ export default function ExceptionToNonconformityDrawer({
   onClose: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: auditT } = useTranslation("audit-engagements");
   const recordedDate = entry.recordedAt.slice(0, 10);
   const discoveredOn = isValidIsoDate(recordedDate) ? recordedDate : todayUtcDate();
   const [initial, setInitial] = useState(() => buildInitialValues(discoveredOn, selectionLabel, entry.message));
@@ -146,30 +153,30 @@ export default function ExceptionToNonconformityDrawer({
     if (error) setError("");
   }
 
-  const textLimitError = `Use up to ${GOVERNANCE_TEXT_MAX.toLocaleString("en")} characters.`;
+  const textLimitError = auditT("useUpToLimitCharacters", { limit: formatCount(GOVERNANCE_TEXT_MAX) });
   const trimmedTitle = title.trim();
   const titleError = !trimmedTitle
-    ? "Enter a title."
+    ? auditT("enterATitle")
     : codePointLength(trimmedTitle) > GOVERNANCE_TITLE_MAX
-      ? `Keep the title within ${GOVERNANCE_TITLE_MAX} characters.`
+      ? auditT("keepTheTitleWithinLimitCharacters", { limit: inlineCount(GOVERNANCE_TITLE_MAX) })
       : "";
   const trimmedDescription = description.trim();
   const descriptionError = !trimmedDescription
-    ? "Describe the nonconformity."
+    ? auditT("describeTheNonconformity")
     : codePointLength(trimmedDescription) > GOVERNANCE_TEXT_MAX
       ? textLimitError
       : "";
-  const ownerError = !ownerMemberId ? "Choose an owner." : "";
+  const ownerError = !ownerMemberId ? auditT("chooseAnOwner") : "";
   const dueError = dueDateRejected
-    ? "Enter a valid due date."
+    ? auditT("enterAValidDueDate")
     : !isValidIsoDate(dueOn)
-      ? "Choose a due date."
+      ? auditT("chooseADueDate")
       : "";
   const trimmedDueReason = dueReason.trim();
   const dueReasonError = !needsDueReason
     ? ""
     : !trimmedDueReason
-      ? "Enter a reason when overriding the default due date."
+      ? auditT("enterAReasonWhenOverridingTheDefaultDueDate")
       : codePointLength(trimmedDueReason) > GOVERNANCE_TEXT_MAX
         ? textLimitError
         : "";
@@ -235,19 +242,19 @@ export default function ExceptionToNonconformityDrawer({
       }
       if (failure instanceof GovernanceApiError) {
         if (failure.code === "due_reason_required") {
-          setError("Enter a reason when overriding the default due date.");
+          setError(auditT("enterAReasonWhenOverridingTheDefaultDueDate"));
           return;
         }
         if (failure.code === "nonconformity_already_exists") {
-          setError("A nonconformity has already been raised from this disposition.");
+          setError(auditT("aNonconformityHasAlreadyBeenRaisedFromThisDisposition"));
           return;
         }
         if (failure.code === "disposition_not_exception_noted") {
-          setError("Only an exception noted disposition can be converted into a nonconformity.");
+          setError(auditT("onlyAnExceptionNotedDispositionCanBeConvertedInto"));
           return;
         }
       }
-      setError("Could not raise the nonconformity. Try again.");
+      setError(auditT("couldNotRaiseTheNonconformityTryAgain"));
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
@@ -255,141 +262,147 @@ export default function ExceptionToNonconformityDrawer({
 
   return (
     <FormDrawer
-      title="Raise nonconformity"
-      subtitle={`Linked to ${selectionLabel} in ${engagementTitle}`}
+      title={auditT("raiseNonconformity")}
+      subtitle={auditT("linkedToSelectionLabelInEngagementTitle", { selectionLabel, engagementTitle })}
       size="wide"
       isOpen
       onClose={onClose}
       onSubmit={() => void submit()}
-      submitLabel="Raise nonconformity"
+      submitLabel={auditT("raiseNonconformity")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing ?? undefined}
       error={error || undefined}
     >
-      <TextInput
-        label="Title"
-        value={title}
-        onChange={(value) => {
-          setTitle(value);
-          setTitleTouched(true);
-          if (error) setError("");
-        }}
-        onBlur={() => setTitleTouched(true)}
-        status={(submitted || titleTouched) && titleError ? { type: "error", message: titleError } : undefined}
-        isDisabled={busy}
-      />
-      <TextArea
-        label="Description"
-        value={description}
-        onChange={(value) => {
-          setDescription(value);
-          setDescriptionTouched(true);
-          if (error) setError("");
-        }}
-        onBlur={() => setDescriptionTouched(true)}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        status={(submitted || descriptionTouched) && descriptionError ? { type: "error", message: descriptionError } : undefined}
-        isDisabled={busy}
-      />
-      <Selector
-        label="Severity"
-        options={SEVERITY_OPTIONS}
-        value={severity}
-        onChange={(value) => {
-          if (value === "critical" || value === "high" || value === "medium" || value === "low") {
-            handleSeverityChange(value);
-          }
-        }}
-        isDisabled={busy}
-      />
-      <PersonPicker
-        access={access}
-        role="operator"
-        label="Owner"
-        description="A different member must review effectiveness before this corrective action can close."
-        value={ownerMemberId}
-        onChange={(memberId) => {
-          setOwnerMemberId(memberId);
-          setOwnerTouched(true);
-          if (error) setError("");
-        }}
-        onAuthFailure={onAccessChange}
-        status={(submitted || ownerTouched) && ownerError ? { type: "error", message: ownerError } : undefined}
-        isDisabled={busy}
-      />
-      <DateField
-        key={dueFieldEpoch}
-        label="Due date"
-        description="UTC."
-        value={toDateValue(dueOn)}
-        onChange={(value) => {
-          setDueCustomized(true);
-          setDueOn(value ?? "");
-          setDueTouched(true);
-          if (error) setError("");
-        }}
-        onBlur={() => setDueTouched(true)}
-        onEntryErrorChange={(entryError) => setDueDateRejected(entryError !== null)}
-        status={(submitted || dueTouched || dueDateRejected) && dueError ? { type: "error", message: dueError } : undefined}
-        isDisabled={busy}
-      />
-      {needsDueReason && (
-        <TextArea
-          label="Reason for due date override"
-          value={dueReason}
+      <FormSection title={auditT("basics")}>
+        <TextInput
+          label={auditT("title")}
+          value={title}
           onChange={(value) => {
-            setDueReason(value);
-            setDueReasonTouched(true);
+            setTitle(value);
+            setTitleTouched(true);
             if (error) setError("");
           }}
-          onBlur={() => setDueReasonTouched(true)}
-          rows={2}
-          maxLength={GOVERNANCE_TEXT_MAX}
-          status={(submitted || dueReasonTouched) && dueReasonError ? { type: "error", message: dueReasonError } : undefined}
+          onBlur={() => setTitleTouched(true)}
+          status={(submitted || titleTouched) && titleError ? { type: "error", message: titleError } : undefined}
           isDisabled={busy}
         />
-      )}
-      <TextArea
-        label="Immediate correction (containment)"
-        value={correction}
-        onChange={(value) => {
-          setCorrection(value);
-          if (error) setError("");
-        }}
-        rows={2}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        status={correctionError ? { type: "error", message: correctionError } : undefined}
-        isOptional
-        isDisabled={busy}
-      />
-      <TextArea
-        label="Root cause analysis"
-        value={rootCause}
-        onChange={(value) => {
-          setRootCause(value);
-          if (error) setError("");
-        }}
-        rows={2}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        status={rootCauseError ? { type: "error", message: rootCauseError } : undefined}
-        isOptional
-        isDisabled={busy}
-      />
-      <TextArea
-        label="Corrective action plan"
-        value={correctiveAction}
-        onChange={(value) => {
-          setCorrectiveAction(value);
-          if (error) setError("");
-        }}
-        rows={3}
-        maxLength={GOVERNANCE_TEXT_MAX}
-        status={correctiveActionError ? { type: "error", message: correctiveActionError } : undefined}
-        isOptional
-        isDisabled={busy}
-      />
+        <TextArea
+          label={auditT("description")}
+          value={description}
+          onChange={(value) => {
+            setDescription(value);
+            setDescriptionTouched(true);
+            if (error) setError("");
+          }}
+          onBlur={() => setDescriptionTouched(true)}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          status={(submitted || descriptionTouched) && descriptionError ? { type: "error", message: descriptionError } : undefined}
+          isDisabled={busy}
+        />
+        <Selector
+          label={auditT("severity")}
+          options={severityOptions()}
+          value={severity}
+          onChange={(value) => {
+            if (value === "critical" || value === "high" || value === "medium" || value === "low") {
+              handleSeverityChange(value);
+            }
+          }}
+          isDisabled={busy}
+        />
+      </FormSection>
+      <FormSection title={auditT("ownershipAndSchedule")}>
+        <PersonPicker
+          access={access}
+          role="operator"
+          label={auditT("owner")}
+          description={auditT("aDifferentMemberMustReviewEffectivenessBeforeThisCorrective")}
+          value={ownerMemberId}
+          onChange={(memberId) => {
+            setOwnerMemberId(memberId);
+            setOwnerTouched(true);
+            if (error) setError("");
+          }}
+          onAuthFailure={onAccessChange}
+          status={(submitted || ownerTouched) && ownerError ? { type: "error", message: ownerError } : undefined}
+          isDisabled={busy}
+        />
+        <DateField
+          key={dueFieldEpoch}
+          label={auditT("dueDate")}
+          description={auditT("utc")}
+          value={toDateValue(dueOn)}
+          onChange={(value) => {
+            setDueCustomized(true);
+            setDueOn(value ?? "");
+            setDueTouched(true);
+            if (error) setError("");
+          }}
+          onBlur={() => setDueTouched(true)}
+          onEntryErrorChange={(entryError) => setDueDateRejected(entryError !== null)}
+          status={(submitted || dueTouched || dueDateRejected) && dueError ? { type: "error", message: dueError } : undefined}
+          isDisabled={busy}
+        />
+        {needsDueReason && (
+          <TextArea
+            label={auditT("reasonForDueDateOverride")}
+            value={dueReason}
+            onChange={(value) => {
+              setDueReason(value);
+              setDueReasonTouched(true);
+              if (error) setError("");
+            }}
+            onBlur={() => setDueReasonTouched(true)}
+            rows={2}
+            maxLength={GOVERNANCE_TEXT_MAX}
+            status={(submitted || dueReasonTouched) && dueReasonError ? { type: "error", message: dueReasonError } : undefined}
+            isDisabled={busy}
+          />
+        )}
+      </FormSection>
+      <FormSection title={auditT("correctiveAction")}>
+        <TextArea
+          label={auditT("immediateCorrectionContainment")}
+          value={correction}
+          onChange={(value) => {
+            setCorrection(value);
+            if (error) setError("");
+          }}
+          rows={2}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          status={correctionError ? { type: "error", message: correctionError } : undefined}
+          isOptional
+          isDisabled={busy}
+        />
+        <TextArea
+          label={auditT("rootCauseAnalysis")}
+          value={rootCause}
+          onChange={(value) => {
+            setRootCause(value);
+            if (error) setError("");
+          }}
+          rows={2}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          status={rootCauseError ? { type: "error", message: rootCauseError } : undefined}
+          isOptional
+          isDisabled={busy}
+        />
+        <TextArea
+          label={auditT("correctiveActionPlan")}
+          value={correctiveAction}
+          onChange={(value) => {
+            setCorrectiveAction(value);
+            if (error) setError("");
+          }}
+          rows={3}
+          maxLength={GOVERNANCE_TEXT_MAX}
+          status={correctiveActionError ? { type: "error", message: correctiveActionError } : undefined}
+          isOptional
+          isDisabled={busy}
+        />
+      </FormSection>
     </FormDrawer>
   );
 }

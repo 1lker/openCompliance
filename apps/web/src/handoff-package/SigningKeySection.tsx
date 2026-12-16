@@ -1,3 +1,6 @@
+import { auditText } from "../i18n/audit-review";
+import { Trans, useTranslation } from "react-i18next";
+import { StatusMark } from "../ui/status/StatusMark";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -20,21 +23,22 @@ import type { SigningKey } from "./transport";
 import { useSigningKeys } from "./useSigningKeys";
 
 const HEADING_ID = "handoff-signing-heading";
-const CAPABILITY = "Audit handoff signing";
+function signingCapability() { return auditText("auditHandoffSigning"); }
 
 function KeyRow({ signingKey }: { signingKey: SigningKey }) {
+  const { t } = useTranslation("audit-review");
   const retiredAt = signingKey.retiredAt;
   return (
     <ListItem
-      label={<Fingerprint value={signingKey.fingerprint} label="signing key fingerprint" />}
+      label={<Fingerprint value={signingKey.fingerprint} label={t("signingKeyFingerprint")} />}
       description={(
         <TightStack>
           {retiredAt
-            ? <LifecycleText kind="record" state="retired" detail={<>signed from <DateText value={signingKey.activatedAt} withTime /> to <DateText value={retiredAt} withTime /></>} />
-            : <LifecycleText kind="record" state="active" detail={<>signs every package since <DateText value={signingKey.activatedAt} withTime /></>} />}
+            ? <StatusMark form="plain" label={t("retired")} detail={<><Trans ns="audit-review" i18nKey="signedFrom" components={{ start: <DateText value={signingKey.activatedAt} withTime />, end: <DateText value={retiredAt} withTime /> }} /></>} />
+            : <LifecycleText kind="record" state="active" detail={<><Trans ns="audit-review" i18nKey="signsSince" components={{ date: <DateText value={signingKey.activatedAt} withTime /> }} /></>} />}
           {signingKey.createdBy
-            ? <Person person={signingKey.createdBy} secondary="Created by" inline />
-            : <Text type="supporting" color="secondary">Created by Open Compliance for the workspace's first handoff export</Text>}
+            ? <Person person={signingKey.createdBy} secondary={t("createdBy")} inline />
+            : <Text type="supporting" color="secondary">{t("createdByOpenComplianceForTheWorkspaceS")}</Text>}
         </TightStack>
       )}
     />
@@ -50,6 +54,7 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
   onAccessChange: (error?: ApiError) => void;
   onSettled?: () => void;
 }) {
+  const { t } = useTranslation("audit-review");
   const {
     keys, loadedAt, loading, failure, unavailable, isFetching, page, hasMore, settled, busy,
     retry, goTo, rotate, forgetRequest,
@@ -79,7 +84,7 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
   if (unavailable) return null;
   const hasKey = Boolean(keys?.keys.length) || page > 1;
   const notSetUp = keys !== undefined && !keys.configured;
-  const actionLabel = hasKey ? "Rotate key" : "Create key";
+  const actionLabel = hasKey ? t("rotateKey") : t("createKey");
 
   async function confirm() {
     const failureMessage = await rotate();
@@ -87,7 +92,7 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
       focusHeadingAfterClose.current = true;
       setConfirming(false);
       setError("");
-      toast.done(hasKey ? "Signing key rotated" : "Signing key created");
+      toast.done(hasKey ? t("signingKeyRotated") : t("signingKeyCreated"));
     } else if (failureMessage) {
       setError(failureMessage);
     }
@@ -96,29 +101,29 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
   const body = (
     <>
       {loading && (
-        <RegionSkeleton label="Loading signing keys" rows={2} />
+        <RegionSkeleton label={t("loadingSigningKeys")} rows={2} />
       )}
-      {failure && !keys && <Text color="secondary">Not available</Text>}
+      {failure && !keys && <Text color="secondary">{t("notAvailable")}</Text>}
       {keys?.configured && keys.keys.length === 0 && page === 1 && (
         <EmptyState
           isCompact
           headingLevel={3}
-          title="No signing key yet"
-          description="The first handoff export creates one, or create it now to share its fingerprint first."
+          title={t("noSigningKeyYet")}
+          description={t("theFirstHandoffExportCreatesOneOrCreate")}
         />
       )}
       {keys && (keys.keys.length > 0 || page > 1) && (
         <ContentStack>
           {keys.keys.length > 0 ? (
-            <Rows aria-label="Signing keys">
+            <Rows aria-label={t("signingKeys")}>
               {keys.keys.map((signingKey) => <KeyRow key={signingKey.id} signingKey={signingKey} />)}
             </Rows>
           ) : (
             <EmptyState
               isCompact
               headingLevel={3}
-              title="No older keys on this page"
-              description="Return to the previous page to see the signing keys."
+              title={t("noOlderKeysOnThisPage")}
+              description={t("returnToThePreviousPageToSeeThe")}
             />
           )}
           {(page > 1 || hasMore) && (
@@ -129,7 +134,7 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
               hasMore={hasMore}
               onChange={goTo}
               isDisabled={!settled}
-              label="Signing key pages"
+              label={t("signingKeyPages")}
             />
           )}
         </ContentStack>
@@ -138,10 +143,10 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
         <ConfirmDialog
           isOpen={confirming}
           onClose={() => setConfirming(false)}
-          title={hasKey ? "Rotate the signing key?" : "Create the signing key?"}
+          title={hasKey ? t("rotateTheSigningKey") : t("createTheSigningKey")}
           description={hasKey
-            ? "A new key signs every package from now on. The current key is retired and stays listed, so packages it signed still verify. Give the auditor the new fingerprint."
-            : "This key signs every package from now on. Give the auditor its fingerprint."}
+            ? t("aNewKeySignsEveryPackageFromNow")
+            : t("thisKeySignsEveryPackageFromNowOn")}
           error={error || undefined}
           actionLabel={actionLabel}
           actionVariant="primary"
@@ -154,11 +159,11 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
 
   if (notSetUp) {
     return (
-      <Region title={CAPABILITY} headingId={HEADING_ID}>
+      <Region title={signingCapability()} headingId={HEADING_ID}>
         <ServerCapabilityNotSetUp
           capability="handoff-signing"
           labelledBy={HEADING_ID}
-          consequence="Handoff packages cannot be exported until signing is set up."
+          consequence={t("handoffPackagesCannotBeExportedUntilSigningIs")}
           access={access}
           showSteps
         />
@@ -169,10 +174,10 @@ export function SigningKeySection({ access, onAccessChange, onSettled }: {
 
   return (
     <Region
-      title={CAPABILITY}
+      title={signingCapability()}
       headingId={HEADING_ID}
       isFocusTarget
-      description="Signs every audit handoff package. Share the fingerprint with the auditor separately."
+      description={t("signsEveryAuditHandoffPackageShareTheFingerprint")}
       actions={keys?.configured ? (
         <Button label={actionLabel} variant="secondary" onClick={() => { setError(""); forgetRequest(); setConfirming(true); }} />
       ) : undefined}

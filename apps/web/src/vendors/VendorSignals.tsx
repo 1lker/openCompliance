@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount, signalCount, translate } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -16,7 +18,8 @@ import { personInSentence } from "../program-scope/ScopeRecords";
 import { Region } from "../ui/Region";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
-import { LifecycleText } from "../ui/status/LifecycleText";
+import { StatusMark } from "../ui/status/StatusMark";
+import { lifecycleEntry } from "../ui/status/LifecycleText";
 import { isHttpsLink } from "./catalog";
 import {
   addVendorSignalDomain,
@@ -27,6 +30,7 @@ import {
   removeVendorSignalDomain,
   vendorPublicSignalsQuery,
   type DomainSignals,
+  type SignalState,
   type VendorPublicSignals,
   type VendorSignalDomain,
 } from "./publicSignals";
@@ -45,9 +49,9 @@ function websiteDomain(vendor: Vendor): string {
 }
 
 const failureMessages: Record<string, string> = {
-  vendor_domain_limit: `A vendor lists at most ${MAX_SIGNAL_DOMAINS} domains. Remove one first.`,
-  vendor_ended: "This vendor has ended, so its signals are no longer read.",
-  invalid_request: "Enter a domain such as vendor.example.",
+  get vendor_domain_limit() { return translate("domainLimit", { number: formatInlineCount(MAX_SIGNAL_DOMAINS) }); },
+  get vendor_ended() { return translate("endedSignals"); },
+  get invalid_request() { return translate("domainExample"); },
 };
 
 function failureText(failure: unknown, fallback: string): string {
@@ -65,6 +69,7 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
   vendor: Vendor;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const client = useQueryClient();
   const toast = useActionToast();
   const key = publicSignalsKey(access, vendor.id);
@@ -79,38 +84,38 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
     mutationFn: () => readVendorSignalsAgain(access, vendor.id),
     onSuccess: (next) => {
       store(next);
-      toast.done("Signals read");
+      toast.done(tVendor("signalsRead"));
     },
     onError: (failure) => {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else toast.failed(failureText(failure, "The signals could not be read. Try again."), { retry: () => readAgain.mutate() });
+      else toast.failed(failureText(failure, tVendor("readFailed")), { retry: () => readAgain.mutate() });
     },
   });
   const remove = useMutation({
     mutationFn: (domain: string) => removeVendorSignalDomain(vendor.id, domain),
     onSuccess: (next, domain) => {
       store(next);
-      toast.done(`${domain} removed`);
+      toast.done(tVendor("removed", { domain }));
     },
     onError: (failure, domain) => {
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) onAccessChange(failure);
-      else toast.failed(`${domain} could not be removed. Try again.`, { retry: () => remove.mutate(domain) });
+      else toast.failed(tVendor("removeFailed", { domain }), { retry: () => remove.mutate(domain) });
     },
   });
 
-  if (signals.status === "pending") return <RegionSkeleton label="Loading public signals" rows={2} />;
+  if (signals.status === "pending") return <RegionSkeleton label={tVendor("loadingPublicSignals")} rows={2} />;
   if (signals.status === "error" && !signals.data) {
-    return <PageFailure kind="load" headingLevel={2} title="The public signals could not be loaded." onRetry={() => void signals.refetch()} />;
+    return <PageFailure kind="load" headingLevel={2} title={tVendor("signalsLoadFailed")} onRetry={() => void signals.refetch()} />;
   }
   const data = signals.data;
   const domains = data.domains;
   const full = domains.length >= MAX_SIGNAL_DOMAINS;
   const addButton = !ended && !full
-    ? <Button label="Add domain" variant={domains.length === 0 ? "primary" : "secondary"} onClick={() => setAdding(true)} />
+    ? <Button label={tVendor("addDomain")} variant={domains.length === 0 ? "primary" : "secondary"} onClick={() => setAdding(true)} />
     : null;
   const actions = domains.length > 0 && !ended ? (
     <>
-      <Button label="Read again" variant="secondary" isLoading={readAgain.isPending} onClick={() => readAgain.mutate()} />
+      <Button label={tVendor("readAgain")} variant="secondary" isLoading={readAgain.isPending} onClick={() => readAgain.mutate()} />
       {addButton}
     </>
   ) : null;
@@ -118,23 +123,23 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
   return (
     <ContentStack>
       <Region
-        title="Public signals"
+        title={tVendor("publicSignals")}
         isTitleHidden
-        description="What anyone can read about this vendor from outside, without asking the vendor. These are facts with the time they were read, not a security rating."
-        meta={data.summary ? <Text type="supporting" color="secondary" hasTabularNumbers>{data.summary.met} of {data.summary.total} signals</Text> : undefined}
+        description={tVendor("signalsHint")}
+        meta={data.summary ? <Text type="supporting" color="secondary" hasTabularNumbers>{signalCount(data.summary)}</Text> : undefined}
         actions={actions}
       >
         {domains.length === 0 ? (
           <EmptyState
             headingLevel={2}
-            title="No domains listed"
+            title={tVendor("noDomainsListed")}
             description={ended
-              ? "No domain was listed before this vendor ended."
-              : "Add the vendor's domain to read its email protection, the TLS its website serves and its security.txt."}
+              ? tVendor("endedWithoutDomain")
+              : tVendor("addDomainHint")}
             actions={addButton ?? undefined}
           />
         ) : (
-          <Rows aria-label="Domains">
+          <Rows aria-label={tVendor("domains")}>
             {domains.map((domain) => (
               <DomainItem key={domain.domain} domain={domain} canRemove={!ended}
                 isRemoving={remove.isPending && remove.variables === domain.domain}
@@ -143,10 +148,10 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
           </Rows>
         )}
       </Region>
-      <Region title="Trust page" level={2}>
+      <Region title={tVendor("trustPage")} level={2}>
         {data.trustPage && isHttpsLink(data.trustPage)
-          ? <ActionLink isFlush href={data.trustPage} label="Open the vendor's trust page" isExternal />
-          : <Text color="secondary">None recorded. Edit the vendor's details to add its trust or security page.</Text>}
+          ? <ActionLink isFlush href={data.trustPage} label={tVendor("openTheVendorSTrustPage")} isExternal />
+          : <Text color="secondary">{tVendor("trustPageHint")}</Text>}
       </Region>
       <OverlayPresence value={adding ? vendor : null}>
         {(open) => (
@@ -158,7 +163,7 @@ export function VendorSignals({ access, vendor, onAccessChange }: {
             onAdded={(next, domain) => {
               store(next);
               setAdding(false);
-              toast.done(`${domain} added`);
+              toast.done(tVendor("added", { domain }));
             }}
             onAccessChange={onAccessChange}
           />
@@ -176,6 +181,7 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
   onAdded: (signals: VendorPublicSignals, domain: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const [value, setValue] = useState(initial);
   const [touched, setTouched] = useState(false);
   const [error, setError] = useState<string>();
@@ -188,30 +194,30 @@ function AddDomainDrawer({ access, vendor, initial, onClose, onAdded, onAccessCh
         onAccessChange(failure);
         return;
       }
-      setError(failureText(failure, "The domain could not be added. Try again."));
+      setError(failureText(failure, tVendor("addDomainFailed")));
     },
   });
-  const fieldError = touched && value.trim() !== "" && !domain ? "Enter a domain such as vendor.example." : undefined;
+  const fieldError = touched && value.trim() !== "" && !domain ? tVendor("domainExample") : undefined;
   return (
     <FormDrawer
-      title="Add domain"
-      subtitle={`Read ${vendor.name}'s public signals for a domain it uses.`}
+      title={tVendor("addDomain")}
+      subtitle={vendor.name}
       onClose={onClose}
       onSubmit={() => {
         setTouched(true);
         if (domain) add.mutate(domain);
       }}
-      submitLabel="Add and read"
+      submitLabel={tVendor("addAndRead")}
       isSubmitting={add.isPending}
       isDirty={value !== initial}
       error={error}
-      disabledReason={value.trim() === "" ? "Enter a domain." : undefined}
+      disabledReason={value.trim() === "" ? tVendor("enterADomain") : undefined}
     >
       <TextInput
-        label="Domain"
-        description="Only public DNS and the domain's own website are read: its SPF and DMARC records, the TLS it serves and /.well-known/security.txt. Reading takes a few seconds."
+        label={tVendor("domainName")}
+        description={tVendor("domainHint")}
         value={value}
-        placeholder="vendor.example"
+        placeholder={tVendor("domainPlaceholder")}
         isDisabled={add.isPending}
         status={fieldError ? { type: "error", message: fieldError } : undefined}
         onChange={(next) => {
@@ -230,6 +236,7 @@ function DomainItem({ domain, canRemove, isRemoving, onRemove }: {
   isRemoving: boolean;
   onRemove: () => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const signals = domain.signals;
   return (
     <ListItem
@@ -237,16 +244,16 @@ function DomainItem({ domain, canRemove, isRemoving, onRemove }: {
         <ItemLines
           lead={<Text weight="semibold">{domain.domain}</Text>}
           supporting={signals
-            ? <Text type="supporting" color="secondary">Read <DateText value={signals.readAt} withTime /> · Added by {personInSentence(domain.addedBy)}</Text>
-            : <Text type="supporting" color="secondary">Not read yet</Text>}
+            ? <Text type="supporting" color="secondary">{tVendor("read")} <DateText value={signals.readAt} withTime /> {tVendor("addedBy")} {personInSentence(domain.addedBy)}</Text>
+            : <Text type="supporting" color="secondary">{tVendor("notReadYet")}</Text>}
         />
       )}
       endContent={canRemove ? (
         <MoreMenu
-          label={`More actions for ${domain.domain}`}
+          label={tVendor("moreActions", { name: domain.domain })}
           alignment="end"
           isDisabled={isRemoving}
-          items={[{ label: "Remove domain", onClick: onRemove }]}
+          items={[{ label: tVendor("removeDomain"), onClick: onRemove }]}
         />
       ) : undefined}
       description={signals ? <SignalFacts signals={signals} /> : undefined}
@@ -254,52 +261,58 @@ function DomainItem({ domain, canRemove, isRemoving, onRemove }: {
   );
 }
 
+function SignalStatus({ state, detail }: { state: SignalState; detail?: string }) {
+  const { t: tVendor } = useTranslation("vendors");
+  return <StatusMark form={lifecycleEntry("public_signal", state).form} label={tVendor(state)} detail={detail} />;
+}
+
 function SignalFacts({ signals }: { signals: DomainSignals }) {
+  const { t: tVendor } = useTranslation("vendors");
   // Passed tests are named on one line; a test that failed or could not be read keeps its own
   // line with the Email domains wording, which says what is wrong.
   const passedChecks = signals.email.checks.filter((check) => check.outcome === "passed");
   const otherChecks = signals.email.checks.filter((check) => check.outcome !== "passed");
   const items: FactItem[] = [
     {
-      label: "Email protection",
+      label: tVendor("emailProtection"),
       value: (
         <TightStack>
-          <LifecycleText kind="public_signal" state={signals.email.state} />
+          <SignalStatus state={signals.email.state} />
           {passedChecks.length > 0 && (
-            <Text type="supporting" color="secondary">Passed: {passedChecks.map((check) => check.title).join(", ")}</Text>
+            <Text type="supporting" color="secondary">{tVendor("passed")} {passedChecks.map((check) => check.title).join(", ")}</Text>
           )}
           {otherChecks.map((check) => (
             <ItemLines
               key={check.title}
               lead={<CheckResultBadge result={check.outcome as CheckResult} size="supporting" />}
-              supporting={`${check.title}: ${check.summary}`}
+              supporting={tVendor("checkSummary", { title: check.title, summary: check.summary })}
             />
           ))}
         </TightStack>
       ),
     },
     {
-      label: "TLS",
+      label: tVendor("tls"),
       value: (
         <TightStack>
-          <LifecycleText kind="public_signal" state={signals.tls.state} detail={signals.tls.protocol ?? undefined} />
+          <SignalStatus state={signals.tls.state} detail={signals.tls.protocol ?? undefined} />
           {signals.tls.certificateExpiresAt && (
-            <Text type="supporting" color="secondary">Certificate expires <DateText value={signals.tls.certificateExpiresAt} /></Text>
+            <Text type="supporting" color="secondary">{tVendor("certificateExpires")} <DateText value={signals.tls.certificateExpiresAt} /></Text>
           )}
           {signals.tls.problem && <Text type="supporting" color="secondary">{signals.tls.problem}</Text>}
         </TightStack>
       ),
     },
     {
-      label: "security.txt",
+      label: tVendor("securityTxt"),
       value: (
         <TightStack>
-          <LifecycleText kind="public_signal" state={signals.securityTxt.state} />
+          <SignalStatus state={signals.securityTxt.state} />
           {signals.securityTxt.contacts.length > 0 && (
-            <Text type="supporting">Contact {joinNodes(signals.securityTxt.contacts.map((contact) => <ContactLink key={contact} contact={contact} />))}</Text>
+            <Text type="supporting">{tVendor("contact")} {joinNodes(signals.securityTxt.contacts.map((contact) => <ContactLink key={contact} contact={contact} />))}</Text>
           )}
           {signals.securityTxt.expiresAt && (
-            <Text type="supporting" color="secondary">Expires <DateText value={signals.securityTxt.expiresAt} /></Text>
+            <Text type="supporting" color="secondary">{tVendor("expires")} <DateText value={signals.securityTxt.expiresAt} /></Text>
           )}
           {signals.securityTxt.problem && <Text type="supporting" color="secondary">{signals.securityTxt.problem}</Text>}
         </TightStack>

@@ -33,8 +33,12 @@ pub mod access_requests;
 pub mod branding;
 pub mod custom_domain;
 pub mod extras;
+pub mod mail;
 pub mod nda_pdf;
 pub mod pages;
+pub mod privacy;
+pub mod subscriptions;
+pub mod updates;
 
 use branding::{BrandAccent, TrustCenterFaq};
 use extras::{FrameworkSetting, PublicFramework, TrustCenterFramework, TrustCenterLink};
@@ -111,6 +115,7 @@ pub(crate) struct TrustCenterSettings {
     summary: Option<String>,
     public_visible: bool,
     indexing_enabled: bool,
+    privacy_requests_enabled: bool,
     subprocessors_enabled: bool,
     /// Whether the public page lists the workspace's active frameworks.
     frameworks_enabled: bool,
@@ -234,6 +239,8 @@ pub struct UpdateTrustCenterSettings {
     member_id: String,
     public_visible: Option<bool>,
     indexing_enabled: Option<bool>,
+    /// Administrators can opt in to public privacy intake. Omit to keep the current choice.
+    privacy_requests_enabled: Option<bool>,
     subprocessors_enabled: bool,
     /// Public Trust Center heading, up to 160 characters; omitted preserves the current title.
     #[serde(default)]
@@ -407,6 +414,9 @@ pub struct PublicTrustCenter {
     #[schema(required = true)]
     updated_at: Option<DateTime<Utc>>,
     documents: Vec<PublicTrustCenterDocument>,
+    updates: Vec<updates::TrustCenterUpdate>,
+    email_enabled: bool,
+    privacy_requests_enabled: bool,
     subprocessors_enabled: bool,
     subprocessors: Vec<PublicSubprocessor>,
     /// Active frameworks, listed only when the workspace chose to show them.
@@ -438,6 +448,7 @@ struct StoredSettings {
     summary: Option<String>,
     public_visible: bool,
     indexing_enabled: bool,
+    privacy_requests_enabled: bool,
     subprocessors_enabled: bool,
     frameworks_enabled: bool,
     nda_text: Option<String>,
@@ -545,6 +556,81 @@ fn bind_actor(member: &Member, workspace_id: &str, member_id: &str) -> Result<()
     Ok(())
 }
 
+/// Keep an existing visibility decision stable while accepting a public form or publishing.
+async fn is_visible(connection: &mut PgConnection, slug: &str) -> Result<bool, AppError> {
+    let present: Option<String> =
+        sqlx::query_scalar("SELECT id FROM workspaces WHERE id = $1 FOR KEY SHARE")
+            .bind(slug)
+            .fetch_optional(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+    if present.is_none() {
+        return Ok(false);
+    }
+    // The exclusive settings lock also covers the first save, when there is no row yet.
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock_shared(hashtextextended('trust_center_settings:' || $1, 0))",
+    )
+    .bind(slug)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let visible: Option<bool> = sqlx::query_scalar(
+        "SELECT public_visible FROM trust_center_settings WHERE workspace_id = $1 FOR SHARE",
+    )
+    .bind(slug)
+    .fetch_optional(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(visible.unwrap_or(true))
+}
+
+/// Hold the visibility and settings locks through the public write.
+async fn public_intake(
+    state: &AppState,
+    slug: &str,
+) -> Result<Transaction<'static, Postgres>, AppError> {
+    state.access.require_private_mode()?;
+    if !valid_id(slug) || slug == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    let mut tx = state
+        .pool
+        .begin()
+        .await
+        .map_err(errors::database_unavailable)?;
+    if !is_visible(&mut tx, slug).await? {
+        return Err(not_found());
+    }
+    Ok(tx)
+}
+
+/// Serialize each public form's writes and cap them independently per workspace.
+async fn limit_intake(
+    connection: &mut PgConnection,
+    slug: &str,
+    kind: &str,
+) -> Result<(), AppError> {
+    let count: i32 = sqlx::query_scalar(
+        "INSERT INTO trust_center_intake_limits AS l (workspace_id, kind) VALUES ($1, $2)
+         ON CONFLICT (workspace_id, kind) DO UPDATE SET
+            started_at = CASE WHEN l.started_at <= statement_timestamp() - interval '1 hour'
+                              THEN statement_timestamp() ELSE l.started_at END,
+            submissions = CASE WHEN l.started_at <= statement_timestamp() - interval '1 hour'
+                               THEN 1 ELSE l.submissions + 1 END
+         RETURNING submissions",
+    )
+    .bind(slug)
+    .bind(kind)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if count > 100 {
+        return Err(AppError::too_many_requests(ErrorCode::RateLimited));
+    }
+    Ok(())
+}
+
 /// The public page's canonical address for `workspace_id`.
 pub(crate) fn public_url(access: &access::AccessPolicy, workspace_id: &str) -> String {
     match &access.trust_center {
@@ -589,7 +675,8 @@ async fn load_settings(
 ) -> Result<TrustCenterSettings, AppError> {
     let public_url = public_url(access, workspace_id);
     let statement = format!(
-        "SELECT s.title, s.summary, s.public_visible, s.indexing_enabled, s.subprocessors_enabled, s.frameworks_enabled,
+        "SELECT s.title, s.summary, s.public_visible, s.indexing_enabled, s.privacy_requests_enabled,
+                s.subprocessors_enabled, s.frameworks_enabled,
                 n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
                 s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.brand_accent,
                 s.favicon, s.custom_domain, s.custom_domain_token, s.custom_domain_verified_at,
@@ -616,6 +703,7 @@ async fn load_settings(
             summary: row.summary,
             public_visible: row.public_visible,
             indexing_enabled: row.indexing_enabled,
+            privacy_requests_enabled: row.privacy_requests_enabled,
             subprocessors_enabled: row.subprocessors_enabled,
             frameworks_enabled: row.frameworks_enabled,
             nda_text: row.nda_text,
@@ -657,6 +745,7 @@ async fn load_settings(
             summary: None,
             public_visible: true,
             indexing_enabled: true,
+            privacy_requests_enabled: false,
             subprocessors_enabled: false,
             frameworks_enabled: false,
             nda_text: None,
@@ -822,6 +911,7 @@ fn settings_rejection(rejection: JsonRejection) -> AppError {
     responses(
         (status = 200, description = "Trust Center settings updated and recorded in Activity", body = TrustCenterSettingsResponse),
         (status = 400, description = "Invalid Trust Center settings", body = ApiError),
+        (status = 403, description = "Changing public privacy intake requires workspace administration", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "Another workspace already uses this custom domain", body = ApiError),
         (status = 413, description = "The settings update is larger than its limit", body = ApiError),
@@ -836,6 +926,9 @@ pub async fn update_settings(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(settings_rejection)?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
+    if input.privacy_requests_enabled.is_some() && !member.has_workspace_administration() {
+        return Err(route_guard::wrong_role_error());
+    }
 
     #[derive(FromRow)]
     struct Existing {
@@ -971,15 +1064,16 @@ pub async fn update_settings(
              (workspace_id, title, summary, subprocessors_enabled, frameworks_enabled,
               nda_version, access_days, updated_by_member_id, contact_email, privacy_url,
               auto_approve_domains, nda_exempt, brand_accent, favicon, favicon_content_type,
-              public_visible, indexing_enabled, updated_at)
+              public_visible, indexing_enabled, privacy_requests_enabled, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-                 COALESCE($16, true), COALESCE($17, true),
+                 COALESCE($16, true), COALESCE($17, true), COALESCE($18, false),
                  statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
                  summary = EXCLUDED.summary,
                  public_visible = COALESCE($16, trust_center_settings.public_visible),
                  indexing_enabled = COALESCE($17, trust_center_settings.indexing_enabled),
+                 privacy_requests_enabled = COALESCE($18, trust_center_settings.privacy_requests_enabled),
                  subprocessors_enabled = EXCLUDED.subprocessors_enabled,
                  frameworks_enabled = EXCLUDED.frameworks_enabled,
                  nda_version = EXCLUDED.nda_version,
@@ -1011,6 +1105,7 @@ pub async fn update_settings(
     .bind(&favicon_content_type)
     .bind(input.public_visible)
     .bind(input.indexing_enabled)
+    .bind(input.privacy_requests_enabled)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -1130,6 +1225,7 @@ fn needs_check(checked: Option<&StampTarget>, target: &StampTarget) -> bool {
 /// line on it, and says why. It runs with no transaction open, so the stamp, and its wait for a
 /// stamp slot, holds no lock and no connection.
 async fn require_stampable(state: &AppState, target: &StampTarget) -> Result<(), AppError> {
+    let slot = access_requests::watermark::reserve(&target.content_type).await;
     let bytes = evidence_documents::storage(state)?
         .read(&target.content_digest)
         .await
@@ -1137,9 +1233,12 @@ async fn require_stampable(state: &AppState, target: &StampTarget) -> Result<(),
             tracing::error!("Trust Center document bytes are missing or changed");
             AppError::internal(ErrorCode::DocumentUnavailable)
         })?;
-    access_requests::watermark::check(&target.content_type, bytes)
-        .await
-        .map_err(|reason| AppError::unprocessable(reason.code()))
+    slot.check(bytes).await.map_err(|reason| match reason {
+        access_requests::watermark::Unstampable::InsufficientMemory => {
+            AppError::service_unavailable(reason.code())
+        }
+        _ => AppError::unprocessable(reason.code()),
+    })
 }
 
 /// The publication request as validated once for both passes.
@@ -1159,7 +1258,8 @@ struct PublishRequest {
         (status = 404, description = "Document version not found in this workspace", body = ApiError),
         (status = 409, description = "Non-public disclosure confirmation required, request ID reused with different inputs, this document version is already published, or a newer version was added while the PDF to share on request was checked (document_changed)", body = ApiError),
         (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
-        (status = 500, description = "Document could not be published", body = ApiError)
+        (status = 500, description = "Document could not be published", body = ApiError),
+        (status = 503, description = "Not enough memory to watermark the PDF (pdf_insufficient_memory)", body = ApiError)
     )
 )]
 pub async fn publish_document(
@@ -1444,7 +1544,8 @@ struct UpdateRequest {
         (status = 404, description = "Published document or requested version not found in this workspace", body = ApiError),
         (status = 409, description = "Document is withdrawn, non-public disclosure confirmation is required, target version is tombstoned, target version is already published, or the publication changed while the PDF to share on request was checked (document_changed)", body = ApiError),
         (status = 422, description = "A PDF shared on request cannot carry the line each download stamps with its requester: it is encrypted (pdf_encrypted), cannot be read (pdf_unreadable), or it or its stamped copy is past the evidence store's object limit (pdf_too_large)", body = ApiError),
-        (status = 500, description = "Document could not be updated", body = ApiError)
+        (status = 500, description = "Document could not be updated", body = ApiError),
+        (status = 503, description = "Not enough memory to watermark the PDF (pdf_insufficient_memory)", body = ApiError)
     )
 )]
 pub async fn update_document(
@@ -1853,9 +1954,10 @@ pub async fn withdraw_document(
 pub async fn public_view(
     State(state): State<AppState>,
     Path(slug): Path<String>,
+    mailer: Option<Extension<Mailer>>,
 ) -> Result<Json<PublicTrustCenter>, AppError> {
     state.access.require_private_mode()?;
-    load_public(&state, &slug)
+    load_public(&state, &slug, mailer.is_some())
         .await?
         .map(|page| Json(page.payload))
         .ok_or_else(not_found)
@@ -1868,20 +1970,21 @@ pub(crate) struct PublicPage {
     indexable: bool,
 }
 
-/// Whether a Trust Center has public content: a document that is published now (not withdrawn)
+/// Whether a Trust Center has public content: a published update, a document not withdrawn
 /// or a subprocessor list that is switched on and has a vendor to show
 /// ([`listed_subprocessor_condition`]). Saved settings alone are not content, and neither is an
 /// empty list, which the page does not show. The page asks crawlers to index itself, and the
 /// sitemaps list it, when this holds and indexing is enabled.
-pub(crate) fn has_public_content(
-    has_published_document: bool,
-    has_listed_subprocessor: bool,
-) -> bool {
-    has_published_document || has_listed_subprocessor
+pub(crate) fn has_public_content(has_publication: bool, has_listed_subprocessor: bool) -> bool {
+    has_publication || has_listed_subprocessor
 }
 
 /// The public Trust Center of `slug`, or `None` when no workspace of that ID serves one.
-async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>, AppError> {
+async fn load_public(
+    state: &AppState,
+    slug: &str,
+    email_enabled: bool,
+) -> Result<Option<PublicPage>, AppError> {
     if !valid_id(slug) || slug == access::DEMO_WORKSPACE {
         return Ok(None);
     }
@@ -1989,10 +2092,11 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     .map_err(errors::database_unavailable)?;
 
     let latest_doc_published_at = stored_docs.iter().map(|doc| doc.published_at).max();
-    let updated_at = match (settings_updated_at, latest_doc_published_at) {
-        (Some(a), Some(b)) => Some(a.max(b)),
-        (a, b) => a.or(b),
-    };
+    let updates = updates::recent(&mut tx, &slug, None, 10).await?;
+    let privacy_requests_enabled = privacy::available(&mut tx, &slug).await?;
+    let updated_at = settings_updated_at
+        .max(latest_doc_published_at)
+        .max(updates.first().map(|post| post.published_at));
 
     let documents: Vec<PublicTrustCenterDocument> = stored_docs
         .into_iter()
@@ -2027,13 +2131,19 @@ async fn load_public(state: &AppState, slug: &str) -> Result<Option<PublicPage>,
     let faqs = branding::load_faqs(&mut tx, &slug).await?;
 
     tx.commit().await.map_err(errors::database_unavailable)?;
-    let has_content = has_public_content(!documents.is_empty(), !subprocessors.is_empty());
+    let has_content = has_public_content(
+        !documents.is_empty() || !updates.is_empty(),
+        !subprocessors.is_empty(),
+    );
     Ok(Some(PublicPage {
         payload: PublicTrustCenter {
             slug,
             title,
             summary,
             updated_at,
+            updates,
+            email_enabled,
+            privacy_requests_enabled,
             documents,
             subprocessors_enabled,
             subprocessors,

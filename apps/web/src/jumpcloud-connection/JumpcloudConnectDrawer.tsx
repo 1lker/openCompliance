@@ -2,6 +2,7 @@ import { connectorText } from "../connectors/connectorText";
 import { useTranslation } from "react-i18next";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import {
   isValidJumpcloudId,
@@ -69,7 +70,6 @@ export default function JumpcloudConnectDrawer({
     <FormDrawer
       isOpen
       title={mode === "update" ? t("providers.jumpcloud.editJumpCloudConnection") : t("providers.jumpcloud.connectJumpCloud")}
-      subtitle={t("providers.jumpcloud.usesTheJumpCloudAPIKeyConfiguredOnThis")}
       submitLabel={mode === "update" ? t("providers.common.saveConnection") : t("providers.jumpcloud.connectJumpCloud")}
       isSubmitting={busy}
       isDirty={isDirty}
@@ -77,6 +77,7 @@ export default function JumpcloudConnectDrawer({
       onSubmit={submit}
       onClose={onClose}
     >
+      <FormSection title={t("providers.common.connection")} description={t("providers.jumpcloud.usesTheJumpCloudAPIKeyConfiguredOnThis")}>
       <TextInput
         label={t("providers.common.organizationID")}
         isOptional
@@ -101,6 +102,7 @@ export default function JumpcloudConnectDrawer({
         hasSpellCheck={false}
         status={showProviderIdError ? { type: "error", message: idRuleText() } : undefined}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

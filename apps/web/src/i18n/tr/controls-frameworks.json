@@ -1877,5 +1877,11 @@
   "skippedEnded_other": "Seçilen {{value}} {{second}} kaydının tümü sona ermiş",
   "basics": "Temel bilgiler",
   "ownership": "Sahiplik",
-  "reviewSchedule": "Gözden geçirme takvimi"
+  "reviewSchedule": "Gözden geçirme takvimi",
+  "followUpRequest": "Takip talebi",
+  "request": "Talep",
+  "remediation": "Düzeltme",
+  "sourceAndLicence": "Kaynak ve lisans",
+  "outline": "Yapı",
+  "packFile": "Paket dosyası"
 }

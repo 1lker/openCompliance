@@ -1,3 +1,5 @@
+import { auditText } from "../i18n/audit-review";
+import { useTranslation } from "react-i18next";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -9,6 +11,7 @@ import { ApiError, isAuthError } from "../shared/apiError";
 import { TEXT_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import type { PersonRecord } from "../ui/Person";
@@ -30,17 +33,17 @@ export interface EditFindingDrawerProps {
 function failureText(failure: unknown): string {
   if (failure instanceof ApiError) {
     if (failure.status === 409 && failure.reason === "original_report_already_recorded") {
-      return "The original report was recorded meanwhile, so the title and scope are fixed now. Refreshed the finding.";
+      return auditText("theOriginalReportWasRecordedMeanwhileSoThe");
     }
     if (failure.status === 409 && failure.reason === "request_id_reused") {
-      return "This edit was already saved with other values. Review and save again.";
+      return auditText("thisEditWasAlreadySavedWithOtherValues");
     }
     if (failure.status === 404) {
-      return "The finding, or the tester or remediation owner you chose, is no longer available here. Refreshed the finding.";
+      return auditText("theFindingOrTheTesterOrRemediationOwner");
     }
-    if (failure.status === 400) return "Check the title, scope, tester and remediation owner, then try again.";
+    if (failure.status === 400) return auditText("checkTheTitleScopeTesterAndRemediationOwner");
   }
-  return "Could not save the finding. Try again.";
+  return auditText("couldNotSaveTheFindingTryAgain");
 }
 
 /** The work a finding is listed as in My work: its own steps, and its remediation task, named by the finding's title. */
@@ -56,6 +59,7 @@ function knownPeople(...people: Array<PersonRecord | null | undefined>): PersonR
  * report never changes. Only the fields that differ from the finding are sent.
  */
 export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, onAccessChange }: EditFindingDrawerProps) {
+  const { t } = useTranslation("audit-review");
   const toast = useActionToast();
   const queryClient = useQueryClient();
   const locked = finding.latestOutcome != null || finding.reports.length > 0;
@@ -77,15 +81,15 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
     ...(ownerId !== finding.remediationOwnerMemberId ? { remediationOwnerMemberId: ownerId } : {}),
   };
   const missing = !locked && normalizedTitle === ""
-    ? "Enter a title."
+    ? t("enterATitle")
     : !locked && normalizedScope === ""
-      ? "Enter the scope."
+      ? t("enterTheScope")
       : testerId === ""
-        ? "Choose a tester."
+        ? t("chooseATester")
         : ownerId === ""
-          ? "Choose a remediation owner."
+          ? t("chooseARemediationOwner")
           : Object.keys(changes).length === 0
-            ? "Change a field to save."
+            ? t("changeAFieldToSave")
             : undefined;
   const isDirty = title !== finding.title || scope !== finding.scope
     || testerId !== finding.testerMemberId || ownerId !== finding.remediationOwnerMemberId;
@@ -97,7 +101,7 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
       void queryClient.invalidateQueries({ queryKey: findingRemediationKeys.tasks(access, finding.id), exact: true });
       void queryClient.invalidateQueries(myWorkQueuesListing(access, FINDING_WORK));
       onSaved(saved);
-      toast.done("Finding saved.");
+      toast.done(t("findingSaved"));
       onClose();
     },
     onError: (failure) => {
@@ -120,54 +124,60 @@ export function EditFindingDrawer({ access, finding, onClose, onSaved, onStale, 
   const busy = save.isPending;
   return (
     <FormDrawer
-      title="Edit finding"
+      title={t("editFinding")}
       size="wide"
       onClose={onClose}
       onSubmit={submit}
-      submitLabel="Save finding"
+      submitLabel={t("saveFinding")}
       isSubmitting={busy}
       isDirty={isDirty}
       disabledReason={missing}
       error={failure}
     >
-      <TextInput
-        label="Title"
-        value={title}
-        onChange={setTitle}
-        isDisabled={busy || locked}
-        description={locked ? "Fixed once the original report is recorded." : undefined}
-        status={submitted && titleError ? { type: "error", message: titleError } : undefined}
-      />
-      <TextArea
-        label="Scope"
-        value={scope}
-        onChange={setScope}
-        isDisabled={busy || locked}
-        rows={4}
-        maxLength={TEXT_MAX}
-        description={locked ? "Fixed once the original report is recorded." : "What was tested and where."}
-        status={submitted && scopeError ? { type: "error", message: scopeError } : undefined}
-      />
-      <PersonPicker
-        access={access}
-        role="tester"
-        label="Tester"
-        value={testerId}
-        onChange={setTesterId}
-        onAuthFailure={(error) => onAccessChange(error?.status === 404 ? undefined : error)}
-        isDisabled={busy}
-        knownPeople={knownPeople(finding.tester)}
-      />
-      <PersonPicker
-        access={access}
-        role="operator"
-        label="Remediation owner"
-        value={ownerId}
-        onChange={setOwnerId}
-        onAuthFailure={(error) => onAccessChange(error?.status === 404 ? undefined : error)}
-        isDisabled={busy}
-        knownPeople={knownPeople(finding.remediationOwner)}
-      />
+      <FormSection title={t("basics")}>
+        <TextInput
+          label={t("title")}
+          value={title}
+          onChange={setTitle}
+          isDisabled={busy || locked}
+          description={locked ? t("fixedOnceTheOriginalReportIsRecorded") : undefined}
+          status={submitted && titleError ? { type: "error", message: titleError } : undefined}
+        />
+        <TextArea
+          label={t("scope")}
+          value={scope}
+          onChange={setScope}
+          isDisabled={busy || locked}
+          rows={4}
+          maxLength={TEXT_MAX}
+          description={locked ? t("fixedOnceTheOriginalReportIsRecorded") : t("whatWasTestedAndWhere")}
+          status={submitted && scopeError ? { type: "error", message: scopeError } : undefined}
+        />
+      </FormSection>
+      <FormSection title={t("people")}>
+        <FieldPair>
+          <PersonPicker
+            access={access}
+            role="tester"
+            label={t("tester")}
+            value={testerId}
+            onChange={setTesterId}
+            onAuthFailure={(error) => onAccessChange(error?.status === 404 ? undefined : error)}
+            isDisabled={busy}
+            knownPeople={knownPeople(finding.tester)}
+          />
+          <PersonPicker
+            access={access}
+            role="operator"
+            label={t("remediationOwner")}
+            value={ownerId}
+            onChange={setOwnerId}
+            onAuthFailure={(error) => onAccessChange(error?.status === 404 ? undefined : error)}
+            isDisabled={busy}
+            knownPeople={knownPeople(finding.remediationOwner)}
+          />
+        </FieldPair>
+      </FormSection>
     </FormDrawer>
   );
 }

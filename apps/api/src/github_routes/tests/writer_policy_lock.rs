@@ -64,7 +64,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 225] {
+fn writers() -> [Writer; 227] {
     [
         Writer {
             name: "start an access review",
@@ -100,6 +100,18 @@ fn writers() -> [Writer; 225] {
             path: "/api/vendors/1/stakeholders",
             body: vendor_section_body,
             event: None,
+        },
+        Writer {
+            name: "publish a Trust Center update",
+            method: Method::POST,
+            path: "/api/trust-center/updates",
+            body: |workspace, member| {
+                json!({
+                    "workspaceId": workspace, "memberId": member, "requestId": "publication",
+                    "title": "Privacy notice", "body": "The notice has changed."
+                })
+            },
+            event: Some("trust_center_update_published"),
         },
         Writer {
             name: "plan an audit",
@@ -558,6 +570,16 @@ fn writers() -> [Writer; 225] {
             path: "/api/workspace/logo",
             body: |_, _| json!({}),
             event: Some("workspace_logo_changed"),
+        },
+        Writer {
+            name: "map a SCIM group",
+            method: Method::PUT,
+            path: "/api/workspace/scim",
+            body: |workspace, member| {
+                json!({"workspaceId":workspace,"memberId":member,
+                "requestId":"scim-map","groupId":"1","preset":"approver"})
+            },
+            event: Some("scim_mapping_changed"),
         },
         Writer {
             name: "create a custom role",

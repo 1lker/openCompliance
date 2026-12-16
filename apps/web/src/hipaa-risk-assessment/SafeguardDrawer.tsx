@@ -52,7 +52,7 @@ function SafeguardPeek({ safeguard, answer, onClose }: {
       isOpen
       onClose={onClose}
     >
-      <PeekBlock>
+      <PeekBlock title={t("hipaa.answer")}>
         <Facts
           placement="stack"
           items={[
@@ -63,7 +63,7 @@ function SafeguardPeek({ safeguard, answer, onClose }: {
           ]}
         />
       </PeekBlock>
-      <PeekBlock>
+      <PeekBlock title={t("hipaa.safeguard")}>
         <Text color="secondary">{safeguardText(safeguard, "summary")}</Text>
       </PeekBlock>
     </InfoDrawer>

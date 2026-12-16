@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -13,6 +15,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { stopUnlessDeferred } from "../ui/overlay/formAuthGuard";
+import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import AudiencePicker from "./AudiencePicker";
 import {
@@ -53,10 +56,12 @@ export default function PolicyAssignDrawer({
   onAssigned: (roundId: string) => void;
   onScopeError: (failure: unknown) => void;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   const toast = useActionToast();
   const [overview, setOverview] = useState<PolicyDistributionOverview | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(false);
-  const [loadError, setLoadError] = useState("");
+  const [loadErrorKey, setLoadErrorKey] = useState("");
+  const loadError = loadErrorKey && t(loadErrorKey);
 
   const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
   const [selectedPersonIds, setSelectedPersonIds] = useState<string[]>([]);
@@ -69,7 +74,8 @@ export default function PolicyAssignDrawer({
   const [dirty, setDirty] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState("");
+  const [submitErrorKey, setSubmitErrorKey] = useState("");
+  const submitError = submitErrorKey && t(submitErrorKey);
   const requestRef = useRef<{ key: string; id: string } | undefined>(undefined);
   const submitAbortRef = useRef<AbortController | null>(null);
   const onCloseRef = useRef(onClose);
@@ -124,8 +130,8 @@ export default function PolicyAssignDrawer({
     setSelectedGroupIds([]);
     setSelectedPersonIds([]);
     setOverviewLoading(true);
-    setLoadError("");
-    setSubmitError("");
+    setLoadErrorKey("");
+    setSubmitErrorKey("");
     setDirty(false);
     setDueOn(undefined);
     setDueDateRejected(false);
@@ -155,7 +161,7 @@ export default function PolicyAssignDrawer({
           onCloseRef.current();
           return;
         }
-        setLoadError("Could not load audience groups and people. Close and retry.");
+        setLoadErrorKey("ack.loadAudienceFailed");
       },
     );
 
@@ -170,16 +176,16 @@ export default function PolicyAssignDrawer({
   if (overviewLoading) {
     disabledReason = undefined;
   } else if (!hasAudience) {
-    disabledReason = "Select at least one group or person.";
+    disabledReason = t("ack.selectAudience");
   } else if (dueMode === "days") {
     if (parsedDueDays === null || parsedDueDays === "invalid") {
-      disabledReason = "Enter a due window of at least 1 day.";
+      disabledReason = t("ack.enterDueWindow");
     }
   } else if (dueDateRejected || !dueOn) {
-    disabledReason = "Choose a valid UTC due date.";
+    disabledReason = t("ack.chooseDueDate");
   }
   if (!disabledReason && parsedRenewal === "invalid") {
-    disabledReason = "Enter a renewal interval of at least 1 month, or leave it empty.";
+    disabledReason = t("ack.enterRenewal");
   }
 
   async function handleSubmit() {
@@ -204,7 +210,7 @@ export default function PolicyAssignDrawer({
     const controller = new AbortController();
     submitAbortRef.current = controller;
     setSubmitting(true);
-    setSubmitError("");
+    setSubmitErrorKey("");
     try {
       const detail = await createPolicyDistributionRound(
         access,
@@ -216,9 +222,11 @@ export default function PolicyAssignDrawer({
       if (controller.signal.aborted) return;
       requestRef.current = undefined;
       setSubmitting(false);
-      toast.done(
-        `Round ${detail.round.roundNumber} issued to ${detail.counts.requiredTotal} ${detail.counts.requiredTotal === 1 ? "person" : "people"}.`,
-      );
+      toast.done(t("ack.roundIssuedTo", {
+        round: formatInlineCount(detail.round.roundNumber),
+        count: detail.counts.requiredTotal,
+        value: formatInlineCount(detail.counts.requiredTotal),
+      }));
       onAssignedRef.current(detail.round.id);
     } catch (failure: unknown) {
       if (controller.signal.aborted) return;
@@ -232,16 +240,16 @@ export default function PolicyAssignDrawer({
       }
       const code = failure instanceof ControlApiError ? failure.code : undefined;
       if (code === "policy_audience_required") {
-        setSubmitError("Select at least one active person or group with active members.");
+        setSubmitErrorKey("ack.selectActiveAudience");
       } else if (code === "policy_distribution_due_date_required") {
-        setSubmitError("Enter a due window or choose a specific due date.");
+        setSubmitErrorKey("ack.chooseDeadline");
       } else if (code === "policy_revision_not_in_force") {
-        setSubmitError("Only a policy revision currently in force can be distributed.");
+        setSubmitErrorKey("ack.inForceOnly");
       } else if (code === "request_id_reused") {
         requestRef.current = undefined;
-        setSubmitError("This request conflicts with a prior distribution. Review your selections and retry.");
+        setSubmitErrorKey("ack.distributionConflict");
       } else {
-        setSubmitError("Could not distribute this policy revision. Try again.");
+        setSubmitErrorKey("ack.distributionFailed");
       }
     } finally {
       if (submitAbortRef.current === controller) submitAbortRef.current = null;
@@ -250,19 +258,20 @@ export default function PolicyAssignDrawer({
 
   return (
     <FormDrawer
-      title="Assign policy"
-      subtitle={`Distributes revision ${inForceRevision.revision} of ${policy.title}`}
+      title={t("ack.assignPolicy")}
+      subtitle={t("ack.distributesRevision", { revision: formatInlineCount(inForceRevision.revision), policy: policy.title })}
       size="wide"
       isOpen={isOpen}
       onClose={onClose}
       onSubmit={() => void handleSubmit()}
-      submitLabel="Assign policy"
+      submitLabel={t("ack.assignPolicy")}
       isSubmitting={submitting}
       isSubmitDisabled={overviewLoading || Boolean(loadError)}
       disabledReason={disabledReason}
       isDirty={dirty}
       error={submitError || loadError || undefined}
     >
+      <FormSection title={t("panelSections.audience")}>
       <AudiencePicker
         groups={groupsPicker.groups}
         people={peoplePicker.people}
@@ -295,9 +304,11 @@ export default function PolicyAssignDrawer({
         isLoading={overviewLoading || (!groupsPicker.hasLoaded && groupsPicker.loading)}
         isDisabled={submitting || Boolean(loadError)}
       />
+      </FormSection>
 
+      <FormSection title={t("panelSections.schedule")}>
       <RadioList
-        label="Due date"
+        label={t("ack.dueDate")}
         value={dueMode}
         isDisabled={submitting || overviewLoading}
         onChange={(next) => {
@@ -308,22 +319,22 @@ export default function PolicyAssignDrawer({
       >
         <RadioListItem
           value="days"
-          label="Days after issue"
-          description="Applies the same window to future joiners."
+          label={t("ack.daysAfterIssue")}
+          description={t("ack.futureJoiners")}
           align="first-line"
         />
         <RadioListItem
           value="date"
-          label="Specific date (UTC)"
-          description="One fixed due date for this round."
+          label={t("ack.specificDate")}
+          description={t("ack.fixedDate")}
           align="first-line"
         />
       </RadioList>
 
       {dueMode === "days" ? (
         <TextInput
-          label="Due window (days)"
-          description="Calendar days after issue until acknowledgement is due."
+          label={t("ack.dueWindow")}
+          description={t("ack.dueWindowDescription")}
           inputMode="numeric"
           value={dueDaysText}
           isDisabled={submitting || overviewLoading}
@@ -333,14 +344,14 @@ export default function PolicyAssignDrawer({
           }}
           status={
             parsedDueDays === "invalid"
-              ? { type: "error", message: "Enter a whole number of at least 1." }
+              ? { type: "error", message: t("ack.positiveInteger") }
               : undefined
           }
         />
       ) : (
         <DateField
-          label="Due date (UTC)"
-          description="Recipients who have not acknowledged by the day after this date become overdue."
+          label={t("ack.dueDateUtc")}
+          description={t("ack.overdueHint")}
           presentation="popover"
           value={dueOn}
           isDisabled={submitting || overviewLoading}
@@ -353,11 +364,11 @@ export default function PolicyAssignDrawer({
       )}
 
       <TextInput
-        label="Periodic renewal interval (months)"
+        label={t("ack.renewalInterval")}
         isOptional
-        description="Opens a new round on the same version."
+        description={t("ack.renewalIntervalDescription")}
         inputMode="numeric"
-        placeholder="Leave empty for no renewal"
+        placeholder={t("ack.noRenewal")}
         value={renewalText}
         isDisabled={submitting || overviewLoading}
         onChange={(value) => {
@@ -366,14 +377,14 @@ export default function PolicyAssignDrawer({
         }}
         status={
           parsedRenewal === "invalid"
-            ? { type: "error", message: "Enter a whole number of at least 1, or leave empty." }
+            ? { type: "error", message: t("ack.optionalPositiveInteger") }
             : undefined
         }
       />
 
       <CheckboxInput
-        label="Save audience and due window as policy defaults"
-        description="Reused automatically when a material revision takes effect or a renewal round opens."
+        label={t("ack.saveDefaults")}
+        description={t("ack.reuseDefaults")}
         value={saveAsDefaults}
         isDisabled={submitting || overviewLoading}
         onChange={(checked) => {
@@ -381,6 +392,7 @@ export default function PolicyAssignDrawer({
           setDirty(true);
         }}
       />
+      </FormSection>
     </FormDrawer>
   );
 }

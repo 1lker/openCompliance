@@ -17,6 +17,10 @@ use crate::{
 #[derive(Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum Request<'a> {
+    ScimMapping {
+        group_id: i64,
+        preset: Option<Preset>,
+    },
     CustomRole {
         change: &'a crate::roles::CustomRoleChange,
     },

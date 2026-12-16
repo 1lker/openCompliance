@@ -35,6 +35,7 @@ pub struct PageRequest {
     pub surface: Surface,
     pub path: String,
     pub web_dist: PathBuf,
+    pub email_enabled: bool,
 }
 
 /// Every page the renderer may answer, by surface, with why it needs no session. `route_guard`

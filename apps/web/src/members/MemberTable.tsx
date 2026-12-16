@@ -1,37 +1,36 @@
+import { Trans, useTranslation } from "react-i18next";
+import { translate } from "../i18n/workspaceAdmin";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useState, type ReactNode } from "react";
-import { distinctContactEmail, hasDisplayName, memberLabel } from "../people/personRecord";
+import { distinctContactEmail, hasDisplayName } from "../people/personRecord";
+import { memberLabel } from "./memberText";
 import { DateText } from "../ui/DateText";
 import { ContentStack, ItemLines, RegisterTable, RowHoverActions, RowSection, RowSections, TightStack } from "../ui/layout";
 import { Person } from "../ui/Person";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { CheckTimestamp } from "../WorkspaceOverview";
-import { endMembershipLabel, memberState, newLinkLabel, signInLinkSummary, unusedLinkLabel } from "./signInLinkText";
+import { endMembershipLabel, memberState, newLinkLabel, signInSummary, unusedLinkLabel } from "./signInLinkText";
 import { memberRoles, memberStandings, presetLabels, type MemberRow, type MemberStanding, type MemberStandingTotals, type SignInMethod } from "./transport";
 
 export type MemberAction = "role" | "presets" | "code" | "deactivate";
 
-const standingLabels: Record<MemberStanding, string> = {
-  needsAction: "Needs action",
-  active: "Active",
-  deactivated: "Deactivated",
-};
-
 /** The loaded members by standing, in the list's order: those who need an action, the active, the deactivated. A standing nobody has is left out. */
 export function memberGroups(members: readonly MemberRow[]) {
   return memberStandings
-    .map((standing) => ({ standing, label: standingLabels[standing], members: members.filter((member) => member.standing === standing) }))
+    .map((standing) => ({ standing, label: translate(`members.${standing}`), members: members.filter((member) => member.standing === standing) }))
     .filter((group) => group.members.length > 0);
 }
 
 /** Accessible name of a row's action menu; the member ID is added only where people share a name. */
 export function memberActionsLabel(member: MemberRow, sharedNames: ReadonlySet<string>) {
   const name = memberLabel(member);
-  return sharedNames.has(name) ? `Actions for ${name} (${member.memberId})` : `Actions for ${name}`;
+  return sharedNames.has(name)
+    ? translate("members.sharedActions", { name, id: member.memberId })
+    : translate("members.actionsFor", { name });
 }
 
 /** The names that need the member ID beside them: those two members share, and "Name not set". */
@@ -49,13 +48,10 @@ function sharedMemberNames(members: readonly MemberRow[]) {
 /** How a stacked entry says the member signs in, with an unused code's expiry; nothing for an ended membership. */
 function signInDetail(member: MemberRow, method: SignInMethod): ReactNode {
   if (member.role === null) return null;
-  if (member.exampleRoster) return "Example roster";
-  if (method === "oidc") {
-    return member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Identity provider, invitation sent" : "Identity provider, not linked";
-  }
+  if (member.exampleRoster || method === "oidc") return signInSummary(member, method);
   return (
     <>
-      {signInLinkSummary(member)}
+      {signInSummary(member, method)}
       {member.codeExpiresAt && <>{"\u00a0· "}{unusedLinkLabel(member)} <CheckTimestamp value={member.codeExpiresAt} /></>}
     </>
   );
@@ -76,6 +72,7 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
   peekHref?: string;
   onOpenPeek?: (member: MemberRow) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const name = memberLabel(member);
   const nameNode = onOpenPeek && peekHref ? (
     <Link
@@ -95,14 +92,14 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
   );
   const exampleNote = showExampleTag && member.exampleRoster && member.role === null && (
     <Text type="supporting" color="secondary">
-      Example roster
+      {t("members.exampleRoster")}
     </Text>
   );
   return (
     <Person
       person={{ id: member.memberId, displayName: member.displayName ?? "", active: true }}
       nameContent={nameNode}
-      markers={isSelf ? "You" : undefined}
+      markers={isSelf ? t("members.you") : undefined}
       secondary={distinctContactEmail(member.displayName, member.contactEmail)}
       showId={showId}
       lines={(
@@ -126,7 +123,7 @@ function MemberIdentity({ member, method, isSelf, showId, showExampleTag, isNarr
 
 /** The role under the name: an operator's presets name what they do. */
 function narrowRole(member: MemberRow) {
-  if (!member.role) return "No role";
+  if (!member.role) return translate("members.noRole");
   return member.role === "operator" && member.presets?.length ? presetLabels(member.presets, member.customRoleName) : memberRoles[member.role];
 }
 
@@ -144,7 +141,7 @@ function MemberRetentionLine({ member }: { member: MemberRow }) {
   if (member.retentionDueAt) {
     return (
       <Text type="supporting" color="secondary" hasTabularNumbers>
-        Retention due <DateText value={member.retentionDueAt} />
+        <Trans ns="workspace-admin" i18nKey="members.retentionDate" components={{ date: <DateText value={member.retentionDueAt} /> }} />
       </Text>
     );
   }
@@ -154,10 +151,10 @@ function MemberRetentionLine({ member }: { member: MemberRow }) {
 function narrowRetentionSummary(member: MemberRow): ReactNode {
   if (member.role !== null) return null;
   if (member.tombstonedAt) {
-    return <>Tombstoned <DateText value={member.tombstonedAt} /></>;
+    return <Trans ns="workspace-admin" i18nKey="members.tombstoneDate" components={{ date: <DateText value={member.tombstonedAt} /> }} />;
   }
   if (member.retentionDueAt) {
-    return <>Retention due <DateText value={member.retentionDueAt} /></>;
+    return <Trans ns="workspace-admin" i18nKey="members.retentionDate" components={{ date: <DateText value={member.retentionDueAt} /> }} />;
   }
   return null;
 }
@@ -177,32 +174,30 @@ function narrowDetail(member: MemberRow, signIn: ReactNode): ReactNode {
 }
 
 function LastSignIn({ member }: { member: MemberRow }) {
+  const { t } = useTranslation("workspace-admin");
   return member.lastSignedInAt
-    ? <>Last sign-in <CheckTimestamp value={member.lastSignedInAt} /></>
-    : <>Not signed in yet</>;
+    ? <Trans ns="workspace-admin" i18nKey="members.lastSignInDate" components={{ date: <CheckTimestamp value={member.lastSignedInAt} /> }} />
+    : <>{t("members.notSignedIn")}</>;
 }
 
 /** Whether the member's latest identity provider sign-in used a second factor; nothing when unknown. */
 function twoFactorText(member: MemberRow): string | null {
   if (member.secondFactor == null) return null;
-  return member.secondFactor ? "Used" : "Not used";
+  return member.secondFactor ? translate("members.used") : translate("members.notUsed");
 }
 
 /** The same fact on a stacked entry, where it has no column header to explain it. */
 function narrowTwoFactor(member: MemberRow, method: SignInMethod): string | null {
   if (method !== "oidc" || member.secondFactor == null) return null;
-  return member.secondFactor ? "Signed in with a second factor" : "Signed in without a second factor";
+  return member.secondFactor ? translate("members.signedInWithFactor") : translate("members.signedInWithoutFactor");
 }
 
 function SignIn({ member, method }: { member: MemberRow; method: SignInMethod }) {
-  if (member.role === null) return <Text color="secondary">Not available</Text>;
-  if (member.exampleRoster) return <Text color="secondary">Example roster</Text>;
-  if (method === "oidc") {
-    return <Text>{member.identityLinked ? "Identity provider, linked" : member.codeExpiresAt ? "Identity provider, invitation sent" : "Identity provider, not linked"}</Text>;
-  }
+  if (member.role === null || member.exampleRoster) return <Text color="secondary">{signInSummary(member, method)}</Text>;
+  if (method === "oidc") return <Text>{signInSummary(member, method)}</Text>;
   return (
     <TightStack>
-      <Text>{signInLinkSummary(member)}</Text>
+      <Text>{signInSummary(member, method)}</Text>
       {member.codeExpiresAt && (
         <Text type="supporting">{unusedLinkLabel(member)} <CheckTimestamp value={member.codeExpiresAt} /></Text>
       )}
@@ -234,6 +229,7 @@ export default function MemberTable({
   onOpenPeek?: (member: MemberRow) => void;
   onAction: (member: MemberRow, action: MemberAction) => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const peekStanding = members.find((member) => member.memberId === activePeekId)?.standing;
   // Deactivated members need no decision, so their group starts folded; the group of the open record opens.
   const [openGroups, setOpenGroups] = useState<Partial<Record<MemberStanding, boolean>>>(
@@ -251,7 +247,7 @@ export default function MemberTable({
     && members.some((member) => !member.exampleRoster);
   const actions: TableColumn<MemberRow> = {
     key: "actions",
-    header: <VisuallyHidden>Actions</VisuallyHidden>,
+    header: <VisuallyHidden>{t("members.actions")}</VisuallyHidden>,
     width: pixel(56),
     align: "end",
     renderCell: (member) => member.role && !member.exampleRoster && (
@@ -261,8 +257,8 @@ export default function MemberTable({
           label={memberActionsLabel(member, sharedNames)}
           alignment="end"
           items={[
-            { label: "Change role", onClick: () => onAction(member, "role") },
-            ...(member.role === "operator" ? [{ label: "Change permissions", onClick: () => onAction(member, "presets") }] : []),
+            { label: t("members.changeRole"), onClick: () => onAction(member, "role") },
+            ...(member.role === "operator" ? [{ label: t("members.changePermissions"), onClick: () => onAction(member, "presets") }] : []),
             ...(method === "accessCode" || !member.identityLinked
               ? [{ label: newLinkLabel(member), onClick: () => onAction(member, "code") }]
               : []),
@@ -277,7 +273,7 @@ export default function MemberTable({
   };
   const memberColumn: TableColumn<MemberRow> = {
     key: "member",
-    header: "Member",
+    header: t("members.member"),
     width: proportional(3, { minWidth: 0 }),
     renderCell: (member) => (
       <MemberIdentity
@@ -295,13 +291,13 @@ export default function MemberTable({
   };
   const signInColumn: TableColumn<MemberRow> = {
     key: "signIn",
-    header: "Sign-in",
+    header: t("members.signIn"),
     width: proportional(2, { minWidth: 0 }),
     renderCell: (member) => <SignIn member={member} method={method} />,
   };
   const twoFactorColumn: TableColumn<MemberRow> = {
     key: "twoFactor",
-    header: "Two-factor",
+    header: t("members.twoFactor"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (member) => twoFactorText(member) && <Text>{twoFactorText(member)}</Text>,
   };
@@ -311,7 +307,7 @@ export default function MemberTable({
     memberColumn,
     {
       key: "status",
-      header: "Status",
+      header: t("members.status"),
       width: proportional(2, { minWidth: 0 }),
       renderCell: (member) => (
         <TightStack>
@@ -345,7 +341,7 @@ export default function MemberTable({
   const narrowColumns: TableColumn<MemberRow>[] = [
     {
       key: "member",
-      header: "Member",
+      header: t("members.member"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (member) => (
         <MemberIdentity

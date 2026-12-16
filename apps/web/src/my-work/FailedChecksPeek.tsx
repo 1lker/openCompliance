@@ -1,3 +1,5 @@
+import { Trans, useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -9,6 +11,7 @@ import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { Identifier } from "../ui/Identifier";
 import { Facts, ListRow, Rows } from "../ui/layout";
+import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { workRowHref } from "./transport";
 import type { OpenItem, QueueRow } from "./WorkTable";
@@ -23,6 +26,7 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
   onOpen: OpenItem;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
   const { provider, targetId, checks } = group;
   const [selected, setSelected] = useState(() => new Set<string>());
   const toast = useActionToast();
@@ -32,9 +36,9 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
   async function copyLinks() {
     try {
       await navigator.clipboard.writeText(links.join("\n"));
-      toast.done("Check links copied.");
+      toast.done(t("myWork.checks.copied"));
     } catch {
-      toast.failed("Could not copy links. Download the selected checks instead.");
+      toast.failed(t("myWork.checks.copyFailed"));
     }
   }
 
@@ -51,7 +55,7 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
 
   return (
     <PeekPanel
-      title={`${checks.length} failed checks`}
+      title={t("myWork.checks.count", { count: checks.length, value: formatInlineCount(checks.length) })}
       mark={{ kind: "connector", id: provider }}
       subtitle={providerDisplay[provider].label}
       size="default"
@@ -59,29 +63,34 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
       onClose={onClose}
       footer={(
         <>
-          <Button label="Copy links" variant="secondary" isDisabled={!chosen.length} onClick={() => void copyLinks()} />
-          <Button label="Download JSON" variant="primary" isDisabled={!chosen.length} onClick={download} />
+          <Button label={t("myWork.checks.copy")} variant="secondary" isDisabled={!chosen.length} onClick={() => void copyLinks()} />
+          <Button label={t("myWork.checks.download")} variant="primary" isDisabled={!chosen.length} onClick={download} />
         </>
       )}
     >
       <Facts placement="peek">
-        <MetadataListItem label="Target ID"><Identifier value={targetId} label="account ID" isWhole /></MetadataListItem>
+        <MetadataListItem label={t("myWork.checks.targetId")}><Identifier value={targetId} label={t("myWork.checks.accountId")} isWhole /></MetadataListItem>
         {group.targetName !== targetId && (
-          <MetadataListItem label="Account">{group.targetName}</MetadataListItem>
+          <MetadataListItem label={t("myWork.checks.account")}>{group.targetName}</MetadataListItem>
         )}
       </Facts>
+      <PeekBlock title={t("panelSections.checks")}>
       <CheckboxInput
-        label={`Select all (${chosen.length} selected)`}
+        label={t("myWork.checks.selectAll", { value: formatInlineCount(chosen.length) })}
         value={chosen.length === checks.length || (chosen.length > 0 && "indeterminate")}
         onChange={(checked) => setSelected(new Set(checked ? checks.map((check) => check.rowKey) : []))}
       />
-      <Rows aria-label="Failed checks">
+      <Rows aria-label={t("myWork.checks.failed")}>
         {checks.map((check) => (
           <ListRow
             key={check.rowKey}
             title={check.title}
             meta={check.waitingSince ? (
-              <Text type="supporting" color="secondary">Checked <DateText value={check.waitingSince} /></Text>
+              <Text type="supporting" color="secondary">
+                <Trans ns="workspace-admin" i18nKey="myWork.date.checkedOn"
+                  components={{ date: <DateText value={check.waitingSince} /> }}
+                />
+              </Text>
             ) : undefined}
             href={workRowHref(check, check.group, access)}
             onActivate={() => {
@@ -90,7 +99,7 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
             }}
             selection={(
               <CheckboxInput
-                label={`Select ${check.title}`}
+                label={t("myWork.row.select", { title: check.title })}
                 isLabelHidden
                 value={selected.has(check.rowKey)}
                 onChange={(checked) => setSelected((previous) => {
@@ -104,6 +113,7 @@ export function FailedChecksPeek({ group, access, onOpen, onClose }: {
           />
         ))}
       </Rows>
+      </PeekBlock>
     </PeekPanel>
   );
 }

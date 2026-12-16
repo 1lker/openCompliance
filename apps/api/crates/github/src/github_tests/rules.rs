@@ -133,7 +133,7 @@ pub const ORGANIZATION_TWO_FACTOR: RuleIdentity = rule(
 
 pub const CODE_SCANNING: RuleIdentity = rule(
     "github.code-scanning-enabled",
-    "github.code-scanning-enabled@1",
+    "github.code-scanning-enabled@2",
     &[
         "metadata:read",
         "administration:read",
@@ -142,6 +142,12 @@ pub const CODE_SCANNING: RuleIdentity = rule(
     "Code scanning on",
     "Code scanning runs on the default branch of every selected repository.",
 );
+
+/// Historical receipts could fail when neither source showed scanning.
+pub const CODE_SCANNING_V1: RuleIdentity = RuleIdentity {
+    version: "github.code-scanning-enabled@1",
+    ..CODE_SCANNING
+};
 
 pub const MEMBERS_TWO_FACTOR: RuleIdentity = rule(
     "github.members-without-2fa",
@@ -421,13 +427,22 @@ pub const CATALOG: [CatalogRule; 22] = [
         rule: CODE_SCANNING,
         resource_scope: "The default branch of every repository selected for the GitHub connection.",
         how_to_fix: "Turn on code scanning default setup in the repository's Code security settings, or run a code scanning workflow on the default branch. When evidence is insufficient, accept the Administration (read) permission for the GitHub App, which reads default setup, and Code scanning alerts (read), which lists the analyses; on private and internal repositories code scanning also needs GitHub Code Security.",
-        versions: &[RuleVersion {
-            version: CODE_SCANNING.version,
-            checks: "Whether code scanning default setup is configured on the repository, read with Administration (read), and whether any code scanning analysis of the default branch exists, as advanced setup uploads them, listed with Code scanning alerts (read).",
-            passes_when: "Default setup is configured, or at least one code scanning analysis of the default branch exists.",
-            fails_when: "Default setup is not configured and GitHub reports no code scanning analysis of the default branch, or GitHub reports that code scanning is not enabled for the repository.",
-            insufficient_when: "Neither passes and default setup or the analyses could not be read, for example because the GitHub App has not been granted Administration (read) or Code scanning alerts (read) or GitHub limited requests.",
-        }],
+        versions: &[
+            RuleVersion {
+                version: CODE_SCANNING.version,
+                checks: "Whether code scanning default setup is configured on the repository, read with Administration (read), and whether any code scanning analysis of the default branch exists, as advanced setup uploads them, listed with Code scanning alerts (read).",
+                passes_when: "Default setup is configured or a default branch analysis exists, and GitHub does not report scanning disabled or unavailable on the plan.",
+                fails_when: "Never. This test requires evidence that code scanning is on.",
+                insufficient_when: "Code scanning is off, unavailable on the plan or cannot be confirmed, for example because the GitHub App has not been granted Administration (read) or Code scanning alerts (read) or GitHub limited requests.",
+            },
+            RuleVersion {
+                version: CODE_SCANNING_V1.version,
+                checks: "Whether code scanning default setup is configured on the repository, read with Administration (read), and whether any code scanning analysis of the default branch exists, as advanced setup uploads them, listed with Code scanning alerts (read).",
+                passes_when: "Default setup is configured, or at least one code scanning analysis of the default branch exists.",
+                fails_when: "Default setup is not configured and GitHub reports no code scanning analysis of the default branch, or GitHub reports that code scanning is not enabled for the repository.",
+                insufficient_when: "Neither passes and default setup or the analyses could not be read, for example because the GitHub App has not been granted Administration (read) or Code scanning alerts (read) or GitHub limited requests.",
+            },
+        ],
     },
     CatalogRule {
         rule: MEMBERS_TWO_FACTOR,

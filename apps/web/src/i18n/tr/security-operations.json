@@ -214,7 +214,8 @@
       "verified": "Doğrulandı",
       "closed": "Kapalı",
       "not_relevant": "İlgisiz"
-    }
+    },
+    "properties": "Özellikler"
   },
   "common": {
     "refresh": "Yenile",
@@ -1121,7 +1122,19 @@
     "csvReferences": "Her biri en fazla {{textMax}} karakterden oluşan en fazla {{itemsMax}} referans girin.",
     "csvExternalKey": "Harici anahtar en fazla {{titleMax}} karakter olmalıdır.",
     "csvDuplicate": "“{{value}}” harici anahtarı CSV dosyasında birden fazla kez kullanılmış.",
-    "searchNarrow": "Başlık / CVE"
+    "searchNarrow": "Başlık / CVE",
+    "reviewStepShort": "Adım 2/2 · Önizlemeyi inceleyin",
+    "ownershipAndScope": "Sahiplik ve kapsam",
+    "proposal": "Öneri",
+    "addEngagement": "Denetim çalışması ekle",
+    "sectionRecorded": "Kaydedilen",
+    "basics": "Temel bilgiler",
+    "sourceAndReferences": "Kaynak ve referanslar",
+    "file": "Dosya",
+    "options": "Seçenekler",
+    "currentPolicy": "Geçerli politika",
+    "fixByDays": "Düzeltme süreleri (gün)",
+    "scans": "Taramalar"
   },
   "changes": {
     "hoursRule": "Saat sayısını pozitif bir tam sayı olarak girin (en az 1).",
@@ -1574,7 +1587,12 @@
     "checklistStep4": "4. Başka bir operatörden bağımsız onay alın (standart değişiklikler için ön onay alın).",
     "checklistStep5": "5. Uygulamayı, değişiklik sonrası doğrulamayı ve destekleyici kanıtları kaydedin.",
     "checklistStep6": "6. İnceleme ve doğrulama tamamlandığında değişiklik kaydını kapatın.",
-    "searchNarrow": "Değişiklik ara"
+    "searchNarrow": "Değişiklik ara",
+    "sectionBasics": "Temel bilgiler",
+    "sectionPlanning": "Planlama",
+    "sectionRiskAndRollback": "Risk ve geri alma",
+    "sourceAndFile": "Kaynak ve dosya",
+    "rows": "Satırlar"
   },
   "prowler": {
     "scans": "Prowler taramaları",
@@ -1646,7 +1664,8 @@
       "sizeLimit": "En büyük dosya boyutu",
       "report": "Prowler JSON-OCSF raporu",
       "chooseReport": "JSON-OCSF raporu seçin",
-      "deduplication": "Aynı dosyayı tekrar yüklemek yinelenen kayıt oluşturmaz."
+      "deduplication": "Aynı dosyayı tekrar yüklemek yinelenen kayıt oluşturmaz.",
+      "noCredentials": "AWS kimlik bilgileri saklanmaz ve kullanılmaz."
     },
     "editSettings": {
       "invalidAccount": "12 haneli AWS hesap kimliğini girin.",

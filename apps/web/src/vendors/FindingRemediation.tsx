@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { translate } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -27,20 +29,20 @@ import { TextLink } from "../ui/layout/TextLink";
 export type DecisionCopy = AssignCopy & { closeSubtitle: string };
 
 const VENDOR_COPY: DecisionCopy = {
-  openTitle: "Open item",
-  subtitle: "The owner resolves the vendor finding by the due date.",
-  severityDescription: "Sets the default due date, counted from the review date.",
-  dueDescription: "Today or later. Fixed once this item is recorded.",
-  itemNoun: "item",
-  closeSubtitle: "Record why this vendor finding can close.",
+  get openTitle() { return translate("openItem"); },
+  get subtitle() { return translate("ownerResolution"); },
+  get severityDescription() { return translate("defaultDueDate"); },
+  get dueDescription() { return translate("dueDateHint"); },
+  get itemNoun() { return translate("item"); },
+  get closeSubtitle() { return translate("closureHint"); },
 };
 
 /** What the line of a remediation item that closes by decision shows. */
 export type DecisionItem = Pick<RemediationTask, "id" | "status" | "owner" | "unowned" | "severity" | "dueOn" | "overdue" | "closureNote">;
 
 const CLOSE_FAILURE: Record<"conflict" | "failed", string> = {
-  conflict: "The item changed since you opened it. Close this dialog and try again.",
-  failed: "The item could not be closed. Try again.",
+  get conflict() { return translate("itemChanged"); },
+  get failed() { return translate("closeFailed"); },
 };
 
 /** What the line of an item shows, so that focus can wait for the state a save produced. */
@@ -62,6 +64,7 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const riskHref = isProgramRecordId(finding.riskId) && !isRoleRestricted(access, "risk-register")
     ? riskRecordHref(finding.riskId)
     : undefined;
@@ -81,7 +84,7 @@ export function FindingRemediation({ finding, access, linked, onSaved, onAccessC
         {finding.title}
         {finding.riskTitle && (
           <Text type="supporting" color="secondary">
-            {" · Risk: "}
+            {tVendor("riskLink")}
             {riskHref ? (
               <TextLink href={riskHref} type="inherit">
                 {finding.riskTitle}
@@ -119,6 +122,7 @@ export function DecisionRemediation({
   /** The record's own line above the item. */
   children?: ReactNode;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const [drawer, setDrawer] = useState<"assign" | "close" | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const line = useRef<HTMLDivElement>(null);
@@ -191,7 +195,7 @@ export function DecisionRemediation({
       request.current = null;
       savingRef.current = true;
       setSaved(stateOf(task));
-      onSaved(open ? "Owner changed." : "Remediation item opened.");
+      onSaved(open ? tVendor("ownerChanged") : tVendor("remediationItemOpened"));
       return null;
     } catch (error) {
       if (authFailure(error)) return "failed";
@@ -206,24 +210,24 @@ export function DecisionRemediation({
       person={(
         <Person
           person={open && item.unowned ? null : item.owner}
-          secondary="Owner"
+          secondary={tVendor("owner")}
           operator={active && item.unowned && operator ? false : undefined}
           inline
         />
       )}
-      due={active ? <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix="Due" /> : undefined}
+      due={active ? <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix={tVendor("due")} /> : undefined}
       menu={manages && open ? (
-        <MoreMenu ref={menu} label="More actions for the remediation item" alignment="end" items={[
-          { id: "assign", label: "Change owner", onClick: () => { savingRef.current = false; setDrawer("assign"); } },
-          { id: "close", label: "Close item", onClick: () => { savingRef.current = false; setDrawer("close"); } },
+        <MoreMenu ref={menu} label={tVendor("moreActionsForTheRemediationItem")} alignment="end" items={[
+          { id: "assign", label: tVendor("changeOwner"), onClick: () => { savingRef.current = false; setDrawer("assign"); } },
+          { id: "close", label: tVendor("closeItem"), onClick: () => { savingRef.current = false; setDrawer("close"); } },
         ]} />
       ) : undefined}
     >
       {sourceKind === "vendor_finding" && item.status === "fixed" && (
         <Text color="secondary">
           {canVerify
-            ? "Fix recorded — verify or send back from My work."
-            : "Program management verifies the fix."}
+            ? tVendor("verifyFix")
+            : tVendor("managementVerifies")}
         </Text>
       )}
       {item.closureNote && <Text type="supporting" color="secondary">{item.closureNote}</Text>}
@@ -231,7 +235,7 @@ export function DecisionRemediation({
   ) : null;
 
   const openAction = !item && manages ? (
-    <Button label="Open item" variant="ghost" onClick={() => { savingRef.current = false; setDrawer("assign"); }} />
+    <Button label={tVendor("openItem")} variant="ghost" onClick={() => { savingRef.current = false; setDrawer("assign"); }} />
   ) : null;
 
   return (
@@ -261,7 +265,7 @@ export function DecisionRemediation({
               savingRef.current = true;
               setDrawer(null);
               setSaved(stateOf(closed));
-              onSaved("Remediation item closed.");
+              onSaved(tVendor("remediationItemClosed"));
             }} />
         )}
       </OverlayPresence>
@@ -279,10 +283,11 @@ function CloseItemDialog({ taskId, subtitle, access, returnFocusFallbackRef, onC
   onClosed: (task: RemediationTask) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t: tVendor } = useTranslation("vendors");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<keyof typeof CLOSE_FAILURE | null>(null);
-  const missing = note.trim() ? null : "Write why the item can close.";
+  const missing = note.trim() ? null : tVendor("closureRequired");
 
   async function submit() {
     if (missing || busy) return;
@@ -301,11 +306,11 @@ function CloseItemDialog({ taskId, subtitle, access, returnFocusFallbackRef, onC
   }
 
   return (
-    <FormDialog title="Close item" subtitle={subtitle}
-      onClose={onClose} onSubmit={() => void submit()} submitLabel="Close item" isSubmitting={busy}
+    <FormDialog title={tVendor("closeItem")} subtitle={subtitle}
+      onClose={onClose} onSubmit={() => void submit()} submitLabel={tVendor("closeItem")} isSubmitting={busy}
       disabledReason={missing ?? undefined} error={failure ? CLOSE_FAILURE[failure] : undefined}
       returnFocusFallbackRef={returnFocusFallbackRef}>
-      <TextArea label="Note" value={note} onChange={setNote} rows={4} isRequired isDisabled={busy} />
+      <TextArea label={tVendor("note")} value={note} onChange={setNote} rows={4} isRequired isDisabled={busy} />
     </FormDialog>
   );
 }

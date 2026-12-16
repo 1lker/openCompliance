@@ -1,3 +1,5 @@
+import { useTranslation } from "react-i18next";
+import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -5,23 +7,14 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { TITLE_MAX } from "../shared/limits";
 import { ItemLines } from "../ui/layout";
+import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { readInvitationList, skippedReasons, type InvitedPerson } from "./bulkInvite";
+import { readInvitationList, type InvitedPerson } from "./bulkInvite";
 import PresetChoices from "./PresetChoices";
 import { memberRoles, type MemberPreset, type MemberRole, type NewMember, type SignInMethod } from "./transport";
-import { emptyDraft, validateDraft, type AddMemberDraft, type MemberFieldErrors } from "./validation";
-
-/** What each role is for, so whoever adds a member can tell an internal operator from the external roles. */
-const roleDescriptions: Record<keyof typeof memberRoles, string> = {
-  operator: "Someone on your team. You choose what they can do next.",
-  reviewer: "An external auditor. Sees only what you share in an audit engagement.",
-  tester: "An external penetration tester. Records the findings of their test.",
-  participant: "An employee who acknowledges assigned policies and records changes.",
-};
-
-const roleOptions = (Object.keys(memberRoles) as (keyof typeof memberRoles)[])
-  .map((value) => ({ value, label: memberRoles[value], description: roleDescriptions[value] }));
+import { emptyDraft, validateDraft, type AddMemberDraft } from "./validation";
 
 function fieldStatus(message: string | undefined) {
   return message ? { type: "error" as const, message } : undefined;
@@ -29,10 +22,6 @@ function fieldStatus(message: string | undefined) {
 
 /** Several people to invite at once, all with the same role and permissions. */
 export type BulkInvitation = { people: InvitedPerson[]; role: MemberRole; presets: readonly MemberPreset[] };
-
-function plural(count: number, one: string, many: string) {
-  return `${count} ${count === 1 ? one : many}`;
-}
 
 export default function AddMemberDialog({ isOpen = true, method, busy, error, progress, onSubmit, onSubmitMany, onClose }: {
   isOpen?: boolean;
@@ -45,12 +34,18 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
   onSubmitMany: (invitation: BulkInvitation) => void;
   onClose: () => void;
 }) {
+  const { t } = useTranslation("workspace-admin");
+  const roleOptions = Object.entries(memberRoles)
+    .map(([value, label]) => ({ value, label, description: t(`members.description.${value}`) }));
   const [draft, setDraft] = useState<AddMemberDraft>(emptyDraft);
-  const [errors, setErrors] = useState<MemberFieldErrors>({});
+  const [invalidFields, setInvalidFields] = useState<string[]>([]);
+  const validation = validateDraft(draft, method, (key) =>
+    t(`members.validation.${key}`, { limit: formatInlineCount(TITLE_MAX) }));
+  const fieldError = (field: keyof AddMemberDraft) => invalidFields.includes(field) ? validation.errors?.[field] : undefined;
   const [mode, setMode] = useState<"one" | "many">("one");
   const [listText, setListText] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [listError, setListError] = useState("");
+  const [listErrorKey, setListErrorKey] = useState("");
   const list = useMemo(() => readInvitationList(listText), [listText]);
   const [focusInvalid, setFocusInvalid] = useState(0);
   const form = useRef<HTMLFormElement>(null);
@@ -60,49 +55,44 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
   useEffect(() => {
     if (!isOpen) return;
     setDraft(emptyDraft);
-    setErrors({});
+    setInvalidFields([]);
     setMode("one");
     setListText("");
     setFile(null);
-    setListError("");
+    setListErrorKey("");
   }, [isOpen]);
   const update = (field: Exclude<keyof AddMemberDraft, "presets">) => (value: string | null) => {
     setDraft((current) => ({ ...current, [field]: value ?? undefined }));
-    setErrors((current) => ({ ...current, [field]: undefined }));
+    setInvalidFields((current) => current.filter((key) => key !== field));
   };
 
   const choosePresets = (presets: MemberPreset[]) => {
     setDraft((current) => ({ ...current, presets }));
-    setErrors((current) => ({ ...current, presets: undefined }));
+    setInvalidFields((current) => current.filter((key) => key !== "presets"));
   };
 
   const check = (field: Exclude<keyof AddMemberDraft, "presets">) => () => {
     const value = draft[field];
     if (!value?.trim()) return;
-    const message = validateDraft(draft, method).errors?.[field];
-    if (message) setErrors((current) => ({ ...current, [field]: message }));
+    if (validation.errors?.[field]) setInvalidFields((current) => current.includes(field) ? current : [...current, field]);
   };
 
   function chooseFile(next: File | File[] | null) {
     const chosen = Array.isArray(next) ? next[0] ?? null : next;
     setFile(chosen);
-    setListError("");
+    setListErrorKey("");
     if (!chosen) {
       setListText("");
       return;
     }
-    chosen.text().then(setListText, () => setListError("Could not read the file. Choose it again, or paste the list."));
+    chosen.text().then(setListText, () => setListErrorKey("members.readFailed"));
   }
 
   function submitMany() {
-    const roleError = !draft.role || !(draft.role in memberRoles) ? "Choose a role." : undefined;
-    const presetError = draft.role === "operator" && !draft.presets.length ? "Choose at least one permission." : undefined;
-    const peopleError = list.people.length === 0
-      ? "Enter at least one email address, or load them from a CSV file."
-      : "";
-    if (roleError || presetError || peopleError) {
-      setErrors({ role: roleError, presets: presetError });
-      setListError(peopleError);
+    const invalid = (["role", "presets"] as const).filter((field) => validation.errors?.[field]);
+    if (invalid.length || list.people.length === 0) {
+      setInvalidFields(invalid);
+      setListErrorKey(list.people.length === 0 ? "members.missingList" : "");
       setFocusInvalid((count) => count + 1);
       return;
     }
@@ -115,13 +105,12 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
       submitMany();
       return;
     }
-    const result = validateDraft(draft, method);
-    if (result.errors) {
-      setErrors(result.errors);
+    if (validation.errors) {
+      setInvalidFields(Object.keys(validation.errors));
       setFocusInvalid((count) => count + 1);
       return;
     }
-    onSubmit(result.input);
+    onSubmit(validation.input);
   }
 
   const isDirty = listText.trim() !== "" || (Object.keys(emptyDraft) as (keyof AddMemberDraft)[]).some((field) =>
@@ -131,62 +120,74 @@ export default function AddMemberDialog({ isOpen = true, method, busy, error, pr
       : draft[field] !== emptyDraft[field],
   );
   return (
-    <FormDrawer isOpen={isOpen} title={mode === "many" ? "Add members" : "Add member"} size={draft.role === "operator" ? "wide" : "default"}
-      subtitle={mode === "many"
-        ? "Each person gets their own invitation link. It works once, for 7 days."
-        : method === "accessCode"
-          ? "You get an invitation link to send them. It works once, for 7 days."
-          : "You get an invitation link to send them. Their first sign-in through your identity provider links their account."}
+    <FormDrawer
+      cancelLabel={t("cancel")} isOpen={isOpen} title={mode === "many" ? t("members.addMany") : t("members.add")} size={draft.role === "operator" ? "wide" : "default"}
       onClose={onClose} onSubmit={submit}
-      submitLabel={mode === "many"
-        ? progress ? `Adding ${progress.done + 1} of ${progress.total}` : list.people.length > 1 ? `Add ${list.people.length} members` : "Add member"
-        : "Add member"}
+      submitLabel={mode === "many" && progress
+        ? t("members.progress", { current: formatInlineCount(progress.done + 1), total: formatInlineCount(progress.total) })
+        : mode === "many" && list.people.length > 0
+          ? t("members.addCount", { count: list.people.length, value: formatInlineCount(list.people.length) })
+          : t("members.add")}
       isSubmitting={busy} isDirty={isDirty} error={error || undefined} formRef={form}>
-      <SegmentedControl label="How many people" value={mode} isDisabled={busy}
-        onChange={(next) => { setMode(next === "many" ? "many" : "one"); setErrors({}); setListError(""); }}>
-        <SegmentedControlItem value="one" label="One person" />
-        <SegmentedControlItem value="many" label="Several people" />
+      <FormSection title={t("members.invitation")}
+        description={mode === "many"
+          ? t("members.manyHint")
+          : method === "accessCode"
+            ? t("members.linkHint")
+            : t("members.oidcHint")}>
+      <SegmentedControl label={t("members.howMany")} value={mode} isDisabled={busy}
+        onChange={(next) => { setMode(next === "many" ? "many" : "one"); setInvalidFields([]); setListErrorKey(""); }}>
+        <SegmentedControlItem value="one" label={t("members.one")} />
+        <SegmentedControlItem value="many" label={t("members.many")} />
       </SegmentedControl>
       {mode === "one" ? (
         <>
-          <TextInput label="Display name" value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired
-            hasAutoFocus isDisabled={busy} autoComplete="off" status={fieldStatus(errors.displayName)} />
-          <TextInput label="Contact email" type="email" value={draft.contactEmail} onChange={update("contactEmail")} onBlur={check("contactEmail")}
-            isOptional isDisabled={busy} autoComplete="off" inputMode="email" status={fieldStatus(errors.contactEmail)} />
+          <FieldPair>
+          <TextInput label={t("members.displayName")} value={draft.displayName} onChange={update("displayName")} onBlur={check("displayName")} isRequired
+            hasAutoFocus isDisabled={busy} autoComplete="off" status={fieldStatus(fieldError("displayName"))} />
+          <TextInput label={t("members.contactEmail")} type="email" value={draft.contactEmail} onChange={update("contactEmail")} onBlur={check("contactEmail")}
+            isOptional isDisabled={busy} autoComplete="off" inputMode="email" status={fieldStatus(fieldError("contactEmail"))} />
+          </FieldPair>
         </>
       ) : (
         <>
-          <TextArea label="People" rows={6} value={listText} isDisabled={busy}
-            description="One per line: an email, or a name and an email."
-            onChange={(next) => { setListText(next); setListError(""); }}
-            status={fieldStatus(listError || undefined)} />
-          <FileInput label="Load from a CSV file" isLabelHidden placeholder="Load from a CSV file" accept=".csv,text/csv,text/plain"
+          <TextArea label={t("members.people")} rows={6} value={listText} isDisabled={busy}
+            description={t("members.onePerLine")}
+            onChange={(next) => { setListText(next); setListErrorKey(""); }}
+            status={fieldStatus(listErrorKey ? t(listErrorKey) : undefined)} />
+          <FileInput label={t("members.csv")} isLabelHidden placeholder={t("members.csv")} accept=".csv,text/csv,text/plain"
             value={file} isDisabled={busy} onChange={chooseFile} />
           {list.skipped.length > 0 && (
             <ItemLines>
               <Text type="supporting" color="secondary" role="status">
-                {plural(list.skipped.length, "line", "lines")} skipped
+                {t("members.skipped.count", { count: list.skipped.length, value: formatInlineCount(list.skipped.length) })}
               </Text>
               {list.skipped.map((line) => (
                 <Text key={`${line.line}:${line.text}`} type="supporting" color="secondary">
-                  Line {line.line}: {skippedReasons[line.reason]}
+                  {t("members.skipped.line", {
+                    value: formatInlineCount(line.line),
+                    reason: t(`members.skipped.${line.reason}`, { limit: formatInlineCount(TITLE_MAX) }),
+                  })}
                 </Text>
               ))}
             </ItemLines>
           )}
         </>
       )}
-      <Selector label="Role" options={roleOptions} value={draft.role} onChange={update("role")} isRequired
-        isDisabled={busy} status={fieldStatus(errors.role)} />
-      {draft.role === "operator" && (
-        <PresetChoices value={draft.presets} error={errors.presets} busy={busy} onChange={choosePresets} />
-      )}
       {mode === "one" && method === "oidc" && (
-        <TextInput label="Identity provider subject" value={draft.oidcSubject} onChange={update("oidcSubject")} onBlur={check("oidcSubject")}
+        <TextInput label={t("members.oidcSubject")} value={draft.oidcSubject} onChange={update("oidcSubject")} onBlur={check("oidcSubject")}
           isOptional isDisabled={busy} autoComplete="off" autoCapitalize="none" hasSpellCheck={false}
-          description="Only when you know it. Without it, their first sign-in links their account."
-          status={fieldStatus(errors.oidcSubject)} />
+          description={t("members.oidcSubjectHint")}
+          status={fieldStatus(fieldError("oidcSubject"))} />
       )}
+      </FormSection>
+      <FormSection title={t("connections.access")}>
+      <Selector label={t("members.role")} options={roleOptions} value={draft.role} onChange={update("role")} isRequired
+        isDisabled={busy} status={fieldStatus(fieldError("role"))} />
+      {draft.role === "operator" && (
+        <PresetChoices value={draft.presets} error={fieldError("presets")} busy={busy} onChange={choosePresets} />
+      )}
+      </FormSection>
     </FormDrawer>
   );
 }

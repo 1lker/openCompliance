@@ -1,5 +1,6 @@
+import { useTranslation } from "react-i18next";
+import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Text } from "@astryxdesign/core/Text";
-import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import { TightStack } from "../ui/layout";
 import { LifecycleText } from "../ui/status/LifecycleText";
 import { StatusMark } from "../ui/status/StatusMark";
@@ -14,9 +15,13 @@ export function formatRatingPair(risk: Partial<Risk>, assessment: "inherent" | "
   const likelihood = assessment === "inherent" ? scores.likelihood : scores.residualLikelihood;
   const impact = assessment === "inherent" ? scores.impact : scores.residualImpact;
   if (!likelihood && !impact) return null;
-  const left = likelihood ? `${likelihoodScores[likelihood]} (${likelihood})` : "Likelihood not assessed";
-  const right = impact ? `${impactScores[impact]} (${impact})` : "impact not assessed";
-  return `${left} × ${right}`;
+  const left = likelihood
+    ? translate("risks.scored", { label: likelihoodScores[likelihood], score: formatInlineCount(likelihood) })
+    : translate("risks.noLikelihood");
+  const right = impact
+    ? translate("risks.scored", { label: impactScores[impact], score: formatInlineCount(impact) })
+    : translate("risks.noImpact");
+  return translate("risks.ratingPair", { likelihood: left, impact: right });
 }
 
 /** A frozen snapshot's rating, which records the low, medium or high levels only. */
@@ -25,17 +30,23 @@ export function formatLevelPair(
   impact: Risk["impact"] | undefined,
 ): string | null {
   if (!likelihood && !impact) return null;
-  const left = likelihood ? `${riskLevels[likelihood]} likelihood` : "Likelihood not assessed";
-  const right = impact ? `${riskLevels[impact]} impact` : "impact not assessed";
-  return `${left} × ${right}`;
+  const left = likelihood
+    ? translate("risks.levelLikelihood", { level: riskLevels[likelihood] })
+    : translate("risks.noLikelihood");
+  const right = impact
+    ? translate("risks.levelImpact", { level: riskLevels[impact] })
+    : translate("risks.noImpact");
+  return translate("risks.ratingPair", { likelihood: left, impact: right });
 }
 
 /** Concise rating phrase for single-fact slots: the likelihood and impact scores, `3 × 4`, as the matrix reads them. */
 export function riskRatingCompact(risk: Partial<Risk>): string | null {
   const { likelihood, impact } = riskScoresOf(risk);
-  if (likelihood && impact) return `${likelihood} × ${impact}`;
-  if (likelihood) return `Likelihood ${likelihood}`;
-  if (impact) return `Impact ${impact}`;
+  if (likelihood && impact) {
+    return translate("risks.ratingPair", { likelihood: formatInlineCount(likelihood), impact: formatInlineCount(impact) });
+  }
+  if (likelihood) return translate("risks.likelihoodScore", { score: formatInlineCount(likelihood) });
+  if (impact) return translate("risks.impactScore", { score: formatInlineCount(impact) });
   return null;
 }
 
@@ -45,10 +56,14 @@ export function treatmentActivitySummary(
 ): string | null {
   const controls = risk.treatmentControlCount ?? 0;
   const items = risk.treatmentItemCounts?.total ?? 0;
-  const parts: string[] = [];
-  if (controls > 0) parts.push(`${controls} ${controls === 1 ? "control" : "controls"}`);
-  if (items > 0) parts.push(`${items} ${items === 1 ? "item" : "items"}`);
-  return parts.length > 0 ? parts.join(", ") : null;
+  const controlCount = controls > 0
+    ? translate("risks.controlsCount", { count: controls, value: formatInlineCount(controls) })
+    : null;
+  const itemCount = items > 0
+    ? translate("risks.itemsCount", { count: items, value: formatInlineCount(items) })
+    : null;
+  if (controlCount && itemCount) return translate("risks.treatmentCounts", { controlCount, itemCount });
+  return controlCount ?? itemCount;
 }
 
 /** Treatment strategy label, or active treatment activity summary when no strategy is recorded yet. */
@@ -69,6 +84,7 @@ export function RiskTreatmentCell({
 }: {
   risk: Pick<Risk, "treatment" | "treatmentControlCount" | "treatmentItemCounts">;
 }) {
+  const { t } = useTranslation("policies-risks-checks");
   if (risk.treatment) {
     return <Text>{treatmentStrategies[risk.treatment.strategy]}</Text>;
   }
@@ -77,11 +93,11 @@ export function RiskTreatmentCell({
     return (
       <TightStack>
         <Text>{activity}</Text>
-        <Text type="supporting" color="secondary">Strategy not set</Text>
+        <Text type="supporting" color="secondary">{t("risks.strategyMissing")}</Text>
       </TightStack>
     );
   }
-  return <Text color="secondary">Not set</Text>;
+  return <Text color="secondary">{t("risks.notSet")}</Text>;
 }
 
 /** Whether a risk's active or review-due acceptance was approved without an independent approver. */
@@ -101,6 +117,7 @@ export function isSelfApprovedAcceptance(acceptance: Risk["acceptance"]): boolea
  * `isOneLine` (a register row's end slot) puts "No independent approver" beside the state instead of under it.
  */
 export function RiskStatusCell({ risk, isOneLine = false }: { risk: Risk; isOneLine?: boolean }) {
+  const { t } = useTranslation("policies-risks-checks");
   if (risk.closure) {
     return <LifecycleText kind="remediation" state="closed" />;
   }
@@ -113,25 +130,25 @@ export function RiskStatusCell({ risk, isOneLine = false }: { risk: Risk; isOneL
       const { state } = risk.acceptance;
       const singleOperator = isSelfApprovedAcceptance(risk.acceptance);
       const detail = ownerAccepted && state !== "approved" && state !== "review_due"
-        ? "owner signed off"
+        ? t("risks.ownerSignedOff")
         : undefined;
       if (singleOperator && isOneLine) {
-        return <LifecycleText kind="risk_acceptance" state={state} detail={NO_INDEPENDENT_APPROVER} />;
+        return <LifecycleText kind="risk_acceptance" state={state} detail={t("exceptions.noIndependentApprover")} />;
       }
       if (singleOperator) {
         return (
           <TightStack>
             <LifecycleText kind="risk_acceptance" state={state} />
-            <Text type="supporting" color="secondary">{NO_INDEPENDENT_APPROVER}</Text>
+            <Text type="supporting" color="secondary">{t("exceptions.noIndependentApprover")}</Text>
           </TightStack>
         );
       }
       return <LifecycleText kind="risk_acceptance" state={state} detail={detail} />;
     }
     if (ownerAccepted) {
-      return <LifecycleText kind="risk_acceptance" state="approved" detail="owner sign-off" />;
+      return <LifecycleText kind="risk_acceptance" state="approved" detail={t("risks.ownerApproval")} />;
     }
-    return <StatusMark form="attention" label="Needs acceptance" />;
+    return <StatusMark form="attention" label={t("risks.needsAcceptance")} />;
   }
   return <LifecycleText kind="record" state="active" />;
 }

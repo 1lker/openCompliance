@@ -207,6 +207,7 @@ function LinkedScopePeek({
     <PeekPanel
       title={detail?.entry.name ?? fallbackTitle}
       subtitle={detail ? t(`scope_${detail.entry.kind}`) : undefined}
+      status={detail ? <ScopeLifecycle entry={detail.entry} /> : undefined}
       isOpen
       wholeTimes
       focusKey={`scope:${entryId}`}
@@ -231,8 +232,6 @@ function LinkedScopePeek({
       ) : (
         <>
           <ContentStack>
-            <ScopeLifecycle entry={detail.entry} />
-            {detail.entry.description && <WrittenText as="p">{detail.entry.description}</WrittenText>}
             <Facts placement="peek">
               <MetadataListItem label={t("inScope")}>
                 <ScopeInScopeSummary detail={detail} />
@@ -248,6 +247,11 @@ function LinkedScopePeek({
               </MetadataListItem>
             </Facts>
           </ContentStack>
+          {detail.entry.description && (
+            <PeekBlock title={t("description")}>
+              <WrittenText as="p">{detail.entry.description}</WrittenText>
+            </PeekBlock>
+          )}
           {detail.periods.length > 0 && (
             <PeekBlock title={t("inScopePeriods")}>
               <Rows aria-label={t("inScopePeriods")}>
