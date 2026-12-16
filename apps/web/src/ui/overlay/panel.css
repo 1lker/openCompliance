@@ -296,6 +296,8 @@
 .oc-field-pair > .astryx-field,
 .oc-field-pair > .astryx-stack > .astryx-field:only-child {
   display: grid;
+  /* One column that may shrink: a date field's intrinsic width must not push the pair past its card at 360 px. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: subgrid;
   grid-row: span 3;
   row-gap: 0;
