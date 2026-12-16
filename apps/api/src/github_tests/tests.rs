@@ -2736,10 +2736,32 @@ fn outcome_by_rule(target: &Value) -> BTreeMap<String, String> {
         .collect()
 }
 
+async fn assert_insufficient_receipt(
+    test: &Harness,
+    target: &Value,
+    rule: &str,
+    permission: Option<&str>,
+) {
+    let entry = target["tests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["ruleId"] == rule)
+        .unwrap_or_else(|| panic!("missing {rule}"));
+    assert_eq!(entry["outcome"], "insufficient_evidence", "{entry}");
+    if let Some(permission) = permission {
+        let missing = entry["missingPermissions"].as_array().unwrap();
+        assert!(missing.contains(&json!(permission)), "{entry}");
+    }
+    let verified = alerts::replay_export(test, entry["checkId"].as_str().unwrap()).await;
+    assert_eq!(verified.outcome, Outcome::InsufficientEvidence, "{entry}");
+}
+
 #[tokio::test]
 #[ignore = "requires openssl and OPEN_COMPLIANCE_COLLECTION_POLICY_TEST_DATABASE_URL"]
 async fn run_now_records_every_test_per_selected_repository_and_names_missing_permissions() {
     let source = Synthetic::new(&["metadata", "pull_requests", CONTENTS]);
+    source.with(|github| github.visibility = "public");
     let test = harness(&source).await;
     let (status, before) = call(
         &test.router,
@@ -2777,6 +2799,35 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
         .map(|item| item["permission"].as_str().unwrap())
         .collect();
     assert!(missing.contains(&ADMINISTRATION), "{report}");
+    // Exercise all thirteen checks through collection, export and offline replay. Metadata
+    // shows a public repository, but the operator has not set the approved list yet.
+    let org = &report["organization"];
+    let repo = repository;
+    let dependabot = Some(rules::VULNERABILITY_ALERTS);
+    let scanning = Some(SECURITY_EVENTS);
+    let secrets = Some(rules::SECRET_SCANNING_ALERTS);
+    let administration = Some(ORGANIZATION_ADMINISTRATION);
+    for (target, rule, permission) in [
+        (org, rules::MEMBERS_TWO_FACTOR, Some(MEMBERS)),
+        (org, rules::COLLABORATORS_TWO_FACTOR, Some(MEMBERS)),
+        (org, rules::ORGANIZATION_OWNERS, Some(MEMBERS)),
+        (org, rules::ACCOUNTS_LINKED_TO_PEOPLE, Some(MEMBERS)),
+        (
+            org,
+            rules::DEFAULT_CODE_SECURITY_CONFIGURATION,
+            administration,
+        ),
+        (repo, rules::REPOSITORY_VISIBILITY, None),
+        (repo, rules::DEPENDABOT_CRITICAL, dependabot),
+        (repo, rules::DEPENDABOT_HIGH, dependabot),
+        (repo, rules::DEPENDABOT_MEDIUM_LOW, dependabot),
+        (repo, rules::CODE_SCANNING, scanning),
+        (repo, rules::CODE_SCANNING_CRITICAL_HIGH, scanning),
+        (repo, rules::SECRET_ALERTS_RESOLVED, secrets),
+        (repo, rules::SECURITY_ISSUES_RESOLVED, Some(rules::ISSUES)),
+    ] {
+        assert_insufficient_receipt(&test, target, rule.id, permission).await;
+    }
     let checks: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM connector_check_records WHERE workspace_id = $1 AND rule_id LIKE 'github.%' AND rule_id <> 'github.change-approval'",
     )
@@ -2794,6 +2845,7 @@ async fn run_now_records_every_test_per_selected_repository_and_names_missing_pe
 
     // Once the owner accepts the permission, the next run reads the settings.
     source.with(|github| {
+        github.visibility = "private";
         github
             .accepted
             .insert(ADMINISTRATION.to_owned(), "read".to_owned());
@@ -2857,15 +2909,7 @@ async fn the_two_factor_and_code_scanning_results_are_recorded_and_replay_offlin
         (&report["organization"], rules::COLLABORATORS_TWO_FACTOR),
         (&report["repositories"][0], rules::CODE_SCANNING),
     ] {
-        let entry = target["tests"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|entry| entry["ruleId"] == rule.id)
-            .unwrap();
-        assert_eq!(entry["outcome"], "insufficient_evidence", "{entry}");
-        let verified = alerts::replay_export(&test, entry["checkId"].as_str().unwrap()).await;
-        assert_eq!(verified.outcome, Outcome::InsufficientEvidence);
+        assert_insufficient_receipt(&test, target, rule.id, None).await;
     }
     assert_eq!(report["missingPermissions"], json!([]));
 
