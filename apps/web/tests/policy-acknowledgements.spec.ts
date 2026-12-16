@@ -131,7 +131,7 @@ test("identifies staff before any legacy route reads and acknowledges only verif
   expect(forbidden).toEqual([]);
 });
 
-test("an assigned policy downloads as the PDF of the assigned revision", { tag: "@webkit" }, async ({ page }) => {
+test("an assigned policy downloads as the PDF of the assigned revision from its title line", { tag: ["@webkit", "@narrow"] }, async ({ page }) => {
   await mockSession(page);
   await page.route(listPath, (route) => route.fulfill({ json: { access: participant, assignments: [assignment], nextBefore: null } }));
   await page.route(detailPath, (route) => route.fulfill({ json: { access: participant, assignment, policy: text } }));
@@ -144,8 +144,14 @@ test("an assigned policy downloads as the PDF of the assigned revision", { tag: 
   await page.goto(assignedView);
   const detail = await openAssigned(page);
   await expect(detail).toBeVisible();
+  const download = detail.getByRole("button", { name: "Download PDF", exact: true });
+  await expect(download).toBeInViewport({ ratio: 1 });
+  const title = await detail.getByRole("heading", { name: first.title, level: 3, exact: true }).boundingBox();
+  const button = await download.boundingBox();
+  expect(button!.y).toBeLessThan(title!.y + title!.height);
+  expect(button!.y + button!.height).toBeGreaterThan(title!.y);
   const saved = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Download PDF", exact: true }).click();
+  await download.click();
   expect((await saved).suggestedFilename()).toBe("production-custody-policy-revision-1.pdf");
 });
 
@@ -165,7 +171,7 @@ test("acknowledge all records every outstanding assignment with its listed diges
 
   await page.goto(assignedView);
   await page.getByRole("button", { name: "Acknowledge all", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Acknowledge all assigned policies?", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Acknowledge all?", exact: true });
   await expect(dialog.getByText(assignment.title, { exact: true })).toBeVisible();
   await expect(dialog.getByText(second.title, { exact: true })).toBeVisible();
   expect(writes).toEqual([]);
@@ -173,12 +179,37 @@ test("acknowledge all records every outstanding assignment with its listed diges
 
   await expect(notifications(page).getByText("Acknowledged 2 policies", { exact: true })).toBeVisible();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Acknowledge all", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: second.title, exact: true })).toBeVisible();
   expect(writes).toEqual([{
     workspaceId: participant.workspaceId, memberId: participant.memberId, requestId: writes[0]?.requestId,
     assignments: [{ id: second.id, revisionDigest: second.revisionDigest }, { id: assignment.id, revisionDigest: digest }],
   }]);
+});
+
+test("acknowledge all is offered while this page holds only acknowledged revisions, and a notice names what it skipped", async ({ page }) => {
+  const newer: Assignment = { ...acknowledged, id: "40", policyId: "48", title: "Clean desk policy", revisionDigest: `sha256:${"a".repeat(64)}` };
+  await mockSession(page);
+  await page.route(listPath, (route) => route.fulfill({
+    json: new URL(route.request().url()).searchParams.get("before") === null
+      ? { access: participant, assignments: [newer], nextBefore: newer.id }
+      : { access: participant, assignments: [assignment], nextBefore: null },
+  }));
+  await page.route("**/api/policy-acknowledgements/acknowledge-all", (route) => route.fulfill({
+    json: { access: participant, acknowledged: [], skipped: [{ id: assignment.id, reason: "changed" }] },
+  }));
+
+  await page.goto(assignedView);
+  await expect(page.getByRole("button", { name: newer.title, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Acknowledge all", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Acknowledge all?", exact: true });
+  await expect(dialog.getByText(assignment.title, { exact: true })).toBeVisible();
+  await expect(dialog.getByText(newer.title, { exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Acknowledge 1 policy", exact: true }).click();
+
+  await expect(dialog).toHaveCount(0);
+  const notice = page.getByRole("status").filter({ hasText: assignment.title });
+  await expect(notice).toContainText(`Changed since the list was read: ${assignment.title}.`);
+  await expect(notifications(page).getByText(/^Acknowledged/)).toHaveCount(0);
 });
 
 test("discards a revoked same-identity grant and ignores an older retained response", async ({ page }) => {

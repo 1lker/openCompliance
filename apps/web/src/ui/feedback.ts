@@ -9,11 +9,6 @@ export interface DoneOptions {
   undo?: () => void;
   /** Where the changed record is, when the screen does not already show it. Ignored when `undo` is given. */
   href?: string;
-  /**
-   * Opens more about the outcome on this screen, such as what a batch skipped and why. Ignored when `undo` or
-   * `href` is given.
-   */
-  details?: { label: string; open: () => void };
 }
 
 export interface FailedOptions {
@@ -178,9 +173,7 @@ export function useActionToast(): ActionToast {
                   afterClickHandled(event, () => dismiss.current());
                 },
               })
-            : options.details
-              ? action(options.details.label, options.details.open, dismiss)
-              : undefined;
+            : undefined;
         const hide = showToast({
           body: message,
           endContent,
@@ -191,7 +184,7 @@ export function useActionToast(): ActionToast {
         });
         dismiss.current = hide;
         shown.set(uniqueID, hide);
-        if (options.undo || options.details) held.current.set(uniqueID, hide);
+        if (options.undo) held.current.set(uniqueID, hide);
         else held.current.delete(uniqueID);
         requestAnimationFrame(raiseToastViewport);
       },

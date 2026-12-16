@@ -1,8 +1,9 @@
 import { ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
+import { isTransientFailure } from "../data/queryClient";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { Rows } from "../ui/layout";
@@ -20,6 +21,7 @@ export default function AcknowledgeAllDialog({
   onClose,
   onDone,
   onAccessChange,
+  returnFocusFallbackRef,
 }: {
   access: WorkspaceAccess;
   /** The assignments still to acknowledge, as read when the dialog opened. */
@@ -27,6 +29,7 @@ export default function AcknowledgeAllDialog({
   onClose: () => void;
   onDone: (outcome: AcknowledgeAllOutcome) => void;
   onAccessChange: (error?: ApiError) => void;
+  returnFocusFallbackRef?: RefObject<HTMLElement | null>;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -53,7 +56,10 @@ export default function AcknowledgeAllDialog({
       if (!controller.signal.aborted) onDone(outcome);
     } catch (failure: unknown) {
       if (controller.signal.aborted || refused(failure)) return;
-      setError("Could not record the acknowledgements. Nothing was acknowledged; try again.");
+      // Without the server's own answer the acknowledgements may have been recorded; a retry sends the same request ID.
+      setError(failure instanceof ApiError && !isTransientFailure(failure)
+        ? "Could not record the acknowledgements. Nothing was acknowledged; try again."
+        : "Not confirmed. Try again.");
     } finally {
       if (inflight.current === controller) {
         inflight.current = null;
@@ -65,7 +71,7 @@ export default function AcknowledgeAllDialog({
   const count = items.length;
   return (
     <FormDialog
-      title="Acknowledge all assigned policies?"
+      title="Acknowledge all?"
       onClose={onClose}
       onSubmit={() => void acknowledge()}
       submitLabel={count === 1 ? "Acknowledge 1 policy" : `Acknowledge ${count} policies`}
@@ -74,11 +80,12 @@ export default function AcknowledgeAllDialog({
       error={error || undefined}
       autoFocusCancel
       isDirty={false}
+      returnFocusFallbackRef={returnFocusFallbackRef}
     >
       {count === 0 && <Text color="secondary">Nothing is waiting for your acknowledgement.</Text>}
       {count > 0 && (
         <>
-          <Text color="secondary" id={listLabel}>You confirm that you have read and understood each revision below.</Text>
+          <Text color="secondary" id={listLabel}>You confirm you have read and understood each revision.</Text>
           <Rows kind="records" aria-labelledby={listLabel}>
             {items.map((item) => (
               <ListItem

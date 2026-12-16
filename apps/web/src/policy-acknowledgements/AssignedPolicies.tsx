@@ -8,7 +8,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ApiError, type WorkspaceAccess } from "../api";
 import { ControlScopeError } from "../controls/transport";
-import SkippedItemsDialog, { batchMessage, policyCount, type SkippedItems } from "../policies/SkippedItemsDialog";
+import { policyCount, skippedNotice, type BatchNotice } from "../policies/batchNotice";
 import { triggerBlobDownload } from "../policies/transport";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { parsePageParam } from "../shared/pageParam";
@@ -23,6 +23,7 @@ import {
   EmptyState,
   Facts,
   InlineFacts,
+  InlineRow,
   Page,
   PageFailure,
   RecordPages,
@@ -77,9 +78,13 @@ function AssignmentStatusMark({ assignment, size = "body" }: { assignment: Assig
 function AssignmentDetail({
   detail,
   model,
+  downloading,
+  onDownload,
 }: {
   detail: AssignedPolicy;
   model: ReturnType<typeof useAssignedPolicies>;
+  downloading: boolean;
+  onDownload: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const { assignment, policy } = detail;
@@ -110,7 +115,19 @@ function AssignmentDetail({
         <Heading id="assigned-revision-heading" level={2} ref={heading} tabIndex={-1}>
           Assigned policy revision
         </Heading>
-        <Heading level={3}>{policy.title}</Heading>
+        <InlineRow wrap="nowrap" fill="start" justify="between">
+          <Heading level={3}>{policy.title}</Heading>
+          <Actions align="end">
+            <IconButton
+              label="Download PDF"
+              tooltip="Download PDF"
+              variant="ghost"
+              icon={<Icon icon="oc:download" />}
+              isLoading={downloading}
+              onClick={onDownload}
+            />
+          </Actions>
+        </InlineRow>
         <Text type="supporting" color="secondary">
           Revision {policy.revision}
           {assignment.roundNumber !== null ? ` · Round ${assignment.roundNumber}` : ""} · Published{" "}
@@ -218,8 +235,8 @@ export default function AssignedPolicies({
   const [outstanding, setOutstanding] = useState<Assignment[] | null>(null);
   const [readingOutstanding, setReadingOutstanding] = useState(false);
   const [downloading, setDownloading] = useState(false);
-  /** What acknowledging all skipped, while its toast's "Show skipped" list is open. */
-  const [skippedShown, setSkippedShown] = useState<SkippedItems | null>(null);
+  /** What the last acknowledge-all skipped and why, until it is dismissed or acknowledge-all runs again. */
+  const [ackNotice, setAckNotice] = useState<BatchNotice | null>(null);
 
   async function openAcknowledgeAll() {
     if (readingOutstanding) return;
@@ -253,14 +270,12 @@ export default function AssignedPolicies({
   function acknowledgedAll(outcome: AcknowledgeAllOutcome) {
     const titles = new Map((outstanding ?? []).map((item) => [item.id, item.title]));
     setOutstanding(null);
-    const skipped: SkippedItems = {
-      title: "Skipped policies",
-      items: outcome.skipped.map(({ id, reason }) => ({ key: id, name: titles.get(id) ?? "A policy", reason: SKIP_LABELS[reason] })),
-    };
-    toast.done(
-      batchMessage(`Acknowledged ${policyCount(outcome.acknowledged.length)}`, skipped.items.length),
-      skipped.items.length > 0 ? { details: { label: "Show skipped", open: () => setSkippedShown(skipped) } } : undefined,
-    );
+    const count = outcome.skipped.length;
+    setAckNotice(skippedNotice(
+      `${count} ${count === 1 ? "policy was" : "policies were"} not acknowledged`,
+      outcome.skipped.map(({ id, reason }) => ({ title: titles.get(id) ?? "A policy", reason: SKIP_LABELS[reason] })),
+    ));
+    if (outcome.acknowledged.length > 0) toast.done(`Acknowledged ${policyCount(outcome.acknowledged.length)}`);
     model.retry();
   }
 
@@ -316,11 +331,11 @@ export default function AssignedPolicies({
     );
   }
   if (screen.kind === "list") {
-    const hasOutstanding = screen.page.items.some((item) => item.acknowledgedAt === null);
+    // The list holds one page; acknowledge-all reads every assignment still to acknowledge when it opens.
     return (
       <Page
         type="register"
-        actions={hasOutstanding ? (
+        actions={screen.page.items.length > 0 ? (
           <Button
             label="Acknowledge all"
             variant="secondary"
@@ -329,30 +344,34 @@ export default function AssignedPolicies({
           />
         ) : undefined}
         overlays={(
-          <>
-            <OverlayPresence value={outstanding}>
-              {(items) => (
-                <AcknowledgeAllDialog
-                  access={access}
-                  items={items}
-                  onClose={() => setOutstanding(null)}
-                  onDone={acknowledgedAll}
-                  onAccessChange={onAccessChange}
-                />
-              )}
-            </OverlayPresence>
-            <OverlayPresence value={skippedShown}>
-              {(shown) => (
-                <SkippedItemsDialog skipped={shown} onClose={() => setSkippedShown(null)} returnFocusFallbackRef={listHeading} />
-              )}
-            </OverlayPresence>
-          </>
+          <OverlayPresence value={outstanding}>
+            {(items) => (
+              <AcknowledgeAllDialog
+                access={access}
+                items={items}
+                onClose={() => setOutstanding(null)}
+                onDone={acknowledgedAll}
+                onAccessChange={onAccessChange}
+                returnFocusFallbackRef={listHeading}
+              />
+            )}
+          </OverlayPresence>
         )}
       >
         <ContentStack>
           <Heading id="assigned-policies-list" level={2} ref={listHeading} tabIndex={-1}>
             Assigned policy revisions
           </Heading>
+          {ackNotice && (
+            <Banner
+              status="info"
+              role="status"
+              title={ackNotice.title}
+              description={ackNotice.description}
+              isDismissable
+              onDismiss={() => setAckNotice(null)}
+            />
+          )}
           {screen.page.items.length ? (
             <Rows kind="records" aria-labelledby="assigned-policies-list">
               {screen.page.items.map((item) => (
@@ -408,19 +427,7 @@ export default function AssignedPolicies({
   }
 
   return (
-    <Page
-      type="register"
-      actions={screen.kind === "detail" ? (
-        <IconButton
-          label="Download PDF"
-          tooltip="Download PDF"
-          variant="ghost"
-          icon={<Icon icon="oc:download" />}
-          isLoading={downloading}
-          onClick={() => void downloadPdf(screen.detail.assignment.id)}
-        />
-      ) : undefined}
-    >
+    <Page type="register">
       <ContentStack>
         <Actions>
           <Button label="Back to assigned policies" variant="ghost" onClick={model.back} />
@@ -434,7 +441,13 @@ export default function AssignedPolicies({
           />
         )}
         {screen.kind === "detail" && (
-          <AssignmentDetail key={screen.detail.assignment.id} detail={screen.detail} model={model} />
+          <AssignmentDetail
+            key={screen.detail.assignment.id}
+            detail={screen.detail}
+            model={model}
+            downloading={downloading}
+            onDownload={() => void downloadPdf(screen.detail.assignment.id)}
+          />
         )}
       </ContentStack>
     </Page>
