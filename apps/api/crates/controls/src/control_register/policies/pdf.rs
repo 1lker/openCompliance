@@ -12,7 +12,9 @@ use axum::{
 };
 use chrono::{DateTime, NaiveDate, Utc};
 
+pub(crate) use markdown::Style;
 pub(super) use render::Document;
+pub(crate) use render::{Fonts, Op, PAGE_HEIGHT, PAGE_WIDTH, write};
 
 use super::{
     PolicyReviewDecision, PolicyRevision, PolicySummary, SUMMARY_SELECT, comparison::state_label,

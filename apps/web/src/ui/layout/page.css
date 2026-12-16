@@ -300,6 +300,13 @@ ol.oc-rows:has(> .oc-list-row-item) {
   padding-block: var(--spacing-4);
 }
 
+/* Rows that only go somewhere sit as close as claude.ai's sidebar rows; below 40rem they keep the touch height. */
+@media (width >= 40rem) {
+  .oc-list-row-item[data-rows-kind="links"] {
+    padding-block: var(--spacing-2);
+  }
+}
+
 /*
  * Setting rows (layouts.md §3): the label and its description at the start, the value or its control at the end of the
  * label's line, one hairline between rows. Below 40rem the value moves under the text.

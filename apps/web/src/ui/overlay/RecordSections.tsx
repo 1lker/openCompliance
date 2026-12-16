@@ -1,8 +1,5 @@
-import { Icon } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
-import { ListRow, Rows } from "../layout/Rows";
+import { ListRow, RowGoEnd, Rows } from "../layout/Rows";
 import { PeekBlock } from "./PeekBlock";
-import "../layout/page.css";
 
 export type RecordSection = {
   /** The record tab's own label ("Evidence"). */
@@ -27,14 +24,7 @@ export function RecordSections({ label, sections }: { label: string; sections: r
             key={section.href}
             title={section.label}
             href={section.href}
-            status={(
-              <span className="oc-row-go-end">
-                {section.count !== undefined && (
-                  <Text type="supporting" color="secondary" hasTabularNumbers>{section.count}</Text>
-                )}
-                <Icon icon="chevronRight" size="sm" color="secondary" />
-              </span>
-            )}
+            status={<RowGoEnd count={section.count} />}
           />
         ))}
       </Rows>

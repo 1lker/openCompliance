@@ -2,7 +2,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ApiError } from "../shared/apiError";
+import { readOnlyMessage } from "../example-roles/ExampleRoleNotice";
+import { ApiError, isExampleReadOnlyError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -39,7 +40,9 @@ export default function WorkspaceNameDialog({ access, name, isOpen, onClose }: {
       onClose();
     },
     onError: (failure) => {
-      setError(failure instanceof ApiError && failure.status === 400
+      setError(isExampleReadOnlyError(failure)
+        ? readOnlyMessage
+        : failure instanceof ApiError && failure.status === 400
         ? "Enter a name of one line that is not longer than 160 characters."
         : "Could not save the name. Try again.");
     },

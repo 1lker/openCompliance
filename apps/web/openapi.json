@@ -45160,7 +45160,7 @@
             }
           },
           "404": {
-            "description": "Owner or control unavailable",
+            "description": "Owner, control or suggested vendor unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -45170,7 +45170,7 @@
             }
           },
           "409": {
-            "description": "Request ID reused",
+            "description": "Request ID reused or suggestion already accepted",
             "content": {
               "application/json": {
                 "schema": {
@@ -45181,6 +45181,447 @@
           },
           "500": {
             "description": "Register unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/registers/approvals": {
+      "get": {
+        "tags": [
+          "isms_registers::approvals"
+        ],
+        "operationId": "readIsmsRegisterApproval",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IsmsRegisterKind"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Use nextAfter from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The register's latest approval and a page of what changed since",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterApprovalState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown register or invalid page cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Register unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "post": {
+        "tags": [
+          "isms_registers::approvals"
+        ],
+        "operationId": "approveIsmsRegister",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveIsmsRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Request replayed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterApprovalReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Register approved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterApprovalReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid approval, or a singleOperator mark from an independent approver",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied, or an approver who made the latest edit to a record of the register without singleOperator (independent_approver_required); or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The register changed since it was read (revision_changed), holds no record (isms_register_empty), or the request ID was reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Register unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "approval:workspace"
+      }
+    },
+    "/api/iso-27001/registers/exports": {
+      "post": {
+        "tags": [
+          "isms_registers::approvals"
+        ],
+        "operationId": "exportIsmsRegister",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportIsmsRegister"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The register as a PDF or DOCX attachment: as approved, with who approved it, when and its content fingerprint, or as its records are now",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Attachment filename naming the register and the approval or the date"
+              },
+              "X-Content-Digest": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "On an approved register only: SHA-256 hex digest of the approved content"
+              }
+            },
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              },
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid export",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Approval unavailable in this register",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Export unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/registers/suggestions": {
+      "get": {
+        "tags": [
+          "isms_suggestions"
+        ],
+        "operationId": "listIsmsRegisterSuggestions",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/IsmsRegisterKind"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Suggestions this register has not taken yet, dismissed ones included",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IsmsRegisterSuggestions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid register",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Suggestions unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/iso-27001/registers/suggestions/dismissals": {
+      "put": {
+        "tags": [
+          "isms_suggestions"
+        ],
+        "operationId": "setIsmsRegisterSuggestionDismissed",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetSuggestionDismissed"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Suggestion set aside or restored; repeating it changes nothing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionDismissal"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid suggestion",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Access denied; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Workspace unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Suggestions unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -55729,7 +56170,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Up to 50 people of the directory by name, with their policies, trainings, screening, groups and exclusion",
+            "description": "Up to 50 people of the directory by section (overdue first), then name, with their policies, trainings, screening, groups and exclusion",
             "content": {
               "application/json": {
                 "schema": {
@@ -84696,6 +85137,49 @@
         },
         "additionalProperties": false
       },
+      "ApproveIsmsRegister": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "kind",
+          "expectedDigest"
+        ],
+        "properties": {
+          "expectedDigest": {
+            "type": "string",
+            "description": "`currentDigest` of the register as read. The approval is refused when the register changed\nsince.",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IsmsRegisterKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9_-]+$"
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "Required when you made the latest edit to a record the register holds (`editedByYou`);\nrejected when the approver is independent."
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ApproveIso27001Soa": {
         "type": "object",
         "required": [
@@ -112087,6 +112571,7 @@
           "invalid_verification_grace_hours",
           "invalid_window",
           "invitation_email_failed",
+          "isms_register_empty",
           "iso27001_no_adopted_controls",
           "iso27001_soa_draft_already_exists",
           "iso27001_soa_incomplete",
@@ -115110,6 +115595,37 @@
           "periodUntil": {
             "type": "string",
             "format": "date"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExportIsmsRegister": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "kind",
+          "format"
+        ],
+        "properties": {
+          "approvalId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An approval of this register, to export the register as it was approved. Leave it out to\nexport the register's records as they are now."
+          },
+          "format": {
+            "$ref": "#/components/schemas/IsmsRegisterExportFormat"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IsmsRegisterKind"
+          },
+          "memberId": {
+            "type": "string"
           },
           "workspaceId": {
             "type": "string"
@@ -126368,6 +126884,179 @@
           "retired"
         ]
       },
+      "IsmsRegisterApproval": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "sequence",
+          "recordCount",
+          "contentDigest",
+          "note",
+          "approvedBy",
+          "singleOperator",
+          "approvedAt"
+        ],
+        "properties": {
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "approvedBy": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "contentDigest": {
+            "type": "string",
+            "description": "SHA-256 of the approved register's canonical JSON, as 64 lowercase hex digits."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IsmsRegisterKind"
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "recordCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records the approval froze: every record of the register that was not retired."
+          },
+          "sequence": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1 for the register's first approval, one more for each approval after it."
+          },
+          "singleOperator": {
+            "type": "boolean",
+            "description": "The approver recorded the current revision of a record the approval froze, so no\nindependent approver signed the register off."
+          }
+        }
+      },
+      "IsmsRegisterApprovalReceipt": {
+        "type": "object",
+        "required": [
+          "access",
+          "approval"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "approval": {
+            "$ref": "#/components/schemas/IsmsRegisterApproval"
+          }
+        }
+      },
+      "IsmsRegisterApprovalState": {
+        "type": "object",
+        "required": [
+          "access",
+          "kind",
+          "state",
+          "approval",
+          "changes",
+          "changeCount",
+          "nextAfter",
+          "recordCount",
+          "editedByYou",
+          "currentDigest"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "approval": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IsmsRegisterApproval",
+                "description": "The register's latest approval."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changeCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Every change since the latest approval, on this page and the others."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsRegisterChange"
+            },
+            "description": "What changed since the latest approval, in record order: one entry per record added,\nedited or retired, a page at a time after the record `after`."
+          },
+          "currentDigest": {
+            "type": "string",
+            "description": "SHA-256 of the register's canonical JSON as it is now. An approval sends it back as\n`expectedDigest`, so it approves exactly what was read."
+          },
+          "editedByYou": {
+            "type": "boolean",
+            "description": "You recorded the current revision of a record the register holds, so you made its latest\nedit: your approval then needs `singleOperator`."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IsmsRegisterKind"
+          },
+          "nextAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The record to read the next page of changes after; null on the last page."
+          },
+          "recordCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records the register holds now, retired ones left out. An approval needs at least one."
+          },
+          "state": {
+            "$ref": "#/components/schemas/IsmsRegisterDrift"
+          }
+        }
+      },
+      "IsmsRegisterChange": {
+        "type": "object",
+        "required": [
+          "recordId",
+          "title",
+          "change",
+          "fields"
+        ],
+        "properties": {
+          "change": {
+            "$ref": "#/components/schemas/IsmsRegisterChangeKind"
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsRegisterField"
+            },
+            "description": "The fields of an edited record that differ from its approved revision; empty otherwise."
+          },
+          "recordId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "The record's title now."
+          }
+        }
+      },
+      "IsmsRegisterChangeKind": {
+        "type": "string",
+        "enum": [
+          "added",
+          "edited",
+          "retired"
+        ]
+      },
       "IsmsRegisterControl": {
         "type": "object",
         "required": [
@@ -126383,13 +127072,44 @@
           }
         }
       },
+      "IsmsRegisterDrift": {
+        "type": "string",
+        "description": "Whether the register changed since its latest approval.",
+        "enum": [
+          "not_approved",
+          "unchanged",
+          "changed_since_approval"
+        ]
+      },
+      "IsmsRegisterExportFormat": {
+        "type": "string",
+        "enum": [
+          "pdf",
+          "docx"
+        ]
+      },
+      "IsmsRegisterField": {
+        "type": "string",
+        "description": "A field of a register record, in the order the record form shows them.",
+        "enum": [
+          "title",
+          "details",
+          "response",
+          "owner",
+          "status",
+          "review_on",
+          "controls"
+        ]
+      },
       "IsmsRegisterKind": {
         "type": "string",
         "enum": [
           "context",
           "parties",
           "roles",
-          "metrics"
+          "metrics",
+          "software",
+          "continuity"
         ]
       },
       "IsmsRegisterPage": {
@@ -126448,6 +127168,7 @@
           "status",
           "controls",
           "overdue",
+          "source",
           "reviewNote",
           "actor",
           "recordedAt"
@@ -126498,6 +127219,13 @@
             "type": "integer",
             "format": "int32"
           },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The suggestion the record was created from, kept on every revision of the record."
+          },
           "status": {
             "$ref": "#/components/schemas/IsmsRegisterStatus"
           },
@@ -126513,6 +127241,81 @@
           "active",
           "retired"
         ]
+      },
+      "IsmsRegisterSuggestion": {
+        "type": "object",
+        "required": [
+          "source",
+          "title",
+          "details",
+          "response",
+          "vendor",
+          "owner",
+          "dismissed"
+        ],
+        "properties": {
+          "details": {
+            "type": "string"
+          },
+          "dismissed": {
+            "type": "boolean"
+          },
+          "owner": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "The vendor's owner, when they are an operator who can own the record."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "response": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "description": "`profile:<answer>` or `vendor:<id>`; send it as `source` when creating the record."
+          },
+          "title": {
+            "type": "string"
+          },
+          "vendor": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SuggestedVendor",
+                "description": "The vendor the suggestion comes from."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "IsmsRegisterSuggestions": {
+        "type": "object",
+        "required": [
+          "access",
+          "profileStarted",
+          "suggestions"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "profileStarted": {
+            "type": "boolean",
+            "description": "Whether the company profile has been started; profile suggestions need it."
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IsmsRegisterSuggestion"
+            }
+          }
+        }
       },
       "IsmsReviewerDisposition": {
         "type": "object",
@@ -145300,14 +146103,14 @@
       },
       "PeopleRegisterPage": {
         "type": "object",
-        "description": "A page of the register, by name.",
+        "description": "A page of the register: overdue people first, then in progress, complete, nothing assigned,\nexcluded and left, each by name.",
         "required": [
           "access",
           "people",
           "total",
           "page",
           "pageSize",
-          "summary"
+          "sections"
         ],
         "properties": {
           "access": {
@@ -145327,8 +146130,8 @@
               "$ref": "#/components/schemas/RegisterPerson"
             }
           },
-          "summary": {
-            "$ref": "#/components/schemas/PeopleSummary"
+          "sections": {
+            "$ref": "#/components/schemas/PeopleSections"
           },
           "total": {
             "type": "integer",
@@ -145337,17 +146140,19 @@
           }
         }
       },
-      "PeopleSummary": {
+      "PeopleSections": {
         "type": "object",
-        "description": "Totals over the active people of the directory, whatever the filters.",
+        "description": "How many people matching the filters stand in each section of the register, whatever the page.\nA person is in one section: left, else excluded, else overdue (a policy or training past its\ndue date), else nothing assigned, else complete (every assigned policy and training done),\nelse in progress.",
         "required": [
-          "active",
-          "overduePolicies",
-          "overdueTrainings",
-          "excluded"
+          "overdue",
+          "inProgress",
+          "complete",
+          "nothingAssigned",
+          "excluded",
+          "left"
         ],
         "properties": {
-          "active": {
+          "complete": {
             "type": "integer",
             "format": "int64"
           },
@@ -145355,15 +146160,21 @@
             "type": "integer",
             "format": "int64"
           },
-          "overduePolicies": {
+          "inProgress": {
             "type": "integer",
-            "format": "int64",
-            "description": "Active people with at least one overdue policy acknowledgement."
+            "format": "int64"
           },
-          "overdueTrainings": {
+          "left": {
             "type": "integer",
-            "format": "int64",
-            "description": "Active people with at least one overdue training."
+            "format": "int64"
+          },
+          "nothingAssigned": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -145781,6 +146592,18 @@
             "type": "string"
           }
         }
+      },
+      "PersonSection": {
+        "type": "string",
+        "description": "The section of the register a person stands in: left, else excluded, else overdue (a policy or\ntraining past its due date), else nothing assigned, else complete (every assigned policy and\ntraining done), else in progress.",
+        "enum": [
+          "overdue",
+          "inProgress",
+          "complete",
+          "nothingAssigned",
+          "excluded",
+          "left"
+        ]
       },
       "PersonSource": {
         "type": "string",
@@ -155985,7 +156808,8 @@
           "policies",
           "trainings",
           "screening",
-          "screeningCompletedOn"
+          "screeningCompletedOn",
+          "section"
         ],
         "properties": {
           "active": {
@@ -156060,6 +156884,9 @@
               "null"
             ],
             "format": "date"
+          },
+          "section": {
+            "$ref": "#/components/schemas/PersonSection"
           },
           "source": {
             "$ref": "#/components/schemas/PersonSource"
@@ -166833,6 +167660,35 @@
         },
         "additionalProperties": false
       },
+      "SetSuggestionDismissed": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "kind",
+          "source",
+          "dismissed"
+        ],
+        "properties": {
+          "dismissed": {
+            "type": "boolean",
+            "description": "`true` sets the suggestion aside, `false` restores it."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/IsmsRegisterKind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SetWorkspaceWebsite": {
         "type": "object",
         "properties": {
@@ -170670,6 +171526,40 @@
             "type": "string"
           },
           "starterControlTitle": {
+            "type": "string"
+          }
+        }
+      },
+      "SuggestedVendor": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SuggestionDismissal": {
+        "type": "object",
+        "required": [
+          "access",
+          "source",
+          "dismissed"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "dismissed": {
+            "type": "boolean"
+          },
+          "source": {
             "type": "string"
           }
         }
@@ -181355,6 +182245,13 @@
           "reviewOn": {
             "type": "string",
             "format": "date"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Only on a new record accepted from a suggestion: `profile:<answer>` or `vendor:<id>`."
           },
           "status": {
             "$ref": "#/components/schemas/IsmsRegisterStatus"

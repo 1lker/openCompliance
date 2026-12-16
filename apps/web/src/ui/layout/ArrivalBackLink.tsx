@@ -1,6 +1,7 @@
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Link } from "@astryxdesign/core/Link";
+import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent } from "react";
 import "./inner-nav.css";
 
@@ -25,6 +26,26 @@ export function ArrivalBackLink({ label, href, onNavigateBack }: ArrivalBackLink
           <span>{label}</span>
         </HStack>
       </Link>
+    </nav>
+  );
+}
+
+/**
+ * The way back from a view opened inside a tab (one register of a tab that lists several) to the list it was opened
+ * from: the list's name after a quiet chevron, in secondary ink, above the view's heading. The tab row stays the
+ * page's navigation; this is not a breadcrumb and never repeats the heading under it.
+ */
+export function ParentViewLink({ label, href, onNavigateBack }: ArrivalBackLinkProps) {
+  return (
+    <nav aria-label={"Back to " + label} className="oc-arrival-back">
+      <Text type="supporting" color="secondary">
+        <Link href={href} onClick={onNavigateBack} type="inherit" color="inherit">
+          <HStack as="span" gap={1} vAlign="center">
+            <Icon icon="chevronLeft" size="sm" color="inherit" />
+            <span>{label}</span>
+          </HStack>
+        </Link>
+      </Text>
     </nav>
   );
 }
