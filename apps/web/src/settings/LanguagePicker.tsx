@@ -13,7 +13,7 @@ import { languageQuery, useSaveLanguage, type LanguageSettings } from "./languag
 import { useWorkspaceRead } from "./workspaceReads";
 
 function nativeLabel({ value, label }: SelectorOptionData) {
-  return <span lang={value === "auto" ? undefined : value}>{label}</span>;
+  return <bdi lang={value === "auto" ? undefined : value}>{label}</bdi>;
 }
 
 export function LanguagePicker({ access, target, value }: {
