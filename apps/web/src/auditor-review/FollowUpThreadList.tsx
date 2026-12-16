@@ -239,7 +239,7 @@ function FollowUpCard({
                 description={t("optionalHTTPSURLOrChangeTicketIdentifier")}
                 value={sourceReference}
                 onChange={setSourceReference}
-                placeholder="https://tickets.example.internal/CHG-8841"
+                placeholder={t("ticketExample")}
                 isDisabled={busy}
               />
             </FormLayout>

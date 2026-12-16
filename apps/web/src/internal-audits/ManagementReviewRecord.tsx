@@ -174,17 +174,17 @@ function ManagementReviewHistory({
 
   const auditLabels = useMemo(() => {
     const map = new Map<string, string>();
-    for (const audit of auditsLookup.items) map.set(audit.id, `IA-${audit.id} · ${audit.title}`);
-    for (const audit of linkedAudits) map.set(audit.id, `IA-${audit.id} · ${audit.title}`);
+    for (const audit of auditsLookup.items) map.set(audit.id, t("auditLink", { id: audit.id, title: audit.title }));
+    for (const audit of linkedAudits) map.set(audit.id, t("auditLink", { id: audit.id, title: audit.title }));
     return map;
-  }, [auditsLookup.items, linkedAudits]);
+  }, [auditsLookup.items, linkedAudits, t]);
 
   const nonconformityLabels = useMemo(() => {
     const map = new Map<string, string>();
-    for (const nc of nonconformitiesLookup.items) map.set(nc.id, `NC-${nc.id} · ${nc.title}`);
-    for (const nc of linkedNonconformities) map.set(nc.id, `NC-${nc.id} · ${nc.title}`);
+    for (const nc of nonconformitiesLookup.items) map.set(nc.id, t("actionLink", { id: nc.id, title: nc.title }));
+    for (const nc of linkedNonconformities) map.set(nc.id, t("actionLink", { id: nc.id, title: nc.title }));
     return map;
-  }, [linkedNonconformities, nonconformitiesLookup.items]);
+  }, [linkedNonconformities, nonconformitiesLookup.items, t]);
 
   return (
     <Region title={t("revisionHistory")}>
@@ -494,7 +494,7 @@ export default function ManagementReviewRecord({
         panelId={panelId("inputs")}
         value="inputs"
         label={t("inputs")}
-        endContent={<TabCount value={`${coveredCount}/${MANAGEMENT_REVIEW_INPUTS.length}`} />}
+        endContent={<TabCount value={t("coverageRatio", { covered: formatCount(coveredCount), total: formatCount(MANAGEMENT_REVIEW_INPUTS.length) })} />}
       />
       <Tab
         id={tabId("decisions")}
@@ -656,7 +656,7 @@ export default function ManagementReviewRecord({
                     )}
                     description={(
                       <InlineFacts>
-                        <InlineFact>IA-{audit.id}</InlineFact>
+                        <InlineFact>{t("auditId", { id: audit.id })}</InlineFact>
                         <InlineFact>
                           {audit.auditDate
                             ? <><Trans ns="audit-review" i18nKey="heldOn" components={{ date: <DateText value={audit.auditDate} /> }} /></>
@@ -688,7 +688,7 @@ export default function ManagementReviewRecord({
                     )}
                     description={(
                       <InlineFacts>
-                        <InlineFact>NC-{nc.id}</InlineFact>
+                        <InlineFact>{t("actionId", { id: nc.id })}</InlineFact>
                         <InlineFact>{SEVERITY_LABELS[nc.severity]}</InlineFact>
                         <InlineFact><Trans ns="audit-review" i18nKey="dueOn" components={{ date: <DateText value={nc.dueOn} /> }} /></InlineFact>
                       </InlineFacts>

@@ -197,24 +197,24 @@ export function ManagementReviewFormDrawer({
   const auditOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string }>();
     for (const audit of existing?.linkedAudits ?? []) {
-      map.set(audit.id, { value: audit.id, label: `IA-${audit.id} · ${audit.title}` });
+      map.set(audit.id, { value: audit.id, label: t("auditLink", { id: audit.id, title: audit.title }) });
     }
     for (const audit of auditsQuery.items) {
-      map.set(audit.id, { value: audit.id, label: `IA-${audit.id} · ${audit.title}` });
+      map.set(audit.id, { value: audit.id, label: t("auditLink", { id: audit.id, title: audit.title }) });
     }
     return [...map.values()];
-  }, [auditsQuery.items, existing?.linkedAudits]);
+  }, [auditsQuery.items, existing?.linkedAudits, t]);
 
   const nonconformityOptions = useMemo(() => {
     const map = new Map<string, { value: string; label: string }>();
     for (const nc of existing?.linkedNonconformities ?? []) {
-      map.set(nc.id, { value: nc.id, label: `NC-${nc.id} · ${nc.title}` });
+      map.set(nc.id, { value: nc.id, label: t("actionLink", { id: nc.id, title: nc.title }) });
     }
     for (const nc of nonconformitiesQuery.items) {
-      map.set(nc.id, { value: nc.id, label: `NC-${nc.id} · ${nc.title}` });
+      map.set(nc.id, { value: nc.id, label: t("actionLink", { id: nc.id, title: nc.title }) });
     }
     return [...map.values()];
-  }, [existing?.linkedNonconformities, nonconformitiesQuery.items]);
+  }, [existing?.linkedNonconformities, nonconformitiesQuery.items, t]);
 
   function updateAttendee(index: number, patch: Partial<ManagementReviewAttendee>) {
     setAttendees((prev) => prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row)));

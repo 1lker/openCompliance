@@ -274,7 +274,7 @@ export default function ManagementReviewsSection({
         meta={(
           <InlineFacts
             items={[
-              `MR-${review.id}`,
+              t("reviewId", { id: review.id }),
               t("topicsTotal", { covered: formatCount(review.addressedCount + review.notApplicableCount), total: formatCount(MANAGEMENT_REVIEW_INPUTS.length) }),
               t("attendeeCount", { count: review.attendees.length, total: formatCount(review.attendees.length) }),
             ]}

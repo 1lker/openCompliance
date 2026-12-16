@@ -762,5 +762,16 @@
   "unknownMember": "Unknown member",
   "resolvedBy": "Resolved <date/> by",
   "defaultDue": "Default <date/>. {{reason}}",
-  "memberRole": "{{role}}: <member/>"
+  "memberRole": "{{role}}: <member/>",
+  "ticketExample": "https://tickets.example.internal/CHG-8841",
+  "auditId": "IA-{{id}}",
+  "actionId": "NC-{{id}}",
+  "reviewId": "MR-{{id}}",
+  "auditLink": "IA-{{id}} · {{title}}",
+  "actionLink": "NC-{{id}} · {{title}}",
+  "attendeeWithRole": "{{name}} ({{role}})",
+  "attendeeLink": "{{attendee}} · {{linkage}}",
+  "decisionText": "{{category}}: {{summary}}",
+  "inputText": "{{status}} — {{detail}}",
+  "coverageRatio": "{{covered}}/{{total}}"
 }

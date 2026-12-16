@@ -59,10 +59,9 @@ function sortedIdKey(ids: readonly string[]): string {
 function formatIdList(
   ids: readonly string[],
   labels: ReadonlyMap<string, string> | undefined,
-  fallbackPrefix: "controlReference" | "scopeReference" | "IA-" | "NC-",
+  referenceKey: "controlReference" | "scopeReference" | "auditId" | "actionId",
 ): string {
-  return ids.map((id) => labels?.get(id) ?? (fallbackPrefix === "IA-" || fallbackPrefix === "NC-"
-    ? `${fallbackPrefix}${id}` : auditText(fallbackPrefix, { id }))).join(", ");
+  return ids.map((id) => labels?.get(id) ?? auditText(referenceKey, { id })).join(", ");
 }
 
 function formatActionCounts(total: number, open: number): string {
@@ -94,9 +93,9 @@ function renderAuditorValue(entry: InternalAudit, showLinkage: boolean): ReactNo
 function formatAttendeesText(attendees: readonly ManagementReviewAttendee[], showLinkage = false): string {
   return attendees
     .map((a) => {
-      const base = `${a.name} (${a.roleTitle})`;
+      const base = auditText("attendeeWithRole", { name: a.name, role: a.roleTitle });
       if (!showLinkage) return base;
-      return `${base} · ${a.memberId ? auditText("workspaceMember") : auditText("external")}`;
+      return auditText("attendeeLink", { attendee: base, linkage: a.memberId ? auditText("workspaceMember") : auditText("external") });
     })
     .join(", ");
 }
@@ -106,16 +105,16 @@ function attendeesKey(attendees: readonly ManagementReviewAttendee[]): string {
 }
 
 function formatDecisionText(decision: ManagementReviewDecision): string {
-  return `${DECISION_CATEGORY_LABELS[decision.category]}: ${decision.summary}`;
+  return auditText("decisionText", { category: DECISION_CATEGORY_LABELS[decision.category], summary: decision.summary });
 }
 
 function formatInputItem(item: ManagementReviewInputItem | undefined): string {
   if (!item || item.status === "pending") return REVIEW_INPUT_STATUS_LABELS.pending;
   if (item.status === "addressed") {
-    return item.summary ? `${REVIEW_INPUT_STATUS_LABELS.addressed} — ${item.summary}` : REVIEW_INPUT_STATUS_LABELS.addressed;
+    return item.summary ? auditText("inputText", { status: REVIEW_INPUT_STATUS_LABELS.addressed, detail: item.summary }) : REVIEW_INPUT_STATUS_LABELS.addressed;
   }
   return item.notApplicableReason
-    ? `${REVIEW_INPUT_STATUS_LABELS.not_applicable} — ${item.notApplicableReason}`
+    ? auditText("inputText", { status: REVIEW_INPUT_STATUS_LABELS.not_applicable, detail: item.notApplicableReason })
     : REVIEW_INPUT_STATUS_LABELS.not_applicable;
 }
 
@@ -518,10 +517,10 @@ function diffReviewRevisions(
       key: "internalAuditIds",
       label: auditText("linkedInternalAudits"),
       before: previous.internalAuditIds.length > 0
-        ? <Text>{formatIdList(previous.internalAuditIds, auditLabels, "IA-")}</Text>
+        ? <Text>{formatIdList(previous.internalAuditIds, auditLabels, "auditId")}</Text>
         : <Absent />,
       after: rev.internalAuditIds.length > 0
-        ? <Text>{formatIdList(rev.internalAuditIds, auditLabels, "IA-")}</Text>
+        ? <Text>{formatIdList(rev.internalAuditIds, auditLabels, "auditId")}</Text>
         : <Absent />,
     });
   }
@@ -535,10 +534,10 @@ function diffReviewRevisions(
       key: "nonconformityIds",
       label: auditText("linkedCorrectiveActions"),
       before: previous.nonconformityIds.length > 0
-        ? <Text>{formatIdList(previous.nonconformityIds, nonconformityLabels, "NC-")}</Text>
+        ? <Text>{formatIdList(previous.nonconformityIds, nonconformityLabels, "actionId")}</Text>
         : <Absent />,
       after: rev.nonconformityIds.length > 0
-        ? <Text>{formatIdList(rev.nonconformityIds, nonconformityLabels, "NC-")}</Text>
+        ? <Text>{formatIdList(rev.nonconformityIds, nonconformityLabels, "actionId")}</Text>
         : <Absent />,
     });
   }
@@ -596,10 +595,10 @@ export function ManagementReviewRevisionItem({
         }]
       : []),
     ...(rev.internalAuditIds && rev.internalAuditIds.length > 0
-      ? [{ key: "internalAudits", label: auditT("linkedInternalAudits"), value: <Text>{formatIdList(rev.internalAuditIds, auditLabels, "IA-")}</Text> }]
+      ? [{ key: "internalAudits", label: auditT("linkedInternalAudits"), value: <Text>{formatIdList(rev.internalAuditIds, auditLabels, "auditId")}</Text> }]
       : []),
     ...(rev.nonconformityIds && rev.nonconformityIds.length > 0
-      ? [{ key: "nonconformities", label: auditT("linkedCorrectiveActions"), value: <Text>{formatIdList(rev.nonconformityIds, nonconformityLabels, "NC-")}</Text> }]
+      ? [{ key: "nonconformities", label: auditT("linkedCorrectiveActions"), value: <Text>{formatIdList(rev.nonconformityIds, nonconformityLabels, "actionId")}</Text> }]
       : []),
     ...(rev.summary ? [{ key: "summary", label: auditT("summary"), value: <WrittenText>{rev.summary}</WrittenText> }] : []),
     ...rev.inputs

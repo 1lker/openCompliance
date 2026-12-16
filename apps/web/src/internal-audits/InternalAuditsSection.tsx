@@ -290,7 +290,7 @@ export default function InternalAuditsSection({
         meta={(
           <InlineFacts
             items={[
-              `IA-${audit.id}`,
+              t("auditId", { id: audit.id }),
               audit.auditor ? personFact(audit.auditor) : audit.auditorName,
               (audit.status !== "planned" || audit.findingCount > 0)
                 ? t("findingCount", { count: audit.findingCount, total: formatCount(audit.findingCount) })
