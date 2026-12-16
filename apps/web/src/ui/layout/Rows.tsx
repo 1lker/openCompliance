@@ -188,8 +188,8 @@ export function RowGoEnd({ count }: { count?: number }) {
 }
 
 /**
- * The groups of one list, each a `RowSection`. Each group's header is a tinted band (Linear's grouped lists), so the
- * groups need only `gap={4}` between them to read apart: a folded group is one band, and bands sit close.
+ * The groups of one list, each a `RowSection`. Each group's header sits on a hairline (Linear's grouped lists), so the
+ * groups need only `gap={4}` between them to read apart: a folded group is one header, and headers sit close.
  */
 export function RowSections({ children }: { children?: ReactNode }) {
   return <VStack gap={4}>{children}</VStack>;
@@ -197,14 +197,16 @@ export function RowSections({ children }: { children?: ReactNode }) {
 
 /**
  * One group of a list as a section that folds, its label and count as the trigger ("Failed 49"): Astryx `Collapsible`
- * with the chevron at the start, drawn as a tinted band the width of the rows' fill (`.oc-row-section`, tables spec). A
+ * with the chevron at the start, drawn on the content edge over a hairline, no fill at rest (`.oc-row-section`). A
  * list puts the group that needs action first and opens it; groups that need nothing start folded, so the first screen
  * shows what to do (Linear's grouped lists).
  */
-export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenChange, children }: {
+export function RowSection({ label, count, meta, defaultIsOpen = true, isOpen, onOpenChange, children }: {
   label: ReactNode;
   /** How many rows the group holds; left out when that is not known (a group cut short under a filter that no count follows). */
   count?: number;
+  /** Muted facts after the label, for a section that is not a group of rows (the risk register's "Risk matrix  3 high"). */
+  meta?: ReactNode;
   defaultIsOpen?: boolean;
   /** Whether the section is open, for a list that opens a section itself (the one holding the row a peek shows). */
   isOpen?: boolean;
@@ -228,6 +230,7 @@ export function RowSection({ label, count, defaultIsOpen = true, isOpen, onOpenC
               <Text type="supporting" color="secondary" hasTabularNumbers>{count}</Text>
             </>
           )}
+          {meta}
         </HStack>
       )}
     >

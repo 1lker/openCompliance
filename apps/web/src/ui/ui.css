@@ -762,10 +762,15 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   padding-block: var(--spacing-3);
 }
 
+/*
+ * The row hairlines and the header's rule run from the first cell's text to the last cell's text: the content edge.
+ * The edge cells set how far their padding reaches past it (`--oc-rule-start`, `--oc-rule-end`), and the rule leaves
+ * that out; only the row's fill (hover, focus, selection) reaches past the content edge.
+ */
 .oc-register-table[data-oc-kind] tbody tr + tr > td {
   background-image: linear-gradient(var(--oc-row-divider), var(--oc-row-divider));
-  background-size: 100% 1px;
-  background-position: top;
+  background-size: calc(100% - var(--oc-rule-start, 0px) - var(--oc-rule-end, 0px)) 1px;
+  background-position: var(--oc-rule-start, 0px) top;
   background-repeat: no-repeat;
 }
 
@@ -773,20 +778,22 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 .oc-register-table[data-oc-kind] thead th {
   border-block-end-color: transparent;
   background-image: linear-gradient(var(--oc-row-divider), var(--oc-row-divider));
-  background-size: 100% 1px;
-  background-position: bottom;
+  background-size: calc(100% - var(--oc-rule-start, 0px) - var(--oc-rule-end, 0px)) 1px;
+  background-position: var(--oc-rule-start, 0px) bottom;
   background-repeat: no-repeat;
   background-clip: padding-box;
 }
 
 .oc-register-table[data-oc-kind] :is(tbody tr > td, thead tr > th):first-child {
   --oc-row-edge-start: max(var(--container-padding-inline-start, var(--spacing-3)), var(--spacing-2));
+  --oc-rule-start: min(var(--oc-row-edge-start), var(--spacing-3));
   border-inline-start: max(var(--spacing-0), var(--oc-row-edge-start) - var(--spacing-3)) solid transparent;
   padding-inline-start: min(var(--oc-row-edge-start), var(--spacing-3));
 }
 
 .oc-register-table[data-oc-kind] :is(tbody tr > td, thead tr > th):last-child {
   --oc-row-edge-end: max(var(--container-padding-inline-end, var(--spacing-3)), var(--spacing-2));
+  --oc-rule-end: min(var(--oc-row-edge-end), var(--spacing-3));
   border-inline-end: max(var(--spacing-0), var(--oc-row-edge-end) - var(--spacing-3)) solid transparent;
   padding-inline-end: min(var(--oc-row-edge-end), var(--spacing-3));
 }
@@ -2175,6 +2182,40 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
+ * On a wide screen with a fine pointer (gutter selection), a list's select-all, like its rows' checkboxes, stays out of
+ * sight until a row is selected: the `SelectAllRow` above grouped registers, and the header row of a one-column
+ * register that holds only the select-all. It stays in the tab order and shows while it has focus. Touch and narrow
+ * screens always show it.
+ */
+@media (width >= 64rem) and (hover: hover) and (pointer: fine) {
+  .oc-select-all-row:not([data-oc-has-selection="true"]):not(:focus-within) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .oc-register-table[data-oc-select-all-only="true"]:not(:has(tbody input:checked)) thead:not(:focus-within) th {
+    padding-block: 0;
+    border-block-width: 0;
+    background-image: none;
+  }
+
+  .oc-register-table[data-oc-select-all-only="true"]:not(:has(tbody input:checked)) thead:not(:focus-within) th > * {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+/*
  * StatTile (ui/layout/Grids.tsx), shadcn's dashboard section card: label, one large figure with what it counts after
  * it on its baseline, an optional bar, at most one muted line of facts. 20 px padding (16 px on a phone), the parts
  * 8 px apart. A tile that links shows a chevron at the label's end, which darkens with the card's hover border.
@@ -2321,6 +2362,7 @@ a:has(.oc-break-at-separators) {
 }
 
 .oc-register-table[data-oc-gutter-selection="true"]:has(.oc-selection-cell) .oc-selection-cell + :is(td, th) {
+  --oc-rule-start: var(--spacing-3);
   padding-inline-start: var(--spacing-3);
 }
 

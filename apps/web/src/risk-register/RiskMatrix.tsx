@@ -1,8 +1,7 @@
-import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Text } from "@astryxdesign/core/Text";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
-import { ContentStack, InlineFacts, InlineRow, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts, InlineRow, RowSection, TightStack } from "../ui/layout";
 import { TileGrid } from "../ui/layout/Grids";
 import { SeverityGrid, SeverityLegend, type SeverityGridRow } from "../ui/layout/SeverityGrid";
 import { useIsNarrow } from "../ui/breakpoints";
@@ -124,18 +123,16 @@ export default function RiskMatrix({ risks, selected, onChange }: {
       isPressed={selected === "unassessed"}
       onPressedChange={(pressed) => onChange(pressed ? "unassessed" : null)} />
   );
-  const trigger = (
-    <InlineRow>
-      <Text weight="medium">Risk matrix</Text>
-      <InlineFacts items={[
-        `${high} high`,
-        withoutResidual ? `${withoutResidual} without residual` : null,
-        unassessed ? `${unassessed} unassessed` : null,
-      ]} />
-    </InlineRow>
+  const facts = (
+    <InlineFacts items={[
+      `${high} high`,
+      withoutResidual ? `${withoutResidual} without residual` : null,
+      unassessed ? `${unassessed} unassessed` : null,
+    ]} />
   );
   return (
-    <Collapsible trigger={trigger} isOpen={isOpen || selected !== null}
+    // Drawn as a list's group header (`RowSection`): chevron first, a hairline under it, a subtle fill on hover.
+    <RowSection label="Risk matrix" meta={facts} isOpen={isOpen || selected !== null}
       onOpenChange={(open) => { setIsOpen(open); if (!open && selected) onChange(null); }}>
       <ContentStack>
         {isNarrow && (
@@ -163,6 +160,6 @@ export default function RiskMatrix({ risks, selected, onChange }: {
           {!isNarrow && unassessedToggle}
         </InlineRow>
       </ContentStack>
-    </Collapsible>
+    </RowSection>
   );
 }

@@ -111,11 +111,32 @@
   align-items: center;
   column-gap: var(--spacing-1);
   margin: 0;
-  margin-inline-start: calc(-1 * var(--spacing-3));
   padding: 0;
   list-style: none;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+/*
+ * A row wider than its column scrolls sideways; the side it can still scroll to fades out over `--spacing-8`
+ * (`AreaNav` sets `data-overflow` from the scroll position), as a record's `TabList` strip does.
+ */
+.oc-area-nav[data-overflow="end"] .oc-area-nav-list {
+  mask-image: linear-gradient(to left, transparent, #000 var(--spacing-8));
+}
+
+.oc-area-nav[data-overflow="start"] .oc-area-nav-list {
+  mask-image: linear-gradient(to right, transparent, #000 var(--spacing-8));
+}
+
+.oc-area-nav[data-overflow="both"] .oc-area-nav-list {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--spacing-8),
+    #000 calc(100% - var(--spacing-8)),
+    transparent
+  );
 }
 
 .oc-area-nav-item {
@@ -124,26 +145,32 @@
 }
 
 /*
- * One tab style (design-system page-frame, 16 Dec 2026; the pills PR #1048 gives a record page's tabs): every tab is a
- * pill, 32 px high (the touch target's 44 below 40rem and on a coarse pointer), `--spacing-3` either side of its
- * label, primary ink at the regular weight. Hover fills it with the hover overlay; the current tab is filled in primary
- * ink with the surface colour for its label, at medium weight. The row scrolls sideways inside itself instead of
- * wrapping; its first label sits on the title's left edge.
+ * One primary tab style (design-system fix round, 16 Dec 2026): a page's or an area's tabs are quiet pills that start
+ * on the content edge (the first pill's box, not its label, sits on the title's left edge; nothing reaches past the
+ * column). Each tab is as tall as the header's buttons, 28 px (`--size-element-sm`), at least `--spacing-12` wide so a
+ * short label ("All") is never a circle, `--spacing-3` either side of its label, secondary ink at the regular weight.
+ * Hover fills it with the hover overlay and turns the ink primary; the current tab is filled with the muted surface,
+ * primary ink at medium weight (never a black fill). A count inside the current tab takes the tab's ink at 70 %.
+ * Narrow and touch screens draw the tab 32 px high and keep the 44 px touch target with a transparent `::before`
+ * reaching `--spacing-1-5` above and below it.
  */
 .oc-area-nav-link {
   position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   column-gap: var(--spacing-1);
-  min-block-size: var(--spacing-8);
-  padding-block: var(--spacing-1);
+  box-sizing: border-box;
+  min-block-size: var(--size-element-sm);
+  min-inline-size: var(--spacing-12);
+  padding-block: 0;
   padding-inline: var(--spacing-3);
   border-radius: var(--radius-full);
   font-size: var(--text-label-size);
   line-height: var(--text-label-leading);
   font-weight: var(--font-weight-normal);
   white-space: nowrap;
-  color: var(--color-text-primary);
+  color: var(--color-text-secondary);
   text-decoration: none;
   transition:
     background-color var(--duration-fast) var(--ease-standard),
@@ -152,6 +179,7 @@
 
 .oc-area-nav-link:hover {
   background-color: var(--color-overlay-hover);
+  color: var(--color-text-primary);
 }
 
 .oc-area-nav-link:active {
@@ -165,9 +193,15 @@
 
 .oc-area-nav-link[aria-current="page"],
 .oc-area-nav-link[aria-current="page"]:is(:hover, :active) {
-  background-color: var(--color-text-primary);
-  color: var(--color-background-surface);
+  background-color: var(--color-background-muted);
+  color: var(--color-text-primary);
   font-weight: var(--font-weight-medium);
+}
+
+/* The count after a current tab's label: the tab's own ink, quieter (secondary ink on the fill read at 2.6:1). */
+.oc-area-nav-link[aria-current="page"] > * {
+  color: inherit;
+  opacity: 0.7;
 }
 
 /*
@@ -186,8 +220,20 @@
 }
 
 @media (pointer: coarse), (width < 40rem) {
+  /* Room above and below the 32 px tabs for their 44 px touch area, which the scrolling row would otherwise clip. */
+  .oc-area-nav-list {
+    padding-block: var(--spacing-1-5);
+    margin-block: calc(-1 * var(--spacing-1-5));
+  }
+
   .oc-area-nav-link {
-    min-block-size: var(--spacing-11);
+    min-block-size: var(--size-element-md);
+  }
+
+  .oc-area-nav-link::before {
+    content: "";
+    position: absolute;
+    inset: calc(-1 * var(--spacing-1-5)) 0;
   }
 }
 
@@ -327,25 +373,66 @@
 /*
  * A secondary row of tabs: a list's views under an area's tabs (ViewTabs level="secondary"), and any ViewTabs inside the
  * page content (a record's "To decide / Revoked / Kept", Trust Center's document states), where the page's own tabs
- * are already the filled pills above. The same pills, quieter: the current one is filled with the muted surface and
- * keeps primary ink; the others are secondary ink until hovered. No hairline.
+ * are already the pills above. A segmented control (shadcn's `TabsList`): a muted track with `--radius-element`
+ * corners and 3 px inside it, its segments in secondary ink at medium weight, the current one a surface-coloured
+ * segment with a small shadow and primary ink. It starts on the content edge and is as wide as its segments. No
+ * hairline. Narrow and touch screens keep the 44 px touch target, reaching past the track.
  */
 .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-list {
-  margin-inline-start: 0;
+  --oc-segment-inset: calc(var(--spacing-1) - 1px);
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  column-gap: 0;
+  margin: 0;
+  padding: var(--oc-segment-inset);
+  border-radius: var(--radius-element);
+  background-color: var(--color-background-muted);
 }
 
 .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link {
+  min-block-size: calc(var(--size-element-sm) - 2 * var(--oc-segment-inset));
+  min-inline-size: var(--spacing-10);
+  padding-inline: calc(var(--spacing-2) + var(--spacing-0-5));
+  border-radius: calc(var(--radius-element) - var(--oc-segment-inset));
   color: var(--color-text-secondary);
+  font-weight: var(--font-weight-medium);
 }
 
 .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link:hover {
+  background-color: transparent;
   color: var(--color-text-primary);
 }
 
 .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link[aria-current="page"],
 .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link[aria-current="page"]:is(:hover, :active) {
-  background-color: var(--color-background-muted);
+  background-color: var(--color-background-surface);
   color: var(--color-text-primary);
+  box-shadow:
+    0 1px 2px 0 light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.4)),
+    0 0 0 1px light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.06));
+}
+
+@media (pointer: coarse), (width < 40rem) {
+  /* The track is 32 px high; the nav around it scrolls instead, with room above and below for the 44 px touch area. */
+  .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav {
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-block: var(--spacing-1-5);
+    margin-block: calc(-1 * var(--spacing-1-5));
+  }
+
+  .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-list {
+    overflow: visible;
+    margin-block: 0;
+  }
+
+  .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link {
+    min-block-size: calc(var(--size-element-md) - 2 * var(--oc-segment-inset));
+  }
+
+  .oc-view-tabs:is([data-level="secondary"], .oc-page-regions .oc-view-tabs) .oc-area-nav-link::before {
+    inset: calc(-1 * (var(--spacing-1-5) + var(--oc-segment-inset))) 0;
+  }
 }
 
 @media (forced-colors: active) {

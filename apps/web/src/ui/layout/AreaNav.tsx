@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode } from "react";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "./inner-nav.css";
 
@@ -40,10 +40,38 @@ export function AreaNav({
   hasDivider = false,
   onSelect,
 }: AreaNavProps) {
-  if (items.length <= 1) return null;
+  const navRef = useRef<HTMLElement>(null);
+  const hasTabs = items.length > 1;
+
+  // Marks the side(s) the row can still scroll to (`data-overflow`), where `inner-nav.css` fades the row out.
+  useLayoutEffect(() => {
+    const nav = navRef.current;
+    const list = nav?.querySelector<HTMLElement>(":scope > .oc-area-nav-list");
+    if (!nav || !list) return undefined;
+    const mark = () => {
+      const maxScroll = list.scrollWidth - list.clientWidth;
+      const scrolled = Math.abs(list.scrollLeft);
+      const start = maxScroll > 1 && scrolled > 1;
+      const end = maxScroll > 1 && scrolled < maxScroll - 1;
+      const overflow = start && end ? "both" : start ? "start" : end ? "end" : null;
+      if (overflow) nav.setAttribute("data-overflow", overflow);
+      else nav.removeAttribute("data-overflow");
+    };
+    mark();
+    list.addEventListener("scroll", mark, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(mark);
+    observer?.observe(list);
+    return () => {
+      list.removeEventListener("scroll", mark);
+      observer?.disconnect();
+    };
+  }, [hasTabs, items.length]);
+
+  if (!hasTabs) return null;
 
   return (
     <nav
+      ref={navRef}
       aria-label={label}
       className={hasDivider ? "oc-area-nav oc-area-nav-divider" : "oc-area-nav"}
     >
