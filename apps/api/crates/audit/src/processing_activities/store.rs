@@ -316,7 +316,7 @@ fn dpia_select_fields() -> String {
              ) snap ON TRUE
              WHERE (link.workspace_id, link.dpia_id) = (d.workspace_id, d.id)
          ), '[]'::jsonb) AS risks,
-         d.measures, d.dpo_advice, d.decision, d.approver_member_id,
+         d.measures, d.residual_risk, d.dpo_advice, d.decision, d.approver_member_id,
          {approver} AS approver, d.single_operator, d.decided_at, d.recorded_by_member_id,
          {recorded_by} AS recorded_by, d.recorded_at",
         approver = person_json("d.workspace_id", "d.approver_member_id"),
@@ -1921,6 +1921,7 @@ pub async fn record_dpia(
     let description = text(&input.description, CONTENT_MAX)?;
     let necessity = text(&input.necessity_and_proportionality, CONTENT_MAX)?;
     let measures = text(&input.measures, CONTENT_MAX)?;
+    let residual_risk = text(&input.residual_risk, CONTENT_MAX)?;
     let dpo_advice = optional_text(input.dpo_advice.as_deref(), CONTENT_MAX)?;
     let risk_ids = normalize_ids(&input.risk_ids)?;
 
@@ -1929,6 +1930,7 @@ pub async fn record_dpia(
         &necessity,
         &risk_ids,
         &measures,
+        &residual_risk,
         &dpo_advice,
         input.decision,
         &input.approver_member_id,
@@ -2028,8 +2030,8 @@ pub async fn record_dpia(
         "INSERT INTO processing_activity_dpias (
              workspace_id, activity_id, version, screening_id, description,
              necessity_and_proportionality, measures, dpo_advice, decision,
-             approver_member_id, single_operator, recorded_by_member_id, request_id, request_digest
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+             approver_member_id, single_operator, recorded_by_member_id, request_id, request_digest, residual_risk
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
          RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -2046,6 +2048,7 @@ pub async fn record_dpia(
     .bind(&member.member_id)
     .bind(&input.request_id)
     .bind(digest.as_slice())
+    .bind(&residual_risk)
     .fetch_one(&mut *connection)
     .await
     .map_err(errors::database_input)?;

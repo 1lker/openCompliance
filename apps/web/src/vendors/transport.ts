@@ -1165,3 +1165,43 @@ export const reasonMessages: Record<string, string> = {
   review_date_in_future: "The review date cannot be after today.",
   review_evidence_required: "The review must examine what this vendor's tier requires.",
 };
+
+type TransferPage = components["schemas"]["TransferAssessments"];
+export type Transfer = TransferPage["records"][number];
+export type TransferInput = Omit<components["schemas"]["RecordTransferAssessment"],
+  "workspaceId" | "memberId" | "requestId" | "expectedRevision">;
+
+function transferPath(id: string) {
+  return `/api/vendors/${encodeURIComponent(id)}/transfer-assessments`;
+}
+
+export async function loadTransfers(id: string, before: string | undefined, signal: AbortSignal): Promise<TransferPage> {
+  const url = transferPath(id) + (before ? `?before=${encodeURIComponent(before)}` : "");
+  const page = await readJson(await fetch(url, { cache: "no-store", signal: withRequestTimeout(signal) }));
+  if (!isRecord(page) || !Array.isArray(page.records) || !isStringArray(page.destinations)
+    || !page.destinations.every(code => /^[A-Z]{2}$/.test(code))
+    || !isNullableString(page.nextBefore ?? null)) throw new ApiError(500);
+  const records = page.records.map((item: unknown): Transfer => {
+    if (!isRecord(item) || !isNonEmptyString(item.id) || !isPositiveSafeInteger(item.vendorRevision)
+      || typeof item.destination !== "string" || !/^[A-Z]{2}$/.test(item.destination)
+      || !isNonEmptyString(item.description) || !isNonEmptyString(item.mechanism)
+      || !isNonEmptyString(item.risks) || !isNonEmptyString(item.safeguards)
+      || !isNonEmptyString(item.residualRisk) || !isTimestamp(item.recordedAt)
+      || (item.decision !== "proceed" && item.decision !== "suspend")) throw new ApiError(500);
+    return {
+      id: item.id, destination: item.destination, description: item.description, mechanism: item.mechanism,
+      risks: item.risks, safeguards: item.safeguards, residualRisk: item.residualRisk, decision: item.decision,
+      vendorRevision: item.vendorRevision, recordedAt: item.recordedAt, recordedBy: decodePersonRef(item.recordedBy),
+    };
+  });
+  return { records, destinations: page.destinations, nextBefore: typeof page.nextBefore === "string" ? page.nextBefore : null };
+}
+
+export async function recordTransfer(
+  access: WorkspaceAccess, vendor: Vendor, requestId: string, input: TransferInput, signal: AbortSignal,
+) {
+  const id = await post(transferPath(vendor.id), {
+    ...input, requestId, workspaceId: access.workspaceId, memberId: access.memberId, expectedRevision: vendor.revision,
+  }, signal);
+  if (!isNonEmptyString(id)) throw new ApiError(500);
+}
