@@ -2682,6 +2682,7 @@ pub async fn list_framework_suggestions(
 
 #[derive(FromRow)]
 struct ActivePackRow {
+    superseded: bool,
     id: i64,
     legacy_framework: Option<String>,
     active: bool,
@@ -2851,7 +2852,7 @@ pub async fn decide_framework_suggestion(
             // Lock `framework_packs` before `program_controls` to match
             // `framework_packs::gaps::map` and avoid AB/BA deadlocks (`40P01`).
             let pack = sqlx::query_as::<_, ActivePackRow>(
-                "SELECT p.id, p.legacy_framework::text, COALESCE(latest.active, false) AS active
+                "SELECT p.id, p.superseded, p.legacy_framework::text, COALESCE(latest.active, false) AS active
                  FROM framework_packs p
                  LEFT JOIN LATERAL (
                      SELECT a.active FROM framework_pack_activations a
@@ -2872,6 +2873,9 @@ pub async fn decide_framework_suggestion(
             let Some(pack) = pack.filter(|row| row.active) else {
                 return Err(conflict(ErrorCode::FrameworkPackNotActive));
             };
+            if pack.superseded {
+                return Err(conflict(ErrorCode::PackSuperseded));
+            }
 
             let requirement = sqlx::query_as::<_, (i64, bool)>(sqlx::AssertSqlSafe(format!(
                 "SELECT r.id, {REQUIREMENT_IS_SECTION}

@@ -93,7 +93,7 @@ const ACTIVE_FRAMEWORKS: &str = "framework_packs p
         SELECT a.active FROM framework_pack_activations a
         WHERE (a.workspace_id, a.pack_id) = (p.workspace_id, p.id)
         ORDER BY a.id DESC LIMIT 1
-    ) latest ON latest.active
+    ) latest ON latest.active AND NOT p.superseded
     LEFT JOIN trust_center_frameworks f
       ON (f.workspace_id, f.pack_id) = (p.workspace_id, p.id)";
 
