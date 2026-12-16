@@ -142,6 +142,12 @@ test("the People tab groups the directory by what each person owes, filters over
   await expect(complete).toBeHidden();
   await page.getByRole("button", { name: /Complete/ }).click();
   await expect(complete.getByRole("link")).toHaveText(["Ben Ortiz"]);
+  // A section the person opened stays open across a peek, and focus returns to the row.
+  await complete.getByRole("link", { name: "Ben Ortiz" }).click();
+  await expect(page.getByRole("dialog", { name: "Ben Ortiz" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(complete.getByRole("link", { name: "Ben Ortiz" })).toBeFocused();
 
   await page.getByRole("combobox", { name: "Show" }).click();
   await page.getByRole("option", { name: "Something overdue" }).click();

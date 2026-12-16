@@ -131,6 +131,7 @@ export default function PeopleList({
   onScopeError: (failure: unknown) => void;
 }) {
   const narrow = useIsNarrow();
+  const [toggled, setToggled] = useState<Partial<Record<PeopleSection, boolean>>>({});
   const query = useQuery(peoplePageQuery(access, {
     q: route.q, status: route.status, overdue: route.overdue, group: route.group, page: route.page,
   }));
@@ -155,10 +156,11 @@ export default function PeopleList({
     .map((section) => ({ section, rows: people.filter((person) => person.section === section) }))
     .filter(({ rows }) => rows.length > 0);
   const firstOpen = present.find(({ section }) => SECTIONS[section].open) ?? present[0];
+  // A section opens on arrival by its rule, stays as the person last left it, and opens when the peeked row is in it.
   const sections = present.map((entry) => ({
     ...entry,
-    isOpen: SECTIONS[entry.section].open || entry === firstOpen
-      || entry.rows.some((person) => person.id === route.peek),
+    isOpen: entry.rows.some((person) => person.id === route.peek)
+      || (toggled[entry.section] ?? (SECTIONS[entry.section].open || entry === firstOpen)),
   }));
   const narrowedBy = (route.status !== "active" ? 1 : 0) + (route.overdue ? 1 : 0);
   const filters = (
@@ -275,8 +277,8 @@ export default function PeopleList({
           ) : (
             <>
               {sections.map(({ section, rows, isOpen }) => (
-                <FoldedRows key={`${section}:${isOpen}`} label={`${SECTIONS[section].label} ${data?.sections[section] ?? rows.length}`}
-                  defaultIsOpen={isOpen}>
+                <FoldedRows key={section} label={`${SECTIONS[section].label} ${data?.sections[section] ?? rows.length}`}
+                  isOpen={isOpen} onOpenChange={(open) => setToggled((current) => ({ ...current, [section]: open }))}>
                   <RegisterTable kind="records" aria-label={SECTIONS[section].label} data={rows} idKey="id"
                     columns={columns} isOneColumnList />
                 </FoldedRows>
