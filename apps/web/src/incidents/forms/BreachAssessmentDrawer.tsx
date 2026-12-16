@@ -1234,10 +1234,12 @@ function BreachAssessmentDrawerBody({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={upgradingFromSecurity ? t("flagPersonalDataBreach") : t("breachAssessment")}
       subtitle={incident.reference}
       size="wide"
+      backLabel={t("back")}
       stepKey={step}
       onClose={onClose}
       onSubmit={lastStep ? submit : continueToNextStep}

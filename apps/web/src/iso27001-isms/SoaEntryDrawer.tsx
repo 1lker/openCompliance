@@ -322,6 +322,7 @@ function DraftEntryFormDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={`${openedEntry.annexACode} — ${openedEntry.annexATitle}`}
       subtitle={t("draftVRevision", { versionNumber: formatCount(openedVersion.versionNumber), revision: formatCount(openedVersion.revision) })}
       size="wide"

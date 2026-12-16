@@ -1,3 +1,4 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { Trans, useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -237,7 +238,7 @@ export default function NonconformityRecord({
   );
 
   if (detailQuery.error instanceof ApiError && detailQuery.error.status === 404) {
-    return (
+    return withRegisterLocale(
       <Page type="record" title={t("correctiveAction")} breadcrumbs={crumbs} overlays={overlays}>
         <RecordNotFound title={t("correctiveActionNotFound")} back={{ href: listHref, label: t("backToCorrectiveActions") }} />
       </Page>
@@ -245,7 +246,7 @@ export default function NonconformityRecord({
   }
 
   if (!detail || !nc) {
-    return (
+    return withRegisterLocale(
       <Page type="record" hideHeader overlays={overlays}>
         <ContentStack>
           {crumbs}
@@ -337,7 +338,7 @@ export default function NonconformityRecord({
     </Facts>
   );
 
-  return (
+  return withRegisterLocale(
     <Page
       type="record"
       arrivalBack={engagementBackLink(pinnedEngagementId)}

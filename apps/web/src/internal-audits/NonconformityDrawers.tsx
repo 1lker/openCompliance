@@ -305,6 +305,7 @@ export function NonconformityFormDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={existing ? t("editCorrectiveAction") : t("newCorrectiveAction")}
       subtitle={existing && nc
         ? t("savesRevisionOfNC", { value: formatCount(nc.revision + 1), id: nc.id })
@@ -576,6 +577,7 @@ export function EffectivenessReviewDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={t("recordEffectivenessReview")}
       subtitle={t("recordsRevisionOfNC", { value: formatCount(nc.revision + 1), id: nc.id, title: nc.title })}
       size="wide"

@@ -170,6 +170,7 @@ export default function RiskMethodDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={existing ? t("editRiskAssessmentMethod") : t("documentRiskAssessmentMethod")}
       subtitle={existing
         ? t("savesRevision", { value: formatCount(existing.revision + 1) })

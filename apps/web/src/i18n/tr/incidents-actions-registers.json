@@ -1724,5 +1724,6 @@
   "source_repository": "{{source}} deposu",
   "source_account": "{{source}} hesabı",
   "source_device": "{{source}} cihazı",
-  "source_system": "{{source}} sistemi"
+  "source_system": "{{source}} sistemi",
+  "back": "Geri"
 }

@@ -1,3 +1,4 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { BreadcrumbItem, Breadcrumbs } from "@astryxdesign/core/Breadcrumbs";
@@ -275,8 +276,9 @@ function TaskDialog({ task, asset, access, onClose, onSaved, onStale, onAccessCh
     });
   }
 
-  return (
+  return withRegisterLocale(
     <FormDialog
+      cancelLabel={t("cancel")}
       title={titles[task]}
       isOpen
       onClose={onClose}
@@ -316,6 +318,7 @@ function RetireDialog({ asset, access, onClose, onSaved, onStale, onAccessChange
   const write = useAssetWrite(onAccessChange, { kind: "retire", onStale });
   return (
     <ConfirmDialog
+      cancelLabel={t("cancel")}
       isOpen
       onClose={onClose}
       title={t("retire", { name: asset.name })}
@@ -369,7 +372,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
   );
 
   if (detail.notFound) {
-    return (
+    return withRegisterLocale(
       <Page type="record" title={t("asset")} breadcrumbs={crumbs}>
         <RecordNotFound title={t("assetNotFound")} back={{ href: backHref, label: t("backToAssets") }} />
       </Page>
@@ -377,13 +380,13 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
   }
   if (!asset) {
     if (detail.isError) {
-      return (
+      return withRegisterLocale(
         <Page type="record" title={t("asset")} breadcrumbs={crumbs}>
           <PageFailure kind="load" title={t("theAssetCouldNotBeLoaded")} onRetry={detail.retry} />
         </Page>
       );
     }
-    return (
+    return withRegisterLocale(
       <Page type="record" hideHeader>
         <ContentStack>
           <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={crumbs} />
@@ -485,7 +488,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
     );
   }
 
-  return (
+  return withRegisterLocale(
     <Page
       type="record"
       breadcrumbs={crumbs}

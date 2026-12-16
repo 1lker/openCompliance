@@ -1,3 +1,4 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { checklistItems } from "./constants";
 import { Trans, useTranslation } from "react-i18next";
@@ -171,8 +172,9 @@ function CompleteFollowUpDialog({
     );
   }
 
-  return (
+  return withRegisterLocale(
     <FormDialog
+      cancelLabel={t("cancel")}
       title={t("completeFollowUpItem")}
       subtitle={followUp.title}
       onClose={onClose}
@@ -1059,7 +1061,7 @@ export default function IncidentDetailPage({
   );
 
   if (detail.unavailable) {
-    return (
+    return withRegisterLocale(
       <Page type="record" title={t("incident")} breadcrumbs={crumbs(t("unavailable"))}>
         <PageUnavailable back={{ href: backHref, label: t("backToIncidents") }} />
       </Page>
@@ -1067,7 +1069,7 @@ export default function IncidentDetailPage({
   }
 
   if (detail.notFound) {
-    return (
+    return withRegisterLocale(
       <Page type="record" title={t("incident")} breadcrumbs={crumbs(t("notFound"))}>
         <RecordNotFound title={t("incidentNotFound")} back={{ href: backHref, label: t("backToIncidents") }} />
       </Page>
@@ -1076,7 +1078,7 @@ export default function IncidentDetailPage({
 
   if (!incident) {
     if (detail.isError) {
-      return (
+      return withRegisterLocale(
         <Page type="record" title={t("incident")} breadcrumbs={crumbs(t("loadError"))}>
           <PageFailure
             kind="load"
@@ -1086,7 +1088,7 @@ export default function IncidentDetailPage({
         </Page>
       );
     }
-    return (
+    return withRegisterLocale(
       <Page type="record" hideHeader>
         <ContentStack>
           <WayfindingBreadcrumbs
@@ -1341,7 +1343,7 @@ export default function IncidentDetailPage({
     </>
   );
 
-  return (
+  return withRegisterLocale(
     <Page
       type="record"
       breadcrumbs={crumbs(incident.reference)}

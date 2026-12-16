@@ -445,6 +445,7 @@ function IncidentFormDrawerBody({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={incident ? (isExercise ? t("editExercise") : t("editIncident")) : (isExercise ? t("recordExercise") : t("recordIncident"))}
       subtitle={

@@ -1,3 +1,4 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -208,7 +209,7 @@ export function ActivityExportDialog({
   const downloadLabel = format === "csv" ? t("downloadCSV") : t("downloadJSON");
   const showDonePrimary = Boolean(receipt) && !error && !lastAttemptFailed;
 
-  return (
+  return withRegisterLocale(
     <FormDialog
       isOpen={isOpen}
       title={t("exportActivity")}

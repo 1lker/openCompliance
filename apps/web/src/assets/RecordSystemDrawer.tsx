@@ -104,6 +104,7 @@ export function RecordSystemDrawer({ access, isOpen, onClose, onRecorded, onAcce
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={t("addSystem")}
       size="wide"
       isOpen={isOpen}

@@ -143,6 +143,7 @@ export default function SoaApproveDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       title={t("approveStatementOfApplicabilityV", { versionNumber: formatCount(version.versionNumber) })}
       subtitle={t("freezesRevisionAndAll93AnnexA", { revision: formatCount(version.revision) })}
       isOpen

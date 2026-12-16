@@ -171,6 +171,7 @@ function NewDraftDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       title={t("newStatementOfApplicabilityDraft")}
       subtitle={t("createsAnEditable93ControlISOIEC")}
       isOpen

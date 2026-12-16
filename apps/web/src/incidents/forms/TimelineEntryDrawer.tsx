@@ -251,6 +251,7 @@ export function TimelineEntryDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={t("addTimelineEntry")}
       subtitle={t("permanentLogEntryChooseCorrectionToUpdate", { reference: incident.reference })}

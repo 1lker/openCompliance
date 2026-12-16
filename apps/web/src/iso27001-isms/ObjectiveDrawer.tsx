@@ -210,6 +210,7 @@ export default function ObjectiveDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       title={existing ? t("editISMSObjective") : t("addISMSObjective")}
       subtitle={existing ? t("nextRevision", { value: formatCount(existing.revision + 1) }) : undefined}
       size="wide"

@@ -1,3 +1,4 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { Icon } from "@astryxdesign/core/Icon";
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
@@ -597,7 +598,7 @@ export default function IncidentsRegister({
 
   // The overlays stay when the register withdraws: a drawer that holds a refused save keeps what was entered.
   if (list.unavailable) {
-    return (
+    return withRegisterLocale(
       <Page type="register" title={t("incidents")} overlays={drawer !== null ? overlays : undefined}>
         <PageUnavailable />
       </Page>
@@ -706,7 +707,7 @@ export default function IncidentsRegister({
     <SelectionToolbarSlot filterBar={listTabs} selectionToolbar={!isAutoHeight ? ownerBatch.selectionToolbar : undefined} />
   ) : undefined;
 
-  return (
+  return withRegisterLocale(
     <Page
       type="register"
       title={t("incidents")}

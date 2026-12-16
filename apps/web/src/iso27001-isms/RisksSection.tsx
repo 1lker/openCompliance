@@ -134,6 +134,7 @@ function FreezeSnapshotDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       title={t("freezeRiskAssessmentSnapshot")}
       subtitle={t("capturesAnImmutableDatedCopyOfThe")}
       isOpen

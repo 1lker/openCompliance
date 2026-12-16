@@ -1724,5 +1724,6 @@
   "source_repository": "{{source}} repository",
   "source_account": "{{source}} account",
   "source_device": "{{source}} device",
-  "source_system": "{{source}} system"
+  "source_system": "{{source}} system",
+  "back": "Back"
 }

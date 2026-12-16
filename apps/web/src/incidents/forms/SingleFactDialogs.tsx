@@ -143,6 +143,7 @@ function ChangeOwnerDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       title={t("changeOwner")}
       subtitle={`${incident.reference} · ${incident.title}`}
       onClose={onClose}
@@ -222,6 +223,7 @@ function ChangeSeverityDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       title={t("changeSeverity")}
       subtitle={`${incident.reference} · ${incident.title}`}
       onClose={onClose}
@@ -323,6 +325,7 @@ function ChangeStateDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       title={reopening ? t("reopenIncident") : t("changeStatus")}
       subtitle={`${incident.reference} · ${incident.title}`}
       onClose={onClose}
@@ -518,6 +521,7 @@ function PinEngagementDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       title={t("pinToAuditEngagement")}
       subtitle={`${incident.reference} · ${incident.title}`}
       onClose={onClose}

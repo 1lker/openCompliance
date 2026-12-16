@@ -259,6 +259,7 @@ export function IncidentSettingsDrawer({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={t("incidentSettings")}
       subtitle={t("configureBreachDueSoonRemindersAndWorkspace")}

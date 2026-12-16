@@ -89,6 +89,7 @@ export default function RegisterDrawer({ access, kind, existing, review, suggest
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen size="wide" title={review ? t("reviewRecord", { noun: labels.noun }) : existing ? t("edit", { noun: labels.noun }) : t("add", { noun: labels.noun })}
       subtitle={existing ? t("revisionNumberLabel", { revision: formatCount(existing.revision) })
         : suggestion ? (suggestion.vendor ? t("prefilledFromTheVendorRegister") : t("prefilledFromTheCompanyProfile"))

@@ -1,3 +1,4 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, formatDate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
@@ -70,8 +71,9 @@ export function RecordReportDrawer({
 }: RecordReportDrawerProps) {
   const { t } = useTranslation("incidents-actions-registers");
   const heading = isRetest ? t("recordRetest") : t("recordOriginalReport");
-  return (
+  return withRegisterLocale(
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={heading}
       size="wide"

@@ -1,3 +1,4 @@
+import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { overflowLabels, formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
@@ -393,7 +394,7 @@ export default function NonconformitiesSection({
     </FilterBar>
   );
 
-  return (
+  return withRegisterLocale(
     <PageHostProvider areaTabs={auditsListTabs(access, "internal-audits", filterBar)}>
       <Page
         type="register"

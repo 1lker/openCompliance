@@ -189,6 +189,7 @@ function IncidentLinksDrawerBody({
 
   return (
     <FormDrawer
+      cancelLabel={t("cancel")}
       isOpen={isOpen}
       title={hasExistingLinks ? t("editLinkedRecords") : t("linkRecords")}
       subtitle={`${incident.reference} · ${incident.title}`}
