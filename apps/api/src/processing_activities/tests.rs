@@ -2113,7 +2113,7 @@ async fn limits_follow_main_constants_and_utf8_body_limits() {
             "necessityAndProportionality": dpia_text,
             "riskIds": [],
             "measures": dpia_text,
-            "residualRisk": "Limited risk of re-identification.",
+            "residualRisk": dpia_text,
             "dpoAdvice": dpia_text,
             "decision": "approved",
             "approverMemberId": "daniel"

@@ -13,7 +13,7 @@ use crate::{
     ApiError, AppError, AppState, ErrorCode,
     errors::{self, conflict, invalid, not_found},
     limits::TEXT_MAX,
-    people::{PersonRef, person_json},
+    people::{self, NamesPeople, PersonRef, person_json},
     validation::{positive_id, text},
 };
 
@@ -56,6 +56,12 @@ struct TransferAssessment {
     #[sqlx(json)]
     recorded_by: PersonRef,
     recorded_at: DateTime<Utc>,
+}
+
+impl NamesPeople for TransferAssessment {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.recorded_by]
+    }
 }
 
 #[derive(Serialize, ToSchema)]
@@ -114,6 +120,7 @@ pub async fn list(
     tx.commit().await.map_err(errors::database_unavailable)?;
     let next_before = (records.len() > 10).then(|| records[9].id.clone());
     records.truncate(10);
+    people::as_seen_by(member.role, &mut records);
     Ok(Json(TransferAssessments {
         records,
         destinations: DESTINATIONS.split_ascii_whitespace().collect(),
