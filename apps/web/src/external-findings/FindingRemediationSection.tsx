@@ -1,4 +1,4 @@
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Divider } from "@astryxdesign/core/Divider";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
@@ -77,7 +77,7 @@ export function FindingRemediationSection({ remediation, access }: FindingRemedi
                 {isOpen && sentBackAt ? (
                   <TightStack>
                     <RemediationStatusText status={task.status} />
-                    <Text type="supporting" color="secondary">{t("fixSentBack")} <DateText value={sentBackAt} /></Text>
+                    <Text type="supporting" color="secondary"><Trans ns="audit-review" i18nKey="fixSentBack" components={{ date: <DateText value={sentBackAt} /> }} /></Text>
                   </TightStack>
                 ) : (
                   <RemediationStatusText status={task.status} />
@@ -107,7 +107,8 @@ export function FindingRemediationSection({ remediation, access }: FindingRemedi
                     <DueText date={task.dueOn} state={task.overdue ? "overdue" : "none"} />
                     {task.dueReason && task.defaultDueOn && (
                       <Text type="supporting" color="secondary">
-                        {t("default")} <DateText value={task.defaultDueOn} />. {task.dueReason}
+                        <Trans ns="audit-review" i18nKey="defaultDue" values={{ reason: task.dueReason }}
+                          components={{ date: <DateText value={task.defaultDueOn} /> }} />
                       </Text>
                     )}
                   </TightStack>

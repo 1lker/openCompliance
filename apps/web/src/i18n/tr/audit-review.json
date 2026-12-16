@@ -361,12 +361,11 @@
   "noRemediationTaskYet": "Henüz düzeltme görevi yok",
   "anotherVerifier": "Bu düzeltmeyi siz kaydettiğiniz için program yönetimi yetkisine sahip başka bir üye doğrular.",
   "status": "Durum",
-  "fixSentBack": "Düzeltme geri gönderildi",
+  "fixSentBack": "Düzeltme geri gönderildi: <date/>",
   "owner": "Sorumlu",
   "fixedBy": "Düzelten",
   "fixDocument": "Düzeltme belgesi",
   "due": "Son tarih",
-  "default": "Varsayılan",
   "severity": "Önem derecesi",
   "verifiedBy": "Doğrulayan",
   "taskHistory": "Görev geçmişi",
@@ -759,5 +758,9 @@
   "cadence_one": "Her ay",
   "cadence_other": "{{months}} ayda bir",
   "personRole": "{{role}}: {{person}}",
-  "numberedTitle": "{{number}}. {{title}}"
+  "numberedTitle": "{{number}}. {{title}}",
+  "unknownMember": "Bilinmeyen üye",
+  "resolvedBy": "Çözüm tarihi: <date/> · Çözen:",
+  "defaultDue": "Varsayılan son tarih: <date/>. {{reason}}",
+  "memberRole": "{{role}}: <member/>"
 }

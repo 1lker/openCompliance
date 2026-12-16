@@ -361,12 +361,11 @@
   "noRemediationTaskYet": "No remediation task yet",
   "anotherVerifier": "You recorded this fix, so another member with program management verifies it.",
   "status": "Status",
-  "fixSentBack": "Fix sent back",
+  "fixSentBack": "Fix sent back <date/>",
   "owner": "Owner",
   "fixedBy": "Fixed by",
   "fixDocument": "Fix document",
   "due": "Due",
-  "default": "Default",
   "severity": "Severity",
   "verifiedBy": "Verified by",
   "taskHistory": "Task history",
@@ -759,5 +758,9 @@
   "cadence_one": "Every month",
   "cadence_other": "Every {{months}} months",
   "personRole": "{{role}}: {{person}}",
-  "numberedTitle": "{{number}}. {{title}}"
+  "numberedTitle": "{{number}}. {{title}}",
+  "unknownMember": "Unknown member",
+  "resolvedBy": "Resolved <date/> by",
+  "defaultDue": "Default <date/>. {{reason}}",
+  "memberRole": "{{role}}: <member/>"
 }

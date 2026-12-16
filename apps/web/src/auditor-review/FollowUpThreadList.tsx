@@ -186,8 +186,8 @@ function FollowUpCard({
         <TightStack>
           <InlineRow>
             <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-              <Trans ns="audit-review" i18nKey="resolvedOn" components={{ date: <CheckTimestamp value={followUp.resolvedAt} /> }} />
-              {followUp.resolvedBy && " by"}
+              <Trans ns="audit-review" i18nKey={followUp.resolvedBy ? "resolvedBy" : "resolvedOn"}
+                components={{ date: <CheckTimestamp value={followUp.resolvedAt} /> }} />
             </Text>
             {followUp.resolvedBy && people(followUp.resolvedBy)}
           </InlineRow>

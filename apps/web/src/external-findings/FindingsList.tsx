@@ -129,7 +129,7 @@ export function FindingsList({
 
   /** "Tester: Lena Fischer (you)": the role as the fact's label, since a name alone does not say which of the two it is. */
   const named = (person: Finding["tester"], memberId: string, label: string) => {
-    if (!person) return <>{label}: {people(memberId)}</>;
+    if (!person) return <Trans ns="audit-review" i18nKey="memberRole" values={{ role: label }} components={{ member: <>{people(memberId)}</> }} />;
     const notes = memberId === viewer.memberId ? [t("youNote")] : [];
     return t("personRole", { role: label, person: personFact(person, notes) });
   };
@@ -166,6 +166,7 @@ export function FindingsList({
     header: t("finding"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (finding) => {
+      const status = findingStatus(finding);
       const tester = named(finding.tester, finding.testerMemberId, t("tester"));
       const owner = named(finding.remediationOwner, finding.remediationOwnerMemberId, t("owner"));
       // A long name may end in an ellipsis on the one meta line; the whole names stay on hover.
@@ -173,7 +174,7 @@ export function FindingsList({
       return (
         <RowSummary
           title={titleLink(finding)}
-          status={<StatusMark form={LIFECYCLES.finding[findingStatus(finding)].form} label={t(findingStatus(finding))} />}
+          status={<StatusMark form={LIFECYCLES.finding[status].form} label={t(status)} />}
           meta={<InlineFacts items={[tester, owner]} />}
           date={<><Trans ns="audit-review" i18nKey="createdOn" components={{ date: <DateText value={finding.createdAt} /> }} /></>}
           metaTitle={people.length > 0 ? people.join(", ") : undefined}

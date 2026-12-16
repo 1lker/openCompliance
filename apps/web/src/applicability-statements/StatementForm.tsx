@@ -23,7 +23,7 @@ import {
 
 type Step = "details" | "controls";
 
-function titleError() { return auditText("statementTitleLimit", { limit: TITLE_MAX }); }
+function titleLimitMessage() { return auditText("statementTitleLimit", { limit: TITLE_MAX }); }
 function rationaleError() { return auditText("rationaleLimit", { limit: formatCount(SHORT_REASON_MAX) }); }
 
 function isValidTitle(raw: string) {
@@ -167,7 +167,7 @@ export default function StatementForm({
     if (!titleEdited && title === "") return;
     setTitleTouched(true);
     if (!isValidTitle(title)) {
-      setProblem({ field: "title", message: titleError() });
+      setProblem({ field: "title", message: titleLimitMessage() });
     } else if (problem?.field === "title") {
       setProblem(null);
     }
@@ -178,7 +178,7 @@ export default function StatementForm({
     if (!isValidTitle(title)) {
       setTitleEdited(true);
       setTitleTouched(true);
-      setProblem({ field: "title", message: titleError() });
+      setProblem({ field: "title", message: titleLimitMessage() });
       formRef.current?.querySelector<HTMLElement>("input")?.focus();
       return;
     }
@@ -216,11 +216,11 @@ export default function StatementForm({
   const titleValid = isValidTitle(title);
   const titleError = fieldStatus(problem, "title")
     ?? ((trimmedTitle.length > 0 && !titleValid) || (titleTouched && !titleValid)
-      ? { type: "error" as const, message: titleError() }
+      ? { type: "error" as const, message: titleLimitMessage() }
       : undefined);
 
   const disabledReason = step === "details"
-    ? (trimmedTitle.length === 0 ? t("enterATitleToContinue") : !titleValid ? titleError() : undefined)
+    ? (trimmedTitle.length === 0 ? t("enterATitleToContinue") : !titleValid ? titleLimitMessage() : undefined)
     : (selected.size === 0 ? t("selectAtLeastOneControl") : undefined);
 
   const isDirty = title !== "" || selected.size > 0;

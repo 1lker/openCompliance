@@ -137,7 +137,7 @@ export default function StatementPeek({
             <MetadataListItem label={t("recordedBy")}>
               {statement.createdBy
                 ? <Person person={statement.createdBy} />
-                : <Text color="secondary">{UNKNOWN_MEMBER_LABEL}</Text>}
+                : <Text color="secondary">{t("unknownMember")}</Text>}
             </MetadataListItem>
             <MetadataListItem label={t("recorded")}>
               <DateText value={statement.createdAt} withTime />

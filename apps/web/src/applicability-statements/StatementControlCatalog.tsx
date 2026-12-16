@@ -34,7 +34,6 @@ const APPLICABILITY_FILTER: readonly { value: ControlApplicability; label: strin
   { value: "excluded", get label() { return applicabilityLabels.excluded; } },
 ];
 
-
 function isControlApplicability(value: string): value is ControlApplicability {
   return value === "applicable" || value === "excluded";
 }
