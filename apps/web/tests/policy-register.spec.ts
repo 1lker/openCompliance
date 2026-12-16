@@ -800,3 +800,34 @@ test("a policy retired since the library was read turns the in-force PDF off, wi
   await expect(item).toBeDisabled();
   await expect(notifications(page).getByRole("button", { name: "Dismiss notification" })).toHaveCount(0);
 });
+
+test("the record peek steps through the rows in the order the groups show them, across group boundaries", async ({ page }) => {
+  await fixture(page, library);
+
+  // The list sends the policies newest first; the groups put the ones that wait on someone first, so the two orders differ.
+  const shown: string[] = [];
+  for (const label of ["Needs a decision", "Review overdue", "Drafts", "In force"]) {
+    const links = groupTable(page, label).getByRole("link");
+    await expect(links.first()).toBeVisible();
+    shown.push(...(await links.allTextContents()));
+  }
+  expect(shown).toHaveLength(6);
+  expect(shown).not.toEqual(library.filter((policy) => policy.retiredAt === null).map((policy) => policy.title));
+
+  const peek = page.getByRole("dialog");
+  const previous = peek.getByRole("button", { name: "Previous", exact: true });
+  const next = peek.getByRole("button", { name: "Next", exact: true });
+  await groupTable(page, "Needs a decision").getByRole("link", { name: shown[0]!, exact: true }).click();
+  await expect(peek).toHaveAccessibleName(shown[0]!);
+  await expect(previous).toBeDisabled();
+  for (const title of shown.slice(1)) {
+    await next.click();
+    await expect(peek).toHaveAccessibleName(title);
+  }
+  await expect(next).toBeDisabled();
+  for (const title of shown.slice(0, -1).reverse()) {
+    await previous.click();
+    await expect(peek).toHaveAccessibleName(title);
+  }
+  await expect(previous).toBeDisabled();
+});
