@@ -288,13 +288,13 @@ function CreateTokenDrawer({ settings, busy, error, onClose, onSubmit }: {
         onChange={(value) => { setExpiresOn(value); setProblem((current) => ({ ...current, expiresOn: undefined })); }}
         status={problem.expiresOn ? { type: "error", message: problem.expiresOn } : undefined}
       />
-      <CheckboxInput
+      {settings.mayAllowChanges && <CheckboxInput
         label="Allow changes"
         description="It can add comments as you. Activity records each one."
         value={allowChanges}
         isDisabled={busy}
         onChange={setAllowChanges}
-      />
+      />}
     </FormDrawer>
   );
 }

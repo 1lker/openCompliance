@@ -155,7 +155,7 @@ const viewDescriptions: Partial<Record<View, string>> = {
   "access-reviews": "Dated reviews of who can sign in to a system, with each keep or revoke decision and the removal that followed.",
   questionnaires: "Security questionnaires from customers, answered from a reusable answer library and published policies, then exported.",
   "api-tokens": "Tokens that let scripts read status, push custom rule results or upload evidence.",
-  "ai-assistants": "Connect Claude, ChatGPT or Cursor to read this workspace with your own access. They cannot change anything.",
+  "ai-assistants": "Connect Claude, ChatGPT or Cursor to this workspace with your own access. They change nothing unless you allow it.",
   inbox: "Events you chose to see in the app, newest first.",
   connectors: "The sources evidence is collected from, and their health.",
   "program-scope": "The systems, entities and environments the program covers.",

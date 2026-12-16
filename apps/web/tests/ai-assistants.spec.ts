@@ -9,14 +9,14 @@ const olivia = { id: "owner", displayName: "Olivia Operator", active: true };
 const expiry = { defaultExpiresOn: "2027-03-14", earliestExpiresOn: "2026-12-15", latestExpiresOn: "2027-12-14" };
 const value = `oct_9f8e7d6c5b4a3921_${"d".repeat(64)}`;
 
-async function mockAssistant(page: Page, access: WorkspaceAccess = operator, initiallyEnabled = false) {
+async function mockAssistant(page: Page, access: WorkspaceAccess = operator, initiallyEnabled = false, mayAllowChanges = true) {
   const operator = access;
   let enabled = initiallyEnabled;
   let tokens: Row[] = [];
   const writes: Array<{ method: string; path: string; body: unknown }> = [];
   const answer = () => ({
     access: operator, enabled, changedBy: enabled ? olivia : null, changedAt: enabled ? "2026-12-14T10:00:00Z" : null,
-    serverPath: "/api/v1/mcp", tokens, expiry, requestsPerMinute: 60,
+    serverPath: "/api/v1/mcp", tokens, expiry, requestsPerMinute: 60, mayAllowChanges,
   });
   await page.route("**/api/session", (route) => route.fulfill({ json: operator }));
   await page.route("**/api/authentication", (route) => route.fulfill({ json: { oidc: false } }));
@@ -113,6 +113,18 @@ test("a token may be allowed to make changes, and the register shows which token
   await expect(register.getByRole("row").filter({ hasText: "Writer" })).toContainText("Can make changes");
   await expect(register.getByRole("row").filter({ hasText: "Reader" })).toContainText("Read-only");
   await expect(register.getByRole("row").filter({ hasText: "Reader" })).not.toContainText("Can make changes");
+});
+
+test("a member whose role may not make changes creates a read-only token without being offered changes", async ({ page }) => {
+  const writes = await mockAssistant(page, operator, true, false);
+  await page.goto("/settings/ai-assistants");
+  await page.getByRole("button", { name: "Create token", exact: true }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Create AI assistant token" });
+  await drawer.getByRole("textbox", { name: /Name/ }).fill("Claude Desktop");
+  await expect(drawer.getByRole("checkbox", { name: /Allow changes/ })).toHaveCount(0);
+  await drawer.getByRole("button", { name: "Create token" }).click();
+  await expect(page.getByRole("alertdialog", { name: "New AI assistant token" })).toBeVisible();
+  expect(writes.at(-1)).toMatchObject({ method: "POST", body: { allowChanges: false } });
 });
 
 test("setup steps show the server address for each assistant, and ChatGPT signs in with OAuth", async ({ page }) => {

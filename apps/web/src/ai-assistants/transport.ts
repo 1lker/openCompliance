@@ -26,6 +26,8 @@ export type AiAssistantAccess = {
   tokens: AiAssistantTokenRow[];
   expiry: ExpiryChoice;
   requestsPerMinute: number;
+  /** Whether this member's role may let an assistant make changes; only then does creating a token offer it. */
+  mayAllowChanges: boolean;
 };
 
 export type CreatedAiAssistantToken = { token: AiAssistantTokenRow; value: string | null };
@@ -55,14 +57,15 @@ function isPerson(value: unknown): value is PersonRecord {
 }
 
 function decodeAccess(payload: Record<string, unknown>): AiAssistantAccess {
-  const { enabled, changedBy, changedAt, serverPath, tokens, expiry, requestsPerMinute } = payload;
+  const { enabled, changedBy, changedAt, serverPath, tokens, expiry, requestsPerMinute, mayAllowChanges } = payload;
   if (typeof enabled !== "boolean" || (changedBy !== null && !isPerson(changedBy))
     || (changedAt !== null && !isTimestamp(changedAt)) || typeof serverPath !== "string" || !serverPath.startsWith("/api/")
     || !Array.isArray(tokens) || !tokens.every(isAiAssistantTokenRow) || !isExpiryChoice(expiry)
-    || typeof requestsPerMinute !== "number" || !Number.isSafeInteger(requestsPerMinute)) {
+    || typeof requestsPerMinute !== "number" || !Number.isSafeInteger(requestsPerMinute)
+    || typeof mayAllowChanges !== "boolean") {
     throw new Error("Invalid AI assistant access");
   }
-  return { enabled, changedBy, changedAt, serverPath, tokens, expiry, requestsPerMinute };
+  return { enabled, changedBy, changedAt, serverPath, tokens, expiry, requestsPerMinute, mayAllowChanges };
 }
 
 export async function readAiAssistantAccess(access: WorkspaceAccess, signal: AbortSignal): Promise<AiAssistantAccess> {
