@@ -54,8 +54,40 @@ fn register_body(workspace: &str, member: &str) -> Value {
     })
 }
 
-fn writers() -> [Writer; 221] {
+fn vendor_section_body(workspace: &str, member: &str) -> Value {
+    json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
+}
+
+fn writers() -> [Writer; 225] {
     [
+        Writer {
+            name: "replace vendor services",
+            method: Method::PUT,
+            path: "/api/vendors/1/services",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor subprocessors",
+            method: Method::PUT,
+            path: "/api/vendors/1/subprocessors",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor agreements",
+            method: Method::PUT,
+            path: "/api/vendors/1/agreements",
+            body: vendor_section_body,
+            event: None,
+        },
+        Writer {
+            name: "replace vendor stakeholders",
+            method: Method::PUT,
+            path: "/api/vendors/1/stakeholders",
+            body: vendor_section_body,
+            event: None,
+        },
         Writer {
             name: "publish a Trust Center update",
             method: Method::POST,
