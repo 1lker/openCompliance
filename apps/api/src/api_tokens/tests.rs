@@ -1158,3 +1158,84 @@ async fn a_token_tracks_administration_from_a_custom_role() {
     assert_eq!(response.status, StatusCode::UNAUTHORIZED);
     assert_eq!(response.error(), "api_token_invalid");
 }
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn scim_is_workspace_bound_and_repeated_deactivation_opens_one_departure() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    let expiry = register(&app, &admin).await.body["expiry"]["defaultExpiresOn"].clone();
+    let issued = send(
+        &app, Method::POST, TOKENS, Credentials::Session(&admin),
+        Some(json!({"name":"Directory","requestId":"directory","scopes":["scim"],"expiresOn":expiry})),
+    ).await;
+    assert_eq!(issued.status, StatusCode::OK);
+    let bearer = issued.body["value"].as_str().unwrap();
+    let base = format!("/api/scim/v2/{workspace}");
+    let users = format!("{base}/Users");
+    let (_, other_scope) = create(&app, &admin, "Status").await;
+    assert_eq!(
+        send(
+            &app,
+            Method::GET,
+            &users,
+            Credentials::Token(&other_scope),
+            None
+        )
+        .await
+        .status,
+        StatusCode::FORBIDDEN
+    );
+    let created = send(
+        &app,
+        Method::POST,
+        &users,
+        Credentials::Token(bearer),
+        Some(json!({"userName":"person@example.org","displayName":"Directory person"})),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    let id = created.body["id"].as_str().unwrap();
+    let foreign = format!("/api/scim/v2/other/Users/{id}");
+    assert_eq!(
+        send(
+            &app,
+            Method::DELETE,
+            &foreign,
+            Credentials::Token(bearer),
+            None
+        )
+        .await
+        .status,
+        StatusCode::NOT_FOUND
+    );
+    let group = send(
+        &app,
+        Method::POST,
+        &format!("{base}/Groups"),
+        Credentials::Token(bearer),
+        Some(json!({"displayName":"Contributor","members":[{"value":id}]})),
+    )
+    .await;
+    assert_eq!(group.status, StatusCode::CREATED, "{}", group.text);
+    let presets:Vec<Preset>=sqlx::query_scalar("SELECT presets FROM workspace_members JOIN scim_users USING(workspace_id,member_id) WHERE workspace_id=$1")
+        .bind(&workspace).fetch_one(&pool).await.unwrap();
+    assert_eq!(presets, vec![Preset::Contributor]);
+    for _ in 0..2 {
+        let result = send(
+            &app,
+            Method::PATCH,
+            &format!("{users}/{id}"),
+            Credentials::Token(bearer),
+            Some(json!({"Operations":[{"op":"replace","path":"active","value":false}]})),
+        )
+        .await;
+        assert_eq!(result.status, StatusCode::OK, "{}", result.text);
+        assert_eq!(result.body["active"], false);
+    }
+    let count:i64=sqlx::query_scalar("SELECT count(*) FROM policy_directory_person_departures WHERE workspace_id=$1 AND rejoined_at IS NULL")
+        .bind(&workspace).fetch_one(&pool).await.unwrap();
+    assert_eq!(count, 1);
+}
