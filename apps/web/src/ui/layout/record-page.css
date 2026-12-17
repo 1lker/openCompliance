@@ -177,9 +177,13 @@
 .oc-record-properties .oc-facts > dl,
 .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
   display: grid;
-  grid-template-columns: calc(var(--spacing-12) * 2 + var(--spacing-2)) minmax(0, 1fr);
-  column-gap: var(--spacing-3);
+  grid-template-columns: var(--oc-properties-label) minmax(0, 1fr);
+  /* No gap between the columns: the label's own padding keeps it off the value, so the hairline runs unbroken. */
+  column-gap: 0;
   row-gap: 0;
+}
+.oc-record-properties {
+  --oc-properties-label: calc(var(--spacing-12) * 2 + var(--spacing-5));
 }
 .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl > dd:not(:last-child) {
   margin: 0;
@@ -194,6 +198,7 @@
   display: flex;
   align-items: flex-start;
   padding-block-start: var(--spacing-3);
+  padding-inline-end: var(--spacing-3);
 }
 .oc-record-properties .oc-facts > dl > dd {
   align-self: stretch;
@@ -205,6 +210,31 @@
 .oc-record-properties .oc-facts > dl > :is(dt:last-of-type, dd:last-of-type) {
   padding-block-end: 0;
 }
+/*
+ * The card above the content (the page column under 50rem) in a column of at least 44rem: two facts on a row, each a
+ * label beside its value, so five facts take three rows, not five, and the content starts sooner. The facts read row
+ * by row in their own order. An odd last fact takes the whole row, so its hairline is as long as the others.
+ */
+@container (44rem <= width < 50rem) {
+  .oc-record-columns > .oc-record-properties .oc-facts > dl,
+  .oc-record-columns > .oc-record-properties .oc-facts[data-oc-facts-labels-top="true"] > dl {
+    grid-template-columns: var(--oc-properties-label) minmax(0, 1fr) calc(var(--oc-properties-label) + var(--spacing-6)) minmax(0, 1fr);
+  }
+  .oc-record-columns > .oc-record-properties .oc-facts > dl > dt:nth-of-type(even) {
+    padding-inline-start: var(--spacing-6);
+  }
+  .oc-record-columns > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-of-type(2) {
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+  .oc-record-columns > .oc-record-properties .oc-facts > dl > dd:last-of-type:nth-of-type(odd) {
+    grid-column: 2 / -1;
+  }
+  .oc-record-columns > .oc-record-properties .oc-facts > dl > :is(dt, dd):nth-last-of-type(2):nth-of-type(odd) {
+    padding-block-end: 0;
+  }
+}
+
 /* ── A split view's reading pane (`DetailPane`): the record page's parts in one column ── */
 .oc-detail-pane {
   display: flex;
@@ -339,6 +369,10 @@
 }
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) {
   padding: var(--spacing-4) var(--spacing-5) var(--spacing-5);
+}
+/* A card that holds its title bar alone (a section with nothing in it yet, only its action) ends on the bar. */
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > .oc-region-header:last-child {
+  border-block-end: 0;
 }
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region) > .oc-region-header .oc-region-title :is(h2, h3) {
   font-weight: var(--font-weight-semibold, 600);

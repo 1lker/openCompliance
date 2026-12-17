@@ -5,7 +5,7 @@ use axum::{
     response::Response,
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use open_compliance_audit::trust_center::privacy;
+use open_compliance_audit::{audit_engagement::phases::AuditPhaseChange, trust_center::privacy};
 use open_compliance_core::{
     ApiError, AppError, AppState,
     access::{self, Member, Role},
@@ -96,6 +96,9 @@ pub(crate) struct ActivityEvent {
     /// Title of the audit engagement the event is about.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) audit_engagement_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[sqlx(json(nullable))]
+    pub(crate) audit_phase_change: Option<AuditPhaseChange>,
     /// Label of the reviewed item an audit feedback event is about, formatted the same way the
     /// engagement screens name it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -522,6 +525,7 @@ impl ActivityEvent {
         }
         if self.audit_engagement_id.is_none() {
             self.audit_engagement_title = None;
+            self.audit_phase_change = None;
         }
         if self.audit_engagement_id.is_none() || self.audit_item_id.is_none() {
             self.audit_feedback_item_title = None;
@@ -718,7 +722,7 @@ fn select_prefix() -> String {
                 a.actor_member_id, a.previous_role, a.role, a.previous_member_id,
                 a.document_id::text AS document_id, a.document_version,
                 a.report_file_id::text AS report_file_id,
-                engagement.title AS audit_engagement_title,
+                engagement.title AS audit_engagement_title, a.audit_phase_change,
                 resolved.audit_feedback_item_title,
                 COALESCE(change.reason, assurance_change.reason) AS access_change_reason,
                 CASE WHEN change.kind = 'extended' THEN change.ends_on END AS access_ends_on,

@@ -64,7 +64,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 238] {
+fn writers() -> [Writer; 239] {
     [
         Writer {
             name: "api-tokens",
@@ -2083,6 +2083,13 @@ fn writers() -> [Writer; 238] {
             path: "/api/audit-engagements/1/risk-snapshots/1",
             body: |_, _| json!({}),
             event: Some("audit_risk_snapshot_removed"),
+        },
+        Writer {
+            name: "change audit phase dates",
+            method: Method::PUT,
+            path: "/api/audit-engagements/1/phases",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"phases":[]}),
+            event: None,
         },
         Writer {
             name: "share the responsibilities with an engagement",

@@ -160,6 +160,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "External report file downloaded",
     ),
     ("audit_engagement_read", "Audit engagement viewed"),
+    ("audit_phase_dates_changed", "Audit phase dates changed"),
     ("audit_engagement_created", "Audit engagement created"),
     ("audit_engagement_revoked", "Audit engagement revoked"),
     (

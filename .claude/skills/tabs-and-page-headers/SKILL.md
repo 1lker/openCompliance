@@ -23,7 +23,7 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
   pane title is 20 / 28 semibold. Never `Text as="h1"`–`"h3"` or a `Heading` with `weight`/`size`/`type` in a screen
   (lint); `Heading level={1}` stays inside `PageHeader`.
 - Header actions: `[one secondary] [⋯ PageHeaderMenu] [+ Primary]`; below 640 px the title and `⋯` share the first
-  line and the primary fills the line under it. No page has a description line under its title, on any page type (product owner, 16 Dec 2026); `PageHeader` and `Page` have no `description` prop. A record's own text (objective, risk statement, purpose) goes in `Page`'s `summary`, drawn as the first line of the content.
+  line and the primary fills the line under it; buttons a screen draws through `PageHeaderActions` beside a `PageHeaderMenu` join that `⋯` below 640 px. No page has a description line under its title, on any page type (product owner, 16 Dec 2026); `PageHeader` and `Page` have no `description` prop. A record's own text (objective, risk statement, purpose) goes in `Page`'s `summary`, drawn as the first line of the content.
 
 ## Wayfinding line
 

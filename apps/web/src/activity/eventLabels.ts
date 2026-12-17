@@ -1,3 +1,4 @@
+import { phaseName } from "../audit-engagements/EngagementPlan";
 import { formatCount } from "../ui/format";
 import { translate } from "../i18n/activity-tokens";
 import { i18n } from "../i18n";
@@ -116,6 +117,7 @@ const labels = new Map<string, () => string>([
   [scopeFirstDayCorrected, () => translate("events.scopeFirstDayCorrected")],
   ["audit_github_window_sample_pinned", () => translate("events.audit_github_window_sample_pinned")],
   ["audit_check_read", () => translate("events.audit_check_read")],
+  ["audit_phase_dates_changed", () => translate("events.audit_phase_dates_changed")],
   ["audit_engagement_created", () => translate("events.audit_engagement_created")],
   ["audit_engagement_assurance_set", () => translate("events.audit_engagement_assurance_set")],
   ["audit_engagement_evidence_added", () => translate("events.audit_engagement_evidence_added")],
@@ -524,6 +526,10 @@ const apiTokenRefusalLabels: Record<ApiTokenRefusal, string> = {
 const REVISION_FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
 
 export function actionLabel(event: ActivityEvent): string {
+  if (event.auditPhaseChange) {
+    const { kind, assuranceType } = event.auditPhaseChange;
+    return translate("phaseDatesChanged", { phase: phaseName(kind, assuranceType) });
+  }
   if (event.kind === exampleRoleSwitched && event.previousMemberId === null) {
     return translate("signedIn");
   }
