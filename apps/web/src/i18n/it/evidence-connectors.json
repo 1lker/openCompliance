@@ -116,7 +116,7 @@
     "word": "Word",
     "excel": "Excel",
     "documentStorageIsNotSetUpOn": "L’archiviazione dei documenti non è configurata su questo server.",
-    "thisFileTypeIsNotAccepted": "Tipo di file non accettato.",
+    "thisFileTypeIsNotAccepted": "File non accettato. Verificare il tipo; i file Office non possono contenere macro, ActiveX o contenuti esterni collegati.",
     "thisFileIsLargerThanTheUpload": "Il file supera il limite di caricamento.",
     "theFileChangedWhileUploadingChooseIt": "Il file è cambiato durante il caricamento. Sceglierlo di nuovo.",
     "thisFileIsEmpty": "File vuoto.",

@@ -22,6 +22,13 @@ const HYPERLINKS: [&str; 2] = [
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink",
     "http://purl.oclc.org/ooxml/officeDocument/relationships/hyperlink",
 ];
+const TEMPLATES: [&str; 2] = [
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/attachedTemplate",
+];
+/// Excel's placeholder for a workbook link whose path it no longer knows.
+const PATH_MISSING: &str =
+    "http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlPathMissing";
 
 pub(super) fn valid(bytes: &[u8], main_part: &str, main_type: &str) -> bool {
     validate(bytes, main_part, main_type).is_some()
@@ -168,18 +175,41 @@ fn relationship(element: &BytesStart<'_>, ids: &mut HashSet<String>) -> bool {
     let Some(target) = relationship_attribute(element, "Target") else {
         return false;
     };
+    let lower = kind.to_ascii_lowercase();
     if id.is_empty()
         || target.is_empty()
         || !ids.insert(id)
-        || kind.to_ascii_lowercase().contains("activex")
+        || ["activex", "vba", "macro"]
+            .iter()
+            .any(|active| lower.contains(active))
     {
         return false;
     }
     match relationship_attribute(element, "TargetMode").as_deref() {
-        Some("External") => HYPERLINKS.contains(&kind.as_str()),
+        Some("External") => {
+            let kind = kind.as_str();
+            HYPERLINKS.contains(&kind)
+                || (TEMPLATES.contains(&kind) && local_drive_path(&target))
+                || (kind == PATH_MISSING
+                    && !target.contains([':', '\\'])
+                    && !target.starts_with("//"))
+        }
         None | Some("Internal") => !target.contains([':', '\\', '%']) && !target.starts_with("//"),
         _ => false,
     }
+}
+
+/// Word records the template a document was made from as a file on the author's own drive.
+fn local_drive_path(target: &str) -> bool {
+    let target = target.to_ascii_lowercase();
+    let Some(path) = target.strip_prefix("file:///") else {
+        return false;
+    };
+    let path = path.as_bytes();
+    path.len() > 3
+        && path[0].is_ascii_lowercase()
+        && path[1] == b':'
+        && matches!(path[2], b'/' | b'\\')
 }
 
 fn valid_relationships(bytes: &[u8]) -> bool {
@@ -259,7 +289,7 @@ fn valid_types(bytes: &[u8], main_part: &str, main_type: &str) -> bool {
     let mut depth = 0usize;
     let mut root = false;
     let mut closed = false;
-    let mut found = false;
+    let mut types = MainTypes::default();
     loop {
         match reader.read_event() {
             Ok(Event::Start(e)) => {
@@ -274,14 +304,12 @@ fn valid_types(bytes: &[u8], main_part: &str, main_type: &str) -> bool {
                         return false;
                     }
                     root = true;
-                } else if depth == 1 && !check_type(&e, main_part, main_type, &mut found) {
+                } else if depth == 1 && !check_type(&e, main_part, &mut types) {
                     return false;
                 }
                 depth += 1;
             }
-            Ok(Event::Empty(e))
-                if depth == 1 && !check_type(&e, main_part, main_type, &mut found) =>
-            {
+            Ok(Event::Empty(e)) if depth == 1 && !check_type(&e, main_part, &mut types) => {
                 return false;
             }
             Ok(Event::Empty(_)) if depth == 1 => {}
@@ -297,7 +325,11 @@ fn valid_types(bytes: &[u8], main_part: &str, main_type: &str) -> bool {
             }
             Ok(Event::DocType(_) | Event::GeneralRef(_) | Event::CData(_) | Event::PI(_))
             | Err(_) => return false,
-            Ok(Event::Eof) => return root && closed && depth == 0 && found,
+            Ok(Event::Eof) => {
+                // An Override wins over the Default for the part's extension.
+                let declared = types.part.or(types.extension);
+                return root && closed && depth == 0 && declared.as_deref() == Some(main_type);
+            }
             Ok(Event::Text(e)) if !e.as_ref().bytes().all(|byte| byte.is_ascii_whitespace()) => {
                 return false;
             }
@@ -306,7 +338,14 @@ fn valid_types(bytes: &[u8], main_part: &str, main_type: &str) -> bool {
     }
 }
 
-fn check_type(e: &BytesStart<'_>, main_part: &str, main_type: &str, found: &mut bool) -> bool {
+/// What the package declares for its main part: by name, and by file extension.
+#[derive(Default)]
+struct MainTypes {
+    part: Option<String>,
+    extension: Option<String>,
+}
+
+fn check_type(e: &BytesStart<'_>, main_part: &str, types: &mut MainTypes) -> bool {
     let name = e.name();
     if name.as_ref() != "Default" && name.as_ref() != "Override" {
         return false;
@@ -329,18 +368,29 @@ fn check_type(e: &BytesStart<'_>, main_part: &str, main_type: &str, found: &mut 
     if lower.contains("macro") || lower.contains("vba") || lower.contains("activex") {
         return false;
     }
-    if name.as_ref() == "Override" {
+    let declared = if name.as_ref() == "Override" {
         let Some(part) = attribute(e, "PartName") else {
             return false;
         };
-        if part == format!("/{main_part}") {
-            if *found || content_type != main_type {
-                return false;
-            }
-            *found = true;
+        part.strip_prefix('/')
+            .is_some_and(|part| part.eq_ignore_ascii_case(main_part))
+            .then_some(&mut types.part)
+    } else {
+        let Some(extension) = attribute(e, "Extension") else {
+            return false;
+        };
+        main_part
+            .rsplit('.')
+            .next()
+            .is_some_and(|main| main.eq_ignore_ascii_case(&extension))
+            .then_some(&mut types.extension)
+    };
+    match declared {
+        Some(slot) if slot.is_some() => false,
+        Some(slot) => {
+            *slot = Some(content_type);
+            true
         }
-    } else if attribute(e, "Extension").is_none() {
-        return false;
+        None => true,
     }
-    true
 }

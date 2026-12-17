@@ -9,8 +9,10 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - Documents: macro-free DOCX, PPTX and XLSX files are accepted by default. To turn them off, set
   `OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES=application/pdf,image/png,image/jpeg,text/plain,text/csv`
-  and restart the server. Office packages are checked for macros, ActiveX and external relationships
-  other than hyperlinks; embedded OLE objects are not inspected.
+  and restart the server. Office packages with macros, ActiveX or linked outside content (a remote
+  template, another workbook, an online or linked video) are refused; embedded OLE objects are not
+  inspected. The same check now applies to training materials and to questionnaires that visitors
+  upload on the Trust Center.
 
 - Sign-in: a SAML sign-in and an access-code sign-in that arrive at the same moment for a member who has
   never signed in no longer end one of them with a server error.

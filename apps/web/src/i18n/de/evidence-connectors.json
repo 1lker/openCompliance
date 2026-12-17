@@ -106,7 +106,7 @@
     "word": "Word",
     "excel": "Excel",
     "documentStorageIsNotSetUpOn": "Auf diesem Server ist kein Dokumentenspeicher eingerichtet.",
-    "thisFileTypeIsNotAccepted": "Dieser Dateityp ist nicht zulässig.",
+    "thisFileTypeIsNotAccepted": "Diese Datei ist nicht zulässig. Prüfen Sie den Typ; Office-Dateien dürfen keine Makros, kein ActiveX und keine verknüpften externen Inhalte enthalten.",
     "thisFileIsLargerThanTheUpload": "Diese Datei überschreitet die zulässige Uploadgröße.",
     "theFileChangedWhileUploadingChooseIt": "Die Datei hat sich beim Hochladen geändert. Wählen Sie sie erneut aus.",
     "thisFileIsEmpty": "Diese Datei ist leer.",
