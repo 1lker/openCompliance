@@ -1,0 +1,68 @@
+{
+  "trustCenter": "Centro de confianza",
+  "notFound": "No se encontró el Centro de confianza",
+  "notFoundHint": "Consulte el enlace con la organización que lo compartió.",
+  "loadError": "No se pudo cargar el Centro de confianza",
+  "loadHint": "No se pudo obtener el Centro de confianza. Inténtelo de nuevo.",
+  "refreshError": "No se pudo actualizar el Centro de confianza",
+  "refreshHint": "Se muestran los últimos resultados cargados.",
+  "requestSent": "Solicitud enviada",
+  "updates": {
+    "title": "Novedades",
+    "subscribe": "Suscribirse",
+    "empty": "Aún no hay novedades.",
+    "read": "Leer novedad"
+  },
+  "email": "Dirección de correo electrónico",
+  "cancel": "Cancelar",
+  "close": "Cerrar",
+  "invalidEmail": "Introduzca una dirección de correo válida.",
+  "invalidInput": "Revise los datos e inténtelo de nuevo.",
+  "rateLimited": "Demasiadas solicitudes. Inténtelo más tarde.",
+  "invalidLink": "Este enlace ya no funciona",
+  "linkFailure": "No se pudo cambiar su suscripción. Inténtelo de nuevo.",
+  "subscribe": {
+    "title": "Suscribirse a las novedades",
+    "emailHint": "Le enviaremos un enlace para confirmar su dirección. Puede cancelar la suscripción desde cualquier correo de novedades.",
+    "submit": "Enviar confirmación",
+    "sent": "Revise su bandeja de entrada para confirmar la suscripción.",
+    "unavailable": "Las suscripciones por correo no están disponibles en este momento.",
+    "failure": "No se pudo enviar el correo de confirmación. Inténtelo de nuevo."
+  },
+  "confirm": {
+    "title": "Confirmar suscripción",
+    "description": "Recibirá un correo cada vez que este Centro de confianza publique una novedad.",
+    "submit": "Confirmar suscripción",
+    "done": "Se ha suscrito a las novedades.",
+    "invalid": "Vuelva a suscribirse para recibir otro enlace de confirmación."
+  },
+  "unsubscribe": {
+    "title": "Cancelar la suscripción a las novedades",
+    "description": "Dejará de recibir correos sobre las novedades de este Centro de confianza.",
+    "submit": "Cancelar suscripción",
+    "done": "Ha cancelado su suscripción a las novedades.",
+    "invalid": "Use el enlace de cancelación del último correo de novedades."
+  },
+  "privacy": {
+    "title": "Solicitud de privacidad",
+    "emailHint": "El equipo de privacidad usará esta dirección para responderle y podría pedirle que verifique su identidad.",
+    "type": "Tipo de solicitud",
+    "chooseType": "Seleccione un tipo de solicitud",
+    "details": "Detalles",
+    "detailsHint": "Describa lo que desea que haga el equipo. Omita contraseñas y números de identificación.",
+    "missingDetails": "Describa su solicitud.",
+    "submit": "Enviar solicitud",
+    "sent": "Se ha enviado su solicitud al equipo de privacidad.",
+    "unavailable": "Este Centro de confianza no puede aceptar solicitudes de privacidad en este momento.",
+    "failure": "No se pudo enviar su solicitud de privacidad. Inténtelo de nuevo."
+  },
+  "rights": {
+    "access": "Acceder a mis datos",
+    "rectification": "Rectificar mis datos",
+    "erasure": "Suprimir mis datos",
+    "restriction": "Limitar el tratamiento de mis datos",
+    "portability": "Transferir mis datos",
+    "objection": "Oponerme al tratamiento de mis datos",
+    "automated_decision_review": "Revisar una decisión automatizada"
+  }
+}

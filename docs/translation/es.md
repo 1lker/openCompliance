@@ -71,3 +71,34 @@ check. Only the independent auditor can issue an audit opinion.
 | readiness | preparación |
 | grace period | período de gracia |
 | schedule | programación |
+| vendor tier | nivel del proveedor |
+| vendor review | revisión del proveedor |
+| data processing agreement | contrato de encargo del tratamiento |
+| processing activity | actividad de tratamiento |
+| data subject request | solicitud de ejercicio de derechos |
+| data protection officer (DPO) | delegado de protección de datos (DPD) |
+| data protection impact assessment (DPIA) | evaluación de impacto relativa a la protección de datos (EIPD) |
+| supervisory authority | autoridad de control |
+| retention period | plazo de conservación |
+| access review | revisión de accesos |
+| sign-off | visto bueno |
+| onboarding (workspace) | configuración inicial |
+| offboarding | baja |
+| SCIM provisioning | aprovisionamiento SCIM |
+| SAML single sign-on | inicio de sesión único con SAML |
+| identity provider | proveedor de identidad |
+| break-glass administrator | administrador de emergencia |
+| API token | token de API |
+| activity log | registro de actividad |
+| Trust Center updates | novedades del Centro de confianza |
+| email subscription | suscripción por correo |
+| subscriber | suscriptor |
+| on request | previa solicitud |
+| confidentiality agreement | acuerdo de confidencialidad |
+| incident response | respuesta a incidentes |
+| containment | contención |
+| root cause | causa raíz |
+| redacted copy | copia con datos ocultos |
+| identity verification | verificación de identidad |
+| erasure | supresión |
+| risk mitigation | mitigación del riesgo |

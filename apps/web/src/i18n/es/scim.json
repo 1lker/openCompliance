@@ -1,0 +1,82 @@
+{
+  "loading": "Cargando el aprovisionamiento SCIM",
+  "scope": "Gestione los usuarios aprovisionados y la pertenencia a grupos mediante SCIM 2.0.",
+  "scim_sync": "Cambio en el directorio SCIM",
+  "scim_contact_changed": "Se cambió el correo de contacto de SCIM",
+  "scim_mapping_changed": "Se cambió la correspondencia de grupos de SCIM",
+  "events": {
+    "User created": "Usuario creado",
+    "User updated": "Usuario actualizado",
+    "User deleted": "Usuario eliminado",
+    "User deactivated": "Usuario desactivado",
+    "User reactivated": "Usuario reactivado",
+    "Group created": "Grupo creado",
+    "Group updated": "Grupo actualizado",
+    "Group deleted": "Grupo eliminado",
+    "Group mapping changed": "Se cambió la correspondencia de grupos",
+    "Contact email changed": "Se cambió el correo de contacto",
+    "Member access changed": "Se cambió el acceso del miembro"
+  },
+  "presets": {
+    "compliance_manager": {
+      "label": "Responsable de cumplimiento",
+      "description": "Marcos, controles, políticas, proveedores, auditorías y aprobaciones."
+    },
+    "control_owner": {
+      "label": "Responsable del control",
+      "description": "Trabaja en los controles a su cargo y puede consultar los demás."
+    },
+    "contributor": {
+      "label": "Colaborador",
+      "description": "Solo las solicitudes de evidencia y las tareas que se le asignen."
+    },
+    "approver": {
+      "label": "Persona que aprueba",
+      "description": "Aprueba políticas, proveedores, excepciones de comprobaciones y aceptaciones de riesgos."
+    }
+  },
+  "groupAccess": "Acceso del grupo",
+  "save": "Guardar correspondencia",
+  "mapError": "No se pudo actualizar el acceso. Actualice la lista de grupos e inténtelo de nuevo.",
+  "permissions": "Permisos del espacio de trabajo",
+  "none": "Sin acceso adicional",
+  "noneHint": "Este grupo no concede permisos.",
+  "applies": "Se aplica a los miembros actuales y futuros de este grupo. Los cambios de acceso cierran la sesión de los miembros afectados.",
+  "participant": "Participante",
+  "byYou": "Cambio realizado por usted",
+  "saveError": "No se pudo guardar el cambio. Actualice la lista de tokens antes de volver a intentarlo.",
+  "loadError": "No se pudo cargar el aprovisionamiento",
+  "nameRequired": "Introduzca un nombre para el token.",
+  "dateRequired": "Seleccione una fecha de caducidad dentro del intervalo permitido.",
+  "createTitle": "Crear token SCIM",
+  "create": "Crear token",
+  "name": "Nombre del token",
+  "provider": "Proveedor de identidad",
+  "expiry": "Fecha de caducidad",
+  "tokenHint": "Este token permite aprovisionar y desactivar usuarios y sincronizar la pertenencia a grupos. Solo los administradores del espacio de trabajo pueden asociar grupos a permisos.",
+  "revokeHint": "El aprovisionamiento con este token se detendrá de inmediato. Los usuarios existentes conservarán su acceso.",
+  "revokeToken": "Revocar token",
+  "url": "URL base de SCIM 2.0",
+  "copy": "Copiar URL base",
+  "copied": "URL base copiada",
+  "copyFailed": "Seleccione la URL y cópiela manualmente.",
+  "tokens": "Tokens de portador",
+  "unused": "Aún sin usar",
+  "revoke": "Revocar",
+  "emptyTokens": "Cree un token para conectar su proveedor de identidad.",
+  "groupHint": "Los usuarios nuevos comienzan como participantes. Los grupos asociados añaden permisos. Los roles asignados manualmente tienen prioridad.",
+  "edit": "Editar correspondencia",
+  "map": "Asociar grupo",
+  "emptyGroups": "Sincronice los grupos de su proveedor de identidad para asignar acceso.",
+  "recent": "Cambios recientes",
+  "refresh": "Actualizar",
+  "activity": "Actividad de aprovisionamiento",
+  "emptyEvents": "Aún no hay cambios de aprovisionamiento.",
+  "cancel": "Cancelar",
+  "token": "Token <name/>",
+  "by": "Cambio realizado por <actor/>",
+  "expires": "Vence el",
+  "lastUsed": "Último uso",
+  "revokeTitle": "¿Revocar {{name}}?",
+  "actions": "Acciones para {{name}}"
+}
