@@ -124,7 +124,7 @@ pub async fn list(
     headers: HeaderMap,
     query: Result<Query<DirectoryQuery>, QueryRejection>,
 ) -> Result<Json<MemberDirectory>, AppError> {
-    let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
+    let (mut tx, actor) = access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| errors::invalid())?;
     let after = match query.after.as_deref() {
         None => None,

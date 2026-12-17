@@ -476,7 +476,6 @@ async fn an_assistant_reads_what_its_member_reads_and_every_call_is_recorded() {
         ("get_policy_round", json!({"policy_id": "987654321", "id": "987654321"}), &participants, &managers),
         ("list_prowler_findings", json!({"scan_id": "987654321"}), &participants, &managers),
         ("get_prowler_finding", json!({"scan_id": "987654321", "id": "987654321"}), &participants, &managers),
-
     ];
     for (name, args, denied, allowed) in reads {
         let (failed, text) = call(&app, denied, name, args.clone()).await;
@@ -499,6 +498,7 @@ async fn an_assistant_reads_what_its_member_reads_and_every_call_is_recorded() {
             failures.push(format!("{name} workspace scope: {text} / {foreign}"));
         }
     }
+    assert!(failures.is_empty(), "{failures:#?}");
     // Real records in each workspace, including a successful lookup and a foreign ID.
     for (key, local, foreign) in [
         (&admins, "admin", "outsider"),
@@ -515,7 +515,7 @@ async fn an_assistant_reads_what_its_member_reads_and_every_call_is_recorded() {
             call(&app, key, "get_member", json!({"id": "absent"})).await
         );
     }
-    assert!(failures.is_empty(), "{failures:#?}");
+
 
     // A member revokes only their own token; a revoked token is refused.
     let path = format!("{TOKENS}/{participant_token}/revoke");
