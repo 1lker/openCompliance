@@ -115,6 +115,12 @@ async fn an_untouched_package_verifies_its_origin_and_every_file() {
             .any(|line| line.starts_with("origin"))
     );
     assert!(report.origin_checked);
+    assert_eq!(
+        report.render().lines().last(),
+        Some(
+            "Result: the package is intact. Only the Ed25519 signature was verified against a named key. The ML-DSA-65 key was not checked against a fingerprint."
+        )
+    );
     let typed = package.fingerprint.to_uppercase().replace(' ', ":");
     assert!(check(&package.bytes, Some(&typed)).passed());
 }
@@ -318,10 +324,18 @@ async fn the_manifest_lists_every_file_with_its_digest_and_every_section() {
             Some(&package.fingerprint),
             Some(pin),
         )
-        .passed()
     };
-    assert!(pinned(&package.bytes, &ml));
-    assert!(!pinned(&package.bytes, &package.fingerprint));
+    let both = pinned(&package.bytes, &ml);
+    assert!(both.passed());
+    assert!(
+        !both
+            .render()
+            .lines()
+            .last()
+            .unwrap()
+            .contains("not checked")
+    );
+    assert!(!pinned(&package.bytes, &package.fingerprint).passed());
 
     // Even a fresh Ed25519 signature cannot authorize a mixed version.
     let mut legacy = files.clone();
@@ -342,8 +356,10 @@ async fn the_manifest_lists_every_file_with_its_digest_and_every_section() {
         .key
         .sign(&package.secret, "northwind", &legacy[0].1)
         .unwrap();
-    assert!(check(&archive(&legacy), Some(&package.fingerprint)).passed());
-    assert!(!pinned(&archive(&legacy), &ml));
+    let original = check(&archive(&legacy), Some(&package.fingerprint));
+    assert!(original.passed());
+    assert!(!original.render().contains("ML-DSA"));
+    assert!(!pinned(&archive(&legacy), &ml).passed());
     assert_eq!(manifest.files.len(), 1);
     assert_eq!(manifest.files[0].sha256, sha256_hex(&files[3].1));
     assert!(super::manifest::complete_sections(&manifest.sections));
