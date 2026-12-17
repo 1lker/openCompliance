@@ -621,6 +621,7 @@ export function ActivityRecordDetails({
     return <ScopeFirstDayChangeDetails event={event} empty={empty} compact={compact} omitLinkHref={omitLinkHref} />;
   }
 
+  const phase = event.auditPhaseChange;
   const named = namedTargets(event);
   const feedbackItemTitle = event.auditFeedbackItemTitle;
   const rawIds = idTargets(event);
@@ -682,7 +683,8 @@ export function ActivityRecordDetails({
     return <>{empty}</>;
   }
 
-  if (compact) {
+  // Keep each date comparison on its own line, even in a stacked row.
+  if (compact && !phase) {
     const primaryFacts: CompactFact[] = [];
     if (fallbackLink) {
       primaryFacts.push({
@@ -997,6 +999,22 @@ export function ActivityRecordDetails({
             )
             : <ActivityId key={field} label={label} value={value} missingRecord={missingRecord} />)}
         </InlineRow>
+      )}
+      {phase && phase.previousStartsOn !== phase.startsOn && (
+        <Text type="supporting" color="secondary">
+          <Trans ns="activity-tokens" i18nKey="phaseStart" components={{
+            previous: <DateText value={phase.previousStartsOn} />,
+            current: <DateText value={phase.startsOn} />,
+          }} />
+        </Text>
+      )}
+      {phase && phase.previousEndsOn !== phase.endsOn && (
+        <Text type="supporting" color="secondary">
+          <Trans ns="activity-tokens" i18nKey="phaseEnd" components={{
+            previous: <DateText value={phase.previousEndsOn} />,
+            current: <DateText value={phase.endsOn} />,
+          }} />
+        </Text>
       )}
       {event.accessEndsOn !== null && (
         <Text type="supporting" color="secondary">

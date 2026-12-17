@@ -2,7 +2,7 @@ import { Button, type ButtonProps } from "@astryxdesign/core/Button";
 import type { DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
-import { cloneElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
+import { Children, cloneElement, isValidElement, type MouseEvent, type ReactElement, type ReactNode, type RefObject } from "react";
 import "./icons";
 
 /*
@@ -180,6 +180,32 @@ export function arrangeActions(
     primary: [...tail, ...(shownPrimary && !besideTitle ? [filled(shownPrimary)] : [])],
     titlePrimary: besideTitle ? shownPrimary : undefined,
   };
+}
+
+/**
+ * Under 640 px, the actions a view draws through `PageHeaderActions` follow the header's own narrow rule: beside a
+ * "..." every button the menu can carry joins it, so the title line holds the "..." and the page's primary and never
+ * runs past the screen. With no menu among them, or a button the menu cannot carry, the caller's nodes stay as they are.
+ */
+export function foldIntoMenu(children: ReactNode, trigger: RefObject<HTMLButtonElement | null>): ReactNode {
+  const nodes = Children.toArray(children);
+  const menu = nodes.find(isHeaderMenu);
+  const buttons = nodes.filter((node): node is ActionButton => isButton(node) && isFoldable(node));
+  if (!menu || buttons.length === 0) return children;
+  const callerRef = menu.props.ref;
+  const triggerRef = (node: HTMLButtonElement | null) => {
+    trigger.current = node;
+    if (typeof callerRef === "function") callerRef(node);
+    else if (callerRef) callerRef.current = node;
+  };
+  const items: DropdownMenuOption[] = [
+    ...buttons.map((button) => toMenuItem(button, trigger)),
+    { type: "divider" },
+    ...menu.props.items,
+  ];
+  return nodes
+    .filter((node) => !buttons.includes(node as ActionButton))
+    .map((node) => (node === menu ? cloneElement(menu, { items, ref: triggerRef }) : node));
 }
 
 /**

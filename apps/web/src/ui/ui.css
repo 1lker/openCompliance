@@ -412,6 +412,14 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   min-block-size: 0;
 }
 
+/*
+ * The list pane's own box is a size container: what a list draws answers the pane's width, not the window's, so a
+ * list beside an open reading pane (320 px at a 1024 px window) takes its narrow layout (`ListRow`, `layout/page.css`).
+ */
+.oc-split-list-box {
+  container: oc-pane / inline-size;
+}
+
 .oc-split-list-pane {
   display: flex;
   flex-direction: column;
@@ -605,6 +613,13 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 
 .oc-page-regions > :not([hidden]) + :not([hidden]) {
   padding-block-start: var(--spacing-2);
+}
+
+/*
+ * A record page's section card is told apart by its own frame and the gap between cards, and its tinted title bar starts at its top edge: the padding above would show as a white strip over the bar.
+ */
+.oc-detail-page .oc-page-regions > .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]):not([hidden]) {
+  padding-block-start: 0;
 }
 
 .oc-peek-blocks > :not([hidden]) + :not([hidden]) {
