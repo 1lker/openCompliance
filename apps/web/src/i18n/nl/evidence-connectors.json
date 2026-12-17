@@ -104,6 +104,7 @@
     "plainText": "platte tekst",
     "powerPoint": "PowerPoint",
     "word": "Word",
+    "excel": "Excel",
     "documentStorageIsNotSetUpOn": "Documentopslag is niet ingesteld op deze server.",
     "thisFileTypeIsNotAccepted": "Dit bestandstype wordt niet geaccepteerd.",
     "thisFileIsLargerThanTheUpload": "Dit bestand is groter dan de uploadlimiet.",

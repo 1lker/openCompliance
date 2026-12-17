@@ -3,7 +3,7 @@
   "url": "Set OPEN_COMPLIANCE_URL to an HTTPS origin or a loopback HTTP origin.",
   "token": "Set OPEN_COMPLIANCE_API_TOKEN.",
   "input": "Check the input file, record ID and arguments.",
-  "file": "Use a PDF, PNG, JPEG, TXT or CSV file up to 8 MiB.",
+  "file": "Use a PDF, PNG, JPEG, TXT, CSV, DOCX, PPTX or XLSX file up to 8 MiB.",
   "network": "Request failed. Check the connection and server.",
   "response": "Unexpected server response.",
   "output": "Cannot save the handoff. Choose a new file in a writable directory."

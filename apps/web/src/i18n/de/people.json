@@ -174,7 +174,7 @@
     "proof": "Nachweis",
     "proofHint": "Screenshot oder Export aus der Administrationskonsole des Systems, bis zu {{size}}. Die Datei wird als vertrauliches Nachweisdokument gespeichert.",
     "proofOptional": "Nachweis (optional)",
-    "proofRefused": "Die Datei wurde abgelehnt. Wählen Sie eine PDF-, Bild-, Text- oder CSV-Datei innerhalb der Größenbegrenzung.",
+    "proofRefused": "Dateityp oder Dateigröße nicht zulässig. Wählen Sie eine andere Datei.",
     "proofTitle": "Offboarding-Nachweis: {{person}}, {{item}}",
     "proofTooLarge": "Die Datei ist größer als {{size}}."
   },

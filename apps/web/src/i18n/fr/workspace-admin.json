@@ -390,9 +390,9 @@
         "drata": ".tar.gz ou .json",
         "ciso_assistant": ".tar.gz"
       },
-      "fileHint": "Formats acceptés : {{extensions}}. Les fichiers de preuve PDF, PNG, JPEG, TXT ou CSV sont conservés.",
-      "fileLimit": "Formats acceptés : {{extensions}}. Les fichiers de preuve PDF, PNG, JPEG, TXT ou CSV de {{fileLimit}} maximum sont conservés.",
-      "archiveLimit": "Formats acceptés : {{extensions}}, jusqu’à {{archiveLimit}}. Les fichiers de preuve PDF, PNG, JPEG, TXT ou CSV de {{fileLimit}} maximum sont conservés.",
+      "fileHint": "Formats acceptés : {{extensions}}. Les fichiers de preuve autorisés par les paramètres des documents sont conservés.",
+      "fileLimit": "Formats acceptés : {{extensions}}. Les fichiers de preuve autorisés par les paramètres des documents sont conservés jusqu’à {{fileLimit}}.",
+      "archiveLimit": "Formats acceptés : {{extensions}}, jusqu’à {{archiveLimit}}. Les fichiers de preuve autorisés par les paramètres des documents sont conservés jusqu’à {{fileLimit}}.",
       "period": {
         "all": "Toutes les dates",
         "asOf": "Au plus tard {{date}}",
@@ -494,7 +494,7 @@
         "evidence_without_revision": "La fiche de preuve ne contient aucune révision de fichier à importer",
         "evidence_not_imported_for_link": "Impossible d’importer la preuve. Le lien avec la mesure a donc été ignoré.",
         "duplicate_source_record": "Enregistrement source en double dans l’archive. Première entrée conservée.",
-        "unsupported_file_type": "Le type de fichier est en dehors des formats de preuves autorisés (PDF, PNG, JPEG, TXT, CSV)",
+        "unsupported_file_type": "Type de fichier non autorisé par les paramètres des documents",
         "file_too_large": "Le fichier dépasse la taille maximale autorisée pour les preuves",
         "empty_file": "Le fichier est vide (0 octet)",
         "unsafe_file_name": "Le nom du fichier contient des caractères refusés ou une erreur d’extension",

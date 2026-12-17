@@ -104,6 +104,7 @@
     "plainText": "Klartext",
     "powerPoint": "PowerPoint",
     "word": "Word",
+    "excel": "Excel",
     "documentStorageIsNotSetUpOn": "Auf diesem Server ist kein Dokumentenspeicher eingerichtet.",
     "thisFileTypeIsNotAccepted": "Dieser Dateityp ist nicht zulässig.",
     "thisFileIsLargerThanTheUpload": "Diese Datei überschreitet die zulässige Uploadgröße.",

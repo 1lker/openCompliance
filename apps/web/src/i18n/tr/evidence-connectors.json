@@ -104,6 +104,7 @@
     "plainText": "düz metin",
     "powerPoint": "PowerPoint",
     "word": "Word",
+    "excel": "Excel",
     "documentStorageIsNotSetUpOn": "Bu sunucuda belge depolama alanı ayarlanmamış.",
     "thisFileTypeIsNotAccepted": "Bu dosya türü kabul edilmiyor.",
     "thisFileIsLargerThanTheUpload": "Dosya boyutu yükleme sınırını aşıyor.",

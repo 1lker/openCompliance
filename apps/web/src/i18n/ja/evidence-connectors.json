@@ -104,6 +104,7 @@
     "plainText": "プレーンテキスト",
     "powerPoint": "PowerPoint",
     "word": "Word",
+    "excel": "Excel",
     "documentStorageIsNotSetUpOn": "このサーバーでは文書ストレージが未設定です。",
     "thisFileTypeIsNotAccepted": "このファイル形式は使用できません。",
     "thisFileIsLargerThanTheUpload": "ファイルサイズがアップロード上限を超えています。",
