@@ -3,6 +3,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { homeRecentActivityKey } from "../home/recentActivityQuery";
 import { memberKeys } from "../members/queries";
 import { ApiError, apiErrorCode, isExampleReadOnlyError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -41,6 +42,8 @@ export default function MyNameDialog({ access, name, isOpen, onClose }: {
       queryClient.setQueryData<SessionNames>(sessionNamesKeys.all(access), (current) => ({ ...current, displayName: saved }));
       // Members lists the member by name; every page of it read so far is read again.
       void queryClient.invalidateQueries({ queryKey: memberKeys.all(access) });
+      // The change is an activity event, and Home, the page behind Settings, names the member in its recent activity.
+      void queryClient.invalidateQueries({ queryKey: homeRecentActivityKey(access), exact: true });
       toast.done(t("settings.yourNameSaved"));
       onClose();
     },
