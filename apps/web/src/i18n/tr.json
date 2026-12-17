@@ -219,6 +219,8 @@
     "cookie-banner": "Çerezleri yönetmek için giriş yapın"
   },
   "saml": {
+    "urlPlaceholder": "https://idp.example.com/metadata",
+    "domainsPlaceholder": "example.com, example.org",
     "title": "SAML ile tek oturum açma",
     "connect": "Kimlik sağlayıcınızı bağlayın ve seçtiğiniz e-posta alan adları için tek oturum açmayı zorunlu kılın.",
     "testRequired": "SAML ile girişi etkinleştirmek için bağlantınızı test edin.",

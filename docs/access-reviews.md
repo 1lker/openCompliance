@@ -2,15 +2,18 @@
 
 ## Choose the account source
 
-Start in **People** to check who works on the team. For an access decision, compare that roster with the accounts on the system itself. A former employee can disappear from the roster while their account remains active.
+Start in **Policies → People** to check who works on the team. For an access decision, compare that roster with the accounts on the system itself. A former employee can disappear from the roster while their account remains active.
 
-In **Access reviews**, choose **Start review**. Identify the system and select the source.
+In **Program → Access reviews**, choose **Start review**. Name the review and choose the **Account source**.
 
-- **Members of this workspace** covers access to Open Compliance.
-- **A list exported from the system** covers another service. Paste the account list and record where it came from. Leave passwords and tokens out.
+- **Members** covers access to Open Compliance: everyone who can sign in to this workspace.
+- **Systems** takes the accounts from connected systems, such as Google Workspace, Okta, Microsoft Entra ID, GitHub or AWS. Choose one or more. Access is captured when the review starts, so nobody has to export a list.
+- **Import** covers a service without a connector. Upload a CSV or paste the account list, and record where the list came from and when it was taken. Leave passwords and tokens out.
 
 ## Review and remove access
 
-Assign a reviewer and set the due date in UTC. The reviewer checks each account against current responsibilities and chooses **Keep access** or **Revoke access**. For a revocation, arrange removal in the source system and record when it happened. Check a fresh export to confirm removal.
+Assign a reviewer and set the due date in UTC. Nobody decides on their own account. The reviewer checks each account against current responsibilities and chooses **Keep access** or **Revoke access**. For a revocation, arrange removal in the source system and record when it happened. Check a fresh export to confirm removal.
 
-For changes to workspace roles, see [permissions](permissions.md).
+Someone other than the reviewer signs the review off. After sign-off, choose **Export evidence** to download the accounts and decisions.
+
+For changes to workspace roles, see [permissions](permissions.md). To create and deactivate members from your identity provider, see [SCIM provisioning](api.md#scim-20-provisioning).

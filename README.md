@@ -1,18 +1,18 @@
 <h1 align="center">Open Compliance</h1>
 
 <p align="center">
-  Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 21 more frameworks.<br>
+  Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 26 more frameworks.<br>
   <a href="https://secoa.ai"><strong>Website</strong></a> ·
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#deploy-to-your-cloud"><strong>Deploy to your cloud</strong></a> ·
-  <a href="docs/README.md"><strong>Docs</strong></a>
+  <a href="https://secoa.ai/docs"><strong>Docs</strong></a>
 </p>
 
 <p align="center">
   <a href="#quick-start">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
-      <img src="docs/images/banner-light.png" alt="Open Compliance: compliance, automated, on your own servers. 22 frameworks, 40 connectors, self-hosted, Apache 2.0. Screens of Frameworks, Controls and Evidence." width="100%">
+      <img src="docs/images/banner-light.png" alt="Open Compliance: compliance, automated, on your own servers. 29 frameworks, 42 connectors, self-hosted, Apache 2.0. Screens of Frameworks, Controls and Evidence." width="100%">
     </picture>
   </a>
 </p>
@@ -40,7 +40,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/tour.gif" alt="A short tour: Home, a failed check with its evidence, a control with its owner and health, Frameworks and Audits" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.png">
+    <img src="docs/images/home.png" alt="Home: the next audit, overdue work, failed checks and audit requests in a summary band, then what needs attention and each active framework's progress" width="100%">
+  </picture>
 </p>
 
 ## Why Open Compliance
@@ -51,33 +54,75 @@
 
 ## Features
 
-- **24 frameworks.** SOC 2 (all five Trust Services Categories), ISO/IEC 27001, PCI DSS, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, PIPEDA, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and more. Starter controls come mapped to each framework.
-- **40 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
-- **Your whole program.** Controls, tests, evidence and requests, policies with acknowledgements, risks, vendors, incidents, changes, vulnerabilities, access reviews, privacy records and the Statement of Applicability.
-- **Audits.** Invite auditors with scoped, time-boxed access, track their follow-ups and findings, and export a signed handoff package they can verify offline. Internal audits too.
-- **Trust Center.** A public security page for your customers, served on its own domain if you like, with no sign-in or API surface exposed.
-- **My work.** Everyone gets one list of what is overdue, due soon and waiting on them, plus a daily email digest and Slack, Teams or webhook alerts.
-- **Access.** Single sign-on with OpenID Connect and MFA, invitation links, separate roles for your team, auditors, testers and policy signers, and a full activity log.
-- **Automation and AI.** A versioned API with scoped tokens, and an MCP server so AI assistants can answer questions about your program and, when a member allows it, comment on its records.
+Grouped the way the app's sidebar is.
+
+**Overview**
+
+- **Home.** The next audit, overdue work, failed checks and audit requests at a glance, then what needs attention and each active framework's progress.
+- **My work and Inbox.** Everyone gets one list of what is overdue, due soon and waiting on them, plus an inbox, a daily email digest and Slack, Teams or webhook alerts.
+
+**Evidence**
+
+- **42 read-only connectors.** AWS, Azure, Google Cloud, GitHub, GitLab, Bitbucket, Okta, Microsoft Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk, Datadog, Slack, Jira and more collect evidence on a schedule. Custom checks can push results through the API.
+- **Checks, tests and documents.** Every check stores what it observed and which rule version judged it. Evidence requests, uploaded documents, retention and a vulnerability register sit beside them.
+
+**Program**
+
+- **29 frameworks.** SOC 2 (all five Trust Services Categories), ISO/IEC 27001, 27701 and 42001, PCI DSS, NIST CSF 2.0, NIST SP 800-53 and 800-171, HIPAA, GDPR, UK GDPR, PIPEDA, CCPA/CPRA, NIS2, DORA, EU AI Act, Cyber Resilience Act, FedRAMP, CMMC 2.0, NYDFS 500, FTC Safeguards, Essential Eight, Cyber Essentials, NIST AI RMF, KVKK and more, or your own pack. Starter controls come mapped to each framework.
+- **Controls and policies.** Controls with owners, review dates and evidence health. Policies with an editor, named approvers, signatures and acknowledgements.
+- **Risks, vendors and governance.** A risk register with a matrix and treatments, vendor reviews with subprocessors and agreements, contractual obligations and an AI systems register.
+- **Incidents, changes and access reviews.** Incident timelines, response and recovery exercises, follow-ups, change records, corrective actions, and access reviews started from connected accounts or an imported list.
+- **Privacy.** Processing activities with impact assessments, data subject requests with deadlines, and a cookie banner with consent records.
+
+**Audits**
+
+- **Audits.** Invite auditors with scoped, time-boxed access, track their follow-ups and findings, and export a signed handoff package they can verify offline. Internal audits, management reviews and security questionnaires too.
+- **Trust Center.** A public security page for your customers, on its own domain if you like, with published documents, updates visitors can subscribe to, and a form for privacy requests. No sign-in or API surface is exposed.
+
+**Settings and access**
+
+- **Sign-in.** Invitation links, OpenID Connect with MFA, SAML single sign-on per workspace and SCIM 2.0 provisioning. Separate roles for your team, auditors, testers and policy signers, custom roles, and a full activity log.
+- **Automation and AI.** A versioned API with scoped tokens, the `oc` command-line client for scripts and CI, task sync with Linear and Asana, and an MCP server so AI assistants can answer questions about your program and, when a member allows it, comment on its records.
+- **Your brand and language.** Your logo in the app, the Trust Center, emails and exports, and an interface in nine languages.
 
 <table>
   <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/controls-dark.png"><img src="docs/images/controls.png" alt="Controls grouped by what needs attention, with owners, mapped requirements and evidence state"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/record-dark.png"><img src="docs/images/record.png" alt="A control's page with its evidence items, linked checks and a properties panel"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">Controls, with what needs attention first</td>
+    <td align="center">A record page: evidence, checks and properties together</td>
+  </tr>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/frameworks-dark.png"><img src="docs/images/frameworks.png" alt="Frameworks: three active with their progress, and the rest ready to add"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/trust-center-dark.png"><img src="docs/images/trust-center.png" alt="Trust Center settings: the public page address, what is ready to share and what visitors can see"></picture></td>
+  </tr>
+  <tr>
+    <td align="center">29 frameworks, ready to add</td>
+    <td align="center">A Trust Center for your customers</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/images/evidence.png" alt="A check with its rule, coverage and the observations behind it"></td>
-    <td width="50%"><img src="docs/images/controls.png" alt="Controls with owners, mapped requirements and evidence state"></td>
-  </tr>
-  <tr>
-    <td align="center">Evidence that shows what was checked and why</td>
-    <td align="center">Controls with owners, review dates and evidence state</td>
-  </tr>
-  <tr>
-    <td width="50%"><img src="docs/images/frameworks.png" alt="22 frameworks with readiness for the active ones"></td>
     <td width="50%"><img src="docs/images/audits.png" alt="Audit engagements with review progress"></td>
   </tr>
   <tr>
-    <td align="center">22 frameworks, ready to activate</td>
+    <td align="center">Evidence that shows what was checked and why</td>
     <td align="center">Audits with your auditor in the same place</td>
   </tr>
 </table>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.png">
+    <img src="docs/images/phone-light.png" alt="Home, Controls, a control's page and Frameworks on a 360 px wide phone" width="100%">
+  </picture>
+  <br>Every screen works on a phone.
+</p>
+
+## Languages
+
+The interface ships in English, Turkish, German, French, Spanish, Italian, Brazilian Portuguese, Dutch and Japanese. Each member picks a language under **Settings → Account**, or leaves it on **Auto** to follow the browser; a workspace administrator sets the default. A text not translated yet appears in English. See [languages](docs/languages.md) to add or improve a translation.
 
 ## Quick start
 
@@ -102,7 +147,7 @@ Want to look around first? Start the demo workspace with synthetic data on port 
 docker compose -f compose.yaml -f compose.demo.yaml up --build -d
 ```
 
-For HTTPS, single sign-on, external PostgreSQL, backups and every setting, see the [self-hosting guide](docs/self-hosting.md).
+For HTTPS, single sign-on, external PostgreSQL, backups and every setting, see the [self-hosting guide](docs/self-hosting.md). On Kubernetes, install the Helm chart published with each release: see [Kubernetes with Helm](docs/helm.md).
 
 ## Deploy to your cloud
 
@@ -118,10 +163,15 @@ Details, costs and updates: [deploy/cloud](deploy/cloud/README.md).
 
 ## Documentation
 
-- [Kubernetes with Helm](docs/helm.md)
+The docs are published at [secoa.ai/docs](https://secoa.ai/docs) and live in [`docs/`](docs/README.md).
+
+- Get started: [install](docs/install.md), [first framework](docs/first-framework.md), [first connector](docs/first-connector.md), [first audit](docs/first-audit.md)
 - [Self-hosting](docs/self-hosting.md): install, HTTPS, external PostgreSQL, Trust Center domain, settings
-- [Sign-in and access](docs/sign-in-and-access.md): members, roles, invitations, single sign-on
+- [Kubernetes with Helm](docs/helm.md)
+- [Sign-in and access](docs/sign-in-and-access.md): members, roles, invitations and OpenID Connect, with [SAML](docs/saml.md) and [SCIM provisioning](docs/api.md#scim-20-provisioning)
 - [Connector setup](docs/connector-setup.md): credentials and permissions for each integration
+- [API tokens](docs/api.md), the [`oc` command-line client](docs/cli.md) and [AI assistants](docs/api.md#ai-assistants-mcp-server)
+- [Languages](docs/languages.md)
 - [Backup, restore and upgrade](docs/workspace-recovery.md)
 - [All documentation](docs/README.md)
 

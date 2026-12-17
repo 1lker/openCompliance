@@ -6,7 +6,7 @@ In **Policies**, choose **New policy**. Start with a template or write the team'
 
 ## Review and assign
 
-Submit the revision for review. After approval, check which revision is in force before assigning it to the intended readers. A participant opens **Assigned policies**, reads the revision and acknowledges it.
+Submit the revision for review. Choose **Manage approvers** to name who must approve it; everyone listed must approve, and the last approver sets the date it takes effect. An earlier revision stays in force until then. If the policy needs signatures, each signatory receives a request after the approvals, and publication waits for every signature. Check which revision is in force before assigning it to the intended readers. A reader opens **Assigned policies**, reads the revision and acknowledges it.
 
 ## Check the record
 

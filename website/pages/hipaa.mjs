@@ -67,6 +67,6 @@ export default guide({
   related: [
     ["/soc-2", "SOC 2", "Often paired with HIPAA for health tech vendors."],
     ["/nist-csf", "NIST CSF 2.0", "HHS maps the Security Rule to NIST guidance."],
-    ["/frameworks", "All frameworks", "22 framework packs ready to activate."],
+    ["/frameworks", "All frameworks", "29 framework packs ready to activate."],
   ],
 });

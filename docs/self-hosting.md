@@ -176,6 +176,15 @@ Operators open **Add starter controls** from the empty Controls page, the Framew
 
 Set `OPEN_COMPLIANCE_CONTROL_IMPORT_MAX_BYTES` to the largest control list import request the server accepts, as a whole number of bytes greater than zero. When it is unset, imports up to 2 MiB (2097152 bytes) are accepted. Larger requests are refused with `413` and nothing is created. An invalid value stops the server at startup.
 
+### Sign-in, provisioning and email
+
+These are optional and set up after the server runs over HTTPS:
+
+- [SAML single sign-on](saml.md) lets one workspace trust its own identity provider. A workspace administrator sets it up in **Settings → Workspace**; the server needs only its external HTTPS origin.
+- [SCIM 2.0 provisioning](api.md#scim-20-provisioning) lets the identity provider create and deactivate members and map groups to access, with a token created in **Settings → SCIM provisioning**.
+- [Outgoing email](notifications.md) sends digests, invitations and Trust Center update emails. Without it, visitors can read Trust Center updates but cannot subscribe to them.
+- [Languages](languages.md): each member picks an interface language, and a workspace administrator sets the default.
+
 ## Connector credentials
 
 See the [self-hosted connector setup guide](connector-setup.md) for bring-your-own Google credentials and optional Doppler injection. Google Workspace collects on a schedule from an operator's one-time consent: Open Compliance keeps an encrypted refresh token, never the token in clear, and disconnecting revokes it at Google.
