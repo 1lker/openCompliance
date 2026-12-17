@@ -12,7 +12,7 @@ author: Open Compliance
 
 ## Objective and boundaries
 
-Examine how changes reach the repository's main branch and how write access to the repository, package registry and demo hosting is reviewed. Use the project's security policy, its access review procedure and ISO/IEC 27001:2022 clauses 9.2, A.8.32 and A.5.18 as criteria. The work does not evaluate every control or produce a certification decision.
+Examine change approvals and write-access reviews for the repository, registry and demo hosting. Criteria are the security policy, access review procedure and ISO/IEC 27001:2022 clauses 9.2, A.8.32 and A.5.18. The work covers selected controls only.
 
 ## Work programme
 
@@ -22,6 +22,6 @@ Examine how changes reach the repository's main branch and how write access to t
 | Access | Q4 repository review, registry export and hosting administrator list | Trace decisions to the list reviewed and identify missing populations. |
 | Follow-up | SEC-26-014 and the access-review reminder action | Check owner, due date and evidence of completion. |
 
-The auditor will use read-only evidence. ilker coordinates access; Caner supplies the registry export. Record unavailable evidence as a limitation rather than treating it as a favourable result. Discuss factual corrections with the maintainers before issuing the report.
+The auditor uses read-only evidence. ilker coordinates access; Caner supplies the registry export. Record missing evidence as a limitation and discuss factual corrections before reporting.
 
 Synthetic example
