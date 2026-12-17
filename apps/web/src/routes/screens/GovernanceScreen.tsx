@@ -1,33 +1,31 @@
 import { Icon } from "@astryxdesign/core/Icon";
 import { Button } from "@astryxdesign/core/Button";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
-import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
-import { controlHref } from "../../controls/links";
-import { listKey, records, type Kind, type Revision } from "../../governance/api";
+import { listKey, records, statuses, type Filters, type Kind, type Revision } from "../../governance/api";
 import Editor from "../../governance/Editor";
+import { Detail, linkedTitles, ReviewDate, RiskLevel, Status } from "../../governance/Record";
 import { isProgramRecordId } from "../../program-scope/transport";
-import { riskRecordHref } from "../../risk-register/route";
 import { ApiError } from "../../shared/apiError";
+import { isValidId } from "../../shared/decoders";
 import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../../shared/limits";
-import { DateText } from "../../ui/DateText";
+import { useIsNarrow } from "../../ui/breakpoints";
 import { useActionToast } from "../../ui/feedback";
 import { useDebouncedSearch } from "../../ui/forms/useDebouncedSearch";
 import {
-  AreaNav, EmptyState, Facts, FilterBar, InlineFacts, ItemLines, Page, PageFailure, RecordPages,
-  RegisterTable, TableRowButton, TextLink, TightStack,
+  AreaNav, EmptyState, FilterBar, FilterSelector, InlineFacts, NarrowFilters, Page, PageFailure, RecordPages,
+  RegisterTable, RowSummary, type RowColumn,
 } from "../../ui/layout";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
-import { PeekBlock } from "../../ui/overlay/PeekBlock";
-import { PeekPanel } from "../../ui/overlay/PeekPanel";
-import { Person } from "../../ui/Person";
-import { PeekSkeleton, RegionSkeleton } from "../../ui/states/PageSkeleton";
-import { WrittenText } from "../../ui/WrittenText";
+import { Person, PersonFact, personName } from "../../ui/Person";
+import { isPlainLinkClick } from "../../ui/plainLinkClick";
+import { RegionSkeleton } from "../../ui/states/PageSkeleton";
+import { meets } from "../../workspace-session/capabilities";
 import { WorkspacePending } from "../../WorkspaceFeedback";
 import { workspaceHref } from "../paths";
 import { useOwnPageHeader, useWorkspaceRoute } from "../workspaceRouteContext";
@@ -41,60 +39,106 @@ export default function GovernanceScreen() {
   return <Register key={sessionKey + kind} access={access} kind={kind} params={params} />;
 }
 
+const dues = ["overdue", "upcoming", "unscheduled"];
+
 function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kind; params: URLSearchParams }) {
   const { t } = useTranslation(undefined, { keyPrefix: "governance" });
+  const { t: g } = useTranslation("policies-risks-checks", { keyPrefix: "registers" });
   const { onNavigateSearch, onAccessChange } = useWorkspaceRoute();
   const client = useQueryClient();
   const toast = useActionToast();
+  const narrow = useIsNarrow();
   const ai = kind === "ai_system";
   const q = Array.from(params.get("q")?.trim() ?? "").slice(0, TITLE_MAX).join("");
   const number = Number(params.get("page"));
   const page = Number.isInteger(number) && number > 0 && number <= 4294967295 ? number : 1;
   const selected = params.get("peek");
   const peek = isProgramRecordId(selected) ? selected : null;
+  const record = params.get("record");
+  const engagement = record ? params.get("engagement") || undefined : undefined;
+  const owner = params.get("owner");
+  const canEdit = meets(access, "program_management:workspace") && !engagement;
+  const filters: Filters = {
+    owner: isValidId(owner) ? owner : undefined,
+    status: statuses[kind].find(value => params.get("status") === value),
+    due: canEdit ? dues.find(value => params.get("due") === value) : undefined,
+  };
   const [form, setForm] = useState<Revision | null | undefined>();
-  const query = useQuery(records(access, kind, page, q));
-  function navigate(nextPage: number, search: string, id?: string, replace = true) {
-    const next = new URLSearchParams({ view: "governance" });
+  const query = useQuery({ ...records(access, kind, page, q, undefined, filters), enabled: !record });
+  function list(nextPage = page, search = q, facets = filters) {
+    const next = new URLSearchParams();
     if (ai) next.set("tab", "ai-systems");
     if (search) next.set("q", search);
     if (nextPage > 1) next.set("page", String(nextPage));
-    if (id) next.set("peek", id);
-    onNavigateSearch("?" + next, { replace, settled: true, unwindPeek: Boolean(peek && !id) });
+    for (const [key, value] of Object.entries(facets)) if (value) next.set(key, value);
+    return next;
   }
-  const search = useDebouncedSearch(q, value => navigate(1, value), { discardOn: [page, peek].join(":") });
-  const title = (r: Revision) => (
-    <TableRowButton label={r.title} selected={peek === r.id} onClick={() => navigate(page, q, r.id, Boolean(peek))} />
-  );
-  const linkLabel = t(ai ? "risks" : "controls");
-  const columns: TableColumn<Revision>[] = [
-    { key: "title", header: t("name_" + kind), width: proportional(2, { minWidth: 0 }), renderCell: title },
-    { key: "source", header: t(ai ? "provider" : "source"), width: proportional(1.5, { minWidth: 0 }),
-      renderCell: r => <Text>{ai ? r.provider : r.source}</Text> },
-  ];
-  if (ai) columns.push({ key: "risk", header: t("riskCategory"), width: proportional(1.2, { minWidth: 0 }),
-    renderCell: r => <Text>{r.riskCategory}</Text> });
-  columns.push(
-    { key: "owner", header: t("owner"), width: proportional(1, { minWidth: 0 }), renderCell: r => <Person person={r.owner} inline /> },
-    { key: "links", header: linkLabel, width: proportional(2.2, { minWidth: 0 }),
-      renderCell: r => <Links record={r} /> },
-  );
-  const narrow: TableColumn<Revision>[] = [{
-    key: "title", header: t("name_" + kind), width: proportional(1, { minWidth: 0 }),
-    renderCell: r => <ItemLines lead={title(r)} supporting={<InlineFacts>
-      {ai ? r.provider : r.source}{ai && r.riskCategory}<Person person={r.owner} inline />
-    </InlineFacts>} />,
-  }];
+  function navigate(next: URLSearchParams, replace = true) {
+    next.set("view", "governance");
+    onNavigateSearch("?" + next, { replace, settled: true, unwindPeek: Boolean(peek && !next.has("peek")) });
+  }
+  function select(id: string, full: boolean) {
+    const next = list();
+    next.set(full ? "record" : "peek", id);
+    if (engagement) next.set("engagement", engagement);
+    return next;
+  }
+  const search = useDebouncedSearch(q, value => navigate(list(1, value)), { discardOn: [page, peek, record].join(":") });
   function saved(id: string) {
     setForm(undefined);
     void client.invalidateQueries({ queryKey: listKey(access, kind) });
     void client.invalidateQueries({ queryKey: records(access, kind, 1, "", id).queryKey, exact: true });
-    if (!form) navigate(1, "", id, false);
+    if (!form) navigate(select(id, narrow), false);
     toast.done(t("saved"));
   }
+  const editor = canEdit && <OverlayPresence value={form === undefined ? null : { existing: form }}>
+    {({ existing }) => <Editor access={access} kind={kind} existing={existing} onSaved={saved}
+      onAccessChange={onAccessChange} onClose={() => setForm(undefined)} />}
+  </OverlayPresence>;
+  const detail = (id: string, full: boolean) => <Detail key={id} id={id} full={full} access={access} kind={kind}
+    onEdit={canEdit ? setForm : undefined} onClose={() => navigate(list())} back={workspaceHref("governance", list())}
+    href={workspaceHref("governance", select(id, true))} engagement={engagement} />;
+  if (record) return <>{detail(record, true)}{editor}</>;
+  const columns: TableColumn<Revision>[] = [{
+    key: "title", header: t("name_" + kind), width: proportional(1, { minWidth: 0 }),
+    renderCell: r => {
+      const source = ai ? r.provider : r.source;
+      const person = <Person person={r.owner} inline />;
+      const due = <ReviewDate record={r} compact />;
+      const facts: RowColumn[] = [
+        { key: "source", size: "text", content: source },
+        ...(ai ? [{ key: "risk", size: "short" as const, content: <RiskLevel record={r} /> }] : []),
+        { key: "owner", size: "person", content: person },
+        { key: "review", size: "date", content: due },
+      ];
+      const links = r.links.length ? linkedTitles(r.links, ai ? "risks" : "controls") : t("none");
+      if (canEdit) facts.push({ key: "links", size: "text", content: <InlineFacts>{links}</InlineFacts> });
+      return <RowSummary
+        title={<Link href={workspaceHref("governance", select(r.id, narrow))} aria-current={peek === r.id ? "true" : undefined}
+          onClick={event => {
+            if (narrow || !isPlainLinkClick(event)) return;
+            event.preventDefault();
+            navigate(select(r.id, false), Boolean(peek));
+          }}>{r.title}</Link>}
+        columns={facts} status={<Status record={r} />} date={due}
+        meta={<InlineFacts>{source}{ai && <RiskLevel record={r} />}<PersonFact person={r.owner} />{canEdit && !narrow && links}</InlineFacts>} />;
+    },
+  }];
+  const filtered = q || page > 1 || Object.values(filters).some(Boolean);
+  function facet(key: keyof Pick<Filters, "owner" | "status" | "due">, options: { value: string; label: string }[]) {
+    const label = key === "owner" ? t("owner") : g(key);
+    return <FilterSelector label={label} isLabelHidden placeholder={label} hasClear
+      value={filters[key] ?? null} options={options}
+      onChange={value => navigate(list(1, q, { ...filters, [key]: value || undefined }))} />;
+  }
+  const facets = <>
+    {facet("owner", (query.data?.owners ?? []).map(person => ({ value: person.id, label: personName(person) })))}
+    {facet("status", statuses[kind].map(value => ({ value, label: g(value) })))}
+    {canEdit && facet("due", dues.map(value => ({ value, label: g(value) })))}
+  </>;
   return (
     <Page type="register" title={t("title")}
-      primaryAction={<Button label={t("add_" + kind)} variant="primary" icon={<Icon icon="oc:add" />} onClick={() => setForm(null)} />}
+      primaryAction={canEdit && <Button label={t("add_" + kind)} variant="primary" icon={<Icon icon="oc:add" />} onClick={() => setForm(null)} />}
       tabs={<AreaNav label={t("title")} currentId={kind} items={[
         { id: "obligation", label: t("obligation"), href: workspaceHref("governance") },
         { id: "ai_system", label: t("ai_system"), href: workspaceHref("governance", { tab: "ai-systems" }) },
@@ -103,68 +147,23 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
         <TextInput label={t("search_" + kind)} isLabelHidden placeholder={t("search_" + kind)}
           type="search" enterKeyHint="search" startIcon="search" hasClear value={search.draft}
           onChange={value => search.onChange(Array.from(value).slice(0, TITLE_MAX).join(""))} onKeyDown={search.onKeyDown} />
+        {narrow ? <NarrowFilters activeCount={Object.values(filters).filter(Boolean).length}>{facets}</NarrowFilters> : facets}
       </FilterBar>
-      {query.isError ? <PageFailure kind="load" title={t("load")} onRetry={() => void query.refetch()} />
+      {query.isError ? <PageFailure kind="load" title={query.error instanceof ApiError && query.error.status === 403 ? g("denied") : t("load")}
+        onRetry={() => void query.refetch()} />
         : !query.data ? <RegionSkeleton label={t("loading")} rows={4} /> : (
-          <RegisterTable kind="records" aria-label={t(kind)} data={query.data.items} idKey="id"
-            columns={columns} narrowColumns={narrow}
+          <RegisterTable kind="records" aria-label={t(kind)} data={query.data.items} idKey="id" columns={columns} isOneColumnList
             pagination={<RecordPages label={t(kind)} page={page} hasMore={query.data.hasMore} isDisabled={query.isFetching}
-              pageSize={REGISTER_PAGE_SIZE} itemCount={query.data.items.length} onChange={target => navigate(target, q)} />}
-            emptyState={q || page > 1 ? (
+              pageSize={REGISTER_PAGE_SIZE} itemCount={query.data.items.length} onChange={target => navigate(list(target))} />}
+            emptyState={filtered ? (
               <EmptyState variant="no-results" placement="region"
-                action={<Button variant="secondary" label={t("clear")} onClick={() => navigate(1, "")} />}>
+                action={<Button variant="secondary" label={g("clear")} onClick={() => navigate(list(1, "", {}))} />}>
                 {t("noResults")}
               </EmptyState>
-            ) : <EmptyState variant="first-use" placement="region" hint={t("hint_" + kind)}>{t("empty_" + kind)}</EmptyState>} />
+            ) : <EmptyState variant="first-use" placement="region" hint={canEdit ? t("hint_" + kind) : undefined}>{canEdit ? t("empty_" + kind) : g("unshared_" + kind)}</EmptyState>} />
         )}
-      <OverlayPresence value={form === undefined ? peek : null}>
-        {id => <Detail key={id} id={id} access={access} kind={kind} onEdit={setForm} onClose={() => navigate(page, q)} />}
-      </OverlayPresence>
-      <OverlayPresence value={form === undefined ? null : { existing: form }}>
-        {({ existing }) => <Editor access={access} kind={kind} existing={existing} onSaved={saved}
-          onAccessChange={onAccessChange} onClose={() => setForm(undefined)} />}
-      </OverlayPresence>
+      <OverlayPresence value={form === undefined ? peek : null}>{id => detail(id, false)}</OverlayPresence>
+      {editor}
     </Page>
-  );
-}
-
-function Links({ record }: { record: Revision }) {
-  const { t } = useTranslation();
-  const href = record.kind === "ai_system" ? riskRecordHref : controlHref;
-  return record.links.length ? (
-    <TightStack>{record.links.map(link => <TextLink key={link.id} href={href(link.id)}>{link.title}</TextLink>)}</TightStack>
-  ) : <Text color="secondary">{t("governance.none")}</Text>;
-}
-
-function Detail({ id, access, kind, onClose, onEdit }: {
-  id: string; access: WorkspaceAccess; kind: Kind; onClose: () => void; onEdit: (record: Revision) => void;
-}) {
-  const { t } = useTranslation(undefined, { keyPrefix: "governance" });
-  const query = useQuery(records(access, kind, 1, "", id));
-  const record = query.isError ? undefined : query.data?.items[0];
-  const ai = kind === "ai_system";
-  return (
-    <PeekPanel isOpen title={record?.title ?? t("name_" + kind)} onClose={onClose}
-      footer={record && <Button variant="primary" label={t("edit")} onClick={() => onEdit(record)} />}>
-      {query.isError ? <PageFailure kind="load"
-        title={t(query.error instanceof ApiError && query.error.status === 404 ? "missing" : "load")}
-        onRetry={() => void query.refetch()} /> : !record ? <PeekSkeleton label={t("loading")} /> : (
-        <>
-          <Facts placement="peek">
-            <MetadataListItem label={t(ai ? "provider" : "source")}>{ai ? record.provider : record.source}</MetadataListItem>
-            {ai && <MetadataListItem label={t("riskCategory")}>{record.riskCategory}</MetadataListItem>}
-            <MetadataListItem label={t("owner")}><Person person={record.owner} inline /></MetadataListItem>
-            <MetadataListItem label={t("updated")}><InlineFacts>
-              <DateText value={record.recordedAt} /><Person person={record.actor} inline />
-            </InlineFacts></MetadataListItem>
-          </Facts>
-          <PeekBlock title={t(ai ? "purpose" : "requirement")}>
-            <WrittenText>{record.purpose ?? record.requirement ?? ""}</WrittenText>
-          </PeekBlock>
-          {ai && <PeekBlock title={t("dataUsed")}><WrittenText>{record.dataUsed ?? ""}</WrittenText></PeekBlock>}
-          <PeekBlock title={t(ai ? "risks" : "controls")}><Links record={record} /></PeekBlock>
-        </>
-      )}
-    </PeekPanel>
   );
 }

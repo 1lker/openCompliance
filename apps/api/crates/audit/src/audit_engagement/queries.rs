@@ -514,6 +514,13 @@ pub async fn read(
     let mut policies = policies::selected(&mut tx, &engagement, false).await?;
     let policy_rosters = policy_rosters::summaries(&mut tx, &engagement).await?;
     let mut risks = risks::selected(&mut tx, &engagement).await?;
+    let governance_records = governance_records::selected_for_engagement(
+        &mut tx,
+        &engagement.workspace_id,
+        &engagement.id,
+        MAX_SELECTIONS,
+    )
+    .await?;
     let mut internal_audits =
         governance_records::selected_internal_audits(&mut tx, &engagement).await?;
     let mut management_reviews =
@@ -574,6 +581,7 @@ pub async fn read(
         + policies::count(&policies)
         + policy_rosters.len()
         + risks.len()
+        + governance_records.len()
         + internal_audits.len()
         + management_reviews.len()
         + nonconformities.len()
@@ -618,6 +626,7 @@ pub async fn read(
         policies,
         policy_rosters,
         risks,
+        governance_records,
         internal_audits,
         management_reviews,
         nonconformities,

@@ -284,3 +284,54 @@ pub async fn raise_nonconformity(
         }),
     ))
 }
+
+pub(super) use open_compliance_controls::governance_registers::{
+    GovernanceRevision, selected_for_engagement,
+};
+
+/// The exact revision shown to the operator, even if a concurrent edit lands before submission.
+#[derive(serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GovernancePin {
+    pub(super) id: String,
+    pub(super) revision: i32,
+}
+
+pub(super) fn normalize_pins(pins: &mut [GovernancePin]) -> Result<(), AppError> {
+    pins.sort_by(|a, b| a.id.cmp(&b.id));
+    if pins.windows(2).any(|pair| pair[0].id == pair[1].id) {
+        return Err(invalid());
+    }
+    for pin in pins {
+        positive_id(&pin.id)?;
+        if pin.revision <= 0 {
+            return Err(invalid());
+        }
+    }
+    Ok(())
+}
+
+pub(super) async fn attach_registers(
+    db: &mut PgConnection,
+    engagement: &AuditEngagement,
+    pins: &[GovernancePin],
+) -> Result<(), AppError> {
+    for pin in pins {
+        let inserted = sqlx::query(
+            "INSERT INTO audit_engagement_governance(workspace_id,engagement_id,record_id,revision)
+            SELECT workspace_id,$2,record_id,revision FROM governance_revisions
+            WHERE workspace_id=$1 AND record_id=$3 AND revision=$4",
+        )
+        .bind(&engagement.workspace_id)
+        .bind(&engagement.id)
+        .bind(positive_id(&pin.id)?)
+        .bind(pin.revision)
+        .execute(&mut *db)
+        .await
+        .map_err(errors::database_input)?;
+        if inserted.rows_affected() != 1 {
+            return Err(super::selection_unavailable());
+        }
+    }
+    Ok(())
+}

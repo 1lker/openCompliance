@@ -343,7 +343,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const governanceRegistersRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.governance,
-    validateSearch: searchParams("tab", "q", "page", "peek"),
+    validateSearch: searchParams("tab", "q", "page", "peek", "record", "owner", "status", "due", "engagement"),
     ...screenOptions("governance", () => import("./screens/GovernanceScreen")),
   });
   const riskRegisterRoute = createRoute({

@@ -88,6 +88,7 @@ pub struct HandoffPreviewSections {
     pub applicability_statement: u32,
     pub github_window_sample: u32,
     pub github_repositories: u32,
+    pub governance_records: u32,
     pub internal_audits: u32,
     pub management_reviews: u32,
     pub nonconformities: u32,
@@ -166,6 +167,7 @@ struct CollectedHandoff {
     frozen_rosters: Vec<policy_rosters::FrozenPolicyRoster>,
     controls: Vec<controls::SelectedControl>,
     risks: Vec<risks::SelectedRisk>,
+    governance_records: Vec<governance_records::GovernanceRevision>,
     internal_audits: Vec<governance_records::SelectedInternalAudit>,
     management_reviews: Vec<governance_records::SelectedManagementReview>,
     nonconformities: Vec<governance_records::SelectedNonconformity>,
@@ -279,6 +281,8 @@ pub struct Handoff {
     /// status.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     risks: Vec<risks::SelectedRisk>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    governance_records: Vec<governance_records::GovernanceRevision>,
     /// Selected internal audits at their pinned revisions.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     internal_audits: Vec<governance_records::SelectedInternalAudit>,
@@ -472,6 +476,13 @@ async fn collect_handoff(
     let mut selected_policies = policies::selected(tx, &engagement, include_payloads).await?;
     let frozen_rosters = policy_rosters::selected_for_export(tx, &engagement).await?;
     let mut risks = risks::selected(tx, &engagement).await?;
+    let governance_records = governance_records::selected_for_engagement(
+        tx,
+        &engagement.workspace_id,
+        &engagement.id,
+        MAX_SELECTIONS,
+    )
+    .await?;
     let mut internal_audits = governance_records::selected_internal_audits(tx, &engagement).await?;
     let mut management_reviews =
         governance_records::selected_management_reviews(tx, &engagement).await?;
@@ -499,6 +510,7 @@ async fn collect_handoff(
         + policies::count(&selected_policies)
         + frozen_rosters.len()
         + risks.len()
+        + governance_records.len()
         + internal_audits.len()
         + management_reviews.len()
         + nonconformities.len()
@@ -1041,6 +1053,7 @@ async fn collect_handoff(
             .as_ref()
             .map_or(0, crate::github_repositories::Report::repository_count),
     );
+    sections.governance_records = count_u32(governance_records.len());
     sections.internal_audits = count_u32(internal_audits.len());
     sections.management_reviews = count_u32(management_reviews.len());
     sections.nonconformities = count_u32(nonconformities.len());
@@ -1076,6 +1089,7 @@ async fn collect_handoff(
         frozen_rosters,
         controls,
         risks,
+        governance_records,
         internal_audits,
         management_reviews,
         nonconformities,
@@ -1173,6 +1187,7 @@ pub async fn export(
         frozen_rosters,
         controls,
         risks,
+        governance_records,
         internal_audits,
         management_reviews,
         nonconformities,
@@ -1370,6 +1385,7 @@ pub async fn export(
         policies: handoff_policies,
         policy_rosters: handoff_policy_rosters,
         risks,
+        governance_records,
         internal_audits,
         management_reviews,
         nonconformities,

@@ -68,6 +68,7 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
     || !isNonNegativeSafeInteger(value.applicabilityStatement)
     || !isNonNegativeSafeInteger(value.githubWindowSample)
     || !isNonNegativeSafeInteger(value.githubRepositories)
+    || !isNonNegativeSafeInteger(value.governanceRecords ?? 0)
     || !isNonNegativeSafeInteger(value.internalAudits)
     || !isNonNegativeSafeInteger(value.managementReviews)
     || !isNonNegativeSafeInteger(value.nonconformities)
@@ -95,6 +96,7 @@ function decodePreviewSections(value: unknown): HandoffPreviewSections | null {
     applicabilityStatement: value.applicabilityStatement,
     githubWindowSample: value.githubWindowSample,
     githubRepositories: value.githubRepositories,
+    governanceRecords: isNonNegativeSafeInteger(value.governanceRecords) ? value.governanceRecords : 0,
     internalAudits: value.internalAudits,
     managementReviews: value.managementReviews,
     nonconformities: value.nonconformities,

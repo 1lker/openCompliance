@@ -1,3 +1,4 @@
+import { decodePin } from "../governance/api";
 import type { WorkspaceAccess } from "../api";
 import { decodeStatement, decodeStatementControlPage, type Statement } from "../applicability-statements/transport";
 import { decodeCoveringException, decodeException } from "../check-exceptions/transport";
@@ -566,6 +567,7 @@ export async function getAuditEngagement(
     throw new Error("Invalid audit engagement detail");
   }
   const risks = decodeSelectedRisks(payload.risks);
+  const governanceRecords = decodeSelectedGovernanceList(payload.governanceRecords, decodePin);
   const internalAudits = decodeSelectedGovernanceList(payload.internalAudits, decodeSelectedInternalAudit);
   const managementReviews = decodeSelectedGovernanceList(payload.managementReviews, decodeSelectedManagementReview);
   const nonconformities = decodeSelectedGovernanceList(payload.nonconformities, decodeSelectedNonconformity);
@@ -621,6 +623,7 @@ export async function getAuditEngagement(
     ...(policyRosters?.length ? { policyRosters } : {}),
     ...(vendorIds?.length ? { vendorIds } : {}),
     ...(risks.length ? { risks } : {}),
+    ...(governanceRecords.length ? { governanceRecords } : {}),
     ...(internalAudits.length ? { internalAudits } : {}),
     ...(managementReviews.length ? { managementReviews } : {}),
     ...(nonconformities.length ? { nonconformities } : {}),

@@ -48,7 +48,7 @@ const EMPTY_PARAMS: ReadonlySet<string> = new Set();
  */
 const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   "evidence-retention": new Set(["tab", "evidenceClass", "status"]),
-  governance: new Set(["tab", "q", "page"]),
+  governance: new Set(["tab", "q", "page", "owner", "status", "due"]),
   engagements: new Set(["after"]),
   findings: new Set(["q", "status", "after"]),
   "internal-audits": new Set(["section", "status", "source", "q", "before", "page"]),

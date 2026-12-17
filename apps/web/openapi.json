@@ -41832,6 +41832,40 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "due",
+            "in": "query",
+            "description": "overdue, upcoming (next 30 days), or unscheduled",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "engagement",
+            "in": "query",
+            "description": "Read the selected revision in this engagement",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -41896,7 +41930,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -94602,6 +94636,12 @@
                 },
                 "description": "Document versions uploaded on evidence requests, dated inside the engagement's period."
               },
+              "governancePins": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GovernancePin"
+                }
+              },
               "internalAuditIds": {
                 "type": "array",
                 "items": {
@@ -98339,6 +98379,12 @@
                 "type": "null"
               }
             ]
+          },
+          "governanceRecords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceRevision"
+            }
           },
           "hasFeedback": {
             "type": "boolean",
@@ -110884,6 +110930,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "governancePins": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GovernancePin"
+                }
               },
               "internalAuditIds": {
                 "type": "array",
@@ -133372,6 +133424,92 @@
           }
         }
       },
+      "GovernanceDetails": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "affectedPeople": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exclusionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastReviewed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextReview": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "obligationKind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organisationRole": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oversight": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owedTo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personalData": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "riskReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "GovernanceKind": {
         "type": "string",
         "enum": [
@@ -133399,6 +133537,7 @@
         "required": [
           "access",
           "records",
+          "owners",
           "hasMore"
         ],
         "properties": {
@@ -133408,6 +133547,12 @@
           "hasMore": {
             "type": "boolean"
           },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            }
+          },
           "records": {
             "type": "array",
             "items": {
@@ -133415,6 +133560,24 @@
             }
           }
         }
+      },
+      "GovernancePin": {
+        "type": "object",
+        "description": "The exact revision shown to the operator, even if a concurrent edit lands before submission.",
+        "required": [
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
       },
       "GovernanceReceipt": {
         "type": "object",
@@ -133436,6 +133599,46 @@
           }
         }
       },
+      "GovernanceRelations": {
+        "type": "object",
+        "properties": {
+          "activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceLink"
+            },
+            "default": []
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceLink"
+            },
+            "default": []
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceLink"
+            },
+            "default": []
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceLink"
+            },
+            "default": []
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceLink"
+            },
+            "default": []
+          }
+        }
+      },
       "GovernanceRevision": {
         "type": "object",
         "required": [
@@ -133445,6 +133648,8 @@
           "title",
           "owner",
           "links",
+          "related",
+          "reviewState",
           "actor",
           "recordedAt"
         ],
@@ -133456,6 +133661,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "details": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GovernanceDetails"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "id": {
@@ -133489,11 +133704,17 @@
             "type": "string",
             "format": "date-time"
           },
+          "related": {
+            "$ref": "#/components/schemas/GovernanceRelations"
+          },
           "requirement": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "reviewState": {
+            "type": "string"
           },
           "revision": {
             "type": "integer",
@@ -133515,6 +133736,47 @@
             "type": "string"
           }
         }
+      },
+      "GovernanceTargets": {
+        "type": "object",
+        "properties": {
+          "activities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          }
+        },
+        "additionalProperties": false
       },
       "GoverningDateKind": {
         "type": "string",
@@ -133697,6 +133959,12 @@
                 "type": "null"
               }
             ]
+          },
+          "governanceRecords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceRevision"
+            }
           },
           "internalAudits": {
             "type": "array",
@@ -134214,6 +134482,7 @@
           "applicabilityStatement",
           "githubWindowSample",
           "githubRepositories",
+          "governanceRecords",
           "internalAudits",
           "managementReviews",
           "nonconformities",
@@ -134261,6 +134530,11 @@
             "minimum": 0
           },
           "githubWindowSample": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "governanceRecords": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -198230,6 +198504,16 @@
               "null"
             ]
           },
+          "details": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GovernanceDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expectedRevision": {
             "type": [
               "integer",
@@ -198286,6 +198570,16 @@
               "null"
             ],
             "description": "Obligations require source and requirement. AI systems require provider, purpose, risk category and data used."
+          },
+          "targets": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GovernanceTargets"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"

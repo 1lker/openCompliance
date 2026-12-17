@@ -14461,6 +14461,7 @@ export interface components {
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
             /** @description Document versions uploaded on evidence requests, dated inside the engagement's period. */
             evidenceRequestUploadSelections?: components["schemas"]["EvidenceRequestUploadSelection"][];
+            governancePins?: components["schemas"]["GovernancePin"][];
             /** @description Internal audits pinned at their current revision. */
             internalAuditIds?: string[];
             /** @description Management reviews pinned at their current revision. */
@@ -15677,6 +15678,7 @@ export interface components {
             feedbackCount: number;
             frameworkReadiness?: components["schemas"]["EngagementFrameworkReadiness"] | null;
             githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
+            governanceRecords?: components["schemas"]["GovernanceRevision"][];
             /**
              * @description True when at least one reviewer disposition, follow-up, response, or resolution is recorded
              *     in this engagement's feedback ledger.
@@ -19405,6 +19407,7 @@ export interface components {
             evidenceRequestUploadSelections?: components["schemas"]["EvidenceRequestUploadSelection"][];
             frameworkPack?: components["schemas"]["FrameworkPackKey"] | null;
             githubWindowSample?: components["schemas"]["PinGitHubWindowSample"] | null;
+            governancePins?: components["schemas"]["GovernancePin"][];
             /** @description Internal audits pinned at their current revision, included in the shared 50-item limit. */
             internalAuditIds?: string[];
             /**
@@ -25619,6 +25622,23 @@ export interface components {
             access: components["schemas"]["Member"];
             cadence: components["schemas"]["GovernanceCadence"];
         };
+        GovernanceDetails: {
+            affectedPeople?: string | null;
+            exclusionReason?: string | null;
+            /** Format: date */
+            lastReviewed?: string | null;
+            model?: string | null;
+            /** Format: date */
+            nextReview?: string | null;
+            obligationKind?: string | null;
+            organisationRole?: string | null;
+            oversight?: string | null;
+            owedTo?: string | null;
+            personalData?: boolean | null;
+            riskReason?: string | null;
+            sourceUrl?: string | null;
+            status: string;
+        };
         /** @enum {string} */
         GovernanceKind: "obligation" | "ai_system";
         GovernanceLink: {
@@ -25628,7 +25648,14 @@ export interface components {
         GovernancePage: {
             access: components["schemas"]["Member"];
             hasMore: boolean;
+            owners: components["schemas"]["PersonRef"][];
             records: components["schemas"]["GovernanceRevision"][];
+        };
+        /** @description The exact revision shown to the operator, even if a concurrent edit lands before submission. */
+        GovernancePin: {
+            id: string;
+            /** Format: int32 */
+            revision: number;
         };
         GovernanceReceipt: {
             access: components["schemas"]["Member"];
@@ -25636,9 +25663,22 @@ export interface components {
             /** Format: int32 */
             revision: number;
         };
+        GovernanceRelations: {
+            /** @default [] */
+            activities: components["schemas"]["GovernanceLink"][];
+            /** @default [] */
+            controls: components["schemas"]["GovernanceLink"][];
+            /** @default [] */
+            policies: components["schemas"]["GovernanceLink"][];
+            /** @default [] */
+            risks: components["schemas"]["GovernanceLink"][];
+            /** @default [] */
+            vendors: components["schemas"]["GovernanceLink"][];
+        };
         GovernanceRevision: {
             actor: components["schemas"]["PersonRef"];
             dataUsed?: string | null;
+            details?: components["schemas"]["GovernanceDetails"] | null;
             id: string;
             kind: components["schemas"]["GovernanceKind"];
             links: components["schemas"]["GovernanceLink"][];
@@ -25647,12 +25687,26 @@ export interface components {
             purpose?: string | null;
             /** Format: date-time */
             recordedAt: string;
+            related: components["schemas"]["GovernanceRelations"];
             requirement?: string | null;
+            reviewState: string;
             /** Format: int32 */
             revision: number;
             riskCategory?: string | null;
             source?: string | null;
             title: string;
+        };
+        GovernanceTargets: {
+            /** @default [] */
+            activities: string[];
+            /** @default [] */
+            controls: string[];
+            /** @default [] */
+            policies: string[];
+            /** @default [] */
+            risks: string[];
+            /** @default [] */
+            vendors: string[];
         };
         /**
          * @description The date a record is judged by and what that date means.
@@ -25701,6 +25755,7 @@ export interface components {
             formatVersion: number;
             githubRepositories?: components["schemas"]["GitHubRepositoryReport"] | null;
             githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
+            governanceRecords?: components["schemas"]["GovernanceRevision"][];
             /** @description Selected internal audits at their pinned revisions. */
             internalAudits?: components["schemas"]["SelectedInternalAudit"][];
             iso27001Soa?: components["schemas"]["Iso27001SoaExport"] | null;
@@ -25898,6 +25953,8 @@ export interface components {
             githubRepositories: number;
             /** Format: int32 */
             githubWindowSample: number;
+            /** Format: int32 */
+            governanceRecords: number;
             /** Format: int32 */
             internalAudits: number;
             /** Format: int32 */
@@ -43902,6 +43959,7 @@ export interface components {
         };
         WriteGovernance: {
             dataUsed?: string | null;
+            details?: components["schemas"]["GovernanceDetails"] | null;
             /**
              * Format: int32
              * @description Omit for a new record. Required for every subsequent change.
@@ -43918,6 +43976,7 @@ export interface components {
             riskCategory?: string | null;
             /** @description Obligations require source and requirement. AI systems require provider, purpose, risk category and data used. */
             source?: string | null;
+            targets?: components["schemas"]["GovernanceTargets"] | null;
             title: string;
             workspaceId: string;
         };
@@ -77779,6 +77838,12 @@ export interface operations {
                 /** @description Zero-based page */
                 page?: number;
                 q?: string;
+                owner?: string;
+                status?: string;
+                /** @description overdue, upcoming (next 30 days), or unscheduled */
+                due?: string;
+                /** @description Read the selected revision in this engagement */
+                engagement?: string;
             };
             header?: never;
             path?: never;
