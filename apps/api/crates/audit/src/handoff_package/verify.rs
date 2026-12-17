@@ -20,7 +20,8 @@ use sha2::{Digest, Sha256};
 use super::{
     format::{
         ALGORITHM, CONTROLS_FOLDER, DOCUMENTS_FOLDER, FORMAT, FORMAT_VERSION, HANDOFF_FILE,
-        MANIFEST_FILE, POLICIES_FOLDER, POLICY_ROSTERS_FOLDER, POPULATIONS_FOLDER, SIGNATURE_FILE,
+        MANIFEST_FILE, ML_ALGORITHM, ML_SIGNATURE_FILE, POLICIES_FOLDER, POLICY_ROSTERS_FOLDER,
+        POPULATIONS_FOLDER, SIGNATURE_FILE,
     },
     manifest::{
         Manifest, SectionStatus, complete_sections, fingerprint, normalized_fingerprint,
@@ -117,12 +118,17 @@ const VERIFIED: i32 = 0;
 const NOT_VERIFIED: i32 = 1;
 /// Exit status when the command line is wrong.
 const USAGE: i32 = 2;
-const USAGE_TEXT: &str =
-    "usage: open-compliance-api verify-handoff <package.zip> [--fingerprint <fingerprint>]";
+const USAGE_TEXT: &str = "usage: open-compliance-api verify-handoff <package.zip> [--fingerprint <Ed25519> [--ml-dsa-fingerprint <ML-DSA-65>]]";
 
 /// `verify-handoff <package> [--fingerprint <fingerprint>]`: prints the report and returns the
 /// exit status. Reads only the file it is given.
 pub fn command(arguments: &[String]) -> i32 {
+    let (arguments, expected_ml) = match arguments {
+        [args @ .., flag, pin] if args.len() == 3 && flag == "--ml-dsa-fingerprint" => {
+            (args, Some(pin.as_str()))
+        }
+        _ => (arguments, None),
+    };
     let (path, fingerprint) = match arguments {
         [path] => (path, None),
         [path, flag, fingerprint] if flag == "--fingerprint" => (path, Some(fingerprint.as_str())),
@@ -133,7 +139,7 @@ pub fn command(arguments: &[String]) -> i32 {
         }
     };
     let report = match std::fs::File::open(path) {
-        Ok(file) => verify(&mut std::io::BufReader::new(file), fingerprint),
+        Ok(file) => verify_with_pins(&mut std::io::BufReader::new(file), fingerprint, expected_ml),
         Err(error) => {
             let mut report = Report::default();
             report.problem(format!("{path}: could not be opened ({})", error.kind()));
@@ -151,6 +157,14 @@ pub fn command(arguments: &[String]) -> i32 {
 /// Verifies the package in `file`. `expected_fingerprint` is the fingerprint the auditor received
 /// out of band; without it the origin is reported as not checked.
 pub fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option<&str>) -> Report {
+    verify_with_pins(file, expected_fingerprint, None)
+}
+
+pub(super) fn verify_with_pins(
+    file: &mut (impl Read + Seek),
+    expected_fingerprint: Option<&str>,
+    expected_ml: Option<&str>,
+) -> Report {
     let mut report = Report::default();
     let entries = match zip::entries(file) {
         Ok(entries) => entries,
@@ -185,7 +199,12 @@ pub fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option<&str>)
             ));
         }
     }
-    for name in [MANIFEST_FILE, SIGNATURE_FILE, HANDOFF_FILE] {
+    for name in [
+        MANIFEST_FILE,
+        SIGNATURE_FILE,
+        ML_SIGNATURE_FILE,
+        HANDOFF_FILE,
+    ] {
         if by_name
             .get(name)
             .is_some_and(|entry| entry.size > MAX_BUFFERED_ENTRY_BYTES)
@@ -225,7 +244,7 @@ pub fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option<&str>)
             return report;
         }
     };
-    if manifest.format != FORMAT || manifest.format_version != FORMAT_VERSION {
+    if manifest.format != FORMAT || !matches!(manifest.format_version, 1 | FORMAT_VERSION) {
         report.problem(format!(
             "{MANIFEST_FILE}: format {} version {} is not one this verifier reads",
             manifest.format, manifest.format_version
@@ -233,6 +252,45 @@ pub fn verify(file: &mut (impl Read + Seek), expected_fingerprint: Option<&str>)
         return report;
     }
 
+    match (manifest.format_version, &manifest.ml_dsa_signing_key) {
+        (1, None) if !by_name.contains_key(ML_SIGNATURE_FILE) && expected_ml.is_none() => {}
+        (FORMAT_VERSION, Some(key)) => {
+            let Some(signature) = read_whole(file, ML_SIGNATURE_FILE, &mut report) else {
+                return report;
+            };
+            let Ok(public) = STANDARD.decode(&key.public_key) else {
+                report.problem(format!(
+                    "{MANIFEST_FILE}: invalid {ML_ALGORITHM} public key"
+                ));
+                return report;
+            };
+            let computed = fingerprint(&public);
+            if key.algorithm != ML_ALGORITHM
+                || public.len() != 1952
+                || normalized_fingerprint(&computed) != normalized_fingerprint(&key.fingerprint)
+                || aws_lc_rs::signature::UnparsedPublicKey::new(
+                    &aws_lc_rs::signature::ML_DSA_65,
+                    &public,
+                )
+                .verify(&manifest_bytes, &signature)
+                .is_err()
+            {
+                report.problem(format!("{MANIFEST_FILE} or {ML_SIGNATURE_FILE}: invalid {ML_ALGORITHM} key, fingerprint or signature"));
+            } else if expected_ml
+                .is_some_and(|pin| normalized_fingerprint(pin) != normalized_fingerprint(&computed))
+            {
+                report.problem(format!("origin: {ML_ALGORITHM} fingerprint mismatch"));
+            } else {
+                report.verified.push(format!("signature over {MANIFEST_FILE} by the {ML_ALGORITHM} key with fingerprint {computed}"));
+            }
+        }
+        _ => {
+            report.problem(format!(
+                "{MANIFEST_FILE}: signing keys and signatures do not match the required format"
+            ));
+            return report;
+        }
+    }
     check_signature(
         &manifest,
         &manifest_bytes,
@@ -355,7 +413,11 @@ fn check_files<'a>(
     let mut verified = BTreeSet::new();
     for item in &manifest.files {
         let path = item.path.as_str();
-        if !valid_path(path) || path == MANIFEST_FILE || path == SIGNATURE_FILE {
+        if !valid_path(path)
+            || path == MANIFEST_FILE
+            || path == SIGNATURE_FILE
+            || path == ML_SIGNATURE_FILE
+        {
             report.problem(format!("{path}: not a path a package lists"));
             continue;
         }
@@ -388,7 +450,11 @@ fn check_files<'a>(
         }
     }
     for name in by_name.keys() {
-        if *name != MANIFEST_FILE && *name != SIGNATURE_FILE && !listed.contains(name) {
+        if *name != MANIFEST_FILE
+            && *name != SIGNATURE_FILE
+            && *name != ML_SIGNATURE_FILE
+            && !listed.contains(name)
+        {
             report.problem(format!(
                 "{name}: unexpected; the package holds it but the manifest does not list it"
             ));
@@ -400,7 +466,8 @@ fn check_files<'a>(
 fn check_sections(manifest: &Manifest, report: &mut Report) {
     if !complete_sections(&manifest.sections) {
         report.problem(format!(
-            "{MANIFEST_FILE}: the section list is incomplete or out of order for format version {FORMAT_VERSION}"
+            "{MANIFEST_FILE}: the section list is incomplete or out of order for format version {}",
+            manifest.format_version
         ));
         return;
     }

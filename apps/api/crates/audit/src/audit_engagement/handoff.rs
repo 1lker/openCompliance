@@ -1131,7 +1131,7 @@ pub async fn preview(
     params(("id" = String, Path, description = "Audit engagement ID")),
     request_body = EngagementActor,
     responses(
-        (status = 200, description = "Signed handoff package: a ZIP archive holding manifest.json, its detached Ed25519 signature manifest.sig, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff.", content_type = "application/zip", body = Vec<u8>),
+        (status = 200, description = "Signed handoff package: a ZIP archive holding manifest.json, detached Ed25519 and ML-DSA-65 signatures, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff.", content_type = "application/zip", body = Vec<u8>),
         (status = 400, description = "Invalid actor binding", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Origin or actor binding refused", body = ApiError),
@@ -1489,8 +1489,8 @@ pub async fn export(
     let export_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO audit_handoff_exports
          (workspace_id, engagement_id, exported_by_member_id, exported_at, package_digest,
-          package_size, signing_key_id, engagement_state)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          package_size, signing_key_id, engagement_state, ml_dsa_fingerprint)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          RETURNING id",
     )
     .bind(&member.workspace_id)
@@ -1501,6 +1501,9 @@ pub async fn export(
     .bind(i64::try_from(signed.length).map_err(|_| too_large())?)
     .bind(key.id)
     .bind(state_at_export)
+    .bind(crate::handoff_package::manifest::fingerprint(
+        &key.ml_dsa_public_key,
+    ))
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;

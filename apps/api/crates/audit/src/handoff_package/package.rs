@@ -13,9 +13,9 @@ use futures_util::{Stream, stream};
 use super::{
     format::{
         ALGORITHM, CONTROLS_FOLDER, DOCUMENTS_FOLDER, FALLBACK_DOCUMENT_NAME, FORMAT,
-        FORMAT_VERSION, HANDOFF_FILE, MANIFEST_FILE, NOT_AVAILABLE, POLICIES_FOLDER,
-        POLICY_ROSTERS_FOLDER, POPULATIONS_FOLDER, REDACTION_INCLUDED_NOTE, SECTIONS,
-        SIGNATURE_FILE, STATEMENT,
+        FORMAT_VERSION, HANDOFF_FILE, MANIFEST_FILE, ML_ALGORITHM, ML_SIGNATURE_FILE,
+        NOT_AVAILABLE, POLICIES_FOLDER, POLICY_ROSTERS_FOLDER, POPULATIONS_FOLDER,
+        REDACTION_INCLUDED_NOTE, SECTIONS, SIGNATURE_FILE, STATEMENT,
     },
     manifest::{
         EngagementHeader, Exporter, FileEntry, Manifest, Section, SectionStatus, SigningKeyHeader,
@@ -228,7 +228,12 @@ pub fn sign(
     signer: Signer<'_>,
 ) -> Result<SignedPackage, PackageError> {
     use base64::Engine;
-    let mut seen = BTreeSet::from([MANIFEST_FILE, SIGNATURE_FILE, HANDOFF_FILE]);
+    let mut seen = BTreeSet::from([
+        MANIFEST_FILE,
+        SIGNATURE_FILE,
+        ML_SIGNATURE_FILE,
+        HANDOFF_FILE,
+    ]);
     for path in artifacts
         .iter()
         .map(|artifact| artifact.path.as_str())
@@ -262,6 +267,12 @@ pub fn sign(
             public_key: base64::engine::general_purpose::STANDARD.encode(&signer.key.public_key),
             fingerprint: fingerprint(&signer.key.public_key),
         },
+        ml_dsa_signing_key: Some(SigningKeyHeader {
+            algorithm: ML_ALGORITHM.to_owned(),
+            public_key: base64::engine::general_purpose::STANDARD
+                .encode(&signer.key.ml_dsa_public_key),
+            fingerprint: fingerprint(&signer.key.ml_dsa_public_key),
+        }),
         exported_at: header.exported_at,
         exported_by: header.exported_by,
         engagement: header.engagement,
@@ -274,10 +285,15 @@ pub fn sign(
         .key
         .sign(signer.secret, signer.workspace, &manifest)
         .map_err(PackageError::Signing)?;
+    let ml_signature = signer
+        .key
+        .sign_ml_dsa(signer.secret, signer.workspace, &manifest)
+        .map_err(PackageError::Signing)?;
     let length = zip::archive_len(
         [
             (MANIFEST_FILE, manifest.len() as u64),
             (SIGNATURE_FILE, signature.len() as u64),
+            (ML_SIGNATURE_FILE, ml_signature.len() as u64),
             (HANDOFF_FILE, handoff.len() as u64),
         ]
         .into_iter()
@@ -298,6 +314,7 @@ pub fn sign(
     for (name, bytes) in [
         (MANIFEST_FILE, manifest.as_slice()),
         (SIGNATURE_FILE, signature.as_slice()),
+        (ML_SIGNATURE_FILE, ml_signature.as_slice()),
         (HANDOFF_FILE, handoff.as_slice()),
     ] {
         prefix.extend(
