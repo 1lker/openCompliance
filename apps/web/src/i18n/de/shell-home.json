@@ -305,6 +305,7 @@
     "nothingOverdue": "Nichts überfällig",
     "dueTodayCount": "{{value}} heute fällig",
     "ofTotal": "von {{total}}",
+    "ofRecordedResults": "von {{total}} erfassten Ergebnissen",
     "waitingUnit": "ausstehend",
     "loadingYourWork": "Ihre Aufgaben werden geladen",
     "connections": "Verbindungen",

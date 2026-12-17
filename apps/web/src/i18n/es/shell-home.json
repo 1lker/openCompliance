@@ -307,6 +307,7 @@
     "nothingOverdue": "Nada vencido",
     "dueTodayCount": "{{value}} vencen hoy",
     "ofTotal": "de {{total}}",
+    "ofRecordedResults": "de {{total}} resultados registrados",
     "waitingUnit": "en espera",
     "loadingYourWork": "Cargando su trabajo",
     "connections": "Conexiones",

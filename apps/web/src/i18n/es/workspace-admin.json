@@ -85,6 +85,8 @@
     "removeLogo": "Quitar logotipo",
     "image": "Imagen",
     "nameSaved": "Nombre del espacio de trabajo guardado",
+    "yourNameSaved": "Su nombre se ha guardado",
+    "addYourName": "Añadir su nombre",
     "nameLength": "Introduzca un nombre de una línea y hasta 160 caracteres.",
     "nameFailed": "No se pudo guardar el nombre. Inténtelo de nuevo.",
     "workspaceName": "Nombre del espacio de trabajo",

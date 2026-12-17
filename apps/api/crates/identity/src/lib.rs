@@ -7,6 +7,7 @@ pub mod api_tokens;
 pub mod assignment_members;
 pub mod first_setup;
 pub mod language_settings;
+pub mod my_name;
 pub mod members;
 pub mod oidc_routes;
 pub mod roles;
