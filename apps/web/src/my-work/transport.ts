@@ -624,7 +624,7 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     case "engagement":
       return hrefForViewSearch(buildEngagementsSearch({ engagementId: item.id }));
     case "vendor_agreement_renewal":
-      return item.parentId ? vendorHref(item.parentId) : workspaceHref("vendors");
+      return item.parentId ? vendorHref(item.parentId, null, "agreements") : workspaceHref("vendors");
     case "vendor_review":
     case "vendor_certificate":
       return vendorHref(item.id);

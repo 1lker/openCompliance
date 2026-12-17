@@ -1,6 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { WorkspaceAccess } from "../api";
-import { sessionScopeKey } from "../shared/access";
+import { listAssignmentMembers } from "../assignment-members/transport";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { memberRoles, vendorSection, type SectionName } from "./sections";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import {
   encodeReviewQuestionAnswers,
   loadVendorQuestionnaireDraft,
@@ -13,6 +15,8 @@ import {
 /** Query keys of the vendor register, all scoped to the signed-in session. */
 export const vendorKeys = {
   all: (access: WorkspaceAccess) => ["vendors", ...sessionScopeKey(access)] as const,
+  section: (access: WorkspaceAccess, id: string, section: SectionName) =>
+    [...vendorKeys.all(access), "section", id, section] as const,
   switcher: (access: WorkspaceAccess, search: string) =>
     [...vendorKeys.all(access), "record-switcher", search] as const,
   catalog: (access: WorkspaceAccess) => [...vendorKeys.all(access), "catalog"] as const,
@@ -75,5 +79,26 @@ export function vendorQuestionnaireDraftQuery(access: WorkspaceAccess, vendorId:
     staleTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: false,
+  });
+}
+
+export function vendorSectionQuery(access: WorkspaceAccess, id: string, section: SectionName) {
+  return queryOptions({
+    queryKey: vendorKeys.section(access, id, section),
+    queryFn: ({ signal }) => vendorSection(access, id, section, signal),
+  });
+}
+
+export function stakeholderQuery(access: WorkspaceAccess, id: string) {
+  return queryOptions({
+    queryKey: [...vendorKeys.all(access), "stakeholder", id] as const,
+    queryFn: async ({ signal }) => {
+      const pages = await Promise.all(memberRoles.map(role => listAssignmentMembers({
+        workspaceId: access.workspaceId, memberId: access.memberId, prefix: id, role,
+      }, signal)));
+      if (pages.some(page => !sameMemberScope(access, page.access))) throw new ApiError(403);
+      const member = pages.flatMap(page => page.members ?? []).find(person => person.memberId === id);
+      return member ? { id, displayName: member.displayName } : null;
+    },
   });
 }
