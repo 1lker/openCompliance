@@ -11,7 +11,7 @@ use chrono::{DateTime, NaiveDate, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, types::Json};
 
-use super::{Built, NewRow, PopulationCompleteness, PopulationKind};
+use super::{Built, GapState, NewRow, PopulationCompleteness, PopulationGap, PopulationKind};
 use crate::{AppError, errors};
 
 /// The source key of the one Google Workspace directory a workspace connects.
@@ -326,16 +326,23 @@ async fn administrators(
     .collect();
     rows.dedup_by(|left, right| left.item_key == right.item_key);
     let read = read_at.to_rfc3339_opts(SecondsFormat::Secs, true);
+    // The list is one moment: the population ends there when that moment is in the period.
+    let until = until.min(read_at.max(from + chrono::Duration::seconds(1)));
     Ok(Some(Built {
-        // The list is one moment: the population ends there when that moment is in the period.
-        until: until.min(read_at.max(from + chrono::Duration::seconds(1))),
+        until,
         source_key: GOOGLE_WORKSPACE.to_owned(),
         source_label: "Google Workspace".to_owned(),
         rule: format!(
-            "Every account that held an administrator role in Google Workspace when the directory was last read in full, at {read}. An account that held a role earlier in the period and lost it before then is not listed."
+            "Every account that held an administrator role in Google Workspace when the directory was last read in full, at {read}. The list is that one moment: an account that held a role earlier in the period and lost it before then is not listed, and one that gained a role after the period ended is."
         ),
         rows,
-        completeness: PopulationCompleteness::Complete,
-        gaps: Vec::new(),
+        // One read never shows who held a role through the period, so the list is never complete.
+        completeness: PopulationCompleteness::Incomplete,
+        gaps: vec![PopulationGap {
+            from,
+            until,
+            state: GapState::NotCollected,
+            reason: None,
+        }],
     }))
 }
