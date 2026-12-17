@@ -278,10 +278,55 @@ function filterSignature(items: readonly ReactNode[]): string {
   }).join("|");
 }
 
+/** The longest "Facet: value" the folded filter button shows in place of its count. */
+const FOLDED_FILTER_NAME_LIMIT = 18;
+
+/** The label of the option whose value is `value`, among plain strings, `{ value, label }` options and sections of them. */
+function optionLabel(options: unknown, value: string): string | null {
+  if (!Array.isArray(options)) return null;
+  for (const option of options) {
+    if (typeof option === "string") {
+      if (option === value) return option;
+      continue;
+    }
+    if (option === null || typeof option !== "object") continue;
+    const entry = option as { value?: unknown; label?: unknown; options?: unknown };
+    if (entry.value === value) return typeof entry.label === "string" ? entry.label : value;
+    const nested = optionLabel(entry.options, value);
+    if (nested !== null) return nested;
+  }
+  return null;
+}
+
+/**
+ * When exactly one of the folded filters narrows the list and it is a selector with one chosen option, its facet and
+ * value ("Result: Failed"), so the folded button names the filter as the wide row's chip does; otherwise null.
+ */
+function singleActiveFilterName(filters: readonly ReactNode[]): string | null {
+  let name: string | null = null;
+  let active = 0;
+  for (const filter of filters) {
+    const count = countActiveValues(filter);
+    if (count === 0) continue;
+    active += count;
+    if (active > 1 || !isValidElement(filter)) return null;
+    const props = filter.props as { label?: unknown; value?: unknown; options?: unknown };
+    const chosen = Array.isArray(props.value) ? (props.value.length === 1 ? props.value[0] : null) : props.value;
+    if (typeof props.label !== "string" || typeof chosen !== "string") return null;
+    if (!isSelectorElement(filter) && filter.type !== MultiSelector) return null;
+    const label = optionLabel(props.options, chosen);
+    if (label === null) return null;
+    name = `${props.label}: ${label}`;
+  }
+  // A longer name would push the search or "Clear filters" off the button's line on a 360 px screen.
+  return name !== null && name.length <= FOLDED_FILTER_NAME_LIMIT ? name : null;
+}
+
 /**
  * A narrow register's secondary filters (below 40rem): the same quiet "Filters" button the wide row shows when filters
  * overflow, opening the controls in a popover. It sits on the search's line instead of taking a line of its own, and the
- * list stays where it was while the filters open. `activeCount` counts the filters that narrow the list.
+ * list stays where it was while the filters open. `activeCount` counts the filters that narrow the list. With one
+ * filter applied the button names it ("Result: Failed"); with several it counts them ("Filters (2)").
  */
 export function NarrowFilters({ activeCount, label = translate("moreFilters"), triggerLabel, children }: {
   triggerLabel?: string;
@@ -290,6 +335,8 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const filters = flattenChildren(children);
+  const activeName = activeCount === 1 ? singleActiveFilterName(filters) : null;
   return (
     <Popover
       label={label}
@@ -303,7 +350,7 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
         <div className="oc-filter-popover">
           <InsideFilterBarContext.Provider value={true}>
             <VStack gap={3}>
-              {flattenChildren(children).map((filter, index) => (
+              {filters.map((filter, index) => (
                 <Fragment key={isValidElement(filter) && filter.key != null ? filter.key : `narrow-${index}`}>
                   {enhancePopoverFilter(filter)}
                 </Fragment>
@@ -314,7 +361,7 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
       )}
     >
       <Button
-        label={triggerLabel ?? (activeCount > 0 ? translate("activeFilters", { value: formatCount(activeCount) }) : translate("filters"))}
+        label={triggerLabel ?? activeName ?? (activeCount > 0 ? translate("activeFilters", { value: formatCount(activeCount) }) : translate("filters"))}
         variant="ghost"
         className="oc-filter-overflow-trigger"
         data-active={activeCount > 0 ? "true" : undefined}
