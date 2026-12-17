@@ -63,6 +63,8 @@
   inline-size: var(--spacing-8);
   block-size: var(--spacing-8);
   border-radius: var(--radius-element);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
   font-size: var(--text-body-size);
   font-weight: var(--font-weight-semibold, 600);
 }

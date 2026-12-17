@@ -24,6 +24,90 @@ pub struct EvidenceStore {
     root: PathBuf,
 }
 
+/// Post-commit, advisory-locked `EvidenceStore` blob unlinking across all 7 active reference
+/// tables (`evidence_document_versions`, `evidence_redactions`, `external_finding_report_files`,
+/// `training_material_files`, `record_comment_files`, `github_change_captures`,
+/// `prowler_scan_imports`).
+///
+/// Must ONLY be called AFTER the SQL transaction removing references has committed.
+pub async fn cleanup_unreferenced_blobs(
+    pool: &sqlx::PgPool,
+    store: Option<&EvidenceStore>,
+    candidate_digests: &[String],
+) {
+    let Some(store) = store else {
+        return;
+    };
+    let unique: std::collections::BTreeSet<&str> =
+        candidate_digests.iter().map(String::as_str).collect();
+    for digest in unique {
+        let Ok(mut tx) = pool.begin().await else {
+            tracing::error!("Evidence object references could not be checked after retention");
+            continue;
+        };
+        if sqlx::query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))",
+        )
+        .bind(digest)
+        .execute(&mut *tx)
+        .await
+        .is_err()
+        {
+            tracing::error!("Evidence object advisory lock could not be acquired after retention");
+            continue;
+        }
+        let referenced = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (
+                 SELECT 1 FROM evidence_document_versions
+                 WHERE content_digest = $1 AND tombstoned_at IS NULL
+             )
+             OR EXISTS (
+                 SELECT 1 FROM evidence_redactions
+                 WHERE redacted_content_digest = $1 AND tombstoned_at IS NULL
+             )
+             OR EXISTS (
+                 SELECT 1 FROM external_finding_report_files
+                 WHERE content_digest = $1
+             )
+             OR EXISTS (
+                 SELECT 1 FROM training_material_files
+                 WHERE content_digest = $1
+             )
+             OR EXISTS (SELECT 1 FROM record_comment_files WHERE content_digest = $1)
+             OR EXISTS (
+                 SELECT 1 FROM github_change_captures
+                 WHERE artifact_digest = $1 AND tombstoned_at IS NULL
+             )
+             OR EXISTS (
+                 SELECT 1 FROM prowler_scan_imports
+                 WHERE source_sha256 = $1 AND tombstoned_at IS NULL
+             )",
+        )
+        .bind(digest)
+        .fetch_one(&mut *tx)
+        .await;
+
+        match referenced {
+            Ok(false) => {
+                if let Err(error) = store.remove(digest).await {
+                    tracing::error!(
+                        %error,
+                        "An unreferenced evidence object could not be removed after retention"
+                    );
+                }
+            }
+            Ok(true) => {}
+            Err(error) => {
+                tracing::error!(
+                    %error,
+                    "Evidence object references could not be verified after retention"
+                );
+            }
+        }
+        let _ = tx.commit().await;
+    }
+}
+
 impl EvidenceStore {
     pub fn open(root: PathBuf) -> io::Result<Self> {
         private_directory(&root)?;

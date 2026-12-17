@@ -26,8 +26,11 @@ import PolicyRecord from "./PolicyRecord";
 import {
   policyListSearch,
   policyRecordSearch,
+  type PolicyRecordEditor,
   type PolicyRecordTarget,
 } from "./policyRoute";
+import { usePolicyEditorRoute } from "./usePolicyEditorRoute";
+import { reachesSection } from "../workspace-session/capabilities";
 import type { TemplateDraft } from "./TemplateDrawer";
 import type { PolicyDetail } from "./transport";
 import { usePolicyRecord } from "./usePolicyRecord";
@@ -66,6 +69,31 @@ export default function PolicyRecordPage({
       }
     };
   }, [sessionKey, target.policyId]);
+
+  // The editor has an address of its own (`?edit=draft`, `?edit=revision`): Back closes it, a reload and a link open it.
+  const [recordTab, setRecordTab] = useState({ tab: target.tab, status: target.status });
+  const openEditor: PolicyRecordEditor | undefined = vm.action === "edit_draft" ? "draft" : vm.action === "revise" ? "revision" : undefined;
+  const editable = state.kind === "ready" ? state.detail : undefined;
+  usePolicyEditorRoute<PolicyRecordEditor>({
+    wanted: target.editor,
+    open: openEditor,
+    ready: editable !== undefined && vm.canChoose && vm.action === undefined,
+    busy: vm.writing,
+    allowed: (editor) => {
+      if (!editable || !reachesSection(access, "managePolicies")) return false;
+      const isDraft = editable.currentRevision.state === "draft";
+      return editor === "draft" ? isDraft : !isDraft && editable.policy.retiredAt === null;
+    },
+    start: (editor) => vm.start(editor === "draft" ? "edit_draft" : "revise"),
+    cancel: vm.cancel,
+    navigate: (editor, unwind) => {
+      if (!target.policyId) return;
+      onNavigateSearch(
+        policyRecordSearch(target.policyId, { ...recordTab, canonicalPath: target.canonicalPath, editor }),
+        editor === undefined ? (unwind ? { back: true, settled: true } : { replace: true, settled: true }) : { replace: false, settled: true },
+      );
+    },
+  });
 
   const backHref = hrefForViewSearch(policyListSearch(listQuery));
   const title = recordTitle ?? t("policies.policy");
@@ -152,12 +180,20 @@ export default function PolicyRecordPage({
       initialTab={target.tab}
       initialStatus={target.status}
       onAccessChange={onAccessChange}
+      onEdit={(editor) => {
+        onNavigateSearch(
+          policyRecordSearch(state.detail.policy.id, { ...recordTab, canonicalPath: target.canonicalPath, editor }),
+          { replace: false, settled: true },
+        );
+      }}
       onRouteChange={({ tab, status }) => {
+        setRecordTab({ tab, status });
         onNavigateSearch(
           policyRecordSearch(state.detail.policy.id, {
             tab,
             status,
             canonicalPath: target.canonicalPath,
+            editor: target.editor,
           }),
           { replace: true, settled: true },
         );

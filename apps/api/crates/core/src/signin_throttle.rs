@@ -431,6 +431,7 @@ where
 #[derive(Default)]
 struct State {
     sources: BucketTable<IpAddr>,
+    platform: BucketTable<IpAddr>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
     members: BucketTable<MemberTarget>,
@@ -487,6 +488,35 @@ impl SignInThrottle {
     /// untrusted callers cannot spoof their source address.
     pub fn source_ip(&self, peer: PeerAddr, headers: &HeaderMap) -> IpAddr {
         resolve_source_ip(peer.0, headers, &self.settings.trusted_proxies)
+    }
+
+    pub(crate) fn admit_platform(&self, source: IpAddr) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = Duration::from_secs(60);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let bucket = state.platform.bump(canonical_ip(source), window, now);
+        if bucket.failures == 61 {
+            tracing::warn!(%source, attempts = bucket.failures, window_seconds = 60,
+                "Platform request limit reached");
+        }
+        if bucket.failures > 60 {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    /// One refusal warning per source window. The first 429 summarizes exhaustion
+    /// separately. Later refusals do not allocate another bucket or write to storage.
+    pub(crate) fn note_platform_refusal(&self, source: IpAddr) {
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(bucket) = state.platform.buckets.get_mut(&canonical_ip(source))
+            && !bucket.activity_recorded
+        {
+            bucket.activity_recorded = true;
+            tracing::warn!(%source, window_seconds=60,"Platform authentication refused");
+        }
     }
 
     pub fn admit_saml(
