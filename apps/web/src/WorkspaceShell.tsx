@@ -2,7 +2,7 @@ import { i18n } from "./i18n";
 import { useTranslation } from "react-i18next";
 import { useRecordSearch } from "./command-search/recordSearch";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useId, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useId, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import AboutDialog from "./about/AboutDialog";
 import type { WorkspaceAccess } from "./api";
 import { AppearanceDialogHost, AppearanceMenu, AppearanceMenuItems, useAppearance, useAppearanceCommands } from "./appearance";
@@ -26,7 +26,7 @@ import { logoSource, tabIconSource, workspaceBrandQuery } from "./settings/works
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { AccountMenu } from "./ui/AccountMenu";
 import { followRailHref } from "./ui/CommandMenu";
-import { useDocumentTitle } from "./ui/documentTitle";
+import { ProductNameContext, useDocumentTitle } from "./ui/documentTitle";
 import { WorkspaceLogoMark } from "./ui/layout/BrandMark";
 import { useTabIcon } from "./ui/tabIcon";
 import { ShellPageContext } from "./ui/layout/PageContext";
@@ -203,7 +203,8 @@ function WorkspaceRailDock({
 /** The name at the top of the section panel: the workspace's own, or the product's while no administrator has named it. */
 function WorkspacePanelName({ access }: { access: WorkspaceAccess }) {
   const { workspaceName } = useSessionNames(access);
-  return <>{workspaceName ?? t("nav.openCompliance")}</>;
+  const product = useContext(ProductNameContext);
+  return <>{product ?? workspaceName ?? t("nav.openCompliance")}</>;
 }
 
 /** The browser tab's icon follows the workspace's logo, at every width and whether or not the sidebar is open. */

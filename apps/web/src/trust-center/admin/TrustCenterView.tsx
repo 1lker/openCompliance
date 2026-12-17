@@ -1,4 +1,5 @@
 import { formatCount } from "../../ui/format";
+import { useClipboard } from "@astryxdesign/core/hooks";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -182,6 +183,7 @@ export default function TrustCenterView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t: tc } = useTranslation("trust-center");
+  const clipboard = useClipboard({ announce: tc("embed.copied") });
   const vm = useTrustCenter(access);
   const { t } = useTranslation("trust-updates");
   const toast = useActionToast();
@@ -610,6 +612,8 @@ export default function TrustCenterView({
   const accessDays = overview.settings.accessDays ?? 30;
   const customDomain = overview.settings.customDomain ?? null;
   const fullPublicUrl = overview.settings.publicUrl;
+  const entriesPath = "/api/public/trust-center/" + encodeURIComponent(access.workspaceId) + "/entries";
+  const embed = '<script defer src="' + window.location.origin + '/trust-entries.js" data-entries="' + entriesPath + '"></script>';
   const publicSummary = overview.settings.summary?.trim() || null;
   const filteredDocuments = route.status === "all"
     ? overview.documents
@@ -1055,6 +1059,15 @@ export default function TrustCenterView({
                     </CopyInline>
                   )}
                 />
+              )}
+              {overview.settings.publicVisible && (
+                <SettingRow label={tc("embed.title")} description={tc("embed.hint")} value={(
+                  <InlineRow>
+                    <TextLink href={entriesPath} target="_blank" rel="noopener noreferrer">{tc("embed.json")}</TextLink>
+                    <Button variant="secondary" label={clipboard.isCopied ? tc("embed.copied") : tc("embed.code")}
+                      onClick={() => void clipboard.copy(embed).then((ok) => { if (!ok) toast.failed(tc("feedback.failed")); })} />
+                  </InlineRow>
+                )} />
               )}
               <ToggleRow
                 title={tc("visibility.index")}

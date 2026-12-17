@@ -49,6 +49,7 @@ define_openapi! {
         workspace_name::rename,
         website_profile::read,
         workspace_brand::read,
+        workspace_brand::set_brand,
         workspace_brand::set_website,
         workspace_brand::read_logo,
         workspace_brand::read_favicon,

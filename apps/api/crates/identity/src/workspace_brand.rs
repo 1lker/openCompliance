@@ -39,6 +39,10 @@ pub struct WorkspaceLogo {
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceBrand {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    product_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    brand_accent: Option<String>,
     /// The workspace's public website, an `https` address, or null while none is set.
     website: Option<String>,
     /// The logo, or null while none is uploaded. Its image is read from `GET /api/workspace/logo`.
@@ -106,15 +110,27 @@ async fn read_brand(
     connection: &mut sqlx::PgConnection,
     workspace: &str,
 ) -> Result<WorkspaceBrand, AppError> {
-    let row = sqlx::query_as::<_, (Option<String>, Option<String>, Option<DateTime<Utc>>)>(
-        "SELECT website, logo_media_type, logo_updated_at FROM workspaces WHERE id = $1",
+    let row = sqlx::query_as::<
+        _,
+        (
+            Option<String>,
+            Option<String>,
+            Option<DateTime<Utc>>,
+            Option<String>,
+            Option<String>,
+        ),
+    >(
+        "SELECT website, logo_media_type, logo_updated_at, product_name, brand_accent
+         FROM workspaces WHERE id = $1",
     )
     .bind(workspace)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let (website, media_type, updated_at) = row.unwrap_or_default();
+    let (website, media_type, updated_at, product_name, brand_accent) = row.unwrap_or_default();
     Ok(WorkspaceBrand {
+        product_name,
+        brand_accent,
         website,
         logo: media_type
             .zip(updated_at)
@@ -365,6 +381,125 @@ pub async fn remove_logo(
             &member.workspace_id,
             &member.member_id,
             EVENT_LOGO_CHANGED,
+            None,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    let brand = read_brand(&mut tx, &member.workspace_id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(WorkspaceBrandSaved {
+        access: member,
+        brand,
+    }))
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WorkspaceIdentity {
+    /// Empty clears the product name.
+    product_name: String,
+    /// One of the workspace's paired light and dark palettes. Empty restores personal preferences.
+    brand_accent: String,
+}
+
+/// Only paired application palettes with readable text in both modes. No arbitrary CSS.
+/// Check the foreground on each accent and the text ink on the two muted surfaces.
+fn readable_palette(name: &str) -> bool {
+    let (light, dark) = match name {
+        "blue" => (0x0050a2, 0xb9d7ff),
+        "teal" => (0x006154, 0xb1e0d6),
+        "cyan" => (0x005d6e, 0x9ae2f4),
+        "pink" => (0x950457, 0xffc0d7),
+        "orange" => (0x833a00, 0xffc7a1),
+        "amber" => (0x664f00, 0xefd284),
+        "monochrome" => (0x1b1b1b, 0xf1f1f1),
+        // Green and indigo have separate text tokens and white button text in both modes.
+        "green" => {
+            return contrast(0x1d6b45, 0xffffff)
+                && contrast(0x2a7f57, 0xffffff)
+                && contrast(0x1d6b45, 0xf0f1f4)
+                && contrast(0x6cc896, 0x1c1e24);
+        }
+        "indigo" => {
+            return contrast(0x5753c9, 0xffffff)
+                && contrast(0x6562d8, 0xffffff)
+                && contrast(0x5450c4, 0xf0f1f4)
+                && contrast(0xb1a9ff, 0x1c1e24);
+        }
+        _ => return false,
+    };
+    contrast(light, 0xf0f1f4)
+        && contrast(dark, 0x1c1e24)
+        && contrast(light, 0xffffff)
+        && contrast(dark, 0x111111)
+}
+
+fn contrast(foreground: u32, background: u32) -> bool {
+    fn luminance(rgb: u32) -> f64 {
+        let channel = |shift: u32| {
+            let c = f64::from((rgb >> shift) & 255) / 255.0;
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+    }
+    let a = luminance(foreground);
+    let b = luminance(background);
+    (a.max(b) + 0.05) / (a.min(b) + 0.05) >= 4.5
+}
+
+#[utoipa::path(
+    put, path = "/api/workspace/brand", operation_id = "setWorkspaceBrand",
+    request_body = WorkspaceIdentity,
+    responses(
+        (status = 200, description = "Workspace product name and accent saved", body = WorkspaceBrandSaved),
+        (status = 400, description = "Invalid name or unsupported contrast pair", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Workspace administration required", body = ApiError)
+    )
+)]
+pub async fn set_brand(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    payload: Result<Json<WorkspaceIdentity>, JsonRejection>,
+) -> Result<Json<WorkspaceBrandSaved>, AppError> {
+    let (mut tx, member) = access::guard_locking_workspace(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    let name = if input.product_name.trim().is_empty() {
+        None
+    } else {
+        Some(
+            crate::validation::single_line_text(&input.product_name, 64)
+                .ok_or_else(errors::invalid)?,
+        )
+    };
+    let accent = (!input.brand_accent.is_empty()).then_some(input.brand_accent);
+    if accent
+        .as_deref()
+        .is_some_and(|value| !readable_palette(value))
+    {
+        return Err(errors::invalid());
+    }
+    let changed = sqlx::query(
+        "UPDATE workspaces SET product_name=$2, brand_accent=$3
+         WHERE id=$1 AND (product_name,brand_accent) IS DISTINCT FROM ($2,$3)",
+    )
+    .bind(&member.workspace_id)
+    .bind(name)
+    .bind(accent)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if changed.rows_affected() > 0 {
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            "workspace_brand_changed",
             None,
         )
         .await
