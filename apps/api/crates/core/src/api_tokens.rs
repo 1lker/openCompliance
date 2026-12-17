@@ -80,15 +80,17 @@ pub enum Scope {
     Scim,
     /// Replace only this service account’s credential.
     RotateToken,
+    ManageFrameworks,
     WriteControls,
     WriteRisks,
     WritePolicies,
     WriteVendors,
     WriteTasks,
+    ManageWebhooks,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 17] = [
+pub const SCOPES: [Scope; 19] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
@@ -101,11 +103,13 @@ pub const SCOPES: [Scope; 17] = [
     Scope::AiAssistantWrite,
     Scope::Scim,
     Scope::RotateToken,
+    Scope::ManageFrameworks,
     Scope::WriteControls,
     Scope::WriteRisks,
     Scope::WritePolicies,
     Scope::WriteVendors,
     Scope::WriteTasks,
+    Scope::ManageWebhooks,
 ];
 
 impl Scope {
@@ -122,14 +126,17 @@ impl Scope {
                 route_guard::MANAGE_PROGRAM.admits(member)
                     && route_guard::ASSIGNED_WORK.admits(member)
             }
-            Self::WriteRisks
+            Self::ManageFrameworks
+            | Self::WriteRisks
             | Self::WritePolicies
             | Self::WriteVendors
             | Self::RecordChanges
             | Self::ExportAuditHandoff => route_guard::MANAGE_PROGRAM.admits(member),
-            Self::ReadRecords | Self::RunConnectorCheck | Self::Scim | Self::RotateToken => {
-                route_guard::ADMINISTER.admits(member)
-            }
+            Self::ReadRecords
+            | Self::RunConnectorCheck
+            | Self::Scim
+            | Self::RotateToken
+            | Self::ManageWebhooks => route_guard::ADMINISTER.admits(member),
             Self::ReadStatus | Self::PushResults | Self::UploadEvidence => true,
             Self::AiAssistant | Self::AiAssistantWrite => false,
         }
@@ -137,11 +144,13 @@ impl Scope {
 
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::ManageFrameworks => "manage_frameworks",
             Self::WriteControls => "write_controls",
             Self::WriteRisks => "write_risks",
             Self::WritePolicies => "write_policies",
             Self::WriteVendors => "write_vendors",
             Self::WriteTasks => "write_tasks",
+            Self::ManageWebhooks => "manage_webhooks",
             Self::Scim => "scim",
             Self::RotateToken => "rotate_token",
             Self::ReadStatus => "read_status",

@@ -285,6 +285,7 @@ pub struct NotificationDestination {
     pub has_signing_secret: bool,
     /// Workspace event categories routed to this destination.
     pub events: Vec<NotificationCategory>,
+    pub record_events: Vec<String>,
     pub enabled: bool,
     /// `paused` when disabled, `delivery_failed` when the newest attempted message failed or was
     /// blocked by the outbound address guard (`blocked_destination`), `needs_attention` when it is
@@ -308,6 +309,7 @@ struct DestinationSummaryRow {
     target_hint: String,
     has_signing_secret: bool,
     events: Vec<String>,
+    record_events: Vec<String>,
     enabled: bool,
     last_status: Option<String>,
     last_failure: Option<String>,
@@ -346,6 +348,7 @@ impl DestinationSummaryRow {
             target_hint: self.target_hint,
             has_signing_secret: self.has_signing_secret,
             events,
+            record_events: self.record_events,
             enabled: self.enabled,
             health,
             last_status: self.last_status,
@@ -386,7 +389,7 @@ pub(crate) struct SubscribedDestination {
 
 const DESTINATION_SUMMARY_SELECT: &str = "SELECT d.id, d.name, d.kind, d.target_hint,
             (d.sealed_signing_secret IS NOT NULL) AS has_signing_secret,
-            d.events, d.enabled,
+            d.events, d.record_events, d.enabled,
             last.status AS last_status,
             last.failure AS last_failure,
             last.at AS last_attempt_at,
@@ -512,12 +515,37 @@ pub(crate) async fn subscribed_for_category(
     .await
 }
 
+fn validate_records(kind: DestinationKind, records: &[String]) -> Result<(), AppError> {
+    const TOPICS: &[&str] = &[
+        "evidence.submitted",
+        "evidence.decided",
+        "control.created",
+        "control.updated",
+        "risk.updated",
+        "policy.published",
+        "vendor.updated",
+        "task.completed",
+        "connector.health_changed",
+    ];
+    if (!records.is_empty() && kind != DestinationKind::Webhook)
+        || records.len() > TOPICS.len()
+        || records
+            .iter()
+            .enumerate()
+            .any(|(i, name)| !TOPICS.contains(&name.as_str()) || records[..i].contains(name))
+    {
+        return Err(errors::invalid());
+    }
+    Ok(())
+}
+
 pub(crate) struct CreateInput<'a> {
     pub(crate) workspace: &'a str,
     pub(crate) actor_member_id: &'a str,
     pub(crate) name: &'a str,
     pub(crate) kind: DestinationKind,
     pub(crate) validated_url: &'a Url,
+    pub(crate) record_events: &'a [String],
     pub(crate) events: &'a [NotificationCategory],
     pub(crate) enabled: bool,
 }
@@ -536,6 +564,7 @@ pub(crate) async fn insert(
     .await
     .map_err(errors::database_unavailable)?;
 
+    validate_records(input.kind, input.record_events)?;
     let sealed_url = seal.seal_url(input.workspace, id, input.validated_url.as_str())?;
     let (plain_secret, sealed_signing_secret) = if input.kind == DestinationKind::Webhook {
         let generated = generate_signing_secret()?;
@@ -553,9 +582,9 @@ pub(crate) async fn insert(
     sqlx::query(
         "INSERT INTO notification_destinations (
              workspace_id, id, name, kind, target_hint, sealed_url, sealed_signing_secret,
-             events, enabled, created_by_member_id, updated_by_member_id
+             events, record_events, enabled, created_by_member_id, updated_by_member_id
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11)",
     )
     .bind(input.workspace)
     .bind(id)
@@ -565,6 +594,7 @@ pub(crate) async fn insert(
     .bind(&sealed_url)
     .bind(sealed_signing_secret.as_deref())
     .bind(&event_names)
+    .bind(input.record_events)
     .bind(input.enabled)
     .bind(input.actor_member_id)
     .execute(&mut *connection)
@@ -594,6 +624,7 @@ pub(crate) struct UpdateInput<'a> {
     pub(crate) actor_member_id: &'a str,
     pub(crate) name: Option<&'a str>,
     pub(crate) validated_url: Option<&'a Url>,
+    pub(crate) record_events: Option<&'a [String]>,
     pub(crate) events: Option<&'a [NotificationCategory]>,
     pub(crate) enabled: Option<bool>,
 }
@@ -605,6 +636,7 @@ struct ExistingDestinationRow {
     target_hint: String,
     sealed_url: Vec<u8>,
     events: Vec<String>,
+    record_events: Vec<String>,
     enabled: bool,
 }
 
@@ -617,7 +649,7 @@ pub(crate) async fn update(
     input: UpdateInput<'_>,
 ) -> Result<Option<NotificationDestination>, AppError> {
     let existing: Option<ExistingDestinationRow> = sqlx::query_as(
-        "SELECT name, kind, target_hint, sealed_url, events, enabled
+        "SELECT name, kind, target_hint, sealed_url, events, record_events, enabled
          FROM notification_destinations
          WHERE workspace_id = $1 AND id = $2
          FOR UPDATE",
@@ -634,6 +666,8 @@ pub(crate) async fn update(
     let kind = DestinationKind::parse(&existing.kind)
         .ok_or_else(|| AppError::internal(ErrorCode::AccessUnavailable))?;
 
+    let records = input.record_events.unwrap_or(&existing.record_events);
+    validate_records(kind, records)?;
     let next_name = input.name.unwrap_or(&existing.name);
     let (next_hint, next_sealed_url) = if let Some(url) = input.validated_url {
         let seal = seal.ok_or_else(|| errors::conflict(ErrorCode::EncryptionNotConfigured))?;
@@ -658,6 +692,7 @@ pub(crate) async fn update(
              target_hint = $4,
              sealed_url = $5,
              events = $6,
+             record_events = $9,
              enabled = $7,
              updated_by_member_id = $8,
              updated_at = statement_timestamp()
@@ -671,6 +706,7 @@ pub(crate) async fn update(
     .bind(&next_events)
     .bind(next_enabled)
     .bind(input.actor_member_id)
+    .bind(records)
     .execute(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;

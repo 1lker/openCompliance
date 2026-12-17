@@ -382,6 +382,7 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
 
   const page = register.data;
   const rows = page?.requests ?? EMPTY_REQUESTS;
+  const showThreads = rows.some((request) => openThreads?.get(request.id));
   const { selectionConfig, selectionState } = useTableSelectionState({
     data: rows,
     idKey: requestKey,
@@ -636,6 +637,8 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
       renderCell: (request) => {
         const target = { controlId: request.controlId, id: request.id };
         const items = rowMenuItems(request);
+        const facts = requestMetaItems(request, openThreads?.get(request.id));
+        const [control, owner, requirements, threads] = facts;
         return (
           <RowSummary
             title={(
@@ -653,13 +656,20 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               </Link>
             )}
             status={<EvidenceRequestStateText state={request.state} />}
-            meta={<InlineFacts items={requestMetaItems(request, openThreads?.get(request.id))} />}
+            meta={<InlineFacts items={facts} />}
             metaTitle={requestMetaTitle(request, openThreads?.get(request.id))}
             date={<DueFact request={request} />}
             menu={items.length > 0
               ? <MoreMenu label={t("evidence.moreActionsFor", { prompt: request.prompt })} alignment="end" items={items} />
               : undefined}
             keepsMenuSlot
+            columns={[
+              { key: "control", size: "time", content: control },
+              { key: "owner", size: "person", content: owner },
+              { key: "requirements", size: "reference", content: requirements },
+              ...(showThreads ? [{ key: "threads", size: "short" as const, content: threads }] : []),
+              { key: "due", size: "date", content: <DueFact request={request} /> },
+            ]}
           />
         );
       },

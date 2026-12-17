@@ -731,6 +731,11 @@ async fn persist_throttled_event(
     let window_seconds = i32::try_from(summary.window_seconds).unwrap_or(i32::MAX);
     let source = summary.source.to_string();
 
+    // A source burst spans companies. A claimed member on the last attempt cannot
+    // choose which company sees the shared address and attempt count.
+    if multi_workspace && summary.scope == ThrottleScope::Source {
+        return Ok(());
+    }
     if let Some(target) = &summary.target {
         let inserted = sqlx::query(
             "INSERT INTO access_events (

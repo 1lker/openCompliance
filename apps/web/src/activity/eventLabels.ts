@@ -82,6 +82,8 @@ const labels = new Map<string, () => string>([
   ["scim_contact_changed", () => i18n.t("scim:scim_contact_changed")],
   ["scim_mapping_changed", () => i18n.t("scim:scim_mapping_changed")],
   ["api_token_revoked", () => translate("events.api_token_revoked")],
+  ["api_token_webhooks_read", () => translate("events.api_token_webhooks_read")],
+  ["api_token_webhooks_changed", () => translate("events.api_token_webhooks_changed")],
   ["api_token_refused", () => translate("events.api_token_refused")],
   ["api_token_record_written", () => translate("recordWritten")],
   ["api_token_records_read", () => i18n.t("automation.events.api_token_records_read")],
@@ -444,6 +446,7 @@ export const ALL_ACTIVITY_EVENT_KINDS: ReadonlySet<string> = new Set(labels.keys
  * Kept in parity with `apps/api/crates/views/src/workspace_activity/labels.rs::VIEWED_EVENT_KINDS`.
  */
 export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
+  "api_token_webhooks_read",
   "api_token_records_read",
   "api_token_status_read",
   "ai_drafting_settings_read",
@@ -543,7 +546,7 @@ export function actionLabel(event: ActivityEvent): string {
   }
   if (event.kind === "api_token_record_written" && event.syncRecord) {
     const [kind, id] = event.syncRecord.split(" ");
-    if (id && (kind === "task" || kind === "control" || kind === "risk" || kind === "policy" || kind === "vendor")) {
+    if (id && (kind === "framework" || kind === "task" || kind === "control" || kind === "risk" || kind === "policy" || kind === "vendor")) {
       const type = kind === "task" ? i18n.t("taskSync.task") : translate(kind);
       return translate("syncRecord", { label: eventKindLabel(event.kind), type, id });
     }

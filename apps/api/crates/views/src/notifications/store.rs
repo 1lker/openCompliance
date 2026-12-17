@@ -335,8 +335,14 @@ pub(crate) async fn claim_next(
         "UPDATE notification_deliveries d
          SET attempts = d.attempts + 1,
              lease_expires_at = statement_timestamp() + make_interval(secs => $1)
-         FROM (SELECT workspace_id, id FROM notification_deliveries
-               WHERE status = 'pending' AND next_attempt_at <= statement_timestamp()
+         FROM (SELECT workspace_id, id FROM notification_deliveries candidate
+               WHERE (candidate.record_key IS NULL OR NOT EXISTS (
+                    SELECT FROM notification_deliveries prior
+                    WHERE prior.workspace_id = candidate.workspace_id
+                      AND prior.destination_id = candidate.destination_id
+                      AND prior.record_key = candidate.record_key
+                      AND prior.status = 'pending' AND prior.id < candidate.id
+               )) AND status = 'pending' AND next_attempt_at <= statement_timestamp()
                  AND ($2::text IS NULL OR workspace_id = $2)
                  AND (lease_expires_at IS NULL OR lease_expires_at <= statement_timestamp())
                ORDER BY next_attempt_at, id

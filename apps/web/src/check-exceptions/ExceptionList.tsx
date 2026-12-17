@@ -54,25 +54,6 @@ function rowFacts(row: ExceptionListRow): string[] {
   ];
 }
 
-const columns: TableColumn<ExceptionListRow>[] = [{
-  key: "exception",
-  get header() { return translate("exceptions.exception"); },
-  width: proportional(1, { minWidth: 0 }),
-  renderCell: (row) => {
-    const dateLabel = expiryLabel(row.state);
-    const facts = rowFacts(row);
-    return (
-      <RowSummary
-        title={<Link href={exceptionRecordHref(row)}><bdi>{row.checkTitle}</bdi></Link>}
-        status={<ExceptionStateText state={row.state} expiresAt={row.expiresAt} />}
-        meta={<InlineFacts items={facts} />}
-        metaTitle={facts.join(", ")}
-        date={dateLabel && row.state !== "expired" ? <>{dateLabel} <DateText value={row.expiresAt} withTime="whenSet" /></> : undefined}
-      />
-    );
-  },
-}];
-
 /**
  * DESIGN.md pattern 1 (register list): every check exception of the workspace in one place, soonest date first, so an
  * approver sees what waits for a decision and what is about to expire. Open (pending and approved) and Closed are
@@ -94,6 +75,32 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
   });
   const pages = useInfinitePageNumber(query);
   const rows = pages.shown?.exceptions ?? [];
+  const rowDateLabel = (row: ExceptionListRow) => row.state === "expired" ? null : expiryLabel(row.state);
+  const showDate = rows.some(rowDateLabel);
+  const columns: TableColumn<ExceptionListRow>[] = [{
+    key: "exception",
+    header: t("exceptions.exception"),
+    width: proportional(1, { minWidth: 0 }),
+    renderCell: (row) => {
+      const dateLabel = rowDateLabel(row);
+      const date = dateLabel ? <>{dateLabel} <DateText value={row.expiresAt} withTime="whenSet" /></> : undefined;
+      const facts = rowFacts(row);
+      return (
+        <RowSummary
+          title={<Link href={exceptionRecordHref(row)}><bdi>{row.checkTitle}</bdi></Link>}
+          status={<ExceptionStateText state={row.state} expiresAt={row.expiresAt} />}
+          meta={<InlineFacts items={facts} />}
+          metaTitle={facts.join(", ")}
+          date={date}
+          columns={[
+            { key: "facts", size: "time", content: <InlineFacts items={facts} /> },
+            ...(showDate ? [{ key: "date", size: "time" as const, content: date }] : []),
+          ]}
+        />
+      );
+    },
+  }];
+
   const counts = query.data?.pages[0]?.counts;
 
   const failure = query.error;

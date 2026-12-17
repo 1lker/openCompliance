@@ -149,30 +149,38 @@ function QuestionnaireRows({ access, status, page, toPage, onOpen, onAccessChang
     key: "questionnaire",
     header: t("questionnaires.questionnaire"),
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (questionnaire) => (
-      <RowSummary
-        title={(
-          <Link
-            href={questionnairesHref({ questionnaireId: questionnaire.id })}
-            onClick={(event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              onOpen(questionnaire.id);
-            }}
-          >
-            <bdi>{questionnaire.title}</bdi>
-          </Link>
-        )}
-        status={<LifecycleText kind="questionnaire" state={questionnaireState(questionnaire)} />}
-        meta={<InlineFacts items={[<bdi key="requester">{sender(questionnaire)}</bdi>, questionnaireProgress(questionnaire)]} />}
-        metaTitle={sender(questionnaire)}
-        date={questionnaire.status === "completed" && questionnaire.completedAt
-          ? <Trans ns="privacy" i18nKey="questionnaires.completedAt" components={{ date: <DateText value={questionnaire.completedAt} /> }} />
-          : questionnaire.dueOn
-            ? <Trans ns="privacy" i18nKey="questionnaires.dueOn" components={{ date: <DateText value={questionnaire.dueOn} /> }} />
-            : <Trans ns="privacy" i18nKey="questionnaires.receivedAt" components={{ date: <DateText value={questionnaire.createdAt} /> }} />}
-      />
-    ),
+    renderCell: (questionnaire) => {
+      const date = questionnaire.status === "completed" && questionnaire.completedAt
+        ? <Trans ns="privacy" i18nKey="questionnaires.completedAt" components={{ date: <DateText value={questionnaire.completedAt} /> }} />
+        : questionnaire.dueOn
+          ? <Trans ns="privacy" i18nKey="questionnaires.dueOn" components={{ date: <DateText value={questionnaire.dueOn} /> }} />
+          : <Trans ns="privacy" i18nKey="questionnaires.receivedAt" components={{ date: <DateText value={questionnaire.createdAt} /> }} />;
+      return (
+        <RowSummary
+          title={(
+            <Link
+              href={questionnairesHref({ questionnaireId: questionnaire.id })}
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                onOpen(questionnaire.id);
+              }}
+            >
+              <bdi>{questionnaire.title}</bdi>
+            </Link>
+          )}
+          status={<LifecycleText kind="questionnaire" state={questionnaireState(questionnaire)} />}
+          columns={[
+            { key: "requester", size: "text", content: <bdi>{sender(questionnaire)}</bdi> },
+            { key: "progress", size: "text", content: questionnaireProgress(questionnaire) },
+            { key: "date", size: "date", content: date },
+          ]}
+          meta={<InlineFacts items={[<bdi key="requester">{sender(questionnaire)}</bdi>, questionnaireProgress(questionnaire)]} />}
+          metaTitle={sender(questionnaire)}
+          date={date}
+        />
+      );
+    },
   }];
 
   return (

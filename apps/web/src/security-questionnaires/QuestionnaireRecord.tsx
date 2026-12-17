@@ -283,6 +283,9 @@ export default function QuestionnaireRecord({
             </Link>
           ) : <Text><bdi>{question.question}</bdi></Text>}
           status={<LifecycleText kind="questionnaire_question" state={question.state} />}
+          columns={[
+            { key: "answer", size: "time", content: <InlineFacts items={facts} /> },
+          ]}
           meta={<InlineFacts items={facts} />}
           metaTitle={question.answer ?? undefined}
         />

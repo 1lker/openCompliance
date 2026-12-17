@@ -122,6 +122,15 @@ impl AccessPolicy {
         }
     }
 
+    /// A workspace administrator can manage installation-wide state only on a
+    /// single-company server. A shared installation must not expose these controls.
+    pub fn require_single_workspace(&self) -> Result<(), AppError> {
+        if self.multi_workspace {
+            return Err(errors::not_found());
+        }
+        Ok(())
+    }
+
     pub fn require_origin(&self, headers: &HeaderMap) -> Result<(), AppError> {
         let mut values = headers.get_all(header::ORIGIN).iter();
         if values.next() == Some(&self.origin) && values.next().is_none() {
