@@ -6406,7 +6406,7 @@
             }
           },
           "409": {
-            "description": "Fewer rows are left to sample than requested, or a row is already sampled",
+            "description": "Fewer rows are left to sample than requested, a row is already sampled, the engagement is completed or revoked, or it would hold more evidence requests than it may",
             "content": {
               "application/json": {
                 "schema": {
@@ -123931,6 +123931,13 @@
             ],
             "description": "The GitHub repository, for pull request populations."
           },
+          "rosterId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The frozen acknowledgement roster of the engagement, for policy acknowledgement\npopulations."
+          },
           "workspaceId": {
             "type": "string"
           }
@@ -156029,7 +156036,11 @@
         "enum": [
           "github_merged_pull_requests",
           "people_joined",
-          "people_left"
+          "people_left",
+          "policy_acknowledgements",
+          "check_exceptions",
+          "remediation_tasks",
+          "administrator_accounts"
         ]
       },
       "PopulationResponse": {
@@ -156055,7 +156066,9 @@
           "label",
           "occurredAt",
           "facts",
-          "drawId"
+          "drawId",
+          "requestId",
+          "requestNumber"
         ],
         "properties": {
           "drawId": {
@@ -156086,6 +156099,21 @@
             "type": "integer",
             "format": "int32",
             "description": "1-based position in the population (oldest first)."
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The evidence request the draw opened for this sample, if its evidence was not held."
+          },
+          "requestNumber": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "That request's number in the engagement, shown as R-<number>."
           }
         }
       },
@@ -156106,6 +156134,10 @@
           "repositoryId": {
             "type": "string",
             "description": "The GitHub repository, for pull request populations."
+          },
+          "rosterId": {
+            "type": "string",
+            "description": "The frozen acknowledgement roster, for policy acknowledgement populations."
           }
         }
       },
