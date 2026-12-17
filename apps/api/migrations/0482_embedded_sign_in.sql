@@ -1,6 +1,16 @@
 ALTER TABLE workspaces ADD COLUMN frame_origins text[] NOT NULL DEFAULT '{}';
 -- Only the validated public parent origin is retained, never a credential or a URL path.
-ALTER TABLE access_events ADD COLUMN embedded_origin text;
+ALTER TABLE access_events
+    ADD COLUMN embedded_origin text,
+    ADD CONSTRAINT access_events_embedded_origin_check CHECK (
+        CASE WHEN kind IN ('embed_link_issued','embed_link_redeemed')
+                  OR (kind='signed_in' AND api_token_id IS NOT NULL)
+             THEN actor_member_id IS NOT NULL AND embedded_origin IS NOT NULL
+                  AND embedded_origin LIKE 'https://%'
+             WHEN kind='embed_link_refused' THEN embedded_origin IS NULL
+                  OR (actor_member_id IS NOT NULL AND embedded_origin LIKE 'https://%')
+             ELSE embedded_origin IS NULL END
+    );
 ALTER TABLE sessions
     ADD COLUMN embedded_origin text,
     ADD COLUMN embedded_token_id bigint,
