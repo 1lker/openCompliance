@@ -2035,6 +2035,7 @@ async fn automation_api_token_records_changes_idempotently_and_enforces_scope_an
     assert_eq!(emergency.status, StatusCode::CREATED, "{}", emergency.text);
     for (change, action, code) in [
         (&pending, "approve", "self_approval_not_allowed"),
+        (&pending, "reject", "self_approval_not_allowed"),
         (&emergency, "approve", "self_approval_not_allowed"),
         (&emergency, "reject", "self_rejection_not_allowed"),
     ] {
@@ -2054,6 +2055,18 @@ async fn automation_api_token_records_changes_idempotently_and_enforces_scope_an
         assert_eq!(denied.status, StatusCode::FORBIDDEN, "{}", denied.text);
         assert_eq!(denied.error(), code);
     }
+
+    let list = send(&app, Method::GET, CHANGES, Auth::Session(&full_op), None).await;
+    let rows = list.body["changes"].as_array().unwrap();
+    assert!(
+        rows.iter()
+            .any(|row| row["id"] == pending.body["change"]["id"])
+    );
+    assert!(
+        rows.iter()
+            .all(|row| row.get("viewerIsIndependent").is_none()
+                && row.get("independentApproverAvailable").is_none())
+    );
 
     let id = emergency.body["change"]["id"].as_str().unwrap();
     let path = format!("{CHANGES}/{id}");
@@ -2077,6 +2090,33 @@ async fn automation_api_token_records_changes_idempotently_and_enforces_scope_an
     let other = send(&app, Method::GET, &path, Auth::Session(&pure_admin), None).await;
     assert_eq!(other.body["change"]["viewerIsIndependent"], true);
     assert_eq!(other.body["change"]["independentApproverAvailable"], true);
+    let pending_id = pending.body["change"]["id"].as_str().unwrap();
+    let review = send(
+        &app,
+        Method::GET,
+        &format!("{CHANGES}/{pending_id}"),
+        Auth::Session(&full_op),
+        None,
+    )
+    .await;
+    assert_eq!(review.body["change"]["viewerIsIndependent"], false);
+    assert_eq!(review.body["change"]["independentApproverAvailable"], true);
+    let rejected = send(
+        &app,
+        Method::POST,
+        &format!("{CHANGES}/{pending_id}/reject"),
+        Auth::Session(&pure_admin),
+        Some(json!({"requestId":"independent-reject","reason":"Needs review"})),
+    )
+    .await;
+    assert_eq!(rejected.status, StatusCode::OK, "{}", rejected.text);
+    assert_eq!(rejected.body["change"]["state"], "rejected");
+    assert!(rejected.body["change"].get("viewerIsIndependent").is_none());
+    assert!(
+        rejected.body["change"]
+            .get("independentApproverAvailable")
+            .is_none()
+    );
     let blocked = send(
         &app,
         Method::POST,

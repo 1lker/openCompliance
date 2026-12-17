@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Outbound TLS now offers X25519MLKEM768 first for TLS 1.3 and keeps classical groups and TLS 1.2 available.
+  `check-deployment --live` reports the group negotiated with the app origin and warns if it is not hybrid.
 - Documents: macro-free DOCX, PPTX and XLSX files are accepted by default. To turn them off, set
   `OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES=application/pdf,image/png,image/jpeg,text/plain,text/csv`
   and restart the server. Office packages with macros, ActiveX or linked outside content (a remote

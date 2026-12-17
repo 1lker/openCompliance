@@ -1,0 +1,7 @@
+Status: Synthetic example
+Snapshot: 2026-12-17
+service,subject,access,decision,reviewed_on,reviewer,note
+Package registry,ilker,publisher,retain,2026-07-09,ilker,Release responsibility
+Package registry,Caner,publisher,retain,2026-07-09,ilker,Release cover
+Package registry,other grants,not identified,reviewed,2026-07-09,ilker,July export retained with review
+Synthetic example

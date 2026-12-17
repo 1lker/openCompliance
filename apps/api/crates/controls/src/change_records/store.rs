@@ -204,8 +204,18 @@ const CHANGE_SELECT_SUFFIX: &str = " AS evidence_document_count,
      LEFT JOIN program_scope_current_entries scope
        ON (scope.workspace_id, scope.id) = (c.workspace_id, c.system_scope_entry_id)";
 
-/// The viewer parameter binds the workspace member or external reviewer, or NULL for automation.
-pub(crate) fn change_select_sql(scope: ViewerScope<'_>, viewer_param: &str) -> String {
+pub(crate) enum ChangeProjection {
+    List,
+    Detail,
+}
+
+/// The list and detail queries bind their viewers at different positions.
+/// Only an individual record needs the review action checks.
+pub(crate) fn change_select_sql(scope: ViewerScope<'_>, projection: ChangeProjection) -> String {
+    let viewer_param = match projection {
+        ChangeProjection::List => "$10",
+        ChangeProjection::Detail => "$3",
+    };
     let count_sql = match scope {
         ViewerScope::Workspace => "(SELECT count(*) FROM change_record_evidence_documents ev
              WHERE (ev.workspace_id, ev.change_id) = (c.workspace_id, c.id))"
@@ -219,12 +229,15 @@ pub(crate) fn change_select_sql(scope: ViewerScope<'_>, viewer_param: &str) -> S
         ),
     };
     // Avoid disclosing membership or service ownership to automation and external viewers.
-    let approval = match scope {
-        ViewerScope::Workspace => {
+    let approval = match (scope, projection) {
+        (ViewerScope::Workspace, ChangeProjection::Detail) => {
+            let needs_review = format!("{viewer_param}::text IS NOT NULL AND (
+                c.state = 'awaiting_approval' OR
+                (c.change_type = 'emergency' AND c.state = 'implemented' AND c.approved_at IS NULL))");
             let independent = crate::independence::predicate("c.workspace_id", "c.requester_member_id", viewer_param);
             let available = independent_approver_sql("c.workspace_id", "c.requester_member_id");
-            format!("CASE WHEN {viewer_param}::text IS NOT NULL THEN {independent} END AS viewer_is_independent,
-                     CASE WHEN {viewer_param}::text IS NOT NULL THEN {available} END AS independent_approver_available")
+            format!("CASE WHEN {needs_review} THEN {independent} END AS viewer_is_independent,
+                     CASE WHEN {needs_review} THEN {available} END AS independent_approver_available")
         }
         _ => "NULL::boolean AS viewer_is_independent, NULL::boolean AS independent_approver_available".to_owned(),
     };
@@ -285,7 +298,7 @@ pub(crate) async fn fetch_change(
     change_id: i64,
     viewer: Option<&str>,
 ) -> Result<Option<ChangeRecord>, AppError> {
-    let select = change_select_sql(ViewerScope::Workspace, "$3");
+    let select = change_select_sql(ViewerScope::Workspace, ChangeProjection::Detail);
     sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(format!(
         "{select} WHERE c.workspace_id = $1 AND c.id = $2"
     )))
@@ -313,7 +326,7 @@ pub(crate) async fn fetch_change_for_member(
         .await?
         .ok_or_else(not_found)?,
         ViewerScope::Participant(participant_id) => {
-            let select = change_select_sql(scope, "$3");
+            let select = change_select_sql(scope, ChangeProjection::Detail);
             sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(format!(
                 "{select}
                  WHERE c.workspace_id = $1 AND c.id = $2 AND c.requester_member_id = $3"
@@ -327,7 +340,7 @@ pub(crate) async fn fetch_change_for_member(
             .ok_or_else(not_found)?
         }
         ViewerScope::Reviewer(reviewer_id) => {
-            let select = change_select_sql(scope, "$3");
+            let select = change_select_sql(scope, ChangeProjection::Detail);
             sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(format!(
                 "{select}
                  WHERE c.workspace_id = $1 AND c.id = $2 AND {}",
@@ -801,7 +814,7 @@ pub(crate) fn parse_cursor_id(raw: &str) -> Result<i64, AppError> {
     positive_id(raw)
 }
 
-/// The register, detail view and close transaction must agree on who can decide.
+/// The detail view and close transaction must agree on who can decide.
 fn independent_approver_sql(workspace: &str, requester: &str) -> String {
     let eligible = crate::route_guard::APPROVE.member_sql("m");
     let independent = crate::independence::predicate(workspace, requester, "m.member_id");

@@ -32,7 +32,7 @@ export default function RiskExceptions({ access, exceptions }: { access: Workspa
               <TightStack as="span">
                 <InlineRow>
                   <ExceptionStateText state={exception.state} expiresAt={exception.expiresAt} />
-                  {expiry && <DueText date={exception.expiresAt} state="none" prefix={expiry} />}
+                  {expiry && <DueText date={exception.expiresAt} state="none" prefix={expiry} isExact />}
                 </InlineRow>
                 {exception.singleOperator && <Text type="supporting" color="secondary">{t("exceptions.noIndependentApprover")}</Text>}
               </TightStack>

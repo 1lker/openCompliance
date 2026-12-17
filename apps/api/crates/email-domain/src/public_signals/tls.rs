@@ -8,7 +8,7 @@ use chrono::{DateTime, Utc};
 use open_compliance_core::net_guard::{self, HttpGuardPolicy};
 use rustls::{
     CertificateError, ClientConfig, Error as TlsError, ProtocolVersion, RootCertStore,
-    crypto::ring, pki_types::ServerName,
+    pki_types::ServerName,
 };
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
@@ -47,9 +47,7 @@ pub(super) async fn read_trusting(
     let Ok(name) = ServerName::try_from(domain.to_owned()) else {
         return unknown(guard_problem(net_guard::NetGuardError::InvalidHost));
     };
-    // rustls 0.23.48 deprecated the ring provider; Open Compliance builds on ring.
-    #[allow(deprecated)]
-    let Ok(config) = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    let Ok(config) = ClientConfig::builder_with_provider(open_compliance_core::tls_provider())
         .with_safe_default_protocol_versions()
     else {
         return unknown(UNREACHABLE.to_owned());

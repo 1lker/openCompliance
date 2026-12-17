@@ -1,0 +1,7 @@
+Status: Synthetic example
+Snapshot: 2026-12-17
+run,store,date,result,owner,follow_up
+BKP-26-1215,Database,2026-12-15,Failed,ilker,Retry completed on 2026-12-16
+BKP-26-1216,Database,2026-12-16,Completed,ilker,Retry of BKP-26-1215
+BKP-26-1217,Evidence volume,2026-12-17,Completed,ilker,Restore sequence tracked by OPS-26-008
+Synthetic example
