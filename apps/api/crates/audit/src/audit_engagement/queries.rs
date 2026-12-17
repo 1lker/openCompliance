@@ -237,8 +237,9 @@ async fn review_summary(
     })
 }
 
-/// The nearest upcoming date of an open audit engagement visible to `member`: `None` when the
-/// member cannot read engagements, or when no visible open engagement has an upcoming date.
+/// The nearest upcoming date of an open audit engagement visible to `member`, or a report that is
+/// past its last day when nothing is upcoming. `None` when the member cannot read engagements, or
+/// when no visible open engagement has such a date.
 /// Completed and revoked engagements, and the open-ended access sentinel (`9999-12-31`), are
 /// ignored.
 pub async fn next_milestone(
@@ -298,7 +299,8 @@ pub async fn next_milestone(
          )
          SELECT engagement_id, engagement_title, kind, date, phase
          FROM candidates
-         ORDER BY date ASC, priority ASC, engagement_id ASC
+         CROSS JOIN today
+         ORDER BY date < today.day ASC, date ASC, priority ASC, engagement_id ASC
          LIMIT 1"
     );
     sqlx::query_as::<_, NextAuditMilestone>(sqlx::AssertSqlSafe(&query[..]))

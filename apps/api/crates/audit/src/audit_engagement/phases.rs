@@ -82,7 +82,7 @@ pub(crate) enum PhaseStatus {
     InProgress,
     /// Its last day has passed and its work is not done.
     Late,
-    /// Its first day is still ahead.
+    /// Its first day is still ahead or, once the engagement is closed, its work was never done.
     Upcoming,
 }
 
@@ -364,11 +364,12 @@ async fn plan(
                 PhaseKind::Observation => {
                     (engagement.period_state == PeriodState::Ended, None, None)
                 }
-                // With no request made, nothing says the collection is over before its last day.
+                // With no request made, only the finished review says the collection is over: a
+                // last day that passed is not work done.
                 PhaseKind::Evidence => (
                     released
                         && counts.waiting_requests == 0
-                        && (counts.requests > 0 || counts.today > ends_on),
+                        && (counts.requests > 0 || fieldwork_done),
                     Some(counts.waiting_requests),
                     Some(counts.requests),
                 ),
@@ -382,9 +383,10 @@ async fn plan(
                     Some(open_follow_ups),
                     None,
                 ),
-                PhaseKind::Report => (false, None, None),
+                PhaseKind::Report => (closed, None, None),
             };
-            let status = if closed || done {
+            // Closing the engagement finishes its report, not work that was left open.
+            let status = if done {
                 PhaseStatus::Done
             } else if !open || counts.today < starts_on {
                 PhaseStatus::Upcoming
