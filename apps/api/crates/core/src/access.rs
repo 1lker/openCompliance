@@ -63,6 +63,8 @@ pub struct Member {
     /// What the workspace is called. `None` until an administrator sets it.
     #[sqlx(default)]
     pub workspace_name: Option<String>,
+    #[sqlx(default)]
+    pub embedded_origin: Option<String>,
 }
 
 /// The member as the API answers with it: the presets with the capabilities they grant, read
@@ -94,6 +96,9 @@ struct MemberView<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     workspace_name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    embedded_origin: Option<&'a str>,
 }
 
 impl Member {
@@ -111,6 +116,7 @@ impl Member {
             custom_role_name: None,
             display_name: None,
             workspace_name: None,
+            embedded_origin: None,
         }
     }
 
@@ -124,6 +130,7 @@ impl Member {
             capabilities: self.capabilities(),
             display_name: self.display_name.as_deref(),
             workspace_name: self.workspace_name.as_deref(),
+            embedded_origin: self.embedded_origin.as_deref(),
         }
     }
 }
@@ -337,7 +344,7 @@ fn unauthorized() -> AppError {
 
 /// The member of a current session. A reviewer whose audit access has ended is refused with
 /// `access_ended`; `GET /api/session` explains why and ends their sessions.
-async fn session_member(
+pub(crate) async fn session_member(
     connection: &mut PgConnection,
     policy: &AccessPolicy,
     headers: &HeaderMap,
@@ -392,14 +399,16 @@ async fn session_holder(
         concat!(
             "SELECT m.*, ",
             crate::profile_display_name_sql!("p"),
-            " AS display_name, w.display_name AS workspace_name
+            " AS display_name, w.display_name AS workspace_name, s.embedded_origin
          FROM sessions s
          JOIN effective_workspace_members m USING (workspace_id, member_id)
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = m.workspace_id AND p.member_id = m.member_id
          JOIN workspaces w ON w.id = m.workspace_id
          LEFT JOIN workspace_saml saml ON saml.workspace_id=m.workspace_id
-         WHERE s.digest = $1 AND s.expires_at > statement_timestamp()
+         WHERE s.digest = $1 AND (s.embedded_origin IS NOT NULL) = $5
+           AND (s.embedded_origin IS NULL OR s.embedded_origin = ANY(w.frame_origins))
+           AND s.expires_at > statement_timestamp()
            AND (
                (s.authentication_method = 'oidc' AND s.identity_issuer = $2 AND s.identity_acr = $3
                 AND s.oidc_generation = $4 AND EXISTS (
@@ -422,6 +431,7 @@ async fn session_holder(
     .bind(policy.oidc.as_ref().map(|config| config.issuer.as_str()))
     .bind(policy.oidc.as_ref().map(|config| config.acr.as_str()))
     .bind(policy.oidc.as_ref().map(|config| config.generation))
+    .bind(policy.uses_embed_cookie(headers))
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)

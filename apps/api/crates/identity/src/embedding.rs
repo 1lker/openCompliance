@@ -1,0 +1,151 @@
+//! Backend-only authorization. The browser knows a public challenge and proves
+//! possession of its preimage with a separate partitioned, HttpOnly cookie.
+use axum::{Json, Extension, extract::{State, Query, rejection::JsonRejection},http::{HeaderMap,StatusCode,header},response::{Html,IntoResponse,Response}};
+use open_compliance_core::{FrameOrigins,api_tokens::{self,ApiToken}};
+use crate::{access,errors::{self,database_unavailable as db},AppState,AppError,ApiError,ErrorCode,oidc_store,members};
+use serde::{Deserialize,Serialize};
+use sha2::{Digest,Sha256};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+#[derive(Deserialize,Serialize,ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct FrameSettings { origins: Vec<String> }
+
+#[utoipa::path(get,path="/api/workspace/frame-origins",operation_id="getFrameOrigins",
+ responses((status=200,body=FrameSettings,description="Allowed HTTPS origins"),(status=403,body=ApiError,description="Administrator required")))]
+pub async fn read_origins(State(state):State<AppState>, headers:HeaderMap)->Result<Json<FrameSettings>,AppError>{
+ let (mut tx,actor)=access::guard(&state,&headers).await?;
+ let origins=sqlx::query_scalar("SELECT frame_origins FROM workspaces WHERE id=$1").bind(actor.workspace_id).fetch_one(&mut *tx).await.map_err(db)?;
+ Ok(Json(FrameSettings{origins}))
+}
+
+#[utoipa::path(put,path="/api/workspace/frame-origins",operation_id="setFrameOrigins",request_body=FrameSettings,
+ responses((status=200,body=FrameSettings,description="Saved origins"),(status=400,body=ApiError,description="Expected exact HTTPS origins"),(status=403,body=ApiError,description="Administrator required")))]
+pub async fn save_origins(State(state):State<AppState>, headers:HeaderMap,body:Result<Json<FrameSettings>,JsonRejection>)->Result<Json<FrameSettings>,AppError>{
+ let (mut tx,actor)=access::guard_locking_workspace(&state,&headers).await?;
+ let Json(mut settings)=body.map_err(|_|errors::invalid())?;
+ if actor.embedded_origin.is_some(){return Err(crate::route_guard::wrong_role_error())}
+ if settings.origins.len()>16 || !settings.origins.iter().all(|v|FrameOrigins::valid(v)){return Err(errors::invalid())}
+ settings.origins.sort();settings.origins.dedup();
+ sqlx::query("UPDATE workspaces SET frame_origins=$2 WHERE id=$1").bind(&actor.workspace_id).bind(&settings.origins).execute(&mut *tx).await.map_err(db)?;
+ for statement in ["DELETE FROM embed_links WHERE workspace_id=$1 AND NOT(origin=ANY($2))","DELETE FROM sessions WHERE workspace_id=$1 AND NOT(embedded_origin=ANY($2)) AND embedded_origin IS NOT NULL"]{
+ sqlx::query(statement).bind(&actor.workspace_id).bind(&settings.origins).execute(&mut *tx).await.map_err(db)?;
+ }
+ tx.commit().await.map_err(db)?;
+ Ok(Json(settings))
+}
+
+#[derive(Deserialize,ToSchema)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+pub struct EmbedRequest{member_id:String,origin:String,challenge:String}
+#[derive(Serialize,Deserialize,ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct EmbedLink{secret:String}
+
+fn random()->Result<String,AppError>{ access::random_token().map_err(|_|AppError::internal(ErrorCode::AccessUnavailable)) }
+
+async fn eligible(conn:&mut PgConnection,state:&AppState,w:&str,id:i64,member:&str,origin:&str)->Result<bool,AppError>{
+ if state.access.oidc.is_some() || !oidc_store::require_preview_policy(conn).await.map_err(db)? {return Ok(false)}
+ // The original administrator must still be active even for a rotated service credential.
+ let grantor=sqlx::query_as::<_,access::Member>("SELECT m.* FROM api_tokens t
+ JOIN api_tokens original ON original.workspace_id=t.workspace_id AND original.id=COALESCE(t.service_account_id,t.id)
+ JOIN effective_workspace_members m ON m.workspace_id=t.workspace_id AND m.member_id=original.created_by_member_id
+ JOIN workspaces w ON w.id=t.workspace_id
+ JOIN workspace_members target ON target.workspace_id=t.workspace_id AND target.member_id=$3
+ LEFT JOIN workspace_saml s ON s.workspace_id=t.workspace_id
+ LEFT JOIN workspace_member_profiles p ON p.workspace_id=t.workspace_id AND p.member_id=$3
+ WHERE t.workspace_id=$1 AND t.id=$2 AND t.revoked_at IS NULL AND t.expires_at>clock_timestamp()
+ AND 'embed_sign_in'=ANY(t.scopes) AND $4=ANY(w.frame_origins)
+ AND (s.enforced IS NOT TRUE OR NOT saml_domain_matches(p.contact_email,s.domains))
+ FOR SHARE OF t, target").bind(w).bind(id).bind(member).bind(origin).fetch_optional(&mut *conn).await.map_err(db)?;
+ let Some(actor)=grantor else{return Ok(false)};
+ Ok(crate::route_guard::ADMINISTER.admits(&actor) && members::routes::changeable(&state.access,&actor,member).is_ok()
+ && !access::ended::has_ended(conn,w,member).await.map_err(db)?)
+}
+
+async fn refused(mut tx:sqlx::Transaction<'_,sqlx::Postgres>,token:&ApiToken)->Result<AppError,AppError>{
+ api_tokens::event(&mut tx,token,"embed_link_refused").await.map_err(db)?;
+ tx.commit().await.map_err(db)?;
+ Ok(errors::not_found())
+}
+
+#[utoipa::path(post,path="/api/v1/embed-links",operation_id="issueEmbedLink",request_body=EmbedRequest,
+ responses((status=200,body=EmbedLink,description="Single-use backend secret, valid for at most sixty seconds"),(status=404,body=ApiError,description="Member or origin unavailable")))]
+pub async fn issue(State(state):State<AppState>,headers:HeaderMap,body:Result<Json<EmbedRequest>,JsonRejection>)->Result<Json<EmbedLink>,AppError>{
+ let (mut tx,token)=api_tokens::guard(&state,&headers).await?;
+ let w=&token.workspace_id;
+ let Ok(Json(input))=body else{return Err(refused(tx,&token).await?)};
+ access::lock_workspace(&mut tx,w).await.map_err(db)?;
+ if access::digest_token(&input.challenge).is_none() || !eligible(&mut tx,&state,w,token.id,&input.member_id,&input.origin).await?{return Err(refused(tx,&token).await?)}
+ let secret=random()?;
+ sqlx::query("DELETE FROM embed_links WHERE expires_at<=clock_timestamp()").execute(&mut *tx).await.map_err(db)?;
+ let inserted=sqlx::query("INSERT INTO embed_links(challenge,digest,workspace_id,token_id,member_id,origin) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING")
+ .bind(input.challenge).bind(access::digest_token(&secret).unwrap().as_slice()).bind(w).bind(token.id).bind(input.member_id).bind(input.origin).execute(&mut *tx).await.map_err(db)?;
+ if inserted.rows_affected()==0{return Err(refused(tx,&token).await?)}
+ api_tokens::event(&mut tx,&token,"embed_link_issued").await.map_err(db)?;
+ tx.commit().await.map_err(db)?;
+ Ok(Json(EmbedLink{secret}))
+}
+
+#[utoipa::path(post,path="/api/v1/embed-links/redeem",operation_id="redeemEmbedLink",request_body=EmbedLink,
+ responses((status=204,description="Authorized the bound browser"),(status=404,body=ApiError,description="Link unavailable")))]
+pub async fn redeem(State(state):State<AppState>,headers:HeaderMap,body:Result<Json<EmbedLink>,JsonRejection>)->Result<StatusCode,AppError>{
+ let (mut tx,token)=api_tokens::guard(&state,&headers).await?;
+ let digest=body.ok().and_then(|Json(link)|access::digest_token(&link.secret));
+ access::lock_workspace(&mut tx,&token.workspace_id).await.map_err(db)?;
+ let row=sqlx::query_as::<_,(String,String)>("UPDATE embed_links SET digest=NULL WHERE digest=$1 AND workspace_id=$2 AND token_id=$3 AND expires_at>clock_timestamp() RETURNING member_id,origin")
+ .bind(digest.as_ref().map(|v|v.as_slice())).bind(&token.workspace_id).bind(token.id).fetch_optional(&mut *tx).await.map_err(db)?;
+ let Some((member,origin))=row else{return Err(refused(tx,&token).await?)};
+ if !eligible(&mut tx,&state,&token.workspace_id,token.id,&member,&origin).await?{
+ sqlx::query("DELETE FROM embed_links WHERE digest IS NULL AND token_id=$1 AND workspace_id=$2 AND member_id=$3 AND origin=$4").bind(token.id).bind(&token.workspace_id).bind(member).bind(origin).execute(&mut *tx).await.map_err(db)?;
+ return Err(refused(tx,&token).await?)
+ }
+ api_tokens::event(&mut tx,&token,"embed_link_redeemed").await.map_err(db)?;
+ tx.commit().await.map_err(db)?;
+ Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize,utoipa::IntoParams)]
+#[into_params(parameter_in=Query)]
+pub struct Browser{workspace:String,origin:String}
+impl Browser {
+ fn challenge(&self,proof:&str)->String{
+ format!("{:x}",Sha256::digest(format!("{}\0{}\0{}",self.workspace,self.origin,proof)))
+ }
+}
+
+#[utoipa::path(get,path="/api/embed/start",operation_id="startEmbedChallenge",params(Browser),
+ responses((status=200,description="Browser challenge",body=String,content_type="text/html"),(status=404,body=ApiError,description="Unavailable")))]
+pub async fn start(State(state):State<AppState>,Query(browser):Query<Browser>)->Result<Response,AppError>{
+ state.access.require_private_mode()?;
+ let origins=sqlx::query_scalar::<_,Vec<String>>("SELECT frame_origins FROM workspaces WHERE id=$1 AND $2=ANY(frame_origins)").bind(&browser.workspace).bind(&browser.origin).fetch_optional(&state.pool).await.map_err(db)?.ok_or_else(errors::not_found)?;
+ if !origins.iter().all(|o|FrameOrigins::valid(o)) || state.access.oidc.is_some(){return Err(errors::not_found())}
+ let proof=random()?;
+ let challenge=browser.challenge(&proof);
+ Ok((Extension(FrameOrigins(origins)),[(header::SET_COOKIE,state.access.partitioned_cookie("proof",&proof,60))],Html(format!(r#"<!doctype html><meta charset="utf-8"><script src="/embed-start.js" data-challenge="{challenge}" defer></script>"#))).into_response())
+}
+
+#[utoipa::path(post,path="/api/embed/finish",operation_id="finishEmbedChallenge",params(Browser),
+ responses((status=204,description="Embedded session started"),(status=202,description="Awaiting redemption"),(status=404,body=ApiError,description="Unavailable")))]
+pub async fn finish(State(state):State<AppState>,headers:HeaderMap,Query(browser):Query<Browser>)->Result<Response,AppError>{
+ state.access.require_private_mode()?;
+ state.access.require_origin(&headers)?;
+ let proof=access::unique_cookie(&headers,"__Host-oc_proof").ok_or_else(errors::not_found)?;
+ let w=&browser.workspace;
+ let mut tx=state.pool.begin().await.map_err(db)?;
+ let challenge=browser.challenge(proof);
+ let row=sqlx::query_as::<_,(String,i64)>("DELETE FROM embed_links WHERE workspace_id=$1 AND challenge=$2 AND origin=$3 AND digest IS NULL AND expires_at>clock_timestamp() RETURNING member_id,token_id")
+ .bind(w).bind(challenge).bind(&browser.origin).fetch_optional(&mut *tx).await.map_err(db)?;
+ let Some((member,id))=row else{return Ok(StatusCode::ACCEPTED.into_response())};
+ access::lock_workspace(&mut tx,w).await.map_err(db)?;
+ if !eligible(&mut tx,&state,w,id,&member,&browser.origin).await?{return Err(errors::not_found())}
+ let session=random()?;
+ sqlx::query("INSERT INTO sessions(digest,workspace_id,member_id,embedded_origin) VALUES($1,$2,$3,$4)").bind(access::digest_token(&session).unwrap().as_slice()).bind(w).bind(&member).bind(&browser.origin).execute(&mut *tx).await.map_err(db)?;
+ access::event(&mut tx,w,&member,"signed_in",None).await.map_err(db)?;
+ tx.commit().await.map_err(db)?;
+ let mut response=StatusCode::NO_CONTENT.into_response();
+ response.headers_mut().append(header::SET_COOKIE,state.access.partitioned_cookie("embed",&session,access::SESSION_MAX_AGE_SECONDS));
+ response.headers_mut().append(header::SET_COOKIE,state.access.partitioned_cookie("proof","",0));
+ Ok(response)
+}

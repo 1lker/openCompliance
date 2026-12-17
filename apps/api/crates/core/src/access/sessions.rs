@@ -316,7 +316,10 @@ pub async fn sign_out(
             .await
             .map_err(errors::database_unavailable)?;
     }
-    Ok((StatusCode::NO_CONTENT, state.access.cookie("", 0)))
+    let cookie = if state.access.uses_embed_cookie(&headers) {
+        [(header::SET_COOKIE, state.access.partitioned_cookie("embed", "", 0))]
+    } else { state.access.cookie("", 0) };
+    Ok((StatusCode::NO_CONTENT, cookie))
 }
 
 #[derive(Debug)]

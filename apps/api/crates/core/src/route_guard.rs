@@ -881,7 +881,7 @@ impl ApiRoutes {
     ) -> Router {
         let security_headers = crate::security_headers::Policy::for_state(&state);
         let page = page_service(state.clone(), web_dist, Surface::App, pages);
-        let api = self.api_router(state);
+        let api = self.api_router(state.clone());
         let well_known = well_known_service(api.clone());
 
         Router::new()
@@ -892,7 +892,15 @@ impl ApiRoutes {
             .layer(middleware::from_fn(app_robots))
             .layer(middleware::from_fn(move |request: Request, next: Next| {
                 let security_headers = security_headers.clone();
-                async move { security_headers.apply(next.run(request).await) }
+                let state = state.clone();
+                async move {
+                    let origins = crate::FrameOrigins::for_page(&state,request.method(),request.uri(),request.headers()).await;
+                    let mut response = next.run(request).await;
+                    if let Some(origins) = origins && response.headers().get(header::CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"text/html")) {
+                        response.extensions_mut().insert(origins);
+                    }
+                    security_headers.apply(response)
+                }
             }))
             .layer(middleware::from_fn(crate::request_id::middleware))
     }

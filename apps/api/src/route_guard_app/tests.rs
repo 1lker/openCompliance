@@ -1476,6 +1476,9 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
 const PUBLIC_ROUTES: &[(&str, &str)] = &[
+    // Browser proof precedes the session and never carries the backend credential.
+    ("GET", "/embed/start"),
+    ("POST", "/embed/finish"),
     // Integrators need the static token contract before obtaining a token.
     ("GET", "/v1/openapi.json"),
     // The provider signs the raw delivery. Only explicitly mapped members can perform writes.

@@ -6,7 +6,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
 use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes, OWN_CONTROLS};
 
-use crate::scim;
+use crate::{embedding, scim};
 use crate::{
     ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members,
     oidc_routes, saml, website_profile, workspace_brand, workspace_name,
@@ -14,6 +14,11 @@ use crate::{
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .route("/workspace/frame-origins",route_guard::get(Members(ADMINISTER),embedding::read_origins).put(Members(ADMINISTER),embedding::save_origins).layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)))
+        .route("/v1/embed-links",route_guard::post(Token(Scope::EmbedSignIn),embedding::issue).layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)))
+        .route("/v1/embed-links/redeem",route_guard::post(Token(Scope::EmbedSignIn),embedding::redeem).layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)))
+        .route("/embed/start",route_guard::get(Public("binds a browser challenge before sign-in"),embedding::start))
+        .route("/embed/finish",route_guard::post(Public("exchanges the bound browser proof after backend redemption"),embedding::finish).layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)))
         .route(
             "/workspace/saml",
             route_guard::get(Members(ADMINISTER), saml::read)

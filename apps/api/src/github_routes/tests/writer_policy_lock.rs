@@ -64,8 +64,15 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 240] {
+fn writers() -> [Writer; 241] {
     [
+        Writer {
+            name: "workspace/frame-origins",
+            method: Method::PUT,
+            path: "/api/workspace/frame-origins",
+            body: |_, _| json!({"origins":["https://portal.example.org"]}),
+            event: None,
+        },
         Writer {
             name: "delegated record write",
             method: Method::POST,

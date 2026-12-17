@@ -146,7 +146,18 @@ impl AccessPolicy {
     }
 
     pub fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
-        digest_token(unique_cookie(headers, self.cookie_name())?)
+        let name = if self.uses_embed_cookie(headers) { "__Host-oc_embed" } else { self.cookie_name() };
+        digest_token(unique_cookie(headers, name)?)
+    }
+
+    pub fn uses_embed_cookie(&self, headers: &HeaderMap) -> bool {
+        unique_cookie(headers, "__Host-oc_embed").is_some()
+    }
+
+    pub fn partitioned_cookie(&self, name: &str, value: &str, age: u32) -> HeaderValue {
+        let mut cookie = HeaderValue::from_str(&format!("__Host-oc_{name}={value}; Path=/; Secure; HttpOnly; SameSite=None; Partitioned; Max-Age={age}")).expect("internal cookie");
+        cookie.set_sensitive(true);
+        cookie
     }
 }
 

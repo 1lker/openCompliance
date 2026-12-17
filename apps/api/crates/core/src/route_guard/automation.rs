@@ -48,6 +48,7 @@ impl Call {
             | Scope::WriteRisks
             | Scope::WritePolicies
             | Scope::WriteVendors
+            | Scope::EmbedSignIn
             | Scope::WriteTasks
             | Scope::Scim => return Err(errors::invalid()),
         };

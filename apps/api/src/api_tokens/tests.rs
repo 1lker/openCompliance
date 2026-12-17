@@ -420,6 +420,7 @@ async fn an_administrator_creates_a_token_that_reads_status_until_it_is_revoked(
     assert!(!stored(&pool, &workspace, secret).await);
     assert!(stored(&pool, &workspace, &id).await);
 
+    embedded_sign_in(&pool, &app, &workspace, &admin).await;
     scim::only_administrators_can_map_a_group_and_changes_keep_their_actor().await;
 }
 
@@ -1656,3 +1657,67 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
 
 mod record_writes;
 mod scim;
+
+async fn embedded_sign_in(pool:&PgPool,app:&Router,w:&str,admin:&str){
+ const SETTINGS:&str="/api/workspace/frame-origins";
+ const ISSUE:&str="/api/v1/embed-links";
+ const REDEEM:&str="/api/v1/embed-links/redeem";
+ let origin="https://portal.example.org";
+ let query=format!("workspace={w}&origin={origin}");
+ let start=format!("/api/embed/start?{query}");
+ let finish=format!("/api/embed/finish?{query}");
+ let denied=send(app,Method::GET,&start,Credentials::None,None).await;
+ assert_eq!(denied.headers[header::X_FRAME_OPTIONS],"DENY");
+ for bad in ["http://portal.example.org","https://*.example.org","https://example.org/x","https://example.org/","https://a@b","https://example.org;","https://example.org?x"]{
+ assert_eq!(send(app,Method::PUT,SETTINGS,Credentials::Session(admin),Some(json!({"origins":[bad]}))).await.status,StatusCode::BAD_REQUEST);
+ }
+ assert_eq!(send(app,Method::PUT,SETTINGS,Credentials::Session(admin),Some(json!({"origins":[origin]}))).await.status,StatusCode::OK);
+ let expiry=register(app,admin).await.body["expiry"]["defaultExpiresOn"].clone();
+ let created=send(app,Method::POST,TOKENS,Credentials::Session(admin),Some(json!({"serviceAccount":true,"requestId":"embed-token","name":"Portal","scopes":["embed_sign_in"],"expiresOn":expiry}))).await;
+ assert_eq!(created.status,StatusCode::OK);
+ let token=created.body["value"].as_str().unwrap();
+ let browser=send(app,Method::GET,&start,Credentials::None,None).await;
+ assert!(!browser.headers.contains_key(header::X_FRAME_OPTIONS));
+ assert!(browser.headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("frame-ancestors https://portal.example.org;"));
+ let proof=browser.headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap();
+ let challenge=browser.text.split("data-challenge=\"").nth(1).unwrap().split('"').next().unwrap();
+ let other=access::random_token().unwrap();
+ let _=sign_in(pool,app,&other,"foreign").await;
+ let mut missing=None;
+ for target in ["foreign","missing"]{
+ let answer=send(app,Method::POST,ISSUE,Credentials::Token(token),Some(json!({"memberId":target,"challenge":challenge,"origin":origin}))).await;
+ assert_eq!(answer.status,StatusCode::NOT_FOUND);
+ assert_eq!(missing.get_or_insert(answer.text.clone()),&answer.text);
+ }
+ crate::members::codes::issue_code(pool,w,"reader",Role::Tester,None).await.unwrap();
+ let issue=|challenge:&str|send(app,Method::POST,ISSUE,Credentials::Token(token),Some(json!({"memberId":"reader","challenge":challenge,"origin":origin})));
+ let expired=issue(&access::random_token().unwrap()).await;
+ assert_eq!(expired.status,StatusCode::OK);
+ sqlx::query("UPDATE embed_links SET expires_at=now()-interval '1 second' WHERE workspace_id=$1").bind(w).execute(pool).await.unwrap();
+ let redeem=|body:Value|send(app,Method::POST,REDEEM,Credentials::Token(token),Some(body));
+ let refusal=redeem(expired.body).await;
+ assert_eq!(refusal.status,StatusCode::NOT_FOUND);
+ assert_eq!(redeem(json!({"secret":access::random_token().unwrap()})).await.text,refusal.text);
+ let link=issue(challenge).await;
+ assert_eq!(link.status,StatusCode::OK);
+ assert!(!stored(pool,w,link.body["secret"].as_str().unwrap()).await);
+ let (a,b)=tokio::join!(redeem(link.body.clone()),redeem(link.body));
+ let (ok,replay)=if a.status.is_success(){(a,b)}else{(b,a)};
+ assert_eq!(ok.status,StatusCode::NO_CONTENT);
+ assert_eq!(replay.status,StatusCode::NOT_FOUND);
+ assert_eq!(replay.text,refusal.text);
+ assert_eq!(send(app,Method::POST,&finish,Credentials::None,None).await.status,StatusCode::NOT_FOUND);
+ let answer=send(app,Method::POST,&finish,Credentials::Session(proof),None).await;
+ assert_eq!(answer.status,StatusCode::NO_CONTENT);
+ let cookie=answer.headers[header::SET_COOKIE].to_str().unwrap();
+ for flag in ["HttpOnly","Secure","SameSite=None","Partitioned"]{assert!(cookie.contains(flag))}
+ let cookie=cookie.split(';').next().unwrap();
+ let current=send(app,Method::GET,"/api/session",Credentials::Session(cookie),None).await;
+ assert_eq!(current.body["role"],"tester");
+ assert_eq!(current.body["embeddedOrigin"],origin);
+ assert_eq!(send(app,Method::GET,SETTINGS,Credentials::Session(cookie),None).await.status,StatusCode::FORBIDDEN);
+ assert_eq!(send(app,Method::PUT,SETTINGS,Credentials::Session(admin),Some(json!({"origins":[]}))).await.status,StatusCode::OK);
+ assert_eq!(send(app,Method::GET,"/api/session",Credentials::Session(cookie),None).await.status,StatusCode::UNAUTHORIZED);
+ let count:i64=sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='embed_link_refused' AND api_token_id IS NOT NULL").bind(w).fetch_one(pool).await.unwrap();
+ assert_eq!(count,5);
+}
