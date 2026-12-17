@@ -277,8 +277,14 @@ impl WriteTool {
         self.requires_key() || self.filled.contains(&Filled::Request)
     }
 
+    pub(super) fn direct_only(&self) -> bool {
+        *self.admits == route_guard::ADMINISTER || self.name == "update_trust_center_document"
+    }
+
     pub(super) fn permits(&self, member: &Member) -> bool {
-        may_change(member) && self.admits.admits(member)
+        may_change(member)
+            && self.admits.admits(member)
+            && (!self.direct_only() || member.embedded_origin.is_none())
     }
 }
 

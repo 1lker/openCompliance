@@ -35,18 +35,13 @@ fn each_change_tool_admits_whom_its_route_admits() {
     let tools: Vec<_> =
         open_compliance_identity::ai_assistant::test_support::write_tool_routes().collect();
     assert!(!tools.is_empty());
-    for (name, path, method, admits) in tools {
+    for (name, path, method, expected) in tools {
         let registered: Vec<Requirement> = routes
             .declared()
             .iter()
             .filter(|route| route.method == method && unnamed(&route.path) == unnamed(path))
             .map(|route| route.requirement)
             .collect();
-        let expected = if admits == crate::route_guard::ADMINISTER {
-            Requirement::DirectMembers(admits)
-        } else {
-            Requirement::Members(admits)
-        };
         assert_eq!(registered, [expected], "{name}");
     }
 }
@@ -216,6 +211,7 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     for name in [
         "publish_cookie_notice",
         "publish_trust_center_update",
+        "update_trust_center_document",
         "get_data_subject_requester",
     ] {
         assert!(extended_names.iter().any(|n| n == name), "{name}");
@@ -609,6 +605,95 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     assert!(!failed && text.contains("Review administrator accounts"));
     let (failed, text) = call(&app, key, "complete_task", id).await;
     assert!(!failed, "{text}");
+
+    // Exercise the document routes as an extended assistant, without a browser session.
+    // Only the metadata edit is exposed as an MCP tool.
+    let assistant = Assistant::for_token(&ApiToken {
+        workspace_id: workspace.clone(),
+        id: expanded.body["token"]["id"]
+            .as_str()
+            .unwrap()
+            .parse()
+            .unwrap(),
+        actor_id: "manager".to_owned(),
+        creator: access::Member::new(
+            &workspace,
+            "manager",
+            Role::Operator,
+            &[Preset::ComplianceManager],
+        ),
+        service_account_id: None,
+        name: "registers".to_owned(),
+        scopes: vec![Scope::AiAssistant, Scope::AiAssistantWrite],
+        allows_record_changes: true,
+        allows_extended_records: true,
+    })
+    .unwrap();
+    assert!(assistant.extended());
+    let document: i64 = sqlx::query_scalar(
+        "WITH doc AS (
+            INSERT INTO evidence_documents
+                (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+            VALUES ($1, 'Report', 'internal', 'manager', 'manager', 'report')
+            RETURNING id
+         )
+         INSERT INTO evidence_document_versions
+             (workspace_id, document_id, version, content_digest, size_bytes, content_type,
+              file_name, uploaded_by_member_id, request_id)
+         SELECT $1, id, 1, repeat('a', 64), 1024, 'application/pdf', 'report.pdf', 'manager', 'version'
+         FROM doc RETURNING document_id",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let publish = send(
+        &app,
+        Method::POST,
+        "/api/trust-center/documents",
+        Credentials::None,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "manager",
+            "documentId": document.to_string(), "requestId": "publish",
+            "confirmNonPublicDisclosure": true
+        })),
+    );
+    let published = assistant
+        .clone()
+        .changing("publish_trust_center_document", publish)
+        .await;
+    assert_eq!(published.status, StatusCode::CREATED, "{}", published.text);
+    let publication = published.body["document"]["id"].as_str().unwrap();
+    let (failed, text) = call(
+        &app,
+        writer,
+        "update_trust_center_document",
+        json!({
+            "trust_center_document_id": publication,
+            "public_title": "Revised report",
+            "idempotency_key": "report-title"
+        }),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap()["document"]["publicTitle"],
+        "Revised report"
+    );
+    let withdrawn = assistant
+        .changing(
+            "withdraw_trust_center_document",
+            send(
+                &app,
+                Method::POST,
+                &format!("/api/trust-center/documents/{publication}/withdraw"),
+                Credentials::None,
+                Some(json!({"workspaceId": workspace, "memberId": "manager"})),
+            ),
+        )
+        .await;
+    assert_eq!(withdrawn.status, StatusCode::OK, "{}", withdrawn.text);
+    assert_eq!(withdrawn.body["document"]["status"], "withdrawn");
 }
 
 #[tokio::test]
