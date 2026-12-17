@@ -206,6 +206,7 @@ impl Default for Settings {
 
 /// The token settings from the environment. An invalid value stops the server at startup.
 pub fn configure() -> io::Result<Settings> {
+    rotation_key()?;
     configure_from(&setting)
 }
 
@@ -892,6 +893,25 @@ async fn guarded(
     Ok(Guarded::Current(tx, Box::new(token)))
 }
 
+// Replicas sharing the encryption secret can recover across restarts. Without
+// a configured secret a retry must reach the same running process.
+fn rotation_key() -> io::Result<&'static hmac::Key> {
+    static KEY: std::sync::OnceLock<io::Result<hmac::Key>> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| {
+        if let Some(secret) = crate::server_secret::configure()? {
+            return Ok(secret.hmac_key(crate::server_secret::HmacPurpose::ServiceRotation));
+        }
+        let mut bytes = [0u8; SECRET_BYTES];
+        getrandom::fill(&mut bytes)
+            .map_err(|_| io::Error::other("Could not initialize rotation recovery"))?;
+        let key = hmac::Key::new(hmac::HMAC_SHA256, &bytes);
+        crate::secret_wipe::wipe_bytes(&mut bytes);
+        Ok(key)
+    })
+    .as_ref()
+    .map_err(|err| io::Error::new(err.kind(), err.to_string()))
+}
+
 // The issuer retains only a random salt and the usual verifier. The caller
 // supplies both the original bearer secret and an independent random nonce.
 // The salt is never returned, even in the administrator's register.
@@ -900,13 +920,18 @@ fn replacement_secret(
     request_id: &str,
     salt: &str,
     expires_on: NaiveDate,
-) -> String {
-    let key = hmac::Key::new(hmac::HMAC_SHA256, old.secret.as_bytes());
+) -> Result<String, AppError> {
+    let server = rotation_key().map_err(|_| AppError::internal(ErrorCode::TokenUnavailable))?;
+    let binding = hmac::sign(server, old.secret.as_bytes());
+    let key = hmac::Key::new(hmac::HMAC_SHA256, binding.as_ref());
     let message = format!(
         "open-compliance/service-rotation/v1/{}/{request_id}/{salt}/{expires_on}",
         old.public_id
     );
-    crate::canonical_json::hex_lower(hmac::sign(&key, message.as_bytes()))
+    Ok(crate::canonical_json::hex_lower(hmac::sign(
+        &key,
+        message.as_bytes(),
+    )))
 }
 
 pub fn mint_recoverable(
@@ -920,7 +945,7 @@ pub fn mint_recoverable(
         secret: salt,
         ..
     } = draw()?;
-    let secret = replacement_secret(&old, request_id, &salt, expires_on);
+    let secret = replacement_secret(&old, request_id, &salt, expires_on)?;
     Ok((
         Minted {
             value: format!("{VALUE_PREFIX}{public_id}_{secret}"),
@@ -956,10 +981,11 @@ async fn recover_rotation(
     .fetch_optional(conn)
     .await
     .map_err(token_unavailable)?;
-    Ok(next.and_then(|(public_id, verifier, salt)| {
-        let secret = replacement_secret(old, request_id, &salt, expires_on);
-        proves(&secret, &verifier).then(|| format!("{VALUE_PREFIX}{public_id}_{secret}"))
-    }))
+    let Some((public_id, verifier, salt)) = next else {
+        return Ok(None);
+    };
+    let secret = replacement_secret(old, request_id, &salt, expires_on)?;
+    Ok(proves(&secret, &verifier).then(|| format!("{VALUE_PREFIX}{public_id}_{secret}")))
 }
 
 /// Refuses a token that holds the route's scope for a record the scope does not name, such as a

@@ -395,6 +395,16 @@ async fn a_push_token_names_its_rules_and_only_rules_of_its_workspace() {
     .await;
     assert_eq!(created.status, StatusCode::OK);
     let account = created.body["token"]["serviceAccountId"].as_str().unwrap();
+    let report = result("db-1", "passed", complete(), 1);
+    let first = push_value(
+        &app,
+        created.body["value"].as_str().unwrap(),
+        RULE_A,
+        "retry-rotation",
+        &report,
+    )
+    .await;
+    assert_eq!(first.status, StatusCode::CREATED, "{}", first.text);
     let rotated = send(
         &app,
         Method::POST,
@@ -405,7 +415,12 @@ async fn a_push_token_names_its_rules_and_only_rules_of_its_workspace() {
     .await;
     assert_eq!(rotated.status, StatusCode::OK);
     let next = rotated.body["value"].as_str().unwrap();
-    let report = result("db-1", "passed", complete(), 1);
+    let replay = push_value(&app, next, RULE_A, "retry-rotation", &report).await;
+    assert_eq!(replay.status, StatusCode::OK, "{}", replay.text);
+    assert_eq!(replay.body["resultId"], first.body["resultId"]);
+    let count:i64=sqlx::query_scalar("SELECT count(*) FROM custom_rule_results WHERE workspace_id=$1 AND idempotency_key='retry-rotation'")
+        .bind(&workspace).fetch_one(&pool).await.unwrap();
+    assert_eq!(count, 1);
     assert_eq!(
         push_value(&app, next, RULE_A, "granted", &report)
             .await

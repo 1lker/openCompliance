@@ -1028,6 +1028,23 @@ async fn service_lifecycle() {
     );
     assert!(current.body["token"]["lastRotatedAt"].is_string());
     assert!(issued_value.starts_with(current.body["token"]["hint"].as_str().unwrap()));
+    // Keep the successor valid and current, but age the recovery window alone.
+    let age = "UPDATE api_tokens SET created_at = statement_timestamp() - make_interval(mins => $2)
+               WHERE workspace_id=$1 AND service_account_id=$3 AND NOT replaced";
+    for (minutes, expected) in [(6, StatusCode::UNAUTHORIZED), (0, StatusCode::OK)] {
+        sqlx::query(age)
+            .bind(&workspace)
+            .bind(minutes)
+            .bind(account.parse::<i64>().unwrap())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let retry = send(&app, Method::POST, rotate, bearer, Some(request.clone())).await;
+        assert_eq!(retry.status, expected);
+        if minutes == 6 {
+            assert_eq!(retry.error(), "api_token_revoked");
+        }
+    }
     let original = bearer;
     let bearer = Credentials::Token(issued_value);
     sqlx::query("DELETE FROM workspace_members WHERE workspace_id=$1 AND member_id='creator'")
@@ -1104,6 +1121,26 @@ async fn service_lifecycle() {
     assert_eq!(listed.body["tokens"].as_array().unwrap().len(), 1);
     assert_eq!(listed.body["tokens"][0]["createdBy"]["id"], "creator");
     assert_eq!(listed.body["tokens"][0]["serviceAccountId"], account);
+    let final_request = json!({"expiresOn":expiry,"requestId":"8e38d27d811c461da37af22d1e32cb08"});
+    let last = send(
+        &app,
+        Method::POST,
+        rotate,
+        next,
+        Some(final_request.clone()),
+    )
+    .await;
+    assert_eq!(last.status, StatusCode::OK);
+    let retry = send(
+        &app,
+        Method::POST,
+        rotate,
+        next,
+        Some(final_request.clone()),
+    )
+    .await;
+    assert_eq!(retry.status, StatusCode::OK);
+    assert!(last.body["value"] == retry.body["value"]);
     let revoked = send(
         &app,
         Method::POST,
@@ -1113,6 +1150,21 @@ async fn service_lifecycle() {
     )
     .await;
     assert_eq!(revoked.status, StatusCode::OK);
+    let recovery = send(&app, Method::POST, rotate, next, Some(final_request)).await;
+    assert_eq!(recovery.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(recovery.error(), "api_token_revoked");
+    assert_eq!(
+        send(
+            &app,
+            Method::GET,
+            STATUS,
+            Credentials::Token(last.body["value"].as_str().unwrap()),
+            None
+        )
+        .await
+        .error(),
+        "api_token_revoked"
+    );
     assert_eq!(
         send(&app, Method::GET, STATUS, next, None).await.error(),
         "api_token_revoked"

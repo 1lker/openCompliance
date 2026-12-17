@@ -93,7 +93,7 @@ pub async fn list(
 
     let scope = viewer_scope(&member);
     let (scope_predicate, scope_member): (String, Option<&str>) = match scope {
-        ViewerScope::Workspace => ("($10::text IS NULL OR TRUE)".to_owned(), None),
+        ViewerScope::Workspace => ("$10::text IS NOT NULL".to_owned(), Some(&member.member_id)),
         ViewerScope::Participant(id) => ("c.requester_member_id = $10".to_owned(), Some(id)),
         ViewerScope::Reviewer(id) => (reviewer_sampled_sql("$10"), Some(id)),
     };
@@ -938,9 +938,14 @@ pub async fn approve(
         .await?;
     }
 
-    let mut change = fetch_change(&mut tx, &member.workspace_id, locked.id)
-        .await?
-        .ok_or_else(not_found)?;
+    let mut change = fetch_change(
+        &mut tx,
+        &member.workspace_id,
+        locked.id,
+        Some(&member.member_id),
+    )
+    .await?
+    .ok_or_else(not_found)?;
     people::as_seen_by(member.role, std::slice::from_mut(&mut change));
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeRecordResponse {
@@ -1041,9 +1046,14 @@ pub async fn reject(
         .await?;
     }
 
-    let mut change = fetch_change(&mut tx, &member.workspace_id, locked.id)
-        .await?
-        .ok_or_else(not_found)?;
+    let mut change = fetch_change(
+        &mut tx,
+        &member.workspace_id,
+        locked.id,
+        Some(&member.member_id),
+    )
+    .await?
+    .ok_or_else(not_found)?;
     people::as_seen_by(member.role, std::slice::from_mut(&mut change));
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeRecordResponse {
@@ -1220,9 +1230,14 @@ pub async fn implement(
         .await?;
     }
 
-    let mut change = fetch_change(&mut tx, &member.workspace_id, locked.id)
-        .await?
-        .ok_or_else(not_found)?;
+    let mut change = fetch_change(
+        &mut tx,
+        &member.workspace_id,
+        locked.id,
+        Some(&member.member_id),
+    )
+    .await?
+    .ok_or_else(not_found)?;
     people::as_seen_by(member.role, std::slice::from_mut(&mut change));
     let evidence_documents = fetch_evidence_documents(&mut tx, &member, locked.id).await?;
     tx.commit().await.map_err(database_unavailable)?;
@@ -1340,9 +1355,14 @@ pub async fn close(
         .await?;
     }
 
-    let mut change = fetch_change(&mut tx, &member.workspace_id, locked.id)
-        .await?
-        .ok_or_else(not_found)?;
+    let mut change = fetch_change(
+        &mut tx,
+        &member.workspace_id,
+        locked.id,
+        Some(&member.member_id),
+    )
+    .await?
+    .ok_or_else(not_found)?;
     people::as_seen_by(member.role, std::slice::from_mut(&mut change));
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(ChangeRecordResponse {

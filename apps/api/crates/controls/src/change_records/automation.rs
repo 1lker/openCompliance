@@ -156,7 +156,7 @@ pub async fn record(
         if saved_digest != request_digest {
             return Err(conflict(ErrorCode::IdempotencyKeyReused));
         }
-        let change = fetch_change(&mut tx, &token.workspace_id, existing_id)
+        let change = fetch_change(&mut tx, &token.workspace_id, existing_id, None)
             .await?
             .ok_or_else(not_found)?;
         tx.commit().await.map_err(database_unavailable)?;
@@ -341,7 +341,7 @@ pub async fn record(
         }
     };
 
-    let change = fetch_change(&mut tx, &token.workspace_id, final_id)
+    let change = fetch_change(&mut tx, &token.workspace_id, final_id, None)
         .await?
         .ok_or_else(not_found)?;
     tx.commit().await.map_err(database_unavailable)?;
