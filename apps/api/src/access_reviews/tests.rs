@@ -1073,6 +1073,54 @@ async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
     let (status, replay) = fixture.start("live", input).await;
     assert_eq!(status, StatusCode::OK, "{replay}");
     assert_eq!(replay["accounts"], detail["accounts"]);
+
+    // The example can fill only an absent configuration, never replace a real account list.
+    use open_compliance_connectors::{
+        connector_contract::Provider,
+        connector_inventory::{Health, RunCoverage, accounts::Reader},
+    };
+    let mut db = fixture.pool.acquire().await.unwrap();
+    for provider in [Provider::Okta, Provider::Entra, Provider::Aws] {
+        let real = Reader::open(
+            &mut db,
+            access::WORKSPACE,
+            provider,
+            Some(vec!["tenant".into()]),
+            true,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(!real.example);
+        assert!(real.example_accounts().is_none());
+    }
+    for (workspace, enabled) in [
+        (fixture.workspace.as_str(), true),
+        (access::WORKSPACE, false),
+    ] {
+        assert!(
+            Reader::open(&mut db, workspace, Provider::Okta, None, enabled)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+    let mut example = Reader::open(&mut db, access::WORKSPACE, Provider::Okta, None, true)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(example.example);
+    for (health, coverage, available) in [
+        (Health::Healthy, Some(RunCoverage::Complete), true),
+        (Health::Healthy, Some(RunCoverage::Incomplete), false),
+        (Health::Healthy, None, false),
+        (Health::Degraded, Some(RunCoverage::Complete), false),
+        (Health::Failing, Some(RunCoverage::Complete), false),
+    ] {
+        example.source.health = health;
+        example.source.coverage = coverage;
+        assert_eq!(example.example_accounts().is_some(), available);
+    }
 }
 
 async fn connected_identities_cannot_decide_or_complete_their_own_access() {

@@ -44,7 +44,7 @@ impl Reader {
         configured: Option<Vec<String>>,
         approval_example: bool,
     ) -> Result<Option<Self>, sqlx::Error> {
-        let example = approval_example && workspace == access::WORKSPACE;
+        let example = approval_example && workspace == access::WORKSPACE && configured.is_none();
         if !READERS.contains(&provider) || (!example && configured.is_none()) {
             return Ok(None);
         }

@@ -24,8 +24,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { ContentStack, InlineRow, TightStack, Tile } from "../ui/layout";
-import { CONNECTOR_HEALTH_FORMS, ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { COVERAGE_FORMS, CoverageText } from "../ui/status/CoverageText";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { CoverageText } from "../ui/status/CoverageText";
 import { Mark } from "../ui/marks/Mark";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -274,20 +274,20 @@ export default function StartAccessReviewDrawer({
             <CheckboxListItem key={id} value={id} label={systemLabel(id)} isLoading />
           ))}
           {inventory.data?.map(({ provider: id, health, coverage }) => {
-            const lastRun = coverage === "complete" ? "collected" : coverage === "incomplete" ? "partly_collected" : "not_started";
+            const unhealthy = health === "degraded" || health === "failing";
+            const hasDetail = health !== "healthy" || coverage !== "complete" || failed.includes(id);
             return (
               <CheckboxListItem key={id} value={id} aria-label={systemLabel(id)}
                 label={<Mark kind="connector" id={id} inline>{systemLabel(id)}</Mark>}
-                description={(
+                description={hasDetail && (
                   <InlineRow>
-                    {health === "healthy" || health === "unchecked" ? (
-                      <>
-                        <Text type="supporting">{CONNECTOR_HEALTH_FORMS[health === "healthy" ? "verified" : "configured"].label}</Text>
-                        <CoverageText coverage={lastRun} />
-                      </>
-                    ) : (
-                      <ConnectorHealthText state={health === "disconnected" ? "not_configured" : health} size="supporting"
-                        reason={COVERAGE_FORMS[lastRun].label} />
+                    {unhealthy && <ConnectorHealthText state={health} size="supporting" />}
+                    {health === "unchecked" && (
+                      <ConnectorHealthText state="configured" reason={t("notCheckedYet")} size="supporting" appearance="plain" />
+                    )}
+                    {coverage !== "complete" && (
+                      <CoverageText coverage={coverage === "incomplete" ? "partly_collected" : "not_started"}
+                        appearance={unhealthy ? "plain" : "badge"} />
                     )}
                     {failed.includes(id) && <Text type="supporting">{t("accountsFailed")}</Text>}
                   </InlineRow>

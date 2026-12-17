@@ -1,7 +1,7 @@
 import { translate } from "../../i18n/controlsFrameworks";
 import type { ReactNode } from "react";
 import type { ConnectorHealth } from "../../api";
-import { formOf, StatusMark, type BadgeTone, type StatusTextSize } from "./StatusMark";
+import { formOf, StatusMark, type BadgeTone, type StatusAppearance, type StatusTextSize } from "./StatusMark";
 
 /** The connection states the kit draws: the API's health, plus a connection that is failing. */
 export type ConnectionHealthState = ConnectorHealth | "failing";
@@ -28,13 +28,14 @@ export const CONNECTOR_HEALTH_FORMS: Record<ConnectionHealthState, HealthForm> =
   failing: { get label() { return NEEDS_ATTENTION.label; }, form: "badge", tone: "error" },
 };
 
-export function ConnectorHealthText({ state, reason, size }: {
+export function ConnectorHealthText({ state, reason, size, appearance }: {
   state: ConnectionHealthState;
   reason?: ReactNode;
   size?: StatusTextSize;
+  appearance?: StatusAppearance;
 }) {
   const health: HealthForm = formOf(CONNECTOR_HEALTH_FORMS, state);
   return health.form === "badge"
     ? <StatusMark form="badge" tone={health.tone} label={health.label} detail={reason} size={size} />
-    : <StatusMark form={health.form} label={health.label} detail={reason} size={size} />;
+    : <StatusMark form={health.form} appearance={appearance} label={health.label} detail={reason} size={size} />;
 }
