@@ -32,6 +32,8 @@ export const auditEngagementKeys = {
     ["audit-request-lists", ...sessionScopeKey(access), listId] as const,
   iso27001Soa: (access: WorkspaceAccess, engagementId: string, soaVersionId: string) =>
     [...auditEngagementKeys.all(access), engagementId, "iso27001-soa", soaVersionId] as const,
+  responsibilities: (access: WorkspaceAccess, engagementId: string) =>
+    [...auditEngagementKeys.all(access), engagementId, "responsibilities"] as const,
   riskSnapshot: (access: WorkspaceAccess, engagementId: string, snapshotId: string) =>
     [...auditEngagementKeys.all(access), engagementId, "risk-snapshot", snapshotId] as const,
 };

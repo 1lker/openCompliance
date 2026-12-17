@@ -1925,5 +1925,8 @@
   "remediation": "Intervento correttivo",
   "sourceAndLicence": "Origine e licenza",
   "outline": "Struttura",
-  "packFile": "File del pacchetto"
+  "packFile": "File del pacchetto",
+  "defaultAssigneeHoldsResponsibility": "Ha la responsabilità di {{name}}",
+  "defaultAssigneeIsControlAssignee": "Assegnatario delle evidenze di questo controllo",
+  "defaultAssigneeOwnsControl": "Responsabile di questo controllo"
 }

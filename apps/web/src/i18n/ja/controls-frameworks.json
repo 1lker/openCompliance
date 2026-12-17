@@ -1883,5 +1883,8 @@
   "remediation": "改善対応",
   "sourceAndLicence": "出典とライセンス",
   "outline": "概要",
-  "packFile": "パックファイル"
+  "packFile": "パックファイル",
+  "defaultAssigneeHoldsResponsibility": "「{{name}}」の責任者",
+  "defaultAssigneeIsControlAssignee": "このコントロールの証跡担当者",
+  "defaultAssigneeOwnsControl": "このコントロールの責任者"
 }

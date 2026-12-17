@@ -457,7 +457,11 @@
     "work_marked_not_relevant": "Marked not relevant",
     "workspace_logo_changed": "Workspace logo changed",
     "workspace_name_changed": "Workspace name changed",
-    "workspace_website_changed": "Workspace website changed"
+    "workspace_website_changed": "Workspace website changed",
+    "program_responsibility_holder_changed": "Responsibility holder changed",
+    "audit_responsibilities_selected": "Responsibilities shared with the audit team",
+    "audit_responsibilities_removed": "Responsibilities no longer shared with the audit team",
+    "audit_responsibilities_read": "Shared responsibilities viewed"
   },
   "evidenceClass": "Evidence class",
   "evidenceRequest": "Evidence request",
@@ -685,5 +689,9 @@
   "withdrawnRecord": "Record was withdrawn from the engagement",
   "workspace": "Workspace",
   "workspaceAPITokens": "Workspace API tokens",
-  "you": "You"
+  "you": "You",
+  "responsibilityTookOver": "{{responsibility}}: {{name}} took over from {{previous}}",
+  "responsibilityNamed": "{{responsibility}}: {{name}} became the holder",
+  "responsibilityLeft": "{{responsibility}}: {{name}} no longer holds it",
+  "responsibilityNoHolder": "{{responsibility}}: no holder"
 }

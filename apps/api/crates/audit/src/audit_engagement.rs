@@ -88,6 +88,7 @@ pub mod programme;
 mod prowler;
 mod queries;
 pub mod requests;
+pub mod responsibilities;
 pub mod risk_snapshots;
 pub mod risks;
 mod selected;

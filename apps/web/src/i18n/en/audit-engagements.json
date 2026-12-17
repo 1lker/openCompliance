@@ -1635,5 +1635,36 @@
   "panelSections": {
     "rule": "Rule"
   },
-  "opensOffboardingRecord": "opens the offboarding record"
+  "opensOffboardingRecord": "opens the offboarding record",
+  "responsibilities": {
+    "title": "Responsibilities",
+    "notShared": "Not shared with the audit team",
+    "notSharedHint": "Share who answers for each part of the program during this audit period.",
+    "share": "Share responsibilities",
+    "sharedToast": "Responsibilities shared with the audit team",
+    "removedToast": "Responsibilities no longer shared",
+    "shareFailed": "Could not share the responsibilities. Try again.",
+    "removeFailed": "Could not stop sharing. Try again.",
+    "closed": "This engagement is closed, so what it shares cannot change.",
+    "loading": "Loading responsibilities",
+    "loadFailed": "Could not load the responsibilities",
+    "responsibility": "Responsibility",
+    "holder": "Holder",
+    "holderOn": "Holder on {{date}}",
+    "since": "Since",
+    "sinceDate": "since {{date}}",
+    "noHolder": "No holder",
+    "changes": "Holder changes in the period",
+    "noChanges": "No holder changed between {{from}} and {{until}}.",
+    "when": "When",
+    "change": "Change",
+    "tookOver": "{{name}} took over from {{previous}}",
+    "named": "{{name}} became the holder",
+    "left": "{{name}} stopped holding it",
+    "leftEmpty": "Left without a holder",
+    "more": "More actions for responsibilities",
+    "stopSharing": "Stop sharing",
+    "stopTitle": "Stop sharing responsibilities with the audit team?",
+    "stopHint": "The audit team will no longer see who holds each responsibility. You can share them again while the engagement is open."
+  }
 }

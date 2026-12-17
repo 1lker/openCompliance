@@ -128,6 +128,7 @@ import {
   ReviewerFeedbackForms,
   type FeedbackDrawerKind,
 } from "./ReviewerFeedbackForms";
+import EngagementResponsibilities from "./EngagementResponsibilities";
 import SelectedIsoSoaSection from "./SelectedIsoSoaSection";
 import SelectedRiskSnapshotsSection from "./SelectedRiskSnapshotsSection";
 import SetAuditTypeDialog from "./SetAuditTypeDialog";
@@ -1601,6 +1602,9 @@ export function EngagementDetailSheet({
   const hasIsoSoaSection = Boolean(selectedIsoSoa || (canAddEvidence && isIso27001Engagement));
   const hasRiskSnapshotsSection = selectedRiskSnapshots.length > 0 || (canAddEvidence && isIso27001Engagement);
   const hasGitHubWindowSection = canReadPinned && (access.role === "operator" || Boolean(detail.githubWindowSample));
+  const responsibilitiesShared = canReadPinned && detail.responsibilitiesShared === true;
+  const canShareResponsibilities = canManageProgram && !locked;
+  const hasResponsibilitiesSection = responsibilitiesShared || canShareResponsibilities;
   const hasPinnedPoliciesOrScope = Boolean(
     pinnedPolicies.length > 0
     || pinnedPolicyRosters.length > 0
@@ -1609,6 +1613,7 @@ export function EngagementDetailSheet({
     || (engagement.assuranceChanges && engagement.assuranceChanges.length > 0)
     || hasIsoSoaSection
     || hasRiskSnapshotsSection
+    || hasResponsibilitiesSection
     || pinnedStatement
     || Boolean(detail.githubWindowSample),
   );
@@ -2393,6 +2398,19 @@ export function EngagementDetailSheet({
                 engagementId={engagement.id}
                 list={processingExports}
                 canRemove={canManageProgram && !locked}
+                onAuthFailure={onAuthFailure}
+              />
+            )}
+
+            {hasResponsibilitiesSection && (
+              <EngagementResponsibilities
+                key={`responsibilities:${engagement.id}`}
+                access={access}
+                engagementId={engagement.id}
+                shared={responsibilitiesShared}
+                canManage={canShareResponsibilities}
+                onChanged={refreshDetail}
+                onEngagementMissing={refreshDetail}
                 onAuthFailure={onAuthFailure}
               />
             )}

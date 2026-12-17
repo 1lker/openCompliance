@@ -457,7 +457,11 @@
     "work_marked_not_relevant": "İlgisiz olarak işaretlendi",
     "workspace_logo_changed": "Çalışma alanının logosu değiştirildi",
     "workspace_name_changed": "Çalışma alanının adı değiştirildi",
-    "workspace_website_changed": "Çalışma alanının web sitesi değiştirildi"
+    "workspace_website_changed": "Çalışma alanının web sitesi değiştirildi",
+    "program_responsibility_holder_changed": "Sorumluluk sahibi değişti",
+    "audit_responsibilities_selected": "Sorumluluklar denetim ekibiyle paylaşıldı",
+    "audit_responsibilities_removed": "Sorumlulukların denetim ekibiyle paylaşımı durduruldu",
+    "audit_responsibilities_read": "Paylaşılan sorumluluklar görüntülendi"
   },
   "evidenceClass": "Kanıt sınıfı",
   "evidenceRequest": "Kanıt talebi",
@@ -685,5 +689,9 @@
   "withdrawnRecord": "Kayıt denetimden çekildi",
   "workspace": "Çalışma alanı",
   "workspaceAPITokens": "Çalışma alanının API anahtarları",
-  "you": "Siz"
+  "you": "Siz",
+  "responsibilityTookOver": "{{responsibility}}: {{name}}, {{previous}} yerine devraldı",
+  "responsibilityNamed": "{{responsibility}}: {{name}} sorumluluğu üstlendi",
+  "responsibilityLeft": "{{responsibility}}: {{name}} artık sorumlu değil",
+  "responsibilityNoHolder": "{{responsibility}}: sorumlu yok"
 }

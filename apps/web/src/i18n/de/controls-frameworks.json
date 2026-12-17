@@ -1883,5 +1883,8 @@
   "remediation": "Behebung",
   "sourceAndLicence": "Quelle und Lizenz",
   "outline": "Gliederung",
-  "packFile": "Paketdatei"
+  "packFile": "Paketdatei",
+  "defaultAssigneeHoldsResponsibility": "Trägt die Verantwortung für {{name}}",
+  "defaultAssigneeIsControlAssignee": "Für Nachweise dieser Kontrolle zuständig",
+  "defaultAssigneeOwnsControl": "Eigentümer dieser Kontrolle"
 }

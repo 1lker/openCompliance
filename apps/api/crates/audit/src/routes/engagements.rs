@@ -305,6 +305,22 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
+            "/audit-engagements/{id}/responsibilities",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::responsibilities::read,
+            )
+            .put(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::responsibilities::share,
+            )
+            .delete(
+                Members(MANAGE_PROGRAM),
+                audit_engagement::responsibilities::unshare,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/audit-engagements/{id}/risk-snapshots",
             route_guard::post(
                 Members(MANAGE_PROGRAM),

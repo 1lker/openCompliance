@@ -457,7 +457,11 @@
     "work_marked_not_relevant": "Als niet relevant gemarkeerd",
     "workspace_logo_changed": "Logo van werkruimte gewijzigd",
     "workspace_name_changed": "Naam van werkruimte gewijzigd",
-    "workspace_website_changed": "Website van werkruimte gewijzigd"
+    "workspace_website_changed": "Website van werkruimte gewijzigd",
+    "program_responsibility_holder_changed": "Houder van verantwoordelijkheid gewijzigd",
+    "audit_responsibilities_selected": "Verantwoordelijkheden gedeeld met het auditteam",
+    "audit_responsibilities_removed": "Verantwoordelijkheden niet meer gedeeld met het auditteam",
+    "audit_responsibilities_read": "Gedeelde verantwoordelijkheden bekeken"
   },
   "evidenceClass": "Bewijsklasse",
   "evidenceRequest": "Bewijsverzoek",
@@ -685,5 +689,9 @@
   "withdrawnRecord": "Record uit de auditopdracht teruggetrokken",
   "workspace": "Werkruimte",
   "workspaceAPITokens": "API-tokens van de werkruimte",
-  "you": "Jij"
+  "you": "Jij",
+  "responsibilityTookOver": "{{responsibility}}: {{name}} nam het over van {{previous}}",
+  "responsibilityNamed": "{{responsibility}}: {{name}} is nu de houder",
+  "responsibilityLeft": "{{responsibility}}: {{name}} is niet langer de houder",
+  "responsibilityNoHolder": "{{responsibility}}: geen houder"
 }

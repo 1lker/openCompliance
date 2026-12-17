@@ -457,7 +457,11 @@
     "work_marked_not_relevant": "関連なしに設定",
     "workspace_logo_changed": "ワークスペースのロゴを変更",
     "workspace_name_changed": "ワークスペース名を変更",
-    "workspace_website_changed": "ワークスペースのウェブサイトを変更"
+    "workspace_website_changed": "ワークスペースのウェブサイトを変更",
+    "program_responsibility_holder_changed": "責任者を変更",
+    "audit_responsibilities_selected": "責任分担を監査チームに共有",
+    "audit_responsibilities_removed": "責任分担の監査チームへの共有を停止",
+    "audit_responsibilities_read": "共有された責任分担を閲覧"
   },
   "evidenceClass": "証拠区分",
   "evidenceRequest": "証拠の提出依頼",
@@ -685,5 +689,9 @@
   "withdrawnRecord": "監査案件から記録を撤回済み",
   "workspace": "ワークスペース",
   "workspaceAPITokens": "ワークスペースのAPIトークン",
-  "you": "自分"
+  "you": "自分",
+  "responsibilityTookOver": "{{responsibility}}：{{previous}} から {{name}} に交代",
+  "responsibilityNamed": "{{responsibility}}：{{name}} が責任者に就任",
+  "responsibilityLeft": "{{responsibility}}：{{name}} が責任者から外れました",
+  "responsibilityNoHolder": "{{responsibility}}：責任者なし"
 }

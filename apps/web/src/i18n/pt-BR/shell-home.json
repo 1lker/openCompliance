@@ -1220,7 +1220,11 @@
     "policy_signatory_removed": "removeu o signatário da política",
     "policy_approval_recorded": "registrou a aprovação da política",
     "policy_signature_viewed": "visualizou a política para assinatura",
-    "policy_revision_signed": "assinou a revisão da política"
+    "policy_revision_signed": "assinou a revisão da política",
+    "program_responsibility_holder_changed": "alterou o titular de uma responsabilidade",
+    "audit_responsibilities_selected": "compartilhou as responsabilidades com a equipe de auditoria",
+    "audit_responsibilities_removed": "deixou de compartilhar as responsabilidades com a equipe de auditoria",
+    "audit_responsibilities_read": "visualizou as responsabilidades compartilhadas"
   },
   "targeted": {
     "policy_revision_recorded": "registrou um rascunho de <target/>",
@@ -1584,7 +1588,11 @@
     "policy_signatory_removed": "removeu o signatário da política <target/>",
     "policy_approval_recorded": "registrou a aprovação da política <target/>",
     "policy_signature_viewed": "visualizou a política para assinatura em <target/>",
-    "policy_revision_signed": "assinou a revisão da política em <target/>"
+    "policy_revision_signed": "assinou a revisão da política em <target/>",
+    "program_responsibility_holder_changed": "alterou o titular de <target/>",
+    "audit_responsibilities_selected": "compartilhou as responsabilidades com a equipe de auditoria em <target/>",
+    "audit_responsibilities_removed": "deixou de compartilhar as responsabilidades com a equipe de auditoria em <target/>",
+    "audit_responsibilities_read": "visualizou as responsabilidades compartilhadas em <target/>"
   },
   "activity": {
     "setup": "configurou o espaço de trabalho",

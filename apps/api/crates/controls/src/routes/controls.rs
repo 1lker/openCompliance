@@ -147,6 +147,13 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
+            "/controls/{id}/evidence-request-default",
+            route_guard::get(
+                Members(OWN_CONTROLS),
+                control_register::responsibilities::defaults::evidence_request_default,
+            ),
+        )
+        .route(
             "/controls/{id}/evidence-requests/{evidence_request_id}/submit",
             route_guard::post(
                 Members(ASSIGNED_WORK.or(&[Role::Participant])),

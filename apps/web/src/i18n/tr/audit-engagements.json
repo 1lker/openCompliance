@@ -1635,5 +1635,36 @@
   "panelSections": {
     "rule": "Kural"
   },
-  "opensOffboardingRecord": "işten çıkış kaydını açar"
+  "opensOffboardingRecord": "işten çıkış kaydını açar",
+  "responsibilities": {
+    "title": "Sorumluluklar",
+    "notShared": "Denetim ekibiyle paylaşılmıyor",
+    "notSharedHint": "Bu denetim döneminde programın her bölümünden kimin sorumlu olduğunu paylaşın.",
+    "share": "Sorumlulukları paylaş",
+    "sharedToast": "Sorumluluklar denetim ekibiyle paylaşıldı",
+    "removedToast": "Sorumluluklar artık paylaşılmıyor",
+    "shareFailed": "Sorumluluklar paylaşılamadı. Yeniden deneyin.",
+    "removeFailed": "Paylaşım durdurulamadı. Yeniden deneyin.",
+    "closed": "Bu denetim çalışması kapalı, bu yüzden paylaştıkları değiştirilemez.",
+    "loading": "Sorumluluklar yükleniyor",
+    "loadFailed": "Sorumluluklar yüklenemedi",
+    "responsibility": "Sorumluluk",
+    "holder": "Sorumlu",
+    "holderOn": "{{date}} tarihindeki sorumlu",
+    "since": "Başlangıç",
+    "sinceDate": "{{date}} tarihinden beri",
+    "noHolder": "Sorumlu yok",
+    "changes": "Dönemdeki sorumlu değişiklikleri",
+    "noChanges": "{{from}} ile {{until}} arasında sorumlu değişmedi.",
+    "when": "Zaman",
+    "change": "Değişiklik",
+    "tookOver": "{{name}}, {{previous}} yerine devraldı",
+    "named": "{{name}} sorumluluğu üstlendi",
+    "left": "{{name}} artık sorumlu değil",
+    "leftEmpty": "Sorumlusuz bırakıldı",
+    "more": "Sorumluluklar için diğer işlemler",
+    "stopSharing": "Paylaşımı durdur",
+    "stopTitle": "Sorumlulukların denetim ekibiyle paylaşımı durdurulsun mu?",
+    "stopHint": "Denetim ekibi her sorumluluğun kimde olduğunu artık göremez. Denetim çalışması açıkken yeniden paylaşabilirsiniz."
+  }
 }

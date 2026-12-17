@@ -1220,7 +1220,11 @@
     "policy_signatory_removed": "a retiré un signataire de politique",
     "policy_approval_recorded": "a enregistré l’approbation d’une politique",
     "policy_signature_viewed": "a consulté une politique pour signature",
-    "policy_revision_signed": "a signé une révision de politique"
+    "policy_revision_signed": "a signé une révision de politique",
+    "program_responsibility_holder_changed": "a changé le titulaire d’une responsabilité",
+    "audit_responsibilities_selected": "a partagé les responsabilités avec l’équipe d’audit",
+    "audit_responsibilities_removed": "a cessé de partager les responsabilités avec l’équipe d’audit",
+    "audit_responsibilities_read": "a consulté les responsabilités partagées"
   },
   "targeted": {
     "policy_revision_recorded": "a enregistré un brouillon de <target/>",
@@ -1584,7 +1588,11 @@
     "policy_signatory_removed": "a retiré un signataire de politique · <target/>",
     "policy_approval_recorded": "a enregistré l’approbation d’une politique · <target/>",
     "policy_signature_viewed": "a consulté une politique pour signature · <target/>",
-    "policy_revision_signed": "a signé une révision de politique · <target/>"
+    "policy_revision_signed": "a signé une révision de politique · <target/>",
+    "program_responsibility_holder_changed": "a changé le titulaire de <target/>",
+    "audit_responsibilities_selected": "a partagé les responsabilités avec l’équipe d’audit · <target/>",
+    "audit_responsibilities_removed": "a cessé de partager les responsabilités avec l’équipe d’audit · <target/>",
+    "audit_responsibilities_read": "a consulté les responsabilités partagées · <target/>"
   },
   "activity": {
     "setup": "a configuré l’espace de travail",

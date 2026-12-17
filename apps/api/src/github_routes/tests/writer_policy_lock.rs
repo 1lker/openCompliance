@@ -64,7 +64,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 232] {
+fn writers() -> [Writer; 234] {
     [
         Writer {
             name: "start an access review",
@@ -2055,6 +2055,20 @@ fn writers() -> [Writer; 232] {
             path: "/api/audit-engagements/1/risk-snapshots/1",
             body: |_, _| json!({}),
             event: Some("audit_risk_snapshot_removed"),
+        },
+        Writer {
+            name: "share the responsibilities with an engagement",
+            method: Method::PUT,
+            path: "/api/audit-engagements/1/responsibilities",
+            body: |workspace, member| json!({"workspaceId": workspace, "memberId": member}),
+            event: Some("audit_responsibilities_selected"),
+        },
+        Writer {
+            name: "stop sharing the responsibilities with an engagement",
+            method: Method::DELETE,
+            path: "/api/audit-engagements/1/responsibilities",
+            body: |_, _| json!({}),
+            event: Some("audit_responsibilities_removed"),
         },
         Writer {
             name: "correct a scope entry's first in-scope day",
