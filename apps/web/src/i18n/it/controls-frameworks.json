@@ -1910,5 +1910,20 @@
   "chooseScope": "Scegliere almeno una voce dell’ambito.",
   "scopeEmpty": "Nessuna voce dell’ambito. Aggiungerne una in Ambito del programma.",
   "skippedEnded_many": "Tutti i {{value}} {{second}} selezionati sono conclusi",
-  "skippedEnded_other": "Tutti i {{value}} {{second}} selezionati sono conclusi"
+  "skippedEnded_other": "Tutti i {{value}} {{second}} selezionati sono conclusi",
+  "fdaElectronicRecordsAndSignatures": "Record e firme elettroniche FDA",
+  "canadianPersonalDataProtection": "Protezione dei dati personali in Canada",
+  "usStudentRecordPrivacy": "Riservatezza dei dati scolastici negli Stati Uniti",
+  "frenchHealthDataHosting": "Hosting dei dati sanitari in Francia",
+  "privacyInformationManagement": "Gestione delle informazioni sulla privacy",
+  "aiManagementSystem": "Sistema di gestione dell’IA",
+  "basics": "Dati di base",
+  "ownership": "Responsabilità",
+  "reviewSchedule": "Calendario dei riesami",
+  "followUpRequest": "Richiesta di approfondimento",
+  "request": "Richiesta",
+  "remediation": "Intervento correttivo",
+  "sourceAndLicence": "Origine e licenza",
+  "outline": "Struttura",
+  "packFile": "File del pacchetto"
 }
