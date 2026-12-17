@@ -125,7 +125,7 @@ pub async fn sign_in(
 
     let Some(code) = digest_token(&payload.code) else {
         if let Some(summary) = record_failure(explicit_target.as_ref()) {
-            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+            signin_throttle::record_throttled_event(&state, &summary).await;
         }
         return Err(unauthorized());
     };
@@ -165,7 +165,7 @@ pub async fn sign_in(
             .await
             .map_err(errors::database_unavailable)?;
         if let Some(summary) = record_failure(explicit_target.as_ref()) {
-            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+            signin_throttle::record_throttled_event(&state, &summary).await;
         }
         return Err(unauthorized());
     };
@@ -185,7 +185,7 @@ pub async fn sign_in(
             .await
             .map_err(errors::database_unavailable)?;
         if let Some(summary) = record_failure(Some(claimed)) {
-            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+            signin_throttle::record_throttled_event(&state, &summary).await;
         }
         return Err(unauthorized());
     }
@@ -208,7 +208,7 @@ pub async fn sign_in(
             .await
             .map_err(errors::database_unavailable)?;
         if let Some(summary) = record_failure(Some(&matched_target)) {
-            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+            signin_throttle::record_throttled_event(&state, &summary).await;
         }
         return Err(unauthorized());
     }
@@ -240,7 +240,7 @@ pub async fn sign_in(
             .await
             .map_err(errors::database_unavailable)?;
         if let Some(summary) = record_failure(Some(&matched_target)) {
-            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+            signin_throttle::record_throttled_event(&state, &summary).await;
         }
         return Err(unauthorized());
     };
@@ -254,7 +254,7 @@ pub async fn sign_in(
             .await
             .map_err(errors::database_unavailable)?;
         if let Some(summary) = record_failure(Some(&matched_target)) {
-            signin_throttle::record_throttled_event(&state.pool, &summary).await;
+            signin_throttle::record_throttled_event(&state, &summary).await;
         }
         return Err(ended::access_ended_error(explanation));
     }
