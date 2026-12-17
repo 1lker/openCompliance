@@ -167,6 +167,13 @@ async fn run(args: &[&str], token: &str) -> Result<Value> {
             "create_evidence",
         ),
         ["create", kind, file, "--idempotency-key", key] => {
+            if !(1..=64).contains(&key.len())
+                || !key.bytes().all(|b| {
+                    b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_')
+                })
+            {
+                return Err("usage");
+            }
             let scope = match *kind {
                 "controls" => "write_controls",
                 "risks" => "write_risks",
@@ -218,18 +225,34 @@ async fn send(request: RequestBuilder, token: &str, scope: &str) -> Result<Respo
         .send()
         .await
         .map_err(|_| "network")?;
+    check_response(response, token, scope).await
+}
+
+fn retry_after(response: &Response) -> Option<u64> {
+    response
+        .headers()
+        .get(header::RETRY_AFTER)
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| s.bytes().all(|b| b.is_ascii_digit()))
+        .and_then(|s| s.parse().ok())
+}
+
+async fn check_response(response: Response, token: &str, scope: &str) -> Result<Response> {
     if !response.status().is_success() {
         let status = response.status().as_u16();
-        let retry = response
-            .headers()
-            .get(header::RETRY_AFTER)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|s| s.parse::<u64>().ok());
+        let retry = retry_after(&response);
         let body = response.json::<Value>().await.unwrap_or_default();
-        let code = body["error"].as_str().unwrap_or("http_error");
+        let code = body["error"]
+            .as_str()
+            .filter(|s| {
+                !s.is_empty()
+                    && s.len() < 100
+                    && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_')
+            })
+            .unwrap_or("http_error");
         let mut error = json!({"status":status,"error":code,"retryAfter":retry});
         if let Some(message) = body["message"].as_str() {
-            error["message"] = json!(message);
+            error["message"] = json!(message.replace(char::is_control, ""));
         }
         if status == 403 && code == "scope_not_granted" {
             error["requiredScope"] = json!(scope);
@@ -258,32 +281,31 @@ async fn main() -> ExitCode {
     let messages: Value = serde_json::from_str(catalogue).expect("locale");
     let argv: Vec<String> = env::args().skip(1).collect();
     let mut args: Vec<_> = argv.iter().map(String::as_str).collect();
-    let compact = args.first() == Some(&"--json") || args.last() == Some(&"--json");
-    if compact {
-        args.remove(if args[0] == "--json" {
-            0
-        } else {
-            args.len() - 1
-        });
-    }
+    let output = match args.as_slice() {
+        ["--json" | "--table", ..] => args.remove(0),
+        [.., "--json" | "--table"] => args.pop().unwrap(),
+        _ => "",
+    };
     if matches!(args.as_slice(), [] | ["--help" | "-h" | "help"]) {
         println!("{}", messages["usage"].as_str().unwrap_or_default());
         return ExitCode::SUCCESS;
     }
     let token = env::var("OPEN_COMPLIANCE_API_TOKEN").unwrap_or_default();
-    if token.trim().is_empty() || args.iter().any(|arg| arg.contains(&token)) {
+    if token.trim().is_empty() {
         eprintln!("{}", messages["token"].as_str().unwrap_or_default());
+        return ExitCode::FAILURE;
+    }
+    if args.iter().any(|arg| arg.contains(&token)) {
+        eprintln!("{}", messages["tokenArgument"].as_str().unwrap_or_default());
         return ExitCode::FAILURE;
     }
     match run(&args, &token).await {
         Ok(value) => {
             let text = match args.as_slice() {
-                _ if compact => value.to_string(),
+                _ if output == "--json" => value.to_string(),
+                _ if output != "--table" => format!("{value:#}"),
                 ["list", kind, ..] => table::list(kind, &value, &messages),
-                ["get" | "show" | "create" | "create-evidence", ..] => {
-                    table::detail(&value, &messages)
-                }
-                _ => format!("{value:#}"),
+                _ => table::detail(&value, &messages),
             };
             println!("{}", text.replace(&token, "[REDACTED]"));
             ExitCode::SUCCESS

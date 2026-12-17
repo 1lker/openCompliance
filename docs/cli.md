@@ -33,13 +33,15 @@ oc --json get checks "$check_id"
 
 Use `controls`, `checks`, `risks`, `policies`, `vendors`, `incidents`, `vulnerabilities`, `access-reviews`, `corrective-actions` or `audits`. A control returns its revisions, newest first. The read scope may expose sensitive evidence. Protect job output accordingly.
 
-By default, a list returns one page. Use `--all` to follow the cursors to the end. For registers, `--limit N` caps the total number of records, even with `--all`. The client fetches additional pages as needed and sets the continuation to the last ID displayed when it stops inside a page. For checks only, `--limit` sets the API page size, so `--all --limit 25` reads all checks in batches of 25. A failed page exits without printing a partial list.
+By default, a list returns one page. Use `--all` to follow the cursors to the end. For registers, `--limit N` caps the total number of records, even with `--all`. The client fetches additional pages as needed and sets the continuation to the last ID displayed when it stops inside a page. For checks only, `--limit` sets the API page size, so `--all --limit 25` reads all checks in batches of 25.
+
+The default budget is 60 requests per minute per token, shared with other jobs using that token. Each page costs one request. On HTTP 429, `list` waits the number of seconds in `Retry-After` and retries the same page, up to three attempts total. It stops immediately if the delay is missing, invalid or over 60 seconds. If a later page fails, stdout stays empty and stderr includes the cursor for the failed page. Use those flags to read the remaining records, or rerun from the beginning for a complete list.
 
 `show` and `get` accept the same kinds and IDs. Pass `nextBefore` to `--after` for the next page, or `nextAfter` for audits. For checks, pass both `--after "$id"` and `--checked-at "$checkedAt"` from `nextCursor`. Controls, risks, vendors, incidents and vulnerabilities also accept `--page 2` instead of a cursor.
 
 ## Create a record
 
-Pass a JSON file (up to 2 MiB) or `-` for standard input and a unique `--idempotency-key`. These synthetic examples use a service account. Replace `alex` with an eligible workspace member. For a personal token omit `ownerMemberId` on policies only.
+Pass a JSON file (up to 2 MiB) or `-` for standard input and a unique `--idempotency-key` of 1–64 lowercase ASCII letters, digits, hyphens or underscores. These synthetic examples use a service account. Replace `alex` with an eligible workspace member. For a personal token omit `ownerMemberId` on policies only.
 
 ```sh
 oc create controls - --idempotency-key access-1 <<'JSON'
@@ -102,4 +104,4 @@ Choose a configured GitHub, AWS, Azure or Slack connection using `github`, `aws`
 
 Export requires handoff signing to be configured. The client saves the signed ZIP to a new file only after the download completes. Standard output contains the path and byte count.
 
-Use `oc --help` for syntax. Record commands display tables by default. Upload, run and export retain indented JSON. `--json` emits one compact JSON value. Failures exit nonzero and write to standard error. HTTP errors include the status, error code, any server message and a retry delay in seconds when supplied. A 403 with `scope_not_granted` includes `requiredScope`. For uploads also check the target grant. Avoid automatically repeating connector runs after a timeout.
+Use `oc --help` for syntax. Output defaults to indented JSON. Use `oc --table list controls` for a readable table. `--json` emits one compact JSON value. Failures exit nonzero and write to standard error. HTTP errors include the status, error code, any server message and a retry delay in seconds when supplied. A 403 with `scope_not_granted` includes `requiredScope`. For uploads also check the target grant. Avoid automatically repeating connector runs after a timeout.

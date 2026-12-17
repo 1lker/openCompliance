@@ -1,6 +1,6 @@
-use std::collections::HashSet;
+use std::{collections::HashSet, time::Duration};
 
-use super::{Client, Result, Value, send};
+use super::{Client, RequestBuilder, Result, Value, check_response, retry_after};
 
 pub fn collection(kind: &str) -> Result<&str> {
     match kind {
@@ -20,12 +20,6 @@ pub async fn list(
     kind: &str,
     mut options: &[&str],
 ) -> Result<Value> {
-    let field = collection(kind)?;
-    let cursor = match kind {
-        "audits" => "nextAfter",
-        "checks" => "nextCursor",
-        _ => "nextBefore",
-    };
     let mut all = false;
     let mut limit = None;
     let mut params = Vec::new();
@@ -57,8 +51,74 @@ pub async fn list(
             _ => return Err("usage"),
         }
     }
-    // Only check summaries accept a server-side page size. Other registers
-    // use the last returned ID as their continuation, even across fixed pages.
+    pages(client, api, token, kind, &mut params, all, limit)
+        .await
+        .inspect_err(|_| {
+            let mut flags = Vec::new();
+            for (name, flag) in [("after", "--after"), ("checkedAt", "--checked-at")] {
+                if let Some((_, value)) = params.iter().find(|(key, _)| *key == name) {
+                    let safe = value
+                        .replace(char::is_control, "")
+                        .replace(token, "[REDACTED]");
+                    if safe
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_.:+".contains(&b))
+                    {
+                        flags.push(format!("{flag} {safe}"));
+                    } else {
+                        flags.push(format!("{flag} '{}'", safe.replace('\'', "'\\''")));
+                    }
+                }
+            }
+            if !flags.is_empty() {
+                eprintln!("{}", flags.join(" "));
+            }
+        })
+}
+
+// Rebuild only this GET. Never repeat a write when the server limits a token.
+async fn read_page(request: RequestBuilder, token: &str) -> Result<Value> {
+    let mut retries = 2;
+    loop {
+        let response = request
+            .try_clone()
+            .ok_or("network")?
+            .bearer_auth(token)
+            .send()
+            .await
+            .map_err(|_| "network")?;
+        if response.status() == 429
+            && retries > 0
+            && let Some(seconds) = retry_after(&response).filter(|s| *s <= 60)
+        {
+            retries -= 1;
+            drop(response);
+            tokio::time::sleep(Duration::from_secs(seconds)).await;
+            continue;
+        }
+        return check_response(response, token, "read_records")
+            .await?
+            .json()
+            .await
+            .map_err(|_| "response");
+    }
+}
+
+async fn pages(
+    client: &Client,
+    api: &str,
+    token: &str,
+    kind: &str,
+    params: &mut Vec<(&str, String)>,
+    all: bool,
+    limit: Option<usize>,
+) -> Result<Value> {
+    let field = collection(kind)?;
+    let cursor = match kind {
+        "audits" => "nextAfter",
+        "checks" => "nextCursor",
+        _ => "nextBefore",
+    };
     let page_size = limit.filter(|_| kind == "checks");
     let cap = limit.filter(|_| kind != "checks");
     let mut seen = HashSet::new();
@@ -68,16 +128,16 @@ pub async fn list(
         let mut request = client
             .get(format!("{api}/records"))
             .query(&[("kind", kind)])
-            .query(&params);
+            .query(params.as_slice());
         if let Some(size) = page_size {
             request = request.query(&[("limit", size)]);
         }
-        let mut page: Value = send(request, token, "read_records")
-            .await?
-            .json()
-            .await
-            .map_err(|_| "response")?;
-        rows.append(page[field].as_array_mut().ok_or("response")?);
+        let mut page = read_page(request, token).await?;
+        rows.append(
+            page.get_mut(field)
+                .and_then(Value::as_array_mut)
+                .ok_or("response")?,
+        );
         if let Some(items) = page
             .get_mut("acknowledgements")
             .and_then(Value::as_array_mut)
@@ -103,17 +163,18 @@ pub async fn list(
             return Ok(page);
         }
         let next = &page[cursor];
-        params.clear();
+        if !seen.insert(next.to_string()) {
+            return Err("response");
+        }
+        let after = if kind == "checks" { &next["id"] } else { next };
+        let after = after.as_str().ok_or("response")?.to_owned();
+        let mut continuation = vec![("after", after)];
         if kind == "checks" {
-            params.push((
+            continuation.push((
                 "checkedAt",
                 next["checkedAt"].as_str().ok_or("response")?.to_owned(),
             ));
         }
-        let after = if kind == "checks" { &next["id"] } else { next };
-        params.push(("after", after.as_str().ok_or("response")?.to_owned()));
-        if !seen.insert(next.to_string()) {
-            return Err("response");
-        }
+        *params = continuation;
     }
 }

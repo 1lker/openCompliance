@@ -1,5 +1,5 @@
 {
-  "usage": "OPEN_COMPLIANCE_URL ve OPEN_COMPLIANCE_API_TOKEN değişkenlerini ayarlayın.\n\noc [--json] list TÜR [--page N | --after İMLEÇ] [--checked-at ZAMAN] [--limit N] [--all]\noc [--json] show TÜR KİMLİK\noc [--json] get TÜR KİMLİK\noc [--json] create controls|risks|policies|vendors|tasks DOSYA.json|- --idempotency-key ANAHTAR\noc [--json] create evidence DOSYA.json|-\noc [--json] create-evidence DOSYA.json|-\noc [--json] upload controls|evidence-requests KİMLİK DOSYA TARİH BAŞLIK ANAHTAR SINIF [BAŞLANGIÇ BİTİŞ]\noc [--json] run github|aws|azure|slack\noc [--json] export DENETİM_KİMLİĞİ ÇIKTI.zip\n\nTÜR: controls, checks, risks, policies, vendors, audits, incidents, vulnerabilities, access-reviews, corrective-actions",
+  "usage": "OPEN_COMPLIANCE_URL ve OPEN_COMPLIANCE_API_TOKEN değişkenlerini ayarlayın.\n\noc [--json|--table] list TÜR [--page N | --after İMLEÇ] [--checked-at ZAMAN] [--limit N] [--all]\noc [--json|--table] show TÜR KİMLİK\noc [--json|--table] get TÜR KİMLİK\noc [--json|--table] create controls|risks|policies|vendors|tasks DOSYA.json|- --idempotency-key ANAHTAR\noc [--json|--table] create evidence DOSYA.json|-\noc [--json|--table] create-evidence DOSYA.json|-\noc [--json|--table] upload controls|evidence-requests KİMLİK DOSYA TARİH BAŞLIK ANAHTAR SINIF [BAŞLANGIÇ BİTİŞ]\noc [--json|--table] run github|aws|azure|slack\noc [--json|--table] export DENETİM_KİMLİĞİ ÇIKTI.zip\n\nTÜR: controls, checks, risks, policies, vendors, audits, incidents, vulnerabilities, access-reviews, corrective-actions",
   "url": "OPEN_COMPLIANCE_URL için HTTPS veya yerel HTTP adresi kullanın.",
   "token": "OPEN_COMPLIANCE_API_TOKEN değişkenini ayarlayın.",
   "input": "Dosyayı, kayıt kimliğini ve bağımsız değişkenleri kontrol edin.",
@@ -16,5 +16,6 @@
   "status": "Durum",
   "field": "Alan",
   "value": "Değer",
-  "empty": "Kayıt bulunamadı."
+  "empty": "Kayıt bulunamadı.",
+  "tokenArgument": "Erişim anahtarını komut satırında belirtmeyin. Anahtar komut geçmişine kaydedilebilir."
 }
