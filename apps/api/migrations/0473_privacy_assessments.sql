@@ -30,9 +30,9 @@ ALTER TABLE vendor_transfer_assessments
     ALTER COLUMN risks DROP NOT NULL,
     ALTER COLUMN safeguards DROP NOT NULL,
     ALTER COLUMN residual_risk DROP NOT NULL,
-    UNIQUE (workspace_id,previous_id),
-    FOREIGN KEY (workspace_id,activity_id) REFERENCES processing_activities (workspace_id,id),
-    FOREIGN KEY (workspace_id,vendor_id,previous_id) REFERENCES vendor_transfer_assessments (workspace_id,vendor_id,id);
+    ADD UNIQUE (workspace_id,previous_id),
+    ADD FOREIGN KEY (workspace_id,activity_id) REFERENCES processing_activities (workspace_id,id),
+    ADD FOREIGN KEY (workspace_id,vendor_id,previous_id) REFERENCES vendor_transfer_assessments (workspace_id,vendor_id,id);
 
 CREATE TABLE audit_engagement_assessments (
     workspace_id text NOT NULL,
