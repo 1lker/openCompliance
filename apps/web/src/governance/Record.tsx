@@ -28,11 +28,14 @@ import { initialLinks } from "./RelatedFields";
 
 const hrefs = { controls: controlHref, risks: riskRecordHref, policies: policyRecordHref, vendors: vendorHref, activities: buildRecordHref };
 
-export function Links({ links, type, compact }: { compact?: boolean; links: Named[]; type: Relation }) {
+export function linkedTitles(links: Named[], type: Relation) {
+  return links.map(link => <TextLink key={type + link.id} href={hrefs[type](link.id)}>{link.title}</TextLink>);
+}
+
+function Links({ links, type }: { links: Named[]; type: Relation }) {
   const { t } = useTranslation();
   if (!links.length) return <Text color="secondary">{t("governance.none")}</Text>;
-  const items = links.map(link => <TextLink key={link.id} href={hrefs[type](link.id)}>{link.title}</TextLink>);
-  return compact ? <InlineFacts items={items} /> : <TightStack>{items}</TightStack>;
+  return <TightStack>{linkedTitles(links, type)}</TightStack>;
 }
 
 export function Status({ record }: { record: Revision }) {

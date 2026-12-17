@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../../api";
 import { listKey, records, statuses, type Filters, type Kind, type Revision } from "../../governance/api";
 import Editor from "../../governance/Editor";
-import { Detail, Links, ReviewDate, RiskLevel, Status } from "../../governance/Record";
+import { Detail, linkedTitles, ReviewDate, RiskLevel, Status } from "../../governance/Record";
 import { isProgramRecordId } from "../../program-scope/transport";
 import { ApiError } from "../../shared/apiError";
 import { isValidId } from "../../shared/decoders";
@@ -111,8 +111,8 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
         { key: "owner", size: "person", content: person },
         { key: "review", size: "date", content: due },
       ];
-      const links = canEdit && <Links compact type={ai ? "risks" : "controls"} links={r.links} />;
-      if (canEdit) facts.push({ key: "links", size: "text", content: links });
+      const links = r.links.length ? linkedTitles(r.links, ai ? "risks" : "controls") : t("none");
+      if (canEdit) facts.push({ key: "links", size: "text", content: <InlineFacts>{links}</InlineFacts> });
       return <RowSummary
         title={<Link href={workspaceHref("governance", select(r.id, narrow))} aria-current={peek === r.id ? "true" : undefined}
           onClick={event => {
@@ -121,7 +121,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
             navigate(select(r.id, false), Boolean(peek));
           }}>{r.title}</Link>}
         columns={facts} status={<Status record={r} />} date={due}
-        meta={<InlineFacts>{source}{ai && <RiskLevel record={r} />}<PersonFact person={r.owner} />{!narrow && links}</InlineFacts>} />;
+        meta={<InlineFacts>{source}{ai && <RiskLevel record={r} />}<PersonFact person={r.owner} />{canEdit && !narrow && links}</InlineFacts>} />;
     },
   }];
   const filtered = q || page > 1 || Object.values(filters).some(Boolean);
