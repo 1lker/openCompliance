@@ -146,6 +146,12 @@ pub(super) async fn exercise(
         let replay = write(app, token, Method::POST, kind, "create", body).await;
         assert_eq!(replay.status, StatusCode::OK);
         assert_eq!(created.body, replay.body);
+        if kind == "tasks" {
+            edit["expectedVersion"] = json!(2);
+            let unchanged = write(app, token, Method::PUT, &path, "unchanged", edit.clone()).await;
+            assert_eq!(unchanged.status, StatusCode::OK);
+            assert_eq!(unchanged.body, json!({"id":id,"version":2}));
+        }
         let reused = write(app, token, Method::PUT, &path, "create", edit).await;
         assert_eq!(reused.error(), "idempotency_key_reused");
         let actions: &[(&str, Value)] = match kind {
@@ -176,6 +182,46 @@ pub(super) async fn exercise(
                 "{path}/{action}: {}",
                 result.text
             );
+        }
+        if kind == "tasks" {
+            let complete = format!("{path}/complete");
+            let denied = write(
+                app,
+                service,
+                Method::POST,
+                &complete,
+                "already-done",
+                json!({}),
+            )
+            .await;
+            assert_eq!(denied.status, StatusCode::CONFLICT);
+            assert_eq!(denied.error(), "remediation_not_assignee");
+            let repeat = write(app, token, Method::POST, &complete, "repeat", json!({})).await;
+            assert_eq!(repeat.status, StatusCode::OK);
+            // Successful no-ops still reserve their keys even though the task is now closed.
+            for key in ["unchanged", "repeat"] {
+                let reused = write(
+                    app,
+                    token,
+                    Method::POST,
+                    &complete,
+                    key,
+                    json!({"note":"Different"}),
+                )
+                .await;
+                assert_eq!(reused.error(), "idempotency_key_reused");
+            }
+            // Only the original create, edit and completion changed this task.
+            let changes: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM access_events
+                WHERE workspace_id=$1 AND kind='api_token_record_written' AND sync_record=$2",
+            )
+            .bind(workspace)
+            .bind(format!("task {id}"))
+            .fetch_one(pool)
+            .await
+            .unwrap();
+            assert_eq!(changes, 3);
         }
         if kind == "vendors" {
             let denied = write(
@@ -275,6 +321,29 @@ pub(super) async fn exercise(
     assert!(
         events
             .iter()
-            .any(|e| e["kind"] == "api_token_record_written" && e["apiTokenName"] == "Integration")
+            .any(|e| e["kind"] == "api_token_record_written"
+                && e["apiTokenName"] == "Integration"
+                && e["syncRecord"] == format!("policy {id}"))
     );
+
+    // A cleanup batch can remove the old receipt but never the record or its Activity.
+    let expired = sqlx::query(
+        "UPDATE api_token_record_writes SET expires_at=now()-interval '1 minute'
+        WHERE workspace_id=$1 AND idempotency_key='policy' AND record_id=$2",
+    )
+    .bind(workspace)
+    .bind(id)
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_eq!(expired.rows_affected(), 1);
+    open_compliance_core::route_guard::record_writes::purge_expired(pool)
+        .await
+        .unwrap();
+    let (removed,live,events):(bool,bool,i64) = sqlx::query_as(
+        "SELECT NOT EXISTS (SELECT 1 FROM api_token_record_writes WHERE workspace_id=$1 AND idempotency_key='policy'),
+                EXISTS (SELECT 1 FROM api_token_record_writes WHERE workspace_id=$1 AND idempotency_key='unchanged'),
+                (SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='api_token_record_written' AND sync_record=$2)")
+        .bind(workspace).bind(format!("policy {id}")).fetch_one(pool).await.unwrap();
+    assert_eq!((removed, live, events), (true, true, 1));
 }

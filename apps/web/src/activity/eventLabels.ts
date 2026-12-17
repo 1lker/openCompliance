@@ -538,6 +538,13 @@ export function actionLabel(event: ActivityEvent): string {
   if (event.kind === exampleRoleSwitched && event.previousMemberId === null) {
     return translate("signedIn");
   }
+  if (event.kind === "api_token_record_written" && event.syncRecord) {
+    const [kind, id] = event.syncRecord.split(" ");
+    if (id && (kind === "task" || kind === "control" || kind === "risk" || kind === "policy" || kind === "vendor")) {
+      const type = kind === "task" ? i18n.t("taskSync.task") : translate(kind);
+      return translate("syncRecord", { label: eventKindLabel(event.kind), type, id });
+    }
+  }
   if (syncKinds.has(event.kind)) {
     const [type = "", id] = (event.syncRecord ?? "").split(" ");
     const label = eventKindLabel(event.kind);
