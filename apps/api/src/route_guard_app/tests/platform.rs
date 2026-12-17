@@ -1,0 +1,274 @@
+//! Shared-hosting branch of the route matrix.
+use super::*;
+use open_compliance_core::{platform::Platform, signin_throttle::Settings};
+
+const ROOT: &str = "/api/platform/v1/workspaces";
+const QUEUE: &str = "/api/platform/v1/signup-requests";
+
+async fn send(
+    app: &Router,
+    method: &str,
+    path: &str,
+    bearer: &str,
+    input: Value,
+    expected: StatusCode,
+) -> Value {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(input.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 16 * 1024 * 1024)
+        .await
+        .unwrap();
+    let output = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+    assert_eq!(
+        status,
+        expected,
+        "{method} {path} {:?}",
+        output.get("error")
+    );
+    output
+}
+
+async fn signed_document(pool: &PgPool, id: &str) {
+    sqlx::query("WITH r AS (INSERT INTO document_signature_requests
+       (workspace_id,document_kind,document_id,revision,member_id,title,content,viewed_at)
+       VALUES ($1,'policy','1',1,'member','Agreement','Text',now()) RETURNING id)
+       INSERT INTO document_signatures(workspace_id,request_id,viewed_at,consented_at,signed_at,full_name,signed_pdf,certificate)
+       SELECT $1,id,now(),now(),now(),'Member','pdf','certificate' FROM r").bind(id).execute(pool).await.unwrap();
+    assert!(
+        sqlx::query("DELETE FROM document_signatures WHERE workspace_id=$1")
+            .bind(id)
+            .execute(pool)
+            .await
+            .is_err()
+    );
+}
+
+pub(super) async fn exercise(pool: &PgPool) {
+    use axum::http::StatusCode as S;
+    let mut deployment = state(pool.clone());
+    deployment.access.approval_example = false;
+    deployment.access.multi_workspace = false;
+    let single = crate::app(deployment.clone(), Path::new("unused"));
+    let key = access::random_token().unwrap();
+    let missing = send(
+        &single,
+        "GET",
+        "/api/unknown",
+        &key,
+        Value::Null,
+        S::NOT_FOUND,
+    )
+    .await;
+    deployment.access.multi_workspace = true;
+    deployment.access.signup_approval = true;
+    deployment.access.platform = Some(Platform::new(&key, Settings::default()));
+    let app = crate::app(deployment.clone(), Path::new("unused"));
+    for route in declared(&deployment)
+        .into_iter()
+        .filter(|r| matches!(r.requirement, Requirement::Platform(_)))
+    {
+        let path = format!("/api{}", with_parameters(&route.path, "1"));
+        assert_eq!(
+            send(
+                &single,
+                route.method.as_str(),
+                &path,
+                &key,
+                Value::Null,
+                S::NOT_FOUND
+            )
+            .await,
+            missing
+        );
+        send(
+            &app,
+            route.method.as_str(),
+            &path,
+            "wrong",
+            Value::Null,
+            S::UNAUTHORIZED,
+        )
+        .await;
+    }
+    let id = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let input = json!({"id":id,"displayName":"Company","administratorName":"Test Owner","administratorEmail":"owner@example.org"});
+    let invitation = send(&app, "POST", ROOT, &key, input.clone(), S::CREATED).await;
+    send(&app, "POST", ROOT, &key, input, S::CONFLICT).await;
+    let code = invitation["invitationLink"]
+        .as_str()
+        .unwrap()
+        .strip_prefix(&format!("{ORIGIN}/#code="))
+        .unwrap();
+    let redeem = || async {
+        app.clone()
+            .oneshot(
+                Request::post("/api/session")
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(json!({"code":code}).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    };
+    let login = redeem().await;
+    assert_eq!(login.status(), S::NO_CONTENT);
+    assert_eq!(redeem().await.status(), S::UNAUTHORIZED);
+    let cookie = login.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let session = || async {
+        app.clone()
+            .oneshot(
+                Request::get("/api/session")
+                    .header(header::COOKIE, cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
+    };
+    assert_eq!(session().await, S::OK);
+    let other_cookie = sign_in(pool, &app, &other, Role::Operator).await;
+    signed_document(pool, &id).await;
+    signed_document(pool, &other).await;
+    let usage = send(&app, "GET", ROOT, &key, Value::Null, S::OK).await;
+    let row = usage
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == id)
+        .unwrap();
+    assert_eq!(row["members"], 1);
+    assert_eq!(row.as_object().unwrap().len(), 6);
+    let path = format!("{ROOT}/{id}");
+    let first = format!("{path}/service-accounts");
+    let issued = send(&app, "POST", &first, &key, Value::Null, S::CREATED).await;
+    let token = issued["token"].as_str().unwrap();
+    send(&app, "POST", &first, &key, Value::Null, S::CONFLICT).await;
+    send(&app, "GET", ROOT, token, Value::Null, S::UNAUTHORIZED).await;
+    send(
+        &app,
+        "GET",
+        "/api/v1/status",
+        &key,
+        Value::Null,
+        S::UNAUTHORIZED,
+    )
+    .await;
+    send(&app, "GET", "/api/v1/status", token, Value::Null, S::OK).await;
+    send(&app, "DELETE", &path, &key, Value::Null, S::CONFLICT).await;
+    send(
+        &app,
+        "POST",
+        &format!("{path}/suspend"),
+        &key,
+        Value::Null,
+        S::NO_CONTENT,
+    )
+    .await;
+    assert_eq!(session().await, S::UNAUTHORIZED);
+    send(
+        &app,
+        "GET",
+        "/api/v1/status",
+        token,
+        Value::Null,
+        S::UNAUTHORIZED,
+    )
+    .await;
+    send(
+        &app,
+        "POST",
+        &format!("{path}/resume"),
+        &key,
+        Value::Null,
+        S::NO_CONTENT,
+    )
+    .await;
+    assert_eq!(session().await, S::UNAUTHORIZED);
+    send(&app, "GET", "/api/v1/status", token, Value::Null, S::OK).await;
+    send(
+        &app,
+        "POST",
+        &format!("{path}/suspend"),
+        &key,
+        Value::Null,
+        S::NO_CONTENT,
+    )
+    .await;
+    send(&app, "DELETE", &path, &key, Value::Null, S::CONFLICT).await;
+    sqlx::query("UPDATE workspace_lifecycle SET suspended_at=now()-interval '31 days' WHERE workspace_id=$1").bind(&id).execute(pool).await.unwrap();
+    sqlx::query("INSERT INTO evidence_legal_holds(workspace_id,evidence_class,title,reason,placed_by_member_id,request_id)
+        VALUES($1,'uploaded_documents','Hold','Preserve documents','member','hold')").bind(&id).execute(pool).await.unwrap();
+    send(&app, "DELETE", &path, &key, Value::Null, S::CONFLICT).await;
+    sqlx::query("UPDATE evidence_legal_holds SET released_at=now(),released_by_member_id='member',release_reason='Released' WHERE workspace_id=$1").bind(&id).execute(pool).await.unwrap();
+    send(&app, "DELETE", &path, &key, Value::Null, S::NO_CONTENT).await;
+    assert!(sqlx::query_scalar::<_,bool>("SELECT NOT EXISTS(SELECT 1 FROM workspaces WHERE id=$1)
+        AND NOT EXISTS(SELECT 1 FROM document_signatures WHERE workspace_id=$1)
+        AND EXISTS(SELECT 1 FROM document_signatures WHERE workspace_id=$2)
+        AND EXISTS(SELECT 1 FROM platform_calls WHERE target=$1 AND operation='delete' AND status=204)")
+        .bind(&id).bind(&other).fetch_one(pool).await.unwrap());
+    assert_eq!(
+        app.clone()
+            .oneshot(
+                Request::get("/api/session")
+                    .header(header::COOKIE, other_cookie)
+                    .body(Body::empty())
+                    .unwrap()
+            )
+            .await
+            .unwrap()
+            .status(),
+        S::OK
+    );
+    let request = access::random_token().unwrap();
+    sqlx::query("INSERT INTO company_signup_requests(id,company,administrator,email,confirmed_at,expires_at)
+        VALUES($1,'Pending','Owner',$2,now(),now()+interval '1 day')").bind(&request).bind(format!("{}@example.org",&request[..12])).execute(pool).await.unwrap();
+    let queue = send(&app, "GET", QUEUE, &key, Value::Null, S::OK).await;
+    assert!(queue.as_array().unwrap().iter().any(|r| r["id"] == request));
+    send(
+        &app,
+        "POST",
+        &format!("{QUEUE}/{request}/approve"),
+        &key,
+        Value::Null,
+        S::INTERNAL_SERVER_ERROR,
+    )
+    .await;
+    send(
+        &app,
+        "POST",
+        &format!("{QUEUE}/{request}/reject"),
+        &key,
+        Value::Null,
+        S::NO_CONTENT,
+    )
+    .await;
+    send(
+        &app,
+        "POST",
+        &format!("{QUEUE}/{request}/approve"),
+        &key,
+        Value::Null,
+        S::NOT_FOUND,
+    )
+    .await;
+}

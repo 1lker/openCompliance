@@ -99,8 +99,17 @@ BEGIN
     IF EXISTS (SELECT 1 FROM evidence_legal_holds WHERE workspace_id = target_id AND released_at IS NULL)
         THEN RETURN false; END IF;
     INSERT INTO platform_deleted_workspaces(id) VALUES (target_id);
+    -- Consent history is keyed by site rather than workspace.
+    DELETE FROM cookie_decisions WHERE site_key IN (SELECT site_key FROM cookie_sites WHERE workspace_id=target_id);
+    DELETE FROM cookie_observations WHERE site_key IN (SELECT site_key FROM cookie_sites WHERE workspace_id=target_id);
+    DELETE FROM cookie_notices WHERE site_key IN (SELECT site_key FROM cookie_sites WHERE workspace_id=target_id);
+    -- These independent roots also store company data without a foreign key to workspaces.
     WITH RECURSIVE owned(rel) AS (
-        SELECT 'workspaces'::regclass::oid
+        SELECT unnest(ARRAY['workspaces'::regclass, 'document_signature_requests'::regclass,
+            'oidc_login_attempts'::regclass, 'handoff_signing_keys'::regclass,
+            'evidence_documents'::regclass, 'control_evidence_request_batches'::regclass,
+            'program_owner_batches'::regclass, 'my_work_batches'::regclass,
+            'member_handovers'::regclass]::oid[])
         UNION
         SELECT fk.conrelid FROM pg_constraint fk JOIN owned ON owned.rel = fk.confrelid
             WHERE fk.contype = 'f'
