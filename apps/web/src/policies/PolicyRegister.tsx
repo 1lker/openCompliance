@@ -146,10 +146,11 @@ function stateRevision(policy: Policy): number | undefined {
     : policy.currentRevision;
 }
 
-/** Which revision is in force, beside the owner: the in-force revision alone when the state already says so. */
+/** Which revision is in force, beside the owner: the revision number alone only when the row's chip already says `In force`. */
 function inForceText(policy: Policy) {
   if (policy.inForceRevision === null) return translate("policies.nothingInForce");
-  return policy.currentState === "in_force"
+  // A row at rest draws no `In force` chip, so its meta line says it.
+  return policy.currentState === "in_force" && policy.inForceRevision !== policy.currentRevision
     ? translate("policies.numberedRevision", { value: formatInlineCount(policy.inForceRevision) })
     : translate("policies.inForceRevision", { value: formatInlineCount(policy.inForceRevision) });
 }
@@ -169,6 +170,7 @@ function PolicyRow({ policy, openThreads, disabled, isCurrent, onSelect, linkRef
   const { t } = useTranslation("policies-risks-checks");
   const statusId = useId();
   const factsId = useId();
+  const isResting = policy.currentState === "in_force" && policy.inForceRevision === policy.currentRevision;
   return (
     <RowSummary
       title={(
@@ -178,10 +180,11 @@ function PolicyRow({ policy, openThreads, disabled, isCurrent, onSelect, linkRef
           isCurrent={isCurrent}
           onSelect={onSelect}
           linkRef={linkRef}
-          ariaDescribedBy={`${statusId} ${factsId}`}
+          ariaDescribedBy={isResting ? factsId : `${statusId} ${factsId}`}
         />
       )}
-      status={<PolicyStatus state={policy.currentState} revision={stateRevision(policy)} />}
+      // `In force` at the revision the meta line names is a policy's resting state: no chip for it (DESIGN.md 2.6, rule 2).
+      status={!isResting && <PolicyStatus state={policy.currentState} revision={stateRevision(policy)} />}
       statusId={statusId}
       meta={(
         <InlineFacts
