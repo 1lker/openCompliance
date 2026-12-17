@@ -28,6 +28,7 @@
   "confirmFailed": "We couldn’t verify your email. Try again in a moment.",
   "limited": "Too many requests",
   "wait": "Wait up to 15 minutes before trying again.",
+  "waitHour": "Wait up to an hour before requesting another verification email.",
   "unavailable": "Registration is unavailable",
   "retry": "Try again"
 }

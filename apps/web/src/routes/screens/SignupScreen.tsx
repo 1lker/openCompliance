@@ -17,6 +17,8 @@ import { usePublicAppearanceMenu } from "../publicAppearance";
 type Step = "form" | "sent" | "confirm" | "approvedNext" | "expired";
 type Failure = "failed" | "invalid" | "limited" | "confirmFailed";
 
+const SHORT_LIMIT_SECONDS = 15 * 60;
+
 class PolicyLimit extends Error {}
 
 async function readPolicy(signal: AbortSignal) {
@@ -44,6 +46,7 @@ export default function SignupScreen() {
   const [email, setEmail] = useState("");
   const [attempted, setAttempted] = useState(false);
   const [failure, setFailure] = useState<Failure>();
+  const [longWait, setLongWait] = useState(false);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -89,8 +92,10 @@ export default function SignupScreen() {
         body: JSON.stringify(confirming ? { token } : { company, name, email: email.trim() }),
         signal: withRequestTimeout(),
       });
-      if (response.status === 429) setFailure("limited");
-      else if (response.status === 400 && confirming) {
+      if (response.status === 429) {
+        setLongWait(Number(response.headers.get("Retry-After")) > SHORT_LIMIT_SECONDS);
+        setFailure("limited");
+      } else if (response.status === 400 && confirming) {
         setToken(undefined);
         setStep("expired");
       } else if (response.status === 400) setFailure("invalid");
@@ -136,7 +141,7 @@ export default function SignupScreen() {
                   description={t(policy.data ? "approvalHint" : "emailHint")} />
               </FormLayout>
             ) : <Text as="p">{t("confirmBody")}</Text>}
-            {failure && <Notice status="error" title={t(failure)} description={failure === "limited" ? t("wait") : undefined} />}
+            {failure && <Notice status="error" title={t(failure)} description={failure === "limited" ? t(longWait ? "waitHour" : "wait") : undefined} />}
             <Actions>
               <Button variant="primary" type="submit" isLoading={busy} label={t(step === "confirm" ? "verify" : "send")} />
               <ActionLink href="/" label={t("signIn")} />

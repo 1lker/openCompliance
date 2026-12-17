@@ -51,6 +51,8 @@ Shared installations disable demo and example data, the first setup link and imp
 
 In `multi`, `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` defaults to `invite`. The `approval` and `open` settings both require [outgoing email](notifications.md). Use the [platform API](api.md#platform-api) to provision companies. For public [company sign-up](api.md#company-sign-up), link to `/signup` on the app origin. Choose `approval` for operator review or `open` for automatic creation after email verification. Run `check-deployment` before starting. It reports `deploymentMode`, `workspaceSignup` and `deploymentValid`. An invalid setting, missing or invalid required key, or missing required SMTP configuration fails the check and stops startup.
 
+Public sign-up allows 200 confirmation email attempts per rolling hour across the installation. Set `OPEN_COMPLIANCE_SIGNUP_CONFIRMATION_EMAILS_PER_HOUR` to a positive whole number on all API servers to change it. See [company sign-up limits](api.md#company-sign-up).
+
 ## Check deployment settings and migrations
 
 With PostgreSQL running, run the check using the app image and the same Compose project and configuration you plan to start.

@@ -28,6 +28,7 @@
   "confirmFailed": "E-posta adresiniz doğrulanamadı. Biraz sonra tekrar deneyin.",
   "limited": "Çok fazla istek gönderildi",
   "wait": "Tekrar denemeden önce 15 dakika kadar bekleyin.",
+  "waitHour": "Yeni bir doğrulama e-postası istemeden önce bir saat kadar bekleyin.",
   "unavailable": "Kayıt şu anda yapılamıyor",
   "retry": "Tekrar dene"
 }
