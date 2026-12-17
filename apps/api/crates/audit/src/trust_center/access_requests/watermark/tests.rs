@@ -167,7 +167,7 @@ fn every_page_shows_the_line_and_keeps_its_own_content() {
         let stored = pdf(3, modern);
         let stamped = if modern {
             assert_eq!(stamp(&stored, LINE), Err(Unstampable::Unreadable));
-            stamp_in_child(&stored, LINE)
+            stamp_bounded(&stored, LINE)
         } else {
             stamp(&stored, LINE)
         };
@@ -184,7 +184,7 @@ fn every_page_shows_the_line_and_keeps_its_own_content() {
 fn the_stored_file_starts_the_copy_byte_for_byte() {
     for modern in [false, true] {
         let stored = pdf(2, modern);
-        let stamped = stamp_in_child(&stored, LINE).unwrap();
+        let stamped = stamp_bounded(&stored, LINE).unwrap();
         assert!(stamped.len() > stored.len());
         assert!(stamped.starts_with(&stored));
     }
@@ -377,14 +377,14 @@ fn an_object_stream_whose_members_overlap_is_refused_before_it_is_read() {
     objects.push(object_stream(&format!("{index}\n"), &members));
     let stored = written(&objects);
     assert!(stored.len() < 8192);
-    assert_eq!(stamp_in_child(&stored, LINE), Err(Unstampable::Unreadable));
+    assert_eq!(stamp_bounded(&stored, LINE), Err(Unstampable::Unreadable));
 
     // Members nested in one another overlap too.
     let nested = b"[[[0 0 0]]]";
     let mut objects = one_page("3 0 R", "", PAGE_TEXT);
     objects.push(object_stream("100 0 101 1 102 2\n", nested));
     assert_eq!(
-        stamp_in_child(&written(&objects), LINE),
+        stamp_bounded(&written(&objects), LINE),
         Err(Unstampable::Unreadable)
     );
 }
@@ -397,10 +397,10 @@ fn object_streams_that_inflate_past_the_limit_together_are_refused() {
     let mut objects = one_page("3 0 R", "", PAGE_TEXT);
     objects.push(object_stream("100 0\n", &member));
     let one = written(&objects);
-    assert!(stamp_in_child(&one, LINE).is_ok());
+    assert!(stamp_bounded(&one, LINE).is_ok());
     objects.push(object_stream("101 0\n", &member));
     assert_eq!(
-        stamp_in_child(&written(&objects), LINE),
+        stamp_bounded(&written(&objects), LINE),
         Err(Unstampable::TooLarge)
     );
 }

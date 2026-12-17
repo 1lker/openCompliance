@@ -242,7 +242,7 @@ fn stamp(pdf: &[u8], line: &str) -> Result<Vec<u8>, Unstampable> {
 }
 
 /// The stamp command installs its process limits before using the full reader.
-fn stamp_in_child(pdf: &[u8], line: &str) -> Result<Vec<u8>, Unstampable> {
+fn stamp_bounded(pdf: &[u8], line: &str) -> Result<Vec<u8>, Unstampable> {
     if pdf.len() > MAX_WATERMARK_BYTES {
         return Err(Unstampable::TooLarge);
     }
