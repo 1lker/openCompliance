@@ -25,6 +25,9 @@ use database::{
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Report {
+    deployment_mode: &'static str,
+    workspace_signup: &'static str,
+    deployment_valid: bool,
     access: Access,
     authentication: Authentication,
     github: OptionalConfiguration,
@@ -78,7 +81,8 @@ pub(crate) struct Report {
 
 impl Report {
     pub(crate) fn ready(&self) -> bool {
-        matches!(self.access, Access::Valid)
+        self.deployment_valid
+            && matches!(self.access, Access::Valid)
             && matches!(
                 self.authentication,
                 Authentication::Preview | Authentication::OidcConfigured
@@ -366,7 +370,11 @@ pub(crate) async fn inspect() -> Report {
     if preview_blocked {
         authentication = Authentication::Invalid;
     }
+    let deployment = crate::deployment::Settings::read();
     Report {
+        deployment_mode: deployment.mode,
+        workspace_signup: deployment.signup,
+        deployment_valid: deployment.validate().is_ok(),
         access,
         authentication,
         github,

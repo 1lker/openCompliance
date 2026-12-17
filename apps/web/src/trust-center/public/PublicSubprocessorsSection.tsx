@@ -2,7 +2,8 @@ import { useTranslation } from "react-i18next";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useMemo } from "react";
-import { ItemLines, RegisterTable } from "../../ui/layout";
+import { ItemLines, PublicPanel, RegisterTable } from "../../ui/layout";
+import { PUBLIC_SECTIONS } from "./sections";
 import { Region } from "../../ui/Region";
 import { TrustStatus } from "../TrustStatus";
 import { WrittenText } from "../../ui/WrittenText";
@@ -73,9 +74,11 @@ export function PublicSubprocessorsSection({
   return (
     <Region
       title={t("vendors.title")}
+      headingId={PUBLIC_SECTIONS.subprocessors}
       level={2}
       description={t("visitor.vendors")}
     >
+      <PublicPanel>
       <RegisterTable
         kind="records"
         aria-label={t("vendors.title")}
@@ -85,6 +88,7 @@ export function PublicSubprocessorsSection({
         narrowColumns={narrowColumns}
         verticalAlign="middle"
       />
+      </PublicPanel>
     </Region>
   );
 }

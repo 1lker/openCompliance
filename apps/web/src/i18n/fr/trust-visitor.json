@@ -64,5 +64,40 @@
     "portability": "Obtenir la portabilité de mes données",
     "objection": "M’opposer au traitement de mes données",
     "automated_decision_review": "Demander le réexamen d’une décision automatisée"
+  },
+  "upload": {
+    "title": "Envoyer un questionnaire",
+    "contact": "Coordonnées",
+    "name": "Nom complet",
+    "emailHint": "L’équipe conserve votre nom et votre adresse e-mail pour vous répondre, jusqu’à ce qu’elle les efface ou refuse votre questionnaire.",
+    "file": "Questionnaire de sécurité",
+    "format": "CSV ou XLSX, jusqu’à {{size}} Mo",
+    "hint": "Utilisez une colonne intitulée « Question » ou indiquez une question par ligne. Jusqu’à {{limit}} questions.",
+    "submit": "Envoyer le questionnaire",
+    "sent": "Questionnaire envoyé à l’équipe.",
+    "invalidName": "Saisissez votre nom en 160 caractères au maximum.",
+    "invalidFile": "Choisissez un fichier CSV ou XLSX non vide dont le nom compte 160 caractères au maximum.",
+    "large": "Choisissez un fichier de {{size}} Mo au maximum.",
+    "unavailable": "Ce Trust Center n’accepte plus de questionnaires.",
+    "invalid": "Vérifiez vos coordonnées et le fichier. Utilisez une colonne de questions ou une question par ligne.",
+    "failure": "Impossible d’envoyer le questionnaire. Réessayez."
+  },
+  "nav": {
+    "label": "Sections",
+    "questions": "Questions"
+  },
+  "language": {
+    "title": "Langue",
+    "label": "Langue : {{language}}"
+  },
+  "links": {
+    "title": "Liens"
+  },
+  "poweredBy": "Propulsé par <product>Open Compliance</product>",
+  "theme": {
+    "label": "Thème",
+    "light": "Clair",
+    "dark": "Sombre",
+    "system": "Système"
   }
 }

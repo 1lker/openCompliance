@@ -5,9 +5,10 @@ import { Link } from "@astryxdesign/core/Link";
 import { Text } from "@astryxdesign/core/Text";
 import { formatBytes } from "../../evidence-documents/transport";
 import { DateText } from "../../ui/DateText";
-import { DividerRows, InlineFact, InlineFacts, ItemLines } from "../../ui/layout";
+import { FileText, Lock } from "lucide-react";
+import { InlineFact, InlineFacts, ItemLines, PublicDocumentRow, PublicPanel, PublicRows } from "../../ui/layout";
 import { Region } from "../../ui/Region";
-import { RowWithAction } from "../../ui/RowWithAction";
+import { PUBLIC_SECTIONS } from "./sections";
 import { WrittenText } from "../../ui/WrittenText";
 import type { PublicTrustCenterDocument } from "./types";
 
@@ -27,6 +28,7 @@ export function PublicDocumentsSection({
   return (
     <Region
       title={t("documents.title")}
+      headingId={PUBLIC_SECTIONS.documents}
       level={2}
       actions={onRequest.length > 0 ? (
         <Button
@@ -44,11 +46,25 @@ export function PublicDocumentsSection({
           description={t("visitor.hint")}
         />
       ) : (
-        <DividerRows as="ul" aria-label={t("documents.title")}>
+        <PublicPanel>
+          <PublicRows aria-label={t("documents.title")}>
           {documents.map((doc) => (
-            <RowWithAction
+            <PublicDocumentRow
               key={doc.id}
-              summary={(
+              icon={doc.access === "on_request" ? <Lock size={18} /> : <FileText size={18} />}
+              action={doc.downloadPath ? (
+                <Link href={doc.downloadPath} download={doc.fileName} aria-label={t("downloadTitle", { title: doc.title })}>
+                  {t("download")}
+                </Link>
+              ) : (
+                <Button
+                  label={t("visitor.ask")}
+                  variant="secondary"
+                  aria-label={t("visitor.requestDocument", { title: doc.title })}
+                  onClick={() => onRequestAccess([doc.id])}
+                />
+              )}
+            >
                 <ItemLines
                   lead={<Text weight="semibold">{doc.title}</Text>}
                   supporting={(
@@ -61,22 +77,10 @@ export function PublicDocumentsSection({
                   )}
                   body={doc.summary ? <WrittenText color="secondary">{doc.summary}</WrittenText> : undefined}
                 />
-              )}
-              action={doc.downloadPath ? (
-                <Link href={doc.downloadPath} download={doc.fileName} aria-label={t("downloadTitle", { title: doc.title })}>
-                  {t("download")}
-                </Link>
-              ) : (
-                <Button
-                  label={t("visitor.ask")}
-                  variant="ghost"
-                  aria-label={t("visitor.requestDocument", { title: doc.title })}
-                  onClick={() => onRequestAccess([doc.id])}
-                />
-              )}
-            />
+            </PublicDocumentRow>
           ))}
-        </DividerRows>
+          </PublicRows>
+        </PublicPanel>
       )}
     </Region>
   );
