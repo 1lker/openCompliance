@@ -15,9 +15,10 @@ import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { meets } from "../workspace-session/capabilities";
+import { characterCount } from "./catalog";
 import { DocumentField } from "./DocumentField";
 import { formatInlineCount } from "./labels";
-import { agreementKinds, memberRoles, stakeholderRoles, type Item, type Section, type SectionName } from "./sections";
+import { agreementKinds, knownMembers, memberRoles, stakeholderRoles, type Item, type Section, type SectionName } from "./sections";
 import { dataSharedLabels, type Vendor } from "./transport";
 
 type Props = {
@@ -35,6 +36,7 @@ type Props = {
 
 export function SectionDrawer({ section, base, index, access, vendor, busy, error, onAccessChange, onClose, onSave }: Props) {
   const { t } = useTranslation("vendors");
+  const people = knownMembers(access, vendor);
   const current = base.items[index];
   const available = stakeholderRoles.filter(role =>
     !base.items.some((item, i) => i !== index && "role" in item && item.role === role));
@@ -44,7 +46,7 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
       case "agreements": return { kind: "other", title: "" };
       case "services": return { name: "", description: "", dataShared: vendor.dataShared };
       case "subprocessors": return { name: "", purpose: "", country: "" };
-      case "stakeholders": return { role: available[0], memberId: "" };
+      case "stakeholders": return { role: available[0] ?? "business_owner", memberId: "" };
     }
   });
   const [row, setRow] = useState(initial);
@@ -87,12 +89,16 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
   const missing = "kind" in row ? !row.title.trim()
     : "role" in row ? !row.memberId
     : !row.name.trim() || ("purpose" in row ? !row.country.trim() || !row.purpose.trim() : !row.description.trim());
-  const reason = future ? t("records.future") : reversed ? t("records.reversed") : missing ? t("records.required") : undefined;
+  const labels = "title" in row ? [row.title] : "country" in row ? [row.name, row.country] : "name" in row ? [row.name] : [];
+  const limit = t("characterLimit", { number: formatInlineCount(TITLE_MAX) });
+  const tooLong = (value: string) => characterCount(value.trim()) > TITLE_MAX;
+  const reason = labels.some(tooLong) ? limit : future ? t("records.future") : reversed ? t("records.reversed") : missing ? t("records.required") : undefined;
   const title = t(`records.${section}.${current ? "edit" : "add"}`);
   const uploading = picker.mode === "upload";
   const unavailable = mode && picker.uploadUnavailable;
   const text = (label: string, value: string, onChange: (value: string) => void) =>
-    <TextInput label={label} value={value} onChange={onChange} maxLength={TITLE_MAX} isDisabled={busy} />;
+    <TextInput label={label} value={value} onChange={onChange} isDisabled={busy}
+      status={tooLong(value) ? { type: "error", message: limit } : undefined} />;
 
   return (
     <FormDrawer size="wide" title={mode ? t(uploading ? "uploadFile" : "chooseDocument") : title}
@@ -138,9 +144,13 @@ export function SectionDrawer({ section, base, index, access, vendor, busy, erro
           <Selector label={t("records.role")} value={row.role} isDisabled={busy}
             options={available.map(value => ({ value, label: t(`records.${value}`) }))}
             onChange={role => { if (role) change({ ...row, role: role as typeof row.role }); }} />
-          {meets(access, "contribution:own_controls") && (
-            <PersonPicker label={t("records.member")} roles={memberRoles} access={access} isRequired isDisabled={busy}
+          {meets(access, "contribution:own_controls") ? (
+            <PersonPicker label={t("records.member")} knownPeople={people} roles={memberRoles} access={access} isRequired isDisabled={busy}
               onAuthFailure={onAccessChange} value={row.memberId} onChange={memberId => change({ ...row, memberId })} />
+          ) : (
+            <PersonPicker label={t("records.member")} isRequired isDisabled={busy}
+              people={people.filter(person => person.active !== false).map(({ id, displayName }) => ({ memberId: id, displayName }))}
+              value={row.memberId} onChange={memberId => change({ ...row, memberId })} />
           )}
         </FormSection>
       ) : (

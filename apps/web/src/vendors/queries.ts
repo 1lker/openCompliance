@@ -1,7 +1,8 @@
 import { queryOptions } from "@tanstack/react-query";
-import type { WorkspaceAccess } from "../api";
-import { vendorSection, type SectionName } from "./sections";
-import { sessionScopeKey } from "../shared/access";
+import { listAssignmentMembers } from "../assignment-members/transport";
+import { ApiError, type WorkspaceAccess } from "../api";
+import { memberRoles, vendorSection, type SectionName } from "./sections";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import {
   encodeReviewQuestionAnswers,
   loadVendorQuestionnaireDraft,
@@ -85,5 +86,19 @@ export function vendorSectionQuery(access: WorkspaceAccess, id: string, section:
   return queryOptions({
     queryKey: vendorKeys.section(access, id, section),
     queryFn: ({ signal }) => vendorSection(access, id, section, signal),
+  });
+}
+
+export function stakeholderQuery(access: WorkspaceAccess, id: string) {
+  return queryOptions({
+    queryKey: [...vendorKeys.all(access), "stakeholder", id] as const,
+    queryFn: async ({ signal }) => {
+      const pages = await Promise.all(memberRoles.map(role => listAssignmentMembers({
+        workspaceId: access.workspaceId, memberId: access.memberId, prefix: id, role,
+      }, signal)));
+      if (pages.some(page => !sameMemberScope(access, page.access))) throw new ApiError(403);
+      const member = pages.flatMap(page => page.members ?? []).find(person => person.memberId === id);
+      return member ? { id, displayName: member.displayName } : null;
+    },
   });
 }

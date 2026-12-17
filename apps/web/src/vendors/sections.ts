@@ -1,10 +1,11 @@
 import { ApiError, decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { isControlDate } from "../controls/transport";
 import type { operations } from "../generated/schema";
 import { sameAccess } from "../shared/access";
 import { readApiError } from "../shared/apiError";
 import { isNonEmptyString, isNonNegativeSafeInteger, isOneOf, isPositiveSafeInteger, isRecord, isValidId } from "../shared/decoders";
 import { withRequestTimeout } from "../shared/timeouts";
-import { dataSharedLabels } from "./transport";
+import { dataSharedLabels, type Vendor } from "./transport";
 
 export const sectionNames = ["agreements", "services", "subprocessors", "stakeholders"] as const;
 export type SectionName = typeof sectionNames[number];
@@ -30,7 +31,7 @@ function validItem(section: SectionName, row: unknown): row is Item {
       return isOneOf(stakeholderRoles, row.role) && isValidId(row.memberId);
     case "agreements":
       return isNonEmptyString(row.title) && isOneOf(agreementKinds, row.kind)
-        && [row.signedOn, row.renewalOn].every(date => date == null || isNonEmptyString(date))
+        && [row.signedOn, row.renewalOn].every(date => date == null || isControlDate(date))
         && (row.file == null || (isRecord(row.file) && isNonEmptyString(row.file.documentId)
           && isPositiveSafeInteger(row.file.version)));
   }
@@ -55,4 +56,12 @@ export async function vendorSection(
   if (!sameAccess(access, decodeWorkspaceAccess(data.access))) throw new ApiError(403);
   return data as Section;
 }
+
 export const memberRoles = ["operator", "reviewer", "tester", "participant"] as const;
+
+// Program management alone does not grant access to the assignment directory.
+export function knownMembers(access: WorkspaceAccess, vendor: Vendor) {
+  const people = [vendor.owner];
+  if (vendor.owner.id !== access.memberId) people.push({ id: access.memberId, displayName: access.displayName ?? "" });
+  return people;
+}

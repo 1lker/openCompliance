@@ -4,11 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, type WorkspaceAccess } from "../api";
-import { listAssignmentMembers } from "../assignment-members/transport";
 import { canUploadDocuments } from "../controls/DocumentVersionPicker";
 import { downloadHref } from "../evidence-documents/transport";
 import { myWorkQueuesListing } from "../my-work/queries";
-import { sameMemberScope } from "../shared/access";
 import { createRequestId } from "../shared/requestId";
 import { DateText } from "../ui/DateText";
 import { Person } from "../ui/Person";
@@ -22,38 +20,30 @@ import { DueText } from "../ui/status/DueText";
 import { meets } from "../workspace-session/capabilities";
 import { SectionDrawer } from "./SectionDrawer";
 import { formatInlineCount } from "./labels";
-import { vendorKeys, vendorSectionQuery } from "./queries";
-import { memberRoles, stakeholderRoles, vendorSection, type Item, type Section, type SectionName } from "./sections";
+import { stakeholderQuery, vendorKeys, vendorSectionQuery } from "./queries";
+import { knownMembers, stakeholderRoles, vendorSection, type Agreement, type Item, type Section, type SectionName } from "./sections";
 import { dataSharedLabels, type Vendor } from "./transport";
 
-
-function Stakeholder({ access, id }: { access: WorkspaceAccess; id: string }) {
+function Stakeholder({ access, vendor, id }: { access: WorkspaceAccess; vendor: Vendor; id: string }) {
   const { t } = useTranslation("vendors");
+  const known = knownMembers(access, vendor).find(member => member.id === id);
   const query = useQuery({
-    queryKey: [...vendorKeys.all(access), "stakeholder", id],
-    enabled: meets(access, "contribution:own_controls"),
-    queryFn: async ({ signal }) => {
-      const pages = await Promise.all(memberRoles.map(role => listAssignmentMembers({
-        workspaceId: access.workspaceId, memberId: access.memberId, prefix: id, role,
-      }, signal)));
-      if (pages.some(page => !sameMemberScope(access, page.access))) throw new ApiError(403);
-      const member = pages.flatMap(page => page.members ?? []).find(person => person.memberId === id);
-      return member ? { id, displayName: member.displayName } : null;
-    },
+    ...stakeholderQuery(access, id),
+    enabled: !known && meets(access, "contribution:own_controls"),
   });
-  return <Person person={query.data ?? null} emptyLabel={t(query.isFetching ? "records.loading" : "records.unknown")} />;
+  return <Person person={known ?? query.data ?? null} emptyLabel={t(query.isFetching ? "records.loading" : "records.unknown")} />;
 }
 
-function rowFacts(row: Item, access: WorkspaceAccess) {
+function rowFacts(row: Item, access: WorkspaceAccess, vendor: Vendor) {
   if ("description" in row) return {
     meta: dataSharedLabels[row.dataShared], body: <WrittenText>{row.description}</WrittenText>,
   };
   if ("purpose" in row) return { meta: row.country, body: <WrittenText>{row.purpose}</WrittenText> };
-  if ("memberId" in row) return { body: <Stakeholder access={access} id={row.memberId} /> };
+  if ("memberId" in row) return { body: <Stakeholder vendor={vendor} access={access} id={row.memberId} /> };
   return { body: <AgreementFacts row={row} access={access} /> };
 }
 
-function AgreementFacts({ row, access }: { row: Extract<Item, { kind: string }>; access: WorkspaceAccess }) {
+function AgreementFacts({ row, access }: { row: Agreement; access: WorkspaceAccess }) {
   const { t } = useTranslation("vendors");
   const file = row.file;
   const label = file && t("version", { title: t("records.file"), number: formatInlineCount(file.version) });
@@ -78,7 +68,7 @@ type Props = {
 };
 
 // Rows have no IDs. Keep their original positions and revision together across background reads.
-type Action = { base: Section; index: number; remove: boolean; requestId: string };
+type Action = { base: Section; index: number; remove?: string; requestId: string };
 
 export function VendorSection({ access, vendor, section, onAccessChange }: Props) {
   const { t } = useTranslation("vendors");
@@ -116,9 +106,8 @@ export function VendorSection({ access, vendor, section, onAccessChange }: Props
     onRetry={query.refetch} isRetrying={query.isFetching} />;
   if (!data || (query.error instanceof ApiError && [401, 403, 404].includes(query.error.status))) return failure;
   const editable = vendor.status !== "ended";
-  const canAdd = editable && data.items.length < (section === "stakeholders" ? stakeholderRoles.length : 100)
-    && (section !== "stakeholders" || meets(access, "contribution:own_controls"));
-  function open(base: Section, index: number, remove = false) {
+  const canAdd = editable && data.items.length < (section === "stakeholders" ? stakeholderRoles.length : 100);
+  function open(base: Section, index: number, remove?: string) {
     save.reset();
     setAction({ base, index, remove, requestId: createRequestId("vendor") });
   }
@@ -144,17 +133,17 @@ export function VendorSection({ access, vendor, section, onAccessChange }: Props
         <Region title={title} actions={add}>
           <Rows aria-label={title}>
             {rows.map(({ row, index }) => (
-              <ListRow key={index} title={name(row)} {...rowFacts(row, access)}
+              <ListRow key={index} title={name(row)} {...rowFacts(row, access, vendor)}
                 menu={editable ? <MoreMenu label={t("moreActions", { name: name(row) })} alignment="end" items={[
                   { label: t(`records.${section}.edit`), onClick: () => open(data, index) },
-                  { label: t("remove"), variant: "destructive", onClick: () => open(data, index, true) },
+                  { label: t("remove"), variant: "destructive", onClick: () => open(data, index, name(row)) },
                 ]} /> : undefined} />
             ))}
           </Rows>
         </Region>
       )}
       {editable && action && (action.remove ? (
-        <ConfirmDialog title={t("records.confirm", { name: name(action.base.items[action.index]) })}
+        <ConfirmDialog title={t("records.confirm", { name: action.remove })}
           description={t(section === "agreements" ? "records.removeAgreement" : "records.removeRow", { name: vendor.name })}
           actionLabel={t("remove")} actionVariant="destructive" cancelLabel={t("cancel")}
           isBusy={save.isPending} error={error} onClose={close} onConfirm={() => save.mutate(action)} />
