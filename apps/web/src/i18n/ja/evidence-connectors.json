@@ -29,7 +29,7 @@
     "checkResultsSelectedForYourAuditEngagements": "担当する監査案件で、このワークスペースの運用担当者が選んで共有したチェック結果がここに表示されます。",
     "checksComeFromAConnectedSourceSuch": "GitHubやクラウドアカウントなどの接続先からチェックを取得します。初回の実行後、ここに結果が表示されます。",
     "setUpAConnector": "コネクタを設定",
-    "accessToThisRecordHasBeenWithdrawn": "この記録へのアクセス権が取り消されました。",
+    "accessToThisRecordHasBeenWithdrawn": "この記録へのアクセス権が撤回されました。",
     "thisEngagementRestrictsConnectorCheckReceiptsTo": "この監査案件ではコネクタのチェックの受領証はマスキング済みのコピーのみ閲覧できます。このチェックにはまだマスキング済みのコピーがありません。",
     "couldNotLoadThisSharedCheckRevision": "共有されたチェックのこの版を読み込めませんでした。",
     "checkNotFound": "チェックが見つかりません",

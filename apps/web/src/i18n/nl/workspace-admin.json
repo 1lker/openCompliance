@@ -991,7 +991,7 @@
     },
     "snowflake_user": {
       "mfa_on": "MFA aan",
-      "sso_verified": "Single sign-on",
+      "sso_verified": "Eenmalige aanmelding",
       "mfa_and_sso_off": "Geen MFA of eenmalige aanmelding",
       "mfa_bypassed": "MFA omzeild",
       "service_account": "Serviceaccount",
