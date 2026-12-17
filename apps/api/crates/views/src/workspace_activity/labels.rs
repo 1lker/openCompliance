@@ -1082,7 +1082,7 @@ mod tests {
         let mut list = body[open..open + close].to_owned();
         for dynamic in DYNAMIC_CHECKS {
             // A single kind can be quoted in the format string itself (0497).
-            if let Some((_, literal)) = dynamic.split_once("kind = ''") {
+            if let Some((_, literal)) = dynamic.split_once("CHECK ((%s) OR kind = ''") {
                 let (kind, _) = literal.split_once("''").expect("closing event literal");
                 list = format!("{list},'{kind}'");
                 continue;
