@@ -1,0 +1,22 @@
+{
+  "formErrors_one": "{{count}} поле потребує уваги",
+  "formErrors_few": "{{count}} поля потребують уваги",
+  "formErrors_many": "{{count}} полів потребують уваги",
+  "formErrors_other": "{{count}} поля потребує уваги",
+  "setup": {
+    "notAvailable": "Недоступно"
+  },
+  "shell": {
+    "justNow": "щойно",
+    "retry": "Повторити"
+  },
+  "states": {
+    "noResults": "Немає результатів",
+    "showingDataFrom": "Показано дані від"
+  },
+  "time": {
+    "min": "{{value}} хв тому",
+    "h": "{{value}} год тому",
+    "d": "{{value}} дн. тому"
+  }
+}

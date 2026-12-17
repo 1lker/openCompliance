@@ -3,7 +3,8 @@
 //! access requests are approved on arrival.
 //!
 //! A framework's status is what the organisation states; the page never derives it from check
-//! results, and a framework with no stated status is listed by name only.
+//! results, and a framework with no stated status is listed by its name, with the emblem of a
+//! shipped framework and none for one the operator imported.
 
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};

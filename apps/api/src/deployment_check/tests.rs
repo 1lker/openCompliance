@@ -6,6 +6,9 @@ use super::*;
 
 fn base_report() -> Report {
     Report {
+        deployment_mode: "single",
+        workspace_signup: "invite",
+        deployment_valid: true,
         access: Access::Valid,
         authentication: Authentication::OidcConfigured,
         github: OptionalConfiguration::Disabled,

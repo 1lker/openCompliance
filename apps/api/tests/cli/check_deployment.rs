@@ -25,12 +25,104 @@ fn check(database: Option<&str>, settings: &[(&str, &str)]) -> (i32, Value) {
 
 #[test]
 fn deployment_diagnostics_report_only_static_states_without_provider_discovery() {
+    const MODE: &str = "OPEN_COMPLIANCE_DEPLOYMENT_MODE";
+    const SIGNUP: &str = "OPEN_COMPLIANCE_WORKSPACE_SIGNUP";
+    const KEY: &str = "OPEN_COMPLIANCE_PLATFORM_KEY_FILE";
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("private-platform-key");
+    let path = file.to_str().unwrap();
+    let material = "k".repeat(32);
+    fs::write(&file, format!("{material}\n")).unwrap();
+    for settings in [
+        vec![(MODE, "unknown-private-value")],
+        vec![(SIGNUP, "invite")],
+        vec![(MODE, "single"), (SIGNUP, "open")],
+        vec![(MODE, "multi")],
+        vec![(MODE, "multi"), (KEY, "missing-private-file")],
+        vec![(MODE, "multi"), (KEY, path), (SIGNUP, "invalid-policy")],
+        vec![(MODE, "multi"), (KEY, path), (SIGNUP, "open")],
+        vec![(MODE, "multi"), (KEY, path), (SIGNUP, "approval")],
+    ] {
+        let (exit, report) = check(None, &settings);
+        assert_eq!(exit, 1);
+        assert_eq!(report["deploymentValid"], false);
+        let (exit, stdout, stderr) = run(&[], None, &settings);
+        assert_ne!(exit, 0);
+        assert!(stderr.contains("OPEN_COMPLIANCE_"), "{stderr}");
+        let output = format!("{report}{stdout}{stderr}");
+        for private in [
+            path,
+            &material,
+            "unknown-private-value",
+            "missing-private-file",
+        ] {
+            assert!(!output.contains(private));
+        }
+    }
+    let multi = [(MODE, "multi"), (KEY, path)];
+    let (_, report) = check(None, &multi);
+    assert_eq!(report["deploymentMode"], "multi");
+    assert_eq!(report["workspaceSignup"], "invite");
+    assert_eq!(report["deploymentValid"], true);
+    // A single setting must fail before connection parsing, file I/O or database access.
+    for key in [
+        "OPEN_COMPLIANCE_SLACK_WORKSPACE",
+        "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+        "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
+        "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY",
+        "OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE",
+        "OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY",
+        "OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY",
+        "OPEN_COMPLIANCE_AWS_PROFILE",
+        "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
+        "OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT",
+        "OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE",
+        "OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE",
+        "OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN",
+    ] {
+        let settings = [multi[0], multi[1], (key, LIVE_SECRET)];
+        let (exit, stdout, stderr) = run(&[], None, &settings);
+        assert_ne!(exit, 0);
+        assert!(stderr.contains(key), "{key}");
+        let (_, report) = check(None, &settings);
+        assert_eq!(report["deploymentValid"], false, "{key}");
+        assert!(!format!("{report}{stdout}{stderr}").contains(LIVE_SECRET));
+        assert_eq!(
+            check(None, &[(MODE, "single"), (key, LIVE_SECRET)]).1["deploymentValid"],
+            true
+        );
+    }
+    let empty = [
+        multi[0],
+        multi[1],
+        ("OPEN_COMPLIANCE_GITHUB_WORKSPACE", ""),
+        ("OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE", ""),
+        ("OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES", "8388608"),
+    ];
+    assert_eq!(check(None, &empty).1["deploymentValid"], true);
+    for signup in ["approval", "open"] {
+        let mut settings = multi.to_vec();
+        settings.extend([
+            (SIGNUP, signup),
+            ("OPEN_COMPLIANCE_SMTP_HOST", "mail.example.test"),
+            ("OPEN_COMPLIANCE_SMTP_PORT", "587"),
+            ("OPEN_COMPLIANCE_SMTP_SECURITY", "starttls"),
+            ("OPEN_COMPLIANCE_SMTP_FROM", "team@example.test"),
+        ]);
+        let (_, report) = check(None, &settings);
+        assert_eq!(report["workspaceSignup"], signup);
+        assert_eq!(report["deploymentValid"], true);
+        assert!(!report.to_string().contains(&material));
+    }
+    fs::write(&file, "k".repeat(31)).unwrap();
+    assert_eq!(check(None, &multi).1["deploymentValid"], false);
+
     assert_eq!(
         check(None, &[]),
         (
             1,
             json!({
-                "version":"dev",
+                "deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"version":"dev",
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
                 "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable",
                 "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
@@ -59,7 +151,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         invalid,
         json!({
-            "version":"dev",
+            "deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"version":"dev",
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable",
             "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked",
@@ -115,7 +207,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         check(None, &oidc).1,
         json!({
-            "version":"dev",
+            "deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"version":"dev",
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable",
             "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
@@ -533,6 +625,46 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
         .unwrap();
     assert_eq!(ledger(&pool).await, applied);
 
+    // A previously single-workspace database must not supply credentials, even for
+    // a switched-off connector. Refuse before opening the sealed bytes.
+    let platform_key = tempfile::NamedTempFile::new().unwrap();
+    fs::write(platform_key.path(), "k".repeat(32)).unwrap();
+    let multi = [
+        ("OPEN_COMPLIANCE_DEPLOYMENT_MODE", "multi"),
+        (
+            "OPEN_COMPLIANCE_PLATFORM_KEY_FILE",
+            platform_key.path().to_str().unwrap(),
+        ),
+        ("APP_BIND", "invalid"),
+    ];
+    assert_eq!(check(Some(&url), &multi).1["deploymentValid"], true);
+    sqlx::query("INSERT INTO connector_switches (provider, updated_by_member_id) VALUES ('gitlab', 'fixture')")
+        .execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO connector_settings (provider, setting, sealed_value, updated_by_member_id)
+                 VALUES ('gitlab', 'OPEN_COMPLIANCE_GITLAB_TOKEN_FILE', $1, 'fixture')",
+    )
+    .bind(LIVE_SECRET.as_bytes())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(check(Some(&url), &[]).1["deploymentValid"], true);
+    let (exit, report) = check(Some(&url), &multi);
+    assert_eq!(exit, 1);
+    assert_eq!(report["deploymentValid"], false);
+    let (exit, stdout, stderr) = run(&[], Some(&url), &multi);
+    assert_ne!(exit, 0);
+    assert!(stderr.contains("OPEN_COMPLIANCE_GITLAB_TOKEN_FILE"));
+    assert!(!format!("{report}{stdout}{stderr}").contains(LIVE_SECRET));
+    sqlx::query("DELETE FROM connector_settings WHERE provider = 'gitlab'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM connector_switches WHERE provider = 'gitlab'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
     sqlx::query("ALTER TABLE _sqlx_migrations RENAME TO saved_migrations")
         .execute(&pool)
         .await
@@ -589,8 +721,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled","version":"dev"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","fleet":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked","version":"dev"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled","version":"dev"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","fleet":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked","version":"dev"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {

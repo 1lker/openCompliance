@@ -139,8 +139,13 @@ pub(super) fn start(state: &AppState, router: &mut Router) -> Option<tokio::task
 
 /// Provider callbacks have no browser session. Enforce the same deployment
 /// boundary on each side of a network call and on Slack commands.
-async fn begin(state: &AppState) -> Result<Tx<'static>> {
+async fn begin(state: &AppState, workspace: &str) -> Result<Tx<'static>> {
     let mut tx = state.pool.begin().await?;
+    if state.access.multi_workspace {
+        open_compliance_core::platform::require_active(&mut tx, workspace)
+            .await
+            .map_err(|_| "workspace unavailable")?;
+    }
     access::require_current_sign_in(&mut tx, &state.access)
         .await
         .map_err(|_| "policy changed")?;

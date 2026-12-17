@@ -80,6 +80,15 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "service_rotation_replayed",
         "Service account rotation response recovered",
     ),
+    ("platform_workspace_created", "Workspace created"),
+    ("platform_workspace_suspended", "Workspace suspended"),
+    ("platform_workspace_resumed", "Workspace resumed"),
+    ("platform_workspace_deleted", "Workspace deleted"),
+    (
+        "platform_service_account_created",
+        "First service account created",
+    ),
+    ("platform_request_refused", "Platform request refused"),
     ("service_token_rotated", "Service account token rotated"),
     (
         "service_token_limited",
@@ -1023,7 +1032,7 @@ mod tests {
 
     use super::*;
 
-    /// Migrations that extend the live constraint with `previous_check` and their own kinds, in order.
+    /// Migrations that extend the live constraint with their own kinds, in order.
     const DYNAMIC_CHECKS: &[&str] = &[
         include_str!("../../../../migrations/0309_custom_framework_editor.sql"),
         include_str!("../../../../migrations/0327_ad_hoc_tasks_and_not_relevant.sql"),
@@ -1039,6 +1048,8 @@ mod tests {
         include_str!("../../../../migrations/0412_task_sync.sql"),
         include_str!("../../../../migrations/0413_trust_updates.sql"),
         include_str!("../../../../migrations/0421_language_settings.sql"),
+        include_str!("../../../../migrations/0468_webhook_record_events.sql"),
+        include_str!("../../../../migrations/0469_platform_workspaces.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -1055,8 +1066,16 @@ mod tests {
         let close = body[open..].find("));").expect("closing parens");
         let mut list = body[open..open + close].to_owned();
         for dynamic in DYNAMIC_CHECKS {
+            // 0468 reuses a quoted SQL fragment for both the kind and attribution checks.
+            if let Some((_, fragment)) = dynamic.split_once("token_kinds text := 'kind IN (") {
+                let (kinds, _) = fragment.split_once(")';").expect("end of token kinds");
+                list.push(',');
+                list.push_str(&kinds.replace("''", "'"));
+                continue;
+            }
             let additions = dynamic
                 .split_once("previous_check,")
+                .or_else(|| dynamic.split_once("installed,"))
                 .expect("dynamic check arguments")
                 .1
                 .split_once(");")
@@ -1077,7 +1096,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 423);
+        assert_eq!(db_kinds.len(), 431);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(
