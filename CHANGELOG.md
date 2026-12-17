@@ -7,12 +7,49 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
-- Settings has a company profile: a few questions about the company and its systems, saved step by step,
-  suggest the frameworks to activate and the connectors to turn on. Home's setup checklist links to it until
-  it is done.
-- Audits: frozen populations that the audit team samples from.
-- Google Cloud checks security contacts and threat detection, is a row on Connectors, and stops
-  collecting when disconnected.
+## 0.1.2 (2026-12-17)
+
+- A new look across the app: Indigo colour and Inter type, one size of control, a rebuilt sidebar, side
+  panels as floating cards, record pages with a Properties panel and tabs, one scroller per view, and
+  loading states in the shape of the page.
+- Home is a summary band with one work card; My work is a dense list in groups; registers list what
+  needs work first.
+- Languages: Turkish across the app, and interface text in Spanish, French, German, Dutch, Italian,
+  Japanese and Brazilian Portuguese. Each member saves a language and a workspace sets its default.
+- Sign-in and people: workspace SAML single sign-on with audited break-glass access, SCIM 2.0
+  provisioning with group mapping, custom roles, members added in bulk, an organisation chart,
+  offboarding checklists and device posture per person.
+- A first sign-in setup beside a live preview of the workspace, a company profile that suggests
+  frameworks and connectors, and a workspace website and logo. The logo shows in the sidebar, on the
+  public Trust Center, in emails, PDFs and the Word export.
+- Access reviews start campaigns from connected accounts and export their decisions.
+- Policies: a visual editor with earlier revisions, named approvals and signatures before publication,
+  PDF download, Markdown and Word import, bulk decisions, and KVKK templates.
+- Risks are scored on a 5x5 scale and record threat scenarios; obligations and AI systems have registers.
+- Frameworks: custom frameworks made in the app, publishers' crosswalks, and packs for ISO 42001,
+  ISO 27701, 21 CFR Part 11, FERPA, HDS, PIPEDA, PCI DSS 4.0.1, the SOC 2 categories, BSI C5 and VDA ISA.
+  SOC 2 is one framework on every screen.
+- ISO 27001 Clauses 4 to 10 registers with approval and export, a versioned HIPAA Security Rule risk
+  assessment, and a GDPR overview.
+- Privacy: DPIA residual risk and transfer assessments, cookie banners with recorded choices, and saved
+  records-of-processing exports.
+- Incidents: follow-up items across all incidents, and response and recovery exercises.
+- Audits: frozen populations that the audit team samples from, the audit team's request list with a
+  SOC 2 starter list, multi-year audit programmes, and editable auditor message templates.
+- Vendors: services, subprocessors, agreements and stakeholders, public security signals, suggested
+  review answers, and inbound security questionnaires answered from an answer library.
+- Trust Center: updates with confirmed email subscriptions, privacy requests, branding, FAQ, a custom
+  domain, an NDA record, and watermarked PDF downloads.
+- Connectors: every connector connects from the app and can be turned off, a searchable provider
+  catalogue, AWS with an access key and asset discovery, more Google Cloud checks, a Fleet check, and
+  an asset inventory with owners and scope.
+- Evidence: a rebuilt check page, a list of every check exception, typed evidence forms, and evidence
+  requirements enforced across 13 GitHub checks.
+- Tasks sync status and assignees with Linear and Asana, with Slack commands; a failing test opens a
+  task for its owner. Notifications have an inbox and per-channel choices.
+- A command line client automates records, evidence, connector checks and audit exports with scoped
+  tokens. The AI assistant server reads evidence and, with explicit consent, changes records.
+- Install on Kubernetes with the Helm chart (`docs/helm.md`).
 - The public demo serves the full example app, read-only.
 - The proxy compresses the web app's files; a cloud install refuses wrong connector settings before it
   stops the server.
@@ -25,9 +62,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - The server names its release (`0.1.2`, `main-<commit>`, or `dev` for a build of your own) on
   `/api/health`, in `check-deployment`, in `opencompliance status` and in About.
 
-**Upgrade notes:** two migrations: 0257 (audit populations: new tables and two new kinds of access
-event) and 0258 (a list of the releases that have served the database, with no workspace data). No
-settings to change.
+**Upgrade notes:** 61 migrations, 0257 to 0432; the numbers have gaps, and every file is listed by
+`git diff --name-only v0.1.1 v0.1.2 -- apps/api/migrations`. They add tables, columns and new kinds
+of access event. One replaces a column: 0262 turns the notification email switch, which nothing
+wrote before, into a three-way choice. Back up before the update: 0.1.1 refuses a database
+0.1.2 has migrated. No setting has to change. SAML, SCIM, task sync, the Fleet connector and the AWS
+access key are off until you set them up; `docs/` describes each. A server that ran a build of `main`
+applies the migrations it has not run yet on start, also those numbered below its newest one.
 
 ## 0.1.1 (2026-12-14)
 
