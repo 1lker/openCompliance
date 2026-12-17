@@ -229,7 +229,7 @@ impl Session {
         let mut loader = aws_config::defaults(BehaviorVersion::latest())
             .http_client(
                 Builder::new()
-                    .tls_provider(TlsProvider::Rustls(CryptoMode::Ring))
+                    .tls_provider(TlsProvider::Rustls(CryptoMode::AwsLc))
                     .build_https(),
             )
             .timeout_config(timeouts());

@@ -39,3 +39,25 @@ pub mod validation;
 pub mod workspace_logo;
 
 pub use api_core::{ApiError, AppError, AppState, ErrorCode, valid_id};
+
+/// Reqwest's no-provider mode needs a process default before the first client.
+pub fn tls_provider() -> std::sync::Arc<rustls::crypto::CryptoProvider> {
+    static INSTALL: std::sync::Once = std::sync::Once::new();
+    INSTALL.call_once(|| {
+        rustls::crypto::aws_lc_rs::default_provider()
+            .install_default()
+            .expect("install the TLS provider before building any clients");
+    });
+    rustls::crypto::CryptoProvider::get_default()
+        .expect("TLS provider installed")
+        .clone()
+}
+
+// The Rust test harness bypasses the CLI entry point, including in connector crates.
+#[cfg(any(test, feature = "test-support"))]
+ctor_lite::ctor! {
+    // SAFETY: only initializes process-local state, without I/O or other constructors.
+    unsafe fn install_test_tls_provider() {
+        tls_provider();
+    }
+}
