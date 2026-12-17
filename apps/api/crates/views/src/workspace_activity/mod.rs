@@ -267,6 +267,12 @@ pub(crate) struct ActivityEvent {
     #[schema(required = false)]
     #[sqlx(json(nullable))]
     pub(crate) restore_drill: Option<ActivityRestoreDrill>,
+    /// The responsibility whose holder a `program_responsibility_holder_changed` event changed,
+    /// with who holds it since and who held it before.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    #[sqlx(json(nullable))]
+    pub(crate) responsibility: Option<ActivityResponsibility>,
     /// Scheduled deletion date for this activity event when an `activity_log` retention rule is
     /// configured.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -452,6 +458,22 @@ pub(crate) struct ActivityRecordComment {
     pub(crate) control_id: Option<String>,
     /// The comment the event names: the comment added, or the one that opened the thread.
     pub(crate) comment_id: String,
+}
+
+/// A program responsibility after a change of holder.
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActivityResponsibility {
+    /// The responsibility's name when the holder changed.
+    pub(crate) name: String,
+    /// Who holds it since the change; absent when it was left without a holder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) holder: Option<PersonRef>,
+    /// Who held it before; absent when nobody did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub(crate) previous_holder: Option<PersonRef>,
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -754,6 +776,7 @@ fn select_prefix() -> String {
                       'controlId', commented_record.control_id::text,
                       'commentId', commented.id::text) END AS record_comment,
                 {restore_drill},
+                {responsibility},
                 a.retention_due_at,
                 {lifecycle_event},
                 {sign_in_throttle},
@@ -1018,6 +1041,23 @@ fn select_prefix() -> String {
                   'reviewOn', risk_acceptance.review_on,
                   'singleOperator', COALESCE(risk_decision.single_operator, false)) END AS risk_acceptance",
             person_json("a.workspace_id", "risk_acceptance.proposed_by_member_id")
+        ),
+        responsibility = format_args!(
+            "CASE WHEN a.kind = 'program_responsibility_holder_changed'
+                       AND a.audit_item_id ~ '^[1-9][0-9]*$'
+                  THEN (SELECT jsonb_strip_nulls(jsonb_build_object(
+                            'name', holder_change.name,
+                            'holder', {},
+                            'previousHolder', {}))
+                        FROM program_responsibility_changes holder_change
+                        WHERE (holder_change.workspace_id, holder_change.id)
+                            = (a.workspace_id, a.audit_item_id::bigint))
+             END AS responsibility",
+            person_json("holder_change.workspace_id", "holder_change.holder_member_id"),
+            person_json(
+                "holder_change.workspace_id",
+                "holder_change.previous_holder_member_id"
+            )
         ),
         restore_drill = "CASE WHEN restore_drill.id IS NOT NULL THEN jsonb_build_object(
                   'id', restore_drill.id::text,

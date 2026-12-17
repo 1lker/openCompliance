@@ -457,7 +457,11 @@
     "work_marked_not_relevant": "Als nicht relevant markiert",
     "workspace_logo_changed": "Logo des Arbeitsbereichs geändert",
     "workspace_name_changed": "Name des Arbeitsbereichs geändert",
-    "workspace_website_changed": "Website des Arbeitsbereichs geändert"
+    "workspace_website_changed": "Website des Arbeitsbereichs geändert",
+    "program_responsibility_holder_changed": "Verantwortliche Person geändert",
+    "audit_responsibilities_selected": "Verantwortlichkeiten mit dem Auditteam geteilt",
+    "audit_responsibilities_removed": "Verantwortlichkeiten nicht mehr mit dem Auditteam geteilt",
+    "audit_responsibilities_read": "Geteilte Verantwortlichkeiten angesehen"
   },
   "evidenceClass": "Nachweisklasse",
   "evidenceRequest": "Nachweisanfrage",
@@ -685,5 +689,9 @@
   "withdrawnRecord": "Datensatz aus dem Auditauftrag zurückgezogen",
   "workspace": "Arbeitsbereich",
   "workspaceAPITokens": "API-Token des Arbeitsbereichs",
-  "you": "Sie"
+  "you": "Sie",
+  "responsibilityTookOver": "{{responsibility}}: {{name}} hat von {{previous}} übernommen",
+  "responsibilityNamed": "{{responsibility}}: {{name}} ist jetzt verantwortlich",
+  "responsibilityLeft": "{{responsibility}}: {{name}} ist nicht mehr verantwortlich",
+  "responsibilityNoHolder": "{{responsibility}}: niemand verantwortlich"
 }

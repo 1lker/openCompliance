@@ -55,7 +55,35 @@ export const evidenceRequestKeys = {
   control: (access: WorkspaceAccess, controlId: string) => [...evidenceRequestKeys.all(access), controlId] as const,
   detail: (access: WorkspaceAccess, controlId: string, id: string) =>
     [...evidenceRequestKeys.control(access, controlId), id] as const,
+  defaultAssignee: (access: WorkspaceAccess, controlId: string) =>
+    ["evidence-request-default", ...sessionScopeKey(access), controlId] as const,
 };
+
+/** The member a new evidence request on a control is offered first, and why. */
+export type DefaultAssignee = {
+  memberId: string;
+  person: PersonRecord;
+  source: Schemas["DefaultAssigneeSource"];
+  responsibilityName?: string;
+};
+
+const DEFAULT_SOURCES = new Set<unknown>(["control_assignee", "responsibility", "control_owner"] satisfies Schemas["DefaultAssigneeSource"][]);
+
+/**
+ * The default assignee of a new evidence request on a control: the control's evidence assignee, else the holder of
+ * its responsibility, else its owner; null when none of them may be asked for evidence.
+ */
+export async function readEvidenceRequestDefault(access: WorkspaceAccess, controlId: string, signal: AbortSignal): Promise<DefaultAssignee | null> {
+  const { status, payload } = await requestAs(`/api/controls/${encodeURIComponent(controlId)}/evidence-request-default`, access, { signal });
+  if (status !== 200) throw new ControlScopeError();
+  if (payload.assignee === null) return null;
+  const { memberId, person: rawPerson, source, responsibilityName } = record(payload.assignee);
+  if (!isValidMemberId(memberId) || !DEFAULT_SOURCES.has(source)
+    || !(responsibilityName === undefined || typeof responsibilityName === "string")) throw new ControlScopeError();
+  const person = decodePerson(rawPerson, memberId);
+  if (!person) throw new ControlScopeError();
+  return { memberId, person, source: source as DefaultAssignee["source"], ...(responsibilityName !== undefined && { responsibilityName }) };
+}
 
 function requestsPath(controlId: string) {
   return `/api/controls/${encodeURIComponent(controlId)}/evidence-requests`;

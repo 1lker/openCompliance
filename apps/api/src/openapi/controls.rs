@@ -102,6 +102,7 @@ define_openapi! {
         control_register::responsibilities::list,
         control_register::responsibilities::update,
         control_register::responsibilities::open_items,
+        control_register::responsibilities::defaults::evidence_request_default,
         control_register::program_scope::list,
         control_register::program_scope::create,
         control_register::program_scope::detail,

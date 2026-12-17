@@ -458,7 +458,11 @@
     "work_marked_not_relevant": "Élément marqué comme non pertinent",
     "workspace_logo_changed": "Logo de l’espace de travail modifié",
     "workspace_name_changed": "Nom de l’espace de travail modifié",
-    "workspace_website_changed": "Site web de l’espace de travail modifié"
+    "workspace_website_changed": "Site web de l’espace de travail modifié",
+    "program_responsibility_holder_changed": "Titulaire d’une responsabilité modifié",
+    "audit_responsibilities_selected": "Responsabilités partagées avec l’équipe d’audit",
+    "audit_responsibilities_removed": "Responsabilités retirées du partage avec l’équipe d’audit",
+    "audit_responsibilities_read": "Responsabilités partagées consultées"
   },
   "evidenceClass": "Catégorie de preuves",
   "evidenceRequest": "Demande de preuve",
@@ -693,5 +697,9 @@
   "withdrawnRecord": "Fiche retirée de la mission d’audit",
   "workspace": "Espace de travail",
   "workspaceAPITokens": "Jetons API de l’espace de travail",
-  "you": "Vous"
+  "you": "Vous",
+  "responsibilityTookOver": "{{responsibility}} : {{name}} a pris la suite de {{previous}}",
+  "responsibilityNamed": "{{responsibility}} : {{name}} en est désormais titulaire",
+  "responsibilityLeft": "{{responsibility}} : {{name}} n’en est plus titulaire",
+  "responsibilityNoHolder": "{{responsibility}} : aucun titulaire"
 }

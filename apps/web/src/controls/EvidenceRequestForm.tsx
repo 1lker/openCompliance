@@ -22,6 +22,7 @@ import {
 } from "./evidenceRequestRoles";
 import { createEvidenceRequest, type EvidenceRequest, type RequestDraft } from "./evidenceRequestTransport";
 import { ControlScopeError, isControlDate, type Control } from "./transport";
+import { useDefaultAssignee } from "./useDefaultAssignee";
 import { Notice } from "../ui/states";
 
 /**
@@ -182,7 +183,8 @@ export default function EvidenceRequestForm({
   onAuthFailure: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("controls-frameworks");
-  const [assigneeMemberId, setAssignee] = useState("");
+  const assignee = useDefaultAssignee(access, control.id);
+  const { assigneeMemberId } = assignee;
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
   const [prompt, setPrompt] = useState("");
   const [dueOn, setDueOn] = useState<ISODateString>();
@@ -195,7 +197,7 @@ export default function EvidenceRequestForm({
     if (stale || reloading) return;
     const text = trimProgramText(prompt);
     const next: typeof problems = {};
-    if (!returned.has(assigneeMemberId)) next.assignee = t("selectAnActiveOperatorOrParticipant");
+    if (!returned.has(assigneeMemberId) && !assignee.isDefault(assigneeMemberId)) next.assignee = t("selectAnActiveOperatorOrParticipant");
     if (!isValidText(text, TEXT_MAX)) next.prompt = t("enterARequestOfUpTo1Characters", { value: formatCount(TEXT_MAX) });
     if (!isControlDate(dueOn)) next.dueOn = t("enterAValidUTCDueDate");
     setProblems(next);
@@ -208,7 +210,7 @@ export default function EvidenceRequestForm({
   return (
     <FormDrawer title={t("requestEvidence")} subtitle={t("itemWithRevision", { value: control.title, second: control.revision })} size="wide" onClose={onCancel}
       onSubmit={submit} submitLabel={t("sendRequest")} isSubmitting={busy} isSubmitDisabled={stale || reloading}
-      isDirty={Boolean(assigneeMemberId || prompt || dueOn)}
+      isDirty={Boolean(assignee.isChosen || prompt || dueOn)}
       error={showStaleBanner ? undefined : serverError.shown} onFormChange={serverError.edited}>
       {showStaleBanner && onReloadControl && (
         <Notice
@@ -228,8 +230,8 @@ export default function EvidenceRequestForm({
       )}
       <PersonPicker access={access} roles={ASSIGNABLE_ROLES} capability={ASSIGNABLE_OPERATOR_CAPABILITY}
         reach={ASSIGNABLE_OPERATOR_REACH} label={t("assignee")} value={assigneeMemberId}
-        onChange={setAssignee} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
-        isDisabled={locked} />
+        onChange={assignee.choose} onReturnedIdsChange={setReturned} onAuthFailure={onAuthFailure} status={status("assignee")}
+        description={assignee.reason} knownPeople={assignee.knownPeople} isDisabled={locked} />
       <TextArea label={t("evidenceRequested")} value={prompt} onChange={setPrompt} status={status("prompt")} isDisabled={locked} />
       <DateField label={t("dueDateUTC")} value={dueOn} onChange={setDueOn} status={status("dueOn")} isDisabled={locked} />
     </FormDrawer>

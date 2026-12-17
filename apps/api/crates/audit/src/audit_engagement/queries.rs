@@ -17,7 +17,7 @@ use super::{
     controls, document_versions, engagement_in_scope, event, github_window_sample,
     governance_records, handoff, iso27001_soa, manual_evidence, named_selections,
     period::{PERIOD_STATE_SQL, PeriodState},
-    policies, policy_rosters, prowler, risk_snapshots, risks, team,
+    policies, policy_rosters, prowler, responsibilities, risk_snapshots, risks, team,
 };
 use crate::{
     ApiError, AppError, AppState,
@@ -523,6 +523,7 @@ pub async fn read(
     let mut iso27001_soa = iso27001_soa::header(&mut tx, &engagement).await?;
     let risk_snapshots =
         risk_snapshots::selected_headers(&mut tx, &engagement, member.role).await?;
+    let responsibilities_shared = responsibilities::shared(&mut tx, &engagement).await?;
     let reviewers = team::reviewers(&mut tx, &member, &engagement.id).await?;
     let review_summary =
         review_summary(&mut tx, &engagement, &selections, &document_versions).await?;
@@ -622,6 +623,7 @@ pub async fn read(
         nonconformities,
         controls,
         iso27001_soa,
+        responsibilities_shared,
         risk_snapshots,
         framework_readiness,
         feedback_count,

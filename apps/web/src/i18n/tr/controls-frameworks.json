@@ -1883,5 +1883,8 @@
   "remediation": "Düzeltme",
   "sourceAndLicence": "Kaynak ve lisans",
   "outline": "Yapı",
-  "packFile": "Paket dosyası"
+  "packFile": "Paket dosyası",
+  "defaultAssigneeHoldsResponsibility": "{{name}} sorumluluğunun sahibi",
+  "defaultAssigneeIsControlAssignee": "Bu kontrolün kanıt sorumlusu",
+  "defaultAssigneeOwnsControl": "Bu kontrolün sahibi"
 }
