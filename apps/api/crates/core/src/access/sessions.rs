@@ -170,7 +170,11 @@ pub async fn sign_in(
         return Err(unauthorized());
     };
 
-    crate::platform::require_active(&mut transaction, &workspace_id).await?;
+    // Single-mode sign-in also runs during upgrades before the lifecycle table exists.
+    // Shared deployments must always lock and recheck the company before consuming its code.
+    if state.access.multi_workspace {
+        crate::platform::require_active(&mut transaction, &workspace_id).await?;
+    }
     let matched_target = MemberTarget {
         workspace_id,
         member_id,

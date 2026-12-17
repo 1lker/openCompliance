@@ -23,9 +23,6 @@ use crate::{
     valid_id, validation,
 };
 
-fn conflict() -> AppError {
-    errors::conflict(ErrorCode::Conflict)
-}
 fn unavailable() -> AppError {
     AppError::internal(ErrorCode::AccessUnavailable)
 }
@@ -143,7 +140,7 @@ async fn provision(
     .await
     .map_err(db)?;
     if inserted.rows_affected() != 1 {
-        return Err(conflict());
+        return Err(errors::conflict(ErrorCode::Conflict));
     }
     let member_id = store::allocate_member_id(conn, &id, Some(&email), &display_name)
         .await
@@ -287,7 +284,7 @@ pub async fn delete(
         .await
         .map_err(db)?
     {
-        return Err(conflict());
+        return Err(errors::conflict(ErrorCode::Conflict));
     }
     sqlx::query("UPDATE platform_calls SET status=204 WHERE id=$1")
         .bind(call.id())
@@ -313,7 +310,7 @@ pub async fn first_service(
 ) -> Result<(StatusCode, Json<FirstServiceToken>), AppError> {
     let (mut tx, suspended) = lock(&state, &id).await?;
     if suspended {
-        return Err(conflict());
+        return Err(errors::conflict(ErrorCode::Conflict));
     }
     access::lock_workspace(&mut tx, &id).await.map_err(db)?;
     let minted = api_tokens::mint()?;
@@ -324,7 +321,7 @@ pub async fn first_service(
             ((statement_timestamp() AT TIME ZONE 'UTC')::date + $4::integer)::timestamp AT TIME ZONE 'UTC','platform-bootstrap'
         WHERE NOT EXISTS (SELECT 1 FROM service_accounts WHERE workspace_id=$1)
         RETURNING id,expires_at").bind(&id).bind(minted.public_id).bind(minted.secret_digest).bind(days)
-        .fetch_optional(&mut *tx).await.map_err(db)?.ok_or_else(conflict)?;
+        .fetch_optional(&mut *tx).await.map_err(db)?.ok_or_else(|| errors::conflict(ErrorCode::Conflict))?;
     sqlx::query("INSERT INTO service_accounts(workspace_id,id,name,capabilities) VALUES ($1,$2,'Platform status','[]')")
         .bind(&id).bind(token_id).execute(&mut *tx).await.map_err(db)?;
     sqlx::query("UPDATE api_tokens SET service_account_id=id WHERE workspace_id=$1 AND id=$2")
@@ -417,7 +414,7 @@ pub async fn approve(
     let mut tx = requests(&state).await?;
     let request = take(&mut tx, &id).await?;
     if signup::duplicate(&mut tx, &request).await? {
-        return Err(conflict());
+        return Err(errors::conflict(ErrorCode::Conflict));
     }
     let workspace = invite(&mut tx, &state, &mailer.ok_or_else(unavailable)?.0, request).await?;
     target(&mut tx, &call, &workspace).await?;
