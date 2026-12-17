@@ -59,6 +59,6 @@ export default guide({
   related: [
     ["/gdpr", "GDPR", "The EU regulation KVKK is modelled on."],
     ["/iso-27001", "ISO 27001", "Security measures behind Article 12."],
-    ["/frameworks", "All frameworks", "22 framework packs ready to activate."],
+    ["/frameworks", "All frameworks", "29 framework packs ready to activate."],
   ],
 });

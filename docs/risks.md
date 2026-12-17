@@ -2,7 +2,7 @@
 
 ## Record a scenario
 
-Choose **Add risk** in **Risks**. Describe what could happen, where and with what consequence. For example, a maintainer could merge an unreviewed change into the production branch and expose customer data. Identify the owner who can act on that scenario.
+Choose **Add risk** in **Risks**. Describe what could happen, where and with what consequence. For example, a maintainer could merge an unreviewed change into the production branch and expose customer data. Identify the owner who can act on that scenario. A risk can hold up to ten threat scenarios when one description is not enough.
 
 ## Choose a treatment
 

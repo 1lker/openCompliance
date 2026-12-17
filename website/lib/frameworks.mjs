@@ -25,4 +25,11 @@ export const frameworks = [
   { name: "FTC Safeguards Rule", detail: "16 CFR Part 314 with breach notification", region: "US", requirements: 43 },
   { name: "Essential Eight", detail: "ASD maturity levels 1 to 3", region: "Australia", requirements: 126, page: "/essential-eight" },
   { name: "BİG Rehberi", detail: "Türkiye's Information and Communication Security Guide 1.1", region: "Türkiye", requirements: 661 },
+  { name: "PCI DSS", detail: "Version 4.0.1", region: "Global", requirements: 279 },
+  { name: "ISO/IEC 27701", detail: "2025 edition, privacy information management", region: "Global", requirements: 85 },
+  { name: "ISO/IEC 42001", detail: "2023 edition, AI management system", region: "Global", requirements: 45 },
+  { name: "PIPEDA", detail: "Canada's federal privacy law, as of March 2025", region: "Canada", requirements: 29 },
+  { name: "HDS", detail: "Version 2.0, French health data hosting", region: "France", requirements: 31 },
+  { name: "FERPA", detail: "US student record privacy", region: "US", requirements: 21 },
+  { name: "21 CFR Part 11", detail: "FDA electronic records and signatures", region: "US", requirements: 26 },
 ];
