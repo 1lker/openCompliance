@@ -75,6 +75,17 @@ export function PolicyEditorStyles() {
   .oc-panel-page .pe-bar { position: sticky; top: calc(var(--oc-panel-page-pad) * -1); z-index: 1; }
   .oc-panel-page .pe-body .tiptap { padding: var(--spacing-8); }
 }
+/*
+ * Where an A4 sheet fits beside the page's padding, the document is that sheet: 210 mm wide, at least 297 mm tall,
+ * with the 20 mm margins of the PDF the policy downloads as. The page behind it steps back so the sheet reads as paper.
+ */
+@media (min-width: 56rem) {
+  .oc-panel-page:has(.pe-paper) { --oc-panel-page-column: 210mm; }
+  .oc-panel-page:has(.pe-paper) .astryx-layout-content.oc-overlay-body { background-color: var(--color-background-muted); }
+  .oc-panel-page:has(.pe-paper) .oc-form-drawer-content > .astryx-form-layout { background-color: transparent; }
+  .oc-panel-page .pe-paper { box-shadow: var(--shadow-low); }
+  .oc-panel-page .pe-body .tiptap { padding: 20mm; min-height: 297mm; }
+}
 @media (max-width: 40rem) {
   .pe-body .tiptap { padding: var(--spacing-3); }
   .pe-tools { gap: 0; }
