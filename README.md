@@ -193,7 +193,7 @@ Details, costs and updates: [deploy/cloud](deploy/cloud/README.md).
 
 ## Documentation
 
-The docs are published at [secoa.ai/docs](https://secoa.ai/docs) and live in [`docs/`](docs/README.md).
+The docs are published at [1lker.github.io/openCompliance/docs](https://1lker.github.io/openCompliance/docs/) and live in [`docs/`](docs/README.md).
 
 - Get started: [install](docs/install.md), [first framework](docs/first-framework.md), [first connector](docs/first-connector.md), [first audit](docs/first-audit.md)
 - [Self-hosting](docs/self-hosting.md): install, HTTPS, external PostgreSQL, Trust Center domain, settings

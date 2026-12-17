@@ -29,7 +29,7 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
 
 ### Before either connector
 
-1. Set up [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](self-hosting.md#run-shared-deployments-over-https). Put those settings in `.env`.
+1. Set up [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](self-hosting.md#run-shared-deployments-over-https). Put those settings in `.env`. Connectors also start with invitation-link sign-in; this path uses shared sign-in because it is recommended for the administrators who connect them.
 2. Start Open Compliance (`docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d`), link your identity as an operator of the `default` workspace with `link-oidc-identity`, and sign in.
 3. Add at least one system to **Program scope**: every repository you collect is mapped to a scope entry.
 4. Open **Connectors**. GitHub and Google Workspace both read **Not connected**.

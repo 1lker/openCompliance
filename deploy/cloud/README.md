@@ -141,9 +141,13 @@ settings, such as SMTP for email invitations or single sign-on, to
 [Self-hosting](../../docs/self-hosting.md)) and run `sudo opencompliance update` to apply them. The file is on the data
 disk, so it is kept across updates and a replaced server.
 
-To turn on a connector whose secret is a file (most of them, see [Connector setup](../../docs/connector-setup.md)),
-first set up shared sign-in in `settings.env` (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings): the server
-keeps every connector off while it signs people in with invitation links. Then:
+An administrator can connect every connector from its own page in the app
+([Connect from the app](../../docs/connector-setup.md#connect-from-the-app)); the installed server already has
+the encryption secret that needs, and nothing below is required for it. Connectors start with invitation-link
+sign-in too; shared sign-in with MFA is still recommended for the administrators who connect them.
+
+To set a connector up on the server instead, with its secret in a file (see
+[Connector setup](../../docs/connector-setup.md)):
 
 1. Copy each secret file to the data disk, readable only by the app (UID 10001):
    `sudo install -o 10001 -g 10001 -m 0400 github-app.pem /var/lib/opencompliance/secrets/github-app.pem`
