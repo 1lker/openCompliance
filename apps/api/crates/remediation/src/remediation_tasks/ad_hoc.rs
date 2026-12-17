@@ -24,6 +24,7 @@ use crate::{
     valid_id,
     validation::{optional_text, positive_id, text},
 };
+use open_compliance_core::route_guard::record_writes;
 
 /// How often a task comes back once it is completed.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
@@ -320,8 +321,7 @@ pub async fn create(
     let fields = fields(&mut tx, &member, &input).await?;
     if let Some(id) = replay(&mut tx, &member, &request_id, &fields).await? {
         let task = task(&mut tx, &member, id).await?;
-        open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version)
-            .await?;
+        record_writes::finish_with_change(&mut tx, &task.id, task.version, false).await?;
         tx.commit().await.map_err(database_unavailable)?;
         return Ok((StatusCode::OK, Json(task)));
     }
@@ -360,8 +360,13 @@ pub async fn create(
         ),
     };
     let task = task(&mut tx, &member, id).await?;
-    open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version)
-        .await?;
+    record_writes::finish_with_change(
+        &mut tx,
+        &task.id,
+        task.version,
+        status == StatusCode::CREATED,
+    )
+    .await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok((status, Json(task)))
 }
@@ -482,8 +487,7 @@ pub async fn update(
         record_event(&mut tx, &member, "ad_hoc_task_recorded").await?;
     }
     let task = task(&mut tx, &member, id).await?;
-    open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version)
-        .await?;
+    record_writes::finish_with_change(&mut tx, &task.id, task.version, changed.is_some()).await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(task))
 }
@@ -569,10 +573,9 @@ pub async fn complete(
     bind_member(&member, &input.workspace_id, &input.member_id)?;
     let id = positive_id(&id)?;
     let note = optional_text(input.note.as_deref(), TEXT_MAX)?;
-    complete_owned(&mut tx, &member, id, note).await?;
+    let changed = complete_owned(&mut tx, &member, id, note).await?;
     let task = task(&mut tx, &member, id).await?;
-    open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version)
-        .await?;
+    record_writes::finish_with_change(&mut tx, &task.id, task.version, changed).await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(task))
 }
@@ -583,14 +586,14 @@ pub async fn complete_owned(
     member: &Member,
     id: i64,
     note: Option<String>,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     let open = lock_open(tx, member, id).await?;
+    if open.owner_member_id != member.member_id {
+        return Err(conflict(ErrorCode::RemediationNotAssignee));
+    }
     match open.outcome {
-        Some(AdHocOutcome::Done) if open.closure_note == note => {}
+        Some(AdHocOutcome::Done) if open.closure_note == note => return Ok(false),
         Some(_) => return Err(conflict(ErrorCode::RemediationConflict)),
-        None if open.owner_member_id != member.member_id => {
-            return Err(conflict(ErrorCode::RemediationNotAssignee));
-        }
         None => {
             close(tx, member, id, AdHocOutcome::Done, note.as_deref()).await?;
             let today = today(tx).await?;
@@ -613,7 +616,7 @@ pub async fn complete_owned(
             record_event(tx, member, "ad_hoc_task_recorded").await?;
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 #[utoipa::path(

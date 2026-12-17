@@ -591,6 +591,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "resolved.audit_feedback_item_title",
     "custom_rule.title",
     "api_token.name",
+    "a.sync_record",
     "a.service_grant",
     "incident.title",
     "vulnerability.title",
