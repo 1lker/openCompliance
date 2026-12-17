@@ -1117,7 +1117,6 @@ function BreachAssessmentDrawerBody({
         description={t("gdprArt33")}
         value={draft.art33Checklist}
         onChange={(values) => setDraft((current) => ({ ...current, art33Checklist: values }))}
-        hasDividers
         isOptional
         isDisabled={write.busy}
       >
@@ -1221,7 +1220,6 @@ function BreachAssessmentDrawerBody({
         description={t("gdprArt34")}
         value={draft.art34Checklist}
         onChange={(values) => setDraft((current) => ({ ...current, art34Checklist: values }))}
-        hasDividers
         isOptional
         isDisabled={write.busy}
       >

@@ -28,6 +28,7 @@ import {
 } from "../ui/layout";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
+import { RecordSections } from "../ui/overlay/RecordSections";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { CheckResultBadge } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
@@ -322,17 +323,15 @@ export default function TestPeek({
           </Rows>
         )}
       </PeekBlock>
-      <PeekBlock title={t("tests.recordSections")}>
-        <Rows aria-label={t("tests.testSections")}>
-          {tabs.map((item) => (
-            <ListItem
-              key={item.tab}
-              href={testRecordHref(entry.ruleId, item.tab, filters)}
-              label={item.count !== undefined ? t("tests.sectionCount", { label: item.label, number: item.count }) : item.label}
-            />
-          ))}
-        </Rows>
-      </PeekBlock>
+      <RecordSections
+        title={t("tests.recordSections")}
+        label={t("tests.testSections")}
+        sections={tabs.map((item) => ({
+          label: item.label,
+          href: testRecordHref(entry.ruleId, item.tab, filters),
+          count: item.count,
+        }))}
+      />
     </PeekPanel>
   );
 }

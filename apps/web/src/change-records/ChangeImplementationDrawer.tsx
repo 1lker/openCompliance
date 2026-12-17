@@ -533,7 +533,6 @@ export function ChangeImplementationDrawer({
           <CheckboxList
             label={t("changes.evidenceDocuments")}
             value={selectedDocIds.filter((id) => documents.some((doc) => doc.id === id))}
-            hasDividers
             isDisabled={busy}
             onChange={handleToggleDocuments}
           >
