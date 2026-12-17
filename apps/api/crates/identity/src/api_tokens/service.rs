@@ -28,6 +28,7 @@ pub(super) async fn register(
                 }
                 Capability::ProgramManagement => {
                     has(Scope::ReadRecords)
+                        || has(Scope::ManageFrameworks)
                         || has(Scope::RecordChanges)
                         || has(Scope::WriteControls)
                         || has(Scope::WriteRisks)

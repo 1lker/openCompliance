@@ -113,6 +113,8 @@ pub struct ReadinessFigure {
 #[derive(Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ControlEvidence {
+    #[serde(skip)]
+    excluded: bool,
     freshness: Freshness,
     /// Checks pinned to the control's current revision, each once, by its worst saved outcome.
     checks: CheckCounts,
@@ -134,6 +136,20 @@ pub(crate) struct CheckCounts {
     /// Passed, but the custom rule behind it has no result within its cadence: not counted as
     /// passed.
     not_reported: i64,
+}
+
+impl CheckCounts {
+    /// Count a control once even if it maps to several packs in one family.
+    pub(super) fn include(&mut self, judged: &Judged, seen: &mut HashSet<i64>) {
+        for (id, (_, evidence)) in &judged.controls {
+            if !evidence.excluded && seen.insert(*id) {
+                self.passed += evidence.checks.passed;
+                self.failed += evidence.checks.failed;
+                self.insufficient_evidence += evidence.checks.insufficient_evidence;
+                self.not_reported += evidence.checks.not_reported;
+            }
+        }
+    }
 }
 
 /// A pinned check on one control revision, by its worst saved outcome (failed, then
@@ -1472,6 +1488,7 @@ fn judge(reads: Reads) -> Judged {
                 (
                     control.owner.clone(),
                     ControlEvidence {
+                        excluded: control.excluded,
                         freshness: control.freshness.0.clone(),
                         checks: counts,
                         documents_not_collected: not_collected.get(id).copied().unwrap_or(0),
