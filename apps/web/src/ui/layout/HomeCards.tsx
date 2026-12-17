@@ -183,7 +183,7 @@ export function StackedBar({ parts }: { parts: readonly { key: string; count: nu
  */
 export function StatLegend({ items, label }: { items: readonly { key: string; label: ReactNode; count: number; swatch: HomeSwatch }[]; label: string }) {
   return (
-    <ul className="oc-stat-legend" role="group" aria-label={label}>
+    <ul className="oc-stat-legend" role="list" aria-label={label}>
       {items.map((item) => (
         <li key={item.key} className="oc-stat-legend-item">
           <span className="oc-home-swatch" data-swatch={item.swatch} aria-hidden />

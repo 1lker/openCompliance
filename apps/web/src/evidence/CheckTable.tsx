@@ -57,6 +57,7 @@ export function CheckTable({
   newestHref,
   olderHref,
   selectedLinkRef,
+  detailShown,
   searchBridge,
   onSelect,
   onFiltersChange,
@@ -71,6 +72,8 @@ export function CheckTable({
   /** The page after this one, shown only while one exists. */
   olderHref?: string;
   selectedLinkRef: Ref<HTMLAnchorElement>;
+  /** True while the open check's pane (`#check-detail`) is on the page, so a row may name it as what it controls. */
+  detailShown: boolean;
   /** Filled with this list's search, so `CheckFilters` keeps a typed search when it changes a filter. */
   searchBridge?: MutableRefObject<CheckSearchBridge | null>;
   onSelect: (check: CheckSummary) => void;
@@ -240,7 +243,7 @@ export function CheckTable({
         activateLabel={label}
         isCurrent={selected}
         triggerRef={selected ? attachSelectedRef : check.id === returnFocusId ? focusReturnRow : undefined}
-        controls="check-detail"
+        controls={detailShown ? "check-detail" : undefined}
         onActivate={() => {
           if (debounceTimerRef.current !== null) {
             cancelPendingSearch();
