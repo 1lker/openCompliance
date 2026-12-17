@@ -8,7 +8,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { ApiError, WorkspaceAccess } from "../api";
+import { ApiError, type WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
@@ -21,13 +21,12 @@ import { FormSection } from "../ui/forms/FormSection";
 import { ContentStack, InlineRow, ListRow, Region, Rows, TightStack } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
-import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { triggerBlobDownload } from "./transport";
 
 type SigningRequest = components["schemas"]["SigningRequest"];
 type Policy = { id: string; revision: number; title: string };
-type Props = { access: WorkspaceAccess; policy?: Policy; onAuthFailure?: (error?: ApiError) => void };
+type Props = { personal?: boolean; access: WorkspaceAccess; policy?: Policy; onAuthFailure?: (error?: ApiError) => void };
 const endpoint = "/api/signature-requests";
 const roles = ["operator", "participant", "reviewer", "tester"] as const;
 
@@ -49,7 +48,7 @@ function post(access: WorkspaceAccess, id: string, input: object) {
 function encode(file: File) {
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(",")[1]);
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
@@ -74,7 +73,7 @@ function RequestDrawer({ access, policy, onAuthFailure, close, refresh }: Props 
     <FormDrawer title={t("seals.request")} cancelLabel={t("policies.cancel")} submitLabel={t("seals.send")}
       isDirty={Boolean(title || file || signers.some(Boolean))} onClose={close} onSubmit={() => create.mutate()}
       isSubmitting={create.isPending} disabledReason={tooBig ? t("seals.size") : missing ? t("seals.missing") : incomplete ? t("seals.pick") : undefined}
-      error={create.isError ? t(policy ? "seals.createFailed" : "seals.uploadFailed") : undefined}>
+      error={create.isError ? t(create.error instanceof ApiError && create.error.status === 503 ? "seals.unavailable" : policy ? "seals.createFailed" : "seals.uploadFailed") : undefined}>
       <FormSection title={t("document")}>
         {policy ? <TightStack>
           <Text weight="semibold">{policy.title}</Text>
@@ -109,6 +108,7 @@ type RowProps = { access: WorkspaceAccess; item: SigningRequest; refresh: () => 
 function ReviewDrawer({ access, item, refresh, close }: RowProps & { close: () => void }) {
   const { t } = useTranslation("policies-risks-checks");
   const [name, setName] = useState("");
+  const [blocked, setBlocked] = useState(false);
   const [opened, setOpened] = useState(false);
   const [consent, setConsent] = useState(false);
   const toast = useActionToast();
@@ -139,7 +139,7 @@ function ReviewDrawer({ access, item, refresh, close }: RowProps & { close: () =
   return (
     <FormDrawer title={t("policies.reviewAndSign")} size="wide" cancelLabel={t("policies.cancel")} submitLabel={t("seals.sign")}
       isSubmitting={sign.isPending} isDirty={Boolean(name || consent)} onClose={close} onSubmit={() => sign.mutate()}
-      disabledReason={reason} error={preview.isError ? t("seals.previewFailed") : sign.isError ? t("policies.signatureNotConfirmed") : undefined}>
+      disabledReason={reason} error={blocked ? t("seals.blocked") : preview.isError ? t("seals.previewFailed") : sign.isError ? t("policies.signatureNotConfirmed") : undefined}>
       <FormSection title={t("document")}>
         <Text weight="semibold">{item.title}</Text>
         <InlineRow>
@@ -147,7 +147,14 @@ function ReviewDrawer({ access, item, refresh, close }: RowProps & { close: () =
           <Identifier label={t("seals.hash")} value={item.sourceHash} />
         </InlineRow>
         <Button variant="secondary" label={t("seals.open")} isDisabled={!url} isLoading={preview.isPending}
-          onClick={() => { window.open(url, "_blank", "noopener,noreferrer"); setOpened(true); }} />
+          onClick={() => {
+            const tab = window.open("about:blank", "_blank");
+            setBlocked(!tab);
+            if (!tab) return;
+            tab.opener = null;
+            tab.location.replace(url);
+            setOpened(true);
+          }} />
       </FormSection>
       <FormSection title={t("signature")}>
         <TextInput label={t("policies.fullName")} value={name} onChange={setName} isDisabled={sign.isPending || !opened} />
@@ -221,7 +228,11 @@ export function SignatureRequests(props: Props) {
     queryKey: ["signature-requests", ...sessionScopeKey(access)],
     queryFn: async ({ signal }): Promise<SigningRequest[]> => (await fetchRequest("", { signal })).json(),
   });
-  const items = list.data?.filter((item) => !policy || item.policyId === policy.id);
+  const items = list.data?.filter((item) => {
+    if (props.personal) return item.signers.some((signer) => signer.person.id === access.memberId)
+      && (item.state === "pending" || item.state === "completed");
+    return !policy || item.policyId === policy.id;
+  });
   if (!onAuthFailure && !items?.length && !list.isError) return null;
   const refresh = () => { void list.refetch(); };
   return (
@@ -234,15 +245,4 @@ export function SignatureRequests(props: Props) {
       {creating && <RequestDrawer {...props} close={() => setCreating(false)} refresh={refresh} />}
     </Region>
   );
-}
-
-export function SignaturePanel(props: Props) {
-  const { t } = useTranslation("policies-risks-checks");
-  const [open, setOpen] = useState(false);
-  return <>
-    <Button variant="secondary" label={t("policies.signatureRequests")} onClick={() => setOpen(true)} />
-    {open && <InfoDrawer isOpen title={t("seals.panel")} onClose={() => setOpen(false)}>
-      <SignatureRequests {...props} />
-    </InfoDrawer>}
-  </>;
 }

@@ -1,5 +1,7 @@
 {
   "seals": {
+    "blocked": "Allow pop-ups for this site, then open the PDF again.",
+    "unavailable": "Signature requests need an evidence store and a server encryption secret. Ask your administrator to check both settings.",
     "panel": "Documents for signature",
     "request": "Request signatures",
     "send": "Send request",

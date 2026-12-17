@@ -1,5 +1,7 @@
 {
   "seals": {
+    "blocked": "Bu site için açılır pencerelere izin verip PDF’yi yeniden açın.",
+    "unavailable": "İmza istekleri için kanıt deposu ve sunucu şifreleme anahtarı gerekir. Yöneticinizden her iki ayarı da kontrol etmesini isteyin.",
     "panel": "İmzalanacak belgeler",
     "request": "İmza iste",
     "send": "İstek gönder",
