@@ -792,7 +792,13 @@ fn every_kind_of_member(workspace: &str) -> Vec<access::Member> {
 }
 
 async fn call(app: &Router, route: &Declared, cookie: Option<&str>) -> Answer {
-    call_with(app, route, cookie, "1").await
+    // Revocation takes no body. Token 1 can back the matrix's own embedded sessions.
+    let parameter = if route.path == "/api-tokens/{token_id}/revoke" {
+        "9223372036854775806"
+    } else {
+        "1"
+    };
+    call_with(app, route, cookie, parameter).await
 }
 
 /// What a route answered: the status, its JSON body (null when it has none) and, for a redirect,
