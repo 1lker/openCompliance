@@ -31,6 +31,7 @@ import {
   InlineFacts,
   InlineRow,
   ItemLines,
+  Notice,
   Page,
   PageFailure,
   PageHeaderMenu,
@@ -198,10 +199,13 @@ export function VendorRecord({
   });
   const panel = useRecordPanel();
   useRecordTitle(detail?.vendor.name);
-  // A link to a remediation item brings that item into view; the heading takes focus otherwise.
+  const reviewId = route.tab === "reviews" ? route.reviewId : null;
+  const reviewShown = !!reviewId && !!detail?.reviews.some((review) => review.id === reviewId);
   const itemShown = !!route.item && !!detail?.reviews.some((review) =>
     review.findings.some((finding) => finding.remediation?.id === route.item));
-  useEffect(() => { if (vendorId && !itemShown) heading.current?.focus(); }, [vendorId, itemShown]);
+  useEffect(() => {
+    if (vendorId && !itemShown && !reviewShown) heading.current?.focus();
+  }, [vendorId, itemShown, reviewShown]);
   const runTask = (task: VendorTask) => onTask(task);
   const backHref = hrefForViewSearch(buildVendorSearch({ ...route, vendorId: null, questionnaire: false }));
   const crumbs = (
@@ -313,7 +317,7 @@ export function VendorRecord({
       endContent: <CommentCount access={access} kind="vendor" recordId={vendor.id} /> },
   ];
   const href = (vendorId: string, tab: VendorTab) =>
-    hrefForViewSearch(buildVendorSearch({ ...route, vendorId, tab, item: null }));
+    hrefForViewSearch(buildVendorSearch({ ...route, vendorId, tab, item: null, reviewId: null }));
   const navigation = (
     <RecordNavigation key={vendor.id} target={panel} title={vendor.name}
       back={{ href: backHref, label: t("vendors") }} label={t("vendorSections")} current={tab}
@@ -342,6 +346,8 @@ export function VendorRecord({
       description={tVendor("showingTheLastLoadedRecord")}
       onRetry={onRetry}
     />
+  ) : reviewId && !reviewShown ? (
+    <Notice status="info" title={tVendor("reviewNotInRecent")} />
   ) : undefined;
 
   return (
@@ -377,6 +383,7 @@ export function VendorRecord({
           primary={primary}
           startsAtQuestionnaire={startsAtQuestionnaire}
           item={route.item}
+          reviewId={reviewId}
           onRecord={() => runTask(vendor.tier ? "review" : "tier")}
           onSaved={onSaved}
           onAccessChange={onAccessChange}
@@ -401,11 +408,12 @@ export function VendorRecord({
   );
 }
 
-function Reviews({ detail, access, primary, startsAtQuestionnaire, item, onRecord, onSaved, onAccessChange }: {
+function Reviews({ detail, access, primary, startsAtQuestionnaire, item, reviewId, onRecord, onSaved, onAccessChange }: {
   detail: VendorDetail;
   access: WorkspaceAccess;
   primary: VendorTask | null;
   startsAtQuestionnaire: boolean;
+  reviewId?: string | null;
   item: string | null;
   onRecord: () => void;
   onSaved: (message: string) => void;
@@ -440,21 +448,29 @@ function Reviews({ detail, access, primary, startsAtQuestionnaire, item, onRecor
   return (
     <Rows aria-label={tVendor("reviews")}>
       {detail.reviews.map((review) => (
-        <ReviewItem key={review.id} review={review} access={access} item={item} onSaved={onSaved}
+        <ReviewItem key={review.id} review={review} linked={review.id === reviewId} access={access} item={item} onSaved={onSaved}
           onAccessChange={onAccessChange} />
       ))}
     </Rows>
   );
 }
 
-function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
+function ReviewItem({ review, linked, access, item, onSaved, onAccessChange }: {
   review: VendorReview;
+  linked: boolean;
   access: WorkspaceAccess;
   item: string | null;
   onSaved: (message: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t: tVendor } = useTranslation("vendors");
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (linked) {
+      heading.current?.focus();
+      heading.current?.scrollIntoView({ block: "center" });
+    }
+  }, [linked]);
   const opensDocuments = access.role === "operator"
     && access.workspaceId !== "demo"
     && reachesSection(access, "evidenceDocuments");
@@ -516,7 +532,11 @@ function ReviewItem({ review, access, item, onSaved, onAccessChange }: {
     <ListItem
       label={(
         <ItemLines
-          lead={<Heading level={3} accessibilityLevel={2}>{tVendor("reviewOf")} <DateText value={review.reviewedOn} /></Heading>}
+          lead={(
+            <Heading level={3} accessibilityLevel={2} ref={heading} tabIndex={-1}>
+              {tVendor("reviewOf")} <DateText value={review.reviewedOn} />
+            </Heading>
+          )}
           supporting={<InlineFacts items={[personInSentence(review.reviewer), decisionLabels[review.decision]]} />}
         />
       )}

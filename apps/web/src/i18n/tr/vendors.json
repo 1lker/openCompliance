@@ -202,6 +202,7 @@
   "offboard": "İlişkiyi sonlandır",
   "loadingVendor": "Tedarikçi yükleniyor",
   "vendorSummary": "Tedarikçi özeti",
+  "reviewNotInRecent": "Bağlantıdaki inceleme, bu tedarikçinin son incelemeleri arasında yer almıyor.",
   "vendorRefreshFailed": "Tedarikçi bilgileri yenilenemedi.",
   "showingTheLastLoadedRecord": "Son yüklenen kayıt gösteriliyor.",
   "vendorStatus": "Tedarikçi durumu",

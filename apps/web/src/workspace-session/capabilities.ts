@@ -200,6 +200,7 @@ export const sectionRequirements = {
     route: "POST /api/program/risks/{id}/acceptances/{acceptance_id}/decision", requires: "approval:workspace",
   },
   manageRisks: { route: "POST /api/program/risks", requires: "program_management:workspace" },
+  riskVendorFindings: { route: "GET /api/program/risks/{id}/vendor-findings", requires: "program_management:workspace" },
   riskHistory: { route: "GET /api/program/risks/{id}/revisions", requires: "program_management:workspace" },
   decideVulnerabilityAcceptance: {
     route: "POST /api/vulnerabilities/{id}/acceptances/{acceptance_id}/decision", requires: "approval:workspace",
