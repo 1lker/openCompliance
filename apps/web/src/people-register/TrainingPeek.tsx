@@ -84,6 +84,7 @@ function eventText(event: TrainingEvent): string {
     case "changed": return translate("trainingPeek.activityChanged");
     case "archived": return translate("trainingPeek.activityArchived");
     case "completion_recorded": return translate("trainingPeek.activityCompletionRecorded", { person: event.personName ?? "" });
+    case "completion_proof_added": return translate("trainingPeek.activityCompletionProofAdded", { person: event.personName ?? "" });
     case "completion_withdrawn": return translate("trainingPeek.activityCompletionWithdrawn", { person: event.personName ?? "" });
   }
 }

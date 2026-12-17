@@ -182522,6 +182522,7 @@
           "changed",
           "archived",
           "completion_recorded",
+          "completion_proof_added",
           "completion_withdrawn"
         ]
       },

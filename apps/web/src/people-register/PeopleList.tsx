@@ -430,7 +430,6 @@ function PersonPeek({
             </PeekBlock>
           )}
           {person.active && <PersonDevices access={access} personId={person.id} />}
-          <PersonTrainingRecords access={access} personId={person.id} />
           {person.groups.length > 0 && (
             <PeekBlock title={t("peopleList.groups")}>
               <Text>{person.groups.map((group) => group.name).join(", ")}</Text>
@@ -446,21 +445,29 @@ function PersonPeek({
               <ActionLink isFlush href={trainingsHref} label={t("peopleList.seeTrainingsAndRecordCompletions")} />
             </PeekBlock>
           )}
+          <PersonTrainingRecords access={access} personId={person.id} hasEmail={person.email !== null} />
         </>
       )}
     </PeekPanel>
   );
 }
 
-/** A person's managed devices in their peek, each linking to its own peek on the Devices tab; nothing when they have none. */
 /**
  * What connected training tools hold for the person, read when the panel opens. Nothing while no tool is connected;
- * otherwise the records, or one sentence on why there are none.
+ * otherwise the records, or one sentence on why there are none. It stands last, so nothing under it moves when it loads.
  */
-function PersonTrainingRecords({ access, personId }: { access: WorkspaceAccess; personId: string }) {
+function PersonTrainingRecords({ access, personId, hasEmail }: { access: WorkspaceAccess; personId: string; hasEmail: boolean }) {
   const { t } = useTranslation("people");
   const query = useQuery(personTrainingRecordsQuery(access, personId));
   const data = query.data;
+  if (query.isError && !data) {
+    return (
+      <PeekBlock title={t("peopleList.trainingToolRecords")}>
+        <PageFailure kind="load" title={t("peopleList.couldNotLoadTrainingRecords")} isRetrying={query.isRefetching}
+          onRetry={() => void query.refetch()} />
+      </PeekBlock>
+    );
+  }
   if (!data || data.collections.length === 0) return null;
   const unfinished = data.collections.filter((collection) => !collection.complete).map((collection) => collection.source);
   return (
@@ -479,18 +486,21 @@ function PersonTrainingRecords({ access, personId }: { access: WorkspaceAccess; 
             />
           ))}
         </Rows>
+      ) : !hasEmail ? (
+        <Text color="secondary">{t("peopleList.trainingRecordsNoEmail")}</Text>
       ) : data.sharedEmail ? (
         <Text color="secondary">{t("peopleList.trainingRecordsSharedEmail")}</Text>
       ) : unfinished.length === 0 ? (
         <Text color="secondary">{t("peopleList.trainingRecordsNone", { source: data.collections.map((collection) => collection.source).join(", ") })}</Text>
       ) : null}
-      {unfinished.length > 0 && !data.sharedEmail && (
+      {unfinished.length > 0 && hasEmail && !data.sharedEmail && (
         <Text color="secondary">{t("peopleList.trainingRecordsIncomplete", { source: unfinished.join(", ") })}</Text>
       )}
     </PeekBlock>
   );
 }
 
+/** A person's managed devices in their peek, each linking to its own peek on the Devices tab; nothing when they have none. */
 function PersonDevices({ access, personId }: { access: WorkspaceAccess; personId: string }) {
   const { t } = useTranslation("people");
   const query = useQuery(devicesPageQuery(access, { q: "", standing: "all", person: personId, page: 1 }));

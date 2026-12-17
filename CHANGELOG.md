@@ -18,7 +18,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   what. Upgrade applies migration `0435_training_follow_ups`.
 - People: training tool records load when a person's panel opens, the panel says when the tool holds
   nothing or its last collection did not finish, and a proof file added to a completion already recorded for
-  that day is kept.
+  that day is kept and listed in the training's activity. Upgrade applies migration `0436_training_proof_added`.
 
 ## 0.1.2 (2026-12-17)
 

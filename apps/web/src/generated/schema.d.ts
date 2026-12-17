@@ -40209,7 +40209,7 @@ export interface components {
          * @description What happened to a training.
          * @enum {string}
          */
-        TrainingEventKind: "created" | "changed" | "archived" | "completion_recorded" | "completion_withdrawn";
+        TrainingEventKind: "created" | "changed" | "archived" | "completion_recorded" | "completion_proof_added" | "completion_withdrawn";
         /** @description A group of the people directory a training is assigned to. */
         TrainingGroupTarget: {
             id: string;

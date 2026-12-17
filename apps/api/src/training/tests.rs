@@ -533,15 +533,20 @@ async fn a_lapsed_completion_is_due_again_then_overdue_and_an_exclusion_takes_a_
     )
     .await;
     let mut documents = Vec::new();
-    for (workspace, owner) in [(&fixture.workspace, "priya"), (&elsewhere, "omar")] {
+    for (workspace, owner) in [
+        (&fixture.workspace, "priya"),
+        (&elsewhere, "omar"),
+        (&fixture.workspace, "priya"),
+    ] {
         let document: i64 = sqlx::query_scalar(
             "INSERT INTO evidence_documents
                  (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
-             VALUES ($1, 'Awareness certificate', 'confidential', $2, $2, 'certificate-1')
+             VALUES ($1, 'Awareness certificate', 'confidential', $2, $2, $3)
              RETURNING id",
         )
         .bind(workspace)
         .bind(owner)
+        .bind(format!("certificate-{}", documents.len()))
         .fetch_one(&fixture.pool)
         .await
         .unwrap();
@@ -598,6 +603,17 @@ async fn a_lapsed_completion_is_due_again_then_overdue_and_an_exclusion_takes_a_
         documents[0]
     );
 
+    // Another proof never replaces the recorded one.
+    let (status, refused) = fixture
+        .post(
+            &completions,
+            &fixture.priya,
+            "priya",
+            json!({ "personId": sam, "completedOn": days_ago(400), "documentId": documents[2] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{refused}");
+
     // A recent completion of Sam stands; withdrawn, Sam is overdue again.
     let (_, recent) = fixture
         .post(
@@ -636,6 +652,7 @@ async fn a_lapsed_completion_is_due_again_then_overdue_and_an_exclusion_takes_a_
         [
             "completion_withdrawn",
             "completion_recorded",
+            "completion_proof_added",
             "completion_recorded",
             "completion_recorded",
             "created"

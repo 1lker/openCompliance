@@ -79,7 +79,7 @@ function isGroup(value: unknown): boolean {
 }
 
 const CONNECTOR_TRAINING_STATES = ["completed", "past_due", "incomplete", "cancelled", "unknown"] as const;
-const TRAINING_EVENT_KINDS = ["created", "changed", "archived", "completion_recorded", "completion_withdrawn"] as const;
+const TRAINING_EVENT_KINDS = ["created", "changed", "archived", "completion_recorded", "completion_proof_added", "completion_withdrawn"] as const;
 
 function isConnectorTraining(value: unknown): value is ConnectorTraining {
   return isRecord(value) && isNonBlankString(value.source) && isNullable(value.contentName, isNonBlankString)

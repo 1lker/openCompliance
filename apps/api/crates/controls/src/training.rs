@@ -208,6 +208,8 @@ pub enum TrainingEventKind {
     Changed,
     Archived,
     CompletionRecorded,
+    /// A proof document was added to a completion that had none.
+    CompletionProofAdded,
     CompletionWithdrawn,
 }
 
@@ -1022,23 +1024,45 @@ async fn insert_completion(
         )
         .await?;
     } else if let Some(document) = document {
-        // A completion of that day already stands. Its proof is added when it has none; with
-        // another proof it is refused, so a file is never dropped without a word.
-        let kept = sqlx::query(
-            "UPDATE training_completions SET document_id = $5
+        // A completion of that day already stands. Its proof is added when it has none, with an
+        // entry in the activity; the same proof again changes nothing, and another proof is
+        // refused, so a file is never dropped without a word.
+        let (completion, held) = sqlx::query_as::<_, (i64, Option<i64>)>(
+            "SELECT id, document_id FROM training_completions
              WHERE workspace_id = $1 AND training_id = $2 AND person_id = $3 AND completed_on = $4
-               AND withdrawn_at IS NULL AND (document_id IS NULL OR document_id = $5)",
+               AND withdrawn_at IS NULL
+             FOR UPDATE",
         )
         .bind(&member.workspace_id)
         .bind(training)
         .bind(person)
         .bind(completed_on)
-        .bind(document)
-        .execute(connection)
+        .fetch_one(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?;
-        if kept.rows_affected() == 0 {
-            return Err(errors::conflict(ErrorCode::TrainingCompletionExists));
+        match held {
+            Some(held) if held == document => {}
+            Some(_) => return Err(errors::conflict(ErrorCode::TrainingCompletionExists)),
+            None => {
+                sqlx::query(
+                    "UPDATE training_completions SET document_id = $3
+                     WHERE workspace_id = $1 AND id = $2",
+                )
+                .bind(&member.workspace_id)
+                .bind(completion)
+                .bind(document)
+                .execute(&mut *connection)
+                .await
+                .map_err(errors::database_unavailable)?;
+                record_event(
+                    connection,
+                    member,
+                    training,
+                    TrainingEventKind::CompletionProofAdded,
+                    Some(person),
+                )
+                .await?;
+            }
         }
     }
     Ok(())
