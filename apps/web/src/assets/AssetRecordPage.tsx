@@ -15,6 +15,7 @@ import { ASSET_DESCRIPTION_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField, toDateValue } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
+import { Mark } from "../ui/marks/Mark";
 import { Identifier } from "../ui/Identifier";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
@@ -193,18 +194,31 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
   );
 }
 
-function Details({ asset }: { asset: Asset }) {
+function Details({ asset, history }: { asset: Asset; history: readonly AssetEvent[] }) {
   const { t } = useTranslation("incidents-actions-registers");
   const source = sourceLabel(asset);
-  const reported: FactItem[] = Object.entries(asset.details ?? {})
+  const aws = asset.provider === "aws";
+  const details: Record<string, unknown> = asset.details ?? {};
+  const missing = aws && asset.state === "not_seen" && history.find((event) => event.event === "not_seen");
+  const labels = new Map([
+    ["service", t("awsResourceType")], ["region", t("awsRegion")], ["ownerTag", t("awsOwnerTag")],
+    ["tags", t("awsTags")], ["resourceId", t("awsResourceId")], ["ownerTagUnreadable", t("awsTagUnavailable")],
+  ]);
+  const reported: FactItem[] = Object.entries(details)
+    .filter(([key]) => !aws || key !== "account")
     .map(([key, value]) => ({ key, text: detailText(value) }))
     .filter((item): item is { key: string; text: string } => item.text !== null)
-    .map(({ key, text }) => ({ label: detailLabel(key), value: text }));
+    .map(({ key, text }) => ({ label: (aws ? labels.get(key) : undefined) ?? detailLabel(key), value: text }));
   const identity: FactItem[] = [
-    { label: t("source"), value: source ?? t("recordedByHand") },
+    { label: t("source"), value: aws
+      ? <Mark inline kind="connector" id="aws"><TextLink href={workspaceHref("aws")}>{t("awsConnector")}</TextLink></Mark>
+      : source ?? t("recordedByHand") },
+    ...(aws && typeof details.account === "string"
+      ? [{ label: t("awsAccount"), value: <Identifier value={details.account} label={t("awsAccount")} /> }] : []),
     ...(asset.providerId ? [{ label: t("id", { value: source ?? translate("provider") }), value: <Identifier value={asset.providerId} label={t("id", { value: source ?? translate("providerLower") })} /> }] : []),
     { label: source ? t("firstListed") : t("recorded"), value: <DateText value={asset.firstSeenAt} /> },
     ...(source ? [{ label: t("lastListed"), value: <DateText value={asset.lastSeenAt} withTime /> }] : []),
+    ...(missing ? [{ label: t("awsMissingSince"), value: <DateText value={missing.at} withTime /> }] : []),
   ];
   return (
     <ContentStack>
@@ -497,7 +511,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
     >
       {route.tab === "history"
         ? <History asset={asset} history={detail.data?.history ?? []} />
-        : <Details asset={asset} />}
+        : <Details asset={asset} history={detail.data?.history ?? []} />}
     </Page>
   );
 }

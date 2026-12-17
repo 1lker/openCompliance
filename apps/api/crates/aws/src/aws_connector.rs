@@ -839,7 +839,10 @@ async fn record(
 ) -> Result<i64, store::StoreError> {
     // An account failure has no listings to reconcile. Invalidate only this account's
     // coverage, including a first attempt before any regions could be enumerated.
-    let inventory_complete = reading.inventory.iter().all(sdk::inventory::Listing::complete);
+    let inventory_complete = reading
+        .inventory
+        .iter()
+        .all(sdk::inventory::Listing::complete);
     if reading.failure.is_some() {
         sqlx::query(
             "UPDATE asset_syncs SET complete = false, attempted_at = $3

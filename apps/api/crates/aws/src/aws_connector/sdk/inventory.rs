@@ -40,9 +40,15 @@ impl Listing {
         let source = format!("{account}/{}/{}", self.region, self.service);
         // Preserve the row and its member decisions when upgrading a pre-ARN listing.
         if let Some(rows) = &self.rows {
-            let (legacy, arns): (Vec<_>, Vec<_>) = rows.iter().filter_map(|row| {
-                Some((row.details.get("resourceId")?.as_str()?, row.provider_id.as_str()))
-            }).unzip();
+            let (legacy, arns): (Vec<_>, Vec<_>) = rows
+                .iter()
+                .filter_map(|row| {
+                    Some((
+                        row.details.get("resourceId")?.as_str()?,
+                        row.provider_id.as_str(),
+                    ))
+                })
+                .unzip();
             if !legacy.is_empty() {
                 sqlx::query(
                     "UPDATE assets a SET provider_id = ids.arn
@@ -50,8 +56,12 @@ impl Listing {
                      WHERE a.workspace_id = $1 AND a.provider = 'aws' AND a.source = $2
                        AND a.kind = 'system' AND a.provider_id = ids.old_id",
                 )
-                .bind(workspace).bind(&source).bind(legacy).bind(arns)
-                .execute(&mut *connection).await?;
+                .bind(workspace)
+                .bind(&source)
+                .bind(legacy)
+                .bind(arns)
+                .execute(&mut *connection)
+                .await?;
             }
         }
         asset_inventory::reconcile(
@@ -95,15 +105,27 @@ pub(crate) async fn read(session: &Session, regions: &[String], deadline: Instan
 type Tags = std::collections::BTreeMap<String, String>;
 
 fn display(value: &str, limit: usize) -> String {
-    value.chars().filter(|c| !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
-        .take(limit).collect::<String>().trim().to_owned()
+    value
+        .chars()
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .take(limit)
+        .collect::<String>()
+        .trim()
+        .to_owned()
 }
 
 fn tags<'a>(pairs: impl Iterator<Item = (Option<&'a str>, Option<&'a str>)>) -> Result<Tags> {
     let mut result = Tags::new();
     for (key, value) in pairs {
         let key = display(key.ok_or(INVALID)?, 128);
-        if key.is_empty() || result.len() >= 100 || result.insert(key, display(value.unwrap_or_default(), 256)).is_some() {
+        if key.is_empty()
+            || result.len() >= 100
+            || result
+                .insert(key, display(value.unwrap_or_default(), 256))
+                .is_some()
+        {
             return Err(INVALID);
         }
     }
@@ -111,7 +133,12 @@ fn tags<'a>(pairs: impl Iterator<Item = (Option<&'a str>, Option<&'a str>)>) -> 
 }
 
 fn resource(id: String, name: String, tags: Result<Tags>) -> Result<Observed> {
-    if id.is_empty() || id.len() > 256 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b)) {
+    if id.is_empty()
+        || id.len() > 256
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b))
+    {
         return Err(INVALID);
     }
     let mut details = serde_json::Map::new();
@@ -120,7 +147,10 @@ fn resource(id: String, name: String, tags: Result<Tags>) -> Result<Observed> {
             if let Some(owner) = tags.get("Owner") {
                 details.insert("ownerTag".into(), owner.clone().into());
             }
-            let labels: Vec<_> = tags.into_iter().map(|(key, value)| format!("{key}={value}")).collect();
+            let labels: Vec<_> = tags
+                .into_iter()
+                .map(|(key, value)| format!("{key}={value}"))
+                .collect();
             details.insert("tags".into(), labels.into());
         }
         Err(_) => {
@@ -135,7 +165,9 @@ fn resource(id: String, name: String, tags: Result<Tags>) -> Result<Observed> {
 }
 
 async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Observed>> {
-    if !sigv4::is_valid_aws_region(region) { return Err(INVALID); }
+    if !sigv4::is_valid_aws_region(region) {
+        return Err(INVALID);
+    }
     let partition = aws_partition(region);
     let account = &session.account;
     let config = session.regional(region);
@@ -164,7 +196,13 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                         continue;
                     }
                     let labels = tags(instance.tags().iter().map(|t| (t.key(), t.value())));
-                    let name = labels.as_ref().ok().and_then(|t| t.get("Name")).filter(|v| !v.is_empty()).unwrap_or(&id).clone();
+                    let name = labels
+                        .as_ref()
+                        .ok()
+                        .and_then(|t| t.get("Name"))
+                        .filter(|v| !v.is_empty())
+                        .unwrap_or(&id)
+                        .clone();
                     rows.push(resource(id, name, labels)?);
                 }
                 page.next_token
@@ -217,7 +255,15 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                         .send()
                         .await
                         .map_err(|_| INVALID)
-                        .and_then(|output| tags(output.tags().into_iter().flatten().map(|(k,v)| (Some(k.as_str()), Some(v.as_str())))));
+                        .and_then(|output| {
+                            tags(
+                                output
+                                    .tags()
+                                    .into_iter()
+                                    .flatten()
+                                    .map(|(k, v)| (Some(k.as_str()), Some(v.as_str()))),
+                            )
+                        });
                     rows.push(resource(arn, name, labels)?);
                 }
                 page.next_marker
@@ -276,7 +322,7 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                             .pointer("/cluster/tags")
                             .and_then(Value::as_object)
                             .ok_or(INVALID)?;
-                        tags(map.iter().map(|(k,v)| (Some(k.as_str()), v.as_str())))
+                        tags(map.iter().map(|(k, v)| (Some(k.as_str()), v.as_str())))
                     });
                     rows.push(resource(name.clone(), name, labels)?);
                 }
@@ -294,13 +340,20 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
         let arn = match service {
             "EC2" => format!("arn:{partition}:ec2:{region}:{account}:instance/{id}"),
             "RDS" => format!("arn:{partition}:rds:{region}:{account}:db:{}", row.name),
-            "RDS cluster" => format!("arn:{partition}:rds:{region}:{account}:cluster:{}", row.name),
+            "RDS cluster" => format!(
+                "arn:{partition}:rds:{region}:{account}:cluster:{}",
+                row.name
+            ),
             "S3" => format!("arn:{partition}:s3:::{id}"),
             "EKS" => format!("arn:{partition}:eks:{region}:{account}:cluster/{id}"),
             "Lambda" => id.clone(),
             _ => return Err(INVALID),
         };
-        if arn.len() > 256 || !arn.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.:/".contains(&b)) {
+        if arn.len() > 256
+            || !arn
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.:/".contains(&b))
+        {
             return Err(INVALID);
         }
         if arn != *id {
@@ -351,8 +404,15 @@ async fn bucket_tags(session: &Session, region: &str, bucket: &str) -> Result<Ta
         .map_err(|_| INVALID)?
         .ok_or(INVALID)?;
     let mut pairs = Vec::new();
-    for tag in xml::direct_children(set, "Tag").map_err(|_| INVALID)?.into_iter().flatten() {
-        pairs.push((xml::direct_text(tag, "Key").map_err(|_| INVALID)?, xml::direct_text(tag, "Value").map_err(|_| INVALID)?));
+    for tag in xml::direct_children(set, "Tag")
+        .map_err(|_| INVALID)?
+        .into_iter()
+        .flatten()
+    {
+        pairs.push((
+            xml::direct_text(tag, "Key").map_err(|_| INVALID)?,
+            xml::direct_text(tag, "Value").map_err(|_| INVALID)?,
+        ));
     }
-    tags(pairs.iter().map(|(k,v)| (k.as_deref(),v.as_deref())))
+    tags(pairs.iter().map(|(k, v)| (k.as_deref(), v.as_deref())))
 }

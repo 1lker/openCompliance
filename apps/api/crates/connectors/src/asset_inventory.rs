@@ -334,7 +334,11 @@ pub async fn reconcile(
         }
         let next = match existing.state.as_str() {
             "active" => "not_seen",
-            "not_seen" if source.provider != Provider::Aws && existing.last_seen_at <= removal_cutoff => "removed",
+            "not_seen"
+                if source.provider != Provider::Aws && existing.last_seen_at <= removal_cutoff =>
+            {
+                "removed"
+            }
             "removed" if source.provider == Provider::Aws => "not_seen",
             _ => continue,
         };

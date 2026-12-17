@@ -423,7 +423,11 @@ impl Session {
             .iter()
             .map(|region| named(region.region_name()))
             .collect::<Result<_, _>>()?;
-        if regions.is_empty() || regions.iter().any(|region| !sigv4::is_valid_aws_region(region)) {
+        if regions.is_empty()
+            || regions
+                .iter()
+                .any(|region| !sigv4::is_valid_aws_region(region))
+        {
             return Err(CallError::Unavailable);
         }
         regions.sort();

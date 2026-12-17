@@ -3,6 +3,7 @@ import {
   ASSET_ATTENTIONS,
   ASSET_KINDS,
   ASSET_STATES,
+  ASSET_SOURCES,
   type AssetAttention,
   type AssetKind,
   type AssetListQuery,
@@ -30,6 +31,7 @@ export function parseAssetsRoute(search: string): AssetsRoute {
   const params = new URLSearchParams(search);
   return {
     q: params.get("q") ?? "",
+    source: oneOf(params.get("source"), ASSET_SOURCES),
     kind: oneOf(params.get("kind"), ASSET_KINDS) as AssetKind | null,
     state: oneOf(params.get("state"), ASSET_STATES) as AssetState | null,
     attention: oneOf(params.get("attention"), ASSET_ATTENTIONS) as AssetAttention | null,
@@ -42,6 +44,7 @@ function routeParams(route: AssetsRoute): URLSearchParams {
   const params = new URLSearchParams();
   const q = route.q.trim();
   if (q) params.set("q", q);
+  if (route.source) params.set("source", route.source);
   if (route.kind) params.set("kind", route.kind);
   if (route.state) params.set("state", route.state);
   if (route.attention) params.set("attention", route.attention);
@@ -62,7 +65,7 @@ export function assetsHref(route: AssetsRoute): string {
 }
 
 export function hasAssetFilters(route: AssetsRoute): boolean {
-  return route.q.trim().length > 0 || route.kind !== null || route.state !== null || route.attention !== null;
+  return route.q.trim().length > 0 || route.source !== null || route.kind !== null || route.state !== null || route.attention !== null;
 }
 
 /** An asset's record page, remembering the register's filters for the way back. */

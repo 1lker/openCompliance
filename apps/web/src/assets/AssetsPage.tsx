@@ -28,6 +28,7 @@ import {
   RowSummary,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
+import { Mark } from "../ui/marks/Mark";
 import { PersonFact } from "../ui/Person";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { DueText } from "../ui/status/DueText";
@@ -48,6 +49,7 @@ import {
   ASSET_KINDS,
   ASSET_PAGE_SIZE,
   ASSET_STATES,
+  ASSET_SOURCES,
   attentionLabels,
   kindLabels,
   kindPluralLabels,
@@ -167,6 +169,19 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
         onChange={(value) => updateFilters({ kind: (ASSET_KINDS as readonly string[]).includes(value) ? value as AssetKind : null })}
       />
       <FilterSelector
+        label={t("source")}
+        isLabelHidden
+        defaultValue={ALL}
+        value={route.source ?? ALL}
+        options={[
+          { value: ALL, label: t("allAssetSources") },
+          { value: "aws", label: t("awsSource") },
+          { value: "manual", label: t("recordedByHand") },
+          { value: "other", label: t("otherConnectors") },
+        ]}
+        onChange={(value) => updateFilters({ source: ASSET_SOURCES.find((item) => item === value) ?? null })}
+      />
+      <FilterSelector
         label={t("state")}
         isLabelHidden
         defaultValue={ALL}
@@ -204,11 +219,13 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const showFilters = filtered || route.page > 1 || Boolean(page && page.counts.total + page.matching > 0);
 
   function sourceFacts(asset: Asset) {
-    if (asset.provider !== "aws") return [assetKindText(asset)];
+    if (asset.provider !== "aws") return [assetKindText(asset), !asset.provider && t("recordedByHand")];
     const { service, region, ownerTag, ownerTagUnreadable }: Record<string, unknown> = asset.details;
     const type = service === "RDS cluster" ? inventory("awsInventory.cluster") : service;
     return [
-      typeof type === "string" ? inventory("awsInventory.service", { service: type }) : assetKindText(asset),
+      <Mark inline key="aws" kind="connector" id="aws">
+        {typeof type === "string" ? inventory("awsInventory.service", { service: type }) : assetKindText(asset)}
+      </Mark>,
       typeof region === "string" && region,
       typeof ownerTag === "string" && ownerTag.trim()
         ? inventory("awsInventory.owner", { owner: ownerTag })
@@ -216,30 +233,43 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     ];
   }
 
+  const hasAws = assets.some((item) => item.provider === "aws");
   const columns: TableColumn<Asset>[] = [{
     key: "asset",
     header: t("asset"),
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (asset) => (
-      <RowSummary
-        title={<Link href={assetHref(asset.id, route)}>{asset.name}</Link>}
-        status={asset.state === "active" ? undefined : <AssetStateText state={asset.state} />}
-        meta={(
-          <InlineFacts
-            items={[
-              ...sourceFacts(asset),
-              asset.owner
-                ? personInSentence(asset.owner)
-                : asset.provider === "aws"
-                  ? !narrow && inventory("awsInventory.unassigned")
-                  : <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />,
-              (asset.provider !== "aws" || !narrow) && scopeText(asset),
-            ]}
-          />
-        )}
-        date={<RowDate asset={asset} />}
-      />
-    ),
+    renderCell: (asset) => {
+      const [source, region, tag] = sourceFacts(asset);
+      const owner = asset.owner
+        ? personInSentence(asset.owner)
+        : asset.provider === "aws"
+          ? !narrow && inventory("awsInventory.unassigned")
+          : <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />;
+      const scope = scopeText(asset);
+      return (
+        <RowSummary
+          columns={[
+            { key: "source", size: "text", content: source },
+            { key: "region", size: "text", content: region },
+            ...(hasAws ? [{ key: "tag", size: "date" as const, content: tag }] : []),
+            { key: "owner", size: "text", content: owner },
+            { key: "scope", size: "text", content: scope },
+            { key: "date", size: "date", content: <RowDate asset={asset} /> },
+          ]}
+          title={<Link href={assetHref(asset.id, route)}>{asset.name}</Link>}
+          status={asset.state === "active" ? undefined : <AssetStateText state={asset.state} />}
+          meta={(
+            <InlineFacts
+              items={[
+                source, region, tag, owner,
+                (asset.provider !== "aws" || !narrow) && scope,
+              ]}
+            />
+          )}
+          date={<RowDate asset={asset} />}
+        />
+      );
+    },
   }];
 
   const hasMore = page?.nextOffset !== null && page?.nextOffset !== undefined;
@@ -253,7 +283,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       description={page ? t("showingTheLastLoadedList") : undefined}
       onRetry={list.retry}
     />
-  ) : (!route.kind || route.kind === "system") && page?.syncs?.some((sync) => sync.provider === "aws" && !sync.complete) ? (
+  ) : (!route.source || route.source === "aws") && (!route.kind || route.kind === "system") && page?.syncs?.some((sync) => sync.provider === "aws" && !sync.complete) ? (
     <Notice status="warning" title={inventory("awsInventory.partial")} description={inventory("awsInventory.retry")} />
   ) : undefined;
 
@@ -320,7 +350,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
                 <Button
                   label={t("clearFilters")}
                   variant="secondary"
-                  onClick={() => updateFilters({ q: "", kind: null, state: null, attention: null })}
+                  onClick={() => updateFilters({ q: "", source: null, kind: null, state: null, attention: null })}
                 />
               )}
             />

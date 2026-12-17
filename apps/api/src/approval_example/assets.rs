@@ -324,12 +324,42 @@ pub(super) async fn seed(pool: &PgPool) -> Result<(), Box<dyn Error>> {
     )
     .await?;
     for (service, id, name, owner) in [
-        ("EC2", "ec2:eu-central-1:210987654321:instance/i-0123456789abcdef0", "API worker", "Platform"),
-        ("RDS", "rds:eu-central-1:210987654321:db:billing", "Billing database", "Finance"),
-        ("RDS cluster", "rds:eu-central-1:210987654321:cluster:orders", "Orders", "Platform"),
-        ("S3", "s3:::archive-example", "archive-example", "Operations"),
-        ("Lambda", "lambda:eu-central-1:210987654321:function:billing-export", "billing-export", "Finance"),
-        ("EKS", "eks:eu-central-1:210987654321:cluster/checkout-preview", "checkout-preview", "Platform"),
+        (
+            "EC2",
+            "ec2:eu-central-1:210987654321:instance/i-0123456789abcdef0",
+            "API worker",
+            "Platform",
+        ),
+        (
+            "RDS",
+            "rds:eu-central-1:210987654321:db:billing",
+            "Billing database",
+            "Finance",
+        ),
+        (
+            "RDS cluster",
+            "rds:eu-central-1:210987654321:cluster:orders",
+            "Orders",
+            "Platform",
+        ),
+        (
+            "S3",
+            "s3:::archive-example",
+            "archive-example",
+            "Operations",
+        ),
+        (
+            "Lambda",
+            "lambda:eu-central-1:210987654321:function:billing-export",
+            "billing-export",
+            "Finance",
+        ),
+        (
+            "EKS",
+            "eks:eu-central-1:210987654321:cluster/checkout-preview",
+            "checkout-preview",
+            "Platform",
+        ),
     ] {
         let source = format!("210987654321/eu-central-1/{service}");
         let asset = observed(
