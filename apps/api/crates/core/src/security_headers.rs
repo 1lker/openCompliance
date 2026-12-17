@@ -76,8 +76,10 @@ impl FrameOrigins {
             }
         }
         // Only workspace routes may opt in. Keep public pages, sign-in and settings closed.
-        if !embed || !matches!(uri.path().split('/').nth(1)?, ""
-                    | "access-reviews"
+        if !embed
+            || !matches!(
+                uri.path().split('/').nth(1)?,
+                "" | "access-reviews"
                     | "applicability-statements"
                     | "assigned-policies"
                     | "audits"
@@ -143,7 +145,8 @@ impl FrameOrigins {
                     | "vendors"
                     | "vercel"
                     | "vulnerabilities"
-        ) {
+            )
+        {
             return None;
         }
         let origins = crate::access::embedded_frame_origins(state, headers).await?;

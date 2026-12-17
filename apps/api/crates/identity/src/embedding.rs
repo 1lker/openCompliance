@@ -228,12 +228,12 @@ pub async fn redeem(
     let digest = body
         .ok()
         .and_then(|Json(link)| access::digest_token(&link.secret));
-    let row = sqlx::query_as::<_,(String,String,String)>(
+    let row = sqlx::query_as::<_, (String, String, String)>(
         "UPDATE embed_links SET digest=NULL
          WHERE digest=$1 AND workspace_id=$2 AND token_id=$3 AND expires_at>clock_timestamp()
          RETURNING member_id,origin,challenge",
     )
-    .bind(digest.as_ref().map(|v|v.as_slice()))
+    .bind(digest.as_ref().map(|v| v.as_slice()))
     .bind(&token.workspace_id)
     .bind(token.id)
     .fetch_optional(&mut *tx)
@@ -303,8 +303,15 @@ pub async fn start(
     let proof = random()?;
     let challenge = browser.challenge(&proof);
     let cookie = state.access.partitioned_cookie("proof", &proof, 60);
-    let page = Html(format!(r#"<!doctype html><meta charset="utf-8"><script src="/embed-start.js" data-challenge="{challenge}" defer></script>"#));
-    Ok((Extension(FrameOrigins(origins)), [(header::SET_COOKIE, cookie)], page).into_response())
+    let page = Html(format!(
+        r#"<!doctype html><meta charset="utf-8"><script src="/embed-start.js" data-challenge="{challenge}" defer></script>"#
+    ));
+    Ok((
+        Extension(FrameOrigins(origins)),
+        [(header::SET_COOKIE, cookie)],
+        page,
+    )
+        .into_response())
 }
 
 #[utoipa::path(post,path="/api/embed/finish",operation_id="finishEmbedChallenge",params(Browser),
