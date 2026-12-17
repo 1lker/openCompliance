@@ -1958,6 +1958,68 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     assert_eq!(phases[1]["version"], 2);
     assert_eq!(phases[1]["phase"], "evidence");
     assert_eq!(phases[1]["id"], audit);
+
+    // Closing with unfinished work ends the live phase. A later period change
+    // must not move a closed engagement back into observation.
+    let actor = json!({"workspaceId":workspace,"memberId":"admin"});
+    let done = send(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{audit}/complete"),
+        Credentials::Session(admin),
+        Some(actor.clone()),
+    )
+    .await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.text);
+    let closed: Vec<Value> = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(closed.len(), 3);
+    assert_eq!(closed[2]["version"], 3);
+    assert_eq!(closed[2]["phase"], "none");
+    sqlx::query(
+        "UPDATE audit_engagements SET period_until=current_date+2 WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(workspace)
+    .bind(&audit)
+    .execute(pool)
+    .await
+    .unwrap();
+    reconcile(pool, workspace).await.unwrap();
+    let after: Vec<Value> = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(after, closed);
+
+    let mut reopen = actor.clone();
+    reopen["reason"] = json!("Resume the review");
+    for (action, input, phase, version) in [
+        ("reopen", reopen, "observation", 4_usize),
+        ("revoke", actor, "none", 5),
+    ] {
+        let response = send(
+            &app,
+            Method::POST,
+            &format!("/api/audit-engagements/{audit}/{action}"),
+            Credentials::Session(admin),
+            Some(input),
+        )
+        .await;
+        assert_eq!(response.status, StatusCode::OK, "{}", response.text);
+        let events: Vec<Value> = sqlx::query_scalar(changes)
+            .bind(workspace)
+            .fetch_all(pool)
+            .await
+            .unwrap();
+        assert_eq!(events.len(), version);
+        assert_eq!(events[version - 1]["version"], version);
+        assert_eq!(events[version - 1]["phase"], phase);
+    }
+
     assert_eq!(
         send(&app, Method::DELETE, &path, auth, None).await.status,
         StatusCode::NO_CONTENT

@@ -563,7 +563,7 @@ pub async fn save(
         .map_err(errors::database_unavailable)?;
     }
     let phases = plan(&mut tx, member, &engagement).await?;
-    persist(&mut tx, &engagement, &phases.phases).await?;
+    persist(&mut tx, &engagement, phases.open, &phases.phases).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(phases))
 }
@@ -573,17 +573,23 @@ pub async fn save(
 async fn persist(
     connection: &mut PgConnection,
     engagement: &AuditEngagement,
+    open: bool,
     phases: &[EngagementPhase],
 ) -> Result<(), AppError> {
-    let current = phases
-        .iter()
-        .find(|phase| phase.status == PhaseStatus::Late)
-        .or_else(|| {
-            phases
-                .iter()
-                .find(|phase| !matches!(phase.status, PhaseStatus::Done | PhaseStatus::NoRequests))
-        })
-        .map_or("none", |phase| phase.kind.stored());
+    // Closed plans can still show unfinished work as upcoming, but no phase is active.
+    let current = if open {
+        phases
+            .iter()
+            .find(|phase| phase.status == PhaseStatus::Late)
+            .or_else(|| {
+                phases
+                    .iter()
+                    .find(|p| !matches!(p.status, PhaseStatus::Done | PhaseStatus::NoRequests))
+            })
+            .map_or("none", |phase| phase.kind.stored())
+    } else {
+        "none"
+    };
     sqlx::query(
         "INSERT INTO audit_phase_heads AS h (workspace_id, engagement_id, phase)
          VALUES ($1, $2, $3)
@@ -649,22 +655,25 @@ async fn refresh_id(
         .await
         .map_err(errors::database_unavailable)?
         .with_lifecycle();
-    let (_, _, phases) = compute(connection, &engagement).await?;
-    persist(connection, &engagement, &phases).await
+    let (_, open, phases) = compute(connection, &engagement).await?;
+    persist(connection, &engagement, open, &phases).await
 }
 
 /// Reconcile time-only transitions in one workspace, one short transaction per plan.
 pub async fn reconcile(pool: &sqlx::PgPool, workspace: &str) -> Result<(), AppError> {
-    let ids: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM audit_engagements WHERE workspace_id=$1 ORDER BY id")
-            .bind(workspace)
-            .fetch_all(pool)
-            .await
-            .map_err(errors::database_unavailable)?;
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM audit_engagements WHERE workspace_id=$1
+         AND completed_at IS NULL AND revoked_at IS NULL ORDER BY id",
+    )
+    .bind(workspace)
+    .fetch_all(pool)
+    .await
+    .map_err(errors::database_unavailable)?;
     for id in ids {
         let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
         let locked = sqlx::query(
-            "SELECT id FROM audit_engagements WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
+            "SELECT id FROM audit_engagements WHERE workspace_id=$1 AND id=$2
+             AND completed_at IS NULL AND revoked_at IS NULL FOR UPDATE",
         )
         .bind(workspace)
         .bind(&id)
@@ -732,7 +741,8 @@ async fn refresh_linked(
 ) -> Result<(), AppError> {
     let (document_id, version) = document.unzip();
     let ids: Vec<String> = sqlx::query_scalar(
-        "SELECT e.id FROM audit_engagements e WHERE e.workspace_id=$1 AND e.id IN (
+        "SELECT e.id FROM audit_engagements e WHERE e.workspace_id=$1
+         AND e.completed_at IS NULL AND e.revoked_at IS NULL AND e.id IN (
             SELECT engagement_id FROM audit_engagement_policies WHERE workspace_id=$1 AND policy_id=$2
             UNION ALL
             SELECT engagement_id FROM audit_engagement_checks WHERE workspace_id=$1 AND check_id=$3
