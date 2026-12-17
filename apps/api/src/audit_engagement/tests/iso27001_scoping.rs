@@ -780,7 +780,9 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
         Method::POST,
         "/api/members/approver/deactivate",
         &operator,
-        Some(json!({"workspaceId": workspace, "memberId": "operator", "requestId": "approver-left"})),
+        Some(
+            json!({"workspaceId": workspace, "memberId": "operator", "requestId": "approver-left"}),
+        ),
     )
     .await;
     assert_eq!(s, StatusCode::OK, "{gone}");
