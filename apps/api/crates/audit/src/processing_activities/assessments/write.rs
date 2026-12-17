@@ -9,34 +9,34 @@ fn required(value: &Option<String>) -> Result<&str, AppError> {
 }
 
 impl AssessmentFields {
-    fn validate(&self, kind: Kind) -> Result<(), AppError> {
+    fn normalize_and_validate(&mut self, kind: Kind) -> Result<(), AppError> {
         let signed = self.status == Workflow::Approved;
         let limit = if kind == Kind::Transfer {
             TEXT_MAX
         } else {
             CONTENT_MAX
         };
-        text(&self.description, limit)?;
+        self.description = text(&self.description, limit)?;
         for value in [
-            &self.purposes,
-            &self.necessity,
-            &self.measures,
-            &self.dpo_advice,
-            &self.subject_views,
-            &self.residual_risk,
-            &self.exporter,
-            &self.importer,
-            &self.categories,
-            &self.law,
-            &self.technical,
-            &self.contractual,
-            &self.organisational,
-            &self.conclusion,
+            &mut self.purposes,
+            &mut self.necessity,
+            &mut self.measures,
+            &mut self.dpo_advice,
+            &mut self.subject_views,
+            &mut self.residual_risk,
+            &mut self.exporter,
+            &mut self.importer,
+            &mut self.categories,
+            &mut self.law,
+            &mut self.technical,
+            &mut self.contractual,
+            &mut self.organisational,
+            &mut self.conclusion,
         ]
         .into_iter()
         .flatten()
         {
-            text(value, limit)?;
+            *value = text(value, limit)?;
         }
         if signed {
             required(&self.approver_id)?;
@@ -80,9 +80,9 @@ impl AssessmentFields {
                 {
                     return Err(invalid());
                 }
-                for harm in &self.harms {
-                    text(&harm.harm, TEXT_MAX)?;
-                    text(&harm.measures, TEXT_MAX)?;
+                for harm in &mut self.harms {
+                    harm.harm = text(&harm.harm, TEXT_MAX)?;
+                    harm.measures = text(&harm.measures, TEXT_MAX)?;
                 }
                 if signed {
                     required(&self.purposes)?;
@@ -138,15 +138,15 @@ impl AssessmentFields {
 pub(super) async fn append(
     db: &mut PgConnection,
     m: &Member,
-    input: &SaveAssessment,
+    mut input: SaveAssessment,
 ) -> Result<i64, AppError> {
+    input.fields.normalize_and_validate(input.kind)?;
     let f = &input.fields;
-    f.validate(input.kind)?;
     let w = &m.workspace_id;
     let ids = normalize_ids(&input.activity_ids)?;
     let primary = positive_id(input.activity_ids.first().ok_or_else(invalid)?)?;
     let previous = input.previous_id.as_deref().map(positive_id).transpose()?;
-    let digest = payload_digest(input)?;
+    let digest = payload_digest(&input)?;
     for id in &ids {
         store::lock_activity(db, w, *id, true).await?;
     }
@@ -344,14 +344,16 @@ pub(super) async fn append(
     .execute(&mut *db)
     .await
     .map_err(errors::database_input)?;
-    store::record_event(
-        db,
-        w,
-        &m.member_id,
-        "processing_dpia_recorded",
-        None,
-        Some(&primary.to_string()),
-    )
-    .await?;
+    if signed {
+        store::record_event(
+            db,
+            w,
+            &m.member_id,
+            "processing_dpia_recorded",
+            None,
+            Some(&primary.to_string()),
+        )
+        .await?;
+    }
     Ok(id)
 }

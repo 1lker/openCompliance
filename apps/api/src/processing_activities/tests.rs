@@ -1121,22 +1121,25 @@ async fn upgraded_assessment_flow(f: Fixture) {
     }
     let select = "/api/privacy-assessments/selection";
     let selection = |selected: bool| json!({"workspaceId":f.workspace,"memberId":"priya","kind":"dpia","id":old["id"],"engagementId":engagement_id,"selected":selected});
-    assert_eq!(
-        raw_request(
-            &f.app,
-            Method::PUT,
-            select,
-            Some(&f.operator),
-            Some(selection(true))
-        )
-        .await
-        .0,
-        StatusCode::OK
-    );
+    for _ in 0..2 {
+        assert_eq!(
+            raw_request(
+                &f.app,
+                Method::PUT,
+                select,
+                Some(&f.operator),
+                Some(selection(true))
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+    }
     let mut next = json!({"workspaceId":f.workspace,"memberId":"priya","kind":"dpia","requestId":"second-version","previousId":old["id"],"activityIds":[a1_id,a2_id],"fields":old["fields"]});
+    next["fields"]["description"] = json!("  Account logs\n");
     next["fields"]["status"] = json!("draft");
     next["fields"]["approvalDate"] = Value::Null;
-    next["fields"]["harms"] = json!([{"harm":"Inference","severity":"high","likelihood":"low","measures":"Aggregate","riskIds":[risk_id],"controlIds":[control_id]}]);
+    next["fields"]["harms"] = json!([{"harm":"  Inference  ","severity":"high","likelihood":"low","measures":"  Aggregate  ","riskIds":[risk_id],"controlIds":[control_id]}]);
     let (status, new_id) = call(
         &f.app,
         "/api/privacy-assessments",
@@ -1145,6 +1148,55 @@ async fn upgraded_assessment_flow(f: Fixture) {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{new_id}");
+    let (_, d) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{a1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(d["latestDpia"]["decision"], "approved_with_measures");
+    assert_eq!(d["activity"]["dpiaStatus"], "completed", "{d}");
+    let (_, list) = call(&f.app, ACTIVITIES, Some(&f.operator), None).await;
+    assert_eq!(list["summary"]["dpiaCompleted"], 1);
+    assert_eq!(list["summary"]["dpiaRequiredPending"], 0);
+    let (status, _, bytes) = raw_request(
+        &f.app,
+        Method::GET,
+        "/api/processing-activities/export?role=controller&format=json",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let export: Value = serde_json::from_slice(&bytes).unwrap();
+    let exported = export["activities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["id"] == a1_id)
+        .unwrap();
+    assert_eq!(exported["dpiaStatus"], "completed");
+
+    let (_, draft) = call(&f.app, register, Some(&f.operator), None).await;
+    let fields = &draft["records"][0]["fields"];
+    assert_eq!(fields["description"], "Account logs");
+    assert_eq!(fields["harms"][0]["harm"], "Inference");
+    assert_eq!(fields["harms"][0]["measures"], "Aggregate");
+    assert_eq!(draft["records"][0]["owner"]["active"], true);
+    let (_, choices) = call(
+        &f.app,
+        "/api/privacy-assessments/options",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(choices["primaryDpias"][&a1_id], new_id);
+    assert!(choices["primaryDpias"].get(&a2_id).is_none());
+    let recorded: i64 = sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='processing_dpia_recorded'")
+        .bind(&f.workspace).fetch_one(&f.pool).await.unwrap();
+    assert_eq!(recorded, 1, "the unsigned version is not another decision");
+
     next["requestId"] = json!("stale");
     assert_eq!(
         call(
@@ -1198,18 +1250,22 @@ async fn upgraded_assessment_flow(f: Fixture) {
     let (_, visible) = call(&f.app, register, Some(&reviewer_cookie), None).await;
     assert_eq!(visible["records"].as_array().unwrap().len(), 1);
     assert_eq!(visible["records"][0]["id"], old["id"]);
-    assert_eq!(
-        raw_request(
-            &f.app,
-            Method::PUT,
-            select,
-            Some(&f.operator),
-            Some(selection(false))
-        )
-        .await
-        .0,
-        StatusCode::OK
-    );
+    assert!(visible["records"][0]["owner"].get("active").is_none());
+    assert!(visible["records"][0]["approver"].get("active").is_none());
+    for _ in 0..2 {
+        assert_eq!(
+            raw_request(
+                &f.app,
+                Method::PUT,
+                select,
+                Some(&f.operator),
+                Some(selection(false))
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+    }
     assert_eq!(
         call(&f.app, &version, Some(&reviewer_cookie), None).await.0,
         StatusCode::NOT_FOUND
@@ -1247,6 +1303,34 @@ async fn upgraded_assessment_flow(f: Fixture) {
     let (_, shared) = call(&f.app, &linked, Some(&reviewer_cookie), None).await;
     assert_eq!(shared["records"][0]["id"], saved);
     assert_eq!(shared["records"].as_array().unwrap().len(), 1);
+
+    let events = sqlx::query_as::<_, (String, String, String, String, String)>(
+        "SELECT kind, member_id, audit_engagement_id, audit_item_id, privacy_assessment_kind
+         FROM access_events WHERE workspace_id=$1
+           AND kind IN ('audit_privacy_assessment_selected','audit_privacy_assessment_withdrawn')
+         ORDER BY id",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    let event = |kind: &str, id: &Value, assessment: &str| {
+        (
+            kind.to_owned(),
+            "priya".to_owned(),
+            engagement_id.clone(),
+            id.as_str().unwrap().to_owned(),
+            assessment.to_owned(),
+        )
+    };
+    assert_eq!(
+        events,
+        [
+            event("audit_privacy_assessment_selected", &old["id"], "dpia"),
+            event("audit_privacy_assessment_withdrawn", &old["id"], "dpia"),
+            event("audit_privacy_assessment_selected", &saved, "transfer"),
+        ]
+    );
 
     // Reviewer reads selected export list (PersonRef.active stripped!) and downloads ONLY exp1.
     let (st, rev_list) = call(

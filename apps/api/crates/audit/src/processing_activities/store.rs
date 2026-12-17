@@ -219,7 +219,7 @@ const DPIA_STALE_SQL: &str = "(ls.id IS NOT NULL
     AND r.special_categories AND r.large_scale
     AND (ls.reason IS NULL OR ls.approver_member_id IS NULL))";
 
-/// Lateral joins for latest DPIA screening (`ls`) and latest DPIA record for that screening (`ld`).
+/// Lateral joins for latest DPIA screening (`ls`) and latest signed DPIA record for that screening (`ld`).
 const DPIA_JOINS_SQL: &str = "LEFT JOIN LATERAL (
     SELECT s.id, s.outcome, s.reason, s.approver_member_id
     FROM processing_activity_dpia_screenings s
@@ -231,6 +231,7 @@ LEFT JOIN LATERAL (
     FROM processing_activity_dpias d
     WHERE (d.workspace_id, d.activity_id) = (a.workspace_id, a.id)
       AND d.screening_id = ls.id
+      AND d.decision IS NOT NULL
     ORDER BY d.version DESC LIMIT 1
 ) ld ON TRUE";
 
@@ -2198,6 +2199,7 @@ pub async fn build_export(
              FROM processing_activity_dpias d
              WHERE (d.workspace_id, d.activity_id) = (a.workspace_id, a.id)
                AND d.screening_id = ls.id
+               AND d.decision IS NOT NULL
                AND ($3::timestamptz IS NULL OR d.recorded_at <= $3)
              ORDER BY d.version DESC LIMIT 1
          ) ld ON TRUE

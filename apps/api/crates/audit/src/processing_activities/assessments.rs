@@ -7,7 +7,7 @@ use crate::{
     audit_engagement::team_open,
     errors::{self, conflict, forbidden, invalid, not_found},
     limits::TEXT_MAX,
-    people::{PersonRef, person_json},
+    people::{self, NamesPeople, PersonRef, person_json},
     validation::{positive_id, text},
 };
 use axum::{
@@ -131,6 +131,14 @@ pub struct AssessmentVersion {
     selections: Vec<String>,
 }
 
+impl NamesPeople for AssessmentVersion {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        let mut people = vec![&mut self.owner];
+        people.extend(self.approver.as_mut());
+        people
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AssessmentPage {
@@ -165,7 +173,7 @@ pub async fn list(
  FROM privacy_assessment_versions a WHERE a.workspace_id=$1 AND kind=$4 AND ($5::bigint IS NULL OR a.id=$5)
  )
  SELECT a.id::text,version,links::text[] AS activity_ids,vendor_id::text, fields,
- ({owner}) - 'active' AS owner, ({approver}) - 'active' AS approver,
+ {owner} AS owner, {approver} AS approver,
  recorded_at,legacy,superseded AND $2 AS superseded,selections
  FROM scoped a WHERE ($2 OR cardinality(selections)>0)
  AND ($6::bigint IS NULL OR $6=ANY(links)) AND ($7::bigint IS NULL OR vendor_id=$7)
@@ -195,6 +203,7 @@ pub async fn list(
     }
     let has_more = records.len() > 25;
     records.truncate(25);
+    people::as_seen_by(member.role, &mut records);
     Ok(Json(AssessmentPage { records, has_more }))
 }
 
@@ -259,10 +268,32 @@ pub async fn select(
     } else {
         query
     };
-    query
+    let changed = query
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .rows_affected();
+    if changed > 0 {
+        let event = if input.selected {
+            "audit_privacy_assessment_selected"
+        } else {
+            "audit_privacy_assessment_withdrawn"
+        };
+        sqlx::query(
+            "INSERT INTO access_events
+                (workspace_id, member_id, kind, audit_engagement_id, audit_item_id, privacy_assessment_kind)
+             VALUES ($1, $2, $3, $4, $5, $6)",
+        )
+        .bind(workspace)
+        .bind(&m.member_id)
+        .bind(event)
+        .bind(&input.engagement_id)
+        .bind(&input.id)
+        .bind(input.kind.name())
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(input.selected))
 }
@@ -291,7 +322,7 @@ pub async fn save(
     let (mut tx, m) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     validate_binding(&m, &input.workspace_id, &input.member_id, &input.request_id)?;
-    let id = write::append(&mut tx, &m, &input).await?;
+    let id = write::append(&mut tx, &m, input).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(id.to_string()))
 }
@@ -304,6 +335,9 @@ pub struct AssessmentOption {
 }
 #[derive(Serialize, ToSchema)]
 pub struct AssessmentOptions {
+    /// Latest version by primary activity. Additional links never start a version chain.
+    #[serde(rename = "primaryDpias")]
+    primary_dpias: std::collections::BTreeMap<String, String>,
     risks: Vec<AssessmentOption>,
     controls: Vec<AssessmentOption>,
     activities: Vec<AssessmentOption>,
@@ -361,7 +395,18 @@ pub async fn options(
     .bind(&m.workspace_id)
     .fetch_all(&mut *tx)
     .await.map_err(errors::database_unavailable)?;
+    let primary_dpias = sqlx::query_as::<_, (String, String)>(
+        "SELECT DISTINCT ON (d.activity_id) d.activity_id::text, d.id::text
+         FROM processing_activity_dpias d WHERE workspace_id=$1 ORDER BY d.activity_id, d.version DESC",
+    )
+    .bind(&m.workspace_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .collect();
     Ok(Json(AssessmentOptions {
+        primary_dpias,
         risks,
         controls,
         activities,
