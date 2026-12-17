@@ -1,4 +1,11 @@
 {
+  "embed": {
+    "title": "Embed published documents",
+    "hint": "Copy the snippet into your website to list public titles and summaries.",
+    "code": "Copy embed code",
+    "json": "View JSON",
+    "copied": "Embed code copied"
+  },
   "link": {
     "subject": "{{title}}: documents you asked for",
     "body": "Hello {{name}},\n\nYou can open the documents you asked for here:\n{{link}}\n",
@@ -390,7 +397,13 @@
     "index": "Search engine indexing",
     "indexHint": "Allow search engines to list the visible page when it has public content.",
     "frameworks": "Show frameworks",
-    "frameworksHint": "List active frameworks and their status on the public page."
+    "frameworksHint": "List active frameworks and their status on the public page.",
+    "sections": {
+      "commitments": "Show security commitments",
+      "faqs": "Show questions and answers",
+      "links": "Show links"
+    },
+    "sectionHint": "Turn off to leave this section off the public page. What you wrote is kept."
   },
   "edit": "Edit",
   "icon": {
@@ -515,5 +528,27 @@
       "in_use": "In use",
       "ended": "Ended"
     }
+  },
+  "commitment": {
+    "title": "Security commitments",
+    "public": "Security commitments on the public page",
+    "add": "Add commitment",
+    "edit": "Edit commitment",
+    "save": "Save commitment",
+    "name": "Title",
+    "nameHint": "A short statement, such as “Data is encrypted at rest”.",
+    "description": "Description",
+    "missingName": "Enter a title.",
+    "line": "Keep the title to one line.",
+    "missingDescription": "Enter a description.",
+    "editItem": "Edit {{title}}",
+    "actions": "Actions for {{title}}",
+    "empty": "No commitments yet. State how you protect data in a few short cards, so visitors read it before they open a document.",
+    "remove": "Remove this commitment?",
+    "removeHint": "“{{title}}” leaves the public page.",
+    "removeAction": "Remove commitment",
+    "added": "Commitment added",
+    "saved": "Commitment saved",
+    "removed": "Commitment removed"
   }
 }

@@ -1,4 +1,18 @@
 {
+  "frames": {
+    "title": "Embedded access",
+    "off": "No sites can display this workspace in a frame.",
+    "enabled": "Only sites on the allowed list can display this workspace.",
+    "edit": "Manage sites",
+    "loading": "Loading allowed sites",
+    "save": "Save sites",
+    "saved": "Allowed sites saved",
+    "failed": "Could not load allowed sites.",
+    "saveFailed": "Could not save the sites. Try again.",
+    "origins": "Allowed HTTPS origins",
+    "hint": "Enter up to 16 origins, one per line, such as https://portal.example.org. Removing a site ends its embedded sessions. Leave blank to block all sites.",
+    "invalid": "Use only https:// followed by the host and an optional port. Remove paths, trailing slashes and wildcards."
+  },
   "cancel": "Cancel",
   "settings": {
     "drafting": "AI drafting",
@@ -85,6 +99,9 @@
     "removeLogo": "Remove logo",
     "image": "Image",
     "nameSaved": "Workspace name saved",
+    "yourNameSaved": "Your name is saved",
+    "nameFromDirectory": "Your identity provider sets your name.",
+    "addYourName": "Add your name",
     "nameLength": "Enter a name of one line that is not longer than 160 characters.",
     "nameFailed": "Could not save the name. Try again.",
     "workspaceName": "Workspace name",
@@ -1442,6 +1459,12 @@
       "limited": "Read, comment and create tasks",
       "limitedHint": "Discuss records and assign new tasks.",
       "records": "Read and manage records",
+      "extended": "Manage additional registers",
+      "recordsSummary": "Create and edit ten types of records.",
+      "extendedSummary": "Includes personal data, public publishing, email and auditor replies.",
+      "includedRecords": "Included records",
+      "extendedDetails": "Additional permissions",
+      "extendedHint": "Read and change personal data, including names, emails, addresses and phone numbers. Publish cookie notices and Trust Center updates publicly. Email subscribers and employees, assign policy acknowledgements and training, edit the answer library, share audit populations and reply to auditors.",
       "recordsHint": "Also manage controls, policies, risks, vendors, tasks, corrective actions, incidents, evidence requests, audits and access reviews. Approvals and sign-offs stay in the app.",
       "manage": "Manage records",
       "comment": "Comments and new tasks"
@@ -2503,5 +2526,29 @@
     "basics": "Basics",
     "ownershipAndSchedule": "Ownership and schedule",
     "checks": "Checks"
+  },
+  "branding": {
+    "title": "Workspace branding",
+    "hint": "Set the product name and accent for this workspace.",
+    "edit": "Edit branding",
+    "save": "Save branding",
+    "saved": "Workspace branding saved",
+    "name": "Product name",
+    "nameHint": "Leave blank to use the usual name in the sidebar and browser tab.",
+    "accent": "Accent colour",
+    "accentHint": "Each colour has light and dark shades that keep text legible.",
+    "personal": "Use each member’s preference",
+    "failed": "Could not save the branding. Try again.",
+    "nameError": "Use one line of up to 64 characters.",
+    "contrast": "Choose a listed colour. Accent text needs at least 4.5 to 1 contrast in both light and dark modes.",
+    "green": "Green",
+    "indigo": "Indigo",
+    "monochrome": "Monochrome",
+    "blue": "Blue",
+    "teal": "Teal",
+    "cyan": "Cyan",
+    "pink": "Pink",
+    "orange": "Orange",
+    "amber": "Amber"
   }
 }

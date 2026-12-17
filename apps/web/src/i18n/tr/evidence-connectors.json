@@ -263,6 +263,8 @@
     "result": "Sonuç",
     "connector": "Entegrasyon",
     "filterChecksByResultAndConnector": "Testleri sonuca ve entegrasyona göre filtrele",
+    "runs": "Çalıştırmalar",
+    "latestRuns": "Yalnızca son çalıştırma",
     "documents": "Belgeler",
     "requests": "Talepler",
     "evidenceSections": "Kanıt bölümleri",

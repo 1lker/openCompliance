@@ -1,4 +1,6 @@
 {
+  "formErrors_one": "1 campo da controllare",
+  "formErrors_other": "{{count}} campi da controllare",
   "nav": {
     "operator": "Operatore",
     "reviewer": "Revisore",
@@ -922,6 +924,7 @@
     "custom_role_assigned": "ha assegnato un ruolo personalizzato",
     "custom_role_removed": "ha rimosso un ruolo personalizzato",
     "member_role_changed": "ha modificato il ruolo di un membro",
+    "member_name_changed": "ha modificato il proprio nome",
     "workspace_name_changed": "ha modificato il nome dell’area di lavoro",
     "workspace_website_changed": "ha modificato il sito web dell’area di lavoro",
     "workspace_logo_changed": "ha modificato il logo dell’area di lavoro",
@@ -1324,6 +1327,7 @@
     "custom_role_assigned": "ha assegnato un ruolo personalizzato · <target/>",
     "custom_role_removed": "ha rimosso un ruolo personalizzato · <target/>",
     "member_role_changed": "ha modificato il ruolo di un membro · <target/>",
+    "member_name_changed": "ha modificato il proprio nome",
     "workspace_name_changed": "ha modificato il nome dell’area di lavoro · <target/>",
     "workspace_website_changed": "ha modificato il sito web dell’area di lavoro · <target/>",
     "workspace_logo_changed": "ha modificato il logo dell’area di lavoro · <target/>",

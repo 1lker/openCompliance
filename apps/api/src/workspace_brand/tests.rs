@@ -446,6 +446,41 @@ async fn a_brand_stays_in_the_workspace_that_set_it() {
     let second = access::random_token().unwrap();
     let first_admin = admin(&pool, &app, &first).await;
     let second_admin = admin(&pool, &app, &second).await;
+    for invalid in ["#ffffff", "#121212", "blue; color:red", "unknown"] {
+        assert_eq!(
+            json_call(
+                &app,
+                "PUT",
+                "/api/workspace/brand",
+                Some(&first_admin),
+                Some(json!({"productName":"Private name", "brandAccent":invalid}))
+            )
+            .await
+            .0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let (status, green) = json_call(
+        &app,
+        "PUT",
+        "/api/workspace/brand",
+        Some(&first_admin),
+        Some(json!({"productName":"Northwind", "brandAccent":"green"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(green["brand"]["brandAccent"], "green");
+    let (status, saved) = json_call(
+        &app,
+        "PUT",
+        "/api/workspace/brand",
+        Some(&first_admin),
+        Some(json!({"productName":"Northwind", "brandAccent":"teal"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(saved["brand"]["productName"], "Northwind");
+    assert_eq!(saved["brand"]["brandAccent"], "teal");
     assert_eq!(
         set_website(&app, Some(&first_admin), json!("https://northwind.example"))
             .await

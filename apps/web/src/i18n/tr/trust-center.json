@@ -1,4 +1,11 @@
 {
+  "embed": {
+    "title": "Yayımlanan belgeleri sitenize ekleyin",
+    "hint": "Herkese açık başlıkları ve özetleri listelemek için kodu web sitenize ekleyin.",
+    "code": "Kodu kopyala",
+    "json": "JSON verilerini görüntüle",
+    "copied": "Yerleştirme kodu kopyalandı"
+  },
   "link": {
     "subject": "{{title}} için talep ettiğiniz belgeler",
     "body": "Merhaba {{name}},\n\nTalep ettiğiniz belgelere şu bağlantıdan ulaşabilirsiniz:\n{{link}}\n",
@@ -390,7 +397,13 @@
     "index": "Arama motoru dizinleri",
     "indexHint": "Sayfa görünür olduğunda ve herkese açık içerik barındırdığında arama motorlarının sayfayı listelemesine izin verin.",
     "frameworks": "Çerçeveleri göster",
-    "frameworksHint": "Etkin çerçeveleri ve durumlarını herkese açık sayfada listeleyin."
+    "frameworksHint": "Etkin çerçeveleri ve durumlarını herkese açık sayfada listeleyin.",
+    "sections": {
+      "commitments": "Güvenlik taahhütlerini göster",
+      "faqs": "Soruları ve yanıtları göster",
+      "links": "Bağlantıları göster"
+    },
+    "sectionHint": "Kapatınca bu bölüm herkese açık sayfada görünmez. Yazdıklarınız saklanır."
   },
   "edit": "Düzenle",
   "icon": {
@@ -515,5 +528,27 @@
       "in_use": "Kullanımda",
       "ended": "Sona erdi"
     }
+  },
+  "commitment": {
+    "title": "Güvenlik taahhütleri",
+    "public": "Herkese açık sayfadaki güvenlik taahhütleri",
+    "add": "Taahhüt ekle",
+    "edit": "Taahhüdü düzenle",
+    "save": "Taahhüdü kaydet",
+    "name": "Başlık",
+    "nameHint": "“Veriler şifreli saklanır” gibi kısa bir ifade.",
+    "description": "Açıklama",
+    "missingName": "Bir başlık girin.",
+    "line": "Başlığı tek satırda tutun.",
+    "missingDescription": "Bir açıklama girin.",
+    "editItem": "{{title}} öğesini düzenle",
+    "actions": "{{title}} için işlemler",
+    "empty": "Henüz taahhüt yok. Verileri nasıl koruduğunuzu birkaç kısa kartla anlatın; ziyaretçiler belge açmadan önce okusun.",
+    "remove": "Bu taahhüt kaldırılsın mı?",
+    "removeHint": "“{{title}}” herkese açık sayfadan kalkar.",
+    "removeAction": "Taahhüdü kaldır",
+    "added": "Taahhüt eklendi",
+    "saved": "Taahhüt kaydedildi",
+    "removed": "Taahhüt kaldırıldı"
   }
 }

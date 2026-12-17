@@ -412,6 +412,20 @@ pub(super) async fn start_and_layer(
         .clone()
         .map(|config| tokio::spawn(qualys_vmdr::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
+    let signup_worker = state.access.multi_workspace.then(|| {
+        tokio::spawn(open_compliance_identity::platform::signup::run(
+            state.clone(),
+            notifications::mailer::mailer(&notifier_config),
+        ))
+    });
+    let invitation_delivery = notifications::mailer::mailer(&notifier_config)
+        .filter(|_| state.access.multi_workspace)
+        .map(|mailer| {
+            tokio::spawn(open_compliance_identity::platform::delivery::run(
+                state.clone(),
+                mailer,
+            ))
+        });
     let trust_mail = (background && !state.access.public_demo).then(|| {
         tokio::spawn(crate::trust_center::mail::run(
             state.clone(),
@@ -589,7 +603,11 @@ pub(super) async fn start_and_layer(
     }
 
     let task_sync = crate::task_sync::start(state, &mut router);
+    let audit_phases =
+        background.then(|| tokio::spawn(audit_engagement::phases::schedule(state.pool.clone())));
     let handles = [
+        signup_worker,
+        audit_phases,
         task_sync,
         scheduler,
         evidence_schedule,
@@ -604,6 +622,7 @@ pub(super) async fn start_and_layer(
         slack_schedule,
         notifier,
         trust_mail,
+        invitation_delivery,
         azure_schedule,
         aws_schedule,
         entra_schedule,

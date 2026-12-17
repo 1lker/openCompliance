@@ -37,6 +37,7 @@ import {
   isKnownLegacyViewSearch,
   isUnknownLegacyViewSearch,
   publicTrustCenterAccessPath,
+  signupPath,
   unsubscribePath,
   publicTrustCenterPath,
   viewPaths,
@@ -44,6 +45,7 @@ import {
 } from "./paths";
 import { usePublicAppearanceMenu } from "./publicAppearance";
 import { installWorkspaceScrollRestoration } from "./scrollRestoration";
+import { embeddedHref, embeddedParent } from "./embedded";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
 import { START_SCREEN_LOADERS } from "./startScreens";
 import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
@@ -199,17 +201,29 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       throw redirect({ href: target, replace: true });
     },
   });
+  /** The account section's address is `/settings?section=account`; the path people guess for it leads there. */
+  const settingsAccountRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.settings}/account`,
+    beforeLoad: ({ location }) => {
+      const params = new URLSearchParams(location.searchStr);
+      params.set("section", "account");
+      throw redirect({ href: workspaceHref("settings", params) + hashSuffix(location.hash), replace: true });
+    },
+  });
   const privacyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.privacy,
     validateSearch: searchParams(),
     ...screenOptions("privacy", () => import("./screens/PrivacyIndexScreen")),
-    beforeLoad: ({ context }) => {
+    beforeLoad: ({ context, location }) => {
       const { access } = context.session;
       if (!access) return;
       const target = firstAllowedPrivacyHref(access);
       if (!target) throw new ViewRestrictedError("privacy");
-      throw redirect({ href: target, replace: true });
+      const href = embeddedParent(access, location.searchStr) ? embeddedHref(target) : target;
+      if (!href) throw new ViewRestrictedError("privacy");
+      throw redirect({ href, replace: true });
     },
   });
   const auditsRoute = createRoute({
@@ -217,12 +231,14 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.audits,
     validateSearch: searchParams(),
     ...screenOptions("audits", () => import("./screens/AuditsIndexScreen")),
-    beforeLoad: ({ context }) => {
+    beforeLoad: ({ context, location }) => {
       const { access } = context.session;
       if (!access) return;
       const target = firstAllowedAuditsHref(access);
       if (!target) throw new ViewRestrictedError("audits");
-      throw redirect({ href: target, replace: true });
+      const href = embeddedParent(access, location.searchStr) ? embeddedHref(target) : target;
+      if (!href) throw new ViewRestrictedError("audits");
+      throw redirect({ href, replace: true });
     },
   });
   const evidenceRoute = createRoute({
@@ -230,7 +246,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.evidence,
     validateSearch: searchParams("check", "revision", "exception", "afterCheckedAt", "afterId", "renew", "section", "document",
       "state", "owner", "framework", "control", "page", "followUp", "result", "q", "provider", "repository", "peek", "classification",
-      "scope"),
+      "scope", "runs"),
     ...screenOptions("evidence", () => import("./screens/EvidenceScreen")),
   });
   const evidenceRetentionRoute = createRoute({
@@ -357,13 +373,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const policiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.policies,
-    validateSearch: searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page"),
+    validateSearch: searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page", "new"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const policyRecordRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: `${viewPaths.policies}/$policyId`,
-    validateSearch: searchParams("tab", "status"),
+    validateSearch: searchParams("tab", "status", "edit"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const assignedPoliciesRoute = createRoute({
@@ -474,6 +490,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths["hipaa-risk-assessment"],
     beforeLoad: ({ location }) => {
       const target = new URLSearchParams({ pack: HIPAA_PACK_ID, tab: RISK_ASSESSMENT_TAB });
+      if (new URLSearchParams(location.searchStr).get("embed") === "1") target.set("embed", "1");
       throw redirect({
         href: `${viewPaths.frameworks}?${target.toString()}${hashSuffix(location.hash)}`,
         replace: true,
@@ -811,6 +828,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("tab"),
     ...screenOptions("cookie-banner", () => import("./screens/CookieBannerScreen")),
   });
+  const dpiaAssessmentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["dpias"],
+    validateSearch: searchParams("record", "peek", "page", "history", "engagement"),
+    ...screenOptions("dpias", () => import("./screens/DpiasScreen")),
+  });
+  const transferAssessmentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["transfer-assessments"],
+    validateSearch: searchParams("record", "peek", "page", "history", "engagement"),
+    ...screenOptions("transfer-assessments", () => import("./screens/TransferAssessmentsScreen")),
+  });
   const processingActivitiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["processing-activities"],
@@ -959,6 +988,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     ),
     errorComponent: PublicTrustCenterRouteError,
   });
+  const signupRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: signupPath,
+    validateSearch: searchParams(),
+    component: lazyRouteComponent(() => import("./screens/SignupScreen")),
+  });
   const unsubscribeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: unsubscribePath,
@@ -994,6 +1029,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       overviewRoute,
       inboxRoute,
       settingsRoute,
+      settingsAccountRoute,
       privacyRoute,
       auditsRoute,
       evidenceRoute,
@@ -1085,6 +1121,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       assetsRoute,
       assetRecordRoute,
       cookieBannerRoute,
+      dpiaAssessmentsRoute,
+      transferAssessmentsRoute,
       processingActivitiesRoute,
       processingActivityRecordRoute,
       dataSubjectRequestsRoute,
@@ -1110,6 +1148,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       legacyExternalFindingsRoute,
       publicTrustCenterRoute,
       publicTrustCenterAccessRoute,
+      signupRoute,
       unsubscribeRoute,
       unknownPathRoute,
     ]),

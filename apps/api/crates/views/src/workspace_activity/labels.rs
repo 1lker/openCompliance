@@ -69,10 +69,16 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("finding_template_updated", "Message template updated"),
     ("finding_template_deleted", "Message template deleted"),
     ("member_language_changed", "Account language changed"),
+    ("member_name_changed", "Member changed their name"),
     ("workspace_language_changed", "Workspace language changed"),
     ("workspace_name_changed", "Workspace name changed"),
     ("workspace_website_changed", "Workspace website changed"),
+    ("workspace_brand_changed", "Workspace branding changed"),
     ("workspace_logo_changed", "Workspace logo changed"),
+    ("frame_origins_changed", "Allowed frame origins changed"),
+    ("embed_link_issued", "Embedded sign-in link issued"),
+    ("embed_link_redeemed", "Embedded sign-in link redeemed"),
+    ("embed_link_refused", "Embedded sign-in refused"),
     ("service_request_refused", "Service account request refused"),
     ("service_grant_added", "Service account grant added"),
     ("service_grant_revoked", "Service account grant revoked"),
@@ -80,6 +86,15 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "service_rotation_replayed",
         "Service account rotation response recovered",
     ),
+    ("platform_workspace_created", "Workspace created"),
+    ("platform_workspace_suspended", "Workspace suspended"),
+    ("platform_workspace_resumed", "Workspace resumed"),
+    ("platform_workspace_deleted", "Workspace deleted"),
+    (
+        "platform_service_account_created",
+        "First service account created",
+    ),
+    ("platform_request_refused", "Platform request refused"),
     ("service_token_rotated", "Service account token rotated"),
     (
         "service_token_limited",
@@ -459,6 +474,14 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "processing_register_exported",
         "Processing activity register exported",
+    ),
+    (
+        "audit_privacy_assessment_selected",
+        "Privacy assessment version shared with an audit engagement",
+    ),
+    (
+        "audit_privacy_assessment_withdrawn",
+        "Privacy assessment version withdrawn from an audit engagement",
     ),
     (
         "audit_processing_export_selected",
@@ -1023,7 +1046,7 @@ mod tests {
 
     use super::*;
 
-    /// Migrations that extend the live constraint with `previous_check` and their own kinds, in order.
+    /// Migrations that extend the installed constraint with their own kinds, in order.
     const DYNAMIC_CHECKS: &[&str] = &[
         include_str!("../../../../migrations/0309_custom_framework_editor.sql"),
         include_str!("../../../../migrations/0327_ad_hoc_tasks_and_not_relevant.sql"),
@@ -1039,6 +1062,11 @@ mod tests {
         include_str!("../../../../migrations/0412_task_sync.sql"),
         include_str!("../../../../migrations/0413_trust_updates.sql"),
         include_str!("../../../../migrations/0421_language_settings.sql"),
+        include_str!("../../../../migrations/0469_platform_workspaces.sql"),
+        include_str!("../../../../migrations/0474_assessment_access_events.sql"),
+        include_str!("../../../../migrations/0497_member_name_changed.sql"),
+        include_str!("../../../../migrations/0504_embedded_sign_in.sql"),
+        include_str!("../../../../migrations/0505_workspace_branding.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -1055,8 +1083,15 @@ mod tests {
         let close = body[open..].find("));").expect("closing parens");
         let mut list = body[open..open + close].to_owned();
         for dynamic in DYNAMIC_CHECKS {
+            // A single kind can be quoted in the format string itself (0497).
+            if let Some((_, literal)) = dynamic.split_once("CHECK ((%s) OR kind = ''") {
+                let (kind, _) = literal.split_once("''").expect("closing event literal");
+                list = format!("{list},'{kind}'");
+                continue;
+            }
             let additions = dynamic
                 .split_once("previous_check,")
+                .or_else(|| dynamic.split_once("installed,"))
                 .expect("dynamic check arguments")
                 .1
                 .split_once(");")
@@ -1077,7 +1112,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 423);
+        assert_eq!(db_kinds.len(), 437);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

@@ -1,4 +1,6 @@
 {
+  "formErrors_one": "1 Feld prüfen",
+  "formErrors_other": "{{count}} Felder prüfen",
   "nav": {
     "operator": "Operator",
     "reviewer": "Prüfer",
@@ -887,6 +889,7 @@
     "custom_role_assigned": "hat die eigene Rolle zugewiesen",
     "custom_role_removed": "hat die eigene Rolle entfernt",
     "member_role_changed": "hat die Mitgliedsrolle geändert",
+    "member_name_changed": "hat den eigenen Namen geändert",
     "workspace_name_changed": "hat den Namen des Arbeitsbereichs geändert",
     "workspace_website_changed": "hat die Website des Arbeitsbereichs geändert",
     "workspace_logo_changed": "hat das Logo des Arbeitsbereichs geändert",
@@ -1289,6 +1292,7 @@
     "custom_role_assigned": "hat die eigene Rolle <target/> zugewiesen",
     "custom_role_removed": "hat die eigene Rolle <target/> entfernt",
     "member_role_changed": "hat die Mitgliedsrolle <target/> geändert",
+    "member_name_changed": "hat den eigenen Namen geändert",
     "workspace_name_changed": "hat den Namen des Arbeitsbereichs <target/> geändert",
     "workspace_website_changed": "hat die Website des Arbeitsbereichs <target/> geändert",
     "workspace_logo_changed": "hat das Logo des Arbeitsbereichs <target/> geändert",

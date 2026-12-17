@@ -82,7 +82,7 @@ pub(super) async fn command(
     if field("team_id") != s.team || field("command") != "/compliance" {
         return Ok(StatusCode::UNAUTHORIZED.into_response());
     }
-    let mut tx = begin(state).await?;
+    let mut tx = begin(state, w).await?;
     if !claim(&mut tx, w, sig).await? {
         return Ok(reply("This command was already received."));
     }

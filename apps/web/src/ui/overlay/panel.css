@@ -388,3 +388,87 @@
 .astryx-drawer.astryx-drawer.oc-panel:modal::backdrop {
   background-color: color-mix(in srgb, var(--color-overlay) 60%, transparent);
 }
+
+/*
+ * ── Page ── A form that is one long document (the policy editor) fills the window. The header bar holds the title at
+ * its start and, from 640 px, the reason and the buttons at its end; the content is one centred column that holds a
+ * 42rem line of text inside the document's own inset.
+ */
+
+.oc-panel-page {
+  --oc-panel-page-column: 46rem;
+  --oc-panel-page-pad: var(--oc-panel-gap);
+  --oc-panel-page-pad-end: var(--spacing-6);
+  border-inline-start: 0;
+}
+
+.oc-panel-page-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4);
+  min-inline-size: 0;
+  padding-inline-end: var(--oc-panel-inset);
+  border-block-end: 1px solid var(--color-border);
+  background-color: var(--color-background-surface);
+}
+
+.oc-panel-page-bar > .astryx-layout-header {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  border-block-end: 0;
+}
+
+.oc-panel-page-bar > :not(.astryx-layout-header) {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+}
+
+/* The reason stays on the buttons' line, before them, and wraps inside its own column. */
+.oc-panel-page-bar .oc-overlay-footer-row {
+  flex-wrap: nowrap;
+}
+
+.oc-panel-page-bar .oc-overlay-footer-row > .oc-overlay-footer-reason {
+  flex: 0 1 auto;
+  text-align: end;
+}
+
+/* The page is the surface itself: the fields sit on it with no card around them, and the document is the one frame. */
+.oc-panel-page .astryx-layout-content.oc-overlay-body {
+  padding-block: var(--oc-panel-page-pad) var(--oc-panel-page-pad-end);
+  background-color: var(--color-background-surface);
+}
+
+.oc-panel-page .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
+  inline-size: 100%;
+  max-inline-size: var(--oc-panel-page-column);
+  margin-inline: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+@media (width >= 40rem) {
+  .oc-panel-page {
+    --oc-panel-page-pad: var(--spacing-8);
+    --oc-panel-page-pad-end: var(--spacing-12);
+  }
+}
+
+/*
+ * Where an A4 sheet fits beside the padding, the column is the sheet's width and the page behind it is muted, so the
+ * document (a sheet of the surface, `ui/forms/PolicyEditorStyles.tsx`) reads as paper.
+ */
+@media (width >= 56rem) {
+  .oc-panel-page {
+    --oc-panel-page-column: 210mm;
+  }
+
+  .oc-panel-page .astryx-layout-content.oc-overlay-body {
+    background-color: var(--color-background-muted);
+  }
+
+  .oc-panel-page .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
+    background-color: transparent;
+  }
+}

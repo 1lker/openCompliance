@@ -1022,14 +1022,23 @@ async fn azure_devops_end_to_end_run_checkpoints_emergency_carry_forward_health_
             "items": [
                 {"id": ALICE_GUID, "user": {"principalName": "alice@northwind.example", "mailAddress": "alice@northwind.example"}},
                 {"id": BOB_GUID, "user": {"principalName": "bob@northwind.example", "mailAddress": "bob@northwind.example"}},
-                {"id": CAROL_GUID, "user": {"principalName": "carol@northwind.example", "mailAddress": "carol@northwind.example"}}
+                {"id": CAROL_GUID, "user": {"principalName": "carol@northwind.example", "mailAddress": "carol@northwind.example"}},
+                {"id":"disabled-user","user":{"principalName":"disabled@northwind.example"},"accessLevel":{"status":"disabled"}}
             ],
-            "totalCount": 3
+            "totalCount": 4
         })),
     );
     fake.set_path(
         "/northwind/Core/_apis/management/enablement",
         ScriptedResponse::status_json(StatusCode::FORBIDDEN, json!({})),
+    );
+
+    let accounts = super::review_accounts(&cfg, &pool).await.unwrap();
+    assert_eq!(accounts.len(), 3);
+    assert!(
+        accounts
+            .iter()
+            .all(|user| user.account != "disabled@northwind.example")
     );
 
     let claim1 = {

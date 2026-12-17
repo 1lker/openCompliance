@@ -63,6 +63,27 @@ export function PolicyEditorStyles() {
 .pe-members button { display: flex; width: 100%; justify-content: start; text-align: start; }
 .pe-members > span { display: block; padding: var(--spacing-2); color: var(--color-text-secondary); }
 .pe-error { color: var(--color-text-error); margin-top: var(--spacing-2); }
+/* A held edge is measured from the scrolling page's content box, so each takes back that side's padding. */
+/* In a page drawer the document is as long as its text: the page scrolls, and the tools stay under the header bar. */
+.oc-panel-page .pe-body { max-height: none; overflow: visible; }
+.oc-panel-page .pe-body .tiptap { min-height: 60dvh; }
+.oc-panel-page .pe-members {
+  position: sticky; left: auto; bottom: calc(var(--spacing-2) - var(--oc-panel-page-pad-end));
+  width: fit-content; margin: 0 var(--spacing-2) var(--spacing-2);
+}
+@media (min-width: 40rem) {
+  .oc-panel-page .pe-bar { position: sticky; top: calc(var(--oc-panel-page-pad) * -1); z-index: 1; }
+  .oc-panel-page .pe-body .tiptap { padding: var(--spacing-8); }
+}
+/*
+ * Where an A4 sheet fits beside the page's padding, the document is that sheet: 210 mm wide, at least 297 mm tall,
+ * with the 20 mm margins of the PDF the policy downloads as. The page drawer sets the column to the sheet's width and
+ * the muted page behind it (panel.css), in the Markdown source mode too, so switching modes moves nothing.
+ */
+@media (min-width: 56rem) {
+  .oc-panel-page .pe-paper { box-shadow: var(--shadow-low); }
+  .oc-panel-page .pe-body .tiptap { padding: 20mm; min-height: 297mm; }
+}
 @media (max-width: 40rem) {
   .pe-body .tiptap { padding: var(--spacing-3); }
   .pe-tools { gap: 0; }

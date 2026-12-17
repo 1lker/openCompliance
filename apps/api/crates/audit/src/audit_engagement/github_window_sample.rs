@@ -280,6 +280,7 @@ pub async fn attach(
         let saved = pin(&state, &mut tx, &member, &engagement, selection).await?;
         (StatusCode::CREATED, saved)
     };
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,

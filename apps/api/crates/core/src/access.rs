@@ -63,6 +63,8 @@ pub struct Member {
     /// What the workspace is called. `None` until an administrator sets it.
     #[sqlx(default)]
     pub workspace_name: Option<String>,
+    #[sqlx(default)]
+    pub embedded_origin: Option<String>,
 }
 
 /// The member as the API answers with it: the presets with the capabilities they grant, read
@@ -94,6 +96,9 @@ struct MemberView<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     workspace_name: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    embedded_origin: Option<&'a str>,
 }
 
 impl Member {
@@ -111,6 +116,7 @@ impl Member {
             custom_role_name: None,
             display_name: None,
             workspace_name: None,
+            embedded_origin: None,
         }
     }
 
@@ -124,6 +130,7 @@ impl Member {
             capabilities: self.capabilities(),
             display_name: self.display_name.as_deref(),
             workspace_name: self.workspace_name.as_deref(),
+            embedded_origin: self.embedded_origin.as_deref(),
         }
     }
 }
@@ -349,6 +356,9 @@ async fn session_member(
         }
         None => session_holder(connection, policy, headers).await?,
     };
+    if let Some(member) = &member {
+        crate::platform::require_active(connection, &member.workspace_id).await?;
+    }
     if let Some(member) = &member
         && member.role == Role::Reviewer
         && ended::has_ended(connection, &member.workspace_id, &member.member_id)
@@ -388,18 +398,26 @@ async fn session_holder(
     if locked.is_none() {
         return Ok(None);
     }
-    sqlx::query_as(
-        concat!(
-            "SELECT m.*, ",
-            crate::profile_display_name_sql!("p"),
-            " AS display_name, w.display_name AS workspace_name
+    // The privacy upgrade reads ordinary sessions before 0504 adds the embedding
+    // columns. Only the embedded path may name those columns directly. Both paths
+    // check the cookie binding and sign-in policy in the same membership snapshot.
+    macro_rules! session_sql {
+        ($origin:literal, $binding:literal) => {
+            concat!(
+                "SELECT m.*, ",
+                crate::profile_display_name_sql!("p"),
+                " AS display_name, w.display_name AS workspace_name, ",
+                $origin,
+                " AS embedded_origin
          FROM sessions s
          JOIN effective_workspace_members m USING (workspace_id, member_id)
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = m.workspace_id AND p.member_id = m.member_id
          JOIN workspaces w ON w.id = m.workspace_id
          LEFT JOIN workspace_saml saml ON saml.workspace_id=m.workspace_id
-         WHERE s.digest = $1 AND s.expires_at > statement_timestamp()
+         WHERE s.digest = $1
+           AND s.expires_at > statement_timestamp()
+           AND EXISTS (SELECT 1 FROM workspace_lifecycle l WHERE l.workspace_id = s.workspace_id AND l.suspended_at IS NULL)
            AND (
                (s.authentication_method = 'oidc' AND s.identity_issuer = $2 AND s.identity_acr = $3
                 AND s.oidc_generation = $4 AND EXISTS (
@@ -415,16 +433,32 @@ async fn session_holder(
                    AND (saml.enforced IS NOT TRUE OR (saml.recovery_member=m.member_id
                         AND 'administrator' = ANY(m.presets))
                         OR NOT saml_domain_matches(p.contact_email,saml.domains)))
-           )"
-        ),
-    )
-    .bind(digest.as_slice())
-    .bind(policy.oidc.as_ref().map(|config| config.issuer.as_str()))
-    .bind(policy.oidc.as_ref().map(|config| config.acr.as_str()))
-    .bind(policy.oidc.as_ref().map(|config| config.generation))
-    .fetch_optional(connection)
-    .await
-    .map_err(errors::database_unavailable)
+           ) AND ",
+                $binding
+            )
+        };
+    }
+    let sql = if policy.uses_embed_cookie(headers) {
+        session_sql!(
+            "s.embedded_origin",
+            "s.embedded_origin = ANY(w.frame_origins)
+             AND EXISTS (SELECT 1 FROM api_tokens t WHERE t.workspace_id=s.workspace_id
+               AND t.id=s.embedded_token_id AND t.revoked_at IS NULL
+               AND t.expires_at>statement_timestamp() AND 'embed_sign_in'=ANY(t.scopes))"
+        )
+    } else {
+        // A missing column and a direct session both have no origin. An embedded
+        // session presented under the ordinary cookie name must still be rejected.
+        session_sql!("NULL::text", "to_jsonb(s)->>'embedded_origin' IS NULL")
+    };
+    sqlx::query_as(sql)
+        .bind(digest.as_slice())
+        .bind(policy.oidc.as_ref().map(|config| config.issuer.as_str()))
+        .bind(policy.oidc.as_ref().map(|config| config.acr.as_str()))
+        .bind(policy.oidc.as_ref().map(|config| config.generation))
+        .fetch_optional(connection)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 /// The member's role is admitted by the route being served, and the member belongs to a private
@@ -433,7 +467,9 @@ fn admitted(member: &Member, admission: Admission) -> Result<(), AppError> {
     if member.workspace_id == DEMO_WORKSPACE {
         return Err(errors::not_found());
     }
-    if !admission.admits.admits(member) {
+    if (admission.direct_only && member.embedded_origin.is_some())
+        || !admission.admits.admits(member)
+    {
         return Err(route_guard::wrong_role_error());
     }
     Ok(())
@@ -469,6 +505,18 @@ pub(crate) async fn admit(
         return Ok(());
     }
     admitted(&member, admission)
+}
+
+/// Resolve the tenant through the same live membership and sign-in checks as the API.
+pub(crate) async fn embedded_frame_origins(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Option<Vec<String>> {
+    let mut conn = state.pool.acquire().await.ok()?;
+    let member = session_member(&mut conn, &state.access, headers)
+        .await
+        .ok()??;
+    Some(vec![member.embedded_origin?])
 }
 
 /// The workspace and member of a current session, read as the guard reads it, for a layer that

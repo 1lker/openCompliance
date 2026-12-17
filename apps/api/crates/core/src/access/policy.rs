@@ -18,6 +18,10 @@ pub const SESSION_MAX_AGE_SECONDS: u32 = 8 * 60 * 60;
 pub struct AccessPolicy {
     origin: HeaderValue,
     secure: bool,
+    pub platform: Option<crate::platform::Platform>,
+    pub signup_approval: bool,
+    pub signup_open: bool,
+    pub signup_mail_per_hour: u32,
     pub multi_workspace: bool,
     pub public_demo: bool,
     pub approval_example: bool,
@@ -38,6 +42,10 @@ pub struct OidcSessionPolicy {
 }
 
 impl AccessPolicy {
+    pub fn signup_enabled(&self) -> bool {
+        self.multi_workspace && (self.signup_open || self.signup_approval)
+    }
+
     pub fn new(origin: &str, seed_demo: bool, public_demo: bool) -> io::Result<Self> {
         Self::with_demo(origin, seed_demo, public_demo, false)
     }
@@ -93,6 +101,10 @@ impl AccessPolicy {
             origin: HeaderValue::from_str(&url.origin().ascii_serialization())
                 .map_err(|_| valid_origin())?,
             secure,
+            platform: None,
+            signup_approval: false,
+            signup_open: false,
+            signup_mail_per_hour: crate::signin_throttle::DEFAULT_SIGNUP_MAIL_PER_HOUR,
             multi_workspace: false,
             public_demo,
             approval_example: false,
@@ -156,8 +168,51 @@ impl AccessPolicy {
         [(header::SET_COOKIE, value)]
     }
 
-    pub fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+    pub fn normal_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
         digest_token(unique_cookie(headers, self.cookie_name())?)
+    }
+
+    pub fn embed_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+        digest_token(unique_cookie(headers, "__Host-oc_embed")?)
+    }
+
+    /// Browser context selects a cookie, never the validity of the other session.
+    /// Same-site parents can share a cookie partition with a direct tab.
+    pub fn uses_embed_cookie(&self, headers: &HeaderMap) -> bool {
+        let dest = headers.get("sec-fetch-dest").and_then(|v| v.to_str().ok());
+        match dest {
+            Some("iframe") => true,
+            Some("document") => false,
+            _ => {
+                headers.get("x-oc-embedded").is_some_and(|v| v == "1")
+                    || (dest.is_none()
+                        && self.normal_digest(headers).is_none()
+                        && self.embed_digest(headers).is_some())
+            }
+        }
+    }
+
+    pub fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+        if self.uses_embed_cookie(headers) {
+            self.embed_digest(headers)
+        } else {
+            self.normal_digest(headers)
+        }
+    }
+
+    /// Return the normal session first, then remove any stale partitioned credential.
+    pub fn session_cookies(&self, value: &str, age: u32) -> HeaderMap {
+        let [(name, cookie)] = self.cookie(value, age);
+        let mut headers = HeaderMap::new();
+        headers.append(name, cookie);
+        headers.append(header::SET_COOKIE, self.partitioned_cookie("embed", "", 0));
+        headers
+    }
+
+    pub fn partitioned_cookie(&self, name: &str, value: &str, age: u32) -> HeaderValue {
+        let mut cookie = HeaderValue::from_str(&format!("__Host-oc_{name}={value}; Path=/; Secure; HttpOnly; SameSite=None; Partitioned; Max-Age={age}")).expect("internal cookie");
+        cookie.set_sensitive(true);
+        cookie
     }
 }
 

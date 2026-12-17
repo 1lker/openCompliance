@@ -7,9 +7,10 @@ publish.workspace = true
 
 [features]
 # Test helpers other crates' tests use. Enabled only through [dev-dependencies].
-test-support = []
+test-support = ["open-compliance-controls/test-support"]
 
 [dependencies]
+open-compliance-parsers.workspace = true
 aws-lc-rs.workspace = true
 axum.workspace = true
 base64.workspace = true
@@ -45,5 +46,6 @@ open-compliance-identity.workspace = true
 open-compliance-remediation.workspace = true
 
 [dev-dependencies]
+open-compliance-controls = { workspace = true, features = ["test-support"] }
 open-compliance-email-domain = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true

@@ -78,6 +78,8 @@ impl OpenApi for Api {
 pub(crate) fn contract() -> io::Result<utoipa::openapi::OpenApi> {
     let mut access = AccessPolicy::new("http://127.0.0.1:3000", false, false)?;
     access.approval_example = true;
+    access.multi_workspace = true;
+    access.signup_open = true;
     let mut contract = Api::openapi();
     route_guard::document(&mut contract, api_routes(&access).declared());
     limits::document(&mut contract);

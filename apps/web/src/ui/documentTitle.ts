@@ -1,7 +1,9 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useSyncExternalStore } from "react";
 
 /** The product name every browser tab title ends with, as the page's own `<title>` reads before a screen sets one. */
 export const PRODUCT_NAME = "Open Compliance";
+
+export const ProductNameContext = createContext<string | undefined>(undefined);
 
 let openRecord: string | undefined;
 let openScreen: string | undefined;
@@ -58,10 +60,11 @@ export function useScreenTitle(screen: string | undefined) {
  * bookmarks and history tell screens and records apart.
  */
 export function useDocumentTitle(screen: string) {
+  const product = useContext(ProductNameContext) ?? PRODUCT_NAME;
   const record = useSyncExternalStore(subscribe, () => openRecord);
   const screenOverride = useSyncExternalStore(subscribe, () => openScreen);
   const effectiveScreen = screenOverride ?? screen;
   useEffect(() => {
-    document.title = [record, effectiveScreen, PRODUCT_NAME].filter(Boolean).join(" · ");
-  }, [record, effectiveScreen]);
+    document.title = [record, effectiveScreen, product].filter(Boolean).join(" · ");
+  }, [record, effectiveScreen, product]);
 }

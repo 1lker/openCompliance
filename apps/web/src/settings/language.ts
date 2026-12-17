@@ -22,8 +22,11 @@ async function requestLanguages(
     throw new Error("Invalid language settings");
   }
   // Preserve a choice from a newer bundle, even when this picker cannot offer it.
-  return { language, workspaceDefault };
+  return { language, workspaceDefault, nameManagedByDirectory: payload.nameManagedByDirectory === true };
 }
+
+// A demo has no identity provider, so nothing but the visitor sets a name there.
+const demoSettings = { workspaceDefault: fallbackLanguage, nameManagedByDirectory: false };
 
 // Store the demo choice separately from the resolved first-paint language. Auto must keep
 // following the browser on reload, even when it previously resolved to an explicit code.
@@ -32,9 +35,9 @@ const demoKey = "open-compliance.demo-language";
 function readDemoLanguage(): LanguageSettings {
   try {
     const value = localStorage.getItem(demoKey);
-    return { language: value && isLanguage(value) ? value : "auto", workspaceDefault: fallbackLanguage };
+    return { ...demoSettings, language: value && isLanguage(value) ? value : "auto" };
   } catch {
-    return { language: "auto", workspaceDefault: fallbackLanguage, temporary: true };
+    return { ...demoSettings, language: "auto", temporary: true };
   }
 }
 
@@ -42,9 +45,9 @@ function saveDemoLanguage(language: Preference): LanguageSettings {
   try {
     if (language === "auto") localStorage.removeItem(demoKey);
     else localStorage.setItem(demoKey, language);
-    return { language, workspaceDefault: fallbackLanguage };
+    return { ...demoSettings, language };
   } catch {
-    return { language, workspaceDefault: fallbackLanguage, temporary: true };
+    return { ...demoSettings, language, temporary: true };
   }
 }
 

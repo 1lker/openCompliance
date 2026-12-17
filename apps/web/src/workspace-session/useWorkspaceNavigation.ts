@@ -5,6 +5,7 @@ import { firstAllowedAuditsHref } from "../audits/AuditsShell";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { openCheckSearch } from "../evidence/route";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
+import { samePolicyEditorPlace } from "../policies/policyRoute";
 import { isEvidenceExceptionsRoute } from "../check-exceptions/readinessRoute";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
@@ -15,6 +16,7 @@ import {
   viewForPath,
   viewSearchForLocation,
 } from "../routes/paths";
+import { embeddedHref, embeddedParent } from "../routes/embedded";
 import { isScreenRouteLoaded } from "../routes/router";
 import {
   captureCurrentScroll,
@@ -148,6 +150,7 @@ function isSameScopeGatedTransition({
     sameListPeekTransition
     || sameOpenEngagement(currentSearch, nextSearch)
     || sameFrameworkPack(currentSearch, nextSearch)
+    || samePolicyEditorPlace(currentSearch, nextSearch)
   );
 }
 
@@ -578,6 +581,11 @@ export function useWorkspaceNavigation(
     const prevPath = pathnameRef.current;
     const prevRawSearch = rawSearchRef.current;
     const prevSearch = searchRef.current;
+    if (embeddedParent(accessRef.current, prevRawSearch)) {
+      const target = embeddedHref(href);
+      if (!target) return;
+      href = target;
+    }
     const pending = pendingPeekOriginRef.current;
     const prevOrigin =
       readPeekOrigin()

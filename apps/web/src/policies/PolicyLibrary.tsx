@@ -14,8 +14,7 @@ import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem } f
 import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { peopleSearch } from "../people-register/route";
-import { hrefForViewSearch, viewForPath, workspaceHref } from "../routes/paths";
+import { hrefForViewSearch, viewForPath } from "../routes/paths";
 import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
@@ -38,8 +37,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
-import { isRoleRestricted } from "../workspace-session/selectors";
+import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
 import PolicyBatchDecisionDialog, {
@@ -62,7 +60,8 @@ import {
 } from "./policyHandoff";
 import PolicyPeek from "./PolicyPeek";
 import PolicyRegister, { PolicyFilterBar, type PolicyOwnerOption, type PolicySectionView } from "./PolicyRegister";
-import { NO_POLICY_FACETS, parsePoliciesRoute, policyListSearch, policyRecordSearch, type PolicyFacets, type PolicyListTab } from "./policyRoute";
+import { NO_POLICY_FACETS, parsePoliciesRoute, policyListSearch, policyRecordSearch, withNewPolicyEditor, type PolicyFacets, type PolicyListTab } from "./policyRoute";
+import { usePolicyEditorRoute } from "./usePolicyEditorRoute";
 import { policySections, policySection, useRemainingPolicyPages, wholeLibrary, type PolicySectionKey } from "./policySections";
 import { policyLinkKeys, useLinkQuery } from "./queries";
 import { shippedPlaceholders } from "./templatePlaceholders";
@@ -111,6 +110,20 @@ export default function PolicyLibrary({
   const route = useMemo(() => parsePoliciesRoute(search), [search]);
   const routeQuery = route.kind === "list" ? route.q : "";
   const routeTab: PolicyListTab = route.kind === "list" ? route.tab : "all";
+  const routeCreating = route.kind === "list" && route.creating;
+  /**
+   * The list's address, held back while the new policy editor is open. The editor's history entry sits right above
+   * the list's, and the two must differ only by the editor's name for Back to stay inside the verified view and ask
+   * about unsaved text. So a search, a filter or a page that settles under the open editor changes the list at once
+   * and the address once the editor has closed.
+   */
+  const heldListSearch = useRef<string | null>(null);
+  /** The editor is open. On Back with unsaved text the address drops the editor's name for a moment while it stays open. */
+  const editorOpenRef = useRef(false);
+  const navigateList = useCallback((next: string) => {
+    if (routeCreating || editorOpenRef.current) heldListSearch.current = next;
+    else onNavigateSearch(next, { replace: true, settled: true });
+  }, [onNavigateSearch, routeCreating]);
   // The state, owner and review filters live in the URL beside the page, so a reload, Back or a copied link shows the
   // same list.
   const facets = route.kind === "list" ? route.facets : NO_POLICY_FACETS;
@@ -129,7 +142,7 @@ export default function PolicyLibrary({
     activeQuery,
     (committed) => {
       setActiveQuery(committed);
-      onNavigateSearch(policyListSearch(committed, routeTab, 1, facets), { replace: true, settled: true });
+      navigateList(policyListSearch(committed, routeTab, 1, facets));
     },
     { maxLength: TITLE_MAX },
   );
@@ -142,12 +155,12 @@ export default function PolicyLibrary({
     setPeekId(null);
     const q = searchBox.takeCommittedDraft();
     setActiveQuery(q);
-    onNavigateSearch(policyListSearch(q, routeTab, 1, { ...facets, ...next }), { replace: true, settled: true });
+    navigateList(policyListSearch(q, routeTab, 1, { ...facets, ...next }));
   }
   const routePage = route.kind === "list" ? route.page : 1;
   const toPage = useCallback((page: number) => {
-    onNavigateSearch(policyListSearch(activeQuery, routeTab, page, facets), { replace: true, settled: true });
-  }, [activeQuery, facets, onNavigateSearch, routeTab]);
+    navigateList(policyListSearch(activeQuery, routeTab, page, facets));
+  }, [activeQuery, facets, navigateList, routeTab]);
   const paging = useMemo(() => ({ page: routePage, onPageChange: toPage }), [routePage, toPage]);
   const vm = usePolicyLibrary(access, onAccessChange, {
     q: activeQuery,
@@ -156,8 +169,39 @@ export default function PolicyLibrary({
     review: reviewFilter,
   }, paging);
   const { records } = vm;
+  // The editor is closed and its name has left the address (Back with unsaved text leaves the address first, and the
+  // editor then puts it back): the held list address is written now.
+  const editorOpen = vm.creating;
+  editorOpenRef.current = editorOpen;
+  useEffect(() => {
+    if (routeCreating || editorOpen || heldListSearch.current === null) return;
+    const held = heldListSearch.current;
+    heldListSearch.current = null;
+    onNavigateSearch(held, { replace: true, settled: true });
+  }, [editorOpen, onNavigateSearch, routeCreating]);
   const canManagePolicies = reachesSection(access, "managePolicies");
-  const canOpenPeople = !isRoleRestricted(access, "people") && !lacksViewCapability(access, "people");
+  // The new policy editor has an address of its own (`/policies?new=policy`): Back closes it, a reload and a link open it.
+  const leftForNewPolicy = useRef(false);
+  const openNewPolicy = () => {
+    if (vm.canChoose && !vm.creating) onNavigateSearch(withNewPolicyEditor(search, true), { replace: false, settled: true });
+  };
+  usePolicyEditorRoute<"policy">({
+    wanted: route.kind === "list" && route.creating ? "policy" : undefined,
+    open: vm.creating ? "policy" : undefined,
+    ready: vm.canChoose && !vm.creating,
+    busy: vm.writing,
+    allowed: () => canManagePolicies,
+    start: vm.create,
+    cancel: vm.cancel,
+    navigate: (editor, unwind) => {
+      // A saved new policy opens its record in place of the editor's entry; there is nothing left here to drop.
+      if (leftForNewPolicy.current) return;
+      onNavigateSearch(
+        withNewPolicyEditor(search, editor !== undefined),
+        editor === undefined ? (unwind ? { back: true, settled: true } : { replace: true, settled: true }) : { replace: false, settled: true },
+      );
+    },
+  });
   /** The Required view is the policy manager's; anyone else sees every policy. */
   const tab: PolicyListTab = canManagePolicies ? routeTab : "all";
   const canBulkReassign = reachesSection(access, "reassignPolicyOwners");
@@ -613,7 +657,7 @@ export default function PolicyLibrary({
           ref={newButton}
           isDisabled={!vm.canChoose}
           aria-describedby={policiesLoadFailed ? actionsUnavailableId : undefined}
-          onClick={() => { setPeekId(null); vm.create(); }}
+          onClick={() => { setPeekId(null); openNewPolicy(); }}
         />
       )}
       <PageHeaderMenu
@@ -699,8 +743,6 @@ export default function PolicyLibrary({
       label: id === "all" ? t("policies.all") : t("policies.required"),
       href: hrefForViewSearch(policyListSearch(activeQuery, id, 1, facets)),
     })) : []),
-    // The people policies apply to, with their trainings: People has its own sidebar item, and this tab still leads there.
-    ...(canManagePolicies && canOpenPeople ? [{ id: "people", label: t("policies.people"), href: workspaceHref("people") }] : []),
   ];
   const viewsRow = viewTabs.length > 0 || viewEnd ? (
     <ViewTabs
@@ -709,9 +751,7 @@ export default function PolicyLibrary({
       currentId={tab}
       onSelect={(id) => {
         setPeekId(null);
-        onNavigateSearch(id === "people"
-          ? peopleSearch({})
-          : policyListSearch(activeQuery, id === "required" ? "required" : "all", 1, facets), { replace: false, settled: true });
+        onNavigateSearch(policyListSearch(activeQuery, id === "required" ? "required" : "all", 1, facets), { replace: false, settled: true });
       }}
       end={viewEnd}
     />
@@ -857,7 +897,8 @@ export default function PolicyLibrary({
                     receipt: { revision, message: t("policies.draftSaved", { value: formatInlineCount(revision.revision) }) },
                   });
                   rememberOpenedPolicy(sessionKey, revision.policyId, activeQuery);
-                  onNavigateSearch(policyRecordSearch(revision.policyId), { replace: false, settled: true });
+                  leftForNewPolicy.current = true;
+                  onNavigateSearch(policyRecordSearch(revision.policyId), { replace: true, settled: true });
                 });
               }}
             />
@@ -917,7 +958,7 @@ export default function PolicyLibrary({
       {tab === "required" ? (
         <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? t("policies.linkPolicy") : t("policies.newPolicy")}
           canAct={vm.canChoose && records.page !== undefined && vm.hasPolicies !== undefined}
-          onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
+          onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : openNewPolicy())}
           createdFromRow={createdFromRow}
           templateOf={canUseTemplates ? templateOf : () => undefined}
           onUseTemplate={(id, opener) => openTemplates(opener, id)}

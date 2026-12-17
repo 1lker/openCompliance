@@ -263,6 +263,8 @@
     "result": "結果",
     "connector": "コネクタ",
     "filterChecksByResultAndConnector": "結果とコネクタでチェックを絞り込み",
+    "runs": "実行",
+    "latestRuns": "最新の実行のみ",
     "documents": "文書",
     "requests": "依頼",
     "evidenceSections": "証拠のセクション",

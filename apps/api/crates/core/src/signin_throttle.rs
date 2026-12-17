@@ -38,6 +38,35 @@ pub const MEMBER_WINDOW_SECONDS_SETTING: &str = "OPEN_COMPLIANCE_SIGN_IN_MEMBER_
 /// clients cannot spoof `X-Forwarded-For`.
 pub const TRUSTED_PROXY_IPS_SETTING: &str = "OPEN_COMPLIANCE_TRUSTED_PROXY_IPS";
 
+pub const DEFAULT_SIGNUP_MAIL_PER_HOUR: u32 = 200;
+const SIGNUP_POLICY_LIMIT: u32 = 60;
+const SIGNUP_POLICY_WINDOW: Duration = Duration::from_secs(60);
+const SIGNUP_WINDOW: Duration = Duration::from_secs(15 * 60);
+const SIGNUP_SOURCE_LIMIT: u32 = 8;
+const SIGNUP_CONFIRMATION_LIMIT: u32 = 20;
+const SIGNUP_DOMAIN_LIMIT: u32 = 20;
+const SIGNUP_MAILBOX_LIMIT: u32 = 3;
+const SIGNUP_IPV6_PREFIX: u32 = 64;
+
+/// Prefix grouping applies only to registration. Preserve IPv4-mapped address handling.
+fn signup_source(source: IpAddr) -> IpAddr {
+    match canonical_ip(source) {
+        IpAddr::V6(ip) => {
+            IpAddr::V6((u128::from(ip) & (u128::MAX << (128 - SIGNUP_IPV6_PREFIX))).into())
+        }
+        v4 => v4,
+    }
+}
+
+/// Alias handling is for rate accounting only. Never change the verified recipient.
+fn signup_inbox(local: &str, domain: &str) -> String {
+    let local = local.split_once('+').map_or(local, |(base, _)| base);
+    match domain {
+        "gmail.com" | "googlemail.com" => format!("{}@gmail.com", local.replace('.', "")),
+        _ => format!("{local}@{domain}"),
+    }
+}
+
 /// Default failed-attempt limit per source IP within a throttle window.
 ///
 /// Source: NIST SP 800-63B Section 5.2.2 ("Rate Limiting (Throttling)"), which requires verifiers
@@ -431,6 +460,13 @@ where
 #[derive(Default)]
 struct State {
     sources: BucketTable<IpAddr>,
+    platform: BucketTable<IpAddr>,
+    signup_policies: BucketTable<IpAddr>,
+    signup_sources: BucketTable<IpAddr>,
+    signup_confirmations: BucketTable<IpAddr>,
+    signup_domains: BucketTable<(IpAddr, String)>,
+    confirmation_domains: BucketTable<(IpAddr, String)>,
+    signup_mailboxes: BucketTable<String>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
     members: BucketTable<MemberTarget>,
@@ -487,6 +523,109 @@ impl SignInThrottle {
     /// untrusted callers cannot spoof their source address.
     pub fn source_ip(&self, peer: PeerAddr, headers: &HeaderMap) -> IpAddr {
         resolve_source_ip(peer.0, headers, &self.settings.trusted_proxies)
+    }
+
+    pub fn admit_signup_policy(&self, source: IpAddr) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = SIGNUP_POLICY_WINDOW;
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let bucket = state
+            .signup_policies
+            .bump(signup_source(source), window, now);
+        if bucket.failures > SIGNUP_POLICY_LIMIT {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Distinct budgets ensure an attacker cannot exhaust confirmations by requesting mail.
+    pub fn admit_signup_source(
+        &self,
+        source: IpAddr,
+        confirmation: bool,
+    ) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = SIGNUP_WINDOW;
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let (table, limit) = if confirmation {
+            (&mut state.signup_confirmations, SIGNUP_CONFIRMATION_LIMIT)
+        } else {
+            (&mut state.signup_sources, SIGNUP_SOURCE_LIMIT)
+        };
+        let bucket = table.bump(signup_source(source), window, now);
+        if bucket.failures > limit {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn admit_signup_email(
+        &self,
+        source: IpAddr,
+        email: &str,
+        confirmation: bool,
+    ) -> Result<(), crate::AppError> {
+        let email = email.to_ascii_lowercase();
+        let (local, domain) = email.rsplit_once('@').ok_or_else(crate::errors::invalid)?;
+        let now = (self.clock)();
+        let window = SIGNUP_WINDOW;
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let domains = if confirmation {
+            &mut state.confirmation_domains
+        } else {
+            &mut state.signup_domains
+        };
+        let bucket = domains.bump((signup_source(source), domain.to_owned()), window, now);
+        if bucket.failures > SIGNUP_DOMAIN_LIMIT {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        if confirmation {
+            return Ok(());
+        }
+        let mailbox = state
+            .signup_mailboxes
+            .bump(signup_inbox(local, domain), window, now);
+        if mailbox.failures > SIGNUP_MAILBOX_LIMIT {
+            return Err(crate::access::ended::rate_limited_error(
+                mailbox.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    pub(crate) fn admit_platform(&self, source: IpAddr) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = Duration::from_secs(60);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let bucket = state.platform.bump(canonical_ip(source), window, now);
+        if bucket.failures == 61 {
+            tracing::warn!(%source, attempts = bucket.failures, window_seconds = 60,
+                "Platform request limit reached");
+        }
+        if bucket.failures > 60 {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    /// One refusal warning per source window. The first 429 summarizes exhaustion
+    /// separately. Later refusals do not allocate another bucket or write to storage.
+    pub(crate) fn note_platform_refusal(&self, source: IpAddr) {
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(bucket) = state.platform.buckets.get_mut(&canonical_ip(source))
+            && !bucket.activity_recorded
+        {
+            bucket.activity_recorded = true;
+            tracing::warn!(%source, window_seconds=60,"Platform authentication refused");
+        }
     }
 
     pub fn admit_saml(
@@ -1026,6 +1165,53 @@ mod tests {
         clock.advance(Duration::from_secs(30));
         assert!(throttle.check_source(source).is_none());
         assert!(throttle.record_failure(source, None).is_none());
+
+        for confirmation in [false, true] {
+            for n in 0..SIGNUP_DOMAIN_LIMIT {
+                throttle
+                    .admit_signup_email(source, &format!("person{n}@example.org"), confirmation)
+                    .unwrap();
+            }
+            assert!(
+                throttle
+                    .admit_signup_email(source, "new@EXAMPLE.ORG", confirmation)
+                    .is_err()
+            );
+            throttle
+                .admit_signup_email(other, "new@example.org", confirmation)
+                .unwrap();
+        }
+        for address in [
+            "v.ictim+one@gmail.com",
+            "victim+two@googlemail.com",
+            "Victim@gmail.com",
+        ] {
+            throttle.admit_signup_email(source, address, false).unwrap();
+        }
+        assert!(
+            throttle
+                .admit_signup_email(other, "victim+other@gmail.com", false)
+                .is_err()
+        );
+        for n in 0..SIGNUP_SOURCE_LIMIT {
+            let ip = format!("2001:db8:1:1::{n}").parse().unwrap();
+            throttle.admit_signup_source(ip, false).unwrap();
+        }
+        assert!(
+            throttle
+                .admit_signup_source("2001:db8:1:1::ff".parse().unwrap(), false)
+                .is_err()
+        );
+        throttle
+            .admit_signup_source("2001:db8:1:2::ff".parse().unwrap(), false)
+            .unwrap();
+        clock.advance(SIGNUP_WINDOW);
+        throttle
+            .admit_signup_email(source, "victim@gmail.com", false)
+            .unwrap();
+        throttle
+            .admit_signup_email(source, "new@example.org", false)
+            .unwrap();
     }
 
     #[test]

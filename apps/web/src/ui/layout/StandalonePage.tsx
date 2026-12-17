@@ -4,7 +4,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Children, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { WorkspaceBrandMark } from "./BrandMark";
+import { ProductGlyph, WorkspaceBrandMark } from "./BrandMark";
 import { InsidePageContext } from "./PageContext";
 import "../ui.css";
 import "./public-portal.css";
@@ -210,7 +210,7 @@ export function PublicTrustCenterFrame({
             </div>
           )}
         </main>
-        {footer && <footer className="oc-portal-foot">{footer}</footer>}
+        {footer && <footer className="oc-portal-foot"><ProductGlyph size={16} />{footer}</footer>}
       </div>
     </InsidePageContext.Provider>
   );
@@ -258,6 +258,22 @@ export function PublicFrameworkTile({ emblem, name, status, proof }: {
         {status && <div className="oc-portal-tile-status">{status}</div>}
         {proof && <Text type="supporting" color="secondary" className="oc-portal-tile-proof">{proof}</Text>}
       </div>
+    </li>
+  );
+}
+
+/** The security commitments: as many cards to a row as fit, one to a row on a phone. */
+export function PublicCardGrid({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
+  return <ul className="oc-portal-cards" aria-label={ariaLabel}>{children}</ul>;
+}
+
+/** One statement the organisation makes about itself: an icon tile, a title and a few lines under it. */
+export function PublicCard({ icon, title, children }: { icon: ReactNode; title: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="oc-portal-card">
+      <span className="oc-portal-row-icon" aria-hidden="true">{icon}</span>
+      <Text weight="medium">{title}</Text>
+      {children}
     </li>
   );
 }

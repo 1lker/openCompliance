@@ -32,6 +32,8 @@
     "lede": "Ein Name und wenige Antworten reichen für passende Regelwerkvorschläge.",
     "name": "Unternehmensname",
     "nameMissing": "Geben Sie den Unternehmensnamen ein.",
+    "yourName": "Ihr Name",
+    "yourNameMissing": "Geben Sie Ihren Namen ein.",
     "namePlaceholder": "Ihr Unternehmen",
     "addLogo": "Logo hinzufügen",
     "changeLogo": "Logo ändern",

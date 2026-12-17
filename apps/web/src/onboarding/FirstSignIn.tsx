@@ -32,6 +32,7 @@ import {
   LOGO_ACCEPT, LOGO_MAX_BYTES, saveWorkspaceWebsite, uploadWorkspaceLogo, websiteProblem, workspaceBrandKeys,
   workspaceBrandQuery, logoSource,
 } from "../settings/workspaceBrand";
+import { setMyName } from "../settings/myName";
 import { renameWorkspace, workspaceNameProblem } from "../settings/workspaceName";
 import { apiErrorCode, isAuthError, isExampleReadOnlyError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
@@ -114,6 +115,10 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   const [problem, setProblem] = useState<Problem>();
   const [name, setName] = useState<string>();
   const [nameProblem, setNameProblem] = useState(false);
+  // A member an operator created on the host has no name yet: the flow asks for it with the company's.
+  const [asksOwnName] = useState(!names.displayName);
+  const [ownName, setOwnName] = useState("");
+  const [ownNameProblem, setOwnNameProblem] = useState(false);
   const [description, setDescription] = useState<string>();
   const [logo, setLogo] = useState<{ file: File; url: string }>();
   const [logoProblem, setLogoProblem] = useState(false);
@@ -233,6 +238,13 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           queryClient.setQueryData<SessionNames>(sessionNamesKeys.all(access), (current) => ({ ...current, workspaceName: saved }));
         });
       }
+      const mine = ownName.trim();
+      if (asksOwnName && mine) {
+        await once(`me:${mine}`, async () => {
+          const saved = await setMyName(access, mine, signal());
+          queryClient.setQueryData<SessionNames>(sessionNamesKeys.all(access), (current) => ({ ...current, displayName: saved }));
+        });
+      }
       if (website && website !== brand.data?.website) {
         await once(`website:${website}`, async () => {
           queryClient.setQueryData(workspaceBrandKeys.read(access), await saveWorkspaceWebsite(access, website, signal()));
@@ -313,9 +325,12 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
   }
 
   function next() {
-    if (step === 1 && workspaceNameProblem(shownName)) {
-      setNameProblem(true);
-      return;
+    if (step === 1) {
+      const company = Boolean(workspaceNameProblem(shownName));
+      const own = asksOwnName && Boolean(workspaceNameProblem(ownName));
+      setNameProblem(company);
+      setOwnNameProblem(own);
+      if (company || own) return;
     }
     setStep(step + 1);
   }
@@ -373,6 +388,11 @@ export default function FirstSignIn({ access, onNavigate, onClose }: {
           <TextInput label={t("company.name")} type="text" isRequired autoComplete="organization" value={shownName}
             status={nameProblem ? { type: "error", message: t("company.nameMissing") } : undefined}
             onChange={(value) => { setName(value); setNameProblem(false); setFound((current) => ({ ...current, name: false })); }} />
+          {asksOwnName && (
+            <TextInput label={t("company.yourName")} type="text" isRequired autoComplete="name" value={ownName}
+              status={ownNameProblem ? { type: "error", message: t("company.yourNameMissing") } : undefined}
+              onChange={(value) => { setOwnName(value); setOwnNameProblem(false); }} />
+          )}
           <PillQuestion label={t("company.markets")} tag={found.markets ? <FoundTag>{t("fromWebsite")}</FoundTag> : undefined}
             options={(Object.keys(MARKET_LABELS) as ProgramAnswers["markets"]).map((key) => ({ key, label: t(`company.market.${key}`) }))}
             value={answers.markets}

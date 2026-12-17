@@ -347,6 +347,8 @@ pub enum Requirement {
     Public(&'static str),
     /// A signed-in member of a private workspace whom `Admits` admits.
     Members(Admits),
+    /// The member must have signed in directly. Delegation cannot mint further access.
+    DirectMembers(Admits),
     /// `Members`, and in public demo mode anyone, who reads the demo workspace.
     MembersOrPublicDemo(Admits),
     /// `Members`, where the handler records a refused member's attempt before refusing it with
@@ -355,6 +357,7 @@ pub enum Requirement {
     /// An API token of a private workspace that holds this scope. No session is read: a session
     /// cookie does not reach a token route, and a token does not reach any other route.
     Token(Scope),
+    Platform(&'static str),
 }
 
 impl Requirement {
@@ -362,15 +365,29 @@ impl Requirement {
     /// token route.
     pub fn admits(self) -> Option<Admits> {
         match self {
-            Self::Public(_) | Self::Token(_) => None,
+            Self::Public(_) | Self::Token(_) | Self::Platform(_) => None,
             Self::Members(admits)
+            | Self::DirectMembers(admits)
             | Self::MembersOrPublicDemo(admits)
             | Self::MembersRecordingRefusals(admits) => Some(admits),
         }
     }
 
+    /// The same session requirements apply before dispatch and inside the transaction.
+    pub fn admission(self, method: &Method) -> Option<Admission> {
+        Some(Admission {
+            admits: self.admits()?,
+            direct_only: matches!(self, Self::DirectMembers(_)),
+            write: writes(method),
+            record_refusal: matches!(self, Self::MembersRecordingRefusals(_)),
+        })
+    }
+
     /// What the contract publishes as the route's required capability.
     pub fn capability_label(self) -> String {
+        if let Self::Platform(_) = self {
+            return "platform_key".to_owned();
+        }
         if let Self::Token(scope) = self {
             return format!("api_token:{}", scope.as_str());
         }
@@ -436,6 +453,7 @@ fn snake(name: &str) -> String {
 #[derive(Clone, Copy)]
 pub struct Admission {
     pub admits: Admits,
+    pub direct_only: bool,
     /// The method changes state: the guard holds the sign-in policy row in the transaction.
     pub write: bool,
     pub record_refusal: bool,
@@ -498,10 +516,13 @@ async fn enforce(
     if refused_as_read_only(&request) {
         return refused_response(example_read_only_error());
     }
+    if let Requirement::Platform(operation) = requirement {
+        return crate::platform::enforce(operation, request, next).await;
+    }
     if let Requirement::Token(scope) = requirement {
         return enforce_token(scope, request, next).await;
     }
-    let Some(admits) = requirement.admits() else {
+    let Some(admission) = requirement.admission(request.method()) else {
         return next.run(request).await;
     };
     let Some(state) = request.extensions().get::<AppState>().cloned() else {
@@ -511,11 +532,6 @@ async fn enforce(
     if matches!(requirement, Requirement::MembersOrPublicDemo(_)) && state.access.public_demo {
         return next.run(request).await;
     }
-    let admission = Admission {
-        admits,
-        write: writes(request.method()),
-        record_refusal: matches!(requirement, Requirement::MembersRecordingRefusals(_)),
-    };
     match access::admit(&state, request.headers(), admission).await {
         Ok(()) => {
             if require_active_collection {
@@ -656,6 +672,13 @@ where
     H: Handler<T, AppState>,
     T: 'static,
 {
+    // Apply the direct-session floor even to administrator writes registered by
+    // other feature crates. Dispatch and the declared route matrix must agree.
+    let requirement = if writes(&method) && requirement == Requirement::Members(ADMINISTER) {
+        Requirement::DirectMembers(ADMINISTER)
+    } else {
+        requirement
+    };
     let filter = routing::MethodFilter::try_from(method.clone())
         .expect("Guarded routes use standard methods");
     let handler_name = std::any::type_name::<H>();
@@ -859,6 +882,13 @@ impl ApiRoutes {
         self
     }
 
+    /// Install a dependency on the API itself so internal dispatch and HTTP
+    /// requests use the same handlers with the same configuration.
+    pub fn with_extension<T: Clone + Send + Sync + 'static>(mut self, value: T) -> Self {
+        self.router = self.router.layer(Extension(value));
+        self
+    }
+
     /// Every registered method and path under `/api`, with its requirement.
     pub fn declared(&self) -> &[Declared] {
         &self.declared
@@ -881,7 +911,7 @@ impl ApiRoutes {
     ) -> Router {
         let security_headers = crate::security_headers::Policy::for_state(&state);
         let page = page_service(state.clone(), web_dist, Surface::App, pages);
-        let api = self.api_router(state);
+        let api = self.api_router(state.clone());
         let well_known = well_known_service(api.clone());
 
         Router::new()
@@ -892,7 +922,26 @@ impl ApiRoutes {
             .layer(middleware::from_fn(app_robots))
             .layer(middleware::from_fn(move |request: Request, next: Next| {
                 let security_headers = security_headers.clone();
-                async move { security_headers.apply(next.run(request).await) }
+                let state = state.clone();
+                async move {
+                    let origins = crate::FrameOrigins::for_page(
+                        &state,
+                        request.method(),
+                        request.uri(),
+                        request.headers(),
+                    )
+                    .await;
+                    let mut response = next.run(request).await;
+                    if let Some(origins) = origins
+                        && response
+                            .headers()
+                            .get(header::CONTENT_TYPE)
+                            .is_some_and(|v| v.as_bytes().starts_with(b"text/html"))
+                    {
+                        response.extensions_mut().insert(origins);
+                    }
+                    security_headers.apply(response)
+                }
             }))
             .layer(middleware::from_fn(crate::request_id::middleware))
     }
@@ -993,7 +1042,25 @@ impl ApiRoutes {
             .with_state(state);
         // The API as the MCP server calls it from inside a request: the same routes and guards,
         // without the extension that reaches it, so it holds no reference to itself.
-        let internal = InternalApi::default();
+        // Axum prefers a fixed segment to a parameter, even if the sibling
+        // uses another method. Index all prefixes, including nested resources.
+        let mut fixed = std::collections::HashSet::new();
+        for route in &self.declared {
+            let mut prefix = String::new();
+            for segment in route.path.split('/').skip(1) {
+                prefix.push('/');
+                if segment.starts_with('{') {
+                    prefix.push_str("{}");
+                } else {
+                    prefix.push_str(segment);
+                    fixed.insert(prefix.clone());
+                }
+            }
+        }
+        let internal = InternalApi {
+            fixed: std::sync::Arc::new(fixed),
+            ..Default::default()
+        };
         if internal.router.set(api.clone()).is_err() {
             unreachable!("A new internal API is set once");
         }
@@ -1031,6 +1098,7 @@ fn assets_service(web_dist: &Path) -> Router {
 /// browser.
 #[derive(Clone, Default)]
 pub struct InternalApi {
+    fixed: std::sync::Arc<std::collections::HashSet<String>>,
     router: std::sync::Arc<std::sync::OnceLock<Router>>,
 }
 
@@ -1043,6 +1111,44 @@ pub struct InternalAnswer {
 }
 
 impl InternalApi {
+    /// A tool parameter must never select a fixed sibling such as
+    /// /program/offboarding/export. Check the encoded path before dispatch.
+    pub fn matches_template(&self, template: &str, address: &str) -> bool {
+        let mut actual = address
+            .split('?')
+            .next()
+            .unwrap_or_default()
+            .split('/')
+            .skip(1);
+        let mut prefix = String::new();
+        for part in template
+            .split('?')
+            .next()
+            .unwrap_or_default()
+            .split('/')
+            .skip(1)
+        {
+            let Some(segment) = actual.next() else {
+                return false;
+            };
+            prefix.push('/');
+            if part.starts_with('{') {
+                let start = prefix.len();
+                prefix.push_str(segment);
+                if self.fixed.contains(&prefix) {
+                    return false;
+                }
+                prefix.truncate(start);
+                prefix.push_str("{}");
+            } else if part == segment {
+                prefix.push_str(part);
+            } else {
+                return false;
+            }
+        }
+        actual.next().is_none()
+    }
+
     /// Calls `GET /api{path_and_query}` and reads at most `limit` bytes of its answer.
     /// `extensions` are the calling request's: the deployment's settings and connector
     /// configurations reach the API through them, so the read answers as it would in the browser.
@@ -1222,6 +1328,13 @@ fn page_service(
         let pages = pages.clone();
         async move {
             let readable = request.method() == Method::GET || request.method() == Method::HEAD;
+            // The public registration page is a client-rendered form. Prevent the ordinary
+            // SPA fallback from serving it on a private or invitation-only installation.
+            if request.uri().path().trim_end_matches('/') == "/signup"
+                && (!readable || surface != Surface::App || !state.access.signup_enabled())
+            {
+                return Ok(api_not_found().await.into_response());
+            }
             if readable
                 && surface == Surface::App
                 && let Some(page) = app_page_without_slash(request.uri().path())
@@ -1356,6 +1469,7 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
         path::Operation,
         security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme},
     };
+    let mut platform_routes = false;
     let mut token_routes = false;
     let refusal = |description: &str| {
         RefOr::T(
@@ -1457,6 +1571,28 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
                 add(operation, StatusCode::CONFLICT, description);
             }
         }
+        if let Requirement::Platform(_) = route.requirement {
+            add(
+                operation,
+                StatusCode::UNAUTHORIZED,
+                "A platform key is required",
+            );
+            add(
+                operation,
+                StatusCode::TOO_MANY_REQUESTS,
+                "Platform request limit reached",
+            );
+            add(
+                operation,
+                StatusCode::NOT_FOUND,
+                "Unavailable in this deployment or unknown target",
+            );
+            operation.security = Some(vec![SecurityRequirement::new(
+                "platformKey",
+                Vec::<String>::new(),
+            )]);
+            platform_routes = true;
+        }
         if let Requirement::Token(_) = route.requirement {
             add(
                 operation,
@@ -1479,6 +1615,20 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
             )]);
             token_routes = true;
         }
+    }
+    if platform_routes {
+        contract
+            .components
+            .get_or_insert_with(Default::default)
+            .add_security_scheme(
+                "platformKey",
+                SecurityScheme::Http(
+                    HttpBuilder::new()
+                        .scheme(HttpAuthScheme::Bearer)
+                        .description(Some("Mounted deployment key for shared hosting only"))
+                        .build(),
+                ),
+            );
     }
     if token_routes {
         contract
@@ -1910,6 +2060,12 @@ mod tests {
             }),
         );
         assert_eq!(routes.declared().len(), 2);
+        assert!(
+            routes
+                .declared()
+                .iter()
+                .all(|route| route.requirement == Requirement::DirectMembers(ADMINISTER))
+        );
         assert_eq!(routes.declared()[0].method, Method::PATCH);
         assert_eq!(routes.declared()[1].method, Method::DELETE);
 

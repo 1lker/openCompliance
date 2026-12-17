@@ -3,7 +3,7 @@ use std::io;
 use axum::{
     Extension, Json,
     extract::{State, rejection::JsonRejection},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, StatusCode},
 };
 use serde::Deserialize;
 use sqlx::PgConnection;
@@ -91,7 +91,7 @@ pub async fn sign_in(
     throttle: Option<Extension<SignInThrottle>>,
     headers: HeaderMap,
     payload: Result<Json<SignIn>, JsonRejection>,
-) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), AppError> {
+) -> Result<(StatusCode, HeaderMap), AppError> {
     state.access.require_private_mode()?;
     if state.access.oidc.is_some() {
         return Err(errors::not_found());
@@ -170,6 +170,11 @@ pub async fn sign_in(
         return Err(unauthorized());
     };
 
+    // Only shared deployments can suspend a company. Keep single-mode code
+    // redemption independent of the lifecycle table, including in upgrade fixtures.
+    if state.access.multi_workspace {
+        crate::platform::require_active(&mut transaction, &workspace_id).await?;
+    }
     let matched_target = MemberTarget {
         workspace_id,
         member_id,
@@ -258,11 +263,7 @@ pub async fn sign_in(
         }
         return Err(ended::access_ended_error(explanation));
     }
-    if let Some(previous) = state.access.session_digest(&headers) {
-        end_session(&mut transaction, &previous)
-            .await
-            .map_err(errors::database_unavailable)?;
-    }
+    end_browser_sessions(&mut transaction, &state.access, &headers).await?;
     event(&mut transaction, &member.0, &member.1, "signed_in", None)
         .await
         .map_err(errors::database_unavailable)?;
@@ -282,7 +283,9 @@ pub async fn sign_in(
 
     Ok((
         StatusCode::NO_CONTENT,
-        state.access.cookie(&token, SESSION_MAX_AGE_SECONDS),
+        state
+            .access
+            .session_cookies(&token, SESSION_MAX_AGE_SECONDS),
     ))
 }
 
@@ -299,24 +302,37 @@ pub async fn sign_in(
 pub async fn sign_out(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), AppError> {
+) -> Result<(StatusCode, HeaderMap), AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
-    if let Some(digest) = state.access.session_digest(&headers) {
-        let mut transaction = state
+    if state.access.normal_digest(&headers).is_some()
+        || state.access.embed_digest(&headers).is_some()
+    {
+        let mut tx = state
             .pool
             .begin()
             .await
             .map_err(errors::database_unavailable)?;
-        end_session(&mut transaction, &digest)
-            .await
-            .map_err(errors::database_unavailable)?;
-        transaction
-            .commit()
+        end_browser_sessions(&mut tx, &state.access, &headers).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+    }
+    Ok((StatusCode::NO_CONTENT, state.access.session_cookies("", 0)))
+}
+
+pub async fn end_browser_sessions(
+    connection: &mut PgConnection,
+    policy: &super::AccessPolicy,
+    headers: &HeaderMap,
+) -> Result<(), AppError> {
+    for digest in [policy.normal_digest(headers), policy.embed_digest(headers)]
+        .into_iter()
+        .flatten()
+    {
+        end_session(connection, &digest)
             .await
             .map_err(errors::database_unavailable)?;
     }
-    Ok((StatusCode::NO_CONTENT, state.access.cookie("", 0)))
+    Ok(())
 }
 
 #[derive(Debug)]

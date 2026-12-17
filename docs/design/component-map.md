@@ -32,7 +32,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | Paging | `Pager` (via `RegisterTable pagination`) or `RecordPages` / `CursorPagination` | Astryx `Pagination`, "Load more" on a record list |
 | Page frame, title, tabs | `Page` (`type`, `title`, `tabs`, `breadcrumbs`) and `PageHeader` | Hand-made headers, `Text as="h1"` |
 | Tabs | `TabList` (via `Page tabs`), `AreaNav`, `ViewTabs` (`level="secondary"` for a segmented row) | `role="tablist"` on a `div`, underline-only tabs |
-| Create or edit | `FormDrawer` (`size="wide"` for tables, pickers, long text) | An inline form, a route for a form |
+| Create or edit | `FormDrawer` (`size="wide"` for tables, pickers, long text; `size="page"` for one long document, the policy editor) | An inline form, a route for a form |
 | One field or a reason | `FormDialog` / `ReasonDialog` | A drawer for one field |
 | Confirm something hard to undo | `ConfirmDialog` | `window.confirm`, a destructive button on the page |
 | Read a record without leaving the list | `PeekPanel` + `PeekBlock` | A split, a `Card` inside a peek |
@@ -151,7 +151,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
-| `FormDrawer` | `ui/overlay/FormDrawer.tsx` | Every create and edit. `size="wide"` for tables, pickers, long text, steps. A floating card from 640 px with header and footer bars and a tinted body (`ui/overlay/panel.css`); fields in `FormSection` cards, short pairs in `FieldPair` (`ui/forms/FormSection.tsx`); 24 px inset (16 below 640). Footer: disabled reason at the start, `Cancel` (outlined), any secondary, the primary (verb + object). Dirty close asks `Discard changes?`. | 174 · 61 | No inline forms, no Astryx `Drawer` in a screen (lint). |
+| `FormDrawer` | `ui/overlay/FormDrawer.tsx` | Every create and edit. `size="wide"` for tables, pickers, long text, steps; `size="page"` fills the window for one long document (the policy editor): actions in the header bar from 640 px, one centred column (46rem, an A4 sheet's 210 mm on a muted page from 896 px), no card around the fields. A floating card from 640 px with header and footer bars and a tinted body (`ui/overlay/panel.css`); fields in `FormSection` cards, short pairs in `FieldPair` (`ui/forms/FormSection.tsx`); 24 px inset (16 below 640). Footer: disabled reason at the start, `Cancel` (outlined), any secondary, the primary (verb + object). Dirty close asks `Discard changes?`. | 174 · 61 | No inline forms, no Astryx `Drawer` in a screen (lint). |
 | `FormDialog`, `ReasonDialog`, `InfoDialog`, `ConfirmDialog` | `ui/overlay/Dialogs.tsx` | 520 wide. `ConfirmDialog` is the only place a destructive button is solid; focus starts on `Cancel`. | 91 / 8 / 11 / 97 | No `Dialog` / `AlertDialog` in screens (layout lint). |
 | `PeekPanel`, `PeekBlock` | `ui/overlay/PeekPanel.tsx`, `ui/overlay/PeekBlock.tsx` | Every record peek. Untitled facts block first; each titled block starts with a hairline and `--spacing-5`, heading at the label step, semibold. No `Card` or `Section` inside. | 53 / 175 · 37 | — |
 | `InfoDrawer` | `ui/overlay/InfoDrawer.tsx` | Read-only panels that are not a register record. | 32 · 16 | — |

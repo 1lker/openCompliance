@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/mark-dark.svg">
+    <img src="docs/brand/mark-light.svg" alt="" width="72" height="72">
+  </picture>
+</p>
+
 <h1 align="center">Open Compliance</h1>
 
 <p align="center">
@@ -6,7 +13,7 @@
   <a href="https://secoa.ai"><strong>Website</strong></a> ·
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#deploy-to-your-cloud"><strong>Deploy to your cloud</strong></a> ·
-  <a href="https://secoa.ai/docs"><strong>Docs</strong></a>
+  <a href="https://1lker.github.io/openCompliance/docs/"><strong>Documentation</strong></a>
 </p>
 
 <p align="center">
@@ -20,7 +27,7 @@
 
 <p align="center">
   <a href="https://compliance.secoa.ai">
-    <img src="docs/images/demo.gif" alt="A 70-second tour of the live demo: install with Docker Compose, Home, adding a framework, controls, connectors, an AWS connector's tests, evidence and the public Trust Center." width="100%">
+    <img src="docs/images/demo.gif" alt="A 70-second tour of the live demo: install with Docker Compose, Home, previewing a framework, controls, connectors, an AWS connector's tests, evidence and the public Trust Center." width="100%">
   </a>
 </p>
 
@@ -186,7 +193,7 @@ Details, costs and updates: [deploy/cloud](deploy/cloud/README.md).
 
 ## Documentation
 
-The docs are published at [secoa.ai/docs](https://secoa.ai/docs) and live in [`docs/`](docs/README.md).
+The docs are published at [1lker.github.io/openCompliance/docs](https://1lker.github.io/openCompliance/docs/) and live in [`docs/`](docs/README.md).
 
 - Get started: [install](docs/install.md), [first framework](docs/first-framework.md), [first connector](docs/first-connector.md), [first audit](docs/first-audit.md)
 - [Self-hosting](docs/self-hosting.md): install, HTTPS, external PostgreSQL, Trust Center domain, settings

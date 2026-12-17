@@ -3345,6 +3345,7 @@ dependencies = [
  "open-compliance-google",
  "open-compliance-identity",
  "open-compliance-okta",
+ "open-compliance-parsers",
  "open-compliance-remediation",
  "reqwest",
  "ring",
@@ -3534,6 +3535,7 @@ dependencies = [
  "chrono",
  "csv",
  "flate2",
+ "lopdf",
  "open-compliance-aws",
  "open-compliance-azure",
  "open-compliance-azure-devops",
@@ -3568,6 +3570,7 @@ dependencies = [
  "open-compliance-okta",
  "open-compliance-onepassword",
  "open-compliance-pagerduty",
+ "open-compliance-parsers",
  "open-compliance-qualys-vmdr",
  "open-compliance-render",
  "open-compliance-slack",
@@ -3581,12 +3584,14 @@ dependencies = [
  "pulldown-cmark",
  "quick-xml",
  "reqwest",
+ "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "similar",
  "sqlx",
  "subsetter",
+ "tempfile",
  "tokio",
  "tracing",
  "ttf-parser",
@@ -4230,6 +4235,27 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "utoipa",
+]
+
+[[package]]
+name = "open-compliance-parsers"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "csv",
+ "flate2",
+ "open-compliance-core",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "tar",
+ "tracing",
+ "url",
+ "utoipa",
+ "zip",
 ]
 
 [[package]]

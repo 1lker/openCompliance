@@ -3,7 +3,7 @@
 use axum::extract::DefaultBodyLimit;
 use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
+use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, Public, Token};
 use open_compliance_core::route_guard::{
     self, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
     READ_TESTS, SET_TEST_SETTINGS, automation, record_writes,
@@ -46,40 +46,40 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/connectors/{provider}/settings",
             route_guard::get(Members(ADMINISTER), connector_settings_routes::read)
-                .put(Members(ADMINISTER), connector_settings_routes::save),
+                .put(DirectMembers(ADMINISTER), connector_settings_routes::save),
         )
         .route(
             "/connectors/{provider}/switch",
-            route_guard::put(Members(ADMINISTER), connector_settings_routes::switch),
+            route_guard::put(DirectMembers(ADMINISTER), connector_settings_routes::switch),
         )
         .route(
             "/connectors/inventory/{provider}/validate",
-            route_guard::post_collecting(Members(ADMINISTER), connector_inventory_routes::validate),
+            route_guard::post_collecting(DirectMembers(ADMINISTER), connector_inventory_routes::validate),
         )
         .route(
             "/connectors/inventory/{provider}/scope",
             route_guard::put(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 connector_inventory_routes::change_scope,
             ),
         )
         .route(
             "/connectors/inventory/{provider}/secret-reference",
             route_guard::put_collecting(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 connector_inventory_routes::rotate_secret_reference,
             ),
         )
         .route(
             "/connectors/inventory/{provider}/disconnect",
             route_guard::post_collecting(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 connector_inventory_routes::disconnect,
             ),
         )
         .route(
             "/connectors/inventory/{provider}/reconnect",
-            route_guard::post(Members(ADMINISTER), connector_inventory_routes::reconnect),
+            route_guard::post(DirectMembers(ADMINISTER), connector_inventory_routes::reconnect),
         )
         .route(
             "/program/policies/{id}/distribution/rounds/{round_id}/remind",
@@ -292,7 +292,7 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/members/{member_id}/handover",
-            route_guard::post(Members(ADMINISTER), member_handover::hand_over)
+            route_guard::post(DirectMembers(ADMINISTER), member_handover::hand_over)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
@@ -383,7 +383,7 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/notifications/test",
-            route_guard::post_collecting(Members(ADMINISTER), notifications::routes::send_test)
+            route_guard::post_collecting(DirectMembers(ADMINISTER), notifications::routes::send_test)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -393,7 +393,7 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/notifications/deliveries/{id}/retry",
             route_guard::post_collecting(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 notifications::routes::retry_delivery,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
@@ -436,20 +436,20 @@ pub fn routes() -> ApiRoutes {
                 notifications::preferences::read_workspace_defaults,
             )
             .put(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 notifications::preferences::save_workspace_defaults,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/notifications/settings",
-            route_guard::put(Members(ADMINISTER), notifications::routes::put_settings)
+            route_guard::put(DirectMembers(ADMINISTER), notifications::routes::put_settings)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/notifications/destinations",
             route_guard::post(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 notifications::routes::create_destination,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
@@ -457,11 +457,11 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/notifications/destinations/{id}",
             route_guard::patch(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 notifications::routes::update_destination,
             )
             .delete(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 notifications::routes::delete_destination,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
@@ -469,7 +469,7 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/notifications/destinations/{id}/rotate-secret",
             route_guard::post(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 notifications::routes::rotate_destination_secret,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
@@ -477,7 +477,7 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/notifications/destinations/{id}/test",
             route_guard::post_collecting(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 notifications::routes::send_destination_test,
             )
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),

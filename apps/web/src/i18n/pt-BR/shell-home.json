@@ -1,4 +1,6 @@
 {
+  "formErrors_one": "1 campo precisa de atenção",
+  "formErrors_other": "{{count}} campos precisam de atenção",
   "nav": {
     "operator": "Operador",
     "reviewer": "Revisor",
@@ -922,6 +924,7 @@
     "custom_role_assigned": "atribuiu a função personalizada",
     "custom_role_removed": "removeu a função personalizada",
     "member_role_changed": "alterou a função do membro",
+    "member_name_changed": "alterou o próprio nome",
     "workspace_name_changed": "alterou o nome do espaço de trabalho",
     "workspace_website_changed": "alterou o site do espaço de trabalho",
     "workspace_logo_changed": "alterou o logotipo do espaço de trabalho",
@@ -1324,6 +1327,7 @@
     "custom_role_assigned": "atribuiu a função personalizada <target/>",
     "custom_role_removed": "removeu a função personalizada <target/>",
     "member_role_changed": "alterou a função do membro <target/>",
+    "member_name_changed": "alterou o próprio nome",
     "workspace_name_changed": "alterou o nome do espaço de trabalho <target/>",
     "workspace_website_changed": "alterou o site do espaço de trabalho <target/>",
     "workspace_logo_changed": "alterou o logotipo do espaço de trabalho <target/>",

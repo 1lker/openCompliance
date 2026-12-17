@@ -109,6 +109,10 @@ extraEnv:
     value: /run/secrets/metrics-token
 ```
 
+The server refuses to start with a metrics token and no metrics listener. In this example
+the ConfigMap must also set `OPEN_COMPLIANCE_METRICS_PUBLIC=true` or
+`OPEN_COMPLIANCE_METRICS_BIND`. See [metrics](operations.md#opt-in-prometheus-metrics).
+
 ## Try the bundled database locally
 
 For a fresh trial, skip the external database and ingress steps. Start in a new private

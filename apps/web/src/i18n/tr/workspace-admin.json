@@ -1,4 +1,18 @@
 {
+  "frames": {
+    "title": "Gömülü erişim",
+    "off": "Hiçbir site bu çalışma alanını çerçeve içinde gösteremez.",
+    "enabled": "Bu çalışma alanını yalnızca izin verilen siteler gösterebilir.",
+    "edit": "Siteleri yönet",
+    "loading": "İzin verilen siteler yükleniyor",
+    "save": "Siteleri kaydet",
+    "saved": "İzin verilen siteler kaydedildi",
+    "failed": "İzin verilen siteler yüklenemedi.",
+    "saveFailed": "Siteler kaydedilemedi. Tekrar deneyin.",
+    "origins": "İzin verilen HTTPS adresleri",
+    "hint": "Her satıra https://portal.example.org biçiminde bir adres yazın. En fazla 16 adres ekleyebilirsiniz. Bir siteyi kaldırdığınızda o sitedeki gömülü oturumlar sona erer. Tüm siteleri engellemek için boş bırakın.",
+    "invalid": "https:// ile başlayan sunucu adresini ve gerekiyorsa port numarasını girin. Dosya yollarını, sondaki eğik çizgileri ve joker karakterleri kaldırın."
+  },
   "cancel": "İptal",
   "settings": {
     "drafting": "Yapay zekâ ile taslak oluşturma",
@@ -85,6 +99,9 @@
     "removeLogo": "Logoyu kaldır",
     "image": "Görsel",
     "nameSaved": "Çalışma alanı adı kaydedildi",
+    "yourNameSaved": "Adınız kaydedildi",
+    "nameFromDirectory": "Adınızı kimlik sağlayıcınız belirler.",
+    "addYourName": "Adınızı ekleyin",
     "nameLength": "Tek satırda en fazla 160 karakterlik bir ad girin.",
     "nameFailed": "Ad kaydedilemedi. Tekrar deneyin.",
     "workspaceName": "Çalışma alanı adı",
@@ -1442,6 +1459,12 @@
       "limited": "Okuma, yorum yapma ve görev oluşturma",
       "limitedHint": "Kayıtlara yorum yapar ve yeni görevler atar.",
       "records": "Kayıtları okuma ve yönetme",
+      "extended": "Diğer kayıtları da yönet",
+      "recordsSummary": "On farklı türde kayıt oluşturabilir ve düzenleyebilir.",
+      "extendedSummary": "Kişisel verileri yönetebilir, herkese açık yayın yapabilir, e-posta gönderebilir ve denetçilere yanıt verebilir.",
+      "includedRecords": "Kapsamdaki kayıtlar",
+      "extendedDetails": "Ek yetkiler",
+      "extendedHint": "Ad, e-posta adresi, posta adresi ve telefon numarası gibi kişisel verileri okuyabilir ve değiştirebilir. Çerez bildirimlerini ve Güven Merkezi güncellemelerini herkese açık olarak yayımlayabilir. Abonelere ve çalışanlara e-posta gönderebilir, politika okuma görevleri ve eğitim atayabilir, yanıt kütüphanesini düzenleyebilir, denetim evrenini paylaşabilir ve denetçilere yanıt verebilir.",
       "recordsHint": "Bunlara ek olarak kontrolleri, politikaları, riskleri, tedarikçileri, görevleri, düzeltici faaliyetleri, olayları, kanıt taleplerini, denetimleri ve erişim incelemelerini yönetir. Onay ve imza işlemleri uygulama üzerinden yapılır.",
       "manage": "Kayıt yönetimi",
       "comment": "Yorumlar ve yeni görevler"
@@ -2503,5 +2526,29 @@
     "basics": "Temel bilgiler",
     "ownershipAndSchedule": "Sahiplik ve takvim",
     "checks": "Doğrulamalar"
+  },
+  "branding": {
+    "title": "Çalışma alanı markası",
+    "hint": "Bu çalışma alanının ürün adını ve vurgu rengini belirleyin.",
+    "edit": "Markayı düzenle",
+    "save": "Markayı kaydet",
+    "saved": "Çalışma alanının marka ayarları kaydedildi",
+    "name": "Ürün adı",
+    "nameHint": "Kenar çubuğunda ve tarayıcı sekmesinde varsayılan adı kullanmak için boş bırakın.",
+    "accent": "Vurgu rengi",
+    "accentHint": "Her rengin açık ve koyu temalarda metnin okunmasını kolaylaştıran tonları vardır.",
+    "personal": "Her üyenin kendi tercihini kullan",
+    "failed": "Marka ayarları kaydedilemedi. Tekrar deneyin.",
+    "nameError": "Tek satırda en fazla 64 karakter girin.",
+    "contrast": "Listeden bir renk seçin. Vurgulu metin için açık ve koyu temalarda en az 4,5'e 1 kontrast gerekir.",
+    "green": "Yeşil",
+    "indigo": "Çivit mavisi",
+    "monochrome": "Tek renk",
+    "blue": "Mavi",
+    "teal": "Petrol yeşili",
+    "cyan": "Camgöbeği",
+    "pink": "Pembe",
+    "orange": "Turuncu",
+    "amber": "Kehribar"
   }
 }

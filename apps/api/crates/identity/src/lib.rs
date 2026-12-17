@@ -5,9 +5,11 @@
 pub mod ai_assistant;
 pub mod api_tokens;
 pub mod assignment_members;
+pub mod embedding;
 pub mod first_setup;
 pub mod language_settings;
 pub mod members;
+pub mod my_name;
 pub mod oidc_routes;
 pub mod roles;
 mod routes;
@@ -21,5 +23,6 @@ use open_compliance_core::{
     oidc_provider, oidc_store, people, route_guard, valid_id, validation,
 };
 
-pub use routes::routes;
+pub mod platform;
+pub use routes::{platform_routes, routes, signup_routes};
 pub mod saml;

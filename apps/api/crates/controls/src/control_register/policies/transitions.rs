@@ -279,6 +279,7 @@ pub async fn submit(
 pub async fn review(
     State(state): State<AppState>,
     Path((id, number)): Path<(String, String)>,
+    axum::Extension(phases): axum::Extension<super::PolicyAuditPhases>,
     headers: HeaderMap,
     payload: Result<Json<ReviewPolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
@@ -416,7 +417,9 @@ pub async fn review(
             super::signatures::request(&mut tx, &member, id, number).await?;
         }
         if schedule.effective_from.is_some() {
+            (phases.0)(&mut tx, &member.workspace_id, id).await?;
             put_in_force(&mut tx, &member, id, number, &input.request_id, schedule).await?;
+            (phases.0)(&mut tx, &member.workspace_id, id).await?;
         }
         StatusCode::CREATED
     };
@@ -449,6 +452,7 @@ pub async fn review(
 pub async fn publish(
     State(state): State<AppState>,
     Path((id, number)): Path<(String, String)>,
+    axum::Extension(phases): axum::Extension<super::PolicyAuditPhases>,
     headers: HeaderMap,
     payload: Result<Json<PublishPolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicyRevisionResponse>), AppError> {
@@ -527,11 +531,15 @@ pub async fn publish(
             if current.state != PolicyLifecycleState::Approved {
                 return Err(errors::conflict(ErrorCode::RevisionAlreadyPublished));
             }
+            (phases.0)(&mut tx, &member.workspace_id, id).await?;
             reschedule_publication(&mut tx, &member, id, number, &input.request_id, schedule)
                 .await?;
+            (phases.0)(&mut tx, &member.workspace_id, id).await?;
             StatusCode::OK
         } else {
+            (phases.0)(&mut tx, &member.workspace_id, id).await?;
             put_in_force(&mut tx, &member, id, number, &input.request_id, schedule).await?;
+            (phases.0)(&mut tx, &member.workspace_id, id).await?;
             StatusCode::CREATED
         }
     };

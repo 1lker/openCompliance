@@ -13,6 +13,7 @@ import {
   publicTrustCenterAccessPath,
   unsubscribePath,
   publicTrustCenterPath,
+  signupPath,
   viewForPath,
   viewPaths,
 } from "../src/routes/paths";
@@ -257,6 +258,7 @@ test("opens every workspace view at its own path", async () => {
     expect(routesByPath.has(publicTrustCenterPath), `missing public Trust Center route at ${publicTrustCenterPath}`).toBe(true);
     expect(routesByPath.has(publicTrustCenterAccessPath), `missing Trust Center access link route at ${publicTrustCenterAccessPath}`).toBe(true);
     expect(routesByPath.has(unsubscribePath), `missing email unsubscribe route at ${unsubscribePath}`).toBe(true);
+    expect(routesByPath.has(signupPath), `missing company sign-up route at ${signupPath}`).toBe(true);
     expect(routesByPath.has("$"), "missing unknown-path catch-all route").toBe(true);
 
     const detailRoutes: [string, WorkspaceView, WorkspaceChildRoute][] = [];
@@ -268,6 +270,7 @@ test("opens every workspace view at its own path", async () => {
         || routePath === publicTrustCenterPath
         || routePath === publicTrustCenterAccessPath
         || routePath === unsubscribePath
+        || routePath === signupPath
         || routePath === "$"
       ) {
         continue;
@@ -462,7 +465,9 @@ test("opens every workspace view at its own path", async () => {
       expect(redirected.replace, `legacy redirect ${routePath} must use replace: true`).toBe(true);
       const dest = new URL(redirected.href, "http://localhost");
       // The old setup-check address opens Server health, where its probes now live.
-      const expectedSearch = routePath === "/setup-check" ? "?probe=1&section=server-health" : "?probe=1";
+      // The address people guess for the account section opens that section of Settings.
+      const expectedSearch = routePath === "/setup-check" ? "?probe=1&section=server-health"
+        : routePath === "/settings/account" ? "?probe=1&section=account" : "?probe=1";
       expect(dest.search, `legacy redirect ${routePath} search`).toBe(expectedSearch);
       expect(dest.hash, `legacy redirect ${routePath} hash`).toBe("#sec");
       expect(
@@ -493,7 +498,7 @@ test("opens every workspace view at its own path", async () => {
   }
 });
 
-test("moves back and forward across routes without reloading the workspace", async ({ page }) => {
+test("moves back and forward across routes without reloading the workspace", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, () => reviewer);
   await mockChecks(page, reviewer);
   await page.route("**/api/my-work", (route) => route.fulfill({
@@ -536,6 +541,15 @@ test("moves back and forward across routes without reloading the workspace", asy
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();
   expect(documentLoads).toBe(1);
+
+  // A portal URL opened in a tab must still let the member sign out.
+  const embeddedReviewer = { ...reviewer, embeddedOrigin: "https://portal.example.org" };
+  await mockSession(page, () => embeddedReviewer);
+  await mockChecks(page, embeddedReviewer);
+  await page.goto("/evidence?embed=1");
+  await expect(pageHeading(page, "Evidence")).toBeVisible();
+  await (await openNavigation(page)).getByRole("button", { name: /Reviewer/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeEnabled();
 });
 
 test("shows the shared denied state when a role opens a route it cannot use", async ({ page }) => {

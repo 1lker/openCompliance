@@ -420,6 +420,7 @@ async fn an_administrator_creates_a_token_that_reads_status_until_it_is_revoked(
     assert!(!stored(&pool, &workspace, secret).await);
     assert!(stored(&pool, &workspace, &id).await);
 
+    embedded_sign_in(&pool, &app, &workspace, &admin).await;
     scim::only_administrators_can_map_a_group_and_changes_keep_their_actor().await;
 }
 
@@ -1702,6 +1703,803 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
 mod record_writes;
 mod scim;
 
+async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
+    const SETTINGS: &str = "/api/workspace/frame-origins";
+    const ISSUE: &str = "/api/v1/embed-links";
+    const REDEEM: &str = "/api/v1/embed-links/redeem";
+    let origin = "https://portal.example.org";
+    let query = format!("workspace={w}&origin={origin}");
+    let start = format!("/api/embed/start?{query}");
+    let finish = format!("/api/embed/finish?{query}");
+    let denied = send(app, Method::GET, &start, Credentials::None, None).await;
+    assert_eq!(denied.headers[header::X_FRAME_OPTIONS], "DENY");
+    for bad in [
+        "http://portal.example.org",
+        "https://*.example.org",
+        "https://example.org/x",
+        "https://example.org/",
+        "https://a@b",
+        "https://example.org;",
+        "https://example.org?x",
+    ] {
+        assert_eq!(
+            send(
+                app,
+                Method::PUT,
+                SETTINGS,
+                Credentials::Session(admin),
+                Some(json!({"origins":[bad]}))
+            )
+            .await
+            .status,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    assert_eq!(
+        send(
+            app,
+            Method::PUT,
+            SETTINGS,
+            Credentials::Session(admin),
+            Some(json!({"origins":[origin]}))
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+    let expiry = register(app, admin).await.body["expiry"]["defaultExpiresOn"].clone();
+    let created=send(app,Method::POST,TOKENS,Credentials::Session(admin),Some(json!({"serviceAccount":true,"requestId":"embed-token","name":"Portal","scopes":["embed_sign_in"],"expiresOn":expiry}))).await;
+    assert_eq!(created.status, StatusCode::OK);
+    let token = created.body["value"].as_str().unwrap();
+    let browser = send(app, Method::GET, &start, Credentials::None, None).await;
+    assert!(!browser.headers.contains_key(header::X_FRAME_OPTIONS));
+    assert!(
+        browser.headers[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap()
+            .contains("frame-ancestors https://portal.example.org;")
+    );
+    let proof = browser.headers[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let challenge = browser
+        .text
+        .split("data-challenge=\"")
+        .nth(1)
+        .unwrap()
+        .split('"')
+        .next()
+        .unwrap();
+    let other = access::random_token().unwrap();
+    let foreign = sign_in(pool, app, &other, "foreign").await;
+    let mut missing = None;
+    for target in ["foreign", "missing"] {
+        let answer = send(
+            app,
+            Method::POST,
+            ISSUE,
+            Credentials::Token(token),
+            Some(json!({"memberId":target,"challenge":challenge,"origin":origin})),
+        )
+        .await;
+        assert_eq!(answer.status, StatusCode::NOT_FOUND);
+        assert_eq!(missing.get_or_insert(answer.text.clone()), &answer.text);
+    }
+    crate::members::codes::issue_code(pool, w, "reader", Role::Tester, None)
+        .await
+        .unwrap();
+    let issue = |challenge: &str| {
+        send(
+            app,
+            Method::POST,
+            ISSUE,
+            Credentials::Token(token),
+            Some(json!({"memberId":"reader","challenge":challenge,"origin":origin})),
+        )
+    };
+    let expired = issue(&access::random_token().unwrap()).await;
+    assert_eq!(expired.status, StatusCode::OK);
+    sqlx::query(
+        "UPDATE embed_links SET expires_at=now()-interval '1 second' WHERE workspace_id=$1",
+    )
+    .bind(w)
+    .execute(pool)
+    .await
+    .unwrap();
+    let redeem = |body: Value| {
+        send(
+            app,
+            Method::POST,
+            REDEEM,
+            Credentials::Token(token),
+            Some(body),
+        )
+    };
+    let refusal = redeem(expired.body).await;
+    assert_eq!(refusal.status, StatusCode::NOT_FOUND);
+    assert_eq!(
+        redeem(json!({"secret":access::random_token().unwrap()}))
+            .await
+            .text,
+        refusal.text
+    );
+    let link = issue(challenge).await;
+    assert_eq!(link.status, StatusCode::OK);
+    assert!(!stored(pool, w, link.body["secret"].as_str().unwrap()).await);
+    let foreign_token = send(app, Method::POST, TOKENS, Credentials::Session(&foreign),
+        Some(json!({"requestId":"other-portal","name":"Other portal","scopes":["embed_sign_in"],"expiresOn":expiry}))).await;
+    let wrong_token = send(
+        app,
+        Method::POST,
+        REDEEM,
+        Credentials::Token(foreign_token.body["value"].as_str().unwrap()),
+        Some(link.body.clone()),
+    )
+    .await;
+    assert_eq!(wrong_token.status, StatusCode::NOT_FOUND);
+    assert_eq!(wrong_token.text, refusal.text);
+    let (a, b) = tokio::join!(redeem(link.body.clone()), redeem(link.body));
+    let (ok, replay) = if a.status.is_success() {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    assert_eq!(ok.status, StatusCode::NO_CONTENT);
+    assert_eq!(replay.status, StatusCode::NOT_FOUND);
+    assert_eq!(replay.text, refusal.text);
+    assert_eq!(
+        send(app, Method::POST, &finish, Credentials::None, None)
+            .await
+            .status,
+        StatusCode::NOT_FOUND
+    );
+    let other_browser = send(app, Method::GET, &start, Credentials::None, None).await;
+    let unrelated = other_browser.headers[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let mut locked = pool.begin().await.unwrap();
+    access::lock_workspace(&mut locked, w).await.unwrap();
+    let waiting = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        send(
+            app,
+            Method::POST,
+            &finish,
+            Credentials::Session(unrelated),
+            None,
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(waiting.status, StatusCode::ACCEPTED);
+    assert!(!waiting.headers.contains_key(header::SET_COOKIE));
+    locked.rollback().await.unwrap();
+    let answer = send(
+        app,
+        Method::POST,
+        &finish,
+        Credentials::Session(proof),
+        None,
+    )
+    .await;
+    assert_eq!(answer.status, StatusCode::NO_CONTENT);
+    let repeated = send(
+        app,
+        Method::POST,
+        &finish,
+        Credentials::Session(proof),
+        None,
+    )
+    .await;
+    assert_eq!(repeated.status, StatusCode::ACCEPTED);
+    assert!(!repeated.headers.contains_key(header::SET_COOKIE));
+    let cookie = answer.headers[header::SET_COOKIE].to_str().unwrap();
+    for flag in ["HttpOnly", "Secure", "SameSite=None", "Partitioned"] {
+        assert!(cookie.contains(flag))
+    }
+    let cookie = cookie.split(';').next().unwrap();
+    let dist = tempfile::tempdir().unwrap();
+    std::fs::write(dist.path().join("index.html"), "<!doctype html>").unwrap();
+    let pages = crate::app(state(pool, false), dist.path());
+    let page = send(
+        &pages,
+        Method::GET,
+        "/controls?embed=1",
+        Credentials::Session(cookie),
+        None,
+    )
+    .await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(!page.headers.contains_key(header::X_FRAME_OPTIONS));
+    assert!(
+        page.headers[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap()
+            .contains("frame-ancestors https://portal.example.org;")
+    );
+    for (path, session) in [
+        ("/controls?embed=1", admin),
+        ("/controls", cookie),
+        ("/?embed=1&signIn=1", cookie),
+        ("/settings?embed=1", cookie),
+        ("/api/oidc/callback?embed=1", cookie),
+        ("/api/missing?embed=1", cookie),
+    ] {
+        let denied = send(
+            &pages,
+            Method::GET,
+            path,
+            Credentials::Session(session),
+            None,
+        )
+        .await;
+        assert_eq!(denied.headers[header::X_FRAME_OPTIONS], "DENY", "{path}");
+        assert!(
+            denied.headers[header::CONTENT_SECURITY_POLICY]
+                .to_str()
+                .unwrap()
+                .contains("frame-ancestors 'none'")
+        );
+    }
+    let current = send(
+        app,
+        Method::GET,
+        "/api/session",
+        Credentials::Session(cookie),
+        None,
+    )
+    .await;
+    assert_eq!(current.body["role"], "tester");
+    assert_eq!(current.body["embeddedOrigin"], origin);
+    let enabled = send(
+        app,
+        Method::PUT,
+        "/api/ai-assistant",
+        Credentials::Session(admin),
+        Some(json!({"enabled":true})),
+    )
+    .await;
+    assert_eq!(enabled.status, StatusCode::OK);
+    for (path, body) in [
+        (
+            "/api/ai-assistant/tokens",
+            json!({"requestId":"embedded-token","name":"Assistant","expiresOn":expiry}),
+        ),
+        ("/api/oauth/authorize", json!({"decision":"allow"})),
+    ] {
+        let denied = send(
+            app,
+            Method::POST,
+            path,
+            Credentials::Session(cookie),
+            Some(body),
+        )
+        .await;
+        assert_eq!(denied.status, crate::route_guard::WRONG_ROLE, "{path}");
+        assert_eq!(denied.error(), "role_not_allowed");
+    }
+    // Renaming an embedded cookie must not turn delegated access into direct access.
+    let (_, embedded_value) = cookie.split_once('=').unwrap();
+    let disguised = format!("oc_loopback_session={embedded_value}");
+    let refused = send(
+        app,
+        Method::GET,
+        "/api/session",
+        Credentials::Session(&disguised),
+        None,
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+    let both = format!("{admin}; {cookie}");
+    let direct = send(
+        app,
+        Method::GET,
+        "/api/session",
+        Credentials::Session(&both),
+        None,
+    )
+    .await;
+    assert_eq!(direct.body["memberId"], "admin");
+    for (cookies, expected) in [
+        (&both[..], StatusCode::OK),
+        (admin, StatusCode::UNAUTHORIZED),
+    ] {
+        let req = Request::get("/api/session")
+            .header(header::COOKIE, cookies)
+            .header("x-oc-embedded", "1")
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), expected);
+        if expected == StatusCode::OK {
+            let bytes = to_bytes(res.into_body(), 65536).await.unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(&bytes).unwrap()["memberId"],
+                "reader"
+            );
+        }
+    }
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT kind FROM access_events WHERE workspace_id=$1
+       AND member_id='reader' AND api_token_id=$2 AND actor_member_id='service:' || api_token_id AND embedded_origin=$3
+       AND kind IN ('embed_link_issued','embed_link_redeemed','signed_in') ORDER BY kind",
+    )
+    .bind(w)
+    .bind(
+        created.body["token"]["id"]
+            .as_str()
+            .unwrap()
+            .parse::<i64>()
+            .unwrap(),
+    )
+    .bind(origin)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        actions,
+        ["embed_link_issued", "embed_link_redeemed", "signed_in"]
+    );
+    assert_eq!(
+        send(
+            app,
+            Method::GET,
+            SETTINGS,
+            Credentials::Session(cookie),
+            None
+        )
+        .await
+        .status,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send(
+            app,
+            Method::PUT,
+            SETTINGS,
+            Credentials::Session(admin),
+            Some(json!({"origins":[]}))
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+    assert_eq!(
+        send(
+            app,
+            Method::GET,
+            "/api/session",
+            Credentials::Session(cookie),
+            None
+        )
+        .await
+        .status,
+        StatusCode::UNAUTHORIZED
+    );
+    let count:i64=sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='embed_link_refused' AND api_token_id IS NOT NULL").bind(w).fetch_one(pool).await.unwrap();
+    assert_eq!(count, 5);
+    assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM access_events WHERE workspace_id=$1 AND member_id='admin' AND kind='frame_origins_changed'").bind(w).fetch_one(pool).await.unwrap(),2);
+    assert_eq!(
+        send(
+            app,
+            Method::PUT,
+            SETTINGS,
+            Credentials::Session(admin),
+            Some(json!({"origins":[origin]}))
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+    let manager = "program-manager";
+    crate::members::codes::issue_code(pool, w, manager, Role::Operator, None)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE workspace_members SET presets=$3 WHERE workspace_id=$1 AND member_id=$2")
+        .bind(w)
+        .bind(manager)
+        .bind(&[Preset::ComplianceManager][..])
+        .execute(pool)
+        .await
+        .unwrap();
+    for case in [
+        "expired",
+        "suspended",
+        "embedded-manager",
+        "embedded-admin",
+        "direct",
+        "logout",
+        "demoted",
+        "revoked",
+    ] {
+        let browser = send(app, Method::GET, &start, Credentials::None, None).await;
+        let proof = browser.headers[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap();
+        let challenge = browser
+            .text
+            .split("data-challenge=\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap();
+        let target = match case {
+            "embedded-admin" => "admin",
+            "embedded-manager" => manager,
+            _ => "reader",
+        };
+        let issued = send(
+            app,
+            Method::POST,
+            ISSUE,
+            Credentials::Token(token),
+            Some(json!({"memberId":target,"challenge":challenge,"origin":origin})),
+        )
+        .await;
+        assert_eq!(issued.status, StatusCode::OK, "{case}");
+        assert_eq!(redeem(issued.body).await.status, StatusCode::NO_CONTENT);
+        if case == "suspended" {
+            sqlx::query("UPDATE workspace_lifecycle SET suspended_at=now() WHERE workspace_id=$1")
+                .bind(w)
+                .execute(pool)
+                .await
+                .unwrap();
+            let start_denied = send(app, Method::GET, &start, Credentials::None, None).await;
+            assert_eq!(start_denied.status, StatusCode::NOT_FOUND);
+            assert_eq!(start_denied.headers[header::X_FRAME_OPTIONS], "DENY");
+            assert!(!start_denied.headers.contains_key(header::SET_COOKIE));
+            assert_eq!(issue(challenge).await.status, StatusCode::UNAUTHORIZED);
+            let paused = send(
+                app,
+                Method::POST,
+                &finish,
+                Credentials::Session(proof),
+                None,
+            )
+            .await;
+            assert_eq!(paused.status, StatusCode::ACCEPTED);
+            assert!(!paused.headers.contains_key(header::SET_COOKIE));
+            sqlx::query("UPDATE workspace_lifecycle SET suspended_at=NULL WHERE workspace_id=$1")
+                .bind(w)
+                .execute(pool)
+                .await
+                .unwrap();
+        }
+        if case == "expired" {
+            sqlx::query(
+                "UPDATE embed_links SET expires_at=now()-interval '1 second' WHERE challenge=$1",
+            )
+            .bind(challenge)
+            .execute(pool)
+            .await
+            .unwrap();
+        }
+        let finished = send(
+            app,
+            Method::POST,
+            &finish,
+            Credentials::Session(proof),
+            None,
+        )
+        .await;
+        if matches!(case, "expired" | "suspended") {
+            assert_eq!(finished.status, StatusCode::ACCEPTED);
+            assert!(!finished.headers.contains_key(header::SET_COOKIE));
+            continue;
+        }
+        assert_eq!(finished.status, StatusCode::NO_CONTENT);
+        let session = finished.headers[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap();
+        assert_eq!(
+            send(
+                app,
+                Method::GET,
+                "/api/session",
+                Credentials::Session(session),
+                None
+            )
+            .await
+            .status,
+            StatusCode::OK
+        );
+        match case {
+            "embedded-manager" => {
+                // A delegated manager may create a record, but cannot issue a reviewer code
+                // or grant access to documents, even before the request id is looked up.
+                let user = Credentials::Session(session);
+                let review = send(
+                    app,
+                    Method::GET,
+                    "/api/checks/check-passed/review",
+                    user,
+                    None,
+                )
+                .await;
+                assert_eq!(review.status, StatusCode::OK);
+                let engagement = send(app,Method::POST,"/api/audit-engagements",user,Some(json!({
+                    "workspaceId":w, "memberId":manager, "requestId":"embedded-audit", "title":"January sample",
+                    "periodFrom":"2026-01-01", "periodUntil":"2026-02-01",
+                    "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31",
+                    "selections":[{"kind":"check","checkId":"check-passed","evidenceRevisionDigest":review.body["evidenceRevisionDigest"]}]
+                }))).await;
+                assert_eq!(
+                    engagement.status,
+                    StatusCode::CREATED,
+                    "{}",
+                    engagement.text
+                );
+                let id = engagement.body["id"].as_str().unwrap();
+                let request = &access::random_token().unwrap()[..32];
+                let actor = json!({"workspaceId":w,"memberId":manager});
+                for (method, path, body) in [
+                    (
+                        Method::POST,
+                        format!("/api/audit-engagements/{id}/reviewers"),
+                        json!({
+                            "workspaceId":w,"memberId":manager,"requestId":"embedded-invite","lead":false,
+                            "person":{"kind":"new","newMemberId":"outside-reviewer","displayName":"Outside"}
+                        }),
+                    ),
+                    (
+                        Method::POST,
+                        format!("/api/trust-center/access-requests/{request}/approve"),
+                        actor.clone(),
+                    ),
+                    (
+                        Method::POST,
+                        format!("/api/trust-center/access-requests/{request}/link"),
+                        actor,
+                    ),
+                    (
+                        Method::PUT,
+                        "/api/trust-center/settings".to_owned(),
+                        json!({
+                            "workspaceId": w,
+                            "memberId": manager,
+                            "subprocessorsEnabled": false,
+                            "autoApproveDomains": ["partner.example.org"],
+                            "ndaExempt": ["partner.example.org"]
+                        }),
+                    ),
+                ] {
+                    let denied = send(app, method, &path, user, Some(body)).await;
+                    assert_eq!(denied.status, crate::route_guard::WRONG_ROLE, "{path}");
+                    assert_eq!(denied.error(), "role_not_allowed");
+                }
+                assert!(!sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT FROM workspace_members WHERE workspace_id=$1 AND member_id='outside-reviewer')")
+                    .bind(w).fetch_one(pool).await.unwrap());
+                continue;
+            }
+            "embedded-admin" => {
+                let hooks = webhook_app(pool);
+                let destinations = "/api/notifications/destinations";
+                let webhook = json!({"kind":"webhook","name":"Alerts","url":"https://hooks.example.org/alerts","events":["connector_health"]});
+                let original = send(
+                    &hooks,
+                    Method::POST,
+                    destinations,
+                    Credentials::Session(admin),
+                    Some(webhook.clone()),
+                )
+                .await;
+                assert_eq!(original.status, StatusCode::CREATED);
+                let id = original.body["destination"]["id"].as_str().unwrap();
+                let destination = format!("{destinations}/{id}");
+                for (method, path, body) in [
+                    (Method::POST, destinations.to_owned(), Some(webhook)),
+                    (
+                        Method::PATCH,
+                        destination.clone(),
+                        Some(json!({"url":"https://hooks.example.org/changed"})),
+                    ),
+                    (
+                        Method::POST,
+                        format!("{destination}/rotate-secret"),
+                        Some(json!({})),
+                    ),
+                    (Method::DELETE, destination, None),
+                ] {
+                    let denied =
+                        send(&hooks, method, &path, Credentials::Session(session), body).await;
+                    assert_eq!(denied.status, crate::route_guard::WRONG_ROLE, "{path}");
+                    assert_eq!(denied.error(), "role_not_allowed");
+                }
+                // Pin all administrator writes, including connector settings and collection,
+                // even if a future registration inadvertently drops the direct-only flag.
+                let routes = crate::api_routes(&state(pool, false).access);
+                for route in routes.declared().iter().filter(|route| {
+                    crate::route_guard::writes(&route.method)
+                        && route.requirement.admits() == Some(crate::route_guard::ADMINISTER)
+                }) {
+                    assert_eq!(
+                        route.requirement,
+                        Requirement::DirectMembers(crate::route_guard::ADMINISTER),
+                        "{}",
+                        route.path
+                    );
+                    let path = format!("/api{}", with_parameters(&route.path, "1"));
+                    let denied = send(
+                        app,
+                        route.method.clone(),
+                        &path,
+                        Credentials::Session(session),
+                        Some(json!({})),
+                    )
+                    .await;
+                    match route.refusal_answer {
+                        crate::route_guard::RefusalAnswer::Json => {
+                            assert_eq!(denied.status, crate::route_guard::WRONG_ROLE, "{path}");
+                            assert_eq!(denied.error(), "role_not_allowed", "{path}");
+                        }
+                        crate::route_guard::RefusalAnswer::Page => {
+                            assert_eq!(denied.status, StatusCode::SEE_OTHER, "{path}");
+                            assert!(
+                                denied.headers[header::LOCATION]
+                                    .to_str()
+                                    .unwrap()
+                                    .ends_with("role_not_allowed")
+                            );
+                        }
+                    }
+                }
+                let minted = send(app,Method::POST,TOKENS,Credentials::Session(session),
+                    Some(json!({"serviceAccount":true,"requestId":"minted","name":"Minted","scopes":["embed_sign_in"],"expiresOn":expiry}))).await;
+                assert_eq!(minted.status, crate::route_guard::WRONG_ROLE);
+                assert_eq!(minted.error(), "role_not_allowed");
+                for (path, body) in [
+                    (
+                        "/api/members/reader/access-code",
+                        json!({"workspaceId":w,"memberId":"admin","requestId":"reader-code"}),
+                    ),
+                    (
+                        "/api/members",
+                        json!({"workspaceId":w,"memberId":"admin","requestId":"new-member","displayName":"Guest","role":"tester"}),
+                    ),
+                    (
+                        "/api/ai-assistant/tokens",
+                        json!({"requestId":"assistant","name":"Assistant","expiresOn":expiry}),
+                    ),
+                    ("/api/oauth/authorize", json!({})),
+                ] {
+                    let denied = send(
+                        app,
+                        Method::POST,
+                        path,
+                        Credentials::Session(session),
+                        Some(body),
+                    )
+                    .await;
+                    assert_eq!(denied.status, crate::route_guard::WRONG_ROLE, "{path}");
+                    assert_eq!(denied.error(), "role_not_allowed");
+                }
+                assert_eq!(
+                    send(
+                        app,
+                        Method::GET,
+                        SETTINGS,
+                        Credentials::Session(session),
+                        None
+                    )
+                    .await
+                    .status,
+                    StatusCode::OK
+                );
+                assert_eq!(
+                    send(
+                        app,
+                        Method::PUT,
+                        SETTINGS,
+                        Credentials::Session(session),
+                        Some(json!({"origins":[]}))
+                    )
+                    .await
+                    .status,
+                    StatusCode::FORBIDDEN
+                );
+                continue;
+            }
+            "direct" | "logout" => {
+                let regular = sign_in(pool, app, &other, "foreign").await;
+                let both = format!("{regular}; {session}");
+                let response = if case == "logout" {
+                    send(
+                        app,
+                        Method::DELETE,
+                        "/api/session",
+                        Credentials::Session(&both),
+                        None,
+                    )
+                    .await
+                } else {
+                    let code = crate::members::codes::issue_code(
+                        pool,
+                        &other,
+                        "another",
+                        Role::Tester,
+                        None,
+                    )
+                    .await
+                    .unwrap();
+                    send(
+                        app,
+                        Method::POST,
+                        "/api/session",
+                        Credentials::Session(&both),
+                        Some(json!({"code":code})),
+                    )
+                    .await
+                };
+                assert_eq!(response.status, StatusCode::NO_CONTENT);
+                let cookies: Vec<_> = response
+                    .headers
+                    .get_all(header::SET_COOKIE)
+                    .iter()
+                    .map(|v| v.to_str().unwrap())
+                    .collect();
+                assert!(cookies.iter().any(|v| v.starts_with("__Host-oc_embed=;")
+                    && v.contains("Max-Age=0")
+                    && v.contains("Partitioned")));
+                if case == "logout" {
+                    assert!(
+                        cookies
+                            .iter()
+                            .any(|v| v.starts_with("oc_loopback_session=;")
+                                && v.contains("Max-Age=0"))
+                    );
+                }
+                assert_eq!(
+                    send(
+                        app,
+                        Method::GET,
+                        "/api/session",
+                        Credentials::Session(&regular),
+                        None
+                    )
+                    .await
+                    .status,
+                    StatusCode::UNAUTHORIZED
+                );
+            }
+            "demoted" => {
+                for preset in ["contributor", "administrator"] {
+                    sqlx::query("UPDATE workspace_members SET presets=ARRAY[$2]::member_preset[] WHERE workspace_id=$1 AND member_id='admin'").bind(w).bind(preset).execute(pool).await.unwrap();
+                }
+            }
+            "revoked" => {
+                sqlx::query("UPDATE api_tokens SET revoked_at=now(),revoked_by_member_id='admin' WHERE workspace_id=$1 AND name='Portal'").bind(w).execute(pool).await.unwrap();
+            }
+            _ => unreachable!(),
+        }
+        assert_eq!(
+            send(
+                app,
+                Method::GET,
+                "/api/session",
+                Credentials::Session(session),
+                None
+            )
+            .await
+            .status,
+            StatusCode::UNAUTHORIZED,
+            "{case}"
+        );
+    }
+}
+
 async fn webhook_token(app: &Router, cookie: &str, service: bool) -> String {
     let expires = register(app, cookie).await.body["expiry"]["defaultExpiresOn"].clone();
     let issued = send(
@@ -1784,7 +2582,13 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
         send(&app, Method::GET, HOOKS, auth, None).await.body,
         json!([])
     );
-    let created = send(&app, Method::POST, HOOKS, auth, Some(webhook_input())).await;
+    let mut subscription = webhook_input();
+    subscription["recordEvents"] = json!([
+        "task.completed",
+        "check.result_changed",
+        "audit.phase_changed"
+    ]);
+    let created = send(&app, Method::POST, HOOKS, auth, Some(subscription)).await;
     assert_eq!(created.status, StatusCode::CREATED);
     let secret = created.body["signingSecret"].as_str().unwrap();
     assert!(secret.starts_with("whsec_"));
@@ -1854,6 +2658,168 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
             .unwrap()
             .is_none()
     );
+    // Every source writes its subject after the check. A repeat advances time,
+    // a backfill cannot rewind it, and returning to an old result is a new version.
+    for (day, result) in [
+        (1, "passed"),
+        (3, "passed"),
+        (2, "failed"),
+        (4, "insufficient_evidence"),
+        (5, "passed"),
+    ] {
+        let mut tx = pool.begin().await.unwrap();
+        let id = format!("run-{day}");
+        sqlx::query("INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+            VALUES ($1,$2,'Private','Private','Private',date '2025-01-01' + $3::int,$4::text::check_status,'Private')")
+            .bind(workspace).bind(&id).bind(day).bind(result).execute(&mut *tx).await.unwrap();
+        sqlx::query("INSERT INTO connector_check_records
+            (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,coverage_reasons,record)
+            VALUES ($1,$2,'github','github.change-approval','1','private','Private',
+                CASE WHEN $3 THEN 'partial' ELSE 'complete' END,
+                CASE WHEN $3 THEN ARRAY['pagination_gap'] ELSE '{}'::text[] END,
+                '{\"run\":{\"requestedScope\":[\"private#7\"]}}')")
+            .bind(workspace).bind(&id).bind(day == 4).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+    let runs: Vec<Value> = sqlx::query_scalar(
+        "SELECT message FROM notification_deliveries
+         WHERE workspace_id=$1 AND event='check.result_changed' ORDER BY id",
+    )
+    .bind(workspace)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(runs.len(), 3);
+    for (i, run) in runs.iter().enumerate() {
+        assert_eq!(run["id"], runs[0]["id"]);
+        assert_eq!(run["version"], i + 1);
+        assert_eq!(
+            run["result"],
+            ["passed", "insufficient_evidence", "passed"][i]
+        );
+        assert!(!run.to_string().to_lowercase().contains("private"));
+    }
+    assert_eq!(runs[1]["coverage"], "partial");
+
+    let audit: String = sqlx::query_scalar(
+        "INSERT INTO audit_engagements
+           (workspace_id,title,period_from,period_until,created_by_member_id,request_id,request_digest)
+         VALUES ($1,'Private',current_date-2,current_date+2,'admin','webhook-plan',decode(repeat('a',64),'hex'))
+         RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    // The subscription alone does not authorize engagement work.
+    sqlx::query(
+        "UPDATE workspace_members SET presets=$2 WHERE workspace_id=$1 AND member_id='admin'",
+    )
+    .bind(workspace)
+    .bind(&[Preset::Administrator, Preset::ComplianceManager][..])
+    .execute(pool)
+    .await
+    .unwrap();
+    let release = send(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{audit}/release"),
+        Credentials::Session(admin),
+        Some(json!({"workspaceId":workspace,"memberId":"admin"})),
+    )
+    .await;
+    assert_eq!(release.status, StatusCode::OK, "{}", release.text);
+    let changes = "SELECT message FROM notification_deliveries
+        WHERE workspace_id=$1 AND event='audit.phase_changed' ORDER BY id";
+    let first: Value = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(first["phase"], "observation");
+    // Simulate crossing the period boundary without another API write.
+    sqlx::query(
+        "UPDATE audit_engagements SET period_until=current_date WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(workspace)
+    .bind(&audit)
+    .execute(pool)
+    .await
+    .unwrap();
+    use crate::audit_engagement::phases::reconcile;
+    tokio::try_join!(reconcile(pool, workspace), reconcile(pool, workspace)).unwrap();
+    let phases: Vec<Value> = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(phases.len(), 2);
+    assert_eq!(phases[0]["version"], 1);
+    assert_eq!(phases[1]["version"], 2);
+    assert_eq!(phases[1]["phase"], "evidence");
+    assert_eq!(phases[1]["id"], audit);
+
+    // Closing with unfinished work ends the live phase. A later period change
+    // must not move a closed engagement back into observation.
+    let actor = json!({"workspaceId":workspace,"memberId":"admin"});
+    let done = send(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{audit}/complete"),
+        Credentials::Session(admin),
+        Some(actor.clone()),
+    )
+    .await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.text);
+    let closed: Vec<Value> = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(closed.len(), 3);
+    assert_eq!(closed[2]["version"], 3);
+    assert_eq!(closed[2]["phase"], "none");
+    sqlx::query(
+        "UPDATE audit_engagements SET period_until=current_date+2 WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(workspace)
+    .bind(&audit)
+    .execute(pool)
+    .await
+    .unwrap();
+    reconcile(pool, workspace).await.unwrap();
+    let after: Vec<Value> = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(after, closed);
+
+    let mut reopen = actor.clone();
+    reopen["reason"] = json!("Resume the review");
+    for (action, input, phase, version) in [
+        ("reopen", reopen, "observation", 4_usize),
+        ("revoke", actor, "none", 5),
+    ] {
+        let response = send(
+            &app,
+            Method::POST,
+            &format!("/api/audit-engagements/{audit}/{action}"),
+            Credentials::Session(admin),
+            Some(input),
+        )
+        .await;
+        assert_eq!(response.status, StatusCode::OK, "{}", response.text);
+        let events: Vec<Value> = sqlx::query_scalar(changes)
+            .bind(workspace)
+            .fetch_all(pool)
+            .await
+            .unwrap();
+        assert_eq!(events.len(), version);
+        assert_eq!(events[version - 1]["version"], version);
+        assert_eq!(events[version - 1]["phase"], phase);
+    }
+
     assert_eq!(
         send(&app, Method::DELETE, &path, auth, None).await.status,
         StatusCode::NO_CONTENT

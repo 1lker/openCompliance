@@ -1,4 +1,5 @@
 import { formatCount } from "../../ui/format";
+import { useClipboard } from "@astryxdesign/core/hooks";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -28,6 +29,7 @@ import {
   TRUST_CENTER_FAQ_MAX,
   type FrameworkSetting,
   type PublishDocumentInput,
+  type PublicSection,
   type TrustCenterFaq,
   type TrustCenterAccessRequest,
   type TrustCenterDocument,
@@ -39,6 +41,7 @@ import ApproveAccessDialog from "./ApproveAccessDialog";
 import EditAccessSettingsDialog, { type EditAccessSettingsInput } from "./EditAccessSettingsDialog";
 import EditContactDialog, { type EditContactInput } from "./EditContactDialog";
 import EditCustomDomainDialog from "./EditCustomDomainDialog";
+import { CommitmentsRegion } from "./CommitmentsRegion";
 import EditFaqDialog from "./EditFaqDialog";
 import EditFrameworksDialog from "./EditFrameworksDialog";
 import FrameworksSection from "./FrameworksSection";
@@ -66,6 +69,9 @@ export const PUBLISH_DOCUMENT_BUTTON_ID = "publish-trust-center-document";
 export const EDIT_TRUST_CENTER_SETTINGS_BUTTON_ID = "edit-trust-center-settings";
 export const EDIT_ACCESS_SETTINGS_BUTTON_ID = "edit-trust-center-access";
 export const EDIT_CONTACT_BUTTON_ID = "edit-trust-center-contact";
+/** The sections an operator can leave off the public page without deleting what they hold, in page order. */
+const PUBLIC_SECTION_ROWS: readonly PublicSection[] = ["commitments", "faqs", "links"];
+
 export const EDIT_FAQS_BUTTON_ID = "edit-trust-center-faqs";
 /** Whether the server will skip the agreement for this address: the address itself or its domain is listed. */
 function onSkipList(email: string, exempt: readonly string[]): boolean {
@@ -177,6 +183,7 @@ export default function TrustCenterView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t: tc } = useTranslation("trust-center");
+  const clipboard = useClipboard({ announce: tc("embed.copied") });
   const vm = useTrustCenter(access);
   const { t } = useTranslation("trust-updates");
   const toast = useActionToast();
@@ -536,6 +543,22 @@ export default function TrustCenterView({
     toast.done(enabled ? tc("feedback.frameworksOn") : tc("feedback.frameworksOff"));
   }
 
+  /** Shows or leaves out one section of the public page; what the section holds is kept either way. */
+  async function handleSection(section: PublicSection, shown: boolean) {
+    if (!vm.overview) return;
+    const hidden = vm.overview.settings.hiddenSections.filter((item) => item !== section);
+    const result = await vm.updateSettings({
+      subprocessorsEnabled: vm.overview.settings.subprocessorsEnabled,
+      hiddenSections: shown ? hidden : [...hidden, section],
+    });
+    if (isTrustCenterFailure(result)) {
+      if (result.message) toast.failed(result.message, { retry: () => void handleSection(section, shown) });
+      return;
+    }
+    toast.clearFailures();
+    toast.done(tc("feedback.page"));
+  }
+
   async function handleTurnOnSubprocessors() {
     const result = await vm.updateSettings({ subprocessorsEnabled: true });
     if (isTrustCenterFailure(result)) {
@@ -589,6 +612,8 @@ export default function TrustCenterView({
   const accessDays = overview.settings.accessDays ?? 30;
   const customDomain = overview.settings.customDomain ?? null;
   const fullPublicUrl = overview.settings.publicUrl;
+  const entriesPath = "/api/public/trust-center/" + encodeURIComponent(access.workspaceId) + "/entries";
+  const embed = '<script defer src="' + window.location.origin + '/trust-entries.js" data-entries="' + entriesPath + '"></script>';
   const publicSummary = overview.settings.summary?.trim() || null;
   const filteredDocuments = route.status === "all"
     ? overview.documents
@@ -1035,6 +1060,15 @@ export default function TrustCenterView({
                   )}
                 />
               )}
+              {overview.settings.publicVisible && (
+                <SettingRow label={tc("embed.title")} description={tc("embed.hint")} value={(
+                  <InlineRow>
+                    <TextLink href={entriesPath} target="_blank" rel="noopener noreferrer">{tc("embed.json")}</TextLink>
+                    <Button variant="secondary" label={clipboard.isCopied ? tc("embed.copied") : tc("embed.code")}
+                      onClick={() => void clipboard.copy(embed).then((ok) => { if (!ok) toast.failed(tc("feedback.failed")); })} />
+                  </InlineRow>
+                )} />
+              )}
               <ToggleRow
                 title={tc("visibility.index")}
                 description={tc("visibility.indexHint")}
@@ -1049,6 +1083,16 @@ export default function TrustCenterView({
                 disabled={vm.isUpdatingSettings}
                 onChange={(next) => void handleFrameworks(next)}
               />
+              {PUBLIC_SECTION_ROWS.map((section) => (
+                <ToggleRow
+                  key={section}
+                  title={tc(`visibility.sections.${section}`)}
+                  description={tc("visibility.sectionHint")}
+                  checked={!overview.settings.hiddenSections.includes(section)}
+                  disabled={vm.isUpdatingSettings}
+                  onChange={(next) => void handleSection(section, next)}
+                />
+              ))}
               <ToggleRow
                 title={t("privacyRequests")}
                 description={canManageIntake ? t("privacyDescription") : t("privacyAdminOnly")}
@@ -1320,6 +1364,21 @@ export default function TrustCenterView({
               </DividerRows>
             ) : <Text color="secondary">{tc("domain.none")}</Text>}
           </Region>
+
+          <CommitmentsRegion
+            commitments={overview.settings.commitments}
+            busy={vm.isUpdatingSettings}
+            onSave={async (commitments, done) => {
+              toast.clearFailures();
+              const result = await vm.updateSettings({
+                subprocessorsEnabled: overview.settings.subprocessorsEnabled,
+                commitments,
+              });
+              if (isTrustCenterFailure(result)) return result.message;
+              toast.done(done);
+              return null;
+            }}
+          />
 
           <Region
             title={tc("faq.title")}

@@ -188,6 +188,13 @@ pub(super) async fn insert_document_redaction(
     request_id: &str,
     request_digest: &[u8],
 ) -> Result<Option<RedactionRecord>, AppError> {
+    crate::audit_engagement::phases::evidence_changed(
+        connection,
+        &member.workspace_id,
+        None,
+        Some((document_id, version)),
+    )
+    .await?;
     let inserted: Option<RedactionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO evidence_redactions (
              workspace_id, target_kind, document_id, document_version,
@@ -229,6 +236,13 @@ pub(super) async fn insert_document_redaction(
         return Ok(None);
     };
 
+    crate::audit_engagement::phases::evidence_changed(
+        connection,
+        &member.workspace_id,
+        None,
+        Some((document_id, version)),
+    )
+    .await?;
     let redaction: RedactionRecord = inserted.into();
     let target_ref = format!("{document_id}:v{version}");
     record_lifecycle_event(

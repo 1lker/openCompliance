@@ -27,6 +27,8 @@ fn state(pool: PgPool) -> AppState {
     let mut access = AccessPolicy::new(ORIGIN, false, false).unwrap();
     // The approval example's routes exist only in its mode; declare and walk them too.
     access.approval_example = true;
+    access.multi_workspace = true;
+    access.signup_open = true;
     AppState {
         pool,
         evidence_store: None,
@@ -499,6 +501,7 @@ async fn every_route_states_a_requirement_and_public_routes_say_why() {
                 route.method,
                 route.path
             ),
+            Requirement::Platform(_) => assert!(route.path.starts_with("/platform/v1/")),
             Requirement::Token(_) => assert!(
                 route.path.starts_with("/v1/"),
                 "{} {} takes an API token outside /api/v1",
@@ -789,7 +792,13 @@ fn every_kind_of_member(workspace: &str) -> Vec<access::Member> {
 }
 
 async fn call(app: &Router, route: &Declared, cookie: Option<&str>) -> Answer {
-    call_with(app, route, cookie, "1").await
+    // Revocation takes no body. Token 1 can back the matrix's own embedded sessions.
+    let parameter = if route.path == "/api-tokens/{token_id}/revoke" {
+        "9223372036854775806"
+    } else {
+        "1"
+    };
+    call_with(app, route, cookie, parameter).await
 }
 
 /// What a route answered: the status, its JSON body (null when it has none) and, for a redirect,
@@ -929,6 +938,35 @@ async fn matrix_sessions(
         };
         sessions.push((member, cookie));
     }
+
+    // Exercise both the administrator and any-member rules through real session lookup.
+    let origin = "https://matrix.example.org";
+    sqlx::query("UPDATE workspaces SET frame_origins=ARRAY[$2::text] WHERE id=$1")
+        .bind(workspace)
+        .bind(origin)
+        .execute(pool)
+        .await
+        .unwrap();
+    let token = open_compliance_core::api_tokens::mint().unwrap();
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO api_tokens(workspace_id,public_id,secret_digest,name,scopes,created_by_member_id,expires_at,request_id)
+         VALUES($1,$2,$3,'Matrix',ARRAY['embed_sign_in'],'unchanged-operator',now()+interval '1 hour','matrix') RETURNING id")
+        .bind(workspace).bind(token.public_id).bind(token.secret_digest).fetch_one(pool).await.unwrap();
+    for target in ["unchanged-operator", "tester"] {
+        let mut embedded = sessions
+            .iter()
+            .find(|(m, _)| m.member_id == target)
+            .unwrap()
+            .0
+            .clone();
+        embedded.embedded_origin = Some(origin.to_owned());
+        let value = access::random_token().unwrap();
+        sqlx::query("INSERT INTO sessions(digest,workspace_id,member_id,embedded_origin,embedded_token_id,embedded_grantor)
+            VALUES($1,$2,$3,$4,$5,'unchanged-operator')")
+            .bind(access::digest_token(&value).unwrap().as_slice()).bind(workspace).bind(target).bind(origin).bind(id)
+            .execute(pool).await.unwrap();
+        sessions.push((embedded, format!("__Host-oc_embed={value}")));
+    }
     sessions
 }
 
@@ -1052,7 +1090,26 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
                             route.method, route.path
                         ));
                     }
-                    if admits.admits(member) {
+                    if member.embedded_origin.is_some()
+                        && matches!(route.requirement, Requirement::DirectMembers(_))
+                    {
+                        match route.refusal_answer {
+                            RefusalAnswer::Json => {
+                                assert_eq!(
+                                    answer.status, WRONG_ROLE,
+                                    "{} {} embedded {who}",
+                                    route.method, route.path
+                                );
+                                assert_eq!(answer.body["error"], ROLE_NOT_ALLOWED);
+                            }
+                            RefusalAnswer::Page => assert!(
+                                answer.redirected_for(ROLE_NOT_ALLOWED),
+                                "{} {} embedded {who}",
+                                route.method,
+                                route.path
+                            ),
+                        }
+                    } else if admits.admits(member) {
                         if turned_away(route, &answer) {
                             route_failures.push(format!(
                                 "{} {}: refused the admitted member {who} with {} {:?}",
@@ -1091,6 +1148,18 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 
     saml::check_saml_routes().await;
+    Box::pin(platform::exercise(&pool)).await;
+    // Isolate the installation-wide mail budget and approval queue from concurrent tests.
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run(
+        &url,
+        "signup_matrix",
+        |db| async move {
+            open_compliance_migrations::MIGRATOR.run(&db).await.unwrap();
+            Box::pin(signup::exercise(&db)).await;
+        },
+    )
+    .await;
 }
 
 async fn capture_pool() -> PgPool {
@@ -1352,7 +1421,7 @@ fn guard_bypasses(source: &str) -> BTreeSet<usize> {
 
 /// A module file of each crate of the API, relative to `apps/api`. The walk must find every one,
 /// and every crate in `crates/` must have one here, so a crate the walk misses fails the check.
-const KNOWN_FILES: [&str; 50] = [
+const KNOWN_FILES: [&str; 51] = [
     "src/route_guard_app.rs",
     "crates/audit/src/vendors.rs",
     "crates/aws/src/aws_connector.rs",
@@ -1392,6 +1461,7 @@ const KNOWN_FILES: [&str; 50] = [
     "crates/okta/src/okta_connector.rs",
     "crates/onepassword/src/onepassword.rs",
     "crates/pagerduty/src/pagerduty_connector.rs",
+    "crates/parsers/src/prowler_imports/parser.rs",
     "crates/qualys-vmdr/src/qualys_vmdr.rs",
     "crates/remediation/src/remediation_tasks.rs",
     "crates/render/src/render_connector.rs",
@@ -1575,6 +1645,9 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
 const PUBLIC_ROUTES: &[(&str, &str)] = &[
+    // Browser proof precedes the session and never carries the backend credential.
+    ("GET", "/embed/start"),
+    ("POST", "/embed/finish"),
     // Integrators need the static token contract before obtaining a token.
     ("GET", "/v1/openapi.json"),
     // The provider signs the raw delivery. Only explicitly mapped members can perform writes.
@@ -1612,6 +1685,12 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/oidc/callback"),
     // Says whether the deployment still needs its first administrator.
     ("GET", "/setup"),
+    // A visitor checks the registration policy before a membership exists.
+    ("GET", "/signup"),
+    // A visitor requests a confirmation email before a workspace exists.
+    ("POST", "/signup"),
+    // A single-use email challenge establishes mailbox control without a session.
+    ("POST", "/signup/confirm"),
     // Creates the first administrator with the one-time code of the setup link the server printed.
     ("POST", "/setup"),
     // Says whether the browser has a session, and why it ended.
@@ -1630,6 +1709,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     // Serves published Trust Center documents and, when enabled, the read-only subprocessor list
     // to anonymous visitors without a session.
     ("GET", "/public/trust-center/{slug}"),
+    // Public embeds read only the published document list, without credentials.
+    ("GET", "/public/trust-center/{slug}/entries"),
     // Serves a published Trust Center document attachment to anonymous visitors while published.
     ("GET", "/public/trust-center/{slug}/documents/{id}/download"),
     // Serves the favicon an operator set for the public Trust Center page, or the icon made from
@@ -2878,4 +2959,6 @@ fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import
     }
 }
 
+mod platform;
 mod saml;
+mod signup;

@@ -86,11 +86,12 @@ pub enum Scope {
     WritePolicies,
     WriteVendors,
     WriteTasks,
+    EmbedSignIn,
     ManageWebhooks,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 19] = [
+pub const SCOPES: [Scope; 20] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
@@ -109,6 +110,7 @@ pub const SCOPES: [Scope; 19] = [
     Scope::WritePolicies,
     Scope::WriteVendors,
     Scope::WriteTasks,
+    Scope::EmbedSignIn,
     Scope::ManageWebhooks,
 ];
 
@@ -135,6 +137,7 @@ impl Scope {
             Self::ReadRecords
             | Self::RunConnectorCheck
             | Self::Scim
+            | Self::EmbedSignIn
             | Self::RotateToken
             | Self::ManageWebhooks => route_guard::ADMINISTER.admits(member),
             Self::ReadStatus | Self::PushResults | Self::UploadEvidence => true,
@@ -150,6 +153,7 @@ impl Scope {
             Self::WritePolicies => "write_policies",
             Self::WriteVendors => "write_vendors",
             Self::WriteTasks => "write_tasks",
+            Self::EmbedSignIn => "embed_sign_in",
             Self::ManageWebhooks => "manage_webhooks",
             Self::Scim => "scim",
             Self::RotateToken => "rotate_token",
@@ -436,6 +440,7 @@ pub struct ApiToken {
     pub scopes: Vec<Scope>,
     /// Explicit MCP record consent, separate from the legacy comment and task grant.
     pub allows_record_changes: bool,
+    pub allows_extended_records: bool,
 }
 
 impl ApiToken {
@@ -460,6 +465,7 @@ struct Stored {
     /// token. The connection itself is still current.
     secret_lapsed: bool,
     allows_record_changes: bool,
+    allows_extended_records: bool,
 }
 
 impl Stored {
@@ -487,6 +493,7 @@ impl Stored {
             actor_id: creator.member_id.clone(),
             creator,
             allows_record_changes: self.allows_record_changes,
+            allows_extended_records: self.allows_extended_records,
         }
     }
 
@@ -533,7 +540,7 @@ async fn found(
     lock: bool,
 ) -> Result<(Stored, Member), AppError> {
     let read_token = "SELECT workspace_id, id, name, created_by_member_id, service_account_id, scopes, secret_digest,
-                             allows_record_changes,
+                             allows_record_changes, allows_extended_records,
                              revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired,
                              COALESCE(secret_expires_at <= statement_timestamp(), false) AS secret_lapsed
                       FROM api_tokens WHERE public_id = $1";
@@ -562,6 +569,19 @@ async fn found(
             return Err(invalid_token());
         }
     };
+    crate::platform::require_active(connection, &stored.workspace_id)
+        .await
+        .map_err(|_| invalid_token())?;
+    // Take the same lock order as membership administration, including for service accounts.
+    if lock
+        && ADMISSION
+            .try_with(|a| a.scope == Scope::EmbedSignIn)
+            .unwrap_or(false)
+    {
+        crate::access::lock_workspace(connection, &stored.workspace_id)
+            .await
+            .map_err(token_unavailable)?;
+    }
     if let Some(account) = stored.service_account_id {
         // Rotation and administrative changes take the workspace lock first.
         if lock
@@ -1125,6 +1145,7 @@ mod tests {
             expired: false,
             secret_lapsed: false,
             allows_record_changes: false,
+            allows_extended_records: false,
         };
         assert!(stored(minted.secret_digest.clone()).proves(&presented));
         let Ok(other) = mint() else {

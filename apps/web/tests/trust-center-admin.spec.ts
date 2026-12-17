@@ -92,6 +92,8 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
       brandAccent: null,
       faviconUrl: null,
       faqs: [],
+      commitments: [],
+      hiddenSections: [],
       customDomain: null,
     },
     documents,

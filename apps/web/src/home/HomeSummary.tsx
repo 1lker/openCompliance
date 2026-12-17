@@ -89,9 +89,9 @@ function NextAuditTile({ access, milestone }: { access: WorkspaceAccess; milesto
 }
 
 /**
- * The checks: the count that needs work as the figure (failed checks, else checks with insufficient evidence, else the
+ * The checks, each counted once by its latest run, as Tests reads a test: the count that needs work as the figure (failed checks, else checks with insufficient evidence, else the
  * passed ones), the other results that have any on one line, when the latest check ran, and one bar of the results.
- * The tile opens Evidence filtered to the figure's result and `Open Evidence` opens all of it. Before any check is
+ * The tile opens Evidence filtered to the latest runs with the figure's result and `Open Evidence` opens all of it. Before any check is
  * recorded, the step that records them.
  */
 function ChecksTile({ access, overview }: { access: WorkspaceAccess; overview: Overview }) {
@@ -116,7 +116,7 @@ function ChecksTile({ access, overview }: { access: WorkspaceAccess; overview: O
       value={formatCount(count)}
       unit={t("home.ofTotal", { total: formatCount(overview.total) })}
       tone={lead === "failed" ? "danger" : "neutral"}
-      href={canOpen ? workspaceHref("evidence", lead === "passed" ? {} : { result: lead }) : undefined}
+      href={canOpen ? workspaceHref("evidence", lead === "passed" ? { runs: "latest" } : { result: lead, runs: "latest" }) : undefined}
       details={[
         others.length > 0 && others.join(" · "),
         overview.passed === overview.total && t("home.everyCheckPasses"),

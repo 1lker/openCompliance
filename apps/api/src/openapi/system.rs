@@ -6,11 +6,25 @@ use crate::{
     incidents, installation_identity, limits, members, my_work, oidc_routes, ops_health,
     ops_metrics, setup_check, vendors, workspace_activity, workspace_brand, workspace_name,
 };
-use open_compliance_identity::{language_settings, roles, saml, scim, website_profile};
+use open_compliance_identity::{
+    embedding, language_settings, my_name, platform, roles, saml, scim, website_profile,
+};
 
 define_openapi! {
     pub(super) struct SystemApi("system");
     paths(
+        platform::signup::policy,
+        platform::signup::submit,
+        platform::signup::confirm,
+        platform::list,
+        platform::create,
+        platform::suspend,
+        platform::resume,
+        platform::delete,
+        platform::first_service,
+        platform::pending,
+        platform::approve,
+        platform::reject,
         crate::openapi::v1::document,
         crate::task_sync::receive,
         ops_health::health,
@@ -18,15 +32,24 @@ define_openapi! {
         ops_health::ready,
         ops_metrics::public_endpoint,
         access::current_session,
+        embedding::read_origins,
+        embedding::save_origins,
+        embedding::issue,
+        embedding::redeem,
+        embedding::start,
+        embedding::finish,
+
         approval_example::switch::roster_list,
         approval_example::switch::switch,
         assignment_members::list,
         language_settings::read,
         language_settings::set_mine,
         language_settings::set_default,
+        my_name::set_mine,
         workspace_name::rename,
         website_profile::read,
         workspace_brand::read,
+        workspace_brand::set_brand,
         workspace_brand::set_website,
         workspace_brand::read_logo,
         workspace_brand::read_favicon,

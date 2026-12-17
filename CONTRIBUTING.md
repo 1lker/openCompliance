@@ -4,6 +4,8 @@ Thank you for helping. Open Compliance holds other teams' compliance evidence, s
 
 ## Before you start
 
+Read the [documentation](https://1lker.github.io/openCompliance/docs/) to see how the feature works today. The source guides are in [`docs/`](docs/README.md).
+
 - **Bugs and small fixes:** open a pull request, or an issue first if you are not sure it is a bug.
 - **New features, connectors or larger changes:** open an issue first and describe the problem. A maintainer will say whether it fits before you spend time on it.
 - **Security problems:** never in a public issue or pull request. Follow [SECURITY.md](SECURITY.md).
@@ -83,6 +85,14 @@ pnpm --dir apps/web generate:api
 ```
 
 [AGENTS.md](AGENTS.md) explains how the code is organised (adding an API route, a web screen or a connector) and the rules reviewers check. [DESIGN.md](DESIGN.md) is the interface guide; name the pattern you used in the pull request.
+
+The README's demo GIF (`docs/images/demo.gif`) is recorded by a script, so re-record it when the interface it shows changes. Start an instance with the example workspace ([docs/approval-example.md](docs/approval-example.md)), have `ffmpeg` on your PATH, then:
+
+```sh
+node scripts/record-demo.mjs --base http://127.0.0.1:3000
+```
+
+Each scene of the tour is one function in the script's `SCENES` list.
 
 ## What reviewers look for
 

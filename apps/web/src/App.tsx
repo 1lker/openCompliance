@@ -2,13 +2,15 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Theme } from "@astryxdesign/core/theme";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
-import { AppearanceMenu, useAppearance } from "./appearance";
+import { ProductNameContext } from "./ui/documentTitle";
+import { workspaceBrandQuery } from "./settings/workspaceBrand";
+import { AppearanceMenu, useAppearance, workspaceTheme } from "./appearance";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
 import { parseControlsRoute } from "./controls/FocusedControl";
@@ -24,6 +26,8 @@ import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
+import { embeddedParent, embeddedHref } from "./routes/embedded";
+import { EmbeddedScreen } from "./ui/layout/EmbeddedScreen";
 import { isPublicPagePath } from "./routes/paths";
 import { isSettingsDialogView, workspaceSectionId } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
@@ -36,7 +40,7 @@ import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
 import { CREATE_CONTROL_REQUIRES, meets, reachesSection } from "./workspace-session/capabilities";
-import { isReadyWorkspaceState } from "./workspace-session/selectors";
+import { isReadyWorkspaceState, isRoleRestricted } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceNotFound from "./WorkspaceNotFound";
 import { CheckTimestamp } from "./WorkspaceOverview";
@@ -176,6 +180,10 @@ function WorkspaceApp({
     onOwnPageHeader: setScreenOwnsHeader,
   };
 
+  const routeSearch = new URL(session.locationHref, window.location.origin).search;
+  const parent = embeddedParent(access, routeSearch);
+  // A framed document must never replace an expired session with the ordinary sign-in form.
+  if (window.parent !== window && new URLSearchParams(routeSearch).get("embed") === "1" && !access) return null;
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <EntryPending view={notFound ? undefined : view} />;
   }
@@ -258,6 +266,8 @@ function WorkspaceApp({
         || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "cookie-banner" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "processing-activities" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "dpias" && access && !isRoleRestricted(access, view))
+        || (view === "transfer-assessments" && access && !isRoleRestricted(access, view))
         || (view === "data-subject-requests" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "vulnerabilities" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "prowler-scans" && access?.role === "operator" && access.workspaceId !== "demo")
@@ -282,8 +292,8 @@ function WorkspaceApp({
       {signOutState.error && (
         <Notice status="error" title={signOutState.error} />
       )}
-      <ExampleRoleNotice />
-      {access && access.workspaceId !== "demo" && !notFound && !needsStartRedirect && !roleRestricted
+      {!parent && <ExampleRoleNotice />}
+      {!parent && access && access.workspaceId !== "demo" && !notFound && !needsStartRedirect && !roleRestricted
         && !verifyingNavigation && !hideProtectedContent
         && !(protectedView && (state.kind === "loading" || state.kind === "denied" || state.kind === "error"))
         && reachesSection(access, "installationIdentity") && (
@@ -306,6 +316,15 @@ function WorkspaceApp({
       )}
     </>
   );
+
+  if (parent) {
+    if (!embeddedHref(session.locationHref)) return null;
+    return (
+      <EmbeddedScreen parent={parent} href={session.locationHref} banners={shellBanners}>
+        <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
+      </EmbeddedScreen>
+    );
+  }
 
   // The first sign-in flow takes the whole window over Home: the shell comes back when it closes.
   if (access && view === "overview" && !notFound && !needsStartRedirect && !roleRestricted && !verifyingNavigation
@@ -448,10 +467,32 @@ function WorkspaceRoot() {
     );
   }
   return (
-    <Theme theme={theme} mode={appearance.mode}>
-      <WorkspaceSessionProvider>
+    <WorkspaceSessionProvider>
+      <WorkspaceAppearance appearanceMenu={appearanceMenu} theme={theme} mode={appearance.mode} />
+    </WorkspaceSessionProvider>
+  );
+}
+
+function WorkspaceAppearance({ appearanceMenu, theme, mode }: {
+  appearanceMenu: ReactNode;
+  theme: ReturnType<typeof useAppearance>["theme"];
+  mode: ReturnType<typeof useAppearance>["appearance"]["mode"];
+}) {
+  const { access } = useWorkspaceRoute();
+  const brand = useQuery(workspaceBrandQuery(access));
+  const current = access && access.workspaceId !== "demo" ? brand.data : undefined;
+  const productName = current?.productName;
+  useEffect(() => {
+    if (!productName || window.parent === window) return;
+    const previous = document.title;
+    document.title = productName;
+    return () => { document.title = previous; };
+  }, [productName]);
+  return (
+    <Theme theme={workspaceTheme(current?.brandAccent) ?? theme} mode={mode}>
+      <ProductNameContext.Provider value={current?.productName}>
         <WorkspaceNavigationLayer appearanceMenu={appearanceMenu} />
-      </WorkspaceSessionProvider>
+      </ProductNameContext.Provider>
     </Theme>
   );
 }

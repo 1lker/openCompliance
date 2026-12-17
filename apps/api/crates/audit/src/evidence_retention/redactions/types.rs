@@ -12,7 +12,7 @@ pub const HEADER_ORIGINAL_DIGEST: HeaderName = HeaderName::from_static("x-origin
 pub const HEADER_REDACTED_DIGEST: HeaderName = HeaderName::from_static("x-redacted-digest");
 
 pub(super) const DIGEST_PREFIX: &str = "sha256:";
-pub(super) const REDACTED_PLACEHOLDER: &str = "[REDACTED]";
+pub(super) use open_compliance_parsers::evidence_retention::redactions::REDACTED_PLACEHOLDER;
 /// Root check fields that check-receipt redaction always preserves.
 pub const PROTECTED_CHECK_FIELDS: [&str; 4] = ["id", "status", "rule", "checkedAt"];
 

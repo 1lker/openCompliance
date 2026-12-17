@@ -20,8 +20,10 @@ pub mod notification_events;
 pub mod oidc_provider;
 pub mod oidc_store;
 pub mod outbound_mail;
+pub mod outcome;
 pub mod page_cursor;
 pub mod people;
+pub mod platform;
 pub mod read_only_cache;
 pub mod release;
 pub mod request_id;
@@ -30,6 +32,7 @@ pub mod route_guard;
 pub mod scratch_database;
 pub mod secret_wipe;
 mod security_headers;
+pub use security_headers::FrameOrigins;
 pub mod server_secret;
 pub mod signin_throttle;
 #[cfg(any(test, feature = "test-support"))]

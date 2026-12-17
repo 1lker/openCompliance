@@ -26,8 +26,12 @@ import PolicyRecord from "./PolicyRecord";
 import {
   policyListSearch,
   policyRecordSearch,
+  withPolicyEditor,
+  type PolicyRecordEditor,
   type PolicyRecordTarget,
 } from "./policyRoute";
+import { usePolicyEditorRoute } from "./usePolicyEditorRoute";
+import { reachesSection } from "../workspace-session/capabilities";
 import type { TemplateDraft } from "./TemplateDrawer";
 import type { PolicyDetail } from "./transport";
 import { usePolicyRecord } from "./usePolicyRecord";
@@ -37,12 +41,15 @@ export default function PolicyRecordPage({
   access,
   sessionKey,
   target,
+  search,
   onNavigateSearch,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   sessionKey: string;
   target: PolicyRecordTarget;
+  /** The view search the record is open at, which the editor's address is built from. */
+  search: string;
   onNavigateSearch: (nextSearch: string, options?: NavigateSearchOptions) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
@@ -66,6 +73,30 @@ export default function PolicyRecordPage({
       }
     };
   }, [sessionKey, target.policyId]);
+
+  // The editor has an address of its own (`?edit=draft`, `?edit=revision`): Back closes it, a reload and a link open it.
+  const openEditor: PolicyRecordEditor | undefined = vm.action === "edit_draft" ? "draft" : vm.action === "revise" ? "revision" : undefined;
+  const editable = state.kind === "ready" ? state.detail : undefined;
+  usePolicyEditorRoute<PolicyRecordEditor>({
+    wanted: target.editor,
+    open: openEditor,
+    ready: editable !== undefined && vm.canChoose && vm.action === undefined,
+    busy: vm.writing,
+    allowed: (editor) => {
+      if (!editable || !reachesSection(access, "managePolicies")) return false;
+      const isDraft = editable.currentRevision.state === "draft";
+      return editable.policy.retiredAt === null && (editor === "draft" ? isDraft : !isDraft);
+    },
+    start: (editor) => vm.start(editor === "draft" ? "edit_draft" : "revise"),
+    cancel: vm.cancel,
+    navigate: (editor, unwind) => {
+      // The address as it stands, with only the editor's name changed: the step stays inside the verified view.
+      onNavigateSearch(
+        withPolicyEditor(search, editor),
+        editor === undefined ? (unwind ? { back: true, settled: true } : { replace: true, settled: true }) : { replace: false, settled: true },
+      );
+    },
+  });
 
   const backHref = hrefForViewSearch(policyListSearch(listQuery));
   const title = recordTitle ?? t("policies.policy");
@@ -152,12 +183,16 @@ export default function PolicyRecordPage({
       initialTab={target.tab}
       initialStatus={target.status}
       onAccessChange={onAccessChange}
+      onEdit={(editor) => {
+        onNavigateSearch(withPolicyEditor(search, editor), { replace: false, settled: true });
+      }}
       onRouteChange={({ tab, status }) => {
         onNavigateSearch(
           policyRecordSearch(state.detail.policy.id, {
             tab,
             status,
             canonicalPath: target.canonicalPath,
+            editor: target.editor,
           }),
           { replace: true, settled: true },
         );
