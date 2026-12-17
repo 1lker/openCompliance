@@ -1,17 +1,18 @@
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
+import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import { workspaceHref } from "../routes/paths";
 import { reasonText, testEntryResult, testHref } from "../test-catalog/display";
-import type { TestCatalogEntry } from "../test-catalog/transport";
-import { DateText } from "../ui/DateText";
+import { DateText, RelativeTime } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ActionLink, ContentStack, Facts, ListRow, MachineText, PageFailure, PageSlot, Region, Rows, RowSection, RowSections } from "../ui/layout";
+import { ActionLink, ContentStack, Facts, InlineRow, MachineText, PageFailure, PageSlot, Region, RegisterTable, TightStack } from "../ui/layout";
 import { SegmentedBar } from "../ui/SegmentedBar";
-import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
+import { CHECK_RESULT_COLUMN_WIDTH, CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { Notice } from "../ui/states/Notice";
 import { WorkspacePending } from "../WorkspaceFeedback";
@@ -61,40 +62,58 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
   );
 }
 
-type TestGroup = "attention" | "passed" | "other";
+/** Worst result first: what failed, what could not be read in full, what has not run, then what passed. */
+const RESULT_ORDER: readonly CheckResult[] = ["failed", "insufficient_evidence", "not_run", "not_applicable", "passed"];
 
-const TEST_GROUPS: readonly TestGroup[] = ["attention", "passed", "other"];
-/** Up to this many passing tests stay open under the ones that need attention. */
-const OPEN_PASSED_LIMIT = 10;
+type TestRow = { ruleId: string; title: string; result: CheckResult; checkedAt: string | null };
 
-function groupLabel(group: TestGroup) {
-  return group === "attention"
-    ? connectorText("connectors.needsAttention")
-    : group === "passed" ? CHECK_RESULT_FORMS.passed.label : CHECK_RESULT_FORMS.not_run.label;
+/**
+ * A test's title without the connector's own name in front of it: on CrowdStrike Falcon's page "CrowdStrike Falcon
+ * sensor coverage of managed computers" reads "Sensor coverage of managed computers". The page title names the
+ * connector once; a name inside the sentence stays.
+ */
+export function titleWithoutProvider(title: string, provider: string) {
+  if (title.length <= provider.length + 1 || !title.toLowerCase().startsWith(`${provider.toLowerCase()} `)) return title;
+  const rest = title.slice(provider.length + 1);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
-function groupOf(entry: TestCatalogEntry): TestGroup {
-  const result = testEntryResult(entry);
-  return result === "failed" || result === "insufficient_evidence" ? "attention" : result === "passed" ? "passed" : "other";
-}
-
-/** One test: the whole row opens its record on Tests. A group named for its one result (Passed) drops the row's mark. */
-function TestRow({ entry, hasResult }: { entry: TestCatalogEntry; hasResult: boolean }) {
+/** The connector's tests as one compact table (DESIGN.md 4.3): the test, its latest result, how long ago it was checked. */
+function TestsTable({ rows, label }: { rows: readonly TestRow[]; label: string }) {
   const { t } = useTranslation("evidence-connectors");
-  const result = testEntryResult(entry);
-  const checkedAt = latestCheckedAt([entry]);
-  return (
-    <ListRow
-      href={testHref(entry.ruleId)}
-      title={entry.title}
-      status={hasResult && result ? <CheckResultBadge result={result} size="supporting" /> : undefined}
-      meta={(
-        <Text type="supporting" color="secondary">
-          {checkedAt ? <>{t("connectors.checked")}{" "}<DateText value={checkedAt} withTime /></> : t("connectors.noRunYet")}
-        </Text>
-      )}
-    />
+  const title = (row: TestRow) => <Link href={testHref(row.ruleId)} color="inherit">{row.title}</Link>;
+  const checked = (row: TestRow) => (
+    <Text type="supporting" color="secondary">
+      {row.checkedAt ? <RelativeTime value={row.checkedAt} isCompact /> : t("connectors.noRunYet")}
+    </Text>
   );
+  const columns: TableColumn<TestRow>[] = [
+    { key: "test", header: t("providers.common.test"), width: proportional(1, { minWidth: 0 }), renderCell: title },
+    {
+      key: "result",
+      header: t("providers.common.result"),
+      width: pixel(CHECK_RESULT_COLUMN_WIDTH),
+      renderCell: (row) => <CheckResultBadge result={row.result} size="supporting" />,
+    },
+    { key: "checked", header: t("providers.common.checked"), width: pixel(104), align: "end", renderCell: checked },
+  ];
+  const narrowColumns: TableColumn<TestRow>[] = [
+    {
+      key: "test",
+      header: t("providers.common.test"),
+      width: proportional(1),
+      renderCell: (row) => (
+        <TightStack>
+          {title(row)}
+          <InlineRow>
+            <CheckResultBadge result={row.result} size="supporting" />
+            {checked(row)}
+          </InlineRow>
+        </TightStack>
+      ),
+    },
+  ];
+  return <RegisterTable kind="log" aria-label={label} data={rows} idKey="ruleId" columns={columns} narrowColumns={narrowColumns} />;
 }
 
 /** The page's one notice (DESIGN.md pattern 18): says once that nothing here came from a real account. */
@@ -157,17 +176,16 @@ export function ExampleConnectorSummary({ provider, access }: {
   const display = providerDisplay[provider];
   const entries = testsOf(catalog.data.entries, provider);
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
-  const groups: Record<TestGroup, TestCatalogEntry[]> = { attention: [], passed: [], other: [] };
-  for (const entry of entries) groups[groupOf(entry)].push(entry);
-  // A failed test before one that could not be read in full; catalog order within each.
-  groups.attention.sort((a, b) => Number(testEntryResult(b) === "failed") - Number(testEntryResult(a) === "failed"));
-  const count = (result: CheckResult) => entries.filter((entry) => testEntryResult(entry) === result).length;
-  const drawnGroups = TEST_GROUPS.filter((group) => groups[group].length > 0);
-  const rows = (group: TestGroup) => (
-    <Rows aria-label={`${t("connectors.providerTests", { provider: display.label })}: ${groupLabel(group)}`}>
-      {groups[group].map((entry) => <TestRow key={entry.ruleId} entry={entry} hasResult={group !== "passed"} />)}
-    </Rows>
-  );
+  const rows: TestRow[] = entries
+    .map((entry) => ({
+      ruleId: entry.ruleId,
+      title: titleWithoutProvider(entry.title, display.label),
+      result: testEntryResult(entry) ?? "not_run",
+      checkedAt: latestCheckedAt([entry]),
+    }))
+    // Catalog order within each result: `sort` is stable.
+    .sort((a, b) => RESULT_ORDER.indexOf(a.result) - RESULT_ORDER.indexOf(b.result));
+  const count = (result: CheckResult) => rows.filter((row) => row.result === result).length;
 
   return (
     <>
@@ -210,19 +228,7 @@ export function ExampleConnectorSummary({ provider, access }: {
               ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))
                 .filter((segment) => segment.count > 0)}
             />
-            <RowSections>
-              {drawnGroups.map((group) => (
-                <RowSection
-                  key={group}
-                  label={groupLabel(group)}
-                  count={groups[group].length}
-                  // Passing tests need nothing: a long list of them starts folded under the ones that need work.
-                  defaultIsOpen={group !== "passed" || groups.passed.length <= OPEN_PASSED_LIMIT}
-                >
-                  {rows(group)}
-                </RowSection>
-              ))}
-            </RowSections>
+            <TestsTable rows={rows} label={t("connectors.providerTests", { provider: display.label })} />
           </ContentStack>
         )}
       </Region>

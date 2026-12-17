@@ -107,6 +107,8 @@
     "stillActive": "有効のまま",
     "awaitingCompletion": "完了待ち",
     "unverifiedRemoval": "未確認：完了した実行にまだこの人が含まれていません",
+    "unverifiedSystems_one": "接続済みの{{value}}システムは未確認です：完了した実行にまだこの人が含まれていません",
+    "unverifiedSystems_other": "接続済みの{{value}}システムは未確認です：完了した実行にまだこの人が含まれていません",
     "credentialsNotConfirmedRotated": "認証情報のローテーション未確認",
     "removalNotConfirmed": "解除未確認",
     "checklistItem": "チェックリスト項目",

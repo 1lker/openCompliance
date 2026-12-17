@@ -107,6 +107,8 @@
     "stillActive": "Still active",
     "awaitingCompletion": "Awaiting completion",
     "unverifiedRemoval": "Not verified: no complete run lists this person yet",
+    "unverifiedSystems_one": "{{value}} connected system is not verified yet: no complete run lists this person",
+    "unverifiedSystems_other": "{{value}} connected systems are not verified yet: no complete run lists this person",
     "credentialsNotConfirmedRotated": "Credentials not confirmed rotated",
     "removalNotConfirmed": "Removal not confirmed",
     "checklistItem": "Checklist item",
