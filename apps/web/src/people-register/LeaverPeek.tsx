@@ -22,9 +22,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, InlineFacts, PageFailure, Rows, RowSection, RowSections, RowSummary } from "../ui/layout";
-import { protoVariant } from "../connectors/ProtoTestList";
-import { Icon } from "@astryxdesign/core/Icon";
+import { ContentStack, Facts, InlineFacts, PageFailure, Rows, RowSummary } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -227,55 +225,6 @@ export default function LeaverPeek({
   const hasChecklist = record?.items.some((item) => item.kind === "checklist");
   const items = record ? [...record.items].sort((a, b) => order[a.state] - order[b.state]) : [];
 
-  const protoStored = protoVariant("oc-proto-leaver");
-  const proto = protoStored === "a" || protoStored === "b" || protoStored === "c" ? protoStored : null;
-  // Prototype: systems that all read "Connected · Not verified…" say it once.
-  const commonItems = items.filter((item) => item.kind === "connector" && item.evidence === "not_verified" && !item.confirmation);
-  const isCommon = (item: OffboardingItem) => commonItems.length > 1 && commonItems.includes(item);
-  const renderItem = (item: OffboardingItem) => {
-                    const removed = item.state === "on_time" || item.state === "late";
-                    const canConfirm = !removed && !item.confirmation;
-                    const actions = readOnly ? [] : item.confirmation
-                      ? [{ label: t("leaverPeek.withdrawConfirmation"), onClick: () => { setError(""); setOpened({ kind: "withdraw", item }); } }]
-                      : canConfirm
-                        ? [{
-                          label: confirmLabel(item),
-                          onClick: () => {
-                            setError("");
-                            setRemovedOn(todayUtc());
-                            setReference("");
-                            setFile(null);
-                            setOpened({ kind: "confirm", item });
-                          },
-                        }]
-                        : [];
-                    return (
-                      <RowSummary
-                        title={proto && proto !== "a"
-                          ? <Text><bdi>{item.name}</bdi>{item.targetName && <span className="ocp-leaver-name-target">{" · "}<bdi>{item.targetName}</bdi></span>}</Text>
-                          : <Text><bdi>{itemName(item)}</bdi></Text>}
-                        status={proto === "c" ? undefined : <OffboardingStatus entry={item} />}
-                        meta={proto && proto !== "a" && isCommon(item) ? undefined : <InlineFacts items={item.kind === "checklist"
-                          ? [t("leaverPeek.ownedBy", { person: personFact(item.owner) }), <Fragment key="due">{t("leaverPeek.due")} <DateText value={item.deadlineOn} /></Fragment>,
-                            item.ownerEligible ? null : t("leaverPeek.ownerNoLongerEligible"), item.evidenceRequired ? t("leaverPeek.evidenceRequired") : t("leaverPeek.evidenceOptional"), ...proof(item, !readOnly)]
-                          : [KIND_LABEL[item.kind], ...proof(item, !readOnly)]} />}
-                        menu={actions.length > 0
-                          ? <MoreMenu alignment="end" label={t("leaverPeek.actions", { name: itemName(item) })} items={actions} />
-                          : undefined}
-                        keepsMenuSlot={!readOnly}
-                      />
-                    );
-                    };
-  const commonNote = commonItems.length > 1 && (
-    <div className="ocp-leaver-summary">
-      <Icon icon="info" size="sm" color="secondary" />
-      <Text type="supporting" color="secondary">
-        {inlineCount(commonItems.length)} connected systems are not verified yet: no complete run lists this person. Each one clears when its next complete run finds no active account, or when you confirm the removal by hand.
-      </Text>
-    </div>
-  );
-  const STATES_IN_ORDER = ["overdue", "open", "late", "on_time"] as const;
-
   return (
     <>
       <PeekPanel
@@ -330,38 +279,41 @@ export default function LeaverPeek({
                     : t("leaverPeek.noApplicableSystems")}
                 </Text>
               ) : (
-                !proto ? (
                 <Rows aria-label={hasChecklist ? t("leaverPeek.offboardingItems") : t("leaverPeek.systems")}>
-                  {items.map((item) => <Fragment key={item.key}>{renderItem(item)}</Fragment>)}
+                  {items.map((item) => {
+                    const removed = item.state === "on_time" || item.state === "late";
+                    const canConfirm = !removed && !item.confirmation;
+                    const actions = readOnly ? [] : item.confirmation
+                      ? [{ label: t("leaverPeek.withdrawConfirmation"), onClick: () => { setError(""); setOpened({ kind: "withdraw", item }); } }]
+                      : canConfirm
+                        ? [{
+                          label: confirmLabel(item),
+                          onClick: () => {
+                            setError("");
+                            setRemovedOn(todayUtc());
+                            setReference("");
+                            setFile(null);
+                            setOpened({ kind: "confirm", item });
+                          },
+                        }]
+                        : [];
+                    return (
+                      <RowSummary
+                        key={item.key}
+                        title={<Text><bdi>{itemName(item)}</bdi></Text>}
+                        status={<OffboardingStatus entry={item} />}
+                        meta={<InlineFacts items={item.kind === "checklist"
+                          ? [t("leaverPeek.ownedBy", { person: personFact(item.owner) }), <Fragment key="due">{t("leaverPeek.due")} <DateText value={item.deadlineOn} /></Fragment>,
+                            item.ownerEligible ? null : t("leaverPeek.ownerNoLongerEligible"), item.evidenceRequired ? t("leaverPeek.evidenceRequired") : t("leaverPeek.evidenceOptional"), ...proof(item, !readOnly)]
+                          : [KIND_LABEL[item.kind], ...proof(item, !readOnly)]} />}
+                        menu={actions.length > 0
+                          ? <MoreMenu alignment="end" label={t("leaverPeek.actions", { name: itemName(item) })} items={actions} />
+                          : undefined}
+                        keepsMenuSlot={!readOnly}
+                      />
+                    );
+                  })}
                 </Rows>
-                ) : proto === "a" ? (
-                  <ul className="ocp-leaver-list">
-                    {items.map((item) => <li key={item.key}>{renderItem(item)}</li>)}
-                  </ul>
-                ) : proto === "b" ? (
-                  <ContentStack>
-                    {commonNote}
-                    <ul className="ocp-leaver-list" data-density="one-line">
-                      {items.map((item) => <li key={item.key}>{renderItem(item)}</li>)}
-                    </ul>
-                  </ContentStack>
-                ) : (
-                  <ContentStack>
-                    {commonNote}
-                    <RowSections>
-                      {STATES_IN_ORDER.filter((state) => items.some((item) => item.state === state)).map((state) => {
-                        const group = items.filter((item) => item.state === state);
-                        return (
-                          <RowSection key={state} label={<OffboardingStatus entry={group[0]!} />} count={group.length}>
-                            <ul className="ocp-leaver-list" data-density="one-line">
-                              {group.map((item) => <li key={item.key}>{renderItem(item)}</li>)}
-                            </ul>
-                          </RowSection>
-                        );
-                      })}
-                    </RowSections>
-                  </ContentStack>
-                )
               )}
             </PeekBlock>
           </>

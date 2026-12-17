@@ -18,7 +18,6 @@ import { WorkspacePending } from "../WorkspaceFeedback";
 import { intervalText } from "./ScheduleDialog";
 import { exampleInventoryQuery, exampleTestsQuery, INVENTORY_HEALTH, latestCheckedAt, testsOf } from "./exampleConnector";
 import { providerDisplay } from "./providerDisplay";
-import { ProtoTestList, protoVariant, type ProtoVariant } from "./ProtoTestList";
 import type { Connector, ConnectorProvider } from "./transport";
 
 /** An AWS account ID is twelve digits; every other AWS resource the inventory lists is a Region. */
@@ -156,8 +155,6 @@ export function ExampleConnectorSummary({ provider, access }: {
     );
   }
   const display = providerDisplay[provider];
-  const stored = protoVariant("oc-proto-tests");
-  const proto = stored === "a" || stored === "b" || stored === "c" || stored === "d" ? stored as ProtoVariant : null;
   const entries = testsOf(catalog.data.entries, provider);
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
   const groups: Record<TestGroup, TestCatalogEntry[]> = { attention: [], passed: [], other: [] };
@@ -213,19 +210,7 @@ export function ExampleConnectorSummary({ provider, access }: {
               ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))
                 .filter((segment) => segment.count > 0)}
             />
-            {proto ? (
-              <ProtoTestList
-                variant={proto}
-                entries={entries}
-                provider={display.label}
-                groups={drawnGroups.map((group) => ({
-                  key: group,
-                  label: groupLabel(group),
-                  entries: groups[group],
-                  isOpen: group !== "passed" || groups.passed.length <= OPEN_PASSED_LIMIT,
-                }))}
-              />
-            ) : <RowSections>
+            <RowSections>
               {drawnGroups.map((group) => (
                 <RowSection
                   key={group}
@@ -237,7 +222,7 @@ export function ExampleConnectorSummary({ provider, access }: {
                   {rows(group)}
                 </RowSection>
               ))}
-            </RowSections>}
+            </RowSections>
           </ContentStack>
         )}
       </Region>
