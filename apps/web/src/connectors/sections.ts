@@ -7,6 +7,9 @@ import type { ConnectorProvider } from "./transport";
 
 export type ConnectorTabView = "connectors" | "connector-coverage" | "assets";
 
+/** A tab of the Connectors row: one of its views or, for a member without the list, the link to Prowler's page. */
+export type ConnectorOverviewItem = { view: ConnectorTabView | "prowler-scans"; label: string };
+
 export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label: string }[] = [
   { view: "connectors", get label() { return connectorText("connectors.allConnectors"); } },
   { view: "connector-coverage", get label() { return connectorText("connectors.connectorCoverage"); } },
@@ -130,8 +133,17 @@ export function connectorsAreaTitle(view: ConnectorAreaView, access: WorkspaceAc
     : undefined;
 }
 
+/**
+ * The member's Connectors tabs. Prowler's page is reached from its row on All connectors; a member who may open that
+ * page and not the list (program management without workspace administration) keeps a Prowler tab as their way in.
+ */
 export function visibleConnectorOverviewItems(
   access: WorkspaceAccess | undefined,
-): readonly { view: ConnectorTabView; label: string }[] {
-  return access ? CONNECTOR_OVERVIEW_ITEMS.filter((item) => !isRoleRestricted(access, item.view)) : [];
+): readonly ConnectorOverviewItem[] {
+  if (!access) return [];
+  const items: ConnectorOverviewItem[] = CONNECTOR_OVERVIEW_ITEMS.filter((item) => !isRoleRestricted(access, item.view));
+  if (isRoleRestricted(access, "connectors") && !isRoleRestricted(access, FILE_IMPORT_VIEW)) {
+    items.push({ view: FILE_IMPORT_VIEW, label: connectorText("connectors.prowler") });
+  }
+  return items;
 }

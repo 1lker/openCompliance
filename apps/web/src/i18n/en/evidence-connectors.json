@@ -749,6 +749,7 @@
     "fileImport": "File import",
     "awsScanReports": "AWS scan reports",
     "lastScanLabel": "Last scan",
+    "noScansImported": "No scans imported",
     "assets": "Assets",
     "connectors": "Connectors",
     "awsSettings": "AWS_* settings",

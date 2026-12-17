@@ -749,6 +749,7 @@
     "fileImport": "Dosya ile aktarılır",
     "awsScanReports": "AWS tarama raporları",
     "lastScanLabel": "Son tarama",
+    "noScansImported": "İçe aktarılmış tarama yok",
     "assets": "Varlıklar",
     "connectors": "Entegrasyonlar",
     "awsSettings": "AWS_* ayarları",

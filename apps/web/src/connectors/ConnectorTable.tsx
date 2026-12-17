@@ -225,9 +225,11 @@ function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; 
 /** When the connector last ran completely, or last ran where its own screen does not say whether it was complete. */
 function lastRunFact(row: ConnectorListRow): ReactNode {
   if (row.kind === "file_import") {
-    return row.read.status === "ready" && row.read.lastImportAt !== null
+    if (row.read.status !== "ready") return undefined;
+    // Listed with the connected ones before a first import too, so the row says that nothing was imported yet.
+    return row.read.lastImportAt !== null
       ? <>{connectorText("connectors.lastScanLabel")} <DateText value={row.read.lastImportAt} /></>
-      : undefined;
+      : connectorText("connectors.noScansImported");
   }
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
@@ -479,7 +481,8 @@ export default function ConnectorTable({
       const lastImport = fileImport && row.read.status === "ready" ? row.read.lastImportAt : null;
       const detailTitle = detail ? [detail.title, detail.note].filter(Boolean).join(" · ")
         : lastRun ? t("connectors.lastRunDate", { date: formatDate(lastRun) })
-          : lastImport ? `${connectorText("connectors.lastScanLabel")} ${formatDate(lastImport)}` : undefined;
+          : lastImport ? `${connectorText("connectors.lastScanLabel")} ${formatDate(lastImport)}`
+            : fileImport && row.read.status === "ready" ? connectorText("connectors.noScansImported") : undefined;
       const effort = fileImport ? connectorText("connectors.noCredentialsRequired") : connectionEffort[row.provider];
       const summary = supportingText(row);
       const summaryTone = row.kind === "own" && row.read.status === "ready" ? row.read.connection.summaryTone : undefined;
