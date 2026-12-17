@@ -19,7 +19,7 @@ function option(person: Manager) {
 
 export default function ManagerDialog({ access, person, onClose, onScopeError }: {
   access: WorkspaceAccess;
-  person: RegisterPerson;
+  person: Pick<RegisterPerson, "id" | "displayName" | "manager">;
   onClose: () => void;
   onScopeError: (failure: unknown) => void;
 }) {
@@ -30,7 +30,8 @@ export default function ManagerDialog({ access, person, onClose, onScopeError }:
   const save = useMutation({
     mutationFn: () => setManager(access, person.id, manager?.id ?? null, withRequestTimeout(new AbortController().signal)),
     onSuccess: () => {
-      void client.invalidateQueries({ queryKey: peopleKeys.all(access) });
+      void client.invalidateQueries({ queryKey: peopleKeys.people(access) });
+      void client.invalidateQueries({ queryKey: peopleKeys.chart(access) });
       toast.done(manager ? t("managerDialog.managerUpdated") : t("managerDialog.managerRemoved"));
       onClose();
     },
