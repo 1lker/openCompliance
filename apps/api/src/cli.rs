@@ -79,16 +79,7 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     if arguments == ["--print-openapi"] {
-        if command.is_some() {
-        let deployment = crate::deployment::Settings::read();
-        if deployment.mode == "invalid" {
-            return Err(config::invalid("OPEN_COMPLIANCE_DEPLOYMENT_MODE").into());
-        }
-        if deployment.mode == "multi" && matches!(command, Some(AccessCommand::SetupLink)) {
-            return Err(io::Error::other("setup-link is unavailable in multi mode").into());
-        }
-    }
-    test_catalog::ensure_shipped_valid()?;
+        test_catalog::ensure_shipped_valid()?;
         println!("{}", openapi::format_contract_pretty(openapi::contract()?)?);
         return Ok(());
     }

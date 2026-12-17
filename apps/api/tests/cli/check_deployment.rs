@@ -50,7 +50,12 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         assert_ne!(exit, 0);
         assert!(stderr.contains("OPEN_COMPLIANCE_"), "{stderr}");
         let output = format!("{report}{stdout}{stderr}");
-        for private in [path, &material, "unknown-private-value", "missing-private-file"] {
+        for private in [
+            path,
+            &material,
+            "unknown-private-value",
+            "missing-private-file",
+        ] {
             assert!(!output.contains(private));
         }
     }

@@ -957,9 +957,16 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
                 for (member, cookie) in sessions {
                     let who = &member.member_id;
                     let answer = call(app, route, Some(cookie)).await;
-                    let foreign = if &member.workspace_id == left { right } else { left };
+                    let foreign = if &member.workspace_id == left {
+                        right
+                    } else {
+                        left
+                    };
                     if String::from_utf8_lossy(&answer.raw).contains(foreign)
-                        || answer.location.as_ref().is_some_and(|url| url.contains(foreign))
+                        || answer
+                            .location
+                            .as_ref()
+                            .is_some_and(|url| url.contains(foreign))
                     {
                         route_failures.push(format!(
                             "{} {}: returned the other workspace to {who}",

@@ -47,7 +47,11 @@ impl Settings {
         if self.signup == "invalid" {
             return Err(config::invalid(SIGNUP));
         }
-        let key = config::secret_file_wiped(&|name| env::var(name).ok(), KEY_FILE)?;
+        let path = env::var(KEY_FILE).map_err(|_| config::invalid(KEY_FILE))?;
+        if !std::fs::metadata(&path).is_ok_and(|file| file.is_file() && file.len() <= 258) {
+            return Err(config::invalid(KEY_FILE));
+        }
+        let key = config::secret_file_wiped(&|_| Some(path.clone()), KEY_FILE)?;
         if !(32..=256).contains(&key.len()) || !key.as_bytes().iter().all(u8::is_ascii_graphic) {
             return Err(config::invalid(KEY_FILE));
         }
