@@ -159,16 +159,16 @@
       "libraryItemId": "access-review/access-review-records"
     },
     {
-      "key": "access-registry-q4-status",
-      "title": "Package registry Q4 supporting evidence tracker",
-      "source": "evidence/access/access-registry-q4-status.csv",
-      "output": "access-registry-q4-status.xlsx",
+      "key": "backup-jobs-dec",
+      "title": "December backup job review",
+      "source": "evidence/operations/backup-jobs-dec.csv",
+      "output": "backup-jobs-dec.xlsx",
       "render": "xlsx",
       "classification": "internal",
       "ownerRole": "operator",
       "kind": "register",
-      "starterEntry": "access-review",
-      "libraryItemId": "access-review/access-review-records"
+      "starterEntry": "backups",
+      "libraryItemId": "backups/backup-job-logs"
     },
     {
       "key": "join-auditor",
