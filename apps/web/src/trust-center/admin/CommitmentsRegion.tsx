@@ -75,6 +75,7 @@ function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
       title={commitment ? t("commitment.edit") : t("commitment.add")}
       subtitle={t("visible")}
       submitLabel={commitment ? t("commitment.save") : t("commitment.add")}
+      cancelLabel={t("cancel")}
       isSubmitting={busy}
       error={error || undefined}
       onClose={onClose}
@@ -256,6 +257,7 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
             description={t("commitment.removeHint", { title: commitment.title })}
             error={error || undefined}
             actionLabel={error ? t("retry") : t("commitment.removeAction")}
+            cancelLabel={t("cancel")}
             actionVariant="destructive"
             isBusy={busy}
             onConfirm={() => void remove()}
