@@ -46,8 +46,10 @@ pub struct Report {
     pub problems: Vec<String>,
     /// Lines describing what was not checked or is not in the package.
     pub notes: Vec<String>,
-    /// Whether the signing key matched the fingerprint the auditor supplied.
+    /// Whether the Ed25519 key matched the fingerprint the auditor supplied.
     pub origin_checked: bool,
+    /// A valid ML-DSA signature was present without an independently supplied fingerprint.
+    ml_dsa_unpinned: bool,
 }
 
 impl Report {
@@ -69,7 +71,12 @@ impl Report {
         for line in &self.problems {
             let _ = writeln!(out, "Problem: {}", printable(line));
         }
-        if self.passed() && self.origin_checked {
+        if self.passed() && self.origin_checked && self.ml_dsa_unpinned {
+            let _ = writeln!(
+                out,
+                "Result: the package is intact. Only the {ALGORITHM} signature was verified against a named key. The {ML_ALGORITHM} key was not checked against a fingerprint."
+            );
+        } else if self.passed() && self.origin_checked {
             let _ = writeln!(
                 out,
                 "Result: the package is intact and was signed by the key you named."
@@ -286,6 +293,7 @@ pub(super) fn verify_with_pins(
                         "origin: the {ML_ALGORITHM} key matches the fingerprint you supplied"
                     ));
                 } else {
+                    report.ml_dsa_unpinned = true;
                     report.notes.push(format!(
                         "{ML_ALGORITHM} origin NOT checked: no --ml-dsa-fingerprint was given. Compare {computed} with the fingerprint the workspace operator gave you."
                     ));
