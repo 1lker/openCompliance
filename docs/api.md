@@ -8,7 +8,7 @@ A script or internal tool reads the workspace through the versioned API under `/
 curl -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" http://127.0.0.1:3000/api/v1/status
 ```
 
-The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's checks passed, failed or lack evidence, and when the latest was checked. A token reaches only the routes its scopes name, and no route that takes a session. A missing, unknown, expired or revoked token is refused with `401` and a scope the token lacks with `403 scope_not_granted`. Activity records each token's creation, use, refusal and revocation under its name, never its value.
+The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's current checks passed, failed or lack evidence, and when the latest was checked. A current check is the latest run of a rule on a target, or a self-reported check; earlier runs of the same rule on the same target stay on Evidence and are not counted, so the totals do not grow with every scheduled run. A token reaches only the routes its scopes name, and no route that takes a session. A missing, unknown, expired or revoked token is refused with `401` and a scope the token lacks with `403 scope_not_granted`. Activity records each token's creation, use, refusal and revocation under its name, never its value.
 
 Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form starts with, in days from today (30 when unset), and `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` to the latest expiry a new token may have (366 when unset); a later one is refused with `422 expiry_too_late`. The maximum applies separately to every replacement. A service account with `rotate_token` can renew indefinitely. A token stops working at the start of its expiry date, UTC. Set `OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE` to how many requests one token may make in a minute (60 when unset); past it the token is refused with `429 rate_limited` and a `Retry-After` header. Each is a whole number from 1 to 2147483647, the default no greater than the maximum, and the maximum short enough that today plus its days falls on or before 9999-12-31, the last date the API can write; any other value stops the server at startup. A revoked or expired token's refusals count in a minute of their own, so its first refusal is always recorded.
 
@@ -39,6 +39,15 @@ Send the current bearer token to `POST /api/v1/service-account/tokens` with `exp
 If the response is lost, repeat the same request with the **original bearer token**, identical request ID and expiry within five minutes, before the original expiry. Only the immediate, still-active replacement can be recovered. The server reconstructs the same secret using a separate key derived from `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` and verifies its digest without storing the value or the request ID. Replicas must share that key for recovery. If the file is unset, a random process key allows retries only on the same running server. Restarting that server or changing the configured key ends pending recovery but leaves issued tokens valid. Recovery does not rotate again. Without a request ID or after that window, revoke the account and provision another if the replacement is lost.
 
 For evidence uploads, custom rule results, record writes and change records, reuse the same `Idempotency-Key` and payload across a rotation to retrieve the original result.
+
+## Embedded sign-in
+
+A workspace administrator can grant `embed_sign_in` to a dedicated service account or personal token. This scope lets an integration sign in as an existing member, including an administrator. Keep it separate from routine automation. The original grantor still needs member administration rights.
+
+1. Obtain the public [browser challenge](embedding.md#embed-a-workspace-screen). From the backend, call `POST /api/v1/embed-links` with `memberId`, `origin` and `challenge`. Choose the member and origin from the signed-in customer’s server-side mapping. A missing member and a member outside this workspace give the same 404.
+2. Send the returned JSON object containing `secret` directly to `POST /api/v1/embed-links/redeem` with the same bearer token. Never send this object to a browser or put it in a URL, trace or log. Only its digest is stored. A 204 authorizes one browser exchange. Unknown, expired and reused links give the same 404. Start again with a new challenge after a failure.
+
+The whole exchange must finish within 60 seconds. Activity attributes issuance, redemption and refused link requests to the authenticated token or service account. Revocation and sign-in policy are checked again before creating the browser session.
 
 ## List and select frameworks
 

@@ -42,7 +42,12 @@ fn each_change_tool_admits_whom_its_route_admits() {
             .filter(|route| route.method == method && unnamed(&route.path) == unnamed(path))
             .map(|route| route.requirement)
             .collect();
-        assert_eq!(registered, [Requirement::Members(admits)], "{name}");
+        let expected = if admits == crate::route_guard::ADMINISTER {
+            Requirement::DirectMembers(admits)
+        } else {
+            Requirement::Members(admits)
+        };
+        assert_eq!(registered, [expected], "{name}");
     }
 }
 

@@ -26,6 +26,8 @@ import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NotificationsAction } from "./notifications/NotificationsView";
 import { useNotifications } from "./notifications/useNotifications";
 import { AdminInstallationNotice } from "./recovery/InstallationIdentityNotice";
+import { embeddedParent, embeddedHref } from "./routes/embedded";
+import { EmbeddedScreen } from "./ui/layout/EmbeddedScreen";
 import { isPublicPagePath } from "./routes/paths";
 import { isSettingsDialogView, workspaceSectionId } from "./settings/sections";
 import SettingsShell from "./settings/SettingsShell";
@@ -178,6 +180,10 @@ function WorkspaceApp({
     onOwnPageHeader: setScreenOwnsHeader,
   };
 
+  const routeSearch = new URL(session.locationHref, window.location.origin).search;
+  const parent = embeddedParent(access, routeSearch);
+  // A framed document must never replace an expired session with the ordinary sign-in form.
+  if (window.parent !== window && new URLSearchParams(routeSearch).get("embed") === "1" && !access) return null;
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <EntryPending view={notFound ? undefined : view} />;
   }
@@ -286,8 +292,8 @@ function WorkspaceApp({
       {signOutState.error && (
         <Notice status="error" title={signOutState.error} />
       )}
-      <ExampleRoleNotice />
-      {access && access.workspaceId !== "demo" && !notFound && !needsStartRedirect && !roleRestricted
+      {!parent && <ExampleRoleNotice />}
+      {!parent && access && access.workspaceId !== "demo" && !notFound && !needsStartRedirect && !roleRestricted
         && !verifyingNavigation && !hideProtectedContent
         && !(protectedView && (state.kind === "loading" || state.kind === "denied" || state.kind === "error"))
         && reachesSection(access, "installationIdentity") && (
@@ -310,6 +316,15 @@ function WorkspaceApp({
       )}
     </>
   );
+
+  if (parent) {
+    if (!embeddedHref(session.locationHref)) return null;
+    return (
+      <EmbeddedScreen parent={parent} href={session.locationHref} banners={shellBanners}>
+        <ShellActionsContext.Provider value={shellActions}>{content}</ShellActionsContext.Provider>
+      </EmbeddedScreen>
+    );
+  }
 
   // The first sign-in flow takes the whole window over Home: the shell comes back when it closes.
   if (access && view === "overview" && !notFound && !needsStartRedirect && !roleRestricted && !verifyingNavigation

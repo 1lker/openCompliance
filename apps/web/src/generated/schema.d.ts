@@ -6293,6 +6293,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/embed/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["finishEmbedChallenge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/embed/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["startEmbedChallenge"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/evidence-forms": {
         parameters: {
             query?: never;
@@ -12141,6 +12173,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/embed-links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["issueEmbedLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/embed-links/redeem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["redeemEmbedLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/evidence": {
         parameters: {
             query?: never;
@@ -13462,6 +13526,22 @@ export interface paths {
         };
         get: operations["readWorkspaceFavicon"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace/frame-origins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getFrameOrigins"];
+        put: operations["setFrameOrigins"];
         post?: never;
         delete?: never;
         options?: never;
@@ -14800,7 +14880,7 @@ export interface components {
          * @description What a token may do. Each token route requires one; a token holds one or more.
          * @enum {string}
          */
-        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token" | "manage_frameworks" | "write_controls" | "write_risks" | "write_policies" | "write_vendors" | "write_tasks" | "manage_webhooks";
+        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token" | "manage_frameworks" | "write_controls" | "write_risks" | "write_policies" | "write_vendors" | "write_tasks" | "embed_sign_in" | "manage_webhooks";
         /**
          * @description Whether a token still works, as the server's clock decides it.
          * @enum {string}
@@ -17767,7 +17847,8 @@ export interface components {
             passed: number;
             /**
              * Format: int64
-             * @description Every check, whatever its result, not applicable included.
+             * @description Every current check, whatever its result, not applicable included: the latest run of
+             *     each rule on each target, and every self-reported check. Earlier runs are not counted.
              */
             total: number;
         };
@@ -22520,6 +22601,14 @@ export interface components {
             checks: components["schemas"]["EmailCheck"][];
             state: components["schemas"]["SignalState"];
         };
+        EmbedLink: {
+            secret: string;
+        };
+        EmbedRequest: {
+            challenge: string;
+            memberId: string;
+            origin: string;
+        };
         /** @enum {string} */
         EmergencyApprovalStatus: "not_applicable" | "pending" | "overdue" | "approved" | "approved_on_time" | "approved_late" | "rejected";
         EndPolicyDirectoryExclusion: {
@@ -24385,6 +24474,13 @@ export interface components {
             controls: components["schemas"]["FormControl"][];
             /** Format: date */
             evidenceOn: string;
+        };
+        FrameSettings: {
+            origins: string[];
+        };
+        FrameSettingsView: {
+            access: components["schemas"]["Member"];
+            origins: string[];
         };
         /** @enum {string} */
         Framework: "soc2" | "iso27001" | "nist_csf" | "cis_controls";
@@ -29344,6 +29440,7 @@ export interface components {
             customRoleName?: string;
             /** @description The member's display name, else their contact email; left out when they have neither. */
             displayName?: string;
+            embeddedOrigin?: string;
             memberId: string;
             /** @description Left out for an external member, who holds none. */
             presets?: components["schemas"]["Preset"][];
@@ -31856,14 +31953,23 @@ export interface components {
         Overview: {
             access?: components["schemas"]["Member"] | null;
             collectionPause?: components["schemas"]["CollectionPauseNotice"] | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks that failed.
+             */
             failed: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks that lack evidence.
+             */
             insufficientEvidence: number;
             /** Format: date-time */
             latestCheckedAt: string | null;
             nextAuditMilestone?: components["schemas"]["NextAuditMilestone"] | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks that passed.
+             */
             passed: number;
             recentChecks: components["schemas"]["CheckSummary"][];
             /**
@@ -31877,7 +31983,12 @@ export interface components {
              * @description Distinct Google Workspace tenants among checks.
              */
             tenantCount: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks, whatever their result: the latest run of each rule on each target and
+             *     every self-reported check. An earlier run of the same rule on the same target stays on
+             *     Evidence and is not counted here, so the totals do not grow with each scheduled run.
+             */
             total: number;
         };
         /**
@@ -43759,7 +43870,7 @@ export interface components {
             roles: components["schemas"]["CustomRole"][];
         };
         WorkspaceStatus: {
-            /** @description The workspace's checks by their latest recorded result. */
+            /** @description The workspace's current checks by their result. */
             checks: components["schemas"]["CheckTotals"];
         };
         WriteAdHocTask: {
@@ -52564,6 +52675,8 @@ export interface operations {
                 provider?: string;
                 /** @description Repository or target name to keep, ignoring case and surrounding whitespace. */
                 repository?: string;
+                /** @description true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too. */
+                current?: boolean;
                 /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
                 afterCheckedAt?: string;
                 /** @description Copy id from nextCursor. Requires afterCheckedAt. */
@@ -75427,6 +75540,75 @@ export interface operations {
             };
         };
     };
+    finishEmbedChallenge: {
+        parameters: {
+            query: {
+                workspace: string;
+                origin: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Awaiting redemption */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Embedded session started */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    startEmbedChallenge: {
+        parameters: {
+            query: {
+                workspace: string;
+                origin: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Browser challenge */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/html": string;
+                };
+            };
+            /** @description Unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     submitEvidenceForm: {
         parameters: {
             query?: never;
@@ -87419,7 +87601,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone */
+            /** @description Totals for the authorized current checks (the latest run of each rule on each target and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -107300,6 +107482,124 @@ export interface operations {
             };
         };
     };
+    issueEmbedLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbedRequest"];
+            };
+        };
+        responses: {
+            /** @description Single-use backend secret, valid for at most sixty seconds */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmbedLink"];
+                };
+            };
+            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Member or origin unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    redeemEmbedLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmbedLink"];
+            };
+        };
+        responses: {
+            /** @description Authorized the bound browser */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A current API token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Link unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     createTokenEvidence: {
         parameters: {
             query?: never;
@@ -109508,7 +109808,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description How many of the token's workspace's checks have each result, and when the latest was checked. Recorded in Activity under the token's name */
+            /** @description How many of the token's workspace's current checks (the latest run of each rule on each target and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -115828,6 +116128,95 @@ export interface operations {
             };
             /** @description The logo could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getFrameOrigins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Allowed HTTPS origins */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameSettingsView"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setFrameOrigins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FrameSettings"];
+            };
+        };
+        responses: {
+            /** @description Saved origins */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameSettingsView"];
+                };
+            };
+            /** @description Expected exact HTTPS origins */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Administrator required; or the route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1,6 +1,6 @@
 //! Route registrations for this feature module.
 
-use open_compliance_core::route_guard::Requirement::Members;
+use open_compliance_core::route_guard::Requirement::{DirectMembers, Members};
 use open_compliance_core::route_guard::{self, ADMINISTER, ApiRoutes};
 
 use crate::microsoft_defender_endpoint;
@@ -17,14 +17,14 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/connectors/microsoft-defender-endpoint/runs",
             route_guard::post_collecting(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 microsoft_defender_endpoint::routes::run_now,
             ),
         )
         .route(
             "/connectors/microsoft-defender-endpoint/schedule",
             route_guard::post(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 microsoft_defender_endpoint::routes::configure_schedule,
             ),
         )

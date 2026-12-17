@@ -14,6 +14,8 @@ export type EvidenceFilters = {
   result: CheckStatus | null;
   provider: CheckSource["provider"] | null;
   repository: string | null;
+  /** Only the latest run of each rule on each target, which Home's totals count; absent, earlier runs too. */
+  latest: boolean;
 };
 
 export const EMPTY_EVIDENCE_FILTERS: EvidenceFilters = {
@@ -21,6 +23,7 @@ export const EMPTY_EVIDENCE_FILTERS: EvidenceFilters = {
   result: null,
   provider: null,
   repository: null,
+  latest: false,
 };
 
 /** The Evidence position kept in the URL: active filters, the page cursor, the opened check, and an optional follow-up deep-link. */
@@ -37,6 +40,8 @@ const SEARCH_PARAM = "q";
 const RESULT_PARAM = "result";
 const PROVIDER_PARAM = "provider";
 const REPOSITORY_PARAM = "repository";
+const RUNS_PARAM = "runs";
+const LATEST_RUNS = "latest";
 const FOLLOW_UP_ID = /^[1-9][0-9]*$/;
 
 export function parseEvidenceRoute(search: string): EvidenceRoute {
@@ -56,25 +61,28 @@ export function parseEvidenceRoute(search: string): EvidenceRoute {
   const provider = isConnectorProvider(rawProvider) ? rawProvider : null;
   const rawRepository = params.get(REPOSITORY_PARAM)?.trim() ?? "";
   const repository = rawRepository !== "" && !rawRepository.includes("\0") ? rawRepository : null;
-  return { cursor, checkId: params.get("check"), followUpId, q, result, provider, repository };
+  const latest = params.get(RUNS_PARAM) === LATEST_RUNS;
+  return { cursor, checkId: params.get("check"), followUpId, q, result, provider, repository, latest };
 }
 
 export function hasActiveEvidenceFilters(filters: EvidenceFilters): boolean {
   return filters.q.trim() !== ""
     || filters.result !== null
     || filters.provider !== null
-    || filters.repository !== null;
+    || filters.repository !== null
+    || filters.latest;
 }
 
 /** Names the page `cursor` and active filters read, so two reads of one page can be told from another page or filter. */
 export function pageKey(
-  route: Pick<EvidenceRoute, "cursor" | "q" | "result" | "provider" | "repository">,
+  route: Pick<EvidenceRoute, "cursor" | "q" | "result" | "provider" | "repository" | "latest">,
 ): string {
   return JSON.stringify([
     route.q.trim(),
     route.result,
     route.provider,
     route.repository,
+    route.latest,
     route.cursor?.checkedAt ?? null,
     route.cursor?.id ?? null,
   ]);
@@ -99,6 +107,7 @@ export function evidencePageSearch(
   if (filters.result) params.set(RESULT_PARAM, filters.result);
   if (filters.provider) params.set(PROVIDER_PARAM, filters.provider);
   if (filters.repository) params.set(REPOSITORY_PARAM, filters.repository);
+  if (filters.latest) params.set(RUNS_PARAM, LATEST_RUNS);
   if (cursor) {
     params.set(CURSOR_TIME, cursor.checkedAt);
     params.set(CURSOR_ID, cursor.id);

@@ -263,6 +263,8 @@
     "result": "Result",
     "connector": "Connector",
     "filterChecksByResultAndConnector": "Filter checks by result and connector",
+    "runs": "Runs",
+    "latestRuns": "Latest run only",
     "documents": "Documents",
     "requests": "Requests",
     "evidenceSections": "Evidence sections",

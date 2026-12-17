@@ -1,7 +1,7 @@
 //! HTTP handlers for `people-joins` status, pre-employment screening imports, training completion
 //! imports, synchronous rule evaluation, and run receipt retrieval.
 //!
-//! All five routes are registered behind `route_guard` (`Members(ADMINISTER)`). Upload routes
+//! All routes require workspace administration. Writes require direct sign-in. Upload routes
 //! parse strictly whitelisted CSV or structured fields in memory and persist only sanitized rows
 //! — never raw CSV bytes, report contents, or personal PII.
 
