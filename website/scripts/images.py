@@ -13,11 +13,13 @@ TARGET = Path("website/assets/images")
 FULL_WIDTHS = (1440, 2880)
 # name: (left, top, right, bottom) in CSS pixels of the 1440x900 screenshot
 CROPS = {
-    "home": (380, 15, 1320, 620),
-    "evidence": (380, 130, 1320, 730),
-    "controls": (380, 15, 1320, 545),
-    "frameworks": (380, 15, 1320, 600),
+    "home": (268, 66, 1420, 807),
+    "evidence": (374, 70, 1314, 670),
+    "controls": (374, 70, 1314, 600),
+    "frameworks": (374, 70, 1314, 655),
 }
+# Every crop is saved 940 CSS pixels wide (and at twice that), whatever width its box has.
+DETAIL_WIDTH = 940
 
 TARGET.mkdir(parents=True, exist_ok=True)
 
@@ -41,6 +43,7 @@ for png in (SOURCE / f"{name}.png" for name in SCREENS):
     if png.stem in CROPS:
         box = tuple(round(v * scale) for v in CROPS[png.stem])
         crop = image.crop(box)
-        save(crop, f"{png.stem}-detail-{crop.width}")
-        half = crop.resize((crop.width // 2, crop.height // 2), Image.LANCZOS)
-        save(half, f"{png.stem}-detail-{half.width}")
+        for width in (DETAIL_WIDTH * 2, DETAIL_WIDTH):
+            height = round(crop.height * width / crop.width)
+            sized = crop if crop.width == width else crop.resize((width, height), Image.LANCZOS)
+            save(sized, f"{png.stem}-detail-{width}")

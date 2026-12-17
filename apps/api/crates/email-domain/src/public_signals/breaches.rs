@@ -1,0 +1,210 @@
+//! Public breach notices for a domain, from Have I Been Pwned's breach catalogue: the one request
+//! is `GET /api/v3/breaches?Domain=<domain>`, which needs no key. The catalogue is licensed
+//! CC BY 4.0, so every place that shows a notice names Have I Been Pwned and links to it. A domain
+//! is asked for when an operator adds it, and then by a read or a review at most once a minute.
+//!
+//! A notice is a fact with the time it was read: which breach the catalogue lists for the domain,
+//! its date, how many accounts and which kinds of data. It is never a rating, and it is not
+//! counted among the signals. Only those fields are kept: never the catalogue's HTML description.
+
+use std::{io, time::Duration};
+
+use chrono::{DateTime, NaiveDate, Utc};
+use open_compliance_core::{
+    config::invalid_setting,
+    net_guard::{self, HttpGuardPolicy},
+};
+use reqwest::{Url, header};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use super::Lookup;
+
+const CATALOGUE: &str = "https://haveibeenpwned.com/api/v3/breaches";
+
+/// How long the catalogue may take. Shorter than a review's read budget, so a slow catalogue
+/// leaves the notices unread and never costs the domain's other signals.
+const BUDGET: Duration = Duration::from_secs(3);
+
+/// The most of the answer read; one breach is about two kilobytes.
+const MAX_BYTES: usize = 256 * 1024;
+
+const MAX_NOTICES: usize = 20;
+const MAX_DATA_CLASSES: usize = 30;
+const MAX_TEXT: usize = 120;
+
+/// The setting that keeps vendor domains from the catalogue.
+pub const SETTING: &str = "OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES";
+
+/// Whether the catalogue may be asked, from [`SETTING`]'s value: yes when it is not set. Any other
+/// word is refused, so a mistyped "off" stops the server and never sends a domain out.
+pub fn enabled(value: Option<&str>) -> io::Result<bool> {
+    match value.map(|raw| raw.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("" | "on" | "true" | "1") => Ok(true),
+        Some("off" | "false" | "0") => Ok(false),
+        Some(_) => Err(invalid_setting(SETTING, "must be on or off")),
+    }
+}
+
+/// One breach the catalogue lists for the domain.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct BreachNotice {
+    /// The catalogue's title for the breach.
+    pub title: String,
+    /// The day the breach happened, as the catalogue states it.
+    pub breach_date: NaiveDate,
+    /// When the catalogue listed the breach.
+    pub listed_at: DateTime<Utc>,
+    /// How many accounts the catalogue counts in the breach.
+    pub accounts: i64,
+    /// The kinds of data exposed, in the catalogue's words, such as `Email addresses`.
+    pub data_classes: Vec<String>,
+    /// False when the catalogue could not verify the breach.
+    pub verified: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Listed {
+    title: String,
+    domain: String,
+    breach_date: NaiveDate,
+    added_date: DateTime<Utc>,
+    pwn_count: i64,
+    #[serde(default)]
+    data_classes: Vec<String>,
+    #[serde(default)]
+    is_verified: bool,
+    #[serde(default)]
+    is_fabricated: bool,
+    #[serde(default)]
+    is_spam_list: bool,
+}
+
+/// Text the record may show: trimmed, with no control characters, at most [`MAX_TEXT`] long.
+fn text(raw: &str) -> Option<String> {
+    let kept: String = raw
+        .trim()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_TEXT)
+        .collect();
+    (!kept.is_empty()).then_some(kept)
+}
+
+/// The domain the catalogue is asked about: a `www.` name is the site of its parent.
+fn site(domain: &str) -> &str {
+    domain.strip_prefix("www.").unwrap_or(domain)
+}
+
+/// The notices in a catalogue answer for `domain`, newest breach first, or `None` when the answer
+/// is not the catalogue's JSON. Entries for another domain, fabricated breaches and spam lists
+/// are left out: none of them is a breach of this domain.
+pub fn parse(body: &str, domain: &str) -> Option<Vec<BreachNotice>> {
+    let listed: Vec<Listed> = serde_json::from_str(body).ok()?;
+    let mut notices: Vec<BreachNotice> = listed
+        .into_iter()
+        .filter(|item| {
+            item.domain.eq_ignore_ascii_case(site(domain))
+                && !item.is_fabricated
+                && !item.is_spam_list
+                && item.pwn_count >= 0
+        })
+        .filter_map(|item| {
+            Some(BreachNotice {
+                title: text(&item.title)?,
+                breach_date: item.breach_date,
+                listed_at: item.added_date,
+                accounts: item.pwn_count,
+                data_classes: item
+                    .data_classes
+                    .iter()
+                    .filter_map(|class| text(class))
+                    .take(MAX_DATA_CLASSES)
+                    .collect(),
+                verified: item.is_verified,
+            })
+        })
+        .collect();
+    notices.sort_by(|a, b| {
+        b.breach_date
+            .cmp(&a.breach_date)
+            .then_with(|| a.title.cmp(&b.title))
+    });
+    notices.truncate(MAX_NOTICES);
+    Some(notices)
+}
+
+/// The notices the catalogue lists for `domain`: empty when it lists none, `None` when the
+/// catalogue could not be read, so nothing is claimed.
+pub(super) async fn read(domain: &str, lookup: &Lookup) -> Option<Vec<BreachNotice>> {
+    tokio::time::timeout(BUDGET, fetch(domain, lookup))
+        .await
+        .ok()?
+}
+
+async fn fetch(domain: &str, lookup: &Lookup) -> Option<Vec<BreachNotice>> {
+    let url = Url::parse_with_params(CATALOGUE, [("Domain", site(domain))]).ok()?;
+    let target = net_guard::resolve_and_validate_http_url_with_lookup(
+        url.as_str(),
+        HttpGuardPolicy::default(),
+        |host, port| lookup(host, port),
+    )
+    .await
+    .ok()?;
+    let mut response = target
+        .build_client()
+        .ok()?
+        .get(target.url().clone())
+        .header(header::ACCEPT, "application/json")
+        .send()
+        .await
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if bytes.len() + chunk.len() > MAX_BYTES {
+            return None;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    parse(std::str::from_utf8(&bytes).ok()?, domain)
+}
+
+/// Called from the security.txt parsing test: the catalogue's answer is untrusted, so only
+/// breaches of the asked domain are kept, and only as plain facts.
+#[cfg(test)]
+pub(super) fn notices_keep_only_real_breaches_of_the_asked_domain() {
+    let body = r#"[
+      {"Name":"Old","Title":"Vendor (2019)","Domain":"vendor.example","BreachDate":"2019-03-01",
+       "AddedDate":"2019-04-02T00:00:00Z","PwnCount":120,"Description":"<a href=\"x\">html</a>",
+       "DataClasses":["Email addresses","Pass\u0007words"],"IsVerified":true},
+      {"Name":"New","Title":"Vendor","Domain":"Vendor.Example","BreachDate":"2024-10-04",
+       "AddedDate":"2024-12-04T00:00:00Z","PwnCount":5,"DataClasses":[],"IsVerified":false},
+      {"Name":"Other","Title":"Other","Domain":"other.example","BreachDate":"2024-01-01",
+       "AddedDate":"2024-01-02T00:00:00Z","PwnCount":1,"IsVerified":true},
+      {"Name":"Fake","Title":"Fake","Domain":"vendor.example","BreachDate":"2024-01-01",
+       "AddedDate":"2024-01-02T00:00:00Z","PwnCount":1,"IsVerified":false,"IsFabricated":true},
+      {"Name":"Spam","Title":"Spam","Domain":"vendor.example","BreachDate":"2024-01-01",
+       "AddedDate":"2024-01-02T00:00:00Z","PwnCount":1,"IsVerified":true,"IsSpamList":true}
+    ]"#;
+    let notices = parse(body, "www.vendor.example").expect("the catalogue's JSON");
+    assert_eq!(
+        notices
+            .iter()
+            .map(|notice| (notice.title.as_str(), notice.accounts, notice.verified))
+            .collect::<Vec<_>>(),
+        [("Vendor", 5, false), ("Vendor (2019)", 120, true)]
+    );
+    assert_eq!(notices[1].data_classes, ["Email addresses", "Passwords"]);
+    assert_eq!(parse("<html>blocked</html>", "vendor.example"), None);
+    assert_eq!(parse("[]", "vendor.example"), Some(Vec::new()));
+    for off in ["off", " OFF ", "false", "0"] {
+        assert!(!enabled(Some(off)).expect("an accepted word"), "{off}");
+    }
+    assert!(enabled(None).expect("not set"));
+    assert!(enabled(Some("of")).is_err());
+}

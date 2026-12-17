@@ -1,3 +1,4 @@
+import { translate } from "../i18n/activity-tokens";
 import { i18n } from "../i18n";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate, requestControlPayload } from "../controls/transport";
@@ -32,20 +33,20 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
     get description() { return i18n.t("scim:scope"); },
   },
   read_status: {
-    label: "Read status",
-    description: "How many checks passed, failed or lack evidence, and when the latest ran. No evidence or records.",
+    get label() { return translate("readStatus"); },
+    get description() { return translate("readStatusHint"); },
   },
   push_results: {
-    label: "Push results",
-    description: "Report results for the custom rules chosen below, and no other. No status, evidence or records.",
+    get label() { return translate("pushResults"); },
+    get description() { return translate("pushResultsHint"); },
   },
   upload_evidence: {
-    label: "Upload evidence",
-    description: "Upload files to the evidence requests and controls chosen below, and no others. Reads no status, evidence or records.",
+    get label() { return translate("uploadEvidence"); },
+    get description() { return translate("uploadEvidenceHint"); },
   },
   record_changes: {
-    label: "Record changes",
-    description: "Submit non-code change records to the change register. Reads no status, evidence or other records.",
+    get label() { return translate("recordChanges"); },
+    get description() { return translate("recordChangesHint"); },
   },
   read_records: {
     get label() { return i18n.t("automation.read_records.label"); },
@@ -64,8 +65,8 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
     get description() { return i18n.t("automation.export_audit_handoff.description"); },
   },
   ai_assistant: {
-    label: "AI assistant",
-    description: "Reads the workspace through the MCP server with its creator's own access, and changes nothing unless its creator allowed it. Members create these in Settings, AI assistants.",
+    get label() { return translate("aiAssistant"); },
+    get description() { return translate("assistantHint"); },
   },
 };
 

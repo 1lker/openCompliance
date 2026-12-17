@@ -1,3 +1,4 @@
+import { translate } from "../i18n/activity-tokens";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -18,23 +19,22 @@ export type ApiTokensStatus = "loading" | "ready" | "error" | "unavailable";
 export type ApiTokenFailure = { message: string; field?: "expiresOn"; changed?: true };
 
 const refusals: Record<string, ApiTokenFailure> = {
-  invalid_expiry: { field: "expiresOn", message: "Choose a date after today." },
-  expiry_too_late: { field: "expiresOn", message: "Choose a date no later than this server allows." },
-  request_id_reused: { message: "This request conflicts with one already saved. Review the details and try again." },
-  invalid_custom_rules: { message: "Choose the custom rules a token with the push scope reports for." },
-  unknown_custom_rule: { message: "A chosen custom rule no longer exists. Close the form and try again." },
-  invalid_evidence_targets: { message: "Choose the evidence requests or controls a token with the upload scope uploads to." },
+  invalid_expiry: { field: "expiresOn", get message() { return translate("chooseADateAfterToday"); } },
+  expiry_too_late: { field: "expiresOn", get message() { return translate("expiryTooLate"); } },
+  request_id_reused: { get message() { return translate("requestConflict"); } },
+  invalid_custom_rules: { get message() { return translate("invalidRules"); } },
+  unknown_custom_rule: { get message() { return translate("unknownRule"); } },
+  invalid_evidence_targets: { get message() { return translate("invalidTargets"); } },
   unknown_evidence_target: {
-    message: "A chosen evidence request or control no longer exists, or is no longer assigned to or owned by you. Review the refreshed choices below and try again.",
+    get message() { return translate("unknownTarget"); },
   },
 };
 /** What the server answers before the request reaches the token code: the body is over its limit when many choices are made. */
 const statusRefusals: Record<number, ApiTokenFailure> = {
   413: {
-    message: "A token cannot be created with this many custom rules, evidence requests or controls. Choose fewer for this token, then create another token for the rest.",
+    get message() { return translate("tooManyTargets"); },
   },
 };
-const TOKEN_CHANGED = "This API token was changed by another administrator. The list now shows the current state.";
 
 /** Newest first, as the server orders them. */
 function merge(existing: ApiTokenRow[], incoming: ApiTokenRow[]) {
@@ -137,7 +137,7 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
           predicate: (entry) => entry.queryKey[entry.queryKey.length - 1] !== afterRef.current,
         });
         refetch();
-        return { message: TOKEN_CHANGED, changed: true };
+        return { message: translate("tokenChanged"), changed: true };
       }
       if (rejectScope(error)) return { message: "" };
       if (code === "unknown_evidence_target") {
@@ -151,7 +151,7 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
         });
       }
       const refusal = (code && refusals[code]) || (error instanceof ApiError ? statusRefusals[error.status] : undefined);
-      return { ...(refusal || { message: "Could not save the change. Try again." }) };
+      return { ...(refusal || { message: translate("saveError") }) };
     } finally {
       busyRef.current = false;
       if (!signal.aborted) setBusy(false);

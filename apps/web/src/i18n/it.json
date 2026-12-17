@@ -30,14 +30,30 @@
     "revision": "Revisione {{number}} del fornitore",
     "loading": "Caricamento delle valutazioni dei trasferimenti",
     "missing": "Dato non registrato in questa versione",
-    "signHint": "Il nome di chi prende la decisione e la data verranno salvati insieme alla decisione."
+    "signHint": "Il nome di chi prende la decisione e la data verranno salvati insieme alla decisione.",
+    "sectionTransfer": "Trasferimento",
+    "sectionAssessment": "Valutazione",
+    "sectionDecision": "Decisione"
   },
   "account": {
     "language": "Lingua dell’interfaccia",
     "local": "Vale solo per questo browser.",
     "temporary": "Il browser non ha salvato la scelta. Resterà valida fino al prossimo caricamento della pagina.",
     "auto": "Browser ({{language}})",
-    "preview": "Formato di date e numeri"
+    "preview": "Formato di date e numeri",
+    "scope": "La scelta vale per tutti i dispositivi.",
+    "automatic": "Automatica",
+    "unavailable": "Lingua non disponibile",
+    "follow": "Usa la lingua del browser",
+    "browser": "Lingua del browser · {{language}}",
+    "workspace": "Predefinita dell’area di lavoro · {{language}}",
+    "loading": "Caricamento della lingua",
+    "loadError": "Impossibile caricare la lingua",
+    "refreshError": "Impossibile aggiornare la lingua",
+    "retry": "Riprova",
+    "saved": "Lingua salvata nell’account",
+    "saveError": "Impossibile salvare la lingua. Riprovare.",
+    "changed": "Lingua dell’account modificata"
   },
   "scopeReturn": {
     "action": "Reincludi nell’ambito",
@@ -48,7 +64,8 @@
     "reasonHint": "Spiegare il motivo della reinclusione di questa voce nell’ambito.",
     "reasonError": "Inserire un motivo.",
     "length": "Usare al massimo {{limit}} caratteri.",
-    "saved": "Nuovo periodo salvato per {{name}}."
+    "saved": "Nuovo periodo salvato per {{name}}.",
+    "descriptionTitle": "Descrizione"
   },
   "setupCheck": {
     "result": "Verifiche del server e dei connettori",
@@ -142,7 +159,8 @@
     "privacy": "Accedi per visualizzare la sezione privacy",
     "audits": "Accedi per visualizzare gli audit",
     "governance": "Accedi per gestire i record di governance",
-    "cookie-banner": "Accedi per gestire i cookie"
+    "cookie-banner": "Accedi per gestire i cookie",
+    "scim": "Accedi per gestire il provisioning SCIM"
   },
   "signIn": {
     "loading": "Caricamento delle opzioni di accesso",
@@ -177,7 +195,11 @@
     "hour_other": "{{value}} ore",
     "day_one": "{{value}} giorno",
     "day_many": "{{value}} giorni",
-    "day_other": "{{value}} giorni"
+    "day_other": "{{value}} giorni",
+    "workAccount": "Account aziendale",
+    "continueSaml": "Continua con SAML",
+    "samlFailed": "Impossibile avviare l’accesso SAML.",
+    "samlRetry": "Verificare l’area di lavoro con un amministratore e riprovare."
   },
   "example": {
     "title": "Area di lavoro di esempio",
@@ -261,7 +283,8 @@
       "company-profile": "Profilo aziendale",
       "account": "Account",
       "import": "Importazione",
-      "activity": "Registro attività"
+      "activity": "Registro attività",
+      "scim": "Provisioning SCIM"
     }
   },
   "awsInventory": {
@@ -349,7 +372,9 @@
     "emptyList": "Aggiungere prima un rischio nella sezione Rischi.",
     "noMatch": "Nessun rischio corrispondente.",
     "moreMatch": "Digitare altri caratteri del titolo del rischio per restringere la ricerca.",
-    "loadFailed": "Impossibile caricare i rischi."
+    "loadFailed": "Impossibile caricare i rischi.",
+    "basics": "Dati di base",
+    "ownershipAndLinks": "Responsabilità e collegamenti"
   },
   "cookies": {
     "publicationEvent": "Banner dei cookie pubblicato",
@@ -441,5 +466,132 @@
     "choicesError": "Impossibile caricare gli incarichi.",
     "period": "Periodo di audit",
     "status": "Stato"
+  },
+  "taskSync": {
+    "linear_sync": "Aggiornamento da Linear",
+    "asana_sync": "Aggiornamento da Asana",
+    "linear_conflict": "Conflitto di sincronizzazione con Linear",
+    "asana_conflict": "Conflitto di sincronizzazione con Asana",
+    "slack_conflict": "Conflitto di sincronizzazione con Slack",
+    "slack_completed": "Attività completata in Slack",
+    "slack_acknowledged": "Presa visione della politica in Slack",
+    "task": "Attività",
+    "action": "Azione correttiva",
+    "policy": "Assegnazione della politica",
+    "identity": "Associazione account"
+  },
+  "myWork": {
+    "vendorAgreementRenewal": "Rinnovo del contratto con il fornitore"
+  },
+  "automation": {
+    "scopes": "Selezionare solo le autorizzazioni necessarie allo script. Fino a {{count}} richieste al minuto. Il token viene mostrato una sola volta.",
+    "read_records": {
+      "label": "Leggere i record",
+      "description": "Elenca e apre i record accessibili, incluse le evidenze negli esiti delle verifiche."
+    },
+    "create_evidence": {
+      "label": "Creare evidenze",
+      "description": "Aggiunge riferimenti a documenti nei controlli modificabili."
+    },
+    "run_connector_check": {
+      "label": "Eseguire verifiche sui connettori",
+      "description": "Avvia verifiche sulle connessioni configurate. Per i risultati serve un’autorizzazione di lettura separata."
+    },
+    "export_audit_handoff": {
+      "label": "Esportare pacchetti di audit",
+      "description": "Scarica archivi firmati con le evidenze e i documenti selezionati."
+    },
+    "events": {
+      "api_token_records_read": "Record richiesti tramite token API",
+      "api_token_evidence_requested": "Invio di evidenze richiesto tramite token API",
+      "api_token_connector_requested": "Esecuzione del connettore richiesta tramite token API",
+      "api_token_handoff_requested": "Pacchetto di audit richiesto tramite token API"
+    }
+  },
+  "trustCenter": {
+    "publishChanged": "Durante la verifica del PDF è stata aggiunta una nuova versione. Controllare la versione e riprovare.",
+    "publishMemory": "Memoria del server insufficiente per aggiungere la filigrana al PDF. Riprovare più tardi."
+  },
+  "workspaceLanguage": {
+    "label": "Lingua predefinita",
+    "hint": "Usata in modalità automatica se la lingua del browser non è disponibile.",
+    "part": "lingua predefinita",
+    "loading": "Caricamento della lingua predefinita",
+    "unavailable": "Non disponibile",
+    "loadError": "Impossibile caricare la lingua predefinita",
+    "refreshError": "Impossibile aggiornare la lingua predefinita",
+    "saved": "Lingua predefinita salvata",
+    "saveError": "Impossibile salvare la lingua predefinita. Riprovare.",
+    "changed": "Lingua dell’area di lavoro modificata"
+  },
+  "saml": {
+    "title": "Single Sign-On SAML",
+    "connect": "Collegare il provider di identità e rendere obbligatorio il SSO per i domini email selezionati.",
+    "testRequired": "Verificare la connessione per abilitare l’accesso SAML.",
+    "requiredFor": "Obbligatorio per {{domains}}",
+    "availableFor": "Disponibile per {{domains}}",
+    "loading": "Caricamento di SAML",
+    "retry": "Riprova con SAML",
+    "manage": "Gestisci SAML",
+    "setup": "Configura SAML",
+    "actions": "Azioni SAML",
+    "test": "Verifica connessione",
+    "testFailed": "Impossibile avviare il test",
+    "testRetry": "Controllare le impostazioni del provider di identità e riprovare.",
+    "delete": "Elimina connessione",
+    "deleteTitle": "Eliminare la connessione SAML?",
+    "deleteWarning": "Tutte le sessioni SAML verranno chiuse, gli accessi in sospeso annullati e l’obbligo di usare SAML per i domini rimosso. I membri potranno usare il metodo di accesso già configurato sul server.",
+    "deleteFailed": "Impossibile eliminare la connessione. Ricaricare le impostazioni e riprovare.",
+    "deleted": "Connessione SAML eliminata",
+    "fileTooLarge": "Scegliere un file XML di dimensioni inferiori a 192 KB.",
+    "httpsRequired": "Usare un URL HTTPS per i metadati.",
+    "metadataRequired": "Inserire un URL per i metadati o scegliere un file XML.",
+    "distinctAttributes": "Inserire due nomi di attributo distinti.",
+    "invalidDomains": "Inserire domini email come example.com.",
+    "chooseAdmin": "Scegliere un amministratore.",
+    "optionalFirst": "Rendere facoltativo l’accesso SAML per salvare e verificare la connessione.",
+    "enforcementSaved": "SAML obbligatorio per i domini selezionati",
+    "saved": "Connessione SAML salvata",
+    "connection": "Connessione SAML",
+    "identityAccess": "Identità e accesso",
+    "continue": "Continua",
+    "save": "Salva impostazioni",
+    "cancel": "Annulla",
+    "saveFailed": "Impossibile salvare le impostazioni SAML. Controllare i metadati, i nomi di dominio e l’accesso dell’amministratore, quindi riprovare.",
+    "serviceProvider": "Provider di servizi",
+    "entityId": "ID entità",
+    "copyEntity": "ID entità",
+    "acs": "URL di Assertion Consumer Service (ACS)",
+    "copyAcs": "URL ACS",
+    "providerHint": "Usare questi valori nel provider di identità. Richiedere asserzioni firmate e il binding HTTP POST.",
+    "provider": "Provider di identità",
+    "issuer": "Emittente attuale",
+    "copyIssuer": "emittente",
+    "source": "Origine dei metadati",
+    "url": "URL dei metadati",
+    "upload": "Carica XML",
+    "replacement": "Nuovo URL dei metadati",
+    "importOnce": "Importazione unica al salvataggio.",
+    "xml": "XML dei metadati",
+    "xmlHint": "Un solo provider di identità, fino a 192 KB.",
+    "mapping": "Associazione degli attributi",
+    "email": "Attributo email",
+    "name": "Attributo nome",
+    "matching": "L’email deve corrispondere a un solo membro attivo dell’area di lavoro. L’accesso non crea mai un nuovo account.",
+    "policy": "Politica di accesso",
+    "domains": "Domini email",
+    "domainsHint": "Separare i domini esatti con virgole.",
+    "recoveryAdmin": "Amministratore di emergenza",
+    "unnamed": "Amministratore senza nome",
+    "recoveryHint": "Quando questo amministratore accede senza usare SAML nonostante l’obbligo, l’evento compare nel registro attività e gli altri amministratori ricevono un avviso nella posta in arrivo.",
+    "allowLaunch": "Consenti l’accesso dal provider di identità",
+    "launchHint": "I membri possono aprire l’area di lavoro dal provider e confermare qui il proprio account.",
+    "signIn": "Accesso SAML",
+    "optional": "Facoltativo",
+    "required": "Obbligatorio",
+    "testFirst": "Salvare e provare l’accesso con il proprio account prima di rendere obbligatorio SAML.",
+    "enforcedWarning": "I membri di questi domini devono usare SAML. Chi non ha un’email di contatto può accedere solo se designato per il recupero.",
+    "recoveryEvent": "Accesso di emergenza effettuato",
+    "settingsEvent": "Impostazioni SAML modificate"
   }
 }

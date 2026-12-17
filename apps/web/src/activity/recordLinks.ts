@@ -1,3 +1,4 @@
+import { translate } from "../i18n/activity-tokens";
 import { recordCommentsHref } from "../comments/links";
 import type { RecordKind } from "../comments/transport";
 import { policyRecordHref } from "../policies/policyRoute";
@@ -92,7 +93,7 @@ function isConnectorEvent(event: ActivityEvent): boolean {
 
 /** What a record a comment is on is called in a sentence. */
 export function recordCommentNoun(kind: RecordKind): string {
-  return kind === "evidence_request" ? "evidence request" : kind;
+  return kind === "evidence_request" ? translate("requestNoun") : activityRecordTypeSingular(kind);
 }
 
 /** The record type an Activity filter names a commented record by; an evidence request goes by its control. */
@@ -237,21 +238,21 @@ export function primaryRecordFilterTarget(
     return {
       recordType: "control",
       recordId: event.controlId,
-      label: event.controlTitle ?? `Control ${event.controlId}`,
+      label: event.controlTitle ?? translate("recordId", { record: translate("control"), id: event.controlId }),
     };
   }
   if (event.policyId !== null) {
     return {
       recordType: "policy",
       recordId: event.policyId,
-      label: event.policyTitle ?? `Policy ${event.policyId}`,
+      label: event.policyTitle ?? translate("recordId", { record: translate("policy"), id: event.policyId }),
     };
   }
   if (event.documentId !== null) {
     return {
       recordType: "document",
       recordId: event.documentId,
-      label: event.documentTitle ?? `Document ${event.documentId}`,
+      label: event.documentTitle ?? translate("recordId", { record: translate("document"), id: event.documentId }),
     };
   }
   if (event.customRuleId !== null) {
@@ -265,84 +266,84 @@ export function primaryRecordFilterTarget(
     return {
       recordType: "check",
       recordId: event.checkId,
-      label: event.checkTitle ?? `Check ${event.checkId}`,
+      label: event.checkTitle ?? translate("recordId", { record: translate("check"), id: event.checkId }),
     };
   }
   if (event.externalFindingId !== null) {
     return {
       recordType: "finding",
       recordId: event.externalFindingId,
-      label: event.externalFindingTitle ?? `External finding ${event.externalFindingId}`,
+      label: event.externalFindingTitle ?? translate("recordId", { record: translate("externalFinding"), id: event.externalFindingId }),
     };
   }
   if (event.applicabilityStatementId !== null) {
     return {
       recordType: "statement",
       recordId: event.applicabilityStatementId,
-      label: event.statementTitle ?? `Statement ${event.applicabilityStatementId}`,
+      label: event.statementTitle ?? translate("recordId", { record: translate("statement"), id: event.applicabilityStatementId }),
     };
   }
   if (event.scopeEntryId !== null) {
     return {
       recordType: "scope_entry",
       recordId: event.scopeEntryId,
-      label: event.scopeEntryName ?? `Scope entry ${event.scopeEntryId}`,
+      label: event.scopeEntryName ?? translate("recordId", { record: translate("scopeEntry"), id: event.scopeEntryId }),
     };
   }
   if (event.riskId !== null) {
     return {
       recordType: "risk",
       recordId: event.riskId,
-      label: event.riskTitle ?? `Risk ${event.riskId}`,
+      label: event.riskTitle ?? translate("recordId", { record: translate("risk"), id: event.riskId }),
     };
   }
   if (event.incidentId !== null) {
     return {
       recordType: "incident",
       recordId: event.incidentId,
-      label: event.incidentTitle ?? `Incident ${event.incidentId}`,
+      label: event.incidentTitle ?? translate("recordId", { record: translate("incident"), id: event.incidentId }),
     };
   }
   if (event.vulnerabilityId !== null) {
     return {
       recordType: "vulnerability",
       recordId: event.vulnerabilityId,
-      label: event.vulnerabilityTitle ?? `Vulnerability ${event.vulnerabilityId}`,
+      label: event.vulnerabilityTitle ?? translate("recordId", { record: translate("vulnerability"), id: event.vulnerabilityId }),
     };
   }
   if ((event.vendorName !== null || vendorReadEventLabels.has(event.kind)) && event.auditItemId !== null) {
     return {
       recordType: "vendor",
       recordId: event.auditItemId,
-      label: event.vendorName ?? `Vendor ${event.auditItemId}`,
+      label: event.vendorName ?? translate("recordId", { record: translate("vendor"), id: event.auditItemId }),
     };
   }
   if ((event.dsrRef !== null || isDsrEventKind(event.kind)) && event.auditItemId !== null) {
     return {
       recordType: "dsr",
       recordId: event.auditItemId,
-      label: event.dsrRef ?? `Data subject request ${event.auditItemId}`,
+      label: event.dsrRef ?? translate("recordId", { record: translate("dataSubjectRequest"), id: event.auditItemId }),
     };
   }
   if ((event.internalAuditTitle !== null || isInternalAuditEventKind(event.kind)) && event.auditItemId !== null) {
     return {
       recordType: "internal_audit",
       recordId: event.auditItemId,
-      label: event.internalAuditTitle ?? `Internal audit ${event.auditItemId}`,
+      label: event.internalAuditTitle ?? translate("recordId", { record: translate("internalAudit"), id: event.auditItemId }),
     };
   }
   if ((event.managementReviewTitle !== null || isManagementReviewEventKind(event.kind)) && event.auditItemId !== null) {
     return {
       recordType: "management_review",
       recordId: event.auditItemId,
-      label: event.managementReviewTitle ?? `Management review ${event.auditItemId}`,
+      label: event.managementReviewTitle ?? translate("recordId", { record: translate("managementReview"), id: event.auditItemId }),
     };
   }
   if ((event.nonconformityTitle !== null || isNonconformityEventKind(event.kind)) && event.auditItemId !== null) {
     return {
       recordType: "nonconformity",
       recordId: event.auditItemId,
-      label: event.nonconformityTitle ?? `Nonconformity ${event.auditItemId}`,
+      label: event.nonconformityTitle ?? translate("recordId", { record: translate("nonconformity"), id: event.auditItemId }),
     };
   }
   if (event.customRuleTitle !== null) {
@@ -370,27 +371,27 @@ export function primaryRecordFilterTarget(
     return {
       recordType: "restore_drill",
       recordId: event.restoreDrill.id,
-      label: `Restore drill ${event.restoreDrill.id}`,
+      label: translate("recordId", { record: translate("restoreDrill"), id: event.restoreDrill.id }),
     };
   }
   if (event.kind.startsWith("trust_center_")) {
-    return { recordType: "trust_center", recordId: null, label: "Trust Center" };
+    return { recordType: "trust_center", recordId: null, label: translate("trustCenter") };
   }
   if (event.auditEngagementId !== null) {
     return {
       recordType: "engagement",
       recordId: event.auditEngagementId,
-      label: event.auditEngagementTitle ?? `Audit engagement ${event.auditEngagementId}`,
+      label: event.auditEngagementTitle ?? translate("recordId", { record: translate("auditEngagement"), id: event.auditEngagementId }),
     };
   }
   if (isChangeEventKind(event.kind)) {
-    return { recordType: "change", recordId: null, label: "Change record" };
+    return { recordType: "change", recordId: null, label: translate("changeRecord") };
   }
   if (isProcessingEventKind(event.kind)) {
-    return { recordType: "processing", recordId: null, label: "Processing activity" };
+    return { recordType: "processing", recordId: null, label: translate("processingActivity") };
   }
   if (isConnectorEvent(event)) {
-    return { recordType: "connector", recordId: null, label: event.githubRepositoryName ?? "Connector" };
+    return { recordType: "connector", recordId: null, label: event.githubRepositoryName ?? translate("connector") };
   }
   return null;
 }
@@ -398,7 +399,7 @@ export function primaryRecordFilterTarget(
 function openLinkFor(
   recordType: ActivityRecordType,
   recordId: string | null,
-  label = `Open ${activityRecordTypeSingular(recordType)}`,
+  label = translate("openRecord", { record: activityRecordTypeSingular(recordType) }),
 ): ActivityRecordOpenLink | null {
   const link = recordLinkFor(recordType, recordId);
   return link ? { href: link.href, label } : null;
@@ -411,7 +412,7 @@ function openLinkFor(
 export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenLink | null {
   if (event.recordComment !== null) {
     const link = recordCommentLink(event.recordComment);
-    return link ? { href: link.href, label: "Open comments" } : null;
+    return link ? { href: link.href, label: translate("openComments") } : null;
   }
   if (event.controlId !== null) {
     return event.controlTitle !== null ? openLinkFor("control", event.controlId) : null;
@@ -455,7 +456,7 @@ export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenL
     if (event.auditItemId !== null) {
       return event.dsrRef !== null ? openLinkFor("dsr", event.auditItemId) : null;
     }
-    return openLinkFor("dsr", null, "Open data subject requests");
+    return openLinkFor("dsr", null, translate("openDataSubjectRequests"));
   }
   if (event.internalAuditTitle !== null || isInternalAuditEventKind(event.kind)) {
     return event.internalAuditTitle !== null && event.auditItemId !== null
@@ -476,10 +477,10 @@ export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenL
     return event.testTitle !== null ? openLinkFor("test", event.testRuleId) : null;
   }
   if (event.apiTokenName !== null) {
-    return openLinkFor("api_token", null, "Open API tokens");
+    return openLinkFor("api_token", null, translate("openAPITokens"));
   }
   if (event.kind.startsWith("trust_center_")) {
-    return openLinkFor("trust_center", null, "Open Trust Center");
+    return openLinkFor("trust_center", null, translate("openTrustCenter"));
   }
   if (event.auditEngagementId !== null) {
     return event.auditEngagementTitle !== null ? openLinkFor("engagement", event.auditEngagementId) : null;
@@ -488,13 +489,13 @@ export function primaryRecordOpenLink(event: ActivityEvent): ActivityRecordOpenL
     return openLinkFor("change", event.changeRecordId);
   }
   if (isChangeEventKind(event.kind)) {
-    return openLinkFor("change", null, "Open change records");
+    return openLinkFor("change", null, translate("openChangeRecords"));
   }
   if (isProcessingEventKind(event.kind)) {
-    return openLinkFor("processing", null, "Open processing activities");
+    return openLinkFor("processing", null, translate("openProcessingActivities"));
   }
   if (isConnectorEvent(event)) {
-    return openLinkFor("connector", null, "Open connectors");
+    return openLinkFor("connector", null, translate("openConnectors"));
   }
   return null;
 }

@@ -26,6 +26,8 @@ Run `scripts/test-evidence-access.sh` to verify both roles in Chromium and WebKi
 
 ## Shared sign-in with OIDC
 
+This section sets one OpenID Connect provider for the whole deployment. To let one workspace trust its own identity provider instead, see [SAML single sign-on](saml.md). To create, update and deactivate members from the identity provider, see [SCIM 2.0 provisioning](api.md#scim-20-provisioning).
+
 Use a confidential OpenID Connect client with S256 PKCE. Keycloak is the self-hosted reference. Register the exact browser-facing callback `<OPEN_COMPLIANCE_ORIGIN>/api/oidc/callback` and configure an authentication flow that verifies MFA and emits the required ACR value.
 
 | Setting | Value |

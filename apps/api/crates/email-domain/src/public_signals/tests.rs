@@ -71,8 +71,9 @@ async fn a_domain_that_resolves_to_a_private_address_is_never_contacted() {
     assert_eq!(signals.security_txt.state, SignalState::Unknown);
     assert_eq!(signals.security_txt.problem.as_deref(), refused);
     assert!(signals.website.is_none());
-    // The handshake, security.txt and website each refused the private address.
-    assert_eq!(calls.load(Ordering::SeqCst), 3);
+    assert!(signals.breaches.is_none());
+    // The handshake, security.txt, website and breach catalogue each refused the private address.
+    assert_eq!(calls.load(Ordering::SeqCst), 4);
 }
 
 #[tokio::test]
@@ -104,4 +105,5 @@ fn reads_a_signed_security_txt_and_ignores_its_armour_and_comments() {
         }
     );
     super::website::website_findings_keep_provenance_and_exclude_untrusted_targets();
+    super::breaches::notices_keep_only_real_breaches_of_the_asked_domain();
 }

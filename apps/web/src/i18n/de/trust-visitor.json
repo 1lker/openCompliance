@@ -1,0 +1,68 @@
+{
+  "trustCenter": "Trust Center",
+  "notFound": "Trust Center nicht gefunden",
+  "notFoundHint": "Prüfen Sie den Link gemeinsam mit der Organisation, die ihn freigegeben hat.",
+  "loadError": "Trust Center konnte nicht geladen werden",
+  "loadHint": "Trust Center konnte nicht abgerufen werden. Versuchen Sie es erneut.",
+  "refreshError": "Trust Center konnte nicht aktualisiert werden",
+  "refreshHint": "Die zuletzt geladenen Ergebnisse werden angezeigt.",
+  "requestSent": "Anfrage gesendet",
+  "updates": {
+    "title": "Mitteilungen",
+    "subscribe": "Abonnieren",
+    "empty": "Noch keine Mitteilungen.",
+    "read": "Mitteilung lesen"
+  },
+  "email": "E-Mail-Adresse",
+  "cancel": "Abbrechen",
+  "close": "Schließen",
+  "invalidEmail": "Geben Sie eine gültige E-Mail-Adresse ein.",
+  "invalidInput": "Prüfen Sie Ihre Eingaben und versuchen Sie es erneut.",
+  "rateLimited": "Zu viele Anfragen. Versuchen Sie es später erneut.",
+  "invalidLink": "Dieser Link funktioniert nicht mehr",
+  "linkFailure": "Abonnement konnte nicht geändert werden. Versuchen Sie es erneut.",
+  "subscribe": {
+    "title": "Mitteilungen abonnieren",
+    "emailHint": "Wir senden Ihnen einen Link zur Bestätigung Ihrer Adresse. Sie können das Abonnement über jede Mitteilung kündigen.",
+    "submit": "Bestätigung senden",
+    "sent": "Prüfen Sie Ihren Posteingang, um das Abonnement zu bestätigen.",
+    "unavailable": "E-Mail-Abonnements sind derzeit nicht verfügbar.",
+    "failure": "Bestätigungs-E-Mail konnte nicht gesendet werden. Versuchen Sie es erneut."
+  },
+  "confirm": {
+    "title": "Abonnement bestätigen",
+    "description": "Sie erhalten eine E-Mail, sobald dieses Trust Center eine Mitteilung veröffentlicht.",
+    "submit": "Abonnement bestätigen",
+    "done": "Sie haben die Mitteilungen abonniert.",
+    "invalid": "Abonnieren Sie die Mitteilungen erneut, um einen neuen Bestätigungslink zu erhalten."
+  },
+  "unsubscribe": {
+    "title": "Mitteilungen abbestellen",
+    "description": "Sie erhalten keine E-Mails mehr zu Mitteilungen dieses Trust Centers.",
+    "submit": "Abbestellen",
+    "done": "Sie haben die Mitteilungen abbestellt.",
+    "invalid": "Verwenden Sie den Abmeldelink in der letzten E-Mail mit einer Mitteilung."
+  },
+  "privacy": {
+    "title": "Datenschutzanfrage",
+    "emailHint": "Das Datenschutzteam antwortet an diese Adresse und bittet Sie gegebenenfalls um einen Identitätsnachweis.",
+    "type": "Art der Anfrage",
+    "chooseType": "Art der Anfrage auswählen",
+    "details": "Details",
+    "detailsHint": "Beschreiben Sie, was das Team für Sie tun soll. Geben Sie keine Passwörter oder Ausweisnummern an.",
+    "missingDetails": "Beschreiben Sie Ihre Anfrage.",
+    "submit": "Anfrage senden",
+    "sent": "Ihre Anfrage wurde an das Datenschutzteam gesendet.",
+    "unavailable": "Dieses Trust Center kann derzeit keine Datenschutzanfragen annehmen.",
+    "failure": "Datenschutzanfrage konnte nicht gesendet werden. Versuchen Sie es erneut."
+  },
+  "rights": {
+    "access": "Auskunft über meine Daten",
+    "rectification": "Meine Daten berichtigen",
+    "erasure": "Meine Daten löschen",
+    "restriction": "Verarbeitung meiner Daten einschränken",
+    "portability": "Meine Daten übertragen",
+    "objection": "Der Verarbeitung meiner Daten widersprechen",
+    "automated_decision_review": "Automatisierte Entscheidung überprüfen"
+  }
+}

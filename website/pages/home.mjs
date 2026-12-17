@@ -4,8 +4,8 @@ import { detail, faq, icon, markup, screenshot } from "../lib/html.mjs";
 import { ctaBand } from "../lib/layout.mjs";
 
 const features = [
-  ["layers", "22 frameworks", "SOC 2, ISO 27001, GDPR, HIPAA, NIS2, DORA, the EU AI Act and more, with 171 starter controls already mapped."],
-  ["plug", "40 read-only connectors", "AWS, Azure, Google Cloud, GitHub, Okta, Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk and more collect evidence on a schedule."],
+  ["layers", "29 frameworks", "SOC 2, ISO 27001, GDPR, HIPAA, NIS2, DORA, the EU AI Act and more, with 171 starter controls already mapped."],
+  ["plug", "42 read-only connectors", "AWS, Azure, Google Cloud, GitHub, Okta, Entra ID, Google Workspace, Jamf, Intune, CrowdStrike, Snyk and more collect evidence on a schedule."],
   ["file", "Policies people actually sign", "29 policy templates, versioned revisions and acknowledgements that each person finds in their own list."],
   ["alert", "Risks, vendors and incidents", "A risk register with a 58-risk starter library, vendor reviews, incidents, changes, vulnerabilities and access reviews."],
   ["clipboard", "Audits with your auditor", "Scoped, time-boxed auditor access, requests and findings in one place, and a signed handoff package they can verify offline."],
@@ -103,15 +103,15 @@ export default {
       ${site.demoUrl ? markup`<a class="btn btn-ghost btn-lg" href="${site.demoUrl}">Try the live demo</a>` : markup`<a class="btn btn-ghost btn-lg" href="#install">Install in 5 minutes</a>`}
     </div>
     <ul class="hero-facts" aria-label="Highlights">
-      <li><b>22</b> frameworks</li>
-      <li><b>40</b> connectors</li>
+      <li><b>29</b> frameworks</li>
+      <li><b>42</b> connectors</li>
       <li><b>171</b> starter controls</li>
       <li><b>$0</b> per seat</li>
     </ul>
   </div>
   <div class="wrap">
     <div class="stage hero-stage">
-      ${screenshot("home", "The Open Compliance home screen: items that need attention, check coverage and audit readiness", { eager: true })}
+      ${screenshot("home", "The Open Compliance home screen: the next audit, overdue work, failed checks and audit requests, then what needs attention and each active framework's progress", { eager: true })}
     </div>
   </div>
 </section>
@@ -120,7 +120,7 @@ export default {
   <div class="wrap">
     <div class="section-head center">
       <p class="eyebrow">Frameworks</p>
-      <h2 id="frameworks-title">One program, 22 frameworks</h2>
+      <h2 id="frameworks-title">One program, 29 frameworks</h2>
       <p>Map a control once and see it count toward every framework it supports. Activate only what applies to you.</p>
     </div>
     <ul class="chips">${frameworks.map((f) => markup`<li>${f.page ? markup`<a href="${f.page}">${f.name}</a>` : markup`<span>${f.name}</span>`}</li>`)}</ul>
@@ -166,7 +166,7 @@ export default {
         <li>${icon("check", { size: 18 })}<span>Import controls, evidence and policies from another platform.</span></li>
       </ul>
     </div>
-    <div class="stage">${detail("controls", "The controls register with owners, mapped SOC 2 criteria, review dates and evidence state")}</div>
+    <div class="stage">${detail("controls", "The controls register grouped by what needs attention, with owners, mapped requirements, review dates and evidence state")}</div>
   </div>
 </section>
 
@@ -182,7 +182,7 @@ export default {
         <li>${icon("check", { size: 18 })}<span>Import a custom pack for internal or customer requirements.</span></li>
       </ul>
     </div>
-    <div class="stage">${detail("frameworks", "The frameworks list with SOC 2 active, ISO 27001, GDPR, KVKK, NIS2, DORA and the EU AI Act ready to activate")}</div>
+    <div class="stage">${detail("frameworks", "The frameworks list with SOC 2, ISO 27001 and GDPR active and their progress, and NIS2, the Cyber Resilience Act and more ready to add")}</div>
   </div>
 </section>
 

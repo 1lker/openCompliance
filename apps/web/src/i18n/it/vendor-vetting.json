@@ -1,0 +1,31 @@
+{
+  "title": "Suggerimenti dal sito web",
+  "check": "Verifica sito web",
+  "refresh": "Ripeti verifica",
+  "start": "Verificare le informazioni sulla sicurezza su {{domain}}. Confermare ogni risposta prima di inserirla nella bozza.",
+  "list": "La verifica aggiunge {{domain}} ai segnali pubblici. Confermare ogni risposta prima di inserirla nella bozza.",
+  "limit": "Rimuovere un dominio dai segnali pubblici prima di aggiungere {{domain}}.",
+  "failed": "Impossibile verificare il sito web. Riprovare più tardi.",
+  "load": "Impossibile caricare i suggerimenti dal sito web.",
+  "none": "Nessun link pertinente o riferimento a certificazioni trovato.",
+  "unavailable": "Nessun risultato disponibile dal sito web.",
+  "review": "Verificare origine, ambito del servizio e validità prima della conferma. Le risposte esistenti vengono mantenute.",
+  "confirm": "Conferma",
+  "confirmAnswer": "Conferma {{answer}}",
+  "used": "In bozza",
+  "answered": "Risposta già fornita",
+  "source": "Origine",
+  "references": "Riferimenti sul sito web",
+  "domainHelp": "Per suggerire risposte al questionario vengono cercate informazioni sulla sicurezza anche sul sito web.",
+  "kinds": {
+    "security": "Panoramica della sicurezza",
+    "dpa": "Accordo sul trattamento dei dati",
+    "subprocessors": "Elenco dei sub-responsabili del trattamento",
+    "iso27001": "ISO/IEC 27001",
+    "iso27701": "ISO/IEC 27701",
+    "iso42001": "ISO/IEC 42001",
+    "soc2_type1": "SOC 2 Type I",
+    "soc2_type2": "SOC 2 Type II",
+    "pci_dss": "PCI DSS"
+  }
+}

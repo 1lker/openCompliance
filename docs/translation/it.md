@@ -43,19 +43,42 @@ check. Reserve judgments about conformity and certification for the auditor.
 | audit | audit |
 | auditor | auditor |
 | audit engagement | incarico di audit |
+| audit team | gruppo di audit |
+| audit handoff | pacchetto di audit |
+| internal audit | audit interno |
+| management review | riesame di direzione |
+| statement of applicability | dichiarazione di applicabilità |
+| pinned revision | revisione fissata |
+| review disposition | decisione del riesame |
 | follow-up | approfondimento |
 | vendor | fornitore |
+| vendor tier | livello del fornitore |
+| vendor review | riesame del fornitore |
+| public signal | segnale pubblico |
+| data processing agreement (DPA) | accordo sul trattamento dei dati (DPA) |
 | subprocessor | sub-responsabile del trattamento |
 | controller | titolare del trattamento |
 | processor | responsabile del trattamento |
 | data subject | interessato |
+| data subject request | richiesta dell’interessato |
+| processing activity | attività di trattamento |
+| records of processing activities | registro delle attività di trattamento |
+| legal basis | base giuridica |
+| retention period | periodo di conservazione |
+| data protection officer (DPO) | responsabile della protezione dei dati (DPO) |
+| data protection impact assessment (DPIA) | valutazione d’impatto sulla protezione dei dati (DPIA) |
+| DPIA screening | valutazione preliminare DPIA |
 | personal data breach | violazione dei dati personali |
 | incident | incidente |
+| security incident | incidente di sicurezza |
+| exercise | esercitazione (use *Prove* on the Incidents tab) |
+| effectiveness review | riesame dell’efficacia |
 | corrective action | azione correttiva |
 | remediation | intervento correttivo |
 | exception | eccezione |
 | owner | responsabile |
 | reviewer | revisore |
+| tester | addetto ai test |
 | review | riesame |
 | revision | revisione |
 | assignee | assegnatario |
@@ -67,12 +90,24 @@ check. Reserve judgments about conformity and certification for the auditor.
 | connector | connettore |
 | connection | connessione |
 | permission | autorizzazione |
+| access review | riesame degli accessi |
+| SCIM provisioning | provisioning SCIM |
+| SAML sign-in | accesso SAML |
+| identity provider | provider di identità |
+| API token | token API |
+| activity log | registro attività |
+| workspace onboarding | configurazione iniziale dell’area di lavoro |
+| policy acknowledgement | presa visione della politica |
 | read-only | in sola lettura |
 | due date | scadenza |
 | grace period | periodo di tolleranza |
 | information security | sicurezza delle informazioni |
 | information security management system | sistema di gestione per la sicurezza delle informazioni |
 | Trust Center | Trust Center |
+| Trust Center update | aggiornamento del Trust Center |
+| subscription | iscrizione |
+| subscriber | iscritto |
+| unsubscribe | annullare l’iscrizione |
 
 Use *policy* for named technical policies such as IAM policies. Distinguish
 a *riesame* (the review decision) from a *revisione* (the saved version).
