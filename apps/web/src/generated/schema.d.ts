@@ -13369,6 +13369,7 @@ export interface components {
              */
             auditFeedbackItemTitle?: string | null;
             auditItemId: string | null;
+            auditPhaseChange?: components["schemas"]["AuditPhaseChange"] | null;
             /**
              * @description Change record ID and title when the event concerns one change record. Events recorded before the ID was
              *     kept, a CSV import and a settings change carry none.
@@ -14976,6 +14977,18 @@ export interface components {
              */
             startsOn: string | null;
             title: string;
+        };
+        AuditPhaseChange: {
+            assuranceType: components["schemas"]["AssuranceType"];
+            /** Format: date */
+            endsOn: string;
+            kind: components["schemas"]["PhaseKind"];
+            /** Format: date */
+            previousEndsOn: string;
+            /** Format: date */
+            previousStartsOn: string;
+            /** Format: date */
+            startsOn: string;
         };
         AuditProgramme: {
             access: components["schemas"]["Member"];
