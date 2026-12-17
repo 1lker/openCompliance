@@ -418,7 +418,14 @@
     "inProgress": "In corso",
     "ready": "Preparazione al {{percent}}% · {{met}} requisiti soddisfatti su {{total}}",
     "readyDue": "Preparazione al {{percent}}% · {{met}} requisiti soddisfatti su {{total}} · {{due}} in scadenza",
-    "logoHelp": "Il logo appare nella barra laterale e sul Trust Center pubblico. È facoltativo."
+    "logoHelp": "Il logo appare nella barra laterale e sul Trust Center pubblico. È facoltativo.",
+    "daysLate_one": "giorno di ritardo",
+    "daysLate_other": "giorni di ritardo",
+    "daysLate_many": "giorni di ritardo",
+    "phaseEnds": "{{phase}}: termina il {{date}}",
+    "phaseStarts": "{{phase}}: inizia il {{date}}",
+    "phaseWasDue": "{{phase}}: scadeva il {{date}}",
+    "nextPhase": "Poi: {{phase}} dal {{date}}"
   },
   "notifications": {
     "digest": "Riepilogo",
@@ -1632,7 +1639,10 @@
     "accessEndsTitle": "{{title}}: l’accesso all’audit termina il {{date}}",
     "accessEnds": "L’accesso all’audit termina il {{date}}",
     "next": "Prossima tappa dell’audit: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}"
+    "workspace": "{{workspace}} · {{description}}",
+    "phase": "Fase",
+    "phaseEnds": "{{phase}}: termina il {{date}}",
+    "phaseEndsTitle": "{{title}} · {{phase}}: termina il {{date}}"
   },
   "roles": {
     "administrator": "Amministratore",

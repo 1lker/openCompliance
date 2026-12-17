@@ -258,14 +258,15 @@ pub async fn next_milestone(
          ),
          open_engagements AS (
              SELECT e.id, e.title, e.as_of_on, e.period_from, e.period_until,
-                    e.access_starts_on, e.access_ends_on
+                    e.access_starts_on, e.access_ends_on, e.released_at
              FROM audit_engagements e
              WHERE {SCOPE}
                AND e.completed_at IS NULL
                AND e.revoked_at IS NULL
          ),
          candidates AS (
-             SELECT e.id AS engagement_id, e.title AS engagement_title, m.kind, m.date, m.priority
+             SELECT e.id AS engagement_id, e.title AS engagement_title, m.kind, m.date, m.priority,
+                    NULL::text AS phase
              FROM open_engagements e
              CROSS JOIN today
              CROSS JOIN LATERAL (
@@ -281,8 +282,21 @@ pub async fn next_milestone(
                    (m.kind IN ('as_of', 'access_ends') AND m.date >= today.day)
                    OR (m.kind IN ('period_starts', 'period_ends', 'access_starts') AND m.date > today.day)
                )
+             UNION ALL
+             -- The plan's phases that are still open: one that ends today or later (planning only
+             -- until the engagement is released), and the report, which stays open, also past its
+             -- last day, until the engagement is closed. The period's own dates stand for the
+             -- observation period.
+             SELECT e.id, e.title, 'phase_ends', p.ends_on, 6, p.kind
+             FROM open_engagements e
+             CROSS JOIN today
+             JOIN audit_engagement_phases p
+               ON (p.workspace_id, p.engagement_id) = ($1, e.id)
+             WHERE p.kind <> 'observation'
+               AND (p.kind = 'report'
+                    OR (p.ends_on >= today.day AND (p.kind <> 'planning' OR e.released_at IS NULL)))
          )
-         SELECT engagement_id, engagement_title, kind, date
+         SELECT engagement_id, engagement_title, kind, date, phase
          FROM candidates
          ORDER BY date ASC, priority ASC, engagement_id ASC
          LIMIT 1"

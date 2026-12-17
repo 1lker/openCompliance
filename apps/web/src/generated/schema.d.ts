@@ -852,6 +852,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/phases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAuditEngagementPhases"];
+        put: operations["saveAuditEngagementPhases"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/policies/{policy_id}/revisions/{revision}": {
         parameters: {
             query?: never;
@@ -14829,7 +14845,7 @@ export interface components {
          * @description What date on an open audit engagement the next audit milestone names.
          * @enum {string}
          */
-        AuditMilestoneKind: "as_of" | "period_starts" | "period_ends" | "access_starts" | "access_ends";
+        AuditMilestoneKind: "as_of" | "period_starts" | "period_ends" | "access_starts" | "access_ends" | "phase_ends";
         /**
          * @description A closed audit period of the framework: an engagement judged against its pack, not revoked,
          *     whose period ended before today. The figure can be read as of its last day.
@@ -21657,6 +21673,44 @@ export interface components {
             closed: number;
             /** Format: int64 */
             open: number;
+        };
+        EngagementPhase: {
+            /**
+             * Format: date
+             * @description The last day of the phase, included.
+             */
+            endsOn: string;
+            kind: components["schemas"]["PhaseKind"];
+            /**
+             * Format: int64
+             * @description What the phase still waits for, where its work is counted: requests waiting on the
+             *     organization, selected items without a disposition, open follow-ups.
+             */
+            remaining?: number | null;
+            /** Format: date */
+            startsOn: string;
+            status: components["schemas"]["PhaseStatus"];
+            /**
+             * Format: int64
+             * @description Everything the phase counts, the remaining included.
+             */
+            total?: number | null;
+        };
+        EngagementPhases: {
+            access: components["schemas"]["Member"];
+            engagementId: string;
+            /**
+             * @description False once the engagement is completed or revoked: its plan is then a record, and no
+             *     phase is in progress or late.
+             */
+            open: boolean;
+            /** @description In plan order. */
+            phases: components["schemas"]["EngagementPhase"][];
+            /**
+             * Format: date
+             * @description The server's UTC date the statuses were judged on.
+             */
+            today: string;
         };
         EngagementPopulations: {
             access: components["schemas"]["Member"];
@@ -29681,6 +29735,11 @@ export interface components {
             engagementId: string;
             engagementTitle: string;
             kind: components["schemas"]["AuditMilestoneKind"];
+            /**
+             * @description The phase a `phase_ends` milestone names: `planning`, `observation`, `evidence`,
+             *     `fieldwork`, `follow_ups` or `report`.
+             */
+            phase?: string | null;
         };
         /**
          * @description What the operator should do next to reach a first check result.
@@ -31728,6 +31787,20 @@ export interface components {
              */
             sharedEmail: boolean;
         };
+        PhaseDates: {
+            /** Format: date */
+            endsOn: string;
+            kind: components["schemas"]["PhaseKind"];
+            /** Format: date */
+            startsOn: string;
+        };
+        /** @enum {string} */
+        PhaseKind: "planning" | "observation" | "evidence" | "fieldwork" | "follow_ups" | "report";
+        /**
+         * @description Where a phase stands on the server's UTC date.
+         * @enum {string}
+         */
+        PhaseStatus: "done" | "in_progress" | "late" | "upcoming";
         PinDocumentVersion: {
             documentId: string;
             /**
@@ -37052,6 +37125,12 @@ export interface components {
             model: string;
             /** Format: int64 */
             version: number;
+            workspaceId: string;
+        };
+        SaveEngagementPhases: {
+            memberId: string;
+            /** @description Every phase of the engagement, in plan order. */
+            phases: components["schemas"]["PhaseDates"][];
             workspaceId: string;
         };
         SavePlannedAudit: {
@@ -46875,6 +46954,128 @@ export interface operations {
             };
             /** @description Selection could not be removed */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuditEngagementPhases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The engagement's phases in plan order, each with its dates and where it stands today */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementPhases"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    saveAuditEngagementPhases: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveEngagementPhases"];
+            };
+        };
+        responses: {
+            /** @description Dates saved; the phases as they now stand */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementPhases"];
+                };
+            };
+            /** @description A phase is missing, repeated or out of order, or its dates are not a range */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management or actor binding required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The engagement is completed or revoked */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
