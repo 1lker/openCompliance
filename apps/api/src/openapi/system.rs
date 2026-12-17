@@ -23,6 +23,7 @@ define_openapi! {
         platform::pending,
         platform::approve,
         platform::reject,
+        crate::openapi::v1::document,
         crate::task_sync::receive,
         ops_health::health,
         ops_health::live,

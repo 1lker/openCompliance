@@ -15,6 +15,13 @@ use crate::setup_check;
 pub(super) fn routes(access: &AccessPolicy) -> ApiRoutes {
     ApiRoutes::new()
         .route(
+            "/v1/openapi.json",
+            route_guard::get(
+                Public("integrators need the static token contract before obtaining a token"),
+                crate::openapi::v1::document,
+            ),
+        )
+        .route(
             "/task-sync/{provider}",
             route_guard::post(
                 Public("provider signatures authenticate task changes and Slack commands"),
