@@ -78426,6 +78426,27 @@
         "x-required-capability": "api_token:ai_assistant"
       }
     },
+    "/api/v1/openapi.json": {
+      "get": {
+        "tags": [
+          "crate::openapi::v1"
+        ],
+        "operationId": "getTokenApiContract",
+        "responses": {
+          "200": {
+            "description": "OpenAPI document for bearer-token operations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/v1/records": {
       "get": {
         "tags": [
