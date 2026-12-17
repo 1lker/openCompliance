@@ -1,3 +1,4 @@
+import { assessmentKeys } from "../assessments/keys";
 import { formatInlineCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
@@ -85,6 +86,7 @@ export function TransferAssessments({ vendor, access, onAccessChange }: Props) {
           onSaved={() => {
             setEditing(undefined);
             setTrail([]);
+            void client.invalidateQueries({ queryKey: assessmentKeys.pages(access, "transfer") });
             void client.invalidateQueries({ queryKey: key });
           }} />
       )}
