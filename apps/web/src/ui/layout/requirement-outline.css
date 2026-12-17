@@ -14,6 +14,7 @@
 .oc-outline-actions {
   display: flex;
   justify-content: flex-end;
+  padding-inline-end: var(--spacing-2);
 }
 
 .oc-outline-list button {
