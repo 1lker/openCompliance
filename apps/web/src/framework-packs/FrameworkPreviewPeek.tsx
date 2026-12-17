@@ -5,7 +5,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState as AstryxEmptyState } from "@astryxdesign/core/EmptyState";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -18,8 +17,9 @@ import {
   FilterBar,
   InlineFacts,
   PageFailure,
-  RequirementCode,
+  RequirementOutline,
   TightStack,
+  type OutlineItem,
 } from "../ui/layout";
 import { DateText } from "../ui/DateText";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
@@ -35,12 +35,9 @@ import { ReadinessFigure, readinessWords } from "./Readiness";
 import { packAttributions } from "./packAttributions";
 import { previewGapsQuery } from "./queries";
 import type { PackSummary, Requirement } from "./transport";
-import { RequirementOutline } from "../ui/layout/RequirementOutline";
-
-const protoVariant = () => localStorage.getItem("ocOutline") ?? "tree";
 
 function buildPreviewTreeItems(requirements: readonly Requirement[], query: string): {
-  items: TreeListItemData[];
+  items: OutlineItem[];
   matchCount: number;
   totalCount: number;
 } {
@@ -75,14 +72,12 @@ function buildPreviewTreeItems(requirements: readonly Requirement[], query: stri
     siblings.push(item);
     children.set(item.parent ?? null, siblings);
   }
-  const toNode = (item: Requirement): TreeListItemData & { code: string; title: string } => {
+  const toNode = (item: Requirement): OutlineItem => {
     const nested = children.get(item.identifier);
     return {
       id: item.identifier,
       code: item.identifier,
       title: item.title,
-      label: <Text><RequirementCode>{item.identifier}</RequirementCode> {item.title}</Text>,
-      isExpanded: true,
       ...(nested ? { children: nested.map(toNode) } : {}),
     };
   };
@@ -222,9 +217,11 @@ export function InactivePackPreviewBody({
                 actions={<Button label={t("clearSearch")} variant="secondary" onClick={() => setQuery("")} />}
               />
             ) : (
-              protoVariant() === "tree"
-                ? <TreeList items={items} aria-label={t("recordRequirementsPreview", { value: packListName(pack) })} />
-                : <RequirementOutline items={items as never} variant={protoVariant() as never} isFiltered={Boolean(query.trim())} aria-label={t("recordRequirementsPreview", { value: packListName(pack) })} />
+              <RequirementOutline
+                items={items}
+                isFiltered={Boolean(query.trim())}
+                aria-label={t("recordRequirementsPreview", { value: packListName(pack) })}
+              />
             )}
           </ContentStack>
         )}

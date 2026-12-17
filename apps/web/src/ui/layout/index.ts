@@ -90,4 +90,5 @@ export {
   type PageHeaderProps,
 } from "../PageHeader";
 export { ProgressRing, RingStatCard } from "./RingStatCard";
+export { RequirementOutline, type OutlineItem, type RequirementOutlineProps } from "./RequirementOutline";
 export { ReadinessRows, type ReadinessPart, type ReadinessRow } from "./ReadinessRows";

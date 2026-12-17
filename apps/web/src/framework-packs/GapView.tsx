@@ -11,8 +11,6 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { pixel } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
-import { RequirementOutline } from "../ui/layout/RequirementOutline";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -39,7 +37,7 @@ import {
   type RequirementFacetKey,
 } from "./requirementDetails";
 import { formatPackEdition, OriginLabel, packHref, packSearch, parseGapFilter, type GapFilter, type PackSearchFilters } from "./pack-display";
-import { readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
+import { packKey, readGaps, type GapView as Gaps, type MappedControl, type PackKey, type Requirement } from "./transport";
 import { isScopeFailure, useFrameworkResource } from "./useFrameworkPacks";
 import { invalidatePackReads, readinessQuery } from "./queries";
 import { EvidencePeriods, MissingList, MissingListSkeleton, ReadinessSummary, type MissingPart } from "./Readiness";
@@ -64,10 +62,12 @@ import {
   Region,
   RegisterTable,
   RequirementCode,
+  RequirementOutline,
   RowHoverActions,
   RowWithAction,
   SplitView,
   TightStack,
+  type OutlineItem,
 } from "../ui/layout";
 import { RecordNotFound } from "../ui/states";
 import { Person, PersonFact, personName, personStatus } from "../ui/Person";
@@ -190,7 +190,7 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
     siblings.push(requirement);
     children.set(requirement.parent ?? null, siblings);
   }
-  const node = (requirement: Requirement): TreeListItemData & Record<string, unknown> => {
+  const node = (requirement: Requirement): OutlineItem => {
     const nested = children.get(requirement.identifier);
     const controlCount = requirement.controls.length;
     const controlCountLabel = translate("controlCount", { count: controlCount, value: formatInlineCount(controlCount) });
@@ -215,18 +215,8 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
       code: requirement.identifier,
       title: requirement.title,
       status,
-      onOpen: () => open(requirement.identifier),
-      label: status ? (
-        <TightStack>
-          <Text><RequirementCode>{requirement.identifier}</RequirementCode> {requirement.title}</Text>
-          {status}
-        </TightStack>
-      ) : (
-        <Text><RequirementCode>{requirement.identifier}</RequirementCode> {requirement.title}</Text>
-      ),
       isSelected: requirement.identifier === selected,
-      isExpanded: true,
-      onClick: () => open(requirement.identifier),
+      onOpen: () => open(requirement.identifier),
       ...(nested ? { children: nested.map(node) } : {}),
     };
   };
@@ -801,7 +791,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           />
         ))}
       </FilterBar>
-      {tree.length ? ((localStorage.getItem("ocOutline") ?? "tree") === "tree" ? <TreeList items={tree} aria-label={t("requirements")} /> : <RequirementOutline items={tree as never} variant={localStorage.getItem("ocOutline") as never} isFiltered={shown !== total} aria-label={t("requirements")} />)
+      {tree.length ? <RequirementOutline items={tree} isFiltered={shown !== total} stateKey={packKey(view.pack)} aria-label={t("requirements")} />
         : <EmptyState title={t("noRequirementsMatch")} headingLevel={3}
           description={t("changeOrClearTheSearchAndFiltersToText")}
           actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />} />}
