@@ -416,6 +416,47 @@
     "exportCSV": "Export CSV",
     "peopleViews": "People views"
   },
+  "catalogue": {
+    "title": "Built-in trainings",
+    "review": "Review training",
+    "choose": "Choose a topic to continue.",
+    "language": "Lesson language",
+    "en": "English",
+    "tr": "Turkish",
+    "topic": "Topic",
+    "required": "Enter the lesson text.",
+    "lesson": "Lesson",
+    "hint": "You can adapt the text before assigning it.",
+    "text": "Text",
+    "textHint": "People read the lesson directly in My work.",
+    "complete": "Read the lesson and consider the example before marking the training as completed."
+  },
+  "trainingLessons": {
+    "phishing": {
+      "title": "Phishing and social engineering",
+      "body": "A colleague messages you from a new number. They need the payroll file before a meeting and ask you to use a link they sent. Their name and photo look right. What would you check?\n\nPause before opening the link. A familiar name, a convincing voice or details about your team can all be copied. Urgency and a request to bypass the usual process are reasons to slow down.\n\nCall the colleague using the company directory or start a fresh conversation in your work chat. Ask what they need and why. Even if the request is genuine, share the file only through an approved service with authorised recipients.\n\nIf the colleague knows nothing about the request, report the message through your security channel. If you already entered details, tell the team what you shared and when."
+    },
+    "passwords": {
+      "title": "Passwords and multi-factor sign-in",
+      "body": "Your phone asks you to approve a sign-in while you are eating lunch. You have not tried to sign in. Should you approve it to stop the repeated alerts?\n\nDeny the request. Report the unexpected prompts to your security team and follow its account recovery process. Open the service from a trusted bookmark. Never give a caller a one-time code or approve a prompt on their behalf.\n\nUse a different, long password for each account. Let an approved password manager generate and store it. Reusing a password lets a leak at one service put another account at risk.\n\nSet up a passkey or security key where available. Keep recovery codes private and separate from the device you may need to replace."
+    },
+    "devices": {
+      "title": "Device security and remote work",
+      "body": "You are about to join a customer call from a shared workspace. Look around first. Who could read your screen or hear the discussion?\n\nMove sensitive conversations to a private room. Use headphones, check the camera background and share only the window you need. Close unrelated files and hide notifications before sharing.\n\nWork on a managed device. Install updates when prompted by the system and use the connection your organisation requires for remote access. Avoid unfamiliar networks and unexpected software installation prompts.\n\nLock the screen whenever you step away. Take the device with you. If you misplace it, report the loss immediately with its last known location and time, even if the screen was locked."
+    },
+    "data": {
+      "title": "Classifying and sharing data",
+      "body": "A partner asks for a count of support requests. Your spreadsheet also contains names, email addresses and private notes. What should leave your workspace?\n\nCheck the classification and sharing rules for the source data. If the label is missing or unclear, ask the data owner before sending anything.\n\nCreate a new summary containing only the approved totals. Hidden columns, comments and earlier versions can expose information in a shared workbook. Check that small groups do not reveal an individual.\n\nConfirm the recipient and their need for access. Use approved storage, restrict access to named recipients and set an expiry when appropriate. Review the permissions after sharing and remove access when the work ends."
+    },
+    "incident": {
+      "title": "Reporting a security incident",
+      "body": "You sent a confidential attachment to the wrong address. The recipient has not replied. Should you wait to find out whether they opened it?\n\nReport the mistake now through the incident channel your organisation provides. If the usual channel may be compromised, use the designated alternative. Early notice gives the response team time to limit the impact.\n\nInclude the time, affected account, recipient and type of information involved. Separate what you saw from what you suspect. Give a reference to the original message without forwarding sensitive material to a wider group.\n\nFollow the response procedure to restrict access if possible. Preserve the original message and any alerts. Tell the team what you have already done and stay available for follow-up."
+    },
+    "use": {
+      "title": "Acceptable use of work tools",
+      "body": "A free online service offers to summarise meeting notes. The notes include an unreleased product plan. Is it safe to paste them into the service from a work laptop?\n\nCheck whether the tool is approved for that kind of information. Using a work device does not control what an outside service stores or shares. If approval is unclear, keep the notes in the workspace and ask the tool owner for an approved option.\n\nUse your own work account. Review permission requests carefully. A tool that needs one document should not get access to your entire drive without a clear reason and approval.\n\nKeep work files out of personal email and storage. When a tool is no longer needed, follow the removal process and revoke its access."
+    }
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "This file is empty.",
@@ -484,7 +525,7 @@
     "loadingTrainings": "Loading trainings",
     "couldNotLoadTrainings": "Could not load trainings.",
     "newTraining": "New training",
-    "emptyTrainings": "Add a training as a link, a video or a file, assign it to everyone or to groups, and each person completes it from My work.",
+    "emptyTrainings": "Choose a built-in training or add text, a link, a video or a file, then assign it to people, groups or everyone to complete in My work.",
     "couldNotRefreshTrainings": "Could not refresh trainings.",
     "trainings": "Trainings"
   },
