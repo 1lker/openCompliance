@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
+import { FoldVertical, UnfoldVertical } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatCount } from "../format";
@@ -167,6 +168,7 @@ export function RequirementOutline({ items, isFiltered = false, stateKey, ...res
   }, [stateKey, open]);
   const isSectionOpen = (id: string) => isFiltered ? !folded.has(id) : open.has(id);
   const allOpen = sections.every(isSectionOpen);
+  const ActionIcon = allOpen ? FoldVertical : UnfoldVertical;
   const toggleAll = () => {
     if (isFiltered) setFolded(new Set(allOpen ? sections : []));
     else setOpen(new Set(allOpen ? [] : sections));
@@ -206,7 +208,7 @@ export function RequirementOutline({ items, isFiltered = false, stateKey, ...res
         <div className="oc-outline-actions">
           <Button
             variant="ghost"
-            icon={<Icon icon={allOpen ? "chevronUp" : "chevronDown"} />}
+            icon={<ActionIcon size={16} aria-hidden="true" />}
             label={allOpen ? t("collapseAll") : t("expandAll")}
             aria-expanded={allOpen}
             onClick={toggleAll}
