@@ -95,3 +95,46 @@ Use formal **Sie**, active sentences and short infinitives for actions. Use **Er
 | risk owner | Risikoeigentümer |
 | check exception | Prüfausnahme |
 | residual risk acceptance | Akzeptanz des Restrisikos |
+| roster / roster summary | Liste / Listenübersicht |
+| people roster / administrator roster | Personalliste / Administratorenliste |
+| example roster | Beispielmitglieder |
+| policy rosters | Bestätigungslisten für Richtlinien |
+| override (test setting) / due date override | Abweichung / abweichende Fälligkeit |
+| readiness / implementation status | Vorbereitungsstand / Umsetzungsstand |
+| readiness flag (source system) | Bereitschaftskennzeichen |
+| approver / no independent approver | genehmigende Person / keine unabhängige Genehmigungsinstanz |
+| access / change (risk categories) | Zugriff / Änderung |
+| moderate (impact) | Moderat |
+| offboarding / offboarding record | Offboarding / Offboarding-Datensatz |
+| offboarding check / offboarding test | Offboarding-Prüfung / Offboarding-Test |
+| training tool records | Datensätze aus Schulungstools |
+| work email | geschäftliche E-Mail-Adresse |
+| training completion / proof | Schulungsabschluss / Nachweis |
+| completed / past due / not completed / cancelled / unknown (training enrolment) | Abgeschlossen / Überfällig / Nicht abgeschlossen / Storniert / Unbekannt |
+| read-only token / read-only role | Token mit reinem Lesezugriff / Rolle mit reinem Lesezugriff |
+| open (action / state) | Öffnen / Offen |
+| complete (action / coverage) | Abschließen / Vollständig |
+| review (action / label) | Überprüfen / Überprüfung |
+| archive (action / noun) | Archivieren / Archiv |
+| import (action / noun) | Importieren / Import |
+| submitted / read (before a retrieval date) | Eingereicht / Abgerufen am |
+| not decided / undecided | Nicht entschieden |
+| cancel (dialog) / cancel (enrolment or treatment item) | Abbrechen / Stornieren |
+| close / reopen / reopened | Schließen / Wieder öffnen / Wieder geöffnet |
+| remove / delete / restore | Entfernen / Löschen / Wiederherstellen |
+| revoke token / revoke access | Token widerrufen / Zugriff entziehen |
+| withdraw / dismiss / reject or decline | Zurückziehen / Verwerfen / Ablehnen |
+| expired / revoked (token) | Abgelaufen / Widerrufen |
+| change record | Änderungsdatensatz |
+| excepted / excluded | Ausgenommen / Ausgeschlossen |
+| DPIA record | DSFA-Datensatz |
+| rate-limited requests (event) | hat die Anfragen begrenzt |
+| requested review on (proposed date) | Überprüfung angefordert für |
+| read API access | API-Lesezugriff |
+| treatment item | Planpunkt |
+| retire rule / retired | Regel stilllegen / Stillgelegt |
+| transfer (risk treatment / personal data) | Übertragen / Übermittlung |
+| training records | Schulungsdatensätze |
+| comment thread | Diskussion |
+| use group owner (handover) | Gruppenzuweisung verwenden |
+| verified approver | verifizierte genehmigende Person |

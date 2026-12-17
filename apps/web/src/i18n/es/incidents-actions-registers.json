@@ -1036,7 +1036,7 @@
   "notEffectiveKeepOpen": "No eficaz — mantener abierta",
   "effectivenessReviewNotes": "Notas de la revisión de eficacia",
   "stateTheObjectiveEvidenceExaminedToVerify": "Indique la evidencia objetiva examinada para verificar si la acción correctiva evitó que se repitiera el problema.",
-  "revisionHistory": "Historial de cambios",
+  "revisionHistory": "Historial de revisiones",
   "revisionHistoryIsNotAvailable": "Historial de revisiones no disponible",
   "couldNotLoadRevisionHistory": "No se pudo cargar el historial de revisiones",
   "showingLoadedRevisions": "Se muestran las revisiones cargadas.",

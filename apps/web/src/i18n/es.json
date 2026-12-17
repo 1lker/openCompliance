@@ -436,7 +436,7 @@
     "vulnerability": "Vulnerabilidad",
     "asset": "Activo",
     "add": "Añadir escenario",
-    "remove": "Eliminar escenario {{number}}",
+    "remove": "Quitar escenario {{number}}",
     "invalid": "Introduzca un máximo de 160 caracteres.",
     "past": "Valoraciones anteriores",
     "date": "Fecha de valoración",
