@@ -1,0 +1,19 @@
+{
+  "formErrors_other": "{{count}} 个字段需要检查",
+  "setup": {
+    "notAvailable": "不可用"
+  },
+  "shell": {
+    "justNow": "刚刚",
+    "retry": "重试"
+  },
+  "states": {
+    "noResults": "没有结果",
+    "showingDataFrom": "显示的数据来自"
+  },
+  "time": {
+    "min": "{{value}} 分钟前",
+    "h": "{{value}} 小时前",
+    "d": "{{value}} 天前"
+  }
+}

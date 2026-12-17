@@ -1,0 +1,19 @@
+{
+  "formErrors_other": "{{count}} kolom perlu diperiksa",
+  "setup": {
+    "notAvailable": "Tidak tersedia"
+  },
+  "shell": {
+    "justNow": "baru saja",
+    "retry": "Coba lagi"
+  },
+  "states": {
+    "noResults": "Tidak ada hasil",
+    "showingDataFrom": "Menampilkan data dari"
+  },
+  "time": {
+    "min": "{{value}} mnt lalu",
+    "h": "{{value}} jam lalu",
+    "d": "{{value}} hari lalu"
+  }
+}

@@ -14,8 +14,7 @@ import { skippedNoticeDescription, skippedNoticeTitle, type SkippedOwnerItem } f
 import { ControlScopeError } from "../controls/transport";
 import { sessionScopeKey } from "../data/queryClient";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
-import { peopleSearch } from "../people-register/route";
-import { hrefForViewSearch, viewForPath, workspaceHref } from "../routes/paths";
+import { hrefForViewSearch, viewForPath } from "../routes/paths";
 import { BULK_SELECTION_MAX, REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import StarterControlsDrawer from "../starter-controls/StarterControlsDrawer";
@@ -38,8 +37,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personName } from "../ui/personName";
 import { WorkspacePending } from "../WorkspaceFeedback";
-import { lacksViewCapability, reachesSection } from "../workspace-session/capabilities";
-import { isRoleRestricted } from "../workspace-session/selectors";
+import { reachesSection } from "../workspace-session/capabilities";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import LinkControlsDrawer, { type LinkStart } from "./LinkControlsDrawer";
 import PolicyBatchDecisionDialog, {
@@ -180,7 +178,6 @@ export default function PolicyLibrary({
       );
     },
   });
-  const canOpenPeople = !isRoleRestricted(access, "people") && !lacksViewCapability(access, "people");
   /** The Required view is the policy manager's; anyone else sees every policy. */
   const tab: PolicyListTab = canManagePolicies ? routeTab : "all";
   const canBulkReassign = reachesSection(access, "reassignPolicyOwners");
@@ -722,8 +719,6 @@ export default function PolicyLibrary({
       label: id === "all" ? t("policies.all") : t("policies.required"),
       href: hrefForViewSearch(policyListSearch(activeQuery, id, 1, facets)),
     })) : []),
-    // The people policies apply to, with their trainings: People has its own sidebar item, and this tab still leads there.
-    ...(canManagePolicies && canOpenPeople ? [{ id: "people", label: t("policies.people"), href: workspaceHref("people") }] : []),
   ];
   const viewsRow = viewTabs.length > 0 || viewEnd ? (
     <ViewTabs
@@ -732,9 +727,7 @@ export default function PolicyLibrary({
       currentId={tab}
       onSelect={(id) => {
         setPeekId(null);
-        onNavigateSearch(id === "people"
-          ? peopleSearch({})
-          : policyListSearch(activeQuery, id === "required" ? "required" : "all", 1, facets), { replace: false, settled: true });
+        onNavigateSearch(policyListSearch(activeQuery, id === "required" ? "required" : "all", 1, facets), { replace: false, settled: true });
       }}
       end={viewEnd}
     />

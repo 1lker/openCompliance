@@ -292,16 +292,20 @@ pub async fn reconcile(
             touched = true;
         }
         if existing.details != details {
-            event(
-                connection,
-                workspace,
-                existing.id,
-                at,
-                "changed",
-                Some(json!({ "details": event_details(source.provider, &existing.details) })),
-                Some(json!({ "details": event_details(source.provider, &details) })),
-            )
-            .await?;
+            let before = event_details(source.provider, &existing.details);
+            let after = event_details(source.provider, &details);
+            if before != after {
+                event(
+                    connection,
+                    workspace,
+                    existing.id,
+                    at,
+                    "changed",
+                    Some(json!({ "details": before })),
+                    Some(json!({ "details": after })),
+                )
+                .await?;
+            }
             touched = true;
         }
         let returns = existing.state == "not_seen" || existing.state == "removed";
