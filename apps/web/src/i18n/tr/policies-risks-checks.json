@@ -1,6 +1,6 @@
 {
   "aiDraft": {
-    "action": "Yapay zekâyla taslak oluştur",
+    "action": "Yapay zekâyla yaz",
     "title": "Yapay zekâ taslağını inceleyin",
     "field": "Politika metni",
     "hint": "Taslağı kullanırsanız mevcut politika metni değişir. Politikayı oluşturmadan önce metni düzenleyebilirsiniz.",
@@ -12,7 +12,9 @@
     "failed": "Yapay zekâ sağlayıcısından taslak alınamadı. Metniniz korunuyor.",
     "retry": "Yeniden dene",
     "sources": "Kaynaklar",
-    "revision": "Revizyon {{revision}}",
+    "template": "Şablon",
+    "scope": "Kapsam kaydı",
+    "revision": "{{source}} · Revizyon {{revision}}",
     "workspace": "Çalışma alanı profili"
   },
   "policies": {

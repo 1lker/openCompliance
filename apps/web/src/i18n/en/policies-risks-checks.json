@@ -12,7 +12,9 @@
     "failed": "The AI provider could not return a draft. Your text is unchanged.",
     "retry": "Retry",
     "sources": "Sources",
-    "revision": "Revision {{revision}}",
+    "template": "Template",
+    "scope": "Scope entry",
+    "revision": "{{source}} · Revision {{revision}}",
     "workspace": "Workspace profile"
   },
   "policies": {

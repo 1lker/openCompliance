@@ -12,7 +12,10 @@
     "failed": "Yapay zekâ sağlayıcısından taslak alınamadı. Metniniz korunuyor.",
     "retry": "Yeniden dene",
     "sources": "Kaynaklar",
-    "revision": "Revizyon {{revision}}",
+    "intro": "Yapay zekâ tek bir yanıt hazırlar. “Yanıt öner” ise formdaki tüm sorular için mevcut yanıtları arar.",
+    "answer": "Kitaplık yanıtı",
+    "policy": "Politika",
+    "revision": "{{source}} · Revizyon {{revision}}",
     "workspace": "Çalışma alanı profili"
   },
   "navigation": {

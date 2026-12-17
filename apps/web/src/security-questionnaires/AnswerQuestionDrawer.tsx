@@ -1,4 +1,4 @@
-import DraftAction from "../ai-drafting/DraftAction";
+import DraftAction, { useDraftingAvailable } from "../ai-drafting/DraftAction";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -66,6 +66,7 @@ export default function AnswerQuestionDrawer({
   onStale: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
+  const drafting = useDraftingAvailable(access);
   const { t } = useTranslation("privacy");
   const [answer, setAnswer] = useState(question.answer ?? "");
   const [usedDraft, setUsedDraft] = useState(false);
@@ -194,8 +195,8 @@ export default function AnswerQuestionDrawer({
           <Text type="supporting" color="secondary">{t("questionnaires.noResults")}</Text>
         ))}
       </FormSection>
-      <FormSection title={t("questionnaires.answer")} actions={
-        <DraftAction key={question.position} access={access} input={{ question: question.question }} busy={busy}
+      <FormSection title={t("questionnaires.answer")} description={drafting ? t("aiDraft.intro") : undefined} actions={
+        <DraftAction available={drafting} key={question.position} access={access} input={{ question: question.question }} busy={busy}
           onAccept={(text) => {
             setAnswer(text);
             setUsedDraft(true);

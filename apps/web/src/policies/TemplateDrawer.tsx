@@ -1,4 +1,4 @@
-import DraftAction from "../ai-drafting/DraftAction";
+import DraftAction, { useDraftingAvailable } from "../ai-drafting/DraftAction";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -76,6 +76,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   onSaved: () => void;
   onScopeFailure: (failure: unknown) => boolean;
 }) {
+  const drafting = useDraftingAvailable(access);
   const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
   const [reviewing, setReviewing] = useState(false);
@@ -310,7 +311,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
           content={resolvedContent}
           reviewing={reviewing}
           onReview={setReviewing}
-          draftAction={<DraftAction key={template.id} access={access} input={{ templateId: template.id }}
+          draftAction={<DraftAction available={drafting} key={template.id} access={access} input={{ templateId: template.id }}
             busy={create.isPending} onAccept={(text) => { handleContentChange(text); setReviewing(true); }} />}
           busy={create.isPending}
           onPlaceholderChange={updatePlaceholder}

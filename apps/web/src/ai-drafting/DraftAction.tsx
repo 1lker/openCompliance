@@ -13,20 +13,27 @@ import { FormDialog } from "../ui/overlay/Dialogs";
 import { reachesSection } from "../workspace-session/capabilities";
 import { availabilityKey, readAvailability, requestDraft, type DraftInput } from "./transport";
 
-export default function DraftAction({ access, input, busy, onAccept }: {
+export function useDraftingAvailable(access: WorkspaceAccess) {
+  const allowed = reachesSection(access, "draftingAvailability");
+  const availability = useQuery({
+    queryKey: availabilityKey(access),
+    queryFn: ({ signal }) => readAvailability(signal),
+    enabled: allowed,
+    gcTime: 0,
+  });
+  return allowed && availability.isSuccess && availability.data;
+}
+
+export default function DraftAction({ access, input, available, busy, onAccept }: {
   access: WorkspaceAccess;
   input: DraftInput;
+  available: boolean;
   busy: boolean;
   onAccept: (text: string) => void;
 }) {
   const policy = "templateId" in input;
   const { t } = useTranslation(policy ? "policies-risks-checks" : "privacy", { keyPrefix: "aiDraft" });
-  const allowed = reachesSection(access, "draftingAvailability");
-  const queryKey = availabilityKey(access);
   const cache = useQueryClient();
-  const availability = useQuery({
-    queryKey, queryFn: ({ signal }) => readAvailability(signal), enabled: allowed, gcTime: 0,
-  });
   const [edited, setEdited] = useState<string>();
   const controller = useRef<AbortController | null>(null);
   useEffect(() => () => controller.current?.abort(), []);
@@ -35,6 +42,7 @@ export default function DraftAction({ access, input, busy, onAccept }: {
     gcTime: 0,
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) {
+        const queryKey = availabilityKey(access);
         cache.setQueryData(queryKey, false);
         void cache.invalidateQueries({ queryKey, exact: true });
       }
@@ -54,8 +62,7 @@ export default function DraftAction({ access, input, busy, onAccept }: {
 
   const text = edited ?? draft.data?.text ?? "";
   const status = draft.error instanceof ApiError ? draft.error.status : undefined;
-  const available = availability.isSuccess && availability.data;
-  if (!allowed || (!available && draft.isIdle)) return null;
+  if (!available && draft.isIdle) return null;
 
   return (
     <>
@@ -77,13 +84,13 @@ export default function DraftAction({ access, input, busy, onAccept }: {
         {draft.isPending && <Text role="status">{t("loading")}</Text>}
         {draft.data && (
           <>
-            <TextArea label={t("field")} description={t("hint")} value={text} rows={policy ? 10 : 5} onChange={setEdited} />
+            <TextArea label={t("field")} description={t("hint")} value={text} rows={policy ? 6 : 5} onChange={setEdited} />
             <TightStack>
               <Text weight="semibold">{t("sources")}</Text>
               <Rows aria-label={t("sources")}>
                 {draft.data.sources.map(({ kind, id, title, revision }) => (
                   <ListItem key={kind + ":" + id} label={<Text dir="auto">{kind === "workspace" ? t("workspace") : title}</Text>}
-                    description={revision != null ? t("revision", { revision: formatNumber(revision) }) : undefined} />
+                    description={revision != null ? t("revision", { source: t(kind), revision: formatNumber(revision) }) : undefined} />
                 ))}
               </Rows>
             </TightStack>

@@ -12,7 +12,10 @@
     "failed": "The AI provider could not return a draft. Your text is unchanged.",
     "retry": "Retry",
     "sources": "Sources",
-    "revision": "Revision {{revision}}",
+    "intro": "AI drafts one answer. Suggest answers finds existing matches across the questionnaire.",
+    "answer": "Library answer",
+    "policy": "Policy",
+    "revision": "{{source}} · Revision {{revision}}",
     "workspace": "Workspace profile"
   },
   "navigation": {
