@@ -15,13 +15,11 @@ use crate::route_guard::{ADMISSION, Admission, Requirement, writes};
 /// The application's router. Every API route in it comes from `api_routes`, so each one has a
 /// declared requirement; no other code builds a router.
 pub fn app(state: AppState, web_dist: &Path) -> Router {
-    crate::api_routes(&state.access)
-        .into_app_with_pages(
-            state,
-            web_dist,
-            Some(open_compliance_audit::trust_center::pages::renderer()),
-        )
-        .layer(Extension(crate::audit_engagement::phases::policy_changes()))
+    crate::api_routes(&state.access).into_app_with_pages(
+        state,
+        web_dist,
+        Some(open_compliance_audit::trust_center::pages::renderer()),
+    )
 }
 
 /// The public Trust Center site's router, for the workspace `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN`
