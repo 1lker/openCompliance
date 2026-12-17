@@ -10,7 +10,6 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { useMemberPeople } from "../people/useMemberPeople";
@@ -160,11 +159,9 @@ function ActivityWhoAndWhen({
   return (
     <InlineRow justify={atRowEnd ? "end" : "start"}>
       {renderActivityActor(event, renderPerson)}
-      <Tooltip content={event.recordedAt}>
-        <Text type="supporting" color="secondary" hasTabularNumbers>
-          <DateText value={event.recordedAt} timeOnly />
+      <Text type="supporting" color="secondary" hasTabularNumbers>
+        <DateText value={event.recordedAt} timeOnly showsRecordedValue />
         </Text>
-      </Tooltip>
     </InlineRow>
   );
 }

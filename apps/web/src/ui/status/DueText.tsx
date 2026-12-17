@@ -60,6 +60,7 @@ export function DueText({
   prefix,
   asOf,
   noDateText,
+  isExact = false,
   size = "body",
 }: {
   date: string | null;
@@ -67,11 +68,13 @@ export function DueText({
   prefix?: string;
   asOf?: string;
   noDateText?: string;
+  /** A deadline that may hold a time of day (an exception's expiry): shown with its time and zone when it has one. */
+  isExact?: boolean;
   size?: StatusTextSize;
 }) {
   const { t } = useTranslation("controls-frameworks");
   if (!date) return <Text type={size} color="secondary">{noDateText ?? t("noDueDate")}</Text>;
-  const dateNode = <DateText value={date} />;
+  const dateNode = <DateText value={date} withTime={isExact ? "whenSet" : false} />;
   if (state === "none") {
     return (
       <StatusMark
