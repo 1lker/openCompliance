@@ -174,6 +174,7 @@ define_error_codes! {
     DocumentVersionRetained => "document_version_retained",
     DomainAlreadyListed => "domain_already_listed",
     DpaReferenceRequired => "dpa_reference_required",
+    DpiaAlreadyExists => "dpia_already_exists",
     DpiaNotRequired => "dpia_not_required",
     DpiaOverrideRequiresReasonAndApprover => "dpia_override_requires_reason_and_approver",
     DraftChanged => "draft_changed",

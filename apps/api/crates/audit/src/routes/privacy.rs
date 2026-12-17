@@ -15,6 +15,35 @@ use crate::{
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
+            "/privacy-assessments",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                processing_activities::assessments::list,
+            )
+            .post(
+                Members(MANAGE_PROGRAM),
+                processing_activities::assessments::save,
+            )
+            .layer(DefaultBodyLimit::max(
+                processing_activities::DPIA_BODY_LIMIT,
+            )),
+        )
+        .route(
+            "/privacy-assessments/options",
+            route_guard::get(
+                Members(MANAGE_PROGRAM),
+                processing_activities::assessments::options,
+            ),
+        )
+        .route(
+            "/privacy-assessments/selection",
+            route_guard::put(
+                Members(MANAGE_PROGRAM),
+                processing_activities::assessments::select,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/cookie-banner",
             route_guard::get(Members(MANAGE_PROGRAM), cookies::dashboard)
                 .put(Members(MANAGE_PROGRAM), cookies::publish)

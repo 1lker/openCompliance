@@ -267,6 +267,7 @@ pub async fn select(
         StatusCode::CREATED
     };
 
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
@@ -328,6 +329,7 @@ pub async fn remove(
         snapshot_id,
     )
     .await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(StatusCode::NO_CONTENT)
 }

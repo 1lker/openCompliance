@@ -64,6 +64,42 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(report["deploymentMode"], "multi");
     assert_eq!(report["workspaceSignup"], "invite");
     assert_eq!(report["deploymentValid"], true);
+    // A single setting must fail before connection parsing, file I/O or database access.
+    for key in [
+        "OPEN_COMPLIANCE_SLACK_WORKSPACE",
+        "OPEN_COMPLIANCE_GITLAB_TOKEN_FILE",
+        "OPEN_COMPLIANCE_TENABLE_VM_DEPLOYMENT",
+        "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY",
+        "OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE",
+        "OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY",
+        "OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY",
+        "OPEN_COMPLIANCE_AWS_PROFILE",
+        "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
+        "OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT",
+        "OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE",
+        "OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE",
+        "OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN",
+    ] {
+        let settings = [multi[0], multi[1], (key, LIVE_SECRET)];
+        let (exit, stdout, stderr) = run(&[], None, &settings);
+        assert_ne!(exit, 0);
+        assert!(stderr.contains(key), "{key}");
+        let (_, report) = check(None, &settings);
+        assert_eq!(report["deploymentValid"], false, "{key}");
+        assert!(!format!("{report}{stdout}{stderr}").contains(LIVE_SECRET));
+        assert_eq!(
+            check(None, &[(MODE, "single"), (key, LIVE_SECRET)]).1["deploymentValid"],
+            true
+        );
+    }
+    let empty = [
+        multi[0],
+        multi[1],
+        ("OPEN_COMPLIANCE_GITHUB_WORKSPACE", ""),
+        ("OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE", ""),
+        ("OPEN_COMPLIANCE_CONNECTOR_RESPONSE_MAX_BYTES", "8388608"),
+    ];
+    assert_eq!(check(None, &empty).1["deploymentValid"], true);
     for signup in ["approval", "open"] {
         let mut settings = multi.to_vec();
         settings.extend([
@@ -588,6 +624,46 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
         .await
         .unwrap();
     assert_eq!(ledger(&pool).await, applied);
+
+    // A previously single-workspace database must not supply credentials, even for
+    // a switched-off connector. Refuse before opening the sealed bytes.
+    let platform_key = tempfile::NamedTempFile::new().unwrap();
+    fs::write(platform_key.path(), "k".repeat(32)).unwrap();
+    let multi = [
+        ("OPEN_COMPLIANCE_DEPLOYMENT_MODE", "multi"),
+        (
+            "OPEN_COMPLIANCE_PLATFORM_KEY_FILE",
+            platform_key.path().to_str().unwrap(),
+        ),
+        ("APP_BIND", "invalid"),
+    ];
+    assert_eq!(check(Some(&url), &multi).1["deploymentValid"], true);
+    sqlx::query("INSERT INTO connector_switches (provider, updated_by_member_id) VALUES ('gitlab', 'fixture')")
+        .execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO connector_settings (provider, setting, sealed_value, updated_by_member_id)
+                 VALUES ('gitlab', 'OPEN_COMPLIANCE_GITLAB_TOKEN_FILE', $1, 'fixture')",
+    )
+    .bind(LIVE_SECRET.as_bytes())
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(check(Some(&url), &[]).1["deploymentValid"], true);
+    let (exit, report) = check(Some(&url), &multi);
+    assert_eq!(exit, 1);
+    assert_eq!(report["deploymentValid"], false);
+    let (exit, stdout, stderr) = run(&[], Some(&url), &multi);
+    assert_ne!(exit, 0);
+    assert!(stderr.contains("OPEN_COMPLIANCE_GITLAB_TOKEN_FILE"));
+    assert!(!format!("{report}{stdout}{stderr}").contains(LIVE_SECRET));
+    sqlx::query("DELETE FROM connector_settings WHERE provider = 'gitlab'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("DELETE FROM connector_switches WHERE provider = 'gitlab'")
+        .execute(&pool)
+        .await
+        .unwrap();
 
     sqlx::query("ALTER TABLE _sqlx_migrations RENAME TO saved_migrations")
         .execute(&pool)

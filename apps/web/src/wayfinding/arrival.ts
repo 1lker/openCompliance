@@ -142,6 +142,8 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   privacy: "privacy",
   "data-subject-requests": "privacy",
   "cookie-banner": "privacy",
+  "dpias": "privacy",
+  "transfer-assessments": "privacy",
   "processing-activities": "privacy",
   audits: "audits",
   engagements: "audits",

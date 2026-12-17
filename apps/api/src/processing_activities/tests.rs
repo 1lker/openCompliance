@@ -842,7 +842,38 @@ async fn acceptance_5_export_bytes_are_stable_for_same_register_state() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_selection() {
-    let f = fixture(None).await;
+    let url = std::env::var(DATABASE).unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run(
+        &url,
+        "privacy_upgrade",
+        |pool| async move {
+            let full = &open_compliance_migrations::MIGRATOR;
+            let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+            earlier.migrations = std::borrow::Cow::Owned(
+                full.migrations
+                    .iter()
+                    .take_while(|m| m.description != "privacy assessments")
+                    .cloned()
+                    .collect(),
+            );
+            assert!(earlier.migrations.len() < full.migrations.len());
+            earlier.run(&pool).await.unwrap();
+            let workspace = access::random_token().unwrap();
+            let app = router(&pool);
+            let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+            let f = Fixture {
+                pool,
+                app,
+                workspace,
+                operator,
+            };
+            upgraded_assessment_flow(f).await;
+        },
+    )
+    .await;
+}
+
+async fn upgraded_assessment_flow(f: Fixture) {
     let _omar = sign_in(&f.pool, &f.app, &f.workspace, "omar", Role::Operator).await;
     sqlx::query(
         "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
@@ -954,6 +985,27 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
     assert_eq!(dpia["activity"]["dpiaStatus"], "completed");
     assert_eq!(dpia["record"]["risks"][0]["id"], risk_id);
 
+    sqlx::query("INSERT INTO vendor_transfer_assessments(workspace_id,vendor_id,vendor_revision,destination,description,mechanism,risks,safeguards,residual_risk,decision,recorded_by_member_id,request_id,request_digest)
+     VALUES ($1,$2,1,'US','Hosted logs','Contract rider','Disclosure','Encryption','Metadata','suspend','priya','prior-transfer',decode(repeat('00',32),'hex'))")
+    .bind(&f.workspace).bind(vendor_id.parse::<i64>().unwrap()).execute(&f.pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&f.pool)
+        .await
+        .unwrap();
+    let (_, legacy) = call(
+        &f.app,
+        "/api/privacy-assessments?kind=transfer",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    let original = &legacy["records"][0];
+    assert_eq!(original["fields"]["mechanism"], "Contract rider");
+    assert_eq!(original["fields"]["outcome"], "suspend");
+    assert_eq!(original["fields"]["measures"], "Encryption");
+    assert_eq!(original["fields"]["residualRisk"], "Metadata");
+    assert_eq!(original["activityIds"], json!([]));
+
     // Detail and DPIA list endpoints return the recorded screening and DPIA.
     let (st, detail) = call(
         &f.app,
@@ -1040,6 +1092,258 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
     )
     .await;
     assert_eq!(st, StatusCode::CREATED, "{sel}");
+
+    // The migration projects original rows intact, including evidence links.
+    let register = "/api/privacy-assessments?kind=dpia";
+    let (_, page) = call(&f.app, register, Some(&f.operator), None).await;
+    let old = &page["records"][0];
+    assert_eq!(old["id"], dpia["record"]["id"]);
+    assert_eq!(old["fields"]["riskIds"], json!([risk_id]));
+    assert_eq!(
+        old["fields"]["residualRisk"],
+        dpia["record"]["residualRisk"]
+    );
+    assert_eq!(old["fields"]["outcome"], "approved_with_measures");
+    let version = format!("{register}&id={}", old["id"].as_str().unwrap());
+    let foreign = sign_in(&f.pool, &f.app, "foreign", "operator", Role::Operator).await;
+    for cookie in [&reviewer_cookie, &foreign] {
+        let missing = raw_request(
+            &f.app,
+            Method::GET,
+            &format!("{register}&id=9223372036854775807"),
+            Some(cookie),
+            None,
+        )
+        .await;
+        let hidden = raw_request(&f.app, Method::GET, &version, Some(cookie), None).await;
+        assert_eq!(hidden.0, StatusCode::NOT_FOUND);
+        assert_eq!(hidden.2, missing.2);
+    }
+    let select = "/api/privacy-assessments/selection";
+    let selection = |selected: bool| json!({"workspaceId":f.workspace,"memberId":"priya","kind":"dpia","id":old["id"],"engagementId":engagement_id,"selected":selected});
+    for _ in 0..2 {
+        assert_eq!(
+            raw_request(
+                &f.app,
+                Method::PUT,
+                select,
+                Some(&f.operator),
+                Some(selection(true))
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+    }
+    let mut next = json!({"workspaceId":f.workspace,"memberId":"priya","kind":"dpia","requestId":"second-version","previousId":old["id"],"activityIds":[a1_id,a2_id],"fields":old["fields"]});
+    next["fields"]["description"] = json!("  Account logs\n");
+    next["fields"]["status"] = json!("draft");
+    next["fields"]["approvalDate"] = Value::Null;
+    next["fields"]["harms"] = json!([{"harm":"  Inference  ","severity":"high","likelihood":"low","measures":"  Aggregate  ","riskIds":[risk_id],"controlIds":[control_id]}]);
+    let (status, new_id) = call(
+        &f.app,
+        "/api/privacy-assessments",
+        Some(&f.operator),
+        Some(next.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{new_id}");
+    let (_, d) = call(
+        &f.app,
+        &format!("{ACTIVITIES}/{a1_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(d["latestDpia"]["decision"], "approved_with_measures");
+    assert_eq!(d["activity"]["dpiaStatus"], "completed", "{d}");
+    let (_, list) = call(&f.app, ACTIVITIES, Some(&f.operator), None).await;
+    assert_eq!(list["summary"]["dpiaCompleted"], 1);
+    assert_eq!(list["summary"]["dpiaRequiredPending"], 0);
+    let (status, _, bytes) = raw_request(
+        &f.app,
+        Method::GET,
+        "/api/processing-activities/export?role=controller&format=json",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let export: Value = serde_json::from_slice(&bytes).unwrap();
+    let exported = export["activities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|a| a["id"] == a1_id)
+        .unwrap();
+    assert_eq!(exported["dpiaStatus"], "completed");
+
+    let (_, draft) = call(&f.app, register, Some(&f.operator), None).await;
+    let fields = &draft["records"][0]["fields"];
+    assert_eq!(fields["description"], "Account logs");
+    assert_eq!(fields["harms"][0]["harm"], "Inference");
+    assert_eq!(fields["harms"][0]["measures"], "Aggregate");
+    assert_eq!(draft["records"][0]["owner"]["active"], true);
+    let (_, choices) = call(
+        &f.app,
+        "/api/privacy-assessments/options",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(choices["primaryDpias"][&a1_id], new_id);
+    assert!(choices["primaryDpias"].get(&a2_id).is_none());
+    let recorded: i64 = sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='processing_dpia_recorded'")
+        .bind(&f.workspace).fetch_one(&f.pool).await.unwrap();
+    assert_eq!(recorded, 1, "the unsigned version is not another decision");
+
+    let mut duplicate = next.clone();
+    duplicate["requestId"] = json!("duplicate");
+    duplicate["previousId"] = Value::Null;
+    let (status, error) = call(
+        &f.app,
+        "/api/privacy-assessments",
+        Some(&f.operator),
+        Some(duplicate),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "dpia_already_exists");
+
+    next["requestId"] = json!("stale");
+    assert_eq!(
+        call(
+            &f.app,
+            "/api/privacy-assessments",
+            Some(&f.operator),
+            Some(next.clone())
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    next["previousId"] = new_id;
+    next["requestId"] = json!("signed-version");
+    next["fields"]["status"] = json!("approved");
+    next["fields"]["priorConsultation"] = json!(false);
+    next["fields"]["purposes"] = json!("Usage analytics");
+    next["fields"]["approvalDate"] = json!("2025-03-01");
+    next["fields"]["reviewDate"] = json!("2027-03-01");
+    let (status, signed) = call(
+        &f.app,
+        "/api/privacy-assessments",
+        Some(&f.operator),
+        Some(next.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{signed}");
+    assert_eq!(
+        call(
+            &f.app,
+            "/api/privacy-assessments",
+            Some(&f.operator),
+            Some(next)
+        )
+        .await
+        .1,
+        signed
+    );
+    let (_, linked) = call(
+        &f.app,
+        &format!("{register}&activity={a2_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(linked["records"][0]["id"], signed);
+    assert_eq!(
+        linked["records"][0]["fields"]["harms"][0]["controlIds"],
+        json!([control_id])
+    );
+    let (_, visible) = call(&f.app, register, Some(&reviewer_cookie), None).await;
+    assert_eq!(visible["records"].as_array().unwrap().len(), 1);
+    assert_eq!(visible["records"][0]["id"], old["id"]);
+    assert!(visible["records"][0]["owner"].get("active").is_none());
+    assert!(visible["records"][0]["approver"].get("active").is_none());
+    for _ in 0..2 {
+        assert_eq!(
+            raw_request(
+                &f.app,
+                Method::PUT,
+                select,
+                Some(&f.operator),
+                Some(selection(false))
+            )
+            .await
+            .0,
+            StatusCode::OK
+        );
+    }
+    assert_eq!(
+        call(&f.app, &version, Some(&reviewer_cookie), None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let transfer = json!({"workspaceId":f.workspace,"memberId":"priya","kind":"transfer","requestId":"tia1","previousId":original["id"],"vendorId":vendor_id,"vendorRevision":1,"activityIds":[a2_id],"fields":{"description":"Support","destination":"US","mechanism":"scc","status":"draft","ownerId":"priya"}});
+    let (status, saved) = call(
+        &f.app,
+        "/api/privacy-assessments",
+        Some(&f.operator),
+        Some(transfer),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let linked = format!("/api/privacy-assessments?kind=transfer&vendor={vendor_id}");
+    for (cookie, count) in [(&f.operator, 1), (&reviewer_cookie, 0)] {
+        let (_, page) = call(&f.app, &linked, Some(cookie), None).await;
+        assert_eq!(page["records"].as_array().unwrap().len(), count);
+    }
+
+    let mut share_transfer = selection(true);
+    share_transfer["kind"] = json!("transfer");
+    share_transfer["id"] = saved.clone();
+    assert_eq!(
+        raw_request(
+            &f.app,
+            Method::PUT,
+            select,
+            Some(&f.operator),
+            Some(share_transfer)
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (_, shared) = call(&f.app, &linked, Some(&reviewer_cookie), None).await;
+    assert_eq!(shared["records"][0]["id"], saved);
+    assert_eq!(shared["records"].as_array().unwrap().len(), 1);
+
+    let events = sqlx::query_as::<_, (String, String, String, String, String)>(
+        "SELECT kind, member_id, audit_engagement_id, audit_item_id, privacy_assessment_kind
+         FROM access_events WHERE workspace_id=$1
+           AND kind IN ('audit_privacy_assessment_selected','audit_privacy_assessment_withdrawn')
+         ORDER BY id",
+    )
+    .bind(&f.workspace)
+    .fetch_all(&f.pool)
+    .await
+    .unwrap();
+    let event = |kind: &str, id: &Value, assessment: &str| {
+        (
+            kind.to_owned(),
+            "priya".to_owned(),
+            engagement_id.clone(),
+            id.as_str().unwrap().to_owned(),
+            assessment.to_owned(),
+        )
+    };
+    assert_eq!(
+        events,
+        [
+            event("audit_privacy_assessment_selected", &old["id"], "dpia"),
+            event("audit_privacy_assessment_withdrawn", &old["id"], "dpia"),
+            event("audit_privacy_assessment_selected", &saved, "transfer"),
+        ]
+    );
 
     // Reviewer reads selected export list (PersonRef.active stripped!) and downloads ONLY exp1.
     let (st, rev_list) = call(

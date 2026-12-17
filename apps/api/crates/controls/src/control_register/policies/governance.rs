@@ -604,6 +604,7 @@ pub async fn list_revisions(
 pub async fn retire(
     State(state): State<AppState>,
     Path(id): Path<String>,
+    axum::Extension(phases): axum::Extension<super::PolicyAuditPhases>,
     headers: HeaderMap,
     payload: Result<Json<RetirePolicy>, JsonRejection>,
 ) -> Result<(StatusCode, Json<PolicySummaryResponse>), AppError> {
@@ -632,6 +633,7 @@ pub async fn retire(
         }
         (Some(_), _) => return Err(errors::conflict(ErrorCode::PolicyRetired)),
         _ => {
+            (phases.0)(&mut tx, &member.workspace_id, id).await?;
             sqlx::query(
                 "UPDATE program_policies SET retired_at=statement_timestamp(),retired_by_member_id=$3,retirement_request_id=$4
                  WHERE workspace_id=$1 AND id=$2",
@@ -643,6 +645,7 @@ pub async fn retire(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
+            (phases.0)(&mut tx, &member.workspace_id, id).await?;
             super::distribution::close_open_rounds_for_policy_in_tx(
                 &mut tx,
                 &member.workspace_id,

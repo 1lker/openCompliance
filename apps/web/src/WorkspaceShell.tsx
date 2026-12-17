@@ -326,7 +326,7 @@ export default function WorkspaceShell({
   const isPrivacyViewActive =
     view === "privacy"
     || view === "data-subject-requests"
-    || view === "cookie-banner" || view === "processing-activities";
+    || view === "dpias" || view === "transfer-assessments" || view === "cookie-banner" || view === "processing-activities";
 
   const bgPrivacyRecordsEnabled = Boolean(
     shouldCheckPrivacyPacks
