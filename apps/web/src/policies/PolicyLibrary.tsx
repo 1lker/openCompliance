@@ -1,3 +1,5 @@
+import { SignatureRequests } from "./SignatureRequests";
+import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -237,6 +239,7 @@ export default function PolicyLibrary({
   /** Set while a batch approval or putting in force is open, with the policies selected when it opened. */
   const [batch, setBatch] = useState<{ kind: PolicyBatchKind; targets: Policy[]; own: OwnRevisions } | null>(null);
   const [readingOwn, setReadingOwn] = useState(false);
+  const [signaturesOpen, setSignaturesOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [downloading, setDownloading] = useState(false);
   const actionsUnavailableId = useId();
@@ -640,6 +643,7 @@ export default function PolicyLibrary({
 
   const headerActions = (
     <>
+      <Button variant="secondary" label={t("policies.signatureRequests")} onClick={() => { setPeekId(null); setSignaturesOpen(true); }} />
       {canUseTemplates && (
         <Button
           label={t("policies.startFromTemplate")}
@@ -798,6 +802,11 @@ export default function PolicyLibrary({
   const overlays = (
     <>
       {peekOverlay}
+      <OverlayPresence value={signaturesOpen}>
+        <InfoDrawer isOpen={signaturesOpen} title={t("seals.panel")} onClose={() => setSignaturesOpen(false)}>
+          <SignatureRequests access={access} onAuthFailure={canManagePolicies ? records.rejectScope : undefined} />
+        </InfoDrawer>
+      </OverlayPresence>
       <OverlayPresence value={canApprove || canPutInForce ? batch : null}>
         {(activeBatch) => (
           <PolicyBatchDecisionDialog

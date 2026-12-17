@@ -94,6 +94,11 @@ async fn signed_document(pool: &PgPool, id: &str) {
 pub(super) async fn exercise(pool: &PgPool) {
     use axum::http::StatusCode as S;
     let mut deployment = state(pool.clone());
+    let files = tempfile::tempdir().unwrap();
+    let store =
+        open_compliance_core::evidence_store::EvidenceStore::create(files.path().join("objects"))
+            .unwrap();
+    deployment.evidence_store = Some(store.clone());
     deployment.access.approval_example = false;
     deployment.access.multi_workspace = false;
     deployment.access.signup_open = false;
@@ -211,6 +216,39 @@ pub(super) async fn exercise(pool: &PgPool) {
     assert_eq!(assignment.rows_affected(), 1);
     signed_document(pool, &id).await;
     signed_document(pool, &other).await;
+
+    // A private completion belongs to the deleted workspace, while both use the source.
+    let shared = store
+        .write(format!("agreement-{id}").into_bytes())
+        .await
+        .unwrap();
+    let private = store
+        .write(format!("completion-{id}").into_bytes())
+        .await
+        .unwrap();
+    for workspace in [&id, &other] {
+        sqlx::query(
+            "INSERT INTO signing_requests(workspace_id,requester,title,source_hash)
+                     VALUES ($1,'member','Agreement',$2)",
+        )
+        .bind(workspace)
+        .bind(&shared)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query("INSERT INTO signing_outcomes(workspace_id,request_id,actor,state,file_hash,key_id,public_key,signature)
+                 SELECT workspace_id,id,'member','completed',$2,'test',decode(repeat('01',32),'hex'),decode(repeat('02',64),'hex')
+                 FROM signing_requests WHERE workspace_id=$1")
+        .bind(&id).bind(&private).execute(pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO document_seal_keys(workspace_id,public_key,sealed_private_key)
+                 VALUES ($1,decode(repeat('01',32),'hex'),'test')",
+    )
+    .bind(&id)
+    .execute(pool)
+    .await
+    .unwrap();
     let usage = send(&app, "GET", ROOT, &key, Value::Null, S::OK).await;
     let row = usage
         .as_array()
@@ -295,9 +333,15 @@ pub(super) async fn exercise(pool: &PgPool) {
     send(&app, "DELETE", &path, &key, Value::Null, S::CONFLICT).await;
     sqlx::query("UPDATE evidence_legal_holds SET released_at=now(),released_by_member_id='member',release_reason='Released' WHERE workspace_id=$1").bind(&id).execute(pool).await.unwrap();
     send(&app, "DELETE", &path, &key, Value::Null, S::NO_CONTENT).await;
+    assert!(store.read(&shared).await.is_ok());
+    assert!(store.read(&private).await.is_err());
     assert!(sqlx::query_scalar::<_,bool>("SELECT NOT EXISTS(SELECT 1 FROM workspaces WHERE id=$1)
         AND NOT EXISTS(SELECT 1 FROM workspace_custom_roles WHERE workspace_id=$1)
         AND NOT EXISTS(SELECT 1 FROM document_signatures WHERE workspace_id=$1)
+        AND NOT EXISTS(SELECT 1 FROM signing_requests WHERE workspace_id=$1)
+        AND NOT EXISTS(SELECT 1 FROM signing_outcomes WHERE workspace_id=$1)
+        AND NOT EXISTS(SELECT 1 FROM document_seal_keys WHERE workspace_id=$1)
+        AND EXISTS(SELECT 1 FROM signing_requests WHERE workspace_id=$2)
         AND EXISTS(SELECT 1 FROM document_signatures WHERE workspace_id=$2)
         AND EXISTS(SELECT 1 FROM platform_calls WHERE target=$1 AND operation='delete' AND status=204)")
         .bind(&id).bind(&other).fetch_one(pool).await.unwrap());

@@ -57,7 +57,7 @@ where
     response
 }
 
-fn is_unsafe_name_char(character: char) -> bool {
+pub fn is_unsafe_name_char(character: char) -> bool {
     character.is_control()
         || matches!(
             character,

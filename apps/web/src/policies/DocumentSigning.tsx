@@ -1,3 +1,4 @@
+import { SignatureRequests } from "./SignatureRequests";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -117,6 +118,7 @@ export function SignatureInbox({ access, children, empty }: {
   return (
     <>
       {tasks.isError && <Banner status="error" title={t("policies.couldNotLoadSignatureRequests")} />}
+      <SignatureRequests access={access} />
       {pending?.length ? (
         <Region level={2} title={t("policies.awaitingYourSignature")}>
           <Rows kind="records" aria-label={t("policies.signatureRequests")}>

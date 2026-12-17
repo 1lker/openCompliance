@@ -156,7 +156,7 @@ const NON_PERSONAL: &[&str] = &[
     "signInMethod", "signedAt", "signedOffAt", "signedOn", "signingFingerprint", "since",
     "site_key", "slug", "snapshotId", "soaVersionId", "source", "sourceAnswerId",
     "sourceBackupDigest", "sourceCoverage", "sourceDigest", "sourceEdition", "sourceGroupId",
-    "sourceGroupName", "sourceId", "sourceKind", "sourceLabel", "sourceName", "sourceNote",
+    "sourceGroupName", "sourceHash", "sourceId", "sourceKind", "sourceLabel", "sourceName", "sourceNote",
     "sourcePolicyId", "sourceProvider", "sourceReference", "sourceTitle", "sourceUrl", "standing", "start",
     "startedAt", "starterControlId", "starterControlTitle", "starterControls", "startsOn", "state",
     "stateChangedAt", "statementId", "statementTitle", "status", "strategy", "subject",

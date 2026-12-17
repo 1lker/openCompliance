@@ -32,6 +32,8 @@ const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1952;
 pub enum Purpose {
     /// The workspaces' private handoff signing keys.
     HandoffSigningKey,
+    /// Workspace Ed25519 private key for completed signature requests.
+    DocumentSealKey,
     /// The Google Workspace refresh tokens that unattended collection uses.
     GoogleRefreshToken,
     /// The Slack user tokens that scheduled Slack tests use.
@@ -65,7 +67,8 @@ pub enum Purpose {
 impl Purpose {
     /// Every AEAD sealing purpose.
     #[cfg(test)]
-    const ALL: [Self; 15] = [
+    const ALL: [Self; 16] = [
+        Self::DocumentSealKey,
         Self::HandoffSigningKey,
         Self::GoogleRefreshToken,
         Self::SlackUserToken,
@@ -86,6 +89,7 @@ impl Purpose {
     /// The HKDF info string that binds a derived AES-256-GCM key to this use.
     fn info(self) -> &'static [u8] {
         match self {
+            Self::DocumentSealKey => b"open-compliance/document-seal/v1",
             Self::HandoffSigningKey => b"open-compliance/handoff-signing-key/v1",
             Self::GoogleRefreshToken => b"open-compliance/google-refresh-token/v1",
             Self::SlackUserToken => b"open-compliance/slack-user-token/v1",
@@ -189,7 +193,7 @@ impl EncryptionSecret {
     pub fn can_open(&self, purpose: Purpose, aad: &[u8], sealed: &[u8]) -> bool {
         let key = self.key(purpose);
         open(&key, aad, sealed, |plain| match purpose {
-            Purpose::HandoffSigningKey => {
+            Purpose::HandoffSigningKey | Purpose::DocumentSealKey => {
                 let split = aad.iter().position(|byte| *byte == 0)?;
                 let public_key = &aad[split + 1..];
                 signing_key_matches(plain, public_key).then_some(())
