@@ -1,5 +1,5 @@
 import Assessments from "../../assessments/Assessments";
 
-export default function DpiaAssessmentsScreen() {
+export default function DpiasScreen() {
   return <Assessments kind="dpia" />;
 }

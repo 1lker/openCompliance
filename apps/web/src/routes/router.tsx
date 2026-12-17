@@ -815,7 +815,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: viewPaths["dpias"],
     validateSearch: searchParams("record", "peek", "page", "history", "engagement"),
-    ...screenOptions("dpias", () => import("./screens/DpiaAssessmentsScreen")),
+    ...screenOptions("dpias", () => import("./screens/DpiasScreen")),
   });
   const transferAssessmentsRoute = createRoute({
     getParentRoute: () => rootRoute,
