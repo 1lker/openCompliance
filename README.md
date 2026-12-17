@@ -2,6 +2,7 @@
 
 <p align="center">
   Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 26 more frameworks.<br>
+  <a href="https://compliance.secoa.ai"><strong>Live demo</strong></a> ·
   <a href="https://secoa.ai"><strong>Website</strong></a> ·
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#deploy-to-your-cloud"><strong>Deploy to your cloud</strong></a> ·
@@ -141,7 +142,7 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The first start prints a on
 docker compose logs app | grep -A1 "no administrator yet"
 ```
 
-Want to look around first? Start the demo workspace with synthetic data on port 3001:
+Want to look around first? Open the [live demo](https://compliance.secoa.ai): a read-only workspace with fictional records where you pick a role and click through every page. Or start the demo workspace with synthetic data on port 3001:
 
 ```sh
 docker compose -f compose.yaml -f compose.demo.yaml up --build -d
