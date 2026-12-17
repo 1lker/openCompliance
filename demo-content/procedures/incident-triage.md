@@ -8,14 +8,15 @@ author: Open Compliance
 - **Owner:** ilker
 - **Version:** 1.0
 - **Approved:** 2026-11-15
-- **Review date:** 2026-12-15
+- **Review date:** 2027-09-15
 - **Classification:** Internal
+- **Status:** Synthetic example
 
 ## When to use this procedure
 
-Use this procedure for a suspected service interruption or disclosure. It applies to the repository, release process and public example where the activity affects them. ilker owns the decision; Caner may collect the observations and prepare the record. An external reviewer or tester receives only the access and information needed for the agreed work.
+Use this procedure for a suspected service interruption or disclosure.
 
-Before starting, identify the affected system and the record in which the work will be tracked. Do not include credentials, private evidence or actual personal information in a public example or public issue. If the required access or source material is unavailable, stop the affected step and record the gap.
+Open a restricted incident record with the time and source of the first report; do not copy exposed material into a public ticket.
 
 ## Steps
 
@@ -28,13 +29,13 @@ Before starting, identify the affected system and the record in which the work w
 
 ## Record and handoff
 
-The record identifies the scope, owner, relevant dates, decision and supporting references. Distinguish what was observed from what was expected. Give an unresolved item an owner and review date; do not treat an absent result as a successful one. The person taking over should be able to see the next action without needing a credential or private attachment in the record.
+Keep the timeline, containment decisions, observations and assigned actions together. Mark uncertain impact as unknown until the relevant evidence is assessed.
 
 ## Example and exception
 
 INC-26-004 affected the public example restart on 2026-08-19; OPS-26-008 remains the recovery follow-up.
 
-If the normal sequence is interrupted, record the step that could not be completed, why, and any temporary measure. ilker reviews the limitation and decides when to revisit it. Close an action only after inspecting the supporting result, and keep the history of the decision.
+If containment would destroy evidence or interrupt another service, record the tradeoff and ask the incident owner to decide.
 
 ## Revision history
 

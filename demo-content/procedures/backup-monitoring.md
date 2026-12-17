@@ -8,14 +8,15 @@ author: Open Compliance
 - **Owner:** ilker
 - **Version:** 1.0
 - **Approved:** 2026-11-15
-- **Review date:** 2026-12-15
+- **Review date:** 2027-06-15
 - **Classification:** Internal
+- **Status:** Synthetic example
 
 ## When to use this procedure
 
-Use this procedure for a scheduled review of backup availability. It applies to the repository, release process and public example where the activity affects them. ilker owns the decision; Caner may collect the observations and prepare the record. An external reviewer or tester receives only the access and information needed for the agreed work.
+Use this procedure for a scheduled review of backup availability.
 
-Before starting, identify the affected system and the record in which the work will be tracked. Do not include credentials, private evidence or actual personal information in a public example or public issue. If the required access or source material is unavailable, stop the affected step and record the gap.
+Use the backup inventory to identify the expected database and evidence-volume sets before checking operation results.
 
 ## Steps
 
@@ -28,13 +29,13 @@ Before starting, identify the affected system and the record in which the work w
 
 ## Record and handoff
 
-The record identifies the scope, owner, relevant dates, decision and supporting references. Distinguish what was observed from what was expected. Give an unresolved item an owner and review date; do not treat an absent result as a successful one. The person taking over should be able to see the next action without needing a credential or private attachment in the record.
+Record the backup date and scope, the check outcome and any separate restore exercise reference. Keep backup contents and credentials out of the monitoring record.
 
 ## Example and exception
 
 REST-26-03 restored the database and evidence volume on 2026-09-22. OPS-26-008 tracks the delayed copy instructions.
 
-If the normal sequence is interrupted, record the step that could not be completed, why, and any temporary measure. ilker reviews the limitation and decides when to revisit it. Close an action only after inspecting the supporting result, and keep the history of the decision.
+If either component cannot be checked, record which set is affected and assign a date to find a usable recovery point.
 
 ## Revision history
 

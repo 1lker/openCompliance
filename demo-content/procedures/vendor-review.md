@@ -8,14 +8,15 @@ author: Open Compliance
 - **Owner:** ilker
 - **Version:** 1.0
 - **Approved:** 2026-11-15
-- **Review date:** 2026-12-15
+- **Review date:** 2027-11-15
 - **Classification:** Internal
+- **Status:** Synthetic example
 
 ## When to use this procedure
 
-Use this procedure for a new service or a material change to an existing service. It applies to the repository, release process and public example where the activity affects them. ilker owns the decision; Caner may collect the observations and prepare the record. An external reviewer or tester receives only the access and information needed for the agreed work.
+Use this procedure for a new service or a material change to an existing service.
 
-Before starting, identify the affected system and the record in which the work will be tracked. Do not include credentials, private evidence or actual personal information in a public example or public issue. If the required access or source material is unavailable, stop the affected step and record the gap.
+Start with a proposed use or material change and identify the service owner before requesting access.
 
 ## Steps
 
@@ -28,13 +29,13 @@ Before starting, identify the affected system and the record in which the work w
 
 ## Record and handoff
 
-The record identifies the scope, owner, relevant dates, decision and supporting references. Distinguish what was observed from what was expected. Give an unresolved item an owner and review date; do not treat an absent result as a successful one. The person taking over should be able to see the next action without needing a credential or private attachment in the record.
+Keep the purpose, information shared, access decision, review materials and unresolved conditions together with a date for the next review.
 
 ## Example and exception
 
 GitHub, Oracle Cloud Infrastructure and Vercel serve different functions in the example; do not assume that a decision for one covers another.
 
-If the normal sequence is interrupted, record the step that could not be completed, why, and any temporary measure. ilker reviews the limitation and decides when to revisit it. Close an action only after inspecting the supporting result, and keep the history of the decision.
+If the service cannot provide a needed answer, record the gap and have ilker decide whether to proceed with a time-bounded condition.
 
 ## Revision history
 
