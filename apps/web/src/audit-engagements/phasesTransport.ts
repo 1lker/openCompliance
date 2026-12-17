@@ -14,6 +14,10 @@ export type PhaseDates = components["schemas"]["PhaseDates"];
 const KINDS: ReadonlySet<unknown> = new Set<PhaseKind>([
   "planning", "observation", "evidence", "fieldwork", "follow_ups", "report",
 ]);
+export function isPhaseKind(value: unknown): value is PhaseKind {
+  return KINDS.has(value);
+}
+
 const STATUSES: ReadonlySet<unknown> = new Set<PhaseStatus>(["done", "in_progress", "late", "upcoming", "no_requests"]);
 
 function isDay(value: unknown): value is string {
@@ -25,7 +29,7 @@ function isCount(value: unknown) {
 }
 
 function isPhase(value: unknown): value is EngagementPhase {
-  return isRecord(value) && KINDS.has(value.kind) && isDay(value.startsOn) && isDay(value.endsOn)
+  return isRecord(value) && isPhaseKind(value.kind) && isDay(value.startsOn) && isDay(value.endsOn)
     && value.startsOn <= value.endsOn && STATUSES.has(value.status) && isCount(value.remaining) && isCount(value.total);
 }
 

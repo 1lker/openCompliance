@@ -621,6 +621,25 @@ export function ActivityRecordDetails({
     return <ScopeFirstDayChangeDetails event={event} empty={empty} compact={compact} omitLinkHref={omitLinkHref} />;
   }
 
+  const phase = event.auditPhaseChange;
+  const phaseDates: CompactFact[] = [];
+  if (phase) {
+    for (const [key, previous, current] of [
+      ["phaseStart", phase.previousStartsOn, phase.startsOn],
+      ["phaseEnd", phase.previousEndsOn, phase.endsOn],
+    ] as const) {
+      if (previous !== current) {
+        phaseDates.push({
+          key,
+          content: <Trans ns="activity-tokens" i18nKey={key} components={{
+            previous: <DateText value={previous} />,
+            current: <DateText value={current} />,
+          }} />,
+          supporting: true,
+        });
+      }
+    }
+  }
   const named = namedTargets(event);
   const feedbackItemTitle = event.auditFeedbackItemTitle;
   const rawIds = idTargets(event);
@@ -854,7 +873,7 @@ export function ActivityRecordDetails({
       }
     }
 
-    const trailingFacts: CompactFact[] = [];
+    const trailingFacts: CompactFact[] = phaseDates;
     if (event.accessEndsOn !== null) {
       trailingFacts.push({
         key: "access-ends",
@@ -998,6 +1017,9 @@ export function ActivityRecordDetails({
             : <ActivityId key={field} label={label} value={value} missingRecord={missingRecord} />)}
         </InlineRow>
       )}
+      {phaseDates.map(({ key, content }) => (
+        <Text key={key} type="supporting" color="secondary">{content}</Text>
+      ))}
       {event.accessEndsOn !== null && (
         <Text type="supporting" color="secondary">
           {isOpenEnded(event.accessEndsOn) ? t("noEnd") : <>{t("accessUntil")} <DateText value={event.accessEndsOn} /></>}
