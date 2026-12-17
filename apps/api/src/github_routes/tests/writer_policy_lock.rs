@@ -2621,6 +2621,7 @@ fn template_writers() -> [Writer; 3] {
 #[ignore = "requires openssl and OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL for a database the test may switch to another sign-in mode"]
 async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode() {
     let pool = scratch_pool(POLICY_DATABASE).await;
+    crate::api_tokens::tests::verify_webhook_writers(&pool).await;
     let base_router = router(&pool, None);
     let (api, source) = github_source().await;
     let mut failures = Vec::new();

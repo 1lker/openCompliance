@@ -6,6 +6,7 @@
 pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "api_token_records_read",
     "api_token_status_read",
+    "api_token_webhooks_read",
     "ai_assistant_read",
     "ai_drafting_settings_read",
     "evidence_read",
@@ -89,6 +90,11 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("scim_contact_changed", "SCIM contact email changed"),
     ("scim_mapping_changed", "SCIM group mapping changed"),
     ("api_token_revoked", "API token revoked"),
+    (
+        "api_token_webhooks_changed",
+        "Webhooks changed with an API token",
+    ),
+    ("api_token_webhooks_read", "Webhooks read with an API token"),
     ("api_token_refused", "API token refused"),
     (
         "api_token_records_read",

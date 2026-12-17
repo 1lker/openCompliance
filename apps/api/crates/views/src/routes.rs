@@ -111,6 +111,16 @@ pub fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), setup_checklist::read),
         )
         .route(
+            "/v1/webhooks",
+            route_guard::get(Token(Scope::ManageWebhooks), notifications::webhooks::list)
+                .post(Token(Scope::ManageWebhooks), notifications::webhooks::create),
+        )
+        .route(
+            "/v1/webhooks/{id}",
+            route_guard::put(Token(Scope::ManageWebhooks), notifications::webhooks::update)
+                .delete(Token(Scope::ManageWebhooks), notifications::webhooks::delete),
+        )
+        .route(
             "/v1/records",
             route_guard::get(Token(Scope::ReadRecords), automation::records),
         )

@@ -43,6 +43,7 @@ impl Call {
             | Scope::RecordChanges
             | Scope::AiAssistant
             | Scope::AiAssistantWrite
+            | Scope::ManageWebhooks
             | Scope::RotateToken
             | Scope::Scim => return Err(errors::invalid()),
         };

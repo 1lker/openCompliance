@@ -80,10 +80,11 @@ pub enum Scope {
     Scim,
     /// Replace only this service account’s credential.
     RotateToken,
+    ManageWebhooks,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 12] = [
+pub const SCOPES: [Scope; 13] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
@@ -96,6 +97,7 @@ pub const SCOPES: [Scope; 12] = [
     Scope::AiAssistantWrite,
     Scope::Scim,
     Scope::RotateToken,
+    Scope::ManageWebhooks,
 ];
 
 impl Scope {
@@ -107,9 +109,11 @@ impl Scope {
             Self::RecordChanges | Self::ExportAuditHandoff => {
                 route_guard::MANAGE_PROGRAM.admits(member)
             }
-            Self::ReadRecords | Self::RunConnectorCheck | Self::Scim | Self::RotateToken => {
-                route_guard::ADMINISTER.admits(member)
-            }
+            Self::ReadRecords
+            | Self::RunConnectorCheck
+            | Self::Scim
+            | Self::RotateToken
+            | Self::ManageWebhooks => route_guard::ADMINISTER.admits(member),
             Self::ReadStatus | Self::PushResults | Self::UploadEvidence => true,
             Self::AiAssistant | Self::AiAssistantWrite => false,
         }
@@ -117,6 +121,7 @@ impl Scope {
 
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::ManageWebhooks => "manage_webhooks",
             Self::Scim => "scim",
             Self::RotateToken => "rotate_token",
             Self::ReadStatus => "read_status",
