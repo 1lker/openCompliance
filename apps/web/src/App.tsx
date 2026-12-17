@@ -464,6 +464,13 @@ function WorkspaceAppearance({ appearanceMenu, theme, mode }: {
   const { access } = useWorkspaceRoute();
   const brand = useQuery(workspaceBrandQuery(access));
   const current = access && access.workspaceId !== "demo" ? brand.data : undefined;
+  const productName = current?.productName;
+  useEffect(() => {
+    if (!productName || window.parent === window) return;
+    const previous = document.title;
+    document.title = productName;
+    return () => { document.title = previous; };
+  }, [productName]);
   return (
     <Theme theme={workspaceTheme(current?.brandAccent) ?? theme} mode={mode}>
       <ProductNameContext.Provider value={current?.productName}>

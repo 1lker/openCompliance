@@ -1,4 +1,5 @@
 import { formatCount } from "../../ui/format";
+import { useClipboard } from "@astryxdesign/core/hooks";
 import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -177,6 +178,7 @@ export default function TrustCenterView({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t: tc } = useTranslation("trust-center");
+  const clipboard = useClipboard({ announce: tc("embed.copied") });
   const vm = useTrustCenter(access);
   const { t } = useTranslation("trust-updates");
   const toast = useActionToast();
@@ -1039,10 +1041,11 @@ export default function TrustCenterView({
               )}
               {overview.settings.publicVisible && (
                 <SettingRow label={tc("embed.title")} description={tc("embed.hint")} value={(
-                  <CopyInline value={embed} label={tc("embed.code")} announce={tc("embed.copied")}
-                    onCopyFailed={() => toast.failed(tc("feedback.failed"))}>
+                  <InlineRow>
                     <TextLink href={entriesPath} target="_blank" rel="noopener noreferrer">{tc("embed.json")}</TextLink>
-                  </CopyInline>
+                    <Button variant="secondary" label={clipboard.isCopied ? tc("embed.copied") : tc("embed.code")}
+                      onClick={() => void clipboard.copy(embed).then((ok) => { if (!ok) toast.failed(tc("feedback.failed")); })} />
+                  </InlineRow>
                 )} />
               )}
               <ToggleRow

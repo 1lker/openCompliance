@@ -2,7 +2,7 @@
   "embed": {
     "title": "Yayımlanan belgeleri sitenize ekleyin",
     "hint": "Herkese açık başlıkları ve özetleri listelemek için kodu web sitenize ekleyin.",
-    "code": "yerleştirme kodu",
+    "code": "Kodu kopyala",
     "json": "JSON verilerini görüntüle",
     "copied": "Yerleştirme kodu kopyalandı"
   },
