@@ -2700,6 +2700,26 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     }
     assert_eq!(runs[1]["coverage"], "partial");
 
+    let audit: String = sqlx::query_scalar(
+        "INSERT INTO audit_engagements
+           (workspace_id,title,period_from,period_until,created_by_member_id,request_id,request_digest)
+         VALUES ($1,'Private',current_date-2,current_date+2,'admin','webhook-plan',decode(repeat('a',64),'hex'))
+         RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    // The subscription alone does not authorize retention or engagement work.
+    sqlx::query(
+        "UPDATE workspace_members SET presets=$2 WHERE workspace_id=$1 AND member_id='admin'",
+    )
+    .bind(workspace)
+    .bind(&[Preset::Administrator, Preset::ComplianceManager][..])
+    .execute(pool)
+    .await
+    .unwrap();
+
     // Retiring the latest pass exposes the earlier insufficient result only
     // to live reads. Neither the webhook watermark nor its deliveries rewind.
     let watermark = "SELECT to_jsonb(h) FROM check_result_heads h
@@ -2747,25 +2767,6 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
         .unwrap();
     assert_eq!(deliveries, runs);
 
-    let audit: String = sqlx::query_scalar(
-        "INSERT INTO audit_engagements
-           (workspace_id,title,period_from,period_until,created_by_member_id,request_id,request_digest)
-         VALUES ($1,'Private',current_date-2,current_date+2,'admin','webhook-plan',decode(repeat('a',64),'hex'))
-         RETURNING id",
-    )
-    .bind(workspace)
-    .fetch_one(pool)
-    .await
-    .unwrap();
-    // The subscription alone does not authorize engagement work.
-    sqlx::query(
-        "UPDATE workspace_members SET presets=$2 WHERE workspace_id=$1 AND member_id='admin'",
-    )
-    .bind(workspace)
-    .bind(&[Preset::Administrator, Preset::ComplianceManager][..])
-    .execute(pool)
-    .await
-    .unwrap();
     let release = send(
         &app,
         Method::POST,
