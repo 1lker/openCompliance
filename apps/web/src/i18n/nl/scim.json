@@ -1,0 +1,82 @@
+{
+  "loading": "SCIM-provisioning laden",
+  "scope": "Beheer gebruikers en groepslidmaatschappen via SCIM 2.0.",
+  "scim_sync": "Wijziging in SCIM-directory",
+  "scim_contact_changed": "Contactadres voor SCIM gewijzigd",
+  "scim_mapping_changed": "SCIM-groepskoppeling gewijzigd",
+  "events": {
+    "User created": "Gebruiker aangemaakt",
+    "User updated": "Gebruiker bijgewerkt",
+    "User deleted": "Gebruiker verwijderd",
+    "User deactivated": "Gebruiker gedeactiveerd",
+    "User reactivated": "Gebruiker opnieuw geactiveerd",
+    "Group created": "Groep aangemaakt",
+    "Group updated": "Groep bijgewerkt",
+    "Group deleted": "Groep verwijderd",
+    "Group mapping changed": "Groepskoppeling gewijzigd",
+    "Contact email changed": "E-mailadres voor contact gewijzigd",
+    "Member access changed": "Toegang van lid gewijzigd"
+  },
+  "presets": {
+    "compliance_manager": {
+      "label": "Compliancemanager",
+      "description": "Normenkaders, maatregelen, beleid, leveranciers, audits en goedkeuringen."
+    },
+    "control_owner": {
+      "label": "Eigenaar van de maatregel",
+      "description": "Werkt aan eigen maatregelen en kan de andere lezen."
+    },
+    "contributor": {
+      "label": "Bijdrager",
+      "description": "Alleen toegewezen bewijsverzoeken en taken."
+    },
+    "approver": {
+      "label": "Goedkeurder",
+      "description": "Keurt beleid, leveranciers, uitzonderingen op controles en risicoacceptaties goed."
+    }
+  },
+  "groupAccess": "Groepstoegang",
+  "save": "Koppeling opslaan",
+  "mapError": "Kan de toegang niet bijwerken. Vernieuw de groepslijst en probeer het opnieuw.",
+  "permissions": "Machtigingen voor de werkruimte",
+  "none": "Geen extra toegang",
+  "noneHint": "Deze groep verleent geen machtigingen.",
+  "applies": "Geldt voor huidige en toekomstige leden van deze groep. Als de toegang verandert, worden de betrokken leden afgemeld.",
+  "participant": "Deelnemer",
+  "byYou": "Door jou gewijzigd",
+  "saveError": "Kan de wijziging niet opslaan. Vernieuw de tokenlijst en probeer het opnieuw.",
+  "loadError": "Kan provisioning niet laden",
+  "nameRequired": "Voer een tokennaam in.",
+  "dateRequired": "Kies een vervaldatum binnen de toegestane periode.",
+  "createTitle": "SCIM-token aanmaken",
+  "create": "Token aanmaken",
+  "name": "Tokennaam",
+  "provider": "Identiteitsprovider",
+  "expiry": "Vervalt op",
+  "tokenHint": "Met dit token kun je gebruikers aanmaken en deactiveren en groepslidmaatschappen synchroniseren. Alleen werkruimtebeheerders kunnen groepen aan machtigingen koppelen.",
+  "revokeHint": "Provisioning met dit token stopt meteen. Bestaande gebruikers behouden hun toegang.",
+  "revokeToken": "Token intrekken",
+  "url": "Basis-URL voor SCIM 2.0",
+  "copy": "Basis-URL kopiëren",
+  "copied": "Basis-URL gekopieerd",
+  "copyFailed": "Selecteer de URL en kopieer deze handmatig.",
+  "tokens": "Bearer-tokens",
+  "unused": "Nog niet gebruikt",
+  "revoke": "Intrekken",
+  "emptyTokens": "Maak een token aan om je identiteitsprovider te koppelen.",
+  "groupHint": "Nieuwe gebruikers beginnen als deelnemer. Gekoppelde groepen geven extra machtigingen. Handmatig toegewezen rollen hebben voorrang.",
+  "edit": "Koppeling bewerken",
+  "map": "Groep koppelen",
+  "emptyGroups": "Synchroniseer groepen vanuit je identiteitsprovider om toegang te verlenen.",
+  "recent": "Recente wijzigingen",
+  "refresh": "Vernieuwen",
+  "activity": "Provisioningactiviteit",
+  "emptyEvents": "Nog geen wijzigingen in de provisioning.",
+  "cancel": "Annuleren",
+  "token": "Token <name/>",
+  "by": "Gewijzigd door <actor/>",
+  "expires": "Verloopt",
+  "lastUsed": "Laatst gebruikt",
+  "revokeTitle": "{{name}} intrekken?",
+  "actions": "Acties voor {{name}}"
+}

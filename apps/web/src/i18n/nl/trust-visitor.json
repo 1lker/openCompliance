@@ -1,0 +1,68 @@
+{
+  "trustCenter": "Trust Center",
+  "notFound": "Trust Center niet gevonden",
+  "notFoundHint": "Controleer de link bij de organisatie die deze heeft gedeeld.",
+  "loadError": "Kan het Trust Center niet laden",
+  "loadHint": "Kan het Trust Center niet ophalen. Probeer het opnieuw.",
+  "refreshError": "Kan het Trust Center niet vernieuwen",
+  "refreshHint": "Je ziet de laatst geladen resultaten.",
+  "requestSent": "Verzoek verzonden",
+  "updates": {
+    "title": "Updates",
+    "subscribe": "Abonneren",
+    "empty": "Nog geen updates.",
+    "read": "Update lezen"
+  },
+  "email": "E-mailadres",
+  "cancel": "Annuleren",
+  "close": "Sluiten",
+  "invalidEmail": "Voer een geldig e-mailadres in.",
+  "invalidInput": "Controleer je invoer en probeer het opnieuw.",
+  "rateLimited": "Te veel verzoeken. Probeer het later opnieuw.",
+  "invalidLink": "Deze link werkt niet meer",
+  "linkFailure": "Kan je abonnement niet wijzigen. Probeer het opnieuw.",
+  "subscribe": {
+    "title": "Abonneren op updates",
+    "emailHint": "We sturen je een link om je adres te bevestigen. Je kunt je via elke update afmelden.",
+    "submit": "Bevestiging versturen",
+    "sent": "Kijk in je inbox om je abonnement te bevestigen.",
+    "unavailable": "E-mailabonnementen zijn momenteel niet beschikbaar.",
+    "failure": "Kan de bevestigingsmail niet versturen. Probeer het opnieuw."
+  },
+  "confirm": {
+    "title": "Abonnement bevestigen",
+    "description": "Je krijgt een e-mail bij elke nieuwe update van dit Trust Center.",
+    "submit": "Abonnement bevestigen",
+    "done": "Je bent geabonneerd op updates.",
+    "invalid": "Abonneer je opnieuw voor een nieuwe bevestigingslink."
+  },
+  "unsubscribe": {
+    "title": "Afmelden voor updates",
+    "description": "Je krijgt geen e-mails meer over updates van dit Trust Center.",
+    "submit": "Afmelden",
+    "done": "Je bent afgemeld voor updates.",
+    "invalid": "Gebruik de afmeldlink in de laatste e-mail met een update."
+  },
+  "privacy": {
+    "title": "Privacyverzoek",
+    "emailHint": "Het privacyteam gebruikt dit adres om je te antwoorden en kan je vragen je identiteit te bevestigen.",
+    "type": "Soort verzoek",
+    "chooseType": "Kies een soort verzoek",
+    "details": "Details",
+    "detailsHint": "Beschrijf wat je wilt dat het team doet. Vermeld geen wachtwoorden of identificatienummers.",
+    "missingDetails": "Beschrijf je verzoek.",
+    "submit": "Verzoek versturen",
+    "sent": "Je verzoek is naar het privacyteam gestuurd.",
+    "unavailable": "Dit Trust Center kan momenteel geen privacyverzoeken ontvangen.",
+    "failure": "Kan je privacyverzoek niet versturen. Probeer het opnieuw."
+  },
+  "rights": {
+    "access": "Mijn gegevens inzien",
+    "rectification": "Mijn gegevens corrigeren",
+    "erasure": "Mijn gegevens laten wissen",
+    "restriction": "Het gebruik van mijn gegevens beperken",
+    "portability": "Mijn gegevens overdragen",
+    "objection": "Bezwaar maken tegen het gebruik van mijn gegevens",
+    "automated_decision_review": "Een geautomatiseerd besluit laten beoordelen"
+  }
+}

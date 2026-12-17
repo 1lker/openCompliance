@@ -69,3 +69,35 @@ AVG terminology in prose and retain GDPR when naming the framework.
 | insufficient evidence | onvoldoende bewijs |
 | due date | uiterste datum |
 | follow-up | vervolgvraag (action item *vervolgactie*) |
+| vendor tier | leveranciersklasse (short label *klasse*) |
+| vendor review | leveranciersbeoordeling |
+| data processing agreement (DPA) | verwerkersovereenkomst |
+| data protection officer (DPO) | functionaris voor gegevensbescherming (FG) |
+| processing activity | verwerkingsactiviteit |
+| data subject request | verzoek van een betrokkene (plural *verzoeken van betrokkenen*) |
+| privacy notice | privacyverklaring |
+| access review | toegangsbeoordeling |
+| access request | toegangsverzoek |
+| SCIM provisioning | SCIM-provisioning |
+| group mapping | groepskoppeling |
+| identity provider | identiteitsprovider |
+| SAML sign-in | aanmelden via SAML |
+| single sign-on | eenmalige aanmelding (SSO) |
+| break-glass access | noodtoegang |
+| API token | API-token |
+| activity log | activiteitenlogboek |
+| Trust Center update | Trust Center-update |
+| email subscription | e-mailabonnement |
+| confirmed subscriber | bevestigde abonnee |
+| subscribe / unsubscribe | abonneren / afmelden |
+| on request | op aanvraag |
+| confidentiality agreement | geheimhoudingsovereenkomst |
+| security incident | beveiligingsincident |
+| management review | directiebeoordeling |
+| redacted copy | afgeschermde kopie |
+| onboarding | instellen (workspace), inwerkperiode (employee) |
+| leaver | vertrokken medewerker |
+| offboarding | uitdiensttreding (employee) |
+| retention period | bewaartermijn |
+| legal hold | juridische bewaarplicht |
+| restore drill | hersteloefening |
