@@ -194,7 +194,7 @@ function History({ asset, history }: { asset: Asset; history: readonly AssetEven
   );
 }
 
-function Details({ asset, history }: { asset: Asset; history: readonly AssetEvent[] }) {
+function Details({ access, asset, history }: { access: WorkspaceAccess; asset: Asset; history: readonly AssetEvent[] }) {
   const { t } = useTranslation("incidents-actions-registers");
   const source = sourceLabel(asset);
   const aws = asset.provider === "aws";
@@ -212,7 +212,11 @@ function Details({ asset, history }: { asset: Asset; history: readonly AssetEven
   const idLabel = aws && asset.providerId?.startsWith("arn:") ? t("awsArn") : t("id", { value: source ?? translate("provider") });
   const identity: FactItem[] = [
     { label: t("source"), value: aws
-      ? <Mark inline kind="connector" id="aws"><TextLink href={workspaceHref("aws")}>{t("awsConnector")}</TextLink></Mark>
+      ? <Mark inline kind="connector" id="aws">
+          {!lacksViewCapability(access, "aws")
+            ? <TextLink href={workspaceHref("aws")}>{t("awsConnector")}</TextLink>
+            : t("awsConnector")}
+        </Mark>
       : source ?? t("recordedByHand") },
     ...(aws && typeof details.account === "string"
       ? [{ label: t("awsAccount"), value: <Identifier value={details.account} label={t("awsAccount")} /> }] : []),
@@ -512,7 +516,7 @@ export function AssetRecordPage({ access, assetId, search, onNavigateSearch, onA
     >
       {route.tab === "history"
         ? <History asset={asset} history={detail.data?.history ?? []} />
-        : <Details asset={asset} history={detail.data?.history ?? []} />}
+        : <Details access={access} asset={asset} history={detail.data?.history ?? []} />}
     </Page>
   );
 }

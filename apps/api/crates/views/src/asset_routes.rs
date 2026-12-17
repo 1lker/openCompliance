@@ -196,7 +196,7 @@ pub struct Sync {
     source: String,
     kind: String,
     attempted_at: DateTime<Utc>,
-    /// Whether the last attempt read the whole listing and its tags. An incomplete one cannot establish absence.
+    /// Whether the last attempt read the whole listing. Optional AWS tag reads do not affect coverage.
     complete: bool,
     completed_at: Option<DateTime<Utc>>,
 }
@@ -338,9 +338,7 @@ macro_rules! unscoped {
 const ASSET_COLUMNS: &str = concat!(
     "asset.id::text AS id, asset.kind, asset.provider, asset.provider_id,
     asset.name, asset.state, asset.classification,
-    CASE WHEN asset.provider = 'aws' THEN asset.details ||
-        jsonb_build_object('account', split_part(asset.source, '/', 1))
-        ELSE asset.details END AS details, asset.description,
+    asset.description,
     asset.review_due_on, asset.first_seen_at, asset.last_seen_at, asset.changed_at,
     COALESCE(asset.state = 'active' AND asset.review_due_on < current_date, false) AS review_overdue,
     CASE WHEN asset.owner_member_id IS NULL THEN NULL ELSE jsonb_build_object(
@@ -437,7 +435,11 @@ pub async fn list(
     let kind = query.kind.map(Kind::as_str);
     let state_filter = query.state.map(AssetState::as_str);
     let sql = format!(
-        "SELECT {ASSET_COLUMNS} FROM assets asset WHERE {FILTERS}
+        "SELECT {ASSET_COLUMNS},
+                CASE WHEN asset.provider = 'aws' THEN (asset.details - 'tags') ||
+                     jsonb_build_object('account', split_part(asset.source, '/', 1))
+                     ELSE asset.details END AS details
+         FROM assets asset WHERE {FILTERS}
          ORDER BY lower(asset.name), asset.id LIMIT $7 OFFSET $8"
     );
     let assets = sqlx::query_as::<_, Asset>(sqlx::AssertSqlSafe(sql))
@@ -522,7 +524,11 @@ async fn asset(
     lock: bool,
 ) -> Result<Asset, AppError> {
     let sql = format!(
-        "SELECT {ASSET_COLUMNS} FROM assets asset WHERE asset.workspace_id = $1 AND asset.id = $2{}",
+        "SELECT {ASSET_COLUMNS},
+                CASE WHEN asset.provider = 'aws' THEN asset.details ||
+                     jsonb_build_object('account', split_part(asset.source, '/', 1))
+                     ELSE asset.details END AS details
+         FROM assets asset WHERE asset.workspace_id = $1 AND asset.id = $2{}",
         if lock { " FOR UPDATE OF asset" } else { "" }
     );
     sqlx::query_as::<_, Asset>(sqlx::AssertSqlSafe(sql))

@@ -862,13 +862,20 @@ async fn record(
         .execute(&mut *connection)
         .await?;
     } else {
+        // One configured account per workspace. A successful account read supersedes
+        // all account failures and stale warnings outside the current selection.
         sqlx::query(
             "DELETE FROM asset_syncs WHERE workspace_id = $1 AND provider = 'aws'
-             AND source = $2 AND kind = 'system' AND attempted_at <= $3",
+             AND kind = 'system' AND attempted_at <= $3
+             AND (strpos(source, '/') = 0 OR (NOT complete AND (
+                 split_part(source, '/', 1) <> $2
+                 OR split_part(source, '/', 2) <> ALL($4::text[])
+             )))",
         )
         .bind(&config.workspace)
         .bind(&config.account_id)
         .bind(started_at)
+        .bind(&reading.regions)
         .execute(&mut *connection)
         .await?;
     }

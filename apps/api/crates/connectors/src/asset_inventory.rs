@@ -99,6 +99,18 @@ fn clip(name: &str) -> String {
     trimmed.chars().take(NAME_LIMIT).collect()
 }
 
+// Tags belong on the current AWS record, never in immutable event snapshots.
+fn event_details(provider: Provider, details: &Value) -> Value {
+    let mut snapshot = details.clone();
+    if provider == Provider::Aws
+        && let Some(fields) = snapshot.as_object_mut()
+    {
+        fields.remove("tags");
+        fields.remove("ownerTag");
+    }
+    snapshot
+}
+
 async fn event(
     connection: &mut PgConnection,
     workspace: &str,
@@ -174,15 +186,7 @@ pub async fn reconcile(
     if completed_at.is_some_and(|completed| completed > at) {
         return Ok(None);
     }
-    // Missing tag access does not erase positive observations. It cannot establish
-    // absence or advance the last fully covered sync.
-    let tag_gap = source.provider == Provider::Aws
-        && listing.is_some_and(|items| {
-            items
-                .iter()
-                .any(|item| item.details.contains_key("ownerTagUnreadable"))
-        });
-    if listing.is_none() || tag_gap {
+    let Some(listing) = listing else {
         sqlx::query(
             "UPDATE asset_syncs SET attempted_at = GREATEST(attempted_at, $5), complete = false
              WHERE workspace_id = $1 AND provider = $2 AND source = $3 AND kind = $4",
@@ -194,8 +198,6 @@ pub async fn reconcile(
         .bind(at)
         .execute(&mut *connection)
         .await?;
-    }
-    let Some(listing) = listing else {
         return Ok(None);
     };
 
@@ -269,7 +271,7 @@ pub async fn reconcile(
                 at,
                 "appeared",
                 None,
-                Some(json!({ "name": name, "details": details })),
+                Some(json!({ "name": name, "details": event_details(source.provider, &details) })),
             )
             .await?;
             reconciled.appeared += 1;
@@ -296,8 +298,8 @@ pub async fn reconcile(
                 existing.id,
                 at,
                 "changed",
-                Some(json!({ "details": existing.details })),
-                Some(json!({ "details": details })),
+                Some(json!({ "details": event_details(source.provider, &existing.details) })),
+                Some(json!({ "details": event_details(source.provider, &details) })),
             )
             .await?;
             touched = true;
@@ -334,10 +336,6 @@ pub async fn reconcile(
         .bind(touched || returns)
         .execute(&mut *connection)
         .await?;
-    }
-
-    if tag_gap {
-        return Ok(None);
     }
 
     let listed: BTreeSet<&str> = observed.keys().copied().collect();

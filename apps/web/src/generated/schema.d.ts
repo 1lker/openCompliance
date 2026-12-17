@@ -14851,7 +14851,7 @@ export interface components {
         AssetSync: {
             /** Format: date-time */
             attemptedAt: string;
-            /** @description Whether the last attempt read the whole listing and its tags. An incomplete one cannot establish absence. */
+            /** @description Whether the last attempt read the whole listing. Optional AWS tag reads do not affect coverage. */
             complete: boolean;
             /** Format: date-time */
             completedAt?: string | null;

@@ -20,9 +20,9 @@ type Result<T> = std::result::Result<T, CallError>;
 const INVALID: CallError = CallError::Unavailable;
 
 pub(crate) struct Listing {
-    region: String,
-    service: &'static str,
-    rows: Option<Vec<Observed>>,
+    pub(in crate::aws_connector) region: String,
+    pub(in crate::aws_connector) service: &'static str,
+    pub(in crate::aws_connector) rows: Option<Vec<Observed>>,
 }
 
 impl Listing {

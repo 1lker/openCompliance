@@ -101,7 +101,7 @@ function RowDate({ asset }: { asset: Asset }) {
 /**
  * The asset inventory (`/connectors/assets`): DESIGN.md pattern 1, a register under the Connectors tabs. One column of
  * two-line rows: the name with its state when it is not active, over what it is, its owner and its scope entry; the
- * search and the kind, state and decision filters, each option with its count, at the end of the tabs row.
+ * search and the kind, source, state and decision filters, each option with its count, at the end of the tabs row.
  */
 export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }: {
   access: WorkspaceAccess;
@@ -249,7 +249,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       const owner = asset.owner
         ? personInSentence(asset.owner)
         : asset.provider === "aws"
-          ? !narrow && inventory("awsInventory.unassigned")
+          ? !narrow && t("awsUnowned")
           : <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />;
       const scope = scopeText(asset);
       const title = <Link href={assetHref(asset.id, route)}>{asset.name}</Link>;
@@ -261,7 +261,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
               { key: "region", size: "text" as const, content: region },
               { key: "tag", size: "time" as const, content: tag },
             ] : []),
-            { key: "owner", size: hasAws ? "short" : "text", content: asset.provider === "aws" && !asset.owner ? t("awsUnowned") : owner },
+            { key: "owner", size: hasAws ? "short" : "text", content: owner },
             { key: "scope", size: hasAws ? "text" : "time", content: scope },
             { key: "date", size: "date", content: <RowDate asset={asset} /> },
           ]}

@@ -290,8 +290,6 @@
   "awsInventory": {
     "service": "AWS {{service}}",
     "cluster": "Cluster RDS",
-    "owner": "Tag del responsabile “{{owner}}”",
-    "unassigned": "Nessun membro assegnato",
     "unreadable": "Tag del responsabile non disponibile",
     "untagged": "Nessun tag del responsabile",
     "partial": "Alcuni elenchi AWS sono incompleti.",

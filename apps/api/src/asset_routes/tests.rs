@@ -263,12 +263,15 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
         kind: Kind::System,
     };
     let now = Utc::now();
-    let bucket = Observed {
+    let mut bucket = Observed {
         provider_id: "arn:aws:s3:::example-archive".into(),
         name: "example-archive".into(),
         details: Map::new(),
     };
     for days in [0, 1] {
+        bucket
+            .details
+            .insert("tags".into(), json!([format!("Project=example-{days}")]));
         asset_inventory::reconcile(
             &mut tx,
             &workspace,
@@ -289,9 +292,15 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     let (_, aws) = call(&app, &path, Some(&operator), None).await;
     assert_eq!(names(&aws), vec!["example-archive"]);
     assert_eq!(aws["assets"][0]["state"], "not_seen");
+    assert!(aws["assets"][0]["details"].get("tags").is_none());
     let id = aws["assets"][0]["id"].as_str().unwrap();
     let (_, detail) = call(&app, &format!("{ASSETS}/{id}"), Some(&operator), None).await;
-    assert_eq!(detail["history"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        detail["asset"]["details"]["tags"],
+        json!(["Project=example-1"])
+    );
+    assert!(!detail["history"].to_string().contains("Project=example-"));
+    assert_eq!(detail["history"].as_array().unwrap().len(), 3);
     let (_, other) = call(&app, &path, Some(&foreign), None).await;
     assert_eq!(other["matching"], 0);
     let (status, hidden) = call(&app, &format!("{ASSETS}/{id}"), Some(&foreign), None).await;
