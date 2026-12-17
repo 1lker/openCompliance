@@ -1810,7 +1810,7 @@ Vercel enforces isolated per-endpoint rate limits (`GET /v2/teams/{teamId}`: 600
 
 ### Manual evidence items
 
-Vercel's public REST API omits current-state read endpoints for several security controls; track these through manual evidence uploads:
+Vercel's public REST API omits current-state read endpoints for several security controls; track these through manual evidence uploads. The names in backticks are suggested labels for that evidence, not tests in the catalogue:
 
 - **Team 2FA enforcement and per-member MFA (`vercel-team-2fa-enforcement-and-member-mfa`):** Neither `GET /v2/teams/{teamId}` nor `GET /v3/teams/{teamId}/members` returns team 2FA enforcement status or per-member 2FA enrollment. Capture screenshots of **Team Settings > Security & Privacy > Two-Factor Authentication Enforcement** and **Team Settings > Members** filtered by disabled 2FA (or export **Security Dashboard > Export CSV** for `members-no-mfa`), or rely on enforced SAML SSO paired with a connected identity provider's MFA check while reviewing any non-SSO service accounts.
 - **Enterprise Audit Log CSV exports:** Vercel provides no public REST endpoint to pull Enterprise Audit Logs, and dashboard CSV exports under **Team Settings > Security & Privacy > Audit Log** cover only the trailing 90 days. Teams without an active Audit Log Drain exporting to external storage or a SIEM should export CSV logs at least every 90 days and attach them as manual evidence.
@@ -2273,7 +2273,7 @@ Unsubscribed paid add-ons always evaluate to `insufficient_evidence` with `Cover
 
 ### 6. Manual-Only Team & Access Checks (Excluded from Automated Rules)
 
-While DigitalOcean's REST API v2 exposes organization-level team list/create endpoints (`GET /v2/organizations/teams` and `POST /v2/organizations/team`), it exposes **0 endpoints** for team membership, RBAC roles, per-member 2FA/Secure Sign-In, OIDC SSO configuration, PAT inventory, or Team Security History. Keep these 6 checks as manual Control Panel evidence:
+While DigitalOcean's REST API v2 exposes organization-level team list/create endpoints (`GET /v2/organizations/teams` and `POST /v2/organizations/team`), it exposes **0 endpoints** for team membership, RBAC roles, per-member 2FA/Secure Sign-In, OIDC SSO configuration, PAT inventory, or Team Security History. Keep these 6 checks as manual Control Panel evidence. The names below are suggested labels for that evidence, not tests in the catalogue:
 
 1. `digitalocean-team-secure-sign-in-and-mfa` — Control Panel -> **Settings -> Team -> Secure sign-in & Team Members** (viewed as Team Owner; pair upstream IdP 2FA evidence for Google/GitHub sign-ins).
 2. `digitalocean-team-sso-enforced` — Control Panel -> **Settings -> Team -> Single sign-on (OIDC) -> Edit SSO -> Secure Settings** ("Require sign-in via SSO only") and **Settings -> Team -> Single sign-on (OIDC) -> Show more -> View SSO Activity**.
