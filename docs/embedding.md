@@ -68,6 +68,12 @@ oc --json list controls
 oc --json get controls 42
 ```
 
+### Create and update records
+
+Grant only the register scopes the integration needs. The [record write API](api.md#create-and-update-records) supports `write_controls`, `write_risks`, `write_policies`, `write_vendors` and `write_tasks`. Send JSON to `POST /api/v1/{register}` to create a record or `PUT /api/v1/{register}/{id}` to update it.
+
+Use a new `Idempotency-Key` for each operation and reuse it only to retry the same request. Save the returned ID and version. For updates, use the write receipt’s version or the register revision as `expectedVersion`. A webhook version can differ because it also counts lifecycle changes.
+
 ### Submit evidence
 
 For `upload_evidence`, grant access to the control. Use a real PDF and replace the date with the evidence date. The client hashes the file. The server pins it to the current control revision.
@@ -126,9 +132,17 @@ If the response is lost, retry with the original token, request ID and expiry wi
 
 With program management access and `read_records`, call `GET /api/v1/frameworks`. Grant `manage_frameworks` separately to enable or disable a returned ID with `PUT /api/v1/frameworks/{id}`. Send an `Idempotency-Key` and `{"enabled":true}` or `{"enabled":false}`. See [framework selection and counts](api.md#list-and-select-frameworks).
 
-## Receive signed notifications
+## Receive signed notifications and record events
 
 Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` on the server. In **Notifications**, add a **Signed webhook** with a public HTTPS address, choose events and save the one-time `whsec_` secret in your receiver. Send a test delivery. These [notifications](notifications.md) include failed checks and connector alerts.
+
+For a backend integration, grant a trusted token or service account `manage_webhooks` and send a request like this to `POST /api/v1/webhooks`. Store the returned `signingSecret` immediately. The scope can also redirect webhooks created in Settings and subscribe to notifications containing titles and member names.
+
+```json
+{"name":"Record mirror","url":"https://hooks.example.org/changes","recordEvents":["control.created","control.updated","risk.updated","task.completed"]}
+```
+
+Use the [subscription API](api.md#webhook-subscriptions) to list, update or remove destinations. [Record events](notifications.md#record-events) identify the workspace and record, its version and a signed-in link. They include control retirement and risk closure and reopening. Apply changes in version order within each workspace, record kind and ID. Fetch the current record with a suitably scoped token where the read API supports it.
 
 1. Read `X-Open-Compliance-Timestamp` as Unix seconds. Reject stale and far-future values using your chosen tolerance.
 2. Use the entire signing secret as the HMAC-SHA256 key. Sign the original timestamp text, a literal dot and the raw request bytes, before parsing JSON. Compare `v1=` plus the lowercase hex digest with `X-Open-Compliance-Signature` in constant time.
@@ -142,7 +156,7 @@ Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` on the server. In **Notificat
 
 ## Not possible yet
 
-- [#1334](https://github.com/1lker/openCompliance/issues/1334) Subscribe to record events through an API.
+- [#1334](https://github.com/1lker/openCompliance/issues/1334) Subscribe to `check.result_changed` or `audit.phase_changed`. The other nine [record events](notifications.md#record-events) are available.
 - [#1340](https://github.com/1lker/openCompliance/issues/1340) Embed screens with allowed frame origins and one-time sign-in.
 
 ### Phase 2 features for multi-tenant hosting

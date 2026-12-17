@@ -1,3 +1,4 @@
+import { recordLabels } from "./recordLabels";
 import { Trans, useTranslation } from "react-i18next";
 import { i18n } from "../i18n";
 import { formatCount } from "../ui/format";
@@ -16,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { TITLE_MAX } from "../shared/limits";
+import { FormSection } from "../ui/forms/FormSection";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
@@ -40,6 +42,10 @@ import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { StatusMark } from "../ui/status/StatusMark";
 import {
   createDestination,
+  recordEvents,
+  type RecordEvent,
+  type DestinationChange,
+  type DestinationInput,
   destinationEvents,
   destinationKinds,
   removeDestination,
@@ -90,10 +96,11 @@ const eventText: Record<DestinationEvent, { label: string; description: string }
 /** The events a new destination starts with: the two a shared channel is usually for. */
 const DEFAULT_EVENTS: DestinationEvent[] = ["failed_checks", "connector_health"];
 
-function eventsSummary(events: readonly DestinationEvent[]): string {
-  if (events.length === 0) return t("destinations.noEvents");
-  if (events.length === destinationEvents.length) return t("destinations.allEvents");
+function eventsSummary({ events, recordEvents: records, kind }: Destination): string {
+  if (events.length + records.length === 0) return t("destinations.noEvents");
+  if (events.length === destinationEvents.length && (kind !== "webhook" || records.length === recordEvents.length)) return t("destinations.allEvents");
   const labels = destinationEvents.filter((event) => events.includes(event)).map((event) => eventText[event].label);
+  labels.push(...recordEvents.filter((event) => records.includes(event)).map((event) => recordLabels[event]));
   return labels.length <= 2 ? labels.join(", ") : t("destinations.more", { labels: labels.slice(0, 2).join(", "), count: labels.length - 2, value: formatCount(labels.length - 2) });
 }
 
@@ -134,13 +141,18 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
   busy: boolean;
   error: string;
   onClose: () => void;
-  onAdd: (input: { kind: DestinationKind; name: string; url: string; events: DestinationEvent[] }) => void;
-  onSave: (destination: Destination, change: { name?: string; url?: string; events?: DestinationEvent[] }) => void;
+  onAdd: (input: DestinationInput) => void;
+  onSave: (destination: Destination, change: DestinationChange) => void;
 }) {
   const editing = target.kind === "edit" ? target.destination : null;
   const [kind, setKind] = useState<DestinationKind>(editing?.kind ?? "slack");
   const [name, setName] = useState(editing?.name ?? "");
   const [url, setUrl] = useState("");
+  const [selected, setSelected] = useState<RecordEvent[]>(() => recordEvents.filter((event) => editing?.recordEvents.includes(event)));
+  const records = kind === "webhook" ? selected : [];
+  const recordsChanged = editing
+    ? records.length !== editing.recordEvents.length || records.some((event) => !editing.recordEvents.includes(event))
+    : records.length > 0;
   const [events, setEvents] = useState<DestinationEvent[]>(editing ? [...editing.events] : DEFAULT_EVENTS);
   const [submitted, setSubmitted] = useState(false);
 
@@ -148,11 +160,11 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
   const trimmedUrl = url.trim();
   const nameProblem = !trimmedName || [...trimmedName].length > TITLE_MAX ? t("destinations.nameLimit", { max: TITLE_MAX }) : undefined;
   const urlProblem = (editing && !trimmedUrl) || /^https:\/\/\S+$/.test(trimmedUrl) ? undefined : t("destinations.httpsRequired");
-  const eventsProblem = events.length === 0 ? t("destinations.eventsRequired") : undefined;
+  const eventsProblem = events.length + records.length === 0 ? t("destinations.eventsRequired") : undefined;
   const sameEvents = editing !== null && editing.events.length === events.length && editing.events.every((event) => events.includes(event));
-  const isDirty = editing
+  const isDirty = recordsChanged || (editing
     ? trimmedName !== editing.name || trimmedUrl !== "" || !sameEvents
-    : trimmedName !== "" || trimmedUrl !== "";
+    : trimmedName !== "" || trimmedUrl !== "");
   const text = kindText[kind];
 
   const submit = () => {
@@ -163,10 +175,11 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
       onSave(editing, {
         ...(trimmedName !== editing.name ? { name: trimmedName } : {}),
         ...(trimmedUrl ? { url: trimmedUrl } : {}),
+        ...(recordsChanged ? { recordEvents: records } : {}),
         ...(!sameEvents ? { events: ordered } : {}),
       });
     } else {
-      onAdd({ kind, name: trimmedName, url: trimmedUrl, events: ordered });
+      onAdd({ kind, name: trimmedName, url: trimmedUrl, events: ordered, recordEvents: records });
     }
   };
 
@@ -180,46 +193,65 @@ function DestinationDrawer({ target, busy, error, onClose, onAdd, onSave }: {
       isDirty={isDirty}
       error={error || undefined}
     >
-      {!editing && (
-        <RadioList label={t("destinations.sendTo")} value={kind} isDisabled={busy} onChange={(next) => setKind(next as DestinationKind)}>
-          {destinationKinds.map((option) => (
-            <RadioListItem key={option} value={option} label={kindText[option].label} description={kindText[option].hint} />
-          ))}
-        </RadioList>
+      <FormSection>
+        {!editing && (
+          <RadioList label={t("destinations.sendTo")} value={kind} isDisabled={busy} onChange={(next) => setKind(next as DestinationKind)}>
+            {destinationKinds.map((option) => (
+              <RadioListItem key={option} value={option} label={kindText[option].label} description={kindText[option].hint} />
+            ))}
+          </RadioList>
+        )}
+        <TextInput
+          label={t("destinations.name")}
+          value={name}
+          isDisabled={busy}
+          hasAutoFocus
+          description={t("destinations.nameHelp")}
+          status={submitted && nameProblem ? { type: "error", message: nameProblem } : undefined}
+          onChange={setName}
+        />
+        <TextInput
+          label={text.address}
+          value={url}
+          isDisabled={busy}
+          isOptional={editing !== null}
+          placeholder={editing ? editing.targetHint : text.placeholder}
+          description={editing
+            ? t("destinations.editUrlHelp")
+            : t("destinations.urlHelp")}
+          status={submitted && urlProblem ? { type: "error", message: urlProblem } : undefined}
+          onChange={setUrl}
+        />
+      </FormSection>
+      {kind === "webhook" && (
+        <FormSection>
+          <CheckboxList
+            label={t("destinations.recordEvents")}
+            description={t("destinations.recordHint")}
+            value={records}
+            isDisabled={busy}
+            onChange={(next) => setSelected(recordEvents.filter((event) => next.includes(event)))}
+          >
+            {recordEvents.map((event) => (
+              <CheckboxListItem key={event} value={event} label={recordLabels[event]} />
+            ))}
+          </CheckboxList>
+        </FormSection>
       )}
-      <TextInput
-        label={t("destinations.name")}
-        value={name}
-        isDisabled={busy}
-        hasAutoFocus
-        description={t("destinations.nameHelp")}
-        status={submitted && nameProblem ? { type: "error", message: nameProblem } : undefined}
-        onChange={setName}
-      />
-      <TextInput
-        label={text.address}
-        value={url}
-        isDisabled={busy}
-        isOptional={editing !== null}
-        placeholder={editing ? editing.targetHint : text.placeholder}
-        description={editing
-          ? t("destinations.editUrlHelp")
-          : t("destinations.urlHelp")}
-        status={submitted && urlProblem ? { type: "error", message: urlProblem } : undefined}
-        onChange={setUrl}
-      />
-      <CheckboxList
-        label={t("destinations.events")}
-        description={t("destinations.eventsHelp")}
-        value={events}
-        isDisabled={busy}
-        status={submitted && eventsProblem ? { type: "error", message: eventsProblem } : undefined}
-        onChange={(next) => setEvents(destinationEvents.filter((event) => next.includes(event)))}
-      >
-        {destinationEvents.map((event) => (
-          <CheckboxListItem key={event} value={event} label={eventText[event].label} description={eventText[event].description} />
-        ))}
-      </CheckboxList>
+      <FormSection>
+        <CheckboxList
+          label={t("destinations.events")}
+          description={t("destinations.eventsHelp")}
+          value={events}
+          isDisabled={busy}
+          status={submitted && eventsProblem ? { type: "error", message: eventsProblem } : undefined}
+          onChange={(next) => setEvents(destinationEvents.filter((event) => next.includes(event)))}
+        >
+          {destinationEvents.map((event) => (
+            <CheckboxListItem key={event} value={event} label={eventText[event].label} description={eventText[event].description} />
+          ))}
+        </CheckboxList>
+      </FormSection>
     </FormDrawer>
   );
 }
@@ -379,7 +411,7 @@ export function Destinations({ access, destinations, encryptionConfigured, onCha
         items={[
           kindText[destination.kind].label,
           <MachineText key="hint" type="supporting" color="secondary">{destination.targetHint}</MachineText>,
-          eventsSummary(destination.events),
+          eventsSummary(destination),
         ]}
       />
       {stacked && <DestinationStatus destination={destination} />}
