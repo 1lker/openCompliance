@@ -174,6 +174,12 @@ export default function DeviceList({
           </Link>
         )}
         status={<DeviceStandingMark device={device} />}
+        columns={[
+          { key: "owner", size: "person", content: ownerFact(device) },
+          { key: "os", size: "text", content: osText(device) },
+          { key: "source", size: "short", content: device.source },
+          { key: "seen", size: "date", content: seenFact(device) },
+        ]}
         meta={<InlineFacts items={[ownerFact(device), osText(device), device.source]} />}
         date={narrow ? undefined : seenFact(device)}
       />
