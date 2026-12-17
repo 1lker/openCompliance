@@ -357,13 +357,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const policiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.policies,
-    validateSearch: searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page"),
+    validateSearch: searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page", "new"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const policyRecordRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: `${viewPaths.policies}/$policyId`,
-    validateSearch: searchParams("tab", "status"),
+    validateSearch: searchParams("tab", "status", "edit"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const assignedPoliciesRoute = createRoute({
@@ -796,7 +796,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const assetsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.assets,
-    validateSearch: searchParams("q", "kind", "state", "attention", "page", "new"),
+    validateSearch: searchParams("q", "kind", "source", "state", "attention", "page", "new"),
     ...screenOptions("assets", () => import("./screens/AssetsScreen")),
   });
   const assetRecordRoute = createRoute({
@@ -810,6 +810,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths["cookie-banner"],
     validateSearch: searchParams("tab"),
     ...screenOptions("cookie-banner", () => import("./screens/CookieBannerScreen")),
+  });
+  const dpiaAssessmentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["dpias"],
+    validateSearch: searchParams("record", "peek", "page", "history", "engagement"),
+    ...screenOptions("dpias", () => import("./screens/DpiasScreen")),
+  });
+  const transferAssessmentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["transfer-assessments"],
+    validateSearch: searchParams("record", "peek", "page", "history", "engagement"),
+    ...screenOptions("transfer-assessments", () => import("./screens/TransferAssessmentsScreen")),
   });
   const processingActivitiesRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -1085,6 +1097,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       assetsRoute,
       assetRecordRoute,
       cookieBannerRoute,
+      dpiaAssessmentsRoute,
+      transferAssessmentsRoute,
       processingActivitiesRoute,
       processingActivityRecordRoute,
       dataSubjectRequestsRoute,

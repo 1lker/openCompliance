@@ -1,0 +1,22 @@
+{
+  "formErrors_one": "{{count}} pole wymaga uwagi",
+  "formErrors_few": "{{count}} pola wymagają uwagi",
+  "formErrors_many": "{{count}} pól wymaga uwagi",
+  "formErrors_other": "{{count}} pola wymaga uwagi",
+  "setup": {
+    "notAvailable": "Niedostępne"
+  },
+  "shell": {
+    "justNow": "przed chwilą",
+    "retry": "Spróbuj ponownie"
+  },
+  "states": {
+    "noResults": "Brak wyników",
+    "showingDataFrom": "Dane z"
+  },
+  "time": {
+    "min": "{{value}} min temu",
+    "h": "{{value}} godz. temu",
+    "d": "{{value}} dni temu"
+  }
+}

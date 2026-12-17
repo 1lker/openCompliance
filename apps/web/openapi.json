@@ -1963,6 +1963,20 @@
         "operationId": "listAssets",
         "parameters": [
           {
+            "name": "source",
+            "in": "query",
+            "description": "Filter by AWS, manual entry or other connectors.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "aws",
+                "manual",
+                "other"
+              ]
+            }
+          },
+          {
             "name": "kind",
             "in": "query",
             "required": false,
@@ -54638,6 +54652,560 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/platform/v1/signup-requests": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "listCompanyRequests",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompanyRequest"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/signup-requests/{id}/approve": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "approveCompanyRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Workspace created and invitation queued for retry"
+          },
+          "204": {
+            "description": "Workspace created and invitation sent"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/signup-requests/{id}/reject": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "rejectCompanyRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Request removed"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "listPlatformWorkspaces",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformUsage"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      },
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "createPlatformWorkspace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformWorkspaceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformInvitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid workspace or administrator"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ID unavailable"
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces/{id}": {
+      "delete": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "deletePlatformWorkspace",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Permanently deleted"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Requires 30 continuous days suspended and no active legal hold"
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces/{id}/resume": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "resumePlatformWorkspace",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Active, previous sessions stay closed"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces/{id}/service-accounts": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "issueFirstServiceAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstServiceToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Suspended or already provisioned"
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces/{id}/suspend": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "suspendPlatformWorkspace",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Suspended"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
     "/api/policy-acknowledgements": {
       "get": {
         "tags": [
@@ -55070,6 +55638,306 @@
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/privacy-assessments": {
+      "get": {
+        "tags": [
+          "processing_activities::assessments"
+        ],
+        "operationId": "listPrivacyAssessments",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Kind"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "activity",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "vendor",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "engagement",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int32",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "history",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current or explicitly selected assessment versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable assessment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "post": {
+        "tags": [
+          "processing_activities::assessments"
+        ],
+        "operationId": "savePrivacyAssessment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAssessment"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved assessment version",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable linked record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version or screening changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/privacy-assessments/options": {
+      "get": {
+        "tags": [
+          "processing_activities::assessments"
+        ],
+        "operationId": "privacyAssessmentOptions",
+        "responses": {
+          "200": {
+            "description": "Workspace links available to assessment writers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/privacy-assessments/selection": {
+      "put": {
+        "tags": [
+          "processing_activities::assessments"
+        ],
+        "operationId": "selectPrivacyAssessment",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssessmentSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Selection saved",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable version or engagement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/processing-activities": {
@@ -91616,7 +92484,8 @@
         "description": "Only the systems available to this workspace, without connector settings or credentials.",
         "required": [
           "access",
-          "providers"
+          "providers",
+          "systems"
         ],
         "properties": {
           "access": {
@@ -91627,6 +92496,38 @@
             "items": {
               "type": "string"
             }
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountSource"
+            }
+          }
+        }
+      },
+      "AccountSource": {
+        "type": "object",
+        "required": [
+          "provider",
+          "health",
+          "coverage"
+        ],
+        "properties": {
+          "coverage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorRunCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorInventoryHealth"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
           }
         }
       },
@@ -94709,6 +95610,299 @@
           }
         }
       },
+      "AssessmentFields": {
+        "type": "object",
+        "required": [
+          "description",
+          "ownerId",
+          "status"
+        ],
+        "properties": {
+          "approvalDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "approverId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "categories": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conclusion": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contractual": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "destination": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dpoAdvice": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exporter": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "harms": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SubjectRisk"
+            }
+          },
+          "importer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "law": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "measures": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mechanism": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "necessity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organisational": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ownerId": {
+            "type": "string"
+          },
+          "priorConsultation": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "purposes": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "residualRisk": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "riskIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "singleOperator": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Workflow"
+          },
+          "subjectViews": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "technical": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssessmentOption": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "AssessmentOptions": {
+        "type": "object",
+        "required": [
+          "primaryDpias",
+          "risks",
+          "controls",
+          "activities",
+          "vendors",
+          "engagements",
+          "destinations"
+        ],
+        "properties": {
+          "activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssessmentOption"
+            }
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssessmentOption"
+            }
+          },
+          "destinations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "engagements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssessmentOption"
+            }
+          },
+          "primaryDpias": {
+            "type": "object",
+            "description": "Latest version by primary activity. Additional links never start a version chain.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssessmentOption"
+            }
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssessmentOption"
+            }
+          }
+        }
+      },
+      "AssessmentPage": {
+        "type": "object",
+        "required": [
+          "records",
+          "hasMore"
+        ],
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssessmentVersion"
+            }
+          }
+        }
+      },
+      "AssessmentSelection": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "kind",
+          "id",
+          "engagementId",
+          "selected"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "selected": {
+            "type": "boolean"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "AssessmentSummary": {
         "type": "object",
         "required": [
@@ -94735,6 +95929,73 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "AssessmentVersion": {
+        "type": "object",
+        "required": [
+          "id",
+          "version",
+          "activityIds",
+          "fields",
+          "owner",
+          "recordedAt",
+          "legacy",
+          "superseded",
+          "selections"
+        ],
+        "properties": {
+          "activityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approver": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fields": {
+            "$ref": "#/components/schemas/AssessmentFields"
+          },
+          "id": {
+            "type": "string"
+          },
+          "legacy": {
+            "type": "boolean"
+          },
+          "owner": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "selections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "superseded": {
+            "type": "boolean"
+          },
+          "vendorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -95152,7 +96413,7 @@
           },
           "complete": {
             "type": "boolean",
-            "description": "Whether the last attempt read the whole listing. An incomplete one changed no asset."
+            "description": "Whether the last attempt read the whole listing. Optional AWS tag reads do not affect coverage."
           },
           "completedAt": {
             "type": [
@@ -105176,6 +106437,34 @@
           }
         },
         "additionalProperties": false
+      },
+      "CompanyRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "company",
+          "administrator",
+          "email",
+          "expiresAt"
+        ],
+        "properties": {
+          "administrator": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
       },
       "CompensatingControl": {
         "type": "object",
@@ -122334,6 +123623,7 @@
           "document_version_retained",
           "domain_already_listed",
           "dpa_reference_required",
+          "dpia_already_exists",
           "dpia_not_required",
           "dpia_override_requires_reason_and_approver",
           "draft_changed",
@@ -126630,6 +127920,22 @@
           "signInMethod": {
             "$ref": "#/components/schemas/SignInMethod",
             "description": "How the administrator signs in next."
+          }
+        }
+      },
+      "FirstServiceToken": {
+        "type": "object",
+        "required": [
+          "token",
+          "expiresAt"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "token": {
+            "type": "string"
           }
         }
       },
@@ -142020,6 +143326,13 @@
           }
         },
         "additionalProperties": false
+      },
+      "Kind": {
+        "type": "string",
+        "enum": [
+          "dpia",
+          "transfer"
+        ]
       },
       "Knowbe4Assessment": {
         "type": "object",
@@ -158073,6 +159386,87 @@
         },
         "additionalProperties": false
       },
+      "PlatformInvitation": {
+        "type": "object",
+        "required": [
+          "id",
+          "invitationLink",
+          "expiresAt"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invitationLink": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformUsage": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "members",
+          "checks",
+          "serviceAccounts"
+        ],
+        "properties": {
+          "checks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deleteAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "members": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "serviceAccounts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformWorkspaceInput": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "administratorName",
+          "administratorEmail"
+        ],
+        "properties": {
+          "administratorEmail": {
+            "type": "string"
+          },
+          "administratorName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "PolicyAcknowledgementAssignment": {
         "type": "object",
         "required": [
@@ -166006,6 +167400,14 @@
           }
         },
         "additionalProperties": false
+      },
+      "Rating": {
+        "type": "string",
+        "enum": [
+          "low",
+          "medium",
+          "high"
+        ]
       },
       "RatingsPage": {
         "type": "object",
@@ -176462,6 +177864,60 @@
           }
         }
       },
+      "SaveAssessment": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "requestId",
+          "kind",
+          "activityIds",
+          "fields"
+        ],
+        "properties": {
+          "activityIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fields": {
+            "$ref": "#/components/schemas/AssessmentFields"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/Kind"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "previousId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "vendorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "vendorRevision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SaveDraftingSettings": {
         "type": "object",
         "required": [
@@ -183281,6 +184737,44 @@
             "format": "int32"
           }
         }
+      },
+      "SubjectRisk": {
+        "type": "object",
+        "required": [
+          "harm",
+          "likelihood",
+          "severity",
+          "measures",
+          "riskIds",
+          "controlIds"
+        ],
+        "properties": {
+          "controlIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "harm": {
+            "type": "string"
+          },
+          "likelihood": {
+            "$ref": "#/components/schemas/Rating"
+          },
+          "measures": {
+            "type": "string"
+          },
+          "riskIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Rating"
+          }
+        },
+        "additionalProperties": false
       },
       "SubmissionInput": {
         "oneOf": [
@@ -195631,6 +197125,15 @@
           "no_date"
         ]
       },
+      "Workflow": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "in_review",
+          "approved",
+          "needs_update"
+        ]
+      },
       "WorkspaceBrand": {
         "type": "object",
         "properties": {
@@ -196191,6 +197694,11 @@
         "type": "http",
         "scheme": "bearer",
         "description": "An API token a workspace administrator created: `oct_`, its public part, `_` and its secret part"
+      },
+      "platformKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Mounted deployment key for shared hosting only"
       }
     }
   },

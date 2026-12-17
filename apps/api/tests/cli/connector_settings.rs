@@ -108,7 +108,7 @@ async fn a_refused_connector_setting_leaves_the_server_running_and_names_the_con
         admin.as_str(),
         "ian757_refused",
         2,
-        |_pool, options| async move {
+        |pool, options| async move {
             let mut database = base;
             database.set_path(&format!("/{}", options.get_database().unwrap()));
             let temp = tempfile::tempdir().unwrap();
@@ -169,6 +169,7 @@ async fn a_refused_connector_setting_leaves_the_server_running_and_names_the_con
                 "{refusal}"
             );
             assert!(!heroku.log.contains(sentinel), "{}", heroku.log);
+            shared_installation_controls(&pool).await;
         },
     )
     .await;
@@ -262,4 +263,141 @@ async fn a_refused_tenable_vm_or_qualys_vmdr_setting_leaves_the_server_running()
         },
     )
     .await;
+}
+
+// Reuse the migrated, isolated installation after both command-line servers have stopped.
+async fn shared_installation_controls(pool: &sqlx::PgPool) {
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, StatusCode, header},
+    };
+    use open_compliance_connectors::{
+        connector_contract::Provider,
+        saved_settings::{self, Change},
+    };
+    use open_compliance_core::{
+        AppState,
+        access::{self, AccessPolicy, Role},
+        oidc_store,
+        server_secret::EncryptionSecret,
+    };
+    use serde_json::{Value, json};
+    use tower::ServiceExt;
+
+    const ORIGIN: &str = "http://127.0.0.1:3000";
+    const SETTINGS: &str = "/api/connectors/datadog/settings";
+    const SWITCH: &str = "/api/connectors/datadog/switch";
+    const IDENTITY: &str = "/api/installation/identity";
+
+    oidc_store::activate_policy(pool, None, true).await.unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    for (workspace, member) in [("globex", "bob"), ("acme", "alice")] {
+        access::grant(&mut tx, workspace, member, Role::Operator, None)
+            .await
+            .unwrap();
+    }
+    let token = access::open_preview_session(&mut tx, "acme", "alice")
+        .await
+        .unwrap()
+        .unwrap();
+    let connector = saved_settings::connection(Provider::Datadog).unwrap();
+    let changes = saved_settings::validate(
+        connector,
+        &[
+            (
+                "OPEN_COMPLIANCE_DATADOG_SITE".into(),
+                Change::Set("datadoghq.com".into()),
+            ),
+            (
+                "OPEN_COMPLIANCE_DATADOG_API_KEY_FILE".into(),
+                Change::Set(access::random_token().unwrap()),
+            ),
+        ],
+        Some(&EncryptionSecret::from_bytes(&[7; 32])),
+    )
+    .unwrap();
+    saved_settings::save(&mut tx, connector, "globex", "bob", changes)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE installation_identity SET mode='production',confirmed_at=now(),confirmed_by_member_id='bob' WHERE id")
+        .execute(&mut *tx).await.unwrap();
+    tx.commit().await.unwrap();
+
+    let snapshot = || async {
+        sqlx::query_scalar::<_, Value>(
+            "SELECT jsonb_build_array(
+                (SELECT jsonb_agg(s ORDER BY setting) FROM connector_settings s),
+                (SELECT jsonb_agg(t ORDER BY provider) FROM connector_switches t),
+                (SELECT to_jsonb(i) FROM installation_identity i WHERE id))",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    };
+    let before = snapshot().await;
+    let update = json!({"changes":[{"key":"OPEN_COMPLIANCE_DATADOG_SITE","value":"datadoghq.eu"}]});
+    let drill = json!({"workspaceId":"acme","memberId":"alice","mode":"drill"});
+    for multi in [true, false] {
+        let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+        policy.multi_workspace = multi;
+        let app = open_compliance_api::app(
+            AppState {
+                pool: pool.clone(),
+                access: policy,
+                evidence_store: None,
+                oidc: None,
+                github: None,
+            },
+            Path::new("unused"),
+        );
+        for (method, path, body) in [
+            ("GET", IDENTITY, Value::Null),
+            ("GET", "/api/authentication", Value::Null),
+            ("GET", SETTINGS, Value::Null),
+            ("PUT", SETTINGS, update.clone()),
+            ("PUT", SWITCH, json!({"on":false})),
+            ("POST", IDENTITY, drill.clone()),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(path)
+                        .header(header::ORIGIN, ORIGIN)
+                        .header(header::COOKIE, format!("oc_loopback_session={token}"))
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(if body.is_null() {
+                            Body::empty()
+                        } else {
+                            Body::from(body.to_string())
+                        })
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            let reply: Value = serde_json::from_slice(&bytes).unwrap();
+            if path == IDENTITY && method == "GET" {
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(
+                    reply["identity"]["confirmedBy"].as_str(),
+                    (!multi).then_some("bob")
+                );
+            } else if path == "/api/authentication" {
+                assert_eq!(status, StatusCode::OK);
+                assert_eq!(reply["saml"] == true, multi);
+            } else if multi {
+                assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}");
+                assert_eq!(reply, json!({"error":"not_found"}));
+                assert!(
+                    snapshot().await == before,
+                    "{method} {path} changed installation state"
+                );
+            } else {
+                assert_eq!(status, StatusCode::OK, "{method} {path}");
+            }
+        }
+    }
 }

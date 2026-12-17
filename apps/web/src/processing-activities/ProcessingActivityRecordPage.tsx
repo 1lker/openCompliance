@@ -1,3 +1,5 @@
+import { useAssessments } from "../assessments/queries";
+import { LinkedAssessments } from "../assessments/Assessments";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
 import { RetryButton } from "../privacy/PrivacyFeedback";
@@ -947,10 +949,17 @@ export default function ProcessingActivityRecordPage({
   const activity = detail?.activity;
   const screenings = useDpiaScreeningsQuery(access, activity?.id ?? null);
   const dpias = useDpiaRecordsQuery(access, activity?.id ?? null);
-  const assessments = screenings.isError || dpias.isError || screenings.isLoading || dpias.isLoading
+  const linked = useAssessments(access, "dpia", { activity: activity?.id ?? "", page: "1" }, Boolean(activity));
+  // Signed versions also appear in the original history. Count each version only once.
+  const versions = new Set([
+    ...dpias.records.map((record) => record.id),
+    ...(linked.data?.records ?? []).map((record) => record.id),
+  ]);
+  const historyPending = screenings.isError || dpias.isError || screenings.isLoading || dpias.isLoading;
+  const assessments = linked.isError || linked.isLoading || historyPending
     ? undefined
-    : screenings.screenings.length + dpias.records.length;
-  const hasMore = screenings.hasMore || dpias.hasMore;
+    : screenings.screenings.length + versions.size;
+  const hasMore = screenings.hasMore || dpias.hasMore || Boolean(linked.data?.hasMore);
   useRecordTitle(activity?.name);
 
   useEffect(() => {
@@ -1212,7 +1221,7 @@ export default function ProcessingActivityRecordPage({
             id="processing-activity-tab-activity"
             value="activity"
             label={t("processing.eventLog")}
-            endContent={<TabCount value={assessments === undefined ? undefined : activity.revision + assessments} hasMore={hasMore} />}
+            endContent={<TabCount value={historyPending ? undefined : activity.revision + screenings.screenings.length + dpias.records.length} hasMore={screenings.hasMore || dpias.hasMore} />}
             panelId="processing-activity-panel-activity"
           />
         </TabList>
@@ -1253,6 +1262,12 @@ export default function ProcessingActivityRecordPage({
             activeLinkedPeek={activeLinkedPeek}
             onOpenLinked={handleOpenLinked}
           />
+        )}
+        {(activeTab === "details" || activeTab === "dpia") && (
+          <>
+            <LinkedAssessments kind="dpia" access={access} activity={activity.id} />
+            <LinkedAssessments kind="transfer" access={access} activity={activity.id} />
+          </>
         )}
         {activeTab === "dpia" && (
           <DpiaTab

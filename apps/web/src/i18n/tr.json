@@ -16,12 +16,12 @@
     "vendorAgreementRenewal": "Tedarikçi sözleşmesi yenileme"
   },
   "impact": {
-    "title": "Aktarım etki değerlendirmeleri",
+    "title": "Aktarım karar geçmişi",
     "new": "Yeni TIA",
     "form": "Yeni aktarım etki değerlendirmesi",
     "save": "Kararı kaydet",
     "saved": "Aktarım değerlendirmesi kaydedildi.",
-    "empty": "Avrupa Ekonomik Alanı dışına yapılan aktarımlar henüz değerlendirilmedi.",
+    "empty": "Avrupa Ekonomik Alanı dışına yapılan aktarımlar için henüz karar kaydedilmedi.",
     "destination": "Avrupa Ekonomik Alanı dışındaki hedef",
     "choose": "Hedef seçin",
     "description": "Veriler ve amaç",
@@ -209,6 +209,8 @@
     "assets": "Varlıkları görmek için giriş yapın",
     "trust-center": "Güven Merkezi’ni yönetmek için giriş yapın",
     "github": "GitHub bağlantısını görmek için giriş yapın",
+    "dpias": "Veri koruma etki değerlendirmelerini görmek için giriş yapın",
+    "transfer-assessments": "Aktarım etki değerlendirmelerini görmek için giriş yapın",
     "processing-activities": "Veri işleme faaliyetlerini görmek için giriş yapın",
     "data-subject-requests": "İlgili kişi başvurularını görmek için giriş yapın",
     "vulnerabilities": "Güvenlik açıklarını görmek için giriş yapın",
@@ -414,8 +416,6 @@
   "awsInventory": {
     "service": "AWS {{service}}",
     "cluster": "RDS kümesi",
-    "owner": "Sahip etiketi “{{owner}}”",
-    "unassigned": "Üye atanmadı",
     "unreadable": "Sahip etiketi okunamadı",
     "untagged": "Sahip etiketi yok",
     "partial": "Bazı AWS listeleri eksik.",

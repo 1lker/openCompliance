@@ -44,6 +44,12 @@ export const LIFECYCLES = {
     get in_development() { return progress(recordText("registers.in_development")); },
     get in_use() { return on(recordText("registers.in_use")); },
   },
+  assessment: {
+    get draft() { return plain(privacyText("assessment.draft")); },
+    get in_review() { return progress(privacyText("assessment.in_review")); },
+    get approved() { return done(privacyText("assessment.approved")); },
+    get needs_update() { return attention(privacyText("assessment.needs_update")); },
+  },
   record: {
     get draft() { return plain(recordText("risks.draft")); },
     in_review: progress("In review"),

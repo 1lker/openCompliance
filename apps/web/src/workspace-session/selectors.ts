@@ -35,6 +35,8 @@ export const SETTINGS_SECTION_VIEWS = [
 export const PRIVACY_AREA_VIEWS = [
   "data-subject-requests",
   "cookie-banner",
+  "dpias",
+  "transfer-assessments",
   "processing-activities",
 ] as const satisfies readonly WorkspaceView[];
 
@@ -129,6 +131,8 @@ export function parseView(search: string): WorkspaceView {
     || requestedView === "connector-coverage"
     || requestedView === "assets"
     || requestedView === "cookie-banner"
+    || requestedView === "dpias"
+    || requestedView === "transfer-assessments"
     || requestedView === "processing-activities"
     || requestedView === "data-subject-requests"
     || requestedView === "vulnerabilities"
@@ -153,7 +157,7 @@ export function isSessionView(view: WorkspaceView): view is Exclude<ProtectedVie
     || view === "crowdstrike-falcon" || view === "microsoft-defender-endpoint" || view === "datadog" || view === "knowbe4" || view === "onepassword" || view === "pagerduty"
     || view === "bamboohr" || view === "deel" || view === "jira" || view === "linear" || view === "snyk" || view === "fleet" || view === "sophos-central" || view === "snowflake" || view === "tenable-vm" || view === "qualys-vmdr" || view === "people-joins"
     || view === "setup-check" || view === "migrations" || view === "connectors" || view === "notifications" || view === "tests"
-    || view === "connector-coverage" || view === "assets" || view === "trust-center" || view === "github" || view === "cookie-banner" || view === "processing-activities" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans" || view === "evidence-retention"
+    || view === "connector-coverage" || view === "assets" || view === "trust-center" || view === "github" || view === "cookie-banner" || view === "processing-activities" || view === "dpias" || view === "transfer-assessments" || view === "data-subject-requests" || view === "vulnerabilities" || view === "prowler-scans" || view === "evidence-retention"
     || view === "settings" || view === "privacy" || view === "audits";
 }
 
@@ -219,6 +223,8 @@ export function isRoleRestricted(
   if (view === "questionnaires") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "people") return access.workspaceId === "demo" || access.role !== "operator";
   if (view === "incidents") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
+  if (view === "dpias") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
+  if (view === "transfer-assessments") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "data-subject-requests") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "vulnerabilities") return access.workspaceId === "demo" || (access.role !== "operator" && access.role !== "reviewer");
   if (view === "tests") return (access.role !== "operator" && access.role !== "reviewer") || access.workspaceId === "demo";

@@ -53,9 +53,17 @@ export function isVisitorLanguage(value: string): boolean {
 const key = "open-compliance.language";
 const visitorKey = "open-compliance.visitor-language";
 
+/** Chinese written in Traditional characters (Taiwan, Hong Kong, Macau, or `Hant`), which no catalogue here is. */
+function isTraditionalChinese(locale: string): boolean {
+  const [base, ...rest] = locale.toLowerCase().split("-");
+  return base === "zh" && rest.some((part) => ["hant", "tw", "hk", "mo"].includes(part));
+}
+
 function matchingBrowserCode(among: readonly string[]): string | undefined {
   if (typeof navigator === "undefined") return;
   for (const locale of navigator.languages?.length ? navigator.languages : [navigator.language]) {
+    // A Traditional Chinese reader is not handed Simplified Chinese: their next language, or the page's own, is shown.
+    if (isTraditionalChinese(locale)) continue;
     const base = locale.toLowerCase().split("-")[0];
     const match = among.find((code) => code.split("-")[0] === base);
     if (match) return match;

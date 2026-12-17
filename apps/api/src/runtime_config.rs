@@ -28,6 +28,13 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
         env::var("PUBLIC_DEMO").is_ok_and(|value| value == "true"),
         env::var("PUBLIC_DEMO_HOSTED").is_ok_and(|value| value == "true"),
     )?;
+    policy.multi_workspace = crate::deployment::Settings::read().mode == "multi";
+    if policy.multi_workspace {
+        crate::deployment::require_unbound_connectors()?;
+        if seed_demo || seed_example {
+            return Err(io::Error::other("multi mode requires a private deployment"));
+        }
+    }
     let trust_center = trust_center_site::configure(&config::setting, policy.origin())?;
     if trust_center.site.is_some() && policy.public_demo {
         return Err(io::Error::other(
