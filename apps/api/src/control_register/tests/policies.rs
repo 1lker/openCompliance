@@ -381,16 +381,19 @@ async fn named_policy_votes_and_signatures_gate_publication() {
     )
     .await;
     let ws = access::random_token().unwrap();
+    let root=tempfile::tempdir().unwrap();
+    let store=crate::evidence_store::EvidenceStore::create(root.path().join("files")).unwrap();
     let app = crate::app(
         AppState {
             pool: pool.clone(),
-            evidence_store: None,
+            evidence_store: Some(store.clone()),
             access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
             oidc: None,
             github: None,
         },
         Path::new("unused"),
     );
+    let app=app.layer(axum::Extension(std::sync::Arc::new(open_compliance_core::server_secret::EncryptionSecret::from_bytes(&[17;32]))));
     let writer = sign_in(&pool, &app, &ws, "writer", Role::Operator).await;
     let a = sign_in(&pool, &app, &ws, "a", Role::Operator).await;
     let b = sign_in(&pool, &app, &ws, "b", Role::Operator).await;
@@ -556,4 +559,42 @@ async fn named_policy_votes_and_signatures_gate_publication() {
     .await
     .unwrap();
     assert!(pdf.starts_with(b"%PDF-") && cert.starts_with(b"%PDF-"));
+
+    let requests="/api/signature-requests";
+    let new=json!({"workspaceId":ws,"memberId":"writer","policyId":id,"revision":1,"signers":["signer","b"]});
+    for outcome in ["refuse","cancel","sign"] {
+        let (status,request)=call(&app,&format!("{requests}/new"),Some(&writer),Some(new.clone())).await;
+        assert_eq!(status,StatusCode::OK,"{request}");
+        let path=format!("{requests}/{}",request.as_str().unwrap());
+        let (_,list)=call(&app,requests,Some(&signer),None).await;
+        let hash=&list[0]["sourceHash"];
+        assert!(hash.is_string(),"{list}");
+        let sign=json!({"workspaceId":ws,"memberId":"signer","action":"sign","fullName":"Ada","consent":true,"sourceHash":hash});
+        for denied in [&other,&unassigned,&a] {
+            assert_eq!(call(&app,&format!("{path}/source"),Some(denied),None).await,(StatusCode::NOT_FOUND,json!({"error":"not_found"})));
+        }
+        for (cookie,mut body) in [(&writer,sign.clone()),(&signer,sign.clone())] {
+            if cookie==&signer {body["sourceHash"]=json!("changed");}
+            assert!(call(&app,&path,Some(cookie),Some(body)).await.0.is_client_error());
+        }
+        if outcome!="sign"{
+            let (cookie,actor)=if outcome=="cancel"{(&writer,"writer")}else{(&signer,"signer")};
+            assert_eq!(call(&app,&path,Some(cookie),Some(json!({"workspaceId":ws,"memberId":actor,"action":outcome}))).await.0,StatusCode::OK);
+            assert!(call(&app,&path,Some(&signer),Some(sign)).await.0.is_client_error());
+            assert_eq!(call(&app,&format!("{path}/signed"),Some(&writer),None).await.0,StatusCode::NOT_FOUND);
+            continue;
+        }
+        assert_eq!(call(&app,&path,Some(&signer),Some(sign.clone())).await,(StatusCode::OK,json!("pending")));
+        let mut last=sign;
+        last["memberId"]=json!("b");
+        last["fullName"]=json!("Bob");
+        assert_eq!(call(&app,&path,Some(&b),Some(last)).await,(StatusCode::OK,json!("completed")));
+        sqlx::query("DELETE FROM document_seal_keys WHERE workspace_id=$1").bind(&ws).execute(&pool).await.unwrap();
+        let proof=format!("{path}/proof");
+        let (status,receipt)=call(&app,&proof,Some(&signer),None).await;
+        assert_eq!(status,StatusCode::OK);
+        let bytes=store.read(receipt["sha256"].as_str().unwrap()).await.unwrap();
+        assert!(lopdf::Document::load_mem(&bytes).unwrap().get_pages().len()>=2);
+        assert_eq!(call(&app,&proof,Some(&a),None).await.0,StatusCode::NOT_FOUND);
+    }
 }

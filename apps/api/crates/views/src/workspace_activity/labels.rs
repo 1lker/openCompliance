@@ -256,6 +256,12 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("policy_signatory_removed", "Policy signatory removed"),
     ("policy_approval_recorded", "Policy approval recorded"),
     ("policy_signature_viewed", "Policy viewed for signing"),
+    ("signature_requested", "Signatures requested"),
+    ("signature_confirmed", "Document signed"),
+    ("signature_refused", "Signature refused"),
+    ("signature_cancelled", "Signature request cancelled"),
+    ("signature_completed", "Signed PDF sealed"),
+    ("signature_downloaded", "Signature request file downloaded"),
     ("policy_revision_signed", "Policy revision signed"),
     ("policy_revision_reviewed", "Policy revision reviewed"),
     ("policy_revision_published", "Policy revision published"),
@@ -1027,6 +1033,7 @@ mod tests {
         include_str!("../../../../migrations/0335_workspace_brand.sql"),
         include_str!("../../../../migrations/0338_isms_register_suggestions.sql"),
         include_str!("../../../../migrations/0339_isms_register_approvals.sql"),
+        include_str!("../../../../migrations/0470_signature_requests.sql"),
         include_str!("../../../../migrations/0347_policy_signatures.sql"),
         include_str!("../../../../migrations/0348_cookie_consent.sql"),
         include_str!("../../../../migrations/0350_governance_registers.sql"),
@@ -1071,7 +1078,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 423);
+        assert_eq!(db_kinds.len(), 429);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

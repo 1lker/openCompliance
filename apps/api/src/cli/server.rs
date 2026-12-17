@@ -221,6 +221,10 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
         state.access.origin(),
     )?);
     let router = with_mailer(app(state.clone(), Path::new(&web_dist)), mailer.as_ref());
+    let router = match open_compliance_core::server_secret::configure()? {
+        Some(secret) => router.layer(axum::Extension(Arc::new(secret))),
+        None => router,
+    };
     let (stop, _) = watch::channel(false);
     let trust_center_server = match (
         trust_center_listener,

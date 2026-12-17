@@ -26,6 +26,7 @@ struct RecoverySnapshot {
 
 fn purpose_tag(purpose: Purpose) -> &'static str {
     match purpose {
+        Purpose::DocumentSealKey => "document_seal_key",
         Purpose::HandoffSigningKey => "handoff_signing_key",
         Purpose::GoogleRefreshToken => "google_refresh_token",
         Purpose::SlackUserToken => "slack_user_token",
@@ -46,6 +47,7 @@ fn purpose_tag(purpose: Purpose) -> &'static str {
 
 fn parse_purpose_tag(tag: &str) -> Option<Purpose> {
     const ALL: &[Purpose] = &[
+        Purpose::DocumentSealKey,
         Purpose::HandoffSigningKey,
         Purpose::GoogleRefreshToken,
         Purpose::SlackUserToken,
@@ -141,7 +143,12 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
         .await?;
 
         let raw_sealed: Vec<(String, Vec<u8>, Vec<u8>)> = sqlx::query_as(
-            "SELECT 'handoff_signing_key',
+            "SELECT 'document_seal_key',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || public_key,
+                    sealed_private_key
+               FROM document_seal_keys
+              UNION ALL
+             SELECT 'handoff_signing_key',
                     convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || public_key,
                     sealed_private_key
                FROM handoff_signing_keys
