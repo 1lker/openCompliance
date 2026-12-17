@@ -11245,6 +11245,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/service-accounts/{account_id}/grants/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeServiceGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service-accounts/{account_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeServiceAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/session": {
         parameters: {
             query?: never;
@@ -11931,6 +11963,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["patch_user"];
+        trace?: never;
+    };
+    "/api/v1/service-account/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rotateServiceToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/status": {
@@ -14082,13 +14130,14 @@ export interface components {
             revokedBy: components["schemas"]["PersonRef"] | null;
             /** @description What the token may do, least first. */
             scopes: components["schemas"]["ApiTokenScope"][];
+            serviceAccountId?: string | null;
             state: components["schemas"]["ApiTokenState"];
         };
         /**
          * @description What a token may do. Each token route requires one; a token holds one or more.
          * @enum {string}
          */
-        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim";
+        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token";
         /**
          * @description Whether a token still works, as the server's clock decides it.
          * @enum {string}
@@ -18449,6 +18498,7 @@ export interface components {
             requestId: string;
             /** @description At least one. */
             scopes: components["schemas"]["ApiTokenScope"][];
+            serviceAccount?: boolean;
         };
         CreateApplicabilityStatement: {
             /** @description Explicit selection of one revision per control. */
@@ -36723,6 +36773,10 @@ export interface components {
             nextBefore: string | null;
             revisions: components["schemas"]["ControlRevision"][];
         };
+        RevokeServiceGrant: {
+            id: string;
+            kind: components["schemas"]["ServiceGrantKind"];
+        };
         RevokedAiAssistantToken: {
             access: components["schemas"]["Member"];
             token: components["schemas"]["ApiTokenRow"];
@@ -37170,6 +37224,10 @@ export interface components {
             displayName: string;
             memberId: string;
             role: components["schemas"]["Role"];
+        };
+        RotateServiceToken: {
+            /** Format: date */
+            expiresOn: string;
         };
         RotatedNotificationDestinationSecret: {
             access: components["schemas"]["Member"];
@@ -38122,6 +38180,13 @@ export interface components {
             /** @description The one-time code of the invitation or sign-in link just issued. */
             code: string;
         };
+        ServiceCredential: {
+            /** Format: date */
+            expiresOn: string;
+            value: string;
+        };
+        /** @enum {string} */
+        ServiceGrantKind: "control" | "request" | "rule";
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
         };
@@ -101802,6 +101867,108 @@ export interface operations {
             };
         };
     };
+    revokeServiceGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeServiceGrant"];
+            };
+        };
+        responses: {
+            /** @description Remaining grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokedApiToken"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Account or grant not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    revokeServiceAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All credentials revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokedApiToken"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Account not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     current_session: {
         parameters: {
             query?: never;
@@ -105931,6 +106098,75 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    rotateServiceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RotateServiceToken"];
+            };
+        };
+        responses: {
+            /** @description Old token revoked. Store this replacement immediately. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceCredential"];
+                };
+            };
+            /** @description Invalid expiry */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Invalid or expired credential; or a current api token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Requires rotate_token; or the token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expiry exceeds deployment limit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Token rate limit exceeded; or the token made more requests this minute than the server allows; retry-after says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };

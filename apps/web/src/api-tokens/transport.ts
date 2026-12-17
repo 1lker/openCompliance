@@ -28,6 +28,10 @@ export type CreatedApiToken = { token: ApiTokenRow; value: string | null };
 
 /** What each scope lets a token do, least first, as the API lists them. */
 export const apiTokenScopes: Record<ApiTokenScope, { label: string; description: string }> = {
+  rotate_token: {
+    get label() { return translate("rotateToken"); },
+    get description() { return translate("rotateHint"); },
+  },
   scim: {
     get label() { return i18n.t("settings.sections.scim"); },
     get description() { return i18n.t("scim:scope"); },
@@ -92,7 +96,8 @@ function isUploadEvidenceRequest(value: unknown): value is ApiTokenEvidenceReque
 }
 
 export function isApiTokenRow(value: unknown): value is ApiTokenRow {
-  return isRecord(value) && isTokenId(value.id) && typeof value.name === "string" && value.name.trim() !== ""
+  return isRecord(value) && isTokenId(value.id)
+    && (value.serviceAccountId == null || isTokenId(value.serviceAccountId)) && typeof value.name === "string" && value.name.trim() !== ""
     && Array.isArray(value.scopes) && value.scopes.every((scope) => typeof scope === "string" && Object.hasOwn(apiTokenScopes, scope))
     && Array.isArray(value.customRules)
     && value.customRules.every((rule) => isRecord(rule) && typeof rule.id === "string" && typeof rule.title === "string")
@@ -187,6 +192,18 @@ export async function createApiToken(access: WorkspaceAccess, input: NewApiToken
     throw new Error("Invalid created API token");
   }
   return { token, value };
+}
+
+export type GrantTarget = components["schemas"]["RevokeServiceGrant"];
+
+export async function revokeServiceAccess(access: WorkspaceAccess, account: string, grant: GrantTarget | undefined,
+  signal: AbortSignal): Promise<ApiTokenRow> {
+  const path = `/api/service-accounts/${encodeURIComponent(account)}/${grant ? "grants/" : ""}revoke`;
+  const { token } = await post(access, path, grant ?? {}, signal);
+  if (!isApiTokenRow(token) || token.serviceAccountId !== account || (!grant && token.state !== "revoked")) {
+    throw new Error("Invalid service account response");
+  }
+  return token;
 }
 
 export async function revokeApiToken(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<ApiTokenRow> {

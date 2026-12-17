@@ -23,7 +23,7 @@ import {
   Page,
   PageFailure,
   RegisterTable,
-  RowHoverActions,
+  RowHoverActions, SettingRow, SettingRows,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -32,6 +32,8 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import { withDestructiveLast } from "../ui/layout/menuOrder";
+import ServiceAccess from "./ServiceAccess";
 import ApiTokenValueDialog from "./ApiTokenValueDialog";
 import CreateApiTokenDrawer, { type CreateApiTokenPreset } from "./CreateApiTokenDrawer";
 import { apiTokenScopes, type ApiTokenRow, type NewApiToken } from "./transport";
@@ -130,6 +132,7 @@ function TokenIdentity({ token, selfId, stacked, menu }: {
       <WrittenText><bdi>{token.name}</bdi></WrittenText>
       <InlineFacts
         items={[
+          token.serviceAccountId && translate("serviceAccount"),
           <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
           scopeLabels(token),
           <>
@@ -164,11 +167,12 @@ function sharedNames(tokens: readonly ApiTokenRow[]) {
   return shared;
 }
 
-function TokenTable({ tokens, selfId, isFetching, pagination, onRevoke }: {
+function TokenTable({ tokens, selfId, isFetching, pagination, onRevoke, onInspect }: {
   tokens: ApiTokenRow[];
   selfId: string;
   isFetching: boolean;
   pagination?: ReactNode;
+  onInspect: (token: ApiTokenRow) => void;
   onRevoke: (token: ApiTokenRow) => void;
 }) {
   const shared = sharedNames(tokens);
@@ -178,7 +182,10 @@ function TokenTable({ tokens, selfId, isFetching, pagination, onRevoke }: {
         data-api-token-actions={token.id}
         alignment="end"
         label={translate(shared.has(token.name) ? "tokenActionsHint" : "tokenActions", { name: token.name, hint: token.hint })}
-        items={[{ label: translate("revoke"), variant: "destructive" as const, onClick: () => onRevoke(token) }]}
+        items={token.serviceAccountId
+          ? withDestructiveLast([{ label: translate("manageAccess"), onClick: () => onInspect(token) },
+            { label: translate("revokeService"), variant: "destructive" as const, onClick: () => onRevoke(token) }])
+          : [{ label: translate("revoke"), variant: "destructive" as const, onClick: () => onRevoke(token) }]}
       />
     </RowHoverActions>
   );
@@ -248,6 +255,8 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   const { t } = useTranslation("activity-tokens");
   const vm = useApiTokens(access, onAccessChange);
   const toast = useActionToast();
+  const [service, setService] = useState(false);
+  const [inspected, setInspected] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [preset, setPreset] = useState<CreateApiTokenPreset>();
   const [createError, setCreateError] = useState<ApiTokenFailure>();
@@ -275,6 +284,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     toast.clearFailures();
     setCreateError(undefined);
     setPreset(undefined);
+    setService(false);
     setCreating(true);
   }, [createRequest]);
 
@@ -296,6 +306,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     toast.clearFailures();
     setCreateError(undefined);
     setPreset(linked.preset);
+    setService(false);
     setCreating(true);
     onNavigateSearchRef.current?.(linked.rest, { replace: true, settled: true });
   }, [linked, canCreate]);
@@ -339,13 +350,13 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     if (trimmedSearch && !tokenMatchesSearch(result.token, trimmedSearch)) {
       setSearch("");
     }
-    toast.done(t("apiTokenCreated"));
+    toast.done(t(service ? "serviceCreated" : "apiTokenCreated"));
     if (result.value) setTask({ kind: "value", token: result.token, value: result.value });
     else setFocusTarget({ kind: "menu", id: result.token.id });
   }
 
   async function revoke(token: ApiTokenRow) {
-    const result = await vm.revoke(token.id);
+    const result = token.serviceAccountId ? await vm.revokeService(token.serviceAccountId) : await vm.revoke(token.id);
     if (isFailure(result)) {
       if (result.changed) {
         closeTask({ kind: "heading" });
@@ -355,7 +366,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
       }
       return;
     }
-    toast.done(t("apiTokenRevoked"));
+    toast.done(t(token.serviceAccountId ? "serviceRevoked" : "apiTokenRevoked"));
     closeTask({ kind: "heading" });
   }
 
@@ -417,8 +428,15 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   const valueTask = task?.kind === "value" ? task : null;
   const overlays = (
     <>
+      <OverlayPresence value={tokens?.find((token) => inspected && token.serviceAccountId === inspected) ?? null}>
+        {(token) => <ServiceAccess token={token} busy={vm.busy} onClose={() => {
+          setInspected(undefined);
+          setFocusTarget({ kind: "menu", id: token.id });
+        }} onRevoke={vm.revokeService} />}
+      </OverlayPresence>
       <OverlayPresence value={creating}>
         <CreateApiTokenDrawer
+          service={service}
           access={access}
           expiry={register.expiry}
           requestsPerMinute={register.requestsPerMinute}
@@ -436,9 +454,9 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
             cancelLabel={t("cancel")}
             onClose={() => closeTask({ kind: "menu", id: active.token.id })}
             title={t("revokeTitle", { name: active.token.name })}
-            description={t("revokeHint")}
+            description={t(active.token.serviceAccountId ? "revokeServiceHint" : "revokeHint")}
             error={active.error}
-            actionLabel={active.error ? t("retry") : t("revokeAPIToken")}
+            actionLabel={active.error ? t("retry") : t(active.token.serviceAccountId ? "revokeService" : "revokeAPIToken")}
             isBusy={vm.busy}
             onConfirm={() => void revoke(active.token)}
           />
@@ -458,6 +476,16 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
 
   return (
     <Page type="register" notice={notice} overlays={overlays}>
+      <SettingRows aria-label={t("services")}>
+        <SettingRow label={t("services")} description={t("servicesHint")}
+          value={<Button label={t("createService")} variant="secondary" isDisabled={!canCreate} onClick={() => {
+            toast.clearFailures();
+            setPreset(undefined);
+            setCreateError(undefined);
+            setService(true);
+            setCreating(true);
+          }} />} />
+      </SettingRows>
       {count === 0 && vm.page === 1 ? (
         <EmptyState
           title={t("noAPITokensYet")}
@@ -488,6 +516,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
                   selfId={access.memberId}
                   isFetching={vm.isFetching}
                   pagination={pagination}
+                  onInspect={(token) => setInspected(token.serviceAccountId ?? undefined)}
                   onRevoke={(token) => { toast.clearFailures(); setTask({ kind: "revoke", token }); }}
                 />
               ) : (
