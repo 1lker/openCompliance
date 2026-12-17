@@ -15,7 +15,7 @@ use sqlx::PgConnection;
 use tower::ServiceExt;
 
 use super::{
-    WORKSPACE, assets, audit_requests, connectors, evidence_readiness, privacy, program,
+    WORKSPACE, assets, audit_requests, connectors, demo_pack, evidence_readiness, privacy, program,
     program_content as text, public_signals, roster, samples, templates, test_owner,
 };
 use crate::{AppState, access, limits};
@@ -99,17 +99,34 @@ impl Pending {
 /// document. Safe to repeat: every write carries a fixed request ID, a part that is complete is
 /// not run again, and the program takes what the workspace already holds as done.
 pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
-    run(state, Pending::read(state).await?).await
+    let pack = demo_pack::configured()?;
+    run_with_pack(state, Pending::read(state).await?, pack).await
 }
 
+#[cfg(test)]
 pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dyn Error>> {
-    if pending.is_empty() {
+    run_with_pack(state, pending, None).await
+}
+
+async fn run_with_pack(
+    state: &AppState,
+    pending: Pending,
+    pack: Option<demo_pack::Pack>,
+) -> Result<(), Box<dyn Error>> {
+    if pending.is_empty() && pack.is_none() {
         return Ok(());
     }
     let operator = open(state, roster::OPERATOR).await?;
     let reviewer = open(state, roster::REVIEWER).await?;
     let tester = open(state, roster::TESTER).await?;
     let app = crate::app(state.clone(), Path::new(""));
+    let app = if pack.is_some() {
+        app.layer(axum::Extension(
+            open_compliance_controls::evidence_documents::settings::configure()?,
+        ))
+    } else {
+        app
+    };
     let result = async {
         if pending.roles {
             seed_with(&app, state, &operator, &reviewer).await?;
@@ -123,6 +140,9 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
         // After the document, which already answers the access review register.
         if pending.evidence {
             evidence_readiness::seed(&app, &state.pool, &operator).await?;
+        }
+        if let Some(pack) = pack {
+            demo_pack::seed(&app, &state.pool, &operator, pack).await?;
         }
         // Last, so the role content's engagement selects only the bundled pull requests.
         if pending.connectors {
