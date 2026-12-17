@@ -145,7 +145,7 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/trust-center/settings",
-            route_guard::put(Members(MANAGE_PROGRAM), trust_center::update_settings)
+            route_guard::put(DirectMembers(MANAGE_PROGRAM), trust_center::update_settings)
                 .layer(DefaultBodyLimit::max(trust_center::SETTINGS_BODY_LIMIT)),
         )
         .route(

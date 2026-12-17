@@ -172,7 +172,7 @@ pub(super) fn routes() -> ApiRoutes {
             "/controls/{id}/restore-drills",
             route_guard::get(Members(OWN_CONTROLS), restore_drills::list_for_control)
                 .post(
-                    Members(ADMINISTER_AND_OWN_CONTROLS),
+                    DirectMembers(ADMINISTER_AND_OWN_CONTROLS),
                     restore_drills::attach_to_control,
                 )
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),

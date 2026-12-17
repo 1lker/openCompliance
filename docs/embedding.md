@@ -147,7 +147,7 @@ Embedded sessions use the member’s role, record access and usual session lifet
 
 Embedded members can work on records within their permissions. All administrator-only changes require direct sign-in, including connector setup and collection, webhook destinations, notification settings, signing keys, installation identity and AI drafting settings.
 
-Sign in directly to invite audit reviewers, approve Trust Center access requests or reissue access links. The same rule applies to managing members, roles, access codes, service accounts, API tokens, frame origins, SAML and SCIM, creating or revoking assistant tokens, and authorizing OAuth clients. Revoking a delegation ends its embedded sessions. It does not undo earlier work or affect independently issued credentials.
+Sign in directly to invite audit reviewers or attach restore drills to controls. Trust Center settings, including automatic approval by domain and NDA exemptions, also require direct sign-in, as do approving access requests and reissuing access links. The same rule applies to managing members, roles, access codes, service accounts, API tokens, frame origins, SAML and SCIM, creating or revoking assistant tokens, and authorizing OAuth clients. Revoking a delegation ends its embedded sessions. It does not undo earlier work or affect independently issued credentials.
 
 The session cookie is Secure, HttpOnly, SameSite=None and Partitioned. Serve the application through a proxy that preserves the application’s response headers.
 

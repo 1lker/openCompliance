@@ -2233,8 +2233,9 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
                 let id = engagement.body["id"].as_str().unwrap();
                 let request = &access::random_token().unwrap()[..32];
                 let actor = json!({"workspaceId":w,"memberId":manager});
-                for (path, body) in [
+                for (method, path, body) in [
                     (
+                        Method::POST,
                         format!("/api/audit-engagements/{id}/reviewers"),
                         json!({
                             "workspaceId":w,"memberId":manager,"requestId":"embedded-invite","lead":false,
@@ -2242,15 +2243,28 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
                         }),
                     ),
                     (
+                        Method::POST,
                         format!("/api/trust-center/access-requests/{request}/approve"),
                         actor.clone(),
                     ),
                     (
+                        Method::POST,
                         format!("/api/trust-center/access-requests/{request}/link"),
                         actor,
                     ),
+                    (
+                        Method::PUT,
+                        "/api/trust-center/settings".to_owned(),
+                        json!({
+                            "workspaceId": w,
+                            "memberId": manager,
+                            "subprocessorsEnabled": false,
+                            "autoApproveDomains": ["partner.example.org"],
+                            "ndaExempt": ["partner.example.org"]
+                        }),
+                    ),
                 ] {
-                    let denied = send(app, Method::POST, &path, user, Some(body)).await;
+                    let denied = send(app, method, &path, user, Some(body)).await;
                     assert_eq!(denied.status, crate::route_guard::WRONG_ROLE, "{path}");
                     assert_eq!(denied.error(), "role_not_allowed");
                 }
