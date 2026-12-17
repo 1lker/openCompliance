@@ -14,11 +14,37 @@ use crate::{embedding, scim};
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
-        .route("/workspace/frame-origins",route_guard::get(Members(ADMINISTER),embedding::read_origins).put(Members(ADMINISTER),embedding::save_origins).layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)))
-        .route("/v1/embed-links",route_guard::post(Token(Scope::EmbedSignIn),embedding::issue).layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)))
-        .route("/v1/embed-links/redeem",route_guard::post(Token(Scope::EmbedSignIn),embedding::redeem).layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)))
-        .route("/embed/start",route_guard::get(Public("binds a browser challenge before sign-in"),embedding::start))
-        .route("/embed/finish",route_guard::post(Public("exchanges the bound browser proof after backend redemption"),embedding::finish).layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)))
+        .route(
+            "/workspace/frame-origins",
+            route_guard::get(Members(ADMINISTER), embedding::read_origins)
+                .put(Members(ADMINISTER), embedding::save_origins)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/v1/embed-links",
+            route_guard::post(Token(Scope::EmbedSignIn), embedding::issue)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/v1/embed-links/redeem",
+            route_guard::post(Token(Scope::EmbedSignIn), embedding::redeem)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/embed/start",
+            route_guard::get(
+                Public("binds a browser challenge before sign-in"),
+                embedding::start,
+            ),
+        )
+        .route(
+            "/embed/finish",
+            route_guard::post(
+                Public("exchanges the bound browser proof after backend redemption"),
+                embedding::finish,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
         .route(
             "/workspace/saml",
             route_guard::get(Members(ADMINISTER), saml::read)

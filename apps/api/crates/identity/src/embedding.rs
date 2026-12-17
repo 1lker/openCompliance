@@ -120,18 +120,29 @@ async fn eligible(
         return Ok(false);
     }
     // The original administrator must still be active even for a rotated service credential.
-    let grantor=sqlx::query_as::<_,access::Member>("SELECT m.* FROM api_tokens t
- JOIN api_tokens original ON original.workspace_id=t.workspace_id AND original.id=COALESCE(t.service_account_id,t.id)
- JOIN effective_workspace_members m ON m.workspace_id=t.workspace_id AND m.member_id=original.created_by_member_id
- JOIN workspaces w ON w.id=t.workspace_id
- JOIN workspace_members target ON target.workspace_id=t.workspace_id AND target.member_id=$3
- LEFT JOIN workspace_saml s ON s.workspace_id=t.workspace_id
- LEFT JOIN workspace_member_profiles p ON p.workspace_id=t.workspace_id AND p.member_id=$3
- WHERE t.workspace_id=$1 AND t.id=$2 AND t.revoked_at IS NULL AND t.expires_at>clock_timestamp()
- AND (t.secret_expires_at IS NULL OR t.secret_expires_at>clock_timestamp())
- AND 'embed_sign_in'=ANY(t.scopes) AND $4=ANY(w.frame_origins)
- AND (s.enforced IS NOT TRUE OR NOT saml_domain_matches(p.contact_email,s.domains))
- FOR SHARE OF t, target").bind(w).bind(id).bind(member).bind(origin).fetch_optional(&mut *conn).await.map_err(db)?;
+    let grantor = sqlx::query_as::<_,access::Member>(
+        "SELECT m.* FROM api_tokens t
+         JOIN api_tokens original
+         ON original.workspace_id=t.workspace_id AND original.id=COALESCE(t.service_account_id,t.id)
+         JOIN effective_workspace_members m
+         ON m.workspace_id=t.workspace_id AND m.member_id=original.created_by_member_id
+         JOIN workspaces w ON w.id=t.workspace_id
+         JOIN workspace_members target ON target.workspace_id=t.workspace_id AND target.member_id=$3
+         LEFT JOIN workspace_saml s ON s.workspace_id=t.workspace_id
+         LEFT JOIN workspace_member_profiles p ON p.workspace_id=t.workspace_id AND p.member_id=$3
+         WHERE t.workspace_id=$1 AND t.id=$2 AND t.revoked_at IS NULL AND t.expires_at>clock_timestamp()
+         AND (t.secret_expires_at IS NULL OR t.secret_expires_at>clock_timestamp())
+         AND 'embed_sign_in'=ANY(t.scopes) AND $4=ANY(w.frame_origins)
+         AND (s.enforced IS NOT TRUE OR NOT saml_domain_matches(p.contact_email,s.domains))
+         FOR SHARE OF t, target",
+    )
+    .bind(w)
+    .bind(id)
+    .bind(member)
+    .bind(origin)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(db)?;
     let Some(actor) = grantor else {
         return Ok(false);
     };
@@ -183,8 +194,19 @@ pub async fn issue(
         .execute(&mut *tx)
         .await
         .map_err(db)?;
-    let inserted=sqlx::query("INSERT INTO embed_links(challenge,digest,workspace_id,token_id,member_id,origin) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING")
- .bind(input.challenge).bind(access::digest_token(&secret).unwrap().as_slice()).bind(w).bind(token.id).bind(input.member_id).bind(input.origin).execute(&mut *tx).await.map_err(db)?;
+    let inserted = sqlx::query(
+        "INSERT INTO embed_links(challenge,digest,workspace_id,token_id,member_id,origin)
+         VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING",
+    )
+    .bind(input.challenge)
+    .bind(access::digest_token(&secret).unwrap().as_slice())
+    .bind(w)
+    .bind(token.id)
+    .bind(input.member_id)
+    .bind(input.origin)
+    .execute(&mut *tx)
+    .await
+    .map_err(db)?;
     if inserted.rows_affected() == 0 {
         return Err(refused(tx, &token).await?);
     }
@@ -206,8 +228,17 @@ pub async fn redeem(
     let digest = body
         .ok()
         .and_then(|Json(link)| access::digest_token(&link.secret));
-    let row=sqlx::query_as::<_,(String,String,String)>("UPDATE embed_links SET digest=NULL WHERE digest=$1 AND workspace_id=$2 AND token_id=$3 AND expires_at>clock_timestamp() RETURNING member_id,origin,challenge")
- .bind(digest.as_ref().map(|v|v.as_slice())).bind(&token.workspace_id).bind(token.id).fetch_optional(&mut *tx).await.map_err(db)?;
+    let row = sqlx::query_as::<_,(String,String,String)>(
+        "UPDATE embed_links SET digest=NULL
+         WHERE digest=$1 AND workspace_id=$2 AND token_id=$3 AND expires_at>clock_timestamp()
+         RETURNING member_id,origin,challenge",
+    )
+    .bind(digest.as_ref().map(|v|v.as_slice()))
+    .bind(&token.workspace_id)
+    .bind(token.id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?;
     let Some((member, origin, challenge)) = row else {
         return Err(refused(tx, &token).await?);
     };
@@ -271,7 +302,9 @@ pub async fn start(
     }
     let proof = random()?;
     let challenge = browser.challenge(&proof);
-    Ok((Extension(FrameOrigins(origins)),[(header::SET_COOKIE,state.access.partitioned_cookie("proof",&proof,60))],Html(format!(r#"<!doctype html><meta charset="utf-8"><script src="/embed-start.js" data-challenge="{challenge}" defer></script>"#))).into_response())
+    let cookie = state.access.partitioned_cookie("proof", &proof, 60);
+    let page = Html(format!(r#"<!doctype html><meta charset="utf-8"><script src="/embed-start.js" data-challenge="{challenge}" defer></script>"#));
+    Ok((Extension(FrameOrigins(origins)), [(header::SET_COOKIE, cookie)], page).into_response())
 }
 
 #[utoipa::path(post,path="/api/embed/finish",operation_id="finishEmbedChallenge",params(Browser),
@@ -288,8 +321,17 @@ pub async fn finish(
     let mut tx = state.pool.begin().await.map_err(db)?;
     let challenge = browser.challenge(proof);
     access::lock_workspace(&mut tx, w).await.map_err(db)?;
-    let row=sqlx::query_as::<_,(String,i64)>("DELETE FROM embed_links WHERE workspace_id=$1 AND challenge=$2 AND origin=$3 AND digest IS NULL AND expires_at>clock_timestamp() RETURNING member_id,token_id")
- .bind(w).bind(challenge).bind(&browser.origin).fetch_optional(&mut *tx).await.map_err(db)?;
+    let row = sqlx::query_as::<_,(String,i64)>(
+        "DELETE FROM embed_links
+         WHERE workspace_id=$1 AND challenge=$2 AND origin=$3 AND digest IS NULL AND expires_at>clock_timestamp()
+         RETURNING member_id,token_id",
+    )
+    .bind(w)
+    .bind(challenge)
+    .bind(&browser.origin)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?;
     let Some((member, id)) = row else {
         return Ok(StatusCode::ACCEPTED.into_response());
     };

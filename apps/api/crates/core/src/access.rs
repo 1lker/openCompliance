@@ -482,21 +482,24 @@ pub(crate) async fn admit(
 }
 
 /// Resolve the tenant through the same live membership and sign-in checks as the API.
-pub(crate) async fn embedded_frame_origins(state: &AppState, headers: &HeaderMap) -> Option<Vec<String>> {
-        let mut conn = state.pool.acquire().await.ok()?;
-        let member = session_member(&mut conn, &state.access, headers)
-            .await
-            .ok()??;
-        let origin = member.embedded_origin?;
-        let origins: Vec<String> = sqlx::query_scalar(
-            "SELECT frame_origins FROM workspaces WHERE id=$1 AND $2=ANY(frame_origins)",
-        )
-        .bind(member.workspace_id)
-        .bind(origin)
-        .fetch_optional(&mut *conn)
+pub(crate) async fn embedded_frame_origins(
+    state: &AppState,
+    headers: &HeaderMap,
+) -> Option<Vec<String>> {
+    let mut conn = state.pool.acquire().await.ok()?;
+    let member = session_member(&mut conn, &state.access, headers)
         .await
         .ok()??;
-        Some(origins)
+    let origin = member.embedded_origin?;
+    let origins: Vec<String> = sqlx::query_scalar(
+        "SELECT frame_origins FROM workspaces WHERE id=$1 AND $2=ANY(frame_origins)",
+    )
+    .bind(member.workspace_id)
+    .bind(origin)
+    .fetch_optional(&mut *conn)
+    .await
+    .ok()??;
+    Some(origins)
 }
 
 /// The workspace and member of a current session, read as the guard reads it, for a layer that

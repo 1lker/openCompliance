@@ -64,39 +64,86 @@ impl FrameOrigins {
         uri: &axum::http::Uri,
         headers: &axum::http::HeaderMap,
     ) -> Option<Self> {
-        let path = uri.path();
-        if *method != axum::http::Method::GET
-            || !state.access.uses_embed_cookie(headers)
-            || !uri.query()?.split('&').any(|item| item == "embed=1")
-            || !matches!(
-                path.split('/').nth(1)?,
-                "" | "overview"
-                    | "controls"
-                    | "my-work"
-                    | "evidence"
-                    | "audits"
-                    | "vendors"
-                    | "people"
-                    | "policies"
-                    | "assigned-policies"
-                    | "frameworks"
-                    | "risk-register"
-                    | "inbox"
-                    | "incidents"
-                    | "changes"
-                    | "tests"
-                    | "governance"
-                    | "connectors"
-                    | "vulnerabilities"
-                    | "privacy"
+        if *method != axum::http::Method::GET || !state.access.uses_embed_cookie(headers) {
+            return None;
+        }
+        let mut embed = false;
+        for (key, value) in url::form_urlencoded::parse(uri.query()?.as_bytes()) {
+            match key.as_ref() {
+                "embed" if !embed && value == "1" => embed = true,
+                "embed" | "signIn" | "view" => return None,
+                _ => {}
+            }
+        }
+        // Only workspace routes may opt in. Keep public pages, sign-in and settings closed.
+        if !embed || !matches!(uri.path().split('/').nth(1)?, ""
                     | "access-reviews"
                     | "applicability-statements"
+                    | "assigned-policies"
+                    | "audits"
+                    | "aws"
+                    | "azure"
+                    | "azure-devops"
+                    | "bamboohr"
+                    | "bitbucket"
+                    | "changes"
+                    | "cloudflare"
+                    | "connectors"
+                    | "controls"
                     | "corrective-actions"
-                    | "people-joins"
+                    | "crowdstrike-falcon"
+                    | "datadog"
+                    | "deel"
+                    | "digitalocean"
+                    | "email-domains"
+                    | "entra"
+                    | "evidence"
+                    | "fleet"
+                    | "frameworks"
+                    | "github"
+                    | "gitlab"
+                    | "google-cloud"
+                    | "google-workspace"
+                    | "governance"
+                    | "heroku"
+                    | "inbox"
+                    | "incidents"
+                    | "intune"
                     | "iso-27001"
+                    | "jamf-pro"
+                    | "jira"
+                    | "jumpcloud"
+                    | "kandji"
+                    | "knowbe4"
+                    | "linear"
+                    | "microsoft-defender-endpoint"
+                    | "mongodb-atlas"
+                    | "my-work"
+                    | "netlify"
+                    | "okta"
+                    | "onepassword"
+                    | "overview"
+                    | "pagerduty"
+                    | "people"
+                    | "people-joins"
+                    | "policies"
+                    | "privacy"
+                    | "qualys-vmdr"
+                    | "render"
+                    | "rippling"
+                    | "risk-register"
+                    | "slack"
+                    | "snowflake"
+                    | "snyk"
+                    | "sophos-central"
+                    | "supabase"
+                    | "tenable-vm"
+                    | "tests"
                     | "trust-center"
-            )
-        {
+                    | "vendors"
+                    | "vercel"
+                    | "vulnerabilities"
+        ) {
             return None;
         }
         let origins = crate::access::embedded_frame_origins(state, headers).await?;

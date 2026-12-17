@@ -563,7 +563,11 @@ async fn found(
         }
     };
     // Take the same lock order as membership administration, including for service accounts.
-    if lock && ADMISSION.try_with(|a| a.scope == Scope::EmbedSignIn).unwrap_or(false) {
+    if lock
+        && ADMISSION
+            .try_with(|a| a.scope == Scope::EmbedSignIn)
+            .unwrap_or(false)
+    {
         crate::access::lock_workspace(connection, &stored.workspace_id)
             .await
             .map_err(token_unavailable)?;

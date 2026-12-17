@@ -1847,6 +1847,25 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
         assert!(cookie.contains(flag))
     }
     let cookie = cookie.split(';').next().unwrap();
+    let dist = tempfile::tempdir().unwrap();
+    std::fs::write(dist.path().join("index.html"), "<!doctype html>").unwrap();
+    let pages = crate::app(state(pool, false), dist.path());
+    let page = send(&pages, Method::GET, "/controls?embed=1", Credentials::Session(cookie), None).await;
+    assert_eq!(page.status, StatusCode::OK);
+    assert!(!page.headers.contains_key(header::X_FRAME_OPTIONS));
+    assert!(page.headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("frame-ancestors https://portal.example.org;"));
+    for (path, session) in [
+        ("/controls?embed=1", admin),
+        ("/controls", cookie),
+        ("/?embed=1&signIn=1", cookie),
+        ("/settings?embed=1", cookie),
+        ("/api/oidc/callback?embed=1", cookie),
+        ("/api/missing?embed=1", cookie),
+    ] {
+        let denied = send(&pages, Method::GET, path, Credentials::Session(session), None).await;
+        assert_eq!(denied.headers[header::X_FRAME_OPTIONS], "DENY", "{path}");
+        assert!(denied.headers[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("frame-ancestors 'none'"));
+    }
     let current = send(
         app,
         Method::GET,
