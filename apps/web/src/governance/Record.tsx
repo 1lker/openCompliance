@@ -23,6 +23,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { vendorHref } from "../vendors/route";
 import { levels, records, relations, statuses, type Kind, type Named, type Relation, type Revision } from "./api";
+import { FrameworkRequirements } from "./FrameworkRequirements";
 import { initialLinks } from "./RelatedFields";
 
 const hrefs = { controls: controlHref, risks: riskRecordHref, policies: policyRecordHref, vendors: vendorHref, activities: buildRecordHref };
@@ -79,7 +80,7 @@ function Properties({ record, full, shared }: { record: Revision; full: boolean;
   </Facts>;
 }
 
-function Contents({ record, full, shared }: { record: Revision; full: boolean; shared: boolean }) {
+function Contents({ record, full, shared, access }: { access: WorkspaceAccess; record: Revision; full: boolean; shared: boolean }) {
   const { t } = useTranslation(undefined, { keyPrefix: "governance" });
   const { t: g } = useTranslation("policies-risks-checks", { keyPrefix: "registers" });
   const d = record.details;
@@ -102,6 +103,7 @@ function Contents({ record, full, shared }: { record: Revision; full: boolean; s
       </TightStack>)}
       {text("oversight", d?.oversight)}
     </>}
+    {full && !shared && <FrameworkRequirements access={access} controls={links.controls} />}
     {!shared && relations.map(key => (key === "controls" || key === "risks" || links[key].length > 0)
       && block(key, key === "controls" || key === "risks" ? t(key) : g(key), <Links links={links[key]} type={key} />))}
   </>;
@@ -122,7 +124,7 @@ export function Detail({ id, access, kind, onClose, onEdit, full, back, href, en
   const code = query.error instanceof ApiError ? query.error.status : 0;
   const body = query.isError ? <PageFailure kind="load" title={code === 403 ? g("denied") : t(code === 404 ? "missing" : "load")}
     onRetry={() => void query.refetch()} /> : !record ? <PeekSkeleton label={t("loading")} />
-    : <Contents record={record} full={full} shared={!onEdit} />;
+    : <Contents access={access} record={record} full={full} shared={!onEdit} />;
   if (full) return <Page type="record" title={title} status={status} facts={facts} primaryAction={edit}
     breadcrumbs={<Breadcrumbs label={t("title")}><BreadcrumbItem href={back}>{t(kind)}</BreadcrumbItem>
       <BreadcrumbItem isCurrent>{title}</BreadcrumbItem></Breadcrumbs>}>{body}</Page>;
