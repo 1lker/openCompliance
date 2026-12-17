@@ -1,3 +1,4 @@
+import DraftAction from "../ai-drafting/DraftAction";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -67,6 +68,7 @@ export default function AnswerQuestionDrawer({
 }) {
   const { t } = useTranslation("privacy");
   const [answer, setAnswer] = useState(question.answer ?? "");
+  const [usedDraft, setUsedDraft] = useState(false);
   const [picked, setPicked] = useState<QuestionnaireAnswer | null>(null);
   const [approved, setApproved] = useState(question.state === "approved");
   const [toLibrary, setToLibrary] = useState(false);
@@ -145,7 +147,7 @@ export default function AnswerQuestionDrawer({
     });
   }
 
-  const source = fromLibrary && picked ? t("questionnaires.librarySource", { title: picked.question }) : sourceText(question);
+  const source = fromLibrary && picked ? t("questionnaires.librarySource", { title: picked.question }) : usedDraft ? undefined : sourceText(question);
   const results = library.data?.items ?? [];
   return (
     <FormDrawer
@@ -192,7 +194,18 @@ export default function AnswerQuestionDrawer({
           <Text type="supporting" color="secondary">{t("questionnaires.noResults")}</Text>
         ))}
       </FormSection>
-      <FormSection title={t("questionnaires.answer")}>
+      <FormSection title={t("questionnaires.answer")} actions={
+        <DraftAction key={question.position} access={access} input={{ question: question.question }} busy={busy}
+          onAccept={(text) => {
+            setAnswer(text);
+            setUsedDraft(true);
+            setPicked(null);
+            setApproved(false);
+            setToLibrary(false);
+            setProblem("");
+            setError("");
+          }} />
+      }>
         <TextArea
           label={t("questionnaires.answer")}
           description={source}

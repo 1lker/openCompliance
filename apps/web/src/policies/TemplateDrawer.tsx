@@ -1,3 +1,4 @@
+import DraftAction from "../ai-drafting/DraftAction";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -77,6 +78,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
+  const [reviewing, setReviewing] = useState(false);
   const [chosen, setChosen] = useState<string>();
   const { workspaceName } = useSessionNames(access);
   const narrow = useIsNarrow();
@@ -117,6 +119,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     if (!isOpen) return;
     const controller = new AbortController();
     lifetime.current = controller;
+    setReviewing(false);
     setChosen(initialId);
     setPlaceholderValues({});
     setBaseTitle(null);
@@ -185,6 +188,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     || (baseContent !== null && baseContent !== initialContent);
 
   function selectTemplate(nextId: string | undefined) {
+    setReviewing(false);
     setChosen(nextId);
     setPlaceholderValues({});
     setBaseTitle(null);
@@ -304,6 +308,10 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
           placeholderValues={placeholderValues}
           title={resolvedTitle}
           content={resolvedContent}
+          reviewing={reviewing}
+          onReview={setReviewing}
+          draftAction={<DraftAction key={template.id} access={access} input={{ templateId: template.id }}
+            busy={create.isPending} onAccept={(text) => { handleContentChange(text); setReviewing(true); }} />}
           busy={create.isPending}
           onPlaceholderChange={updatePlaceholder}
           onTitleChange={handleTitleChange}
@@ -359,6 +367,9 @@ function TemplateSummary({
   placeholderValues,
   title,
   content,
+  reviewing,
+  onReview,
+  draftAction,
   busy,
   onPlaceholderChange,
   onTitleChange,
@@ -370,6 +381,9 @@ function TemplateSummary({
   placeholderValues: Record<string, string>;
   title: string;
   content: string;
+  reviewing: boolean;
+  onReview: (open: boolean) => void;
+  draftAction: React.ReactNode;
   busy: boolean;
   onPlaceholderChange: (tokens: readonly string[], value: string) => void;
   onTitleChange: (value: string) => void;
@@ -400,8 +414,8 @@ function TemplateSummary({
             ))}
         </FormSection>
       )}
-      <FormSection title={t("policies.draftText")}>
-      <Collapsible defaultIsOpen={false} trigger={<Text as="span" weight="semibold">{t("policies.reviewAndEditDraftText")}</Text>}>
+      <FormSection title={t("policies.draftText")} actions={draftAction}>
+      <Collapsible isOpen={reviewing} onOpenChange={onReview} trigger={<Text as="span" weight="semibold">{t("policies.reviewAndEditDraftText")}</Text>}>
         <ContentStack>
           <TextInput
             label={t("policies.policyTitle")}

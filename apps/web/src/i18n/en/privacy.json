@@ -1,4 +1,20 @@
 {
+  "aiDraft": {
+    "action": "Draft answer",
+    "title": "Review AI draft",
+    "field": "Suggested answer",
+    "hint": "AI uses library answers and policies in force for this question. Using the draft replaces your answer without saving or approving it.",
+    "accept": "Use draft",
+    "cancel": "Cancel",
+    "loading": "Preparing a draft from workspace records…",
+    "off": "AI drafting is off or its settings have changed. Your text is unchanged.",
+    "missing": "No library answers or policies matched this question.",
+    "failed": "The AI provider could not return a draft. Your text is unchanged.",
+    "retry": "Retry",
+    "sources": "Sources",
+    "revision": "Revision {{revision}}",
+    "workspace": "Workspace profile"
+  },
   "navigation": {
     "privacy": "Privacy",
     "program": "Program",
