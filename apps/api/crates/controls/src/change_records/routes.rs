@@ -32,7 +32,7 @@ use super::{
         validate_change_fields, validate_evidence_document_ids, validate_request_id,
     },
     store::{
-        LockedChangeForEdit, ViewerScope, append_history, change_select_sql,
+        ChangeProjection, LockedChangeForEdit, ViewerScope, append_history, change_select_sql,
         check_transition_replay, fetch_change, fetch_change_for_member, fetch_evidence_documents,
         fetch_history_page, has_other_active_approver, lock_change_for_edit,
         lock_change_for_member, lock_change_workspace, parse_cursor_id, parse_path_change_id,
@@ -139,7 +139,7 @@ pub async fn list(
         .await
         .map_err(database_unavailable)?;
 
-    let select_sql = change_select_sql(scope, "$10");
+    let select_sql = change_select_sql(scope, ChangeProjection::List);
     let list_sql = format!(
         "{select_sql}
          {filter_sql}
@@ -961,7 +961,7 @@ pub async fn approve(
     responses(
         (status = 200, description = "Change rejected with reason", body = ChangeRecordResponse),
         (status = 400, description = "Invalid requestId or missing/invalid reason (reason_required)", body = ApiError),
-        (status = 403, description = "Origin refused, role_not_allowed, or self_rejection_not_allowed (requester cannot reject their own implemented emergency change)", body = ApiError),
+        (status = 403, description = "Origin refused, role_not_allowed, self_approval_not_allowed (creator rejecting a pending service account change), or self_rejection_not_allowed (requester rejecting an implemented emergency change)", body = ApiError),
         (status = 404, description = "Change record unavailable in this workspace", body = ApiError),
         (status = 409, description = "invalid_state_transition or request_id_reused", body = ApiError),
         (status = 500, description = "Rejection could not be recorded", body = ApiError)
@@ -1000,12 +1000,18 @@ pub async fn reject(
         if !can_reject {
             return Err(conflict(ErrorCode::InvalidStateTransition));
         }
-        // Post-hoc emergency review requires an independent reviewer for rejection as well as approval.
-        if is_unapproved_implemented_emergency
+        // Keep the existing rejection rule for pending personal requests.
+        // A service account's issuer cannot decide either side of its review.
+        if (is_unapproved_implemented_emergency
+            || locked.requester_member_id.starts_with("service:"))
             && !crate::independence::independent(&mut tx, &locked.requester_member_id, &member)
                 .await?
         {
-            return Err(self_rejection_refused());
+            return Err(if is_unapproved_implemented_emergency {
+                self_rejection_refused()
+            } else {
+                self_approval_refused()
+            });
         }
         sqlx::query(
             "UPDATE change_records
