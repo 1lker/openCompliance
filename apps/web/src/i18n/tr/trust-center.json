@@ -554,7 +554,7 @@
     "groupHint": "Aynı grubu taşıyan yan yana kartlar herkese açık sayfada tek başlık altında durur; örneğin “Erişim kontrolü”.",
     "label": "Etiket",
     "labelHint": "Başlığın üstünde bir iki kelime; örneğin “Şifreleme”.",
-    "icon": "İkon",
+    "icon": "Simge",
     "oneLine": "Tek satırda tutun.",
     "icons": {
       "shield": "Kalkan",
@@ -570,5 +570,6 @@
       "document": "Belge",
       "monitoring": "İzleme"
     }
-  }
+  },
+  "cancel": "İptal"
 }

@@ -65,6 +65,7 @@ export default function EditFaqDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen
       title={faq ? t("faq.edit") : t("faq.add")}
       subtitle={t("visible")}

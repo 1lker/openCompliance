@@ -12,7 +12,7 @@ import { ListRow, Rows } from "../../ui/layout";
 import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Region } from "../../ui/Region";
-import { COMMITMENT_ICON_NAMES } from "../public/commitmentIcons";
+import { COMMITMENT_ICON_NAMES, COMMITMENT_ICONS } from "../public/commitmentIcons";
 import {
   TRUST_CENTER_COMMITMENT_DESCRIPTION_MAX_CHARS,
   TRUST_CENTER_COMMITMENT_GROUP_MAX_CHARS,
@@ -75,6 +75,7 @@ function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
       title={commitment ? t("commitment.edit") : t("commitment.add")}
       subtitle={t("visible")}
       submitLabel={commitment ? t("commitment.save") : t("commitment.add")}
+      cancelLabel={t("cancel")}
       isSubmitting={busy}
       error={error || undefined}
       onClose={onClose}
@@ -129,7 +130,10 @@ function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
       />
       <Selector
         label={t("commitment.icon")}
-        options={COMMITMENT_ICON_NAMES.map((value) => ({ value, label: t(`commitment.icons.${value}`) }))}
+        options={COMMITMENT_ICON_NAMES.map((value) => {
+          const Icon = COMMITMENT_ICONS[value];
+          return { value, label: t(`commitment.icons.${value}`), icon: <Icon size={16} aria-hidden /> };
+        })}
         value={icon}
         onChange={(value) => setIcon((value as CommitmentIcon | null) ?? "shield")}
         isDisabled={busy}
@@ -253,6 +257,7 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
             description={t("commitment.removeHint", { title: commitment.title })}
             error={error || undefined}
             actionLabel={error ? t("retry") : t("commitment.removeAction")}
+            cancelLabel={t("cancel")}
             actionVariant="destructive"
             isBusy={busy}
             onConfirm={() => void remove()}

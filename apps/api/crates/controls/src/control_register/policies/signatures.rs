@@ -1,7 +1,10 @@
 //! Revision assignments and the policy adapter for document signature requests.
 use axum::{
     Json,
-    extract::{Path, State, rejection::JsonRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::HeaderMap,
     response::Response,
 };
@@ -178,12 +181,47 @@ const OPEN: &str = " FROM document_signature_requests r
     AND NOT EXISTS (SELECT FROM program_policy_revisions v WHERE v.workspace_id=p.workspace_id AND v.policy_id=p.id AND v.revision>r.revision)
     AND NOT EXISTS (SELECT FROM document_signatures s WHERE s.workspace_id=r.workspace_id AND s.request_id=r.id)";
 
-#[utoipa::path(get,path="/api/document-signatures",responses((status=200,body=Vec<SignatureTask>)))]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InboxQuery {
+    #[serde(default)]
+    requests: bool,
+    before: Option<String>,
+    policy_id: Option<String>,
+    #[serde(default)]
+    personal: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(untagged)]
+pub enum SignatureInbox {
+    Tasks(Vec<SignatureTask>),
+    Requests(super::requests::SigningPage),
+}
+
+#[utoipa::path(get,path="/api/document-signatures",
+ params(("requests"=Option<bool>,Query,description="List my assigned signature requests instead of revision tasks"),
+        ("personal"=Option<bool>,Query,description="Only pending or completed requests"),
+        ("policyId"=Option<String>,Query),("before"=Option<String>,Query)),
+ responses((status=200,body=SignatureInbox)))]
 pub async fn pending(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<Vec<SignatureTask>>, AppError> {
+    query: Result<Query<InboxQuery>, QueryRejection>,
+) -> Result<Json<SignatureInbox>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    if query.requests {
+        access::personal_session(&state, &headers)?;
+        let filter = super::requests::SigningQuery {
+            before: query.before,
+            policy_id: query.policy_id,
+            personal: query.personal,
+        };
+        let page = super::requests::page(&mut tx, &member, filter, true).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+        return Ok(Json(SignatureInbox::Requests(page)));
+    }
     let sql = format!("SELECT r.id::text,r.title,r.revision {OPEN} ORDER BY r.id");
     let tasks = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(&member.workspace_id)
@@ -191,7 +229,7 @@ pub async fn pending(
         .fetch_all(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
-    Ok(Json(tasks))
+    Ok(Json(SignatureInbox::Tasks(tasks)))
 }
 
 #[derive(Deserialize, ToSchema)]

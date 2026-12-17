@@ -127,6 +127,7 @@ export default function PublishNewerVersionDialog({
   return (
     <>
       <FormDialog
+        cancelLabel={t("cancel")}
         isOpen
         title={t("publish.newer")}
         subtitle={t("publish.current", { title: publishedDoc.publicTitle, version: formatCount(publishedDoc.documentVersion) })}
@@ -193,6 +194,7 @@ export default function PublishNewerVersionDialog({
           const classificationLabel = classificationLabels[pending.classification];
           return (
             <ConfirmDialog
+              cancelLabel={t("cancel")}
               isOpen
               onClose={() => {
                 if (!busy) setPendingConfirm(null);

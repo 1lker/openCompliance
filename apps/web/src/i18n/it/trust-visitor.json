@@ -84,6 +84,7 @@
   },
   "nav": {
     "label": "Sezioni",
+    "skipToContent": "Vai al contenuto",
     "questions": "Domande",
     "security": "Sicurezza"
   },
@@ -102,6 +103,7 @@
     "system": "Sistema"
   },
   "commitments": {
-    "title": "Impegni di sicurezza"
+    "title": "Impegni di sicurezza",
+    "other": "Altri"
   }
 }

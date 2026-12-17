@@ -84,6 +84,7 @@
   },
   "nav": {
     "label": "Bölümler",
+    "skipToContent": "İçeriğe geç",
     "questions": "Sorular",
     "security": "Güvenlik"
   },
@@ -102,6 +103,7 @@
     "system": "Sistem"
   },
   "commitments": {
-    "title": "Güvenlik taahhütleri"
+    "title": "Güvenlik taahhütleri",
+    "other": "Diğer"
   }
 }

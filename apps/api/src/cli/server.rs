@@ -96,37 +96,16 @@ pub(super) enum Ended {
 
 pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended, Box<dyn Error>> {
     if let Some(store) = &startup.evidence_store {
-        let digests = sqlx::query_scalar::<_, String>(
-            "SELECT artifact_digest FROM github_change_captures
-              WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL
-             UNION SELECT content_digest FROM evidence_document_versions
-              WHERE tombstoned_at IS NULL
-             UNION SELECT content_digest FROM external_finding_report_files
-             UNION SELECT content_digest FROM training_material_files
-             UNION SELECT content_digest FROM record_comment_files
-             UNION SELECT source_sha256 FROM prowler_scan_imports
-              WHERE tombstoned_at IS NULL
-             UNION SELECT redacted_content_digest FROM evidence_redactions
-              WHERE redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL",
-        )
-        .fetch_all(&pool)
-        .await?;
+        let digests =
+            sqlx::query_scalar::<_, String>("SELECT DISTINCT digest FROM live_evidence_objects")
+                .fetch_all(&pool)
+                .await?;
         store.verify_references(digests).await.map_err(|_| {
             io::Error::other("The private evidence directory is missing required artifacts")
         })?;
-    } else if sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS (SELECT 1 FROM github_change_captures
-                         WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL)
-             OR EXISTS (SELECT 1 FROM evidence_document_versions WHERE tombstoned_at IS NULL)
-             OR EXISTS (SELECT 1 FROM external_finding_report_files)
-             OR EXISTS (SELECT 1 FROM training_material_files)
-             OR EXISTS (SELECT 1 FROM record_comment_files)
-             OR EXISTS (SELECT 1 FROM prowler_scan_imports WHERE tombstoned_at IS NULL)
-             OR EXISTS (SELECT 1 FROM evidence_redactions
-                         WHERE redacted_content_digest IS NOT NULL AND tombstoned_at IS NULL)",
-    )
-    .fetch_one(&pool)
-    .await?
+    } else if sqlx::query_scalar::<_, bool>("SELECT EXISTS (SELECT FROM live_evidence_objects)")
+        .fetch_one(&pool)
+        .await?
     {
         return Err(io::Error::other(
             "OPEN_COMPLIANCE_EVIDENCE_DIRECTORY is required for this database",
@@ -228,6 +207,10 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
         state.access.origin(),
     )?);
     let router = with_mailer(app(state.clone(), Path::new(&web_dist)), mailer.as_ref());
+    let router = match open_compliance_core::server_secret::configure()? {
+        Some(secret) => router.layer(axum::Extension(Arc::new(secret))),
+        None => router,
+    };
     let (stop, _) = watch::channel(false);
     let trust_center_server = match (
         trust_center_listener,

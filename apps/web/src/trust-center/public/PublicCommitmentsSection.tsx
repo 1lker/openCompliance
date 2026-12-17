@@ -8,7 +8,10 @@ import type { TrustCenterCommitment } from "./types";
 
 type Group = { title: string | null; items: TrustCenterCommitment[] };
 
-/** Neighbouring commitments that name the same group share one heading; the operator's order is kept. */
+/**
+ * Neighbouring commitments that name the same group share one heading; the operator's order is kept. A run without a
+ * group that follows a grouped one is headed "Other", so it does not read as part of the group above it.
+ */
 function grouped(commitments: readonly TrustCenterCommitment[]): Group[] {
   const groups: Group[] = [];
   for (const commitment of commitments) {
@@ -30,8 +33,11 @@ export function PublicCommitmentsSection({ commitments }: { commitments: readonl
   return (
     <Region title={t("commitments.title")} headingId={PUBLIC_SECTIONS.security} level={2}>
       {grouped(commitments).map((group, at) => (
-        <PublicCardGroup key={`${at}:${group.title ?? ""}`} title={group.title ? <bdi>{group.title}</bdi> : undefined}>
-          <PublicCardGrid aria-label={group.title ?? t("commitments.title")}>
+        <PublicCardGroup
+          key={`${at}:${group.title ?? ""}`}
+          title={group.title ? <bdi>{group.title}</bdi> : at > 0 ? t("commitments.other") : undefined}
+        >
+          <PublicCardGrid aria-label={group.title ?? (at > 0 ? t("commitments.other") : t("commitments.title"))}>
             {group.items.map((commitment, index) => {
               const Icon = COMMITMENT_ICONS[commitment.icon ?? "shield"];
               return (

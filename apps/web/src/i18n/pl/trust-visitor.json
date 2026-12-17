@@ -84,6 +84,7 @@
   },
   "nav": {
     "label": "Sekcje",
+    "skipToContent": "Przejdź do treści",
     "questions": "Pytania",
     "security": "Bezpieczeństwo"
   },
@@ -102,6 +103,7 @@
     "system": "Systemowy"
   },
   "commitments": {
-    "title": "Zobowiązania dotyczące bezpieczeństwa"
+    "title": "Zobowiązania dotyczące bezpieczeństwa",
+    "other": "Pozostałe"
   }
 }

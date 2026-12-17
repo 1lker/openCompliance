@@ -831,6 +831,7 @@ export default function TrustCenterView({
           <OverlayPresence value={accessTask?.kind === "decline" ? accessTask : null}>
             {(activeTask) => (
               <ReasonDialog
+                cancelLabel={tc("cancel")}
                 title={tc("confirm.decline", { name: activeTask.request.requesterName })}
                 consequence={tc("confirm.declineHint")}
                 reasonLabel={tc("confirm.note")}
@@ -854,6 +855,7 @@ export default function TrustCenterView({
           <OverlayPresence value={accessTask?.kind === "revoke" ? accessTask : null}>
             {(activeTask) => (
               <ConfirmDialog
+                cancelLabel={tc("cancel")}
                 isOpen
                 onClose={() => { if (!requestsVm.isDeciding) setAccessTask(undefined); }}
                 title={tc("confirm.revoke", { name: activeTask.request.requesterName })}
@@ -915,6 +917,7 @@ export default function TrustCenterView({
           <OverlayPresence value={removingFaq === undefined ? null : overview.settings.faqs[removingFaq] ?? null}>
             {(faq) => (
               <ConfirmDialog
+                cancelLabel={tc("cancel")}
                 isOpen
                 onClose={() => { if (!vm.isUpdatingSettings) { setRemovingFaq(undefined); setFaqsError(""); } }}
                 title={tc("confirm.remove")}
@@ -983,6 +986,7 @@ export default function TrustCenterView({
           <OverlayPresence value={task?.kind === "withdraw" ? task : null}>
             {(activeTask) => (
               <ConfirmDialog
+                cancelLabel={tc("cancel")}
                 isOpen
                 onClose={() => {
                   if (!vm.isWithdrawing) {
@@ -1007,6 +1011,7 @@ export default function TrustCenterView({
           <OverlayPresence value={task?.kind === "turn_off_subprocessors" ? task : null}>
             {(activeTask) => (
               <ConfirmDialog
+                cancelLabel={tc("cancel")}
                 isOpen
                 onClose={() => {
                   if (!vm.isUpdatingSettings) setTask(undefined);

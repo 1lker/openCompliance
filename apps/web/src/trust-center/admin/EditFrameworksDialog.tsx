@@ -55,6 +55,7 @@ export default function EditFrameworksDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen
       title={t("framework.edit")}
       subtitle={t("framework.hint")}

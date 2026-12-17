@@ -375,6 +375,7 @@
   },
   "brand": {
     "about": "Über Open Compliance",
+    "skipToContent": "Zum Inhalt springen",
     "tagline": "Automatisieren Sie Ihre Compliance-Prozesse auf Ihren eigenen Servern.",
     "detail": "Nachweise aus Ihren bestehenden Systemen, geprüft anhand von SOC 2, ISO 27001, GDPR und weiteren Regelwerken.",
     "footer": "Open Source · Selbst gehostet · Apache 2.0"

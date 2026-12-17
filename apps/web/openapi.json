@@ -36803,15 +36803,48 @@
           "control_register::policies::signatures"
         ],
         "operationId": "pending",
+        "parameters": [
+          {
+            "name": "requests",
+            "in": "query",
+            "description": "List my assigned signature requests instead of revision tasks",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "personal",
+            "in": "query",
+            "description": "Only pending or completed requests",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "policyId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SignatureTask"
-                  }
+                  "$ref": "#/components/schemas/SignatureInbox"
                 }
               }
             }
@@ -69181,7 +69214,7 @@
             }
           },
           "400": {
-            "description": "Invalid training: a title, a material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown)",
+            "description": "Invalid training: a title, a lesson, file or valid material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown)",
             "content": {
               "application/json": {
                 "schema": {
@@ -75884,6 +75917,285 @@
           }
         },
         "x-required-capability": "public"
+      }
+    },
+    "/api/signature-requests": {
+      "get": {
+        "tags": [
+          "control_register::policies::requests"
+        ],
+        "operationId": "listSignatureRequests",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "policyId",
+            "in": "query",
+            "description": "Only this policy",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "personal",
+            "in": "query",
+            "description": "Pending or completed requests naming the current signer",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SigningPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/signature-requests/new": {
+      "post": {
+        "tags": [
+          "control_register::policies::requests"
+        ],
+        "operationId": "createSignatureRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSignatureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/signature-requests/{id}": {
+      "post": {
+        "tags": [
+          "control_register::policies::requests"
+        ],
+        "operationId": "decideSignatureRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignatureDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/signature-requests/{id}/{file}": {
+      "get": {
+        "tags": [
+          "control_register::policies::requests"
+        ],
+        "operationId": "downloadSignatureRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "description": "source, signed or proof",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
     "/api/signup": {
@@ -113170,7 +113482,7 @@
               "string",
               "null"
             ],
-            "description": "An `https://` (or `http://`) address of the material; leave out for a file."
+            "description": "An `https://` (or `http://`) address of the material; leave out for files and inline text."
           },
           "memberId": {
             "type": "string"
@@ -152701,6 +153013,54 @@
         },
         "additionalProperties": false
       },
+      "NewSignatureRequest": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "signers"
+        ],
+        "properties": {
+          "agreement": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "signers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "NextAuditMilestone": {
         "type": "object",
         "description": "Nearest upcoming date of an open audit engagement visible to the caller, shown on Home's\ndescription line.",
@@ -182368,6 +182728,44 @@
         },
         "additionalProperties": false
       },
+      "SignatureDecision": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "consent": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "fullName": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "sourceHash": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SignatureDocument": {
         "type": "object",
         "required": [
@@ -182396,6 +182794,37 @@
           },
           "viewedAt": {
             "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SignatureInbox": {
+        "oneOf": [
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignatureTask"
+            }
+          },
+          {
+            "$ref": "#/components/schemas/SigningPage"
+          }
+        ]
+      },
+      "SignatureRecipient": {
+        "type": "object",
+        "required": [
+          "person"
+        ],
+        "properties": {
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "signedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           }
         }
@@ -182519,6 +182948,78 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "SigningPage": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SigningRequest"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SigningRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "sourceHash",
+          "state",
+          "requestedAt",
+          "canCancel",
+          "signers"
+        ],
+        "properties": {
+          "canCancel": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "policyId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requestedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "signers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignatureRecipient"
+            }
+          },
+          "sourceHash": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -190490,7 +190991,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/TrainingMaterialFile",
-                "description": "The uploaded material; null when the material is a link or a video address."
+                "description": "The uploaded material; null unless the material is a file."
               },
               {
                 "type": "null"
@@ -190505,7 +191006,7 @@
               "string",
               "null"
             ],
-            "description": "The material's address; null when the material is an uploaded file."
+            "description": "The material's address; null for files and inline text."
           },
           "renewalMonths": {
             "type": [
@@ -190869,11 +191370,12 @@
       },
       "TrainingMaterialKind": {
         "type": "string",
-        "description": "Where a training's material is.",
+        "description": "Where a training's material is. For text, description holds the required lesson.",
         "enum": [
           "link",
           "video",
-          "file"
+          "file",
+          "text"
         ]
       },
       "TrainingPersonStatus": {
