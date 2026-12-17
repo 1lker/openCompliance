@@ -1576,6 +1576,7 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     )
     .await;
     assert_eq!(sibling.status, StatusCode::BAD_REQUEST);
+    let _ = sign_in(&pool, &app, &other, "foreign-owner").await;
     record_writes::exercise(
         &pool,
         &app,
@@ -1593,7 +1594,7 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
             VALUES ($1, 'Administration only', $2) RETURNING id
          )
          UPDATE workspace_members SET custom_role_id=(SELECT id FROM added),
-            presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1",
+            presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1 AND member_id='admin'",
     )
     .bind(&workspace)
     .bind(json!([{"capability":"workspace_administration","reach":"workspace"}]))
@@ -1609,10 +1610,20 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     )
     .await;
     assert_eq!(denied.status, StatusCode::UNAUTHORIZED);
-    for (scope, method, path) in &routes[6..] {
+    for ((scope, method, path), token) in routes[6..].iter().zip(&values[6..]) {
         for service in [true, false] {
-            let denied = send(&app, Method::POST,TOKENS,Credentials::Session(&cookie),
-                Some(json!({"name":scope,"serviceAccount":service,"requestId":format!("{scope}-{service}"),"expiresOn":expiry,"scopes":[scope]}))).await;
+            let input = json!({
+                "name":scope, "serviceAccount":service, "requestId":format!("{scope}-{service}"),
+                "expiresOn":expiry, "scopes":[scope]
+            });
+            let denied = send(
+                &app,
+                Method::POST,
+                TOKENS,
+                Credentials::Session(&cookie),
+                Some(input),
+            )
+            .await;
             assert_eq!(
                 denied.status,
                 StatusCode::FORBIDDEN,
@@ -1620,14 +1631,7 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
                 denied.text
             );
         }
-        let denied = send(
-            &app,
-            method.clone(),
-            path,
-            Credentials::Token(&values[6]),
-            None,
-        )
-        .await;
+        let denied = send(&app, method.clone(), path, Credentials::Token(token), None).await;
         assert_eq!(denied.status, StatusCode::UNAUTHORIZED);
     }
     let status = send(
@@ -1639,7 +1643,7 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     )
     .await;
     assert_eq!(status.status, StatusCode::OK);
-    sqlx::query("UPDATE workspace_members SET custom_role_id=NULL, presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1")
+    sqlx::query("UPDATE workspace_members SET custom_role_id=NULL, presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1 AND member_id='admin'")
         .bind(&workspace)
         .execute(&pool)
         .await

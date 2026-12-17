@@ -37,9 +37,18 @@ pub(super) async fn exercise(
     ];
     let mut tokens = Vec::new();
     for (session, service) in [(cookie, true), (other_cookie, false)] {
-        let created = send(app, Method::POST, TOKENS, Credentials::Session(session), Some(json!({
-            "requestId":"records","name":"Integration","scopes":scopes,"expiresOn":expiry,"serviceAccount":service
-        }))).await;
+        let input = json!({
+            "requestId":"records", "name":"Integration", "scopes":scopes,
+            "expiresOn":expiry, "serviceAccount":service
+        });
+        let created = send(
+            app,
+            Method::POST,
+            TOKENS,
+            Credentials::Session(session),
+            Some(input),
+        )
+        .await;
         assert_eq!(created.status, StatusCode::OK, "{}", created.text);
         tokens.push(created.body["value"].as_str().unwrap().to_owned());
     }
@@ -213,20 +222,12 @@ pub(super) async fn exercise(
     )
     .await;
     assert_eq!(absent.error(), "idempotency_key_required");
-    let foreign_owner = access::random_token().unwrap();
-    let other_workspace: String =
-        sqlx::query_scalar("SELECT workspace_id FROM api_tokens WHERE public_id=$1")
-            .bind(foreign.split('_').nth(1).unwrap())
-            .fetch_one(pool)
-            .await
-            .unwrap();
-    let _ = sign_in(pool, app, &other_workspace, &foreign_owner).await;
     for owner in [
         None,
         Some("guest"),
         Some("service:1"),
         Some("missing"),
-        Some(foreign_owner.as_str()),
+        Some("foreign-owner"),
     ] {
         let mut invalid = policy.clone();
         if let Some(owner) = owner {
