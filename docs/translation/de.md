@@ -64,3 +64,32 @@ Use formal **Sie**, active sentences and short infinitives for actions. Use **Er
 | passed / failed (check) | Bestanden / Fehlgeschlagen |
 | permission | Berechtigung |
 | read-only access | Lesezugriff |
+| vendor agreement | Anbietervertrag |
+| vendor review | Anbieterüberprüfung |
+| access review | Zugriffsüberprüfung |
+| access request | Zugriffsanfrage |
+| SCIM provisioning | SCIM-Bereitstellung |
+| SAML single sign-on | Einmalanmeldung mit SAML |
+| identity provider | Identitätsanbieter |
+| break-glass administrator | Notfalladministrator |
+| Trust Center update | Mitteilung im Trust Center |
+| subscription | Abonnement |
+| subscribe / unsubscribe | Abonnieren / Abbestellen |
+| security incident | Sicherheitsvorfall |
+| personal data breach | Verletzung des Schutzes personenbezogener Daten |
+| onboarding | Einrichtung (workspace), Einarbeitung (people) |
+| activity log | Aktivitätsprotokoll |
+| API token | API-Token |
+| vulnerability | Schwachstelle |
+| acknowledgement | Bestätigung |
+| My work | Meine Aufgaben |
+| inbox | Posteingang |
+| risk assessment | Risikobeurteilung |
+| data subject request | Anfrage einer betroffenen Person (short label Betroffenenanfrage) |
+| due soon / overdue | Bald fällig / Überfällig |
+| message digest | Zusammenfassung |
+| signing secret | Signaturgeheimnis |
+| personal data erasure | Löschung personenbezogener Daten |
+| risk owner | Risikoeigentümer |
+| check exception | Prüfausnahme |
+| residual risk acceptance | Akzeptanz des Restrisikos |

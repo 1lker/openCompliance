@@ -1,0 +1,31 @@
+{
+  "title": "Vorschläge von der Website",
+  "check": "Website prüfen",
+  "refresh": "Erneut prüfen",
+  "start": "Prüfen Sie {{domain}} auf Sicherheitsinformationen. Bestätigen Sie jede Antwort vor der Übernahme in den Entwurf.",
+  "list": "Bei der Prüfung wird {{domain}} zu „Öffentliche Signale“ hinzugefügt. Bestätigen Sie jede Antwort vor der Übernahme in den Entwurf.",
+  "limit": "Entfernen Sie eine Domain aus „Öffentliche Signale“, bevor Sie {{domain}} hinzufügen.",
+  "failed": "Website konnte nicht geprüft werden. Versuchen Sie es später erneut.",
+  "load": "Vorschläge von der Website konnten nicht geladen werden.",
+  "none": "Keine passenden Links oder Hinweise auf Zertifizierungen gefunden.",
+  "unavailable": "Keine Website-Ergebnisse verfügbar.",
+  "review": "Prüfen Sie vor der Bestätigung Quelle, Leistungsumfang und Gültigkeit. Vorhandene Antworten bleiben erhalten.",
+  "confirm": "Bestätigen",
+  "confirmAnswer": "{{answer}} bestätigen",
+  "used": "Im Entwurf",
+  "answered": "Bereits beantwortet",
+  "source": "Quelle",
+  "references": "Website-Verweise",
+  "domainHelp": "Wir suchen auf der Website auch nach Sicherheitsinformationen, um Antworten für den Fragebogen vorzuschlagen.",
+  "kinds": {
+    "security": "Sicherheitsübersicht",
+    "dpa": "Auftragsverarbeitungsvertrag",
+    "subprocessors": "Liste weiterer Auftragsverarbeiter",
+    "iso27001": "ISO/IEC 27001",
+    "iso27701": "ISO/IEC 27701",
+    "iso42001": "ISO/IEC 42001",
+    "soc2_type1": "SOC 2 Type I",
+    "soc2_type2": "SOC 2 Type II",
+    "pci_dss": "PCI DSS"
+  }
+}
