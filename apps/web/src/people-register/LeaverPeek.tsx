@@ -259,9 +259,9 @@ export default function LeaverPeek({
                     {removalDays !== undefined && (removalDays === 0 ? t("leaverPeek.endDate") : t("leaverPeek.daysAfter", { count: removalDays, value: inlineCount(removalDays) }))}
                   </Text>
                 </MetadataListItem>}
-                <MetadataListItem label={t("leaverPeek.recorded")}>
+                {record.reason !== "" && <MetadataListItem label={t("leaverPeek.recorded")}>
                   <Text>{record.reason}</Text>
-                </MetadataListItem>
+                </MetadataListItem>}
                 {record.samples.length > 0 && <MetadataListItem label={t("leaverPeek.auditSample")}>
                   <InlineFacts items={record.samples.map((sample) => (
                     readOnly

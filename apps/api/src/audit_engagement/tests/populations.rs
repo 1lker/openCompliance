@@ -520,11 +520,12 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{picked}");
-    assert_eq!(picked["population"]["outstandingSamples"], 0);
+    assert_eq!(picked["population"]["outstandingSamples"], 1);
     let (status, shared) = call(&app, &sampled, &reviewer, None).await;
     assert_eq!(status, StatusCode::OK, "{shared}");
     assert_eq!(shared["record"]["person"]["displayName"], "Lee Leaver");
     assert_eq!(shared["record"]["person"]["email"], Value::Null);
+    assert_eq!(shared["record"]["reason"], "");
     assert_eq!(shared["record"]["samples"][0]["engagementId"], id);
     let (status, missing) = call(
         &app,
@@ -588,9 +589,9 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
         call(&app, &populations, &operator, Some(no_roster)).await.0,
         StatusCode::NOT_FOUND
     );
-    // A leaver whose offboarding record answers the sample gets no request.
+    // The leaver's record does not settle the sample: its request stays open.
     assert!(
-        !requests["requests"]
+        requests["requests"]
             .as_array()
             .unwrap()
             .iter()

@@ -223,8 +223,8 @@ impl NamesPeople for PopulationSummary {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SampleEvidence {
-    /// The product holds the evidence: a captured pull request with its approval result, or the
-    /// offboarding record of a person who left.
+    /// The row is its own evidence, a captured pull request with its approval result, or the audit
+    /// team accepted an answer to the sample's request.
     Held,
     /// The audit team has not accepted an answer to the sample's request yet.
     Outstanding,
@@ -448,11 +448,7 @@ fn summary_sql(where_clause: &str) -> String {
                  WHERE (s.workspace_id, s.population_id) = (p.workspace_id, p.id)) AS sample_count,
                 CASE WHEN p.kind = 'github_merged_pull_requests' THEN 0
                      ELSE (SELECT count(*) FROM audit_engagement_population_samples s
-                           JOIN audit_engagement_population_rows r
-                             ON (r.workspace_id, r.population_id, r.ordinal)
-                              = (s.workspace_id, s.population_id, s.ordinal)
                            WHERE (s.workspace_id, s.population_id) = (p.workspace_id, p.id)
-                             AND NOT (p.kind = 'people_left' AND {HAS_OFFBOARDING_RECORD})
                              AND NOT EXISTS (
                                  SELECT 1 FROM audit_engagement_requests q
                                  WHERE (q.workspace_id, q.population_id, q.sample_ordinal)
@@ -531,15 +527,11 @@ const HAS_OFFBOARDING_RECORD: &str = "EXISTS (
       AND 'person:' || departure.person_id = r.item_key
       AND departure.left_on::text = r.facts->>'date')";
 
-/// Whether a sampled row needs no evidence request: a captured pull request is its own evidence,
-/// and a leaver's is their offboarding record. Every other sample is answered through the request
-/// its draw opens.
-const fn holds_evidence(kind: PopulationKind, offboarding_record: bool) -> bool {
-    match kind {
-        PopulationKind::GithubMergedPullRequests => true,
-        PopulationKind::PeopleLeft => offboarding_record,
-        _ => false,
-    }
+/// Whether a row of this kind is its own evidence. Only a captured pull request is: every other
+/// sample is answered through the evidence request its draw opens. A leaver's offboarding record
+/// is shown with the sample but never settles it, because access may still be open in it.
+const fn holds_evidence(kind: PopulationKind) -> bool {
+    matches!(kind, PopulationKind::GithubMergedPullRequests)
 }
 
 /// The canonical digest of a population: its kind, source, period and rows in order.
@@ -922,9 +914,7 @@ pub async fn read(
         row.offboarding_record &= population.kind == PopulationKind::PeopleLeft;
         if row.draw_id.is_some() {
             row.evidence = Some(
-                if holds_evidence(population.kind, row.offboarding_record)
-                    || accepted.contains(&row.ordinal)
-                {
+                if holds_evidence(population.kind) || accepted.contains(&row.ordinal) {
                     SampleEvidence::Held
                 } else {
                     SampleEvidence::Outstanding
@@ -950,7 +940,7 @@ pub async fn read(
     }))
 }
 
-/// The offboarding record that answers a sampled leaver.
+/// The offboarding record of a sampled leaver.
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SampledOffboarding {
@@ -1198,36 +1188,14 @@ pub async fn draw_samples(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    let recorded: BTreeSet<i32> = if population.kind == PopulationKind::PeopleLeft {
-        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
-            "SELECT r.ordinal FROM audit_engagement_population_rows r
-             WHERE r.workspace_id = $1 AND r.population_id = $2::bigint AND r.ordinal = ANY($3)
-               AND {HAS_OFFBOARDING_RECORD}"
-        )))
-        .bind(&member.workspace_id)
-        .bind(&population.id)
-        .bind(&ordinals)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?
-        .into_iter()
-        .collect()
-    } else {
-        BTreeSet::new()
-    };
-    let unanswered: Vec<i32> = ordinals
-        .iter()
-        .copied()
-        .filter(|ordinal| !holds_evidence(population.kind, recorded.contains(ordinal)))
-        .collect();
-    if !unanswered.is_empty() {
+    if !holds_evidence(population.kind) {
         super::requests::open_for_samples(
             &mut tx,
             &member,
             &engagement,
             &population.id,
             population.control_id.as_deref(),
-            &unanswered,
+            &ordinals,
         )
         .await?;
     }

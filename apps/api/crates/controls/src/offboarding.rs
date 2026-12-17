@@ -296,7 +296,7 @@ pub struct OffboardingRecord {
     pub left_on: NaiveDate,
     /// When the departure was recorded.
     pub recorded_at: DateTime<Utc>,
-    /// Why the person left the directory, as recorded.
+    /// Why the person left the directory, as recorded. Empty for an audit team's sample.
     pub reason: String,
     /// The last day access may still be in place (UTC).
     pub deadline_on: NaiveDate,
@@ -1732,6 +1732,8 @@ pub async fn sampled_record(
         .await
         .map_err(errors::database_unavailable)?;
         record.person.email = None;
+        // Free text the operator typed about the person; the sample needs only the end date.
+        record.reason = String::new();
         record
             .samples
             .retain(|sample| sample.engagement_id == engagement);
