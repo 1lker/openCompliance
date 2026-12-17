@@ -80,6 +80,15 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "service_rotation_replayed",
         "Service account rotation response recovered",
     ),
+    ("platform_workspace_created", "Workspace created"),
+    ("platform_workspace_suspended", "Workspace suspended"),
+    ("platform_workspace_resumed", "Workspace resumed"),
+    ("platform_workspace_deleted", "Workspace deleted"),
+    (
+        "platform_service_account_created",
+        "First service account created",
+    ),
+    ("platform_request_refused", "Platform request refused"),
     ("service_token_rotated", "Service account token rotated"),
     (
         "service_token_limited",

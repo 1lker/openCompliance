@@ -6,7 +6,7 @@
   <a href="https://secoa.ai"><strong>Website</strong></a> ·
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#deploy-to-your-cloud"><strong>Deploy to your cloud</strong></a> ·
-  <a href="https://secoa.ai/docs"><strong>Docs</strong></a>
+  <a href="https://1lker.github.io/openCompliance/docs/"><strong>Documentation</strong></a>
 </p>
 
 <p align="center">

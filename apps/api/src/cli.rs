@@ -264,9 +264,10 @@ async fn require_provisioned(
 ) -> Result<(), Box<dyn Error>> {
     if crate::deployment::Settings::read().mode == "multi"
         && sqlx::query_scalar::<_, bool>(
-            "SELECT true FROM workspaces w WHERE w.id = $1
+            "SELECT true FROM workspaces w JOIN workspace_lifecycle l ON l.workspace_id=w.id
+             WHERE w.id = $1 AND l.suspended_at IS NULL
              AND EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = w.id)
-             FOR KEY SHARE",
+             FOR KEY SHARE OF w FOR SHARE OF l",
         )
         .bind(workspace)
         .fetch_optional(connection)

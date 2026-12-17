@@ -208,7 +208,10 @@ function Details({ access, asset, history }: { access: WorkspaceAccess; asset: A
     .filter(([key]) => !aws || key !== "account")
     .map(([key, value]) => ({ key, text: aws && key === "service" && value === "RDS cluster" ? t("awsRdsCluster") : detailText(value) }))
     .filter((item): item is { key: string; text: string } => item.text !== null)
-    .map(({ key, text }) => ({ label: (aws ? labels.get(key) : undefined) ?? detailLabel(key), value: text }));
+    .map(({ key, text }) => {
+      const label = (aws ? labels.get(key) : undefined) ?? detailLabel(key);
+      return { label, value: aws && key === "resourceId" ? <Identifier value={text} label={label} /> : text };
+    });
   const idLabel = aws && asset.providerId?.startsWith("arn:") ? t("awsArn") : t("id", { value: source ?? translate("provider") });
   const identity: FactItem[] = [
     { label: t("source"), value: aws
