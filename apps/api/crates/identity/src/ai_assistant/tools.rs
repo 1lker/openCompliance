@@ -2,7 +2,10 @@
 //! AI assistant token belongs to. A tool names the route's path and the query parameters an
 //! assistant may set; nothing else reaches the route.
 
+mod string_fields;
+
 use serde_json::{Map, Value, json};
+use string_fields::Policy;
 
 /// What an argument holds.
 #[derive(Clone, Copy, Debug)]
@@ -241,11 +244,24 @@ pub(crate) fn limit_fields(
 fn project_people(value: &mut Value, field: &str) {
     match value {
         Value::Array(items) => {
-            for item in items {
+            // Array elements inherit the property name, including string
+            // lists and nested arrays. Unknown keys cannot smuggle strings.
+            items.retain_mut(|item| {
+                if item.is_string() {
+                    return string_fields::policy(field) == Some(Policy::Keep);
+                }
                 project_people(item, field);
-            }
+                true
+            });
         }
         Value::Object(row) => {
+            if field == "attendees" {
+                row.retain(|key, value| {
+                    matches!(key.as_str(), "memberId" | "roleTitle")
+                        && (value.is_string() || value.is_null())
+                });
+                return;
+            }
             let person = matches!(
                 field,
                 "person"
@@ -275,28 +291,36 @@ fn project_people(value: &mut Value, field: &str) {
                     ) && (value.is_string() || value.is_number() || value.is_null())
                 });
             } else {
-                // Some records keep a name alongside a PersonRef or as a
-                // standalone field. Keep the record and its non-personal data.
-                row.retain(|key, _| {
-                    !key.ends_with("ByName")
-                        && !key.ends_with("Email")
-                        && !key.ends_with("email")
-                        && !matches!(
-                            key.as_str(),
-                            "auditorName"
-                                | "auditorAffiliation"
-                                | "managerName"
-                                | "personName"
-                                | "requesterName"
-                                | "ndaAcceptedName"
-                                | "phone"
-                                | "userPrincipalName"
-                                | "login"
-                        )
-                });
-                for (key, child) in row {
-                    project_people(child, key);
+                // The stored sample title embeds the same person label as
+                // sampleLabel. Rebuild it from the ordinal, never from text.
+                if row.get("populationId").is_some_and(|id| !id.is_null())
+                    && row.contains_key("title")
+                {
+                    if let Some(ordinal) = row.get("sampleOrdinal").and_then(Value::as_u64) {
+                        row.insert("title".into(), json!(format!("Sample {ordinal}")));
+                    } else {
+                        row.remove("title");
+                    }
                 }
+                if field == "exercise"
+                    && let Some(Value::Array(participants)) = row.remove("participants")
+                {
+                    row.insert("participantCount".into(), json!(participants.len()));
+                }
+                row.retain(|key, child| {
+                    let property = if string_fields::is_string_map(field) {
+                        field
+                    } else {
+                        key.as_str()
+                    };
+                    match string_fields::policy(property) {
+                        Some(Policy::Withhold) => return false,
+                        None if child.is_string() => return false,
+                        _ => {}
+                    }
+                    project_people(child, property);
+                    true
+                });
             }
         }
         _ => {}
@@ -2253,6 +2277,117 @@ mod tests {
 
     #[test]
     fn arguments_become_an_encoded_address_and_nothing_else_reaches_the_route() {
+        // Resolve every tool against the checked-in contract. Follow references
+        // with the referring key, because the same enum can back several fields.
+        let contract: Value = serde_json::from_slice(
+            &std::fs::read(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../../web/openapi.json"
+            ))
+            .unwrap(),
+        )
+        .unwrap();
+        let normalize = |path: &str| {
+            path.split('?')
+                .next()
+                .unwrap()
+                .split('/')
+                .map(|part| if part.starts_with('{') { "{}" } else { part })
+                .collect::<Vec<_>>()
+                .join("/")
+        };
+        let routes: std::collections::BTreeMap<_, _> = contract["paths"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(path, route)| (normalize(path), route))
+            .collect();
+        let reads = TOOLS.iter().map(|tool| ("get", tool.path));
+        let writes = super::super::write_tools::all()
+            .map(|tool| (if tool.put { "put" } else { "post" }, tool.path));
+        let mut pending = Vec::new();
+        for (method, path) in reads.chain(writes) {
+            let route = &routes[&format!("/api{}", normalize(path))];
+            let responses = route[method]["responses"]
+                .as_object()
+                .unwrap_or_else(|| panic!("No response schema for {method} {path}"));
+            let mut success = false;
+            for (status, response) in responses {
+                if !status.starts_with('2') {
+                    continue;
+                }
+                success = true;
+                if status == "204" {
+                    continue;
+                }
+                for media in response["content"].as_object().unwrap().values() {
+                    let schema = media.get("schema").unwrap();
+                    // The transfer assessment receipt is a bare text ID.
+                    let key = if path == "/vendors/{vendor_id}/transfer-assessments"
+                        && method == "post"
+                    {
+                        "id"
+                    } else {
+                        ""
+                    };
+                    pending.push((key, schema));
+                }
+            }
+            assert!(success, "No success response for {method} {path}");
+        }
+        let mut visited = std::collections::BTreeSet::new();
+        let mut unclassified = std::collections::BTreeSet::new();
+        while let Some((key, schema)) = pending.pop() {
+            if let Some(reference) = schema["$ref"].as_str()
+                && visited.insert((key, reference))
+            {
+                let pointer = reference.strip_prefix('#').unwrap();
+                pending.push((
+                    key,
+                    contract
+                        .pointer(pointer)
+                        .unwrap_or_else(|| panic!("Missing schema {reference}")),
+                ));
+            }
+            let string = schema["type"] == "string"
+                || schema["type"]
+                    .as_array()
+                    .is_some_and(|types| types.iter().any(|t| t == "string"))
+                || schema["enum"]
+                    .as_array()
+                    .is_some_and(|variants| variants.iter().any(Value::is_string))
+                || schema["const"].is_string();
+            if string && string_fields::policy(key).is_none() {
+                unclassified.insert(key);
+            }
+            if let Some(properties) = schema["properties"].as_object() {
+                pending.extend(
+                    properties
+                        .iter()
+                        .map(|(name, child)| (name.as_str(), child)),
+                );
+            }
+            if let Some(items) = schema.get("items") {
+                pending.push((key, items));
+            }
+            if let Some(values) = schema.get("additionalProperties").filter(|v| v.is_object()) {
+                assert!(
+                    string_fields::is_string_map(key),
+                    "Unclassified response map: {key}"
+                );
+                pending.push((key, values));
+            }
+            for union in ["allOf", "oneOf", "anyOf"] {
+                if let Some(variants) = schema[union].as_array() {
+                    pending.extend(variants.iter().map(|variant| (key, variant)));
+                }
+            }
+        }
+        assert!(
+            unclassified.is_empty(),
+            "Classify MCP response strings in string_fields.rs: {unclassified:?}"
+        );
+
         // List and detail must use the same allowlist. Include fields from
         // the browser and a hypothetical future field to guard against drift.
         for (list, get, rows, raw, expected) in [
@@ -2342,7 +2477,105 @@ mod tests {
         private_sample["label"] = json!("private@example.test");
         private_sample["facts"] = json!({"department":"Private","future":"Private"});
         let observations = json!([{"label":"account@example.test","detail":"source account"}]);
+        let attendee = json!({"memberId":"m","roleTitle":"Chair","name":"Private"});
+        let review = json!({"id":"r","attendees":[attendee],"title":"Minutes"});
+        let safe_review =
+            json!({"id":"r","attendees":[{"memberId":"m","roleTitle":"Chair"}],"title":"Minutes"});
+        let request = json!({"id":"4","populationId":"p","sampleOrdinal":7,"sampleLabel":"Private","title":"Sample 7: Private"});
+        let safe_request =
+            json!({"id":"4","populationId":"p","sampleOrdinal":7,"title":"Sample 7"});
+        let ordinary = json!({"id":"5","populationId":null,"title":"Ordinary request"});
+        let feedback =
+            json!({"id":"f","authorDisplayName":"Private","authorMemberId":"m","message":"Keep"});
+        let safe_feedback = json!({"id":"f","authorMemberId":"m","message":"Keep"});
+        let engagement = json!({"id":"a","createdByDisplayName":"Private","invitedByDisplayName":"Private","revokedByDisplayName":"Private","managementReviews":[review]});
+        let safe_engagement = json!({"id":"a","managementReviews":[safe_review]});
+        let event = json!({"id":"1","googleAdministrator":"private@example.test","oktaAdministrator":"login","entraAdministrator":"Private","googleRosterDecision":"added"});
+        let safe_event = json!({"id":"1","googleRosterDecision":"added"});
+        let connector =
+            json!({"checkDetail":{"observations":observations},"targetName":"example account"});
         for (path, raw, expected) in [
+            (
+                "/audit-engagements",
+                json!({"engagements":[engagement]}),
+                json!({"engagements":[safe_engagement]}),
+            ),
+            (
+                "/audit-engagements/{audit_id}",
+                json!({"engagement":engagement,"managementReviews":[review]}),
+                json!({"engagement":safe_engagement,"managementReviews":[safe_review]}),
+            ),
+            (
+                "/audit-engagements/{audit_id}/feedback",
+                json!({"entries":[feedback]}),
+                json!({"entries":[safe_feedback]}),
+            ),
+            (
+                "/audit-engagements/{audit_id}/feedback/{id}",
+                json!({"followUp":feedback}),
+                json!({"followUp":safe_feedback}),
+            ),
+            (
+                "/management-reviews",
+                json!({"reviews":[review]}),
+                json!({"reviews":[safe_review]}),
+            ),
+            (
+                "/management-reviews/{id}",
+                json!({"review":review}),
+                json!({"review":safe_review}),
+            ),
+            (
+                "/audit-engagements/{audit_id}/requests",
+                json!({"requests":[request,ordinary]}),
+                json!({"requests":[safe_request,ordinary]}),
+            ),
+            (
+                "/audit-engagements/{audit_id}/requests/{id}",
+                json!({"request":request}),
+                json!({"request":safe_request}),
+            ),
+            (
+                "/audit-engagements/{audit_id}/requests/{id}",
+                json!({"request":{"populationId":"p","title":"Sample: Private"}}),
+                json!({"request":{"populationId":"p"}}),
+            ),
+            (
+                "/workspace/activity",
+                json!({"events":[event]}),
+                json!({"events":[safe_event]}),
+            ),
+            (
+                "/incidents/{id}",
+                json!({"incident":{"exercise":{"participants":["Private","Private"],"scenario":"Test"},"breachAssessment":{"dpoContact":"Private","representativeContact":"Private","notes":"Keep"}}}),
+                json!({"incident":{"exercise":{"participantCount":2,"scenario":"Test"},"breachAssessment":{"notes":"Keep"}}}),
+            ),
+            (
+                "/remediations",
+                json!({"tasks":[connector]}),
+                json!({"tasks":[connector]}),
+            ),
+            ("/remediations/{id}", connector.clone(), connector),
+            (
+                "/program/devices",
+                json!({"devices":[{"name":"Example laptop","serialNumber":"123","owner":person}]}),
+                json!({"devices":[{"name":"Example laptop","serialNumber":"123","owner":{"id":"1"}}]}),
+            ),
+            (
+                "/processing-activities/{id}",
+                json!({"activity":{"controllerDetails":"Keep"}}),
+                json!({"activity":{"controllerDetails":"Keep"}}),
+            ),
+            (
+                "/vendors/{id}",
+                json!({"vendor":{"legalEntity":"Keep"}}),
+                json!({"vendor":{"legalEntity":"Keep"}}),
+            ),
+            (
+                "/future",
+                json!({"newString":"Private","newList":["Private"],"title":"Keep","notes":"Keep"}),
+                json!({"newList":[],"title":"Keep","notes":"Keep"}),
+            ),
             (
                 "/audit-engagements/{audit_id}/populations",
                 json!({"populations":[{"id":"p","kind":"people_left","generatedBy":person}],"sources":[{"kind":"people_left","label":"Private"}]}),
@@ -2456,6 +2689,21 @@ mod tests {
                 expected,
                 "{path}"
             );
+        }
+        for extended in [false, true] {
+            let mut answer = open_compliance_core::route_guard::InternalAnswer {
+                status: axum::http::StatusCode::OK,
+                body: json!({"events":[event]}).to_string().into(),
+                too_large: false,
+            };
+            select_record(
+                find("get_activity_event").unwrap(),
+                Some(&json!({"id":"1"})),
+                &mut answer,
+                extended,
+            );
+            let actual: Value = serde_json::from_slice(&answer.body).unwrap();
+            assert_eq!(&actual, if extended { &event } else { &safe_event });
         }
         let controls = find("list_controls").unwrap();
         assert_eq!(address(controls, None).unwrap(), "/controls");
