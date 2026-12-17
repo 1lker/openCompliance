@@ -412,10 +412,11 @@ pub(super) async fn start_and_layer(
         ))
     });
 
-    // `VENDOR_BREACH_NOTICES=off` keeps vendor domains from the public breach catalogue.
+    // `OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES=off` keeps vendor domains from the public breach catalogue.
     let public_signals = open_compliance_email_domain::public_signals::system_signal_reader(
         Arc::clone(&dns),
-        std::env::var("VENDOR_BREACH_NOTICES").map_or(true, |value| value != "off"),
+        std::env::var("OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES")
+            .map_or(true, |value| !value.trim().eq_ignore_ascii_case("off")),
     );
     router = router
         .layer(Extension(public_signals))
