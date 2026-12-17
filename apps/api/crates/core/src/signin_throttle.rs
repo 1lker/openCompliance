@@ -1165,6 +1165,53 @@ mod tests {
         clock.advance(Duration::from_secs(30));
         assert!(throttle.check_source(source).is_none());
         assert!(throttle.record_failure(source, None).is_none());
+
+        for confirmation in [false, true] {
+            for n in 0..SIGNUP_DOMAIN_LIMIT {
+                throttle
+                    .admit_signup_email(source, &format!("person{n}@example.org"), confirmation)
+                    .unwrap();
+            }
+            assert!(
+                throttle
+                    .admit_signup_email(source, "new@EXAMPLE.ORG", confirmation)
+                    .is_err()
+            );
+            throttle
+                .admit_signup_email(other, "new@example.org", confirmation)
+                .unwrap();
+        }
+        for address in [
+            "v.ictim+one@gmail.com",
+            "victim+two@googlemail.com",
+            "Victim@gmail.com",
+        ] {
+            throttle.admit_signup_email(source, address, false).unwrap();
+        }
+        assert!(
+            throttle
+                .admit_signup_email(other, "victim+other@gmail.com", false)
+                .is_err()
+        );
+        for n in 0..SIGNUP_SOURCE_LIMIT {
+            let ip = format!("2001:db8:1:1::{n}").parse().unwrap();
+            throttle.admit_signup_source(ip, false).unwrap();
+        }
+        assert!(
+            throttle
+                .admit_signup_source("2001:db8:1:1::ff".parse().unwrap(), false)
+                .is_err()
+        );
+        throttle
+            .admit_signup_source("2001:db8:1:2::ff".parse().unwrap(), false)
+            .unwrap();
+        clock.advance(SIGNUP_WINDOW);
+        throttle
+            .admit_signup_email(source, "victim@gmail.com", false)
+            .unwrap();
+        throttle
+            .admit_signup_email(source, "new@example.org", false)
+            .unwrap();
     }
 
     #[test]

@@ -96,6 +96,11 @@ pub(super) async fn exercise(pool: &PgPool) {
             .layer(axum::Extension(mailer.clone()))
             .layer(axum::Extension(SignInThrottle::new(Settings::default())))
     };
+    let key = access::random_token().unwrap();
+    deployment.access.platform = Some(open_compliance_core::platform::Platform::new(
+        &key,
+        Settings::default(),
+    ));
     let approval = build(&deployment);
     for (key, value) in [
         ("id", "default"),
@@ -145,6 +150,73 @@ pub(super) async fn exercise(pool: &PgPool) {
     process_pending(&deployment, &mailer).await;
     assert_eq!(members(pool, &email).await, 0);
 
+    // Matching names do not collide. A second application from the same
+    // verified mailbox is flagged, kept and still actionable by the operator.
+    for address in [
+        "same@example.test",
+        "second@example.test",
+        "same@example.test",
+    ] {
+        let candidate = json!({"company":"Northwind","name":"Ada","email":address});
+        assert_eq!(post(&approval, START, &candidate, 5).await, accepted);
+        assert_eq!(
+            post(&approval, CONFIRM, &json!({"token":latest()}), 5).await,
+            accepted
+        );
+        process_pending(&deployment, &mailer).await;
+    }
+    let queue = "/api/platform/v1/signup-requests";
+    let operator = |method: Method, path: String| {
+        let req = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(header::AUTHORIZATION, format!("Bearer {key}"))
+            .body(Body::empty())
+            .unwrap();
+        approval.clone().oneshot(req)
+    };
+    let response = operator(Method::GET, queue.into()).await.unwrap();
+    let rows: Vec<Value> =
+        serde_json::from_slice(&to_bytes(response.into_body(), 65536).await.unwrap()).unwrap();
+    assert_eq!(rows.len(), 3);
+    assert_eq!(rows[0]["possibleDuplicate"], false);
+    assert_eq!(rows[1]["possibleDuplicate"], false);
+    assert_eq!(rows[2]["possibleDuplicate"], true);
+    let choice = rows[2]["id"].as_str().unwrap();
+    assert_eq!(
+        operator(Method::POST, format!("{queue}/{choice}/approve"))
+            .await
+            .unwrap()
+            .status(),
+        S::NO_CONTENT
+    );
+    assert_eq!(members(pool, "same@example.test").await, 1);
+    // A cursor remains usable even after its row was handled.
+    sqlx::query("INSERT INTO company_signup_requests(id,company,administrator,email,confirmed_at,expires_at)
+        SELECT 'page-'||n,'Example','Applicant','example'||n||'@example.test',now(),now()+interval '1 day'
+        FROM generate_series(1,100) n").execute(pool).await.unwrap();
+    let page = operator(Method::GET, queue.into()).await.unwrap();
+    let cursor = page.headers()["x-next-after"].to_str().unwrap().to_owned();
+    let first: Vec<Value> =
+        serde_json::from_slice(&to_bytes(page.into_body(), 65536).await.unwrap()).unwrap();
+    assert_eq!(first.len(), 100);
+    let handled = first.last().unwrap()["id"].as_str().unwrap();
+    assert_eq!(
+        operator(Method::POST, format!("{queue}/{handled}/reject"))
+            .await
+            .unwrap()
+            .status(),
+        S::NO_CONTENT
+    );
+    let page = operator(Method::GET, format!("{queue}?after={cursor}"))
+        .await
+        .unwrap();
+    assert!(!page.headers().contains_key("x-next-after"));
+    let last: Vec<Value> =
+        serde_json::from_slice(&to_bytes(page.into_body(), 65536).await.unwrap()).unwrap();
+    assert_eq!(last.len(), 2);
+    assert!(last.iter().all(|row| !first.contains(row)));
+
     deployment.access.signup_approval = false;
     deployment.access.signup_open = true;
     let open = build(&deployment);
@@ -163,7 +235,7 @@ pub(super) async fn exercise(pool: &PgPool) {
     );
     process_pending(&deployment, &mailer).await;
     assert_eq!(members(pool, &email).await, 0);
-    for _ in 0..2 {
+    for attempt in 0..2 {
         assert_eq!(post(&open, START, &input, 3).await, accepted);
         assert_eq!(
             post(&open, CONFIRM, &json!({"token":latest()}), 3).await,
@@ -171,8 +243,69 @@ pub(super) async fn exercise(pool: &PgPool) {
         );
         process_pending(&deployment, &mailer).await;
         assert_eq!(members(pool, &email).await, 1);
+        let (to, _, message) = mailbox.0.lock().unwrap().last().unwrap().clone();
+        assert_eq!(to, email);
+        if attempt == 0 {
+            let code = message
+                .split_once("#code=")
+                .unwrap()
+                .1
+                .split_whitespace()
+                .next()
+                .unwrap();
+            assert_eq!(
+                post(&open, "/api/session", &json!({"code":code}), 3)
+                    .await
+                    .0,
+                S::NO_CONTENT
+            );
+        } else {
+            assert!(!message.contains("#code="));
+            assert!(!message.contains(&fresh));
+        }
     }
     assert_eq!(post(&open, START, &input, 4).await.0, S::TOO_MANY_REQUESTS);
+    let mut tagged = input.clone();
+    tagged["email"] = json!(email.replace('@', "+tag@"));
+    assert_eq!(post(&open, START, &tagged, 4).await.0, S::TOO_MANY_REQUESTS);
+
+    // An administrator can change a display name and enter someone else's
+    // contact address. Neither action can reserve that person's new company.
+    let workspace: String = sqlx::query_scalar(
+        "SELECT workspace_id FROM workspace_member_profiles WHERE contact_email=$1",
+    )
+    .bind(&email)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE workspaces SET display_name='Beta' WHERE id=$1")
+        .bind(&workspace)
+        .execute(pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_members(workspace_id,member_id,role,presets) VALUES
+        ($1,'unclaimed','operator','{administrator}'),($1,'consultant','operator','{contributor}')",
+    )
+    .bind(&workspace)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE workspace_members SET first_signed_in_at=now() WHERE workspace_id=$1 AND member_id='consultant'")
+        .bind(&workspace).execute(pool).await.unwrap();
+    for member in ["unclaimed", "consultant"] {
+        let target = format!("{member}@example.net");
+        sqlx::query("INSERT INTO workspace_member_profiles(workspace_id,member_id,contact_email) VALUES ($1,$2,$3)")
+            .bind(&workspace).bind(member).bind(&target).execute(pool).await.unwrap();
+        let applicant = json!({"company":"Beta","name":"Lee","email":target});
+        assert_eq!(post(&open, START, &applicant, 6).await, accepted);
+        assert_eq!(
+            post(&open, CONFIRM, &json!({"token":latest()}), 6).await,
+            accepted
+        );
+        process_pending(&deployment, &mailer).await;
+        assert_eq!(members(pool, &target).await, 2);
+    }
     for source in 5..=20 {
         let mut next = input.clone();
         next["email"] = json!(format!("{}-{source}@example.org", &fresh[..20]));
@@ -180,10 +313,8 @@ pub(super) async fn exercise(pool: &PgPool) {
     }
     let mut blocked = input.clone();
     blocked["email"] = json!("limited@EXAMPLE.ORG");
-    assert_eq!(
-        post(&open, START, &blocked, 22).await.0,
-        S::TOO_MANY_REQUESTS
-    );
+    // Other sources have not consumed this source's domain budget.
+    assert_eq!(post(&open, START, &blocked, 22).await, accepted);
     for _ in 0..8 {
         assert_eq!(post(&open, START, &json!({}), 23).await.0, S::BAD_REQUEST);
     }
@@ -196,4 +327,28 @@ pub(super) async fn exercise(pool: &PgPool) {
         .execute(pool)
         .await
         .unwrap();
+
+    // One shared last slot across two independently constructed API routers.
+    sqlx::query("DELETE FROM signup_confirmation_mail")
+        .execute(pool)
+        .await
+        .unwrap();
+    deployment.access.signup_mail_per_hour = 1;
+    let first = build(&deployment);
+    let second = build(&deployment);
+    let before = mailbox.0.lock().unwrap().len();
+    let (a, b) = tokio::join!(
+        post(&first, START, &input, 24),
+        post(&second, START, &blocked, 25)
+    );
+    assert!(matches!(
+        (a.0, b.0),
+        (S::ACCEPTED, S::TOO_MANY_REQUESTS) | (S::TOO_MANY_REQUESTS, S::ACCEPTED)
+    ));
+    assert_eq!(mailbox.0.lock().unwrap().len(), before + 1);
+    sqlx::query("UPDATE signup_confirmation_mail SET reserved_at=now()-interval '1 hour'")
+        .execute(pool)
+        .await
+        .unwrap();
+    assert_eq!(post(&second, START, &blocked, 26).await, accepted);
 }

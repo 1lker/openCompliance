@@ -1095,7 +1095,17 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
 
     saml::check_saml_routes().await;
     Box::pin(platform::exercise(&pool)).await;
-    Box::pin(signup::exercise(&pool)).await;
+    // Isolate the installation-wide mail budget and approval queue from concurrent tests.
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run(
+        &url,
+        "signup_matrix",
+        |db| async move {
+            open_compliance_migrations::MIGRATOR.run(&db).await.unwrap();
+            Box::pin(signup::exercise(&db)).await;
+        },
+    )
+    .await;
 }
 
 async fn capture_pool() -> PgPool {
