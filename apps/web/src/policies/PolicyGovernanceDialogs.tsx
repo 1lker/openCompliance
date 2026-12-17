@@ -16,14 +16,15 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
-import { FormDialog } from "../ui/overlay/Dialogs";
+import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
 import { effectiveDateForServer, localTodayIso, utcTodayIso } from "./dates";
 import {
   MAX_POLICY_REVIEW_INTERVAL_MONTHS,
   recordPolicyPeriodicReview,
+  retirePolicy,
   updatePolicyReviewInterval,
 } from "./governanceTransport";
-import { invalidatePolicyData } from "./queries";
+import { invalidatePolicyData, policyLinkKeys } from "./queries";
 import {
   normalizePolicyReason,
   writePolicy,
@@ -554,5 +555,99 @@ export function ChangeEffectiveDateDialog({
         </Text>
       )}
     </FormDialog>
+  );
+}
+
+/**
+ * Confirms retiring a policy from its record's header menu (DESIGN.md 1.8, Pattern 11). Retirement has no way
+ * back, so the dialog says what ends and what stays, and holds a failure above its actions.
+ */
+export function RetirePolicyDialog({
+  access,
+  isOpen = true,
+  policy,
+  onClose,
+  onRetired,
+  onScopeError,
+}: {
+  access: WorkspaceAccess;
+  isOpen?: boolean;
+  policy: Policy;
+  onClose: () => void;
+  /** The policy was retired here, or was found retired already: the record reads it again. */
+  onRetired: () => void;
+  onScopeError: (failure: unknown) => boolean;
+}) {
+  const { t } = useTranslation("policies-risks-checks");
+  const queryClient = useQueryClient();
+  const toast = useActionToast();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const requestId = useRef<string | null>(null);
+  const controllerRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setError("");
+    requestId.current = null;
+    return () => {
+      controllerRef.current?.abort();
+    };
+  }, [isOpen, policy.id]);
+
+  function refreshReads() {
+    invalidatePolicyData(queryClient, access);
+    void queryClient.invalidateQueries({ queryKey: [...policyLinkKeys.all(access), "distribution", policy.id] });
+    void queryClient.invalidateQueries({ queryKey: myWorkKeys.all(access) });
+  }
+
+  async function confirm() {
+    if (busy) return;
+    requestId.current ??= createRequestId("policy-retire");
+    const controller = new AbortController();
+    controllerRef.current = controller;
+    setBusy(true);
+    setError("");
+    try {
+      await retirePolicy(access, policy.id, requestId.current, withRequestTimeout(controller.signal));
+      if (controller.signal.aborted) return;
+      requestId.current = null;
+      refreshReads();
+      toast.done(t("policies.policyRetired"));
+      onClose();
+      onRetired();
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (isScopeFailure(failure) && onScopeError(failure)) return;
+      const code = apiErrorCode(failure);
+      if (code === "request_id_reused") requestId.current = null;
+      if (code === "policy_retired") {
+        // Someone else retired it first: the record shows that instead of a failure to act on.
+        refreshReads();
+        onClose();
+        onRetired();
+        return;
+      }
+      setError(t("policies.couldNotRetireThePolicyTryAgain"));
+    } finally {
+      if (controllerRef.current === controller) {
+        controllerRef.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  return (
+    <ConfirmDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title={t("policies.retireTitle", { title: policy.title })}
+      description={t(policy.inForceRevision === null ? "policies.retireHintNothingInForce" : "policies.retireHint")}
+      actionLabel={t("policies.retirePolicy")}
+      cancelLabel={t("policies.cancel")}
+      isBusy={busy}
+      error={error || undefined}
+      onConfirm={() => void confirm()}
+    />
   );
 }
