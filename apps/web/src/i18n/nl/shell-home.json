@@ -1,4 +1,6 @@
 {
+  "formErrors_one": "1 veld vraagt aandacht",
+  "formErrors_other": "{{count}} velden vragen aandacht",
   "nav": {
     "operator": "Operator",
     "reviewer": "Beoordelaar",

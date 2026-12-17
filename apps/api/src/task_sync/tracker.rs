@@ -262,7 +262,7 @@ async fn reconcile(
     event: Option<Change<'_>>,
 ) -> Result<()> {
     // Do not hold a connection or the policy and membership locks over HTTP.
-    let mut read = begin(state).await?;
+    let mut read = begin(state, w).await?;
     let saved = l.baseline(&mut read, w, p).await?;
     let local = l.local(&mut read, w).await?;
     read.commit().await?;
@@ -289,7 +289,7 @@ async fn reconcile(
         remote = Ok(t.remote(p, l, Some((before, &local))).await?);
     }
 
-    let mut tx = begin(state).await?;
+    let mut tx = begin(state, w).await?;
     if let Some(e) = &event
         && !claim(&mut tx, w, &e.key).await?
     {
