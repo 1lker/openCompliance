@@ -10,6 +10,7 @@ import { decodePolicySummary, type Policy } from "./transport";
 
 type UpdatePolicyGovernance = components["schemas"]["UpdatePolicyGovernance"];
 type RecordPolicyReview = components["schemas"]["RecordPolicyReview"];
+type RetirePolicy = components["schemas"]["RetirePolicy"];
 
 const policiesPath = "/api/program/policies";
 
@@ -84,6 +85,37 @@ export async function recordPolicyPeriodicReview(
   if (status !== 200 && status !== 201) throw new ControlScopeError();
   const policy = decodePolicySummary(payload.policy);
   if (policy.id !== policyId) throw new ControlScopeError();
+  return policy;
+}
+
+/**
+ * Retires the policy: no revision of it stays in force and its open acknowledgement rounds close. There is no
+ * way back. A retry with the same request ID is replayed (200); a policy someone else retired answers 409.
+ */
+export async function retirePolicy(
+  access: WorkspaceAccess,
+  policyId: string,
+  requestId: string,
+  signal: AbortSignal,
+): Promise<Policy> {
+  const body: RetirePolicy = {
+    workspaceId: access.workspaceId,
+    memberId: access.memberId,
+    requestId,
+  };
+  const { payload, status } = await requestControlResponse(
+    `${policiesPath}/${encodeURIComponent(policyId)}/retire`,
+    access,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal,
+    },
+  );
+  if (status !== 200 && status !== 201) throw new ControlScopeError();
+  const policy = decodePolicySummary(payload.policy);
+  if (policy.id !== policyId || policy.retiredAt === null) throw new ControlScopeError();
   return policy;
 }
 
