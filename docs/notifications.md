@@ -45,23 +45,27 @@ Workspace custom webhook signing secrets (`whsec_…`) are returned once on crea
 
 In **Settings → Notifications**, add or edit a signed webhook and choose **Record events**. You can also [manage subscriptions by API](api.md#webhook-subscriptions) with `recordEvents`. These choices are independent of notification categories. All existing destinations start with no record events. Slack, Teams, the server webhook and member inboxes receive none.
 
-Each line below is a separate example request body. The same four headers and verification steps above apply. For this family, `version` identifies the record change. The message excludes record contents, actor details, evidence, document references and hashes. A link requires the usual sign-in and access checks.
+Each line below is a separate example request body. The same four headers and verification steps above apply. Verify the signed `workspaceId` against the expected workspace before processing the change. For this family, `version` identifies the record change. Compare versions only within the same workspace, kind and ID. The message excludes record contents, actor details, evidence, document references and hashes. A link requires the usual sign-in and access checks.
 
 ```jsonl
-{"event":"evidence.submitted","deliveryId":100,"kind":"evidence","id":"42","version":1,"link":"https://app.example.org/controls?control=7&request=42"}
-{"event":"evidence.decided","deliveryId":101,"kind":"evidence","id":"42","version":2,"link":"https://app.example.org/controls?control=7&request=42"}
-{"event":"control.created","deliveryId":102,"kind":"control","id":"7","version":1,"link":"https://app.example.org/controls/7"}
-{"event":"control.updated","deliveryId":103,"kind":"control","id":"7","version":2,"link":"https://app.example.org/controls/7"}
-{"event":"risk.updated","deliveryId":104,"kind":"risk","id":"12","version":3,"link":"https://app.example.org/risk-register?risk=12"}
-{"event":"policy.published","deliveryId":105,"kind":"policy","id":"5","version":2,"link":"https://app.example.org/policies/5"}
-{"event":"vendor.updated","deliveryId":106,"kind":"vendor","id":"11","version":4,"link":"https://app.example.org/vendors?vendor=11"}
-{"event":"task.completed","deliveryId":107,"kind":"task","id":"8","version":2,"link":"https://app.example.org/my-work?task=8"}
-{"event":"connector.health_changed","deliveryId":108,"kind":"connector","id":"github","version":91,"link":"https://app.example.org/github"}
+{"event":"evidence.submitted","workspaceId":"northwind","deliveryId":100,"kind":"evidence","id":"42","version":1,"link":"https://app.example.org/controls?control=7&request=42"}
+{"event":"evidence.decided","workspaceId":"northwind","deliveryId":101,"kind":"evidence","id":"42","version":2,"link":"https://app.example.org/controls?control=7&request=42"}
+{"event":"control.created","workspaceId":"northwind","deliveryId":102,"kind":"control","id":"7","version":1,"link":"https://app.example.org/controls/7"}
+{"event":"control.updated","workspaceId":"northwind","deliveryId":103,"kind":"control","id":"7","version":2,"link":"https://app.example.org/controls/7"}
+{"event":"risk.updated","workspaceId":"northwind","deliveryId":104,"kind":"risk","id":"12","version":3,"link":"https://app.example.org/risk-register?risk=12"}
+{"event":"policy.published","workspaceId":"northwind","deliveryId":105,"kind":"policy","id":"5","version":2,"link":"https://app.example.org/policies/5"}
+{"event":"vendor.updated","workspaceId":"northwind","deliveryId":106,"kind":"vendor","id":"11","version":4,"link":"https://app.example.org/vendors?vendor=11"}
+{"event":"task.completed","workspaceId":"northwind","deliveryId":107,"kind":"task","id":"8","version":2,"link":"https://app.example.org/my-work?peek=ad_hoc_task:8"}
+{"event":"connector.health_changed","workspaceId":"northwind","deliveryId":108,"kind":"connector","id":"github","version":91,"link":"https://app.example.org/github"}
 ```
 
 - Evidence uses the evidence request ID. Submission is version 1 and the review decision is version 2. A follow-up has its own request ID.
-- A new control starts at 1. Control, risk and vendor updates use the saved revision. Policy publication uses the published revision.
-- Task completion applies to ad hoc tasks marked done and uses the task version. Closing a task as irrelevant sends nothing.
+- A new control starts at 1. Edits use the saved revision. Retirement sends `control.updated` with the last revision plus one.
+- A risk edit, closure or reopening sends `risk.updated`. Its version is the content revision plus the number of closures and reopenings so far. For example, closing and reopening revision 1 and then saving revision 2 sends versions 2, 3 and 4. Use the record’s own revision for edits.
+- Vendor updates use the saved revision. Policy publication uses the published revision.
+- Task completion applies to ad hoc tasks marked done and uses the task version. The link opens the completed task for members with access, even after it leaves their queue. Closing a task as irrelevant sends nothing.
 - Connector health uses the provider ID and the health event sequence number. The initial recorded state and each state change emit an event. Repeated observations of the same state are silent.
 
 The record transaction writes a pending delivery per subscribed, enabled destination. Rollback removes the delivery too. For a given destination and record the worker waits for any earlier pending delivery, including a leased attempt or one waiting for retry. Other records can progress. Automatic retries preserve the delivery ID. Apply each change idempotently, since a crash after receipt can cause a duplicate. The configured attempt limit still applies. A terminal failure appears in the log and releases the queue. A manual replay can arrive later with a new delivery ID, so ignore versions already processed.
+
+Before downgrading to a release without record events, clear record subscriptions and let pending record deliveries finish. Older workers cannot decode those messages.

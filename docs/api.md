@@ -104,7 +104,7 @@ A client like ChatGPT reaches the server from its own cloud, so `APP_ORIGIN` has
 
 ## Webhook subscriptions
 
-A workspace administrator can explicitly grant `manage_webhooks` to a new personal token or service account. It starts unchecked. The scope manages **all signed webhook destinations in that workspace**, including ones added in Settings. A holder can redirect notifications to another public endpoint. Grant it only to trusted integrations. Reading the underlying records requires separate access.
+A workspace administrator can explicitly grant `manage_webhooks` to a new personal token or service account. It starts unchecked. The scope manages **all signed webhook destinations in that workspace**, including ones added in Settings. A holder can redirect an existing destination to another public HTTPS endpoint without rotating its signing secret. They can subscribe to notification categories that expose record titles, summaries, check names and member names even without `read_records`. Grant this scope only to integrations trusted to receive that information.
 
 | Request | Result |
 | --- | --- |

@@ -122,9 +122,17 @@ An administrator can grant only access they have when creating the account. Chan
 
 If the response is lost, retry with the original token, request ID and expiry within five minutes and before the original expiry. Only the immediate active replacement is recoverable. Without a shared encryption secret, retry on the same running server. If recovery fails or rotation was unexpected, revoke the account and create another. See [rotation and recovery](api.md#rotation-and-recovery).
 
-## Receive signed notifications
+## Receive signed notifications and record events
 
 Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` on the server. In **Notifications**, add a **Signed webhook** with a public HTTPS address, choose events and save the one-time `whsec_` secret in your receiver. Send a test delivery. These [notifications](notifications.md) include failed checks and connector alerts.
+
+For a backend integration, grant a trusted token or service account `manage_webhooks` and send a request like this to `POST /api/v1/webhooks`. Store the returned `signingSecret` immediately. The scope can also redirect webhooks created in Settings and subscribe to notifications containing titles and member names.
+
+```json
+{"name":"Record mirror","url":"https://hooks.example.org/changes","recordEvents":["control.created","control.updated","risk.updated","task.completed"]}
+```
+
+Use the [subscription API](api.md#webhook-subscriptions) to list, update or remove destinations. [Record events](notifications.md#record-events) identify the workspace and record, its version and a signed-in link. They include control retirement and risk closure and reopening. Apply changes in version order within each workspace, record kind and ID. Fetch the current record with a suitably scoped token where the read API supports it.
 
 1. Read `X-Open-Compliance-Timestamp` as Unix seconds. Reject stale and far-future values using your chosen tolerance.
 2. Use the entire signing secret as the HMAC-SHA256 key. Sign the original timestamp text, a literal dot and the raw request bytes, before parsing JSON. Compare `v1=` plus the lowercase hex digest with `X-Open-Compliance-Signature` in constant time.
@@ -140,7 +148,7 @@ Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` on the server. In **Notificat
 
 - [#1332](https://github.com/1lker/openCompliance/issues/1332) Create and update controls, risks, policies, vendors and tasks through the token API.
 - [#1333](https://github.com/1lker/openCompliance/issues/1333) List and enable frameworks with a token.
-- [#1334](https://github.com/1lker/openCompliance/issues/1334) Subscribe to record events through an API.
+- [#1334](https://github.com/1lker/openCompliance/issues/1334) Receive check result changes (`check.result_changed`) and audit phase transitions (`audit.phase_changed`).
 - [#1335](https://github.com/1lker/openCompliance/issues/1335) Use a published `/api/v1` OpenAPI contract and generated TypeScript and Python clients.
 - [#1340](https://github.com/1lker/openCompliance/issues/1340) Embed screens with allowed frame origins and one-time sign-in.
 
