@@ -395,6 +395,8 @@ write_restore_marker() {
     {
         printf 'started: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
         printf 'backup: %s\n' "$RESTORE_DIR"
+        # Written once the database and evidence volumes are gone.
+        [ "$RESTORE_DELETING" != 1 ] || printf 'deleted: yes\n'
         [ -z "$RESTORE_OWN_BACKUP" ] || printf 'own-backup: %s\n' "$RESTORE_OWN_BACKUP"
         [ -z "$RESTORE_OWN_SECRET" ] || printf 'own-secret: %s\n' "$RESTORE_OWN_SECRET"
         printf 'run: sudo opencompliance restore %s --encryption-secret FILE\n' "$RESTORE_DIR"
@@ -422,7 +424,7 @@ restore_stopped() {
 
 cmd_restore() {
     local dir="" secret="" replace=0 args list report database problem kept given newest known
-    RESTORE_DIR="" RESTORE_OWN_BACKUP="" RESTORE_OWN_SECRET=""
+    RESTORE_DIR="" RESTORE_OWN_BACKUP="" RESTORE_OWN_SECRET="" RESTORE_DELETING=0
     while [ "$#" -gt 0 ]; do
         case "$1" in
             --encryption-secret) [ "$#" -ge 2 ] || fail "--encryption-secret needs a file"; secret=$2; shift ;;
@@ -437,6 +439,8 @@ cmd_restore() {
     given=$dir
     dir=$(readlink -f "$given") || fail "no such directory: $given"
     [ -d "$dir" ] || fail "no such directory: $given"
+    # The path is written into the marker and into the commands this prints.
+    [[ ! "$dir" =~ [[:cntrl:]] ]] || fail "the backup directory's path has a line break or another control character in it; rename it"
     if [ -n "$secret" ]; then
         { [ -f "$secret" ] && [ -s "$secret" ]; } || fail "the encryption secret file $secret does not exist or is empty"
         secret=$(readlink -f "$secret")
@@ -456,9 +460,11 @@ cmd_restore() {
     [ -n "$newest" ] || fail "could not read which version made the backup in $dir; nothing was changed"
     [ "$newest" -le "$known" ] || fail "the backup was made by a newer version of Open Compliance (migration $newest; this server knows up to $known). Run sudo opencompliance update VERSION to that version first; nothing was changed"
 
-    if [ -e "$RESTORE_MARKER" ]; then
-        # An earlier attempt stopped. The database holds its unchecked copy, so there is nothing new
-        # to back up; what that attempt kept of this server's own stays the way back.
+    if [ "$(marker_value deleted)" = yes ]; then
+        # An earlier attempt stopped after it had deleted. The database holds its unchecked copy, so
+        # there is nothing new to back up; what that attempt kept of this server's own stays the way
+        # back. An attempt that stopped before it deleted anything left the server's own records
+        # in place, and they are backed up below like any others.
         RESTORE_OWN_BACKUP=$(marker_value own-backup)
         RESTORE_OWN_SECRET=$(marker_value own-secret)
         log "an earlier restore did not finish; going on from it"
@@ -473,11 +479,16 @@ cmd_restore() {
     # The backup must still be whole now, after the one taken above.
     problem=$(backup_files_problem "$dir" 2>&1) || fail "$problem"
 
+    # The marker goes first, so no backup or update starts between it and the deletion.
     trap restore_stopped EXIT
     write_restore_marker
 
     log "deleting this server's database and evidence files"
     compose down -v --remove-orphans
+    # Said only once it is true: a retry that does not read this checks for records of this
+    # server's own again, and backs them up, before it deletes.
+    RESTORE_DELETING=1
+    write_restore_marker
     compose up -d --wait db
     mapfile -t args < <(compose_file_args)
     log "restoring $dir"
@@ -529,6 +540,7 @@ cmd_restore() {
         log "This server's earlier records are in $RESTORE_OWN_BACKUP"
         log "Copy it off the server if you want to keep it: the nightly backups keep only the newest $KEEP_LOCAL_BACKUPS."
     fi
+    [ -z "$RESTORE_OWN_SECRET" ] || log "This server's earlier encryption secret is kept as $RESTORE_OWN_SECRET"
     log "Next:"
     log "  1. Everyone signs in again. For an administrator: sudo opencompliance sign-in-code"
     log "     They give other members a new link under Settings > Members."

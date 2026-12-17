@@ -638,7 +638,6 @@ main() {
     flock 9
     load_config
     prepare_data_disk
-    refuse_unfinished_restore
     ensure_swap
     install_packages
     open_host_firewall
@@ -656,12 +655,15 @@ main() {
     readable_checkout
     write_compose_env
     install_units
+    # On a replaced server the data disk can hold an unfinished restore. Everything up to here is
+    # still installed, the opencompliance command included, so the restore can be finished.
     local started=true
-    start_stack || started=false
+    if [ -e "$RESTORE_MARKER" ]; then started=unfinished; else start_stack || started=false; fi
     # Certificates come from certbot on port 80, which needs no running stack.
     /usr/local/bin/opencompliance certs || log "Let's Encrypt is not ready yet; the server retries every 15 minutes"
     # Started only now, so a retry never runs while the stack is still starting.
     systemctl enable --quiet --now opencompliance-certs.timer
+    [ "$started" != unfinished ] || refuse_unfinished_restore
     [ "$started" = true ] || fail "Open Compliance did not start; see sudo opencompliance logs"
     announce
 }
