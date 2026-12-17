@@ -27,6 +27,15 @@ export type AreaNavProps = {
 };
 
 /**
+ * The tab a member last activated, by its address. A tab that opens another screen of the same page takes the row down
+ * with it, and the browser then drops focus to the document: the row that mounts with that tab current takes focus
+ * back, so the keyboard stays on the tabs. Only for a short moment after the click, and only while nothing else has
+ * taken focus.
+ */
+let activatedTab: { href: string; at: number } | undefined;
+const ACTIVATED_TAB_WINDOW_MS = 4000;
+
+/**
  * Shared horizontal area navigation strip for sibling views (`Privacy`, `Connectors`, `Evidence`,
  * and non-ISO framework packs).
  *
@@ -74,6 +83,17 @@ export function AreaNav({
     };
   }, [hasTabs, tabIds]);
 
+  const currentHref = items.find((item) => item.id === currentId)?.href;
+  useLayoutEffect(() => {
+    const activated = activatedTab;
+    if (!activated || activated.href !== currentHref) return;
+    activatedTab = undefined;
+    if (performance.now() - activated.at > ACTIVATED_TAB_WINDOW_MS) return;
+    const focused = document.activeElement;
+    if (focused && focused !== document.body) return;
+    navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.focus({ preventScroll: true });
+  }, [currentHref]);
+
   if (!hasTabs) return null;
 
   return (
@@ -92,11 +112,13 @@ export function AreaNav({
                 className="oc-area-nav-link"
                 data-tab-value={item.id}
                 aria-current={isCurrent ? "page" : undefined}
-                onClick={onSelect ? (event: MouseEvent<HTMLAnchorElement>) => {
+                onClick={(event: MouseEvent<HTMLAnchorElement>) => {
                   if (!isPlainLinkClick(event)) return;
+                  activatedTab = { href: item.href, at: performance.now() };
+                  if (!onSelect) return;
                   event.preventDefault();
                   onSelect(item.id);
-                } : undefined}
+                }}
               >
                 {item.label}
                 {item.endContent !== undefined && item.endContent !== null && <>{" "}{formatFigure(item.endContent)}</>}
