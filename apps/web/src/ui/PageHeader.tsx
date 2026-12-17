@@ -189,10 +189,10 @@ export function PageHeader({
       {(arranged.lead.length > 0 || arranged.secondaries.length > 0 || arranged.primary.length > 0) && (
         <HStack gap={2} vAlign="center" wrap="wrap">
           {arranged.lead.map((node, index) => (
-            <StackItem key={`lead-${index}`} size="fill"><HStack gap={2} wrap="wrap">{node}</HStack></StackItem>
+            <StackItem key={`lead-${index}`} size="fill" className="oc-header-line-item"><HStack gap={2} wrap="wrap">{node}</HStack></StackItem>
           ))}
-          {arranged.secondaries.map((node, index) => <StackItem key={`secondary-${index}`} size="fill">{node}</StackItem>)}
-          {arranged.primary.map((node, index) => <StackItem key={`primary-${index}`} size="fill">{node}</StackItem>)}
+          {arranged.secondaries.map((node, index) => <StackItem key={`secondary-${index}`} size="fill" className="oc-header-line-item">{node}</StackItem>)}
+          {arranged.primary.map((node, index) => <StackItem key={`primary-${index}`} size="fill" className="oc-header-line-item">{node}</StackItem>)}
         </HStack>
       )}
     </VStack>
