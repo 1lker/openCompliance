@@ -238,6 +238,12 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           />
         )}
         date={<RowDate asset={asset} />}
+        columns={[
+          { key: "source", size: "time", content: <InlineFacts items={sourceFacts(asset)} /> },
+          { key: "owner", size: "text", content: asset.owner ? personInSentence(asset.owner) : asset.provider === "aws" ? inventory("awsInventory.unassigned") : <PersonFact person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} /> },
+          { key: "scope", size: "time", content: scopeText(asset) },
+          { key: "date", size: "date", content: <RowDate asset={asset} /> },
+        ]}
       />
     ),
   }];
