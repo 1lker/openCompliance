@@ -129,7 +129,12 @@ fn expected_media(entry: &Entry) -> Option<&'static str> {
 }
 
 pub(super) fn load(directory: &Path, limits: &DocumentLimits) -> io::Result<Pack> {
-    let directory = directory.canonicalize()?;
+    let directory = directory.canonicalize().map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("demo pack directory {}: {error}", directory.display()),
+        )
+    })?;
     let root = rustix::fs::open(
         &directory,
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
@@ -208,9 +213,9 @@ pub(super) fn load(directory: &Path, limits: &DocumentLimits) -> io::Result<Pack
             .map_err(|error| invalid(&format!("{label} ({}): {error}", entry.output)))?;
         total = total
             .checked_add(bytes.len())
-            .ok_or_else(|| invalid("total size overflow"))?;
+            .ok_or_else(|| invalid(&format!("{label}: total size overflow")))?;
         if total > MAX_TOTAL {
-            return Err(invalid("total size limit exceeded"));
+            return Err(invalid(&format!("{label}: total size limit exceeded")));
         }
         let verified = evidence_documents::verify_import_file(limits, &entry.output, &bytes)
             .map_err(|_| {
