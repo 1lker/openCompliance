@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
+import { vendorSection, type SectionName } from "./sections";
 import { sessionScopeKey } from "../shared/access";
 import {
   encodeReviewQuestionAnswers,
@@ -13,6 +14,8 @@ import {
 /** Query keys of the vendor register, all scoped to the signed-in session. */
 export const vendorKeys = {
   all: (access: WorkspaceAccess) => ["vendors", ...sessionScopeKey(access)] as const,
+  section: (access: WorkspaceAccess, id: string, section: SectionName) =>
+    [...vendorKeys.all(access), "section", id, section] as const,
   switcher: (access: WorkspaceAccess, search: string) =>
     [...vendorKeys.all(access), "record-switcher", search] as const,
   catalog: (access: WorkspaceAccess) => [...vendorKeys.all(access), "catalog"] as const,
@@ -75,5 +78,12 @@ export function vendorQuestionnaireDraftQuery(access: WorkspaceAccess, vendorId:
     staleTime: 0,
     refetchOnMount: "always",
     refetchOnWindowFocus: false,
+  });
+}
+
+export function vendorSectionQuery(access: WorkspaceAccess, id: string, section: SectionName) {
+  return queryOptions({
+    queryKey: vendorKeys.section(access, id, section),
+    queryFn: ({ signal }) => vendorSection(access, id, section, signal),
   });
 }

@@ -4,7 +4,9 @@ import { isProgramRecordId } from "../program-scope/transport";
 import { hrefForViewSearch } from "../routes/paths";
 import type { VendorSort, VendorStatus, VendorTier, VendorView } from "./transport";
 
-export type VendorTab = "reviews" | "details" | "signals" | "history" | "comments";
+import { sectionNames, type SectionName } from "./sections";
+
+export type VendorTab = SectionName | "reviews" | "details" | "signals" | "history" | "comments";
 
 /** The tier filter value for vendors whose tier questions have not been answered yet. */
 export const NO_TIER = "none";
@@ -42,7 +44,7 @@ export interface VendorRoute {
   item: string | null;
 }
 
-const tabs: readonly VendorTab[] = ["reviews", "details", "signals", "history", "comments"];
+const tabs: readonly VendorTab[] = ["reviews", "details", "signals", ...sectionNames, "history", "comments"];
 const PEEK_PREFIX = "vendor:";
 
 function listOf(params: URLSearchParams, key: string): string[] {
