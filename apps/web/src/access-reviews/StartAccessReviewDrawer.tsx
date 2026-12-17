@@ -23,7 +23,7 @@ import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
-import { ContentStack, InlineRow, TightStack, Tile } from "../ui/layout";
+import { ContentStack, FilterBar, InlineRow, TightStack, Tile } from "../ui/layout";
 import { CONNECTOR_HEALTH_FORMS, ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { COVERAGE_FORMS, CoverageText } from "../ui/status/CoverageText";
 import { Mark } from "../ui/marks/Mark";
@@ -73,6 +73,7 @@ export default function StartAccessReviewDrawer({
   const { t } = useTranslation("access-reviews");
   const [systemName, setSystemName] = useState("");
   const [source, setSource] = useState<AccessReviewSource>("connected");
+  const [systemQuery, setSystemQuery] = useState("");
   const [providers, setProviders] = useState<string[]>([]);
   const [failed, setFailed] = useState<string[]>([]);
   const [file, setFile] = useState<File | null>(null);
@@ -84,6 +85,9 @@ export default function StartAccessReviewDrawer({
   });
   const empty = source === "connected" && !inventory.isError && inventory.data?.length === 0;
   const retryInventory = source === "connected" && inventory.isError;
+  const searchable = (inventory.data?.length ?? 0) > 8;
+  const query = searchable ? systemQuery.trim().toLocaleLowerCase() : "";
+  const visible = inventory.data?.filter(({ provider }) => systemLabel(provider).toLocaleLowerCase().includes(query));
   const [pasted, setPasted] = useState("");
   const [sourceNote, setSourceNote] = useState("");
   const [reviewer, setReviewer] = useState("");
@@ -244,6 +248,14 @@ export default function StartAccessReviewDrawer({
       {source === "workspace_members" && (
         <Text color="secondary">{t("memberHint")}</Text>
       )}
+      {source === "connected" && searchable && !retryInventory && (
+        <FilterBar label={t("searchSystems")} count={providers.length ? t("selectedSystems", {
+          count: providers.length, formattedCount: formatCount(providers.length),
+        }) : undefined}>
+          <TextInput type="search" startIcon="search" label={t("searchSystems")} isLabelHidden
+            placeholder={t("searchSystems")} value={systemQuery} onChange={setSystemQuery} isDisabled={busy} />
+        </FilterBar>
+      )}
       {empty || retryInventory ? (
         <Tile>
           <ContentStack>
@@ -263,17 +275,25 @@ export default function StartAccessReviewDrawer({
             )}
           </ContentStack>
         </Tile>
+      ) : source === "connected" && visible?.length === 0 ? (
+        <Text color="secondary">{t("noMatchingSystems")}</Text>
       ) : source === "connected" && (
         <CheckboxList
           label={t("connected")} value={providers} isDisabled={busy}
           description={t("systemsHint")}
           status={status("accounts")}
-          onChange={(ids) => { setProviders(ids); setFailed([]); setError(""); setProblems({}); }}
+          onChange={(ids) => {
+            const hidden = providers.filter((id) => !visible?.some((item) => item.provider === id));
+            setProviders([...new Set([...hidden, ...ids])]);
+            setFailed([]);
+            setError("");
+            setProblems({});
+          }}
         >
           {inventory.isPending && systems.map((id) => (
             <CheckboxListItem key={id} value={id} label={systemLabel(id)} isLoading />
           ))}
-          {inventory.data?.map(({ provider: id, health, coverage }) => {
+          {visible?.map(({ provider: id, health, coverage }) => {
             const lastRun = coverage === "complete" ? "collected" : coverage === "incomplete" ? "partly_collected" : "not_started";
             return (
               <CheckboxListItem key={id} value={id} aria-label={systemLabel(id)}
