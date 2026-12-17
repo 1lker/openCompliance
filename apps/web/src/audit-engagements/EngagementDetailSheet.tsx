@@ -1614,7 +1614,7 @@ export function EngagementDetailSheet({
     || (engagement.assuranceChanges && engagement.assuranceChanges.length > 0)
     || hasIsoSoaSection
     || hasRiskSnapshotsSection
-    || hasResponsibilitiesSection
+    || responsibilitiesShared
     || pinnedStatement
     || Boolean(detail.githubWindowSample),
   );
@@ -1622,6 +1622,7 @@ export function EngagementDetailSheet({
   const hasProcessingExports = canReadPinned && processingExports.exports.length > 0;
   const hasGovernanceSection = Boolean(
     hasPinnedPoliciesOrScope
+    || hasResponsibilitiesSection
     || hasProcessingExports
     || hasContinuitySection
     || hasGitHubWindowSection,

@@ -774,6 +774,23 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
             .len(),
         1
     );
+    // A holder whose access ended holds nothing from then on, though no change was recorded.
+    let (s, gone) = req(
+        &app,
+        Method::POST,
+        "/api/members/approver/deactivate",
+        &operator,
+        Some(json!({"workspaceId": workspace, "memberId": "operator", "requestId": "approver-left"})),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{gone}");
+    let (s, read) = req(&app, Method::GET, &shared_path, &auditor, None).await;
+    assert_eq!(s, StatusCode::OK, "{read}");
+    assert_eq!(privacy(&read), Value::Null);
+    let changes = &read["responsibilities"]["changes"];
+    assert_eq!(changes.as_array().unwrap().len(), 2, "{changes}");
+    assert_eq!(changes[0]["previousHolder"]["id"], "approver");
+    assert_eq!(changes[0]["holder"], Value::Null);
     let (s, refused) = req(&app, Method::DELETE, &shared_path, &auditor, None).await;
     assert_eq!(s, StatusCode::FORBIDDEN, "{refused}");
     for stranger in [&outsider, &foreign_reviewer] {

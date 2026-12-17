@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -31,16 +31,12 @@ export function useDefaultAssignee(access: WorkspaceAccess, controlId: string | 
     queryFn: ({ signal }) => readEvidenceRequestDefault(access, controlId ?? "", withRequestTimeout(signal)),
     retry: false,
     staleTime: 0,
+    // A refetch while the form is open would empty the field until it answers.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
   const suggestion: DefaultAssignee | null = controlId !== undefined && query.isSuccess && !query.isFetching ? query.data : null;
   const [chosen, setChosen] = useState<string | undefined>(undefined);
-  // A new control starts over: what was chosen for another control says nothing about this one.
-  const control = useRef(controlId);
-  useEffect(() => {
-    if (control.current === controlId) return;
-    control.current = controlId;
-    setChosen(undefined);
-  }, [controlId]);
   const assigneeMemberId = chosen ?? suggestion?.memberId ?? "";
   const showsDefault = suggestion !== null && assigneeMemberId === suggestion.memberId;
   return {
