@@ -1,0 +1,2 @@
+square	hover	fill+shadow	ul.astryx-list.oc-rows[role=list] > li.astryx-item.astryx-list-item	radii=0px	inset=0/583	628x37	f002-square-1440-dark.png	1440-dark /tests?show=all > first row (/tests?show=all&peek=test%3Agithub.change-approval)
+square,text-on-fill-edge	hover	fill	ul.astryx-list.oc-rows[role=list] > li.astryx-item.astryx-list-item	radii=0px	inset=0/574	628x37	f001-square-1440-dark.png	1440-dark /tests?show=all > first row (/tests?show=all&peek=test%3Agithub.change-approval)

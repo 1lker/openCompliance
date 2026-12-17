@@ -1,0 +1,7 @@
+odd-radius	focus	ring	div.oc-home-summary-tile > a.astryx-link	radii=11px	inset=null/null	155x303	f002-odd-radius-360-light.png	360-light /overview
+odd-radius	focus	ring	li.oc-area-nav-item > a.oc-area-nav-link	radii=5px	inset=null/null	56x26	f007-odd-radius-360-light.png	360-light /access-reviews
+square-ring	focus	ring	div.astryx-app-shell[data-variant=elevated] > a	radii=0px	inset=null/null	132x44	f001-square-ring-360-light.png	360-light /overview
+square-ring	focus	ring	div.astryx-collapsible > button.astryx-collapsible-trigger	radii=0px	inset=null/null	270x44	f005-square-ring-360-light.png	360-light /evidence > first row (/evidence?check=github-approval-328879a4bbe4f188533f230975002564dd1b6865145e4c6fe7779caab6c79f1f)
+square-ring	focus	ring	div.astryx-collapsible.oc-row-section > button.astryx-collapsible-trigger	radii=0px	inset=null/null	312x44	f003-square-ring-360-light.png	360-light /inbox
+square-ring	focus	ring	nav.astryx-breadcrumbs.oc-breadcrumbs[data-variant=default] > li.astryx-breadcrumb-item[data-variant=default] > a	radii=0px	inset=null/null	55x24	f006-square-ring-360-light.png	360-light /controls > first row (/controls/21)
+square-ring	focus	ring	nav.astryx-breadcrumbs[data-variant=default] > li.astryx-breadcrumb-item[data-variant=default] > a	radii=0px	inset=null/null	49x24	f004-square-ring-360-light.png	360-light /evidence > first row (/evidence?check=github-approval-328879a4bbe4f188533f230975002564dd1b6865145e4c6fe7779caab6c79f1f)

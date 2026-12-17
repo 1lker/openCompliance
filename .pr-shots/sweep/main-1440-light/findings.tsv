@@ -1,0 +1,9 @@
+odd-radius	focus	ring	div.oc-home-summary-tile > a.astryx-link	radii=11px	inset=null/null	280x231	f002-odd-radius-1440-light.png	1440-light /overview
+odd-radius	focus	ring	li.oc-area-nav-item > a.oc-area-nav-link	radii=5px	inset=null/null	56x22	f005-odd-radius-1440-light.png	1440-light /access-reviews
+square	hover	fill+shadow	ul.astryx-list.oc-rows[role=list] > li.astryx-item.astryx-list-item	radii=0px	inset=0/583	628x37	f009-square-1440-light.png	1440-light /tests?show=all > first row (/tests?show=all&peek=test%3Agithub.change-approval)
+square,text-on-fill-edge	hover	fill	ul.astryx-list.oc-rows[role=list] > li.astryx-item.astryx-list-item	radii=0px	inset=0/574	628x37	f007-square-1440-light.png	1440-light /tests?show=all > first row (/tests?show=all&peek=test%3Agithub.change-approval)
+square-ring	focus	ring	div.astryx-collapsible > button.astryx-collapsible-trigger	radii=0px	inset=null/null	467x17	f004-square-ring-1440-light.png	1440-light /evidence
+square-ring	focus	ring	div.astryx-collapsible.oc-row-section > button.astryx-collapsible-trigger	radii=0px	inset=null/null	1126x37	f003-square-ring-1440-light.png	1440-light /inbox
+square-ring	focus	ring	nav.astryx-breadcrumbs.oc-breadcrumbs[data-variant=default] > li.astryx-breadcrumb-item[data-variant=default] > a	radii=0px	inset=null/null	80x28	f006-square-ring-1440-light.png	1440-light /iso-27001
+square-ring	focus	ring	nav.oc-sb > button.oc-sb-rail	radii=0px	inset=null/null	16x1000	f001-square-ring-1440-light.png	1440-light /overview
+square-ring	focus	ring	ul.astryx-list.oc-rows[role=list] > li.astryx-item.astryx-list-item	radii=0px	inset=null/null	628x37	f008-square-ring-1440-light.png	1440-light /tests?show=all > first row (/tests?show=all&peek=test%3Agithub.change-approval)

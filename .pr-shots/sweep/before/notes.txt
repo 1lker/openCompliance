@@ -1,0 +1,3 @@
+a-tests-peek-record-sections-hover-runs-1440.png: url after click: /tests?show=all&peek=test%3Agithub.change-approval
+a-tests-peek-record-sections-hover-runs-360.png: url after click: /tests?rule=github.change-approval&show=all
+a at 360: the first row opens the record page, not a peek, so there is no Record sections card; the shot shows the record page.
