@@ -2,6 +2,7 @@
 
 <p align="center">
   Open-source, self-hosted compliance automation for SOC 2, ISO 27001, GDPR and 26 more frameworks.<br>
+  <a href="https://compliance.secoa.ai"><strong>Live demo</strong></a> ·
   <a href="https://secoa.ai"><strong>Website</strong></a> ·
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#deploy-to-your-cloud"><strong>Deploy to your cloud</strong></a> ·
@@ -14,6 +15,12 @@
       <source media="(prefers-color-scheme: dark)" srcset="docs/images/banner-dark.png">
       <img src="docs/images/banner-light.png" alt="Open Compliance: compliance, automated, on your own servers. 29 frameworks, 42 connectors, self-hosted, Apache 2.0. Screens of Frameworks, Controls and Evidence." width="100%">
     </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://compliance.secoa.ai">
+    <img src="docs/images/demo.gif" alt="A 70-second tour of the live demo: install with Docker Compose, Home, adding a framework, controls, connectors, an AWS connector's tests, evidence and the public Trust Center." width="100%">
   </a>
 </p>
 
@@ -155,7 +162,7 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The first start prints a on
 docker compose logs app | grep -A1 "no administrator yet"
 ```
 
-Want to look around first? Start the demo workspace with synthetic data on port 3001, with the same password variable set:
+Want to look around first? Open the [live demo](https://compliance.secoa.ai): a read-only workspace with fictional records where you pick a role and click through every page. Or start the demo workspace with synthetic data on port 3001, with the same password variable set:
 
 ```sh
 OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.image.yaml -f compose.demo.yaml up -d
