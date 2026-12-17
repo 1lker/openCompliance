@@ -839,6 +839,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         ref={observeContainer}
         className="oc-whole-times oc-register-table"
         data-oc-kind={kind}
+        data-oc-column-headers={hidesHeaderRow || hidesHeaderLabel ? undefined : "true"}
         data-oc-gutter-selection={gutterSelection ? "true" : undefined}
         data-oc-select-all-only={hidesHeaderLabel ? "true" : undefined}
         data-oc-row-hover={hasHover ? "true" : undefined}
