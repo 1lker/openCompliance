@@ -178,6 +178,11 @@ export function FindingsList({
           meta={<InlineFacts items={[tester, owner]} />}
           date={<><Trans ns="audit-review" i18nKey="createdOn" components={{ date: <DateText value={finding.createdAt} /> }} /></>}
           metaTitle={people.length > 0 ? people.join(", ") : undefined}
+          columns={[
+            { key: "tester", size: "text", content: tester },
+            { key: "owner", size: "text", content: owner },
+            { key: "created", size: "date", content: <Trans ns="audit-review" i18nKey="createdOn" components={{ date: <DateText value={finding.createdAt} /> }} /> },
+          ]}
         />
       );
     },

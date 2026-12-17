@@ -383,6 +383,12 @@ export function DataSubjectRequestsPage({
         )}
         date={<DsrDeadlineFact request={row} />}
         note={dsrSummaryMatch(row.summary, filters.search) ?? undefined}
+        columns={[
+          { key: "owner", size: "person", content: <PersonFact person={row.owner} /> },
+          { key: "verification", size: "text", content: isIdentityVerifiedForAcceptance(row.identityVerificationStatus) ? undefined : <DsrVerificationFact status={row.identityVerificationStatus} closed={isDsrClosed(row)} /> },
+          { key: "received", size: "date", content: <Trans ns="privacy" i18nKey="dsr.receivedDate" components={{ date: <DateText value={row.receivedOn} /> }} /> },
+          { key: "deadline", size: "date", content: <DsrDeadlineFact request={row} /> },
+        ]}
       />
     ),
   }];

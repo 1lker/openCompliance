@@ -256,6 +256,12 @@ export default function PeopleList({
             </Link>
           )}
           status={sectioned ? undefined : <PersonState person={person} />}
+          columns={[
+            { key: "department", size: "text", content: person.department ?? person.email },
+            { key: "role", size: "short", content: person.memberRole ? roleLabels[person.memberRole] : null },
+            { key: "source", size: "short", content: sourceLabels[person.source] },
+            { key: "asked", size: "text", content: asked.length > 0 ? <InlineFacts items={asked} /> : undefined },
+          ]}
           meta={<InlineFacts items={[
             person.department ?? person.email,
             person.memberRole ? roleLabels[person.memberRole] : null,

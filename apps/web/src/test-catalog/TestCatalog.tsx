@@ -520,6 +520,15 @@ function CatalogList({
               </Mark>
             )}
             status={<NarrowEntryState entry={entry} reviewer={reviewer} />}
+            statusSize="long"
+            columns={[
+              { key: "source", size: "text", content: source },
+              { key: "owner", size: "person", content: ownerText(entry) },
+              { key: "supports", size: "reference", content: supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) },
+              { key: "cadence", size: "text", content: reason ? <Text type="supporting" color="primary">{reason}</Text> : disabled ? undefined : cadenceText(entry.cadence, reviewer) },
+              { key: "threads", size: "short", content: openThreadsFact(openThreads?.get(entry.ruleId)) },
+              { key: "run", size: "date", content: <LastCompleteRunFact entry={entry} /> },
+            ]}
             meta={(
               <InlineFacts
                 items={reason ? [

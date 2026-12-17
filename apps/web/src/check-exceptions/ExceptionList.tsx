@@ -68,6 +68,10 @@ const columns: TableColumn<ExceptionListRow>[] = [{
         meta={<InlineFacts items={facts} />}
         metaTitle={facts.join(", ")}
         date={dateLabel && row.state !== "expired" ? <>{dateLabel} <DateText value={row.expiresAt} withTime="whenSet" /></> : undefined}
+        columns={[
+          { key: "facts", size: "time", content: <InlineFacts items={facts} /> },
+          { key: "date", size: "time", content: dateLabel && row.state !== "expired" ? <>{dateLabel} <DateText value={row.expiresAt} withTime="whenSet" /></> : undefined },
+        ]}
       />
     );
   },

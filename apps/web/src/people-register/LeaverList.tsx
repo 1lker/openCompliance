@@ -127,6 +127,13 @@ export default function LeaverList({
           </Link>
         )}
         status={<OffboardingStatus entry={record} />}
+        statusSize="long"
+        columns={[
+          { key: "left", size: "date", content: <>{t("leaverList.left")} <DateText value={record.leftOn} /></> },
+          { key: "email", size: "text", content: record.person.email },
+          { key: "department", size: "text", content: record.person.department },
+          { key: "progress", size: "text", content: leaverProgress(record) },
+        ]}
         meta={<InlineFacts items={[
           <Fragment key="left">{t("leaverList.left")} <DateText value={record.leftOn} /></Fragment>,
           record.person.email,

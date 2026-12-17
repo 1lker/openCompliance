@@ -344,6 +344,11 @@ export default function ProcessingActivitiesPage({
         status={activity.status === "retired"
           ? <ActivityLifecycleText status="retired" />
           : <DpiaStatusText status={activity.dpiaStatus} stale={activity.dpiaScreeningStale} />}
+        statusSize="long"
+        columns={[
+          { key: "facts", size: "time", content: <InlineFacts items={activityMeta(activity)} /> },
+          { key: "review", size: "date", content: <ActivityReviewFact activity={activity} /> },
+        ]}
         meta={<InlineFacts items={activityMeta(activity)} />}
         date={<ActivityReviewFact activity={activity} />}
         menu={(

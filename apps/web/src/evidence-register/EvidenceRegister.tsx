@@ -660,6 +660,10 @@ export default function EvidenceRegister({ access, search, onNavigateSearch, onA
               ? <MoreMenu label={t("evidence.moreActionsFor", { prompt: request.prompt })} alignment="end" items={items} />
               : undefined}
             keepsMenuSlot
+            columns={[
+              { key: "facts", size: "time", content: <InlineFacts items={requestMetaItems(request, openThreads?.get(request.id))} /> },
+              { key: "due", size: "date", content: <DueFact request={request} /> },
+            ]}
           />
         );
       },

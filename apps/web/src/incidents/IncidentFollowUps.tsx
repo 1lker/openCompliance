@@ -189,6 +189,11 @@ export default function IncidentFollowUps({
             items={[{ id: "complete", label: t("markCompleted"), onClick: () => setCompleting(item) }]}
           />
         ) : undefined}
+        columns={[
+          { key: "incident", size: "time", content: <><MachineText as="span" type="supporting">{item.incidentReference}</MachineText> {item.incidentTitle}</> },
+          { key: "owner", size: "person", content: personFact(item.owner, [], item.ownerActive ? undefined : false) },
+          { key: "date", size: "date", content: item.status === "open" ? <DueText date={item.dueOn} state={item.overdue ? "overdue" : "none"} prefix={t("due")} size="supporting" /> : item.completedAt ? <Trans ns="incidents-actions-registers" i18nKey="completed" components={{ date: <DateText value={item.completedAt} /> }} /> : undefined },
+        ]}
       />
     ),
   }];

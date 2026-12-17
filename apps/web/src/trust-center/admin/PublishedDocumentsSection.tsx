@@ -93,6 +93,13 @@ export default function PublishedDocumentsSection({
           </Link>
         )}
         status={<TrustStatus kind="trust_center_document" state={item.status} />}
+        columns={[
+          { key: "access", size: "short", content: item.access === "on_request" ? t("document.request") : undefined },
+          { key: "file", size: "text", content: <bdi>{item.fileName}</bdi> },
+          { key: "version", size: "short", content: t("document.number", { version: formatCount(item.documentVersion) }) },
+          { key: "published", size: "date", content: <>{t("filter.published")} <DateText value={item.publishedAt} /></> },
+          { key: "downloads", size: "short", content: item.downloadCount > 0 ? t("totals.downloads", { count: item.downloadCount, number: formatCount(item.downloadCount) }) : undefined },
+        ]}
         meta={(
           <InlineFacts
             items={compact ? [
