@@ -19,7 +19,7 @@ author: Open Compliance
 
 - Review histories for pull requests #720, #712 and #532.
 - Repository and hosting access decisions, plus registry membership export.
-- Ruleset and code ownership in force at fieldwork.
+- Draft ruleset for when the repository is public, and code ownership at fieldwork.
 
 # Missing evidence
 
