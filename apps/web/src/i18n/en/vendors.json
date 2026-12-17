@@ -270,6 +270,7 @@
   "offboard": "Offboard",
   "loadingVendor": "Loading vendor",
   "vendorSummary": "Vendor summary",
+  "reviewNotInRecent": "The linked review is not among this vendor’s recent reviews.",
   "vendorRefreshFailed": "The vendor could not be refreshed.",
   "showingTheLastLoadedRecord": "Showing the last loaded record.",
   "vendorStatus": "Vendor status",

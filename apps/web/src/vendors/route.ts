@@ -42,6 +42,8 @@ export interface VendorRoute {
   questionnaire: boolean;
   /** The remediation item of a finding to bring into view on the reviews tab. */
   item: string | null;
+  /** A review linked from the risk register. */
+  reviewId?: string | null;
 }
 
 const tabs: readonly VendorTab[] = ["reviews", "details", "signals", ...sectionNames, "history", "comments"];
@@ -78,6 +80,7 @@ export function parseVendorRoute(search: string): VendorRoute {
   const rawTab = params.get("tab");
   const before = params.get("before");
   const vendorId = params.get("vendor");
+  const reviewId = params.get("review");
   const questionnaire = vendorId !== null && rawTab === "questionnaire";
   const view: VendorView = params.get("list") === "subprocessors" ? "subprocessors" : "all";
   const sort = parseSort(params.get("sort"));
@@ -96,6 +99,7 @@ export function parseVendorRoute(search: string): VendorRoute {
     vendorId,
     tab: tabs.includes(rawTab as VendorTab) ? rawTab as VendorTab : "reviews",
     questionnaire,
+    reviewId: !questionnaire && !params.get("item") && isProgramRecordId(reviewId) ? reviewId : null,
     item: questionnaire ? null : params.get("item"),
   };
 }
@@ -118,6 +122,7 @@ export function buildVendorSearch(route: VendorRoute): string {
     if (route.questionnaire) params.set("tab", "questionnaire");
     else if (route.tab !== "reviews") params.set("tab", route.tab);
     else if (route.item) params.set("item", route.item);
+    else if (route.reviewId) params.set("review", route.reviewId);
   } else if (route.peekId) {
     params.set("peek", `${PEEK_PREFIX}${route.peekId}`);
   }
@@ -136,7 +141,7 @@ export function vendorPeekHref(route: VendorRoute, id: string): string {
 
 /** URL of one vendor's full record page (optionally on a named tab), keeping list filters for the breadcrumb. */
 export function vendorRecordHref(route: VendorRoute, id: string, tab: VendorTab = "reviews"): string {
-  return hrefForViewSearch(buildVendorSearch({ ...route, peekId: null, vendorId: id, tab, questionnaire: false, item: null }));
+  return hrefForViewSearch(buildVendorSearch({ ...route, peekId: null, vendorId: id, tab, questionnaire: false, item: null, reviewId: null }));
 }
 
 /** URL of one vendor's dedicated review questionnaire page, keeping list filters for the breadcrumb. */
