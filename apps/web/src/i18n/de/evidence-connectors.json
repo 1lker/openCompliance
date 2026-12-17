@@ -918,7 +918,6 @@
     "onRequest": "Auf Anfrage",
     "latestRun": "Letzter Lauf",
     "testsDetail": "Tests",
-    "exampleResults": "Das jeweils neueste Beispielergebnis der Tests für {{name}}. Öffnen Sie einen Test, um seine Läufe, Einstellungen und die zugehörigen Maßnahmen anzuzeigen.",
     "openOnTests": "Unter „Tests“ öffnen",
     "thisConnectorHasNoBuiltInTest": "Dieser Konnektor hat noch keinen integrierten Test.",
     "enterAWholeNumberFrom1To": "Geben Sie eine ganze Zahl zwischen 1 und {{limit}} ein.",

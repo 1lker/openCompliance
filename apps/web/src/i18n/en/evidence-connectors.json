@@ -918,7 +918,6 @@
     "onRequest": "On request",
     "latestRun": "Latest run",
     "testsDetail": "Tests",
-    "exampleResults": "The latest example result of each {{name}} test. Open a test for its runs, settings and the controls it evidences.",
     "openOnTests": "Open on Tests",
     "thisConnectorHasNoBuiltInTest": "This connector has no built-in test yet.",
     "enterAWholeNumberFrom1To": "Enter a whole number from 1 to {{limit}}.",

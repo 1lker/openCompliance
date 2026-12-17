@@ -11,12 +11,10 @@ export default function GitHubNotSetUp({
   consequence,
   access,
   headingId,
-  exampleInHeader,
 }: {
   consequence: string;
   access: WorkspaceAccess | undefined;
   headingId?: string;
-  exampleInHeader?: boolean;
 }) {
   const pageHeadingId = usePageHeadingId();
   return (
@@ -25,7 +23,6 @@ export default function GitHubNotSetUp({
       labelledBy={headingId ?? pageHeadingId}
       consequence={consequence}
       access={access}
-      exampleInHeader={exampleInHeader}
     />
   );
 }
