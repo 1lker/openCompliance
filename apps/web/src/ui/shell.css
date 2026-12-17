@@ -738,8 +738,14 @@ dialog.oc-command-menu {
   inline-size: 16px;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-inner);
   background: transparent;
   cursor: w-resize;
+}
+
+/* The brand link in the narrow top bar: its keyboard ring takes the inner radius, as every link's does. */
+.astryx-app-shell > a {
+  border-radius: var(--radius-inner);
 }
 
 .oc-sb[data-state="collapsed"] .oc-sb-rail {

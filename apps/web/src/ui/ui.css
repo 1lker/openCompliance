@@ -2991,6 +2991,11 @@ a:has(.oc-break-at-separators) {
   border-radius: var(--radius-inner);
 }
 
+/* A breadcrumb link's keyboard ring is rounded like a link's hover fill, not a square box around the word. */
+.astryx-breadcrumb-item > a {
+  border-radius: var(--radius-inner);
+}
+
 /*
  * No link is underlined: not at rest, not on hover, not on keyboard focus (DESIGN.md 4.10; product owner, 16 Dec 2026).
  * A link reads as a link by where it stands (a title, a row, a card), by its weight (a TextLink is semibold, a cue that
