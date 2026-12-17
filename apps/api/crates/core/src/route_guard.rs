@@ -1228,8 +1228,12 @@ fn page_service(
 
 /// The responses the API compresses for a client that accepts it.
 fn compressible() -> impl Predicate + Send + Sync + 'static {
-    let [zip, pdf, bytes] = SENT_AS_STORED.map(NotForContentType::const_new);
-    DefaultPredicate::new().and(zip).and(pdf).and(bytes)
+    let [zip, pdf, bytes, office] = SENT_AS_STORED.map(NotForContentType::const_new);
+    DefaultPredicate::new()
+        .and(zip)
+        .and(pdf)
+        .and(bytes)
+        .and(office)
 }
 
 async fn api_not_found() -> AppError {
