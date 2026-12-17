@@ -126,8 +126,8 @@ export default function RiskMatrix({ risks, selected, onChange }: {
     if (scores.likelihood && scores.impact && !(scores.residualLikelihood && scores.residualImpact)) withoutResidual += 1;
   }
   const isNarrow = useIsNarrow();
-  // Closed until asked for, or while a cell filters the list; its heading says what matters without a click.
-  const [isOpen, setIsOpen] = useState(selected !== null);
+  // Open when the page opens, so both grids read without a click; folding it also drops a cell's filter.
+  const [isOpen, setIsOpen] = useState(true);
   const [shown, setShown] = useState<Assessment>(selected?.startsWith("residual") ? "residual" : "inherent");
   const unassessed = counts.get("unassessed") ?? 0;
   const unassessedToggle = (

@@ -130,6 +130,8 @@ pub(super) struct Risk {
     pub(super) statement: &'static str,
     pub(super) likelihood: &'static str,
     pub(super) impact: &'static str,
+    /// Likelihood and impact from 1 to 5 once the treatment is in place.
+    pub(super) residual: (i16, i16),
     pub(super) rationale: &'static str,
 }
 
@@ -139,6 +141,7 @@ pub(super) const UNAPPROVED_CHANGE: Risk = Risk {
     statement: "A pull request, a Dependabot bump included, is merged before a code owner other than its author approves its latest commit. Until the repository went public, nothing enforced the review on main.",
     likelihood: "medium",
     impact: "high",
+    residual: (2, 4),
     rationale: "The main branch ruleset in .github/rulesets now requires a code owner approval of the latest commit and the required checks. The change approval check flags any merge without an independent approval.",
 };
 pub(super) const DEPARTED_ACCESS: Risk = Risk {
@@ -147,6 +150,7 @@ pub(super) const DEPARTED_ACCESS: Risk = Risk {
     statement: "Someone who stops contributing keeps write access to the repository, the GHCR package or the Oracle Cloud compartment.",
     likelihood: "low",
     impact: "high",
+    residual: (1, 4),
     rationale: "Review repository collaborators, the OpenComplianceAdmins group and deploy keys every quarter, and remove access that is no longer needed.",
 };
 pub(super) const SUPPLY_CHAIN: Risk = Risk {
@@ -155,6 +159,7 @@ pub(super) const SUPPLY_CHAIN: Risk = Risk {
     statement: "A malicious crate, npm package, base image or Action ends up in the image that self-hosters pull from ghcr.io.",
     likelihood: "medium",
     impact: "high",
+    residual: (2, 5),
     rationale: "Lockfiles, Actions pinned by commit SHA, grouped Dependabot updates, daily OSV and Trivy scans, and a signed build provenance attestation on every release image.",
 };
 pub(super) const KEY_PERSON: Risk = Risk {
@@ -163,6 +168,7 @@ pub(super) const KEY_PERSON: Risk = Risk {
     statement: "Only two code owners can approve and release changes, so an absence stalls security fixes and releases.",
     likelihood: "medium",
     impact: "medium",
+    residual: (2, 3),
     rationale: "Document release and recovery steps in docs/maintainers.md, keep break-glass access for both maintainers, and grow the list of code owners as contributors join.",
 };
 pub(super) const DEMO_EXPOSURE: Risk = Risk {
@@ -171,6 +177,7 @@ pub(super) const DEMO_EXPOSURE: Risk = Risk {
     statement: "A visitor or a maintainer enters real evidence or personal data into the public demo, where anyone can read it.",
     likelihood: "low",
     impact: "medium",
+    residual: (1, 2),
     rationale: "The public demo runs read-only with demo data on its own VM, separate from the maintainers' own workspace, and resets with every rebuild.",
 };
 
@@ -291,6 +298,8 @@ pub(super) fn risk_body(risk: &Risk) -> Value {
         "riskStatement": risk.statement,
         "likelihood": risk.likelihood,
         "impact": risk.impact,
+        "residualLikelihoodScore": risk.residual.0,
+        "residualImpactScore": risk.residual.1,
         "treatment": { "strategy": "mitigate", "rationale": risk.rationale },
     })
 }
