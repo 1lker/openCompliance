@@ -107,6 +107,8 @@
     "stillActive": "Hâlâ etkin",
     "awaitingCompletion": "Tamamlanması bekleniyor",
     "unverifiedRemoval": "Doğrulanmadı: Henüz hiçbir tam çalıştırmada bu kişi listelenmedi",
+    "unverifiedSystems_one": "{{value}} bağlı sistem henüz doğrulanmadı: hiçbir tam çalıştırmada bu kişi listelenmedi",
+    "unverifiedSystems_other": "{{value}} bağlı sistem henüz doğrulanmadı: hiçbir tam çalıştırmada bu kişi listelenmedi",
     "credentialsNotConfirmedRotated": "Kimlik bilgilerinin yenilendiği onaylanmadı",
     "removalNotConfirmed": "Kaldırıldığı onaylanmadı",
     "checklistItem": "Kontrol listesi maddesi",

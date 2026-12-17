@@ -107,6 +107,8 @@
     "stillActive": "Nog actief",
     "awaitingCompletion": "Wacht op voltooiing",
     "unverifiedRemoval": "Niet geverifieerd: deze persoon komt nog niet voor in een volledige uitvoering",
+    "unverifiedSystems_one": "{{value}} verbonden systeem is nog niet geverifieerd: deze persoon komt nog niet voor in een volledige uitvoering",
+    "unverifiedSystems_other": "{{value}} verbonden systemen zijn nog niet geverifieerd: deze persoon komt nog niet voor in een volledige uitvoering",
     "credentialsNotConfirmedRotated": "Rotatie van toegangsgegevens niet bevestigd",
     "removalNotConfirmed": "Verwijdering niet bevestigd",
     "checklistItem": "Checklistpunt",
