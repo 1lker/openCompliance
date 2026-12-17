@@ -170,6 +170,16 @@ fn check_type(e: &BytesStart<'_>, main_part: &str, main_type: &str, found: &mut 
     if name.as_ref() != "Default" && name.as_ref() != "Override" {
         return false;
     }
+    // The root declares the content-types namespace; a child cannot switch namespaces and
+    // still describe an Office package part.
+    for attr in e.attributes() {
+        let Ok(attr) = attr else {
+            return false;
+        };
+        if attr.key.as_ref() == "xmlns" || attr.key.as_ref().starts_with("xmlns:") {
+            return false;
+        }
+    }
     let Some(content_type) = attribute(e, "ContentType") else {
         return false;
     };

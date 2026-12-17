@@ -203,6 +203,15 @@ mod tests {
 
     #[test]
     fn signatures_and_names_decide_the_type() {
+        let exported = crate::document_files::docx::render(
+            &crate::document_files::Document {
+                title: "Evidence".into(),
+                blocks: vec![],
+            },
+            None,
+        )
+        .unwrap();
+        assert!(content_matches(DOCX, &exported));
         for (media, ext, main, main_type) in [
             (
                 DOCX,
@@ -271,6 +280,28 @@ mod tests {
                 &package(
                     &[
                         ("[Content_Types].xml", spoofed.as_bytes()),
+                        (main, b"<root/>")
+                    ],
+                    false
+                )
+            ));
+            let wrong_namespace = types.replace("<Override ", "<Override xmlns=\"urn:other\" ");
+            assert!(!content_matches(
+                media,
+                &package(
+                    &[
+                        ("[Content_Types].xml", wrong_namespace.as_bytes()),
+                        (main, b"<root/>")
+                    ],
+                    false
+                )
+            ));
+            let hidden_macro = types.replace("</Types>", "<Default Extension=\"bin\" ContentType=\"application/vnd.ms-office.vbaProject\"/></Types>");
+            assert!(!content_matches(
+                media,
+                &package(
+                    &[
+                        ("[Content_Types].xml", hidden_macro.as_bytes()),
                         (main, b"<root/>")
                     ],
                     false
