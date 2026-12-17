@@ -5,8 +5,7 @@ author: Open Compliance
 
 # Risk assessment method
 
-**Status:** Synthetic example  
-**Snapshot:** 2026-12-17
+**Status:** Synthetic example · **Snapshot:** 2026-12-17
 
 **Owner:** ilker  
 **Version:** 1.0, 2026-10-15  

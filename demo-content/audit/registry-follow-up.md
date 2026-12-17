@@ -5,8 +5,7 @@ author: Open Compliance
 
 # Registry access evidence follow-up
 
-**Status:** Synthetic example  
-**Snapshot:** 2026-12-17
+**Status:** Synthetic example · **Snapshot:** 2026-12-17
 
 **Reference:** SEC-26-014  
 **Owner:** ilker  

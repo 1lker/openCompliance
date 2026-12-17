@@ -5,8 +5,7 @@ author: Open Compliance
 
 # Board security update: Q4 2026
 
-**Status:** Synthetic example  
-**Snapshot:** 2026-12-17
+**Status:** Synthetic example · **Snapshot:** 2026-12-17
 
 Q4 2026 · Owner: ilker · Discussion material
 

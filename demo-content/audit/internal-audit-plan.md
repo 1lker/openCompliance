@@ -5,8 +5,7 @@ author: Open Compliance
 
 # Annual change and access internal audit plan
 
-**Status:** Synthetic example  
-**Snapshot:** 2026-12-17
+**Status:** Synthetic example · **Snapshot:** 2026-12-17
 
 **Plan date:** 2026-10-20  
 **Owner:** ilker  
@@ -25,6 +24,6 @@ Examine change approvals and write-access reviews for the repository, registry a
 | Access | Q4 repository review, registry export and hosting administrator list | Trace decisions to the list reviewed and identify missing populations. |
 | Follow-up | SEC-26-014 and the access-review reminder action | Check owner, due date and evidence of completion. |
 
-The auditor uses read-only evidence. ilker coordinates access; Caner supplies the registry export. Record missing evidence as a limitation and discuss factual corrections before reporting.
+The auditor uses read-only evidence. ilker coordinates access; Caner supplies the export. Record gaps and discuss factual corrections before reporting.
 
 Synthetic example

@@ -5,8 +5,7 @@ author: Open Compliance
 
 # Corrective action: late access review
 
-**Status:** Synthetic example  
-**Snapshot:** 2026-12-17
+**Status:** Synthetic example · **Snapshot:** 2026-12-17
 
 **Finding:** Quarterly access review completed after its scheduled date  
 **Source:** Annual change and access internal audit  

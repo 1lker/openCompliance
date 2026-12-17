@@ -5,8 +5,7 @@ author: Open Compliance
 
 # Security programme scope statement
 
-**Status:** Synthetic example  
-**Snapshot:** 2026-12-17
+**Status:** Synthetic example · **Snapshot:** 2026-12-17
 
 **Owner:** ilker  
 **Privacy owner and contact:** Caner  

@@ -5,8 +5,7 @@ author: Open Compliance
 
 # Statement of applicability working notes
 
-**Status:** Synthetic example  
-**Snapshot:** 2026-12-17
+**Status:** Synthetic example · **Snapshot:** 2026-12-17
 
 **Owner:** ilker  
 **Prepared:** 2026-11-28  

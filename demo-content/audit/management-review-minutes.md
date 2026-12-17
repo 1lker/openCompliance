@@ -5,8 +5,7 @@ author: Open Compliance
 
 # Q4 project security review minutes
 
-**Status:** Synthetic example  
-**Snapshot:** 2026-12-17
+**Status:** Synthetic example · **Snapshot:** 2026-12-17
 
 **Meeting:** 2026-12-10  
 **Record state:** Draft for completion  

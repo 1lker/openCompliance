@@ -5,8 +5,7 @@ author: Open Compliance
 
 # Change and access audit evidence index
 
-**Status:** Synthetic example  
-**Snapshot:** 2026-12-17
+**Status:** Synthetic example · **Snapshot:** 2026-12-17
 
 **Prepared:** 2026-11-20; updated 2026-12-17  
 **Custodian:** ilker  

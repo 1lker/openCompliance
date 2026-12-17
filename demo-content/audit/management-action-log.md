@@ -5,8 +5,7 @@ author: Open Compliance
 
 # Q4 management action log
 
-**Status:** Synthetic example  
-**Snapshot:** 2026-12-17
+**Status:** Synthetic example · **Snapshot:** 2026-12-17
 
 **Owner:** ilker  
 **Source:** Draft Q4 project security review minutes

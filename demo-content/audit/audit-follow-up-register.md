@@ -5,8 +5,7 @@ author: Open Compliance
 
 # Internal audit follow-up register
 
-**Status:** Synthetic example  
-**Snapshot:** 2026-12-17
+**Status:** Synthetic example · **Snapshot:** 2026-12-17
 
 **Maintained by:** ilker
 
