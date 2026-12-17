@@ -842,7 +842,38 @@ async fn acceptance_5_export_bytes_are_stable_for_same_register_state() {
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_selection() {
-    let f = fixture(None).await;
+    let url = std::env::var(DATABASE).unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run(
+        &url,
+        "privacy_upgrade",
+        |pool| async move {
+            let full = &open_compliance_migrations::MIGRATOR;
+            let mut earlier = sqlx::migrate::Migrator::DEFAULT;
+            earlier.migrations = std::borrow::Cow::Owned(
+                full.migrations
+                    .iter()
+                    .take_while(|m| m.description != "privacy assessments")
+                    .cloned()
+                    .collect(),
+            );
+            assert!(earlier.migrations.len() < full.migrations.len());
+            earlier.run(&pool).await.unwrap();
+            let workspace = access::random_token().unwrap();
+            let app = router(&pool);
+            let operator = sign_in(&pool, &app, &workspace, "priya", Role::Operator).await;
+            let f = Fixture {
+                pool,
+                app,
+                workspace,
+                operator,
+            };
+            upgraded_assessment_flow(f).await;
+        },
+    )
+    .await;
+}
+
+async fn upgraded_assessment_flow(f: Fixture) {
     let _omar = sign_in(&f.pool, &f.app, &f.workspace, "omar", Role::Operator).await;
     sqlx::query(
         "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
@@ -954,6 +985,27 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
     assert_eq!(dpia["activity"]["dpiaStatus"], "completed");
     assert_eq!(dpia["record"]["risks"][0]["id"], risk_id);
 
+    sqlx::query("INSERT INTO vendor_transfer_assessments(workspace_id,vendor_id,vendor_revision,destination,description,mechanism,risks,safeguards,residual_risk,decision,recorded_by_member_id,request_id,request_digest)
+     VALUES ($1,$2,1,'US','Hosted logs','Contract rider','Disclosure','Encryption','Metadata','suspend','priya','prior-transfer',decode(repeat('00',32),'hex'))")
+    .bind(&f.workspace).bind(vendor_id.parse::<i64>().unwrap()).execute(&f.pool).await.unwrap();
+    open_compliance_migrations::MIGRATOR
+        .run(&f.pool)
+        .await
+        .unwrap();
+    let (_, legacy) = call(
+        &f.app,
+        "/api/privacy-assessments?kind=transfer",
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    let original = &legacy["records"][0];
+    assert_eq!(original["fields"]["mechanism"], "Contract rider");
+    assert_eq!(original["fields"]["outcome"], "suspend");
+    assert_eq!(original["fields"]["measures"], "Encryption");
+    assert_eq!(original["fields"]["residualRisk"], "Metadata");
+    assert_eq!(original["activityIds"], json!([]));
+
     // Detail and DPIA list endpoints return the recorded screening and DPIA.
     let (st, detail) = call(
         &f.app,
@@ -1053,8 +1105,8 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
     );
     assert_eq!(old["fields"]["outcome"], "approved_with_measures");
     let version = format!("{register}&id={}", old["id"].as_str().unwrap());
-    let foreign = fixture(None).await;
-    for cookie in [&reviewer_cookie, &foreign.operator] {
+    let foreign = sign_in(&f.pool, &f.app, "foreign", "operator", Role::Operator).await;
+    for cookie in [&reviewer_cookie, &foreign] {
         let missing = raw_request(
             &f.app,
             Method::GET,
@@ -1124,7 +1176,7 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
         call(&f.app, &version, Some(&reviewer_cookie), None).await.0,
         StatusCode::NOT_FOUND
     );
-    let transfer = json!({"workspaceId":f.workspace,"memberId":"priya","kind":"transfer","requestId":"tia1","vendorId":vendor_id,"vendorRevision":1,"activityIds":[a2_id],"fields":{"description":"Support","destination":"US","mechanism":"scc","status":"draft","ownerId":"priya"}});
+    let transfer = json!({"workspaceId":f.workspace,"memberId":"priya","kind":"transfer","requestId":"tia1","previousId":original["id"],"vendorId":vendor_id,"vendorRevision":1,"activityIds":[a2_id],"fields":{"description":"Support","destination":"US","mechanism":"scc","status":"draft","ownerId":"priya"}});
     let (status, saved) = call(
         &f.app,
         "/api/privacy-assessments",
