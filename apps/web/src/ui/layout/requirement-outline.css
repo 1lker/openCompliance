@@ -1,0 +1,214 @@
+/* RequirementOutline (ui/layout/RequirementOutline.tsx): a framework's requirements under their sections. */
+
+.oc-outline {
+  container-type: inline-size;
+  min-inline-size: 0;
+}
+
+.oc-outline ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-outline button {
+  appearance: none;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.oc-outline button:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: calc(-1 * var(--focus-outline-width));
+  border-radius: var(--radius-element);
+}
+
+.oc-outline-code {
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.oc-outline-title {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+/* ── A requirement: its code in a column of its own, its title, its status at the end ── */
+
+.oc-outline-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  column-gap: var(--spacing-3);
+}
+
+.oc-outline-list > li {
+  grid-column: 1 / -1;
+}
+
+.oc-outline-row,
+.oc-outline-line {
+  display: grid;
+  grid-template-columns: subgrid;
+}
+
+.oc-outline-line {
+  grid-column: 1 / -1;
+  align-items: baseline;
+  box-sizing: border-box;
+  min-block-size: var(--size-element-md);
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--radius-element);
+}
+
+.oc-outline button.oc-outline-line:hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-outline button.oc-outline-line[aria-current] {
+  background-color: var(--color-overlay-pressed);
+}
+
+.oc-outline-status {
+  justify-self: end;
+  text-align: end;
+}
+
+/* In a narrow column the code leads the title's first line, and the status sits under them. */
+@container (inline-size < 30rem) {
+  .oc-outline-row,
+  .oc-outline-line {
+    display: block;
+  }
+
+  .oc-outline-line .oc-outline-code {
+    margin-inline-end: var(--spacing-2);
+  }
+
+  .oc-outline-status {
+    display: block;
+    margin-block-start: var(--spacing-1);
+    justify-self: start;
+    text-align: start;
+  }
+
+  .oc-outline button.oc-outline-line {
+    inline-size: 100%;
+  }
+}
+
+/* ── Sections ── */
+
+.oc-outline-head {
+  display: flex;
+  align-items: center;
+  padding-inline-end: var(--spacing-3);
+  border-radius: var(--radius-element);
+}
+
+.oc-outline-head:hover {
+  background-color: var(--color-overlay-hover);
+}
+
+.oc-outline-head[data-current] {
+  background-color: var(--color-overlay-pressed);
+}
+
+.oc-outline button.oc-outline-head-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  min-inline-size: 0;
+  min-block-size: var(--size-element-md);
+  padding: var(--spacing-2) var(--spacing-3);
+}
+
+.oc-outline-head-main > :is(svg, .astryx-icon) {
+  flex: none;
+  align-self: center;
+}
+
+.oc-outline button.oc-outline-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  inline-size: calc(2 * var(--spacing-3) + var(--spacing-4));
+  block-size: var(--size-element-md);
+}
+
+.oc-outline button.oc-outline-toggle + .oc-outline-head-main {
+  padding-inline-start: 0;
+}
+
+/* Top sections carry the strongest line; space, not a rule, sets an open one apart from the next. */
+.oc-outline-section[data-depth="0"][data-open] {
+  padding-block-end: var(--spacing-3);
+}
+
+.oc-outline-section[data-depth="0"] > .oc-outline-head .oc-outline-title {
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-outline-section[data-depth="0"] > .oc-outline-head .oc-outline-code {
+  color: inherit;
+  font-weight: var(--font-weight-semibold);
+}
+
+.oc-outline-section[data-depth="1"] > .oc-outline-head .oc-outline-title {
+  font-weight: var(--font-weight-medium);
+}
+
+/* Deeper sections are quiet labels over their requirements. */
+.oc-outline-section[data-depth="2"] > .oc-outline-head :is(.oc-outline-title, .oc-outline-code) {
+  font-size: var(--oc-text-meta-size);
+  line-height: var(--oc-text-meta-leading);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-secondary);
+}
+
+/* One step in for what a section holds, and only one: the codes carry the rest of the depth. */
+.oc-outline-section[data-depth="1"] > .oc-outline-list,
+.oc-outline-section[data-depth="2"] > .oc-outline-list {
+  padding-inline-start: calc(var(--spacing-3) + var(--spacing-4));
+}
+
+.oc-outline-section[data-depth="1"][data-open] {
+  padding-block-end: var(--spacing-2);
+}
+
+.oc-outline-head-main > .oc-outline-status {
+  flex: none;
+  margin-inline-start: auto;
+}
+
+@container (inline-size < 30rem) {
+  .oc-outline-section[data-depth="1"] > .oc-outline-list,
+  .oc-outline-section[data-depth="2"] > .oc-outline-list {
+    padding-inline-start: var(--spacing-4);
+  }
+
+  .oc-outline button.oc-outline-toggle {
+    inline-size: calc(var(--spacing-3) + var(--spacing-4));
+  }
+
+  .oc-outline button.oc-outline-toggle + .oc-outline-head-main {
+    display: block;
+  }
+
+  .oc-outline-toggle + .oc-outline-head-main .oc-outline-code {
+    margin-inline-end: var(--spacing-2);
+  }
+
+  .oc-outline-head-main > .oc-outline-status {
+    margin-inline-start: 0;
+  }
+}
