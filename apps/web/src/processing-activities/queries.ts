@@ -666,6 +666,7 @@ export function useCreateDpiaRecordMutation(access: WorkspaceAccess) {
       signal?: AbortSignal;
     }) => createDpiaRecord(access, activityId, input, requestId, signal ?? new AbortController().signal),
     onSuccess: ({ activity, record }) => {
+      void queryClient.invalidateQueries({ queryKey: assessmentKeys.options(access), exact: true });
       void queryClient.invalidateQueries({ queryKey: assessmentKeys.pages(access, "dpia") });
       syncActivityCaches(queryClient, access, activity, {
         latestDpia: record,

@@ -15,13 +15,14 @@ import {
   SecurityMeasureControlsPicker,
   useDpiaApprovers,
 } from "../processing-activities/ProcessingActivityLinksPicker";
+import { workspaceHref } from "../routes/paths";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { DateField, toDateValue } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
-import { PageFailure } from "../ui/layout";
+import { ActionLink, PageFailure } from "../ui/layout";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { type Fields, type Harm, type Kind, type Version, useOptions, useSaveAssessment } from "./queries";
@@ -72,6 +73,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
   const signed = draft.status === "approved";
   const harms = draft.harms ?? [];
   const data = options.data;
+  const existingDpia = !transfer && !previous && activities[0] ? data?.primaryDpias[activities[0]] : undefined;
   const countryNames = new Intl.DisplayNames([i18n.language], { type: "region" });
   const choices = (values: string[]) => values.map((value) => ({ value, label: t(`assessment.${value}`) }));
   const names = (values: { id: string; name: string }[]) =>
@@ -97,7 +99,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
   };
 
   async function submit() {
-    if (save.isPending || !data) return;
+    if (save.isPending || !data || existingDpia) return;
     const fields = {
       ...draft,
       approverId: signed && solo ? access.memberId : draft.approverId || null,
@@ -144,6 +146,12 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
       toast.done(t("assessment.saved"));
       saved(id);
     } catch (e) {
+      if (e instanceof ApiError && e.code === "dpia_already_exists") {
+        // Another operator may have started this activity's DPIA while the drawer was open.
+        await options.refetch();
+        setError(t("assessment.exists"));
+        return;
+      }
       setError(
         t(
           e instanceof ApiError && e.code === "dpia_not_required"
@@ -163,10 +171,10 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
       title={previous ? t("assessment.edit") : t(`assessment.new_${kind}`)}
       isDirty={dirty}
       isSubmitting={save.isPending}
-      isSubmitDisabled={!data || options.isError}
+      isSubmitDisabled={!data || options.isError || Boolean(existingDpia)}
       onClose={close}
       onSubmit={() => void submit()}
-      error={error || undefined}
+      error={existingDpia ? undefined : error || undefined}
       cancelLabel={t("actions.cancel")}
       submitLabel={t("assessment.save")}
     >
@@ -186,15 +194,24 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
               hasClear
               label={t("assessment.activity")}
               description={transfer ? undefined : t("assessment.primaryHelp")}
+              status={existingDpia ? { type: "error", message: t("assessment.exists") } : undefined}
               hasSearch
               options={names(data.activities)}
               value={activities[0] ?? null}
               isDisabled={Boolean(previous && !transfer)}
               onChange={(v) => {
+                setError("");
                 setActivities(v ? [v, ...activities.slice(1).filter((id) => id !== v)] : []);
                 setDirty(true);
               }}
             />
+            {existingDpia && (
+              <ActionLink
+                isFlush
+                label={t("assessment.openExisting")}
+                href={workspaceHref("dpias", { record: existingDpia })}
+              />
+            )}
             {!transfer ? (
               <MultiSelector
                 label={t("assessment.additional")}
@@ -369,7 +386,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
             ) : (
               <DpiaApproverPicker
                 approvers={approvers}
-                label={t("assessment.approver")}
+                label={t(signed ? "assessment.approver" : "assessment.proposedApprover")}
                 isRequired={signed}
                 isOptional={!signed}
                 value={draft.approverId ?? ""}

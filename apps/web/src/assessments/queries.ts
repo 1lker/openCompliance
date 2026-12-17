@@ -45,6 +45,7 @@ export function useOptions(access: WorkspaceAccess, enabled: boolean) {
     queryKey: keys.options(access),
     queryFn: ({ signal }) => request<Options>("/options", {}, signal),
     enabled: enabled && canManage(access),
+    staleTime: 0,
   });
 }
 
@@ -66,6 +67,7 @@ export function useSaveAssessment(access: WorkspaceAccess, kind: Kind) {
           : []),
         ...(kind === "dpia" && activity
           ? [
+              client.invalidateQueries({ queryKey: keys.options(access), exact: true }),
               client.invalidateQueries({ queryKey: processingActivityKeys.detail(access, activity) }),
               client.invalidateQueries({ queryKey: processingActivityKeys.lists(access) }),
             ]

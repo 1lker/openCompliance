@@ -269,12 +269,18 @@ pub(super) async fn append(
         .await
         .map_err(errors::database_input);
     }
-    let current = sqlx::query_as::<_,(i64,i32)>("SELECT id,version FROM processing_activity_dpias WHERE workspace_id=$1 AND activity_id=$2 ORDER BY version DESC LIMIT 1",
+    let current = sqlx::query_as::<_, (i64, i32)>(
+        "SELECT id, version FROM processing_activity_dpias
+         WHERE workspace_id=$1 AND activity_id=$2 ORDER BY version DESC LIMIT 1",
     )
     .bind(w)
     .bind(primary)
     .fetch_optional(&mut *db)
-    .await.map_err(errors::database_unavailable)?;
+    .await
+    .map_err(errors::database_unavailable)?;
+    if current.is_some() && previous.is_none() {
+        return Err(conflict(ErrorCode::DpiaAlreadyExists));
+    }
     if current.map(|r| r.0) != previous {
         return Err(conflict(ErrorCode::RevisionChanged));
     }

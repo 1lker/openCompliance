@@ -1197,6 +1197,19 @@ async fn upgraded_assessment_flow(f: Fixture) {
         .bind(&f.workspace).fetch_one(&f.pool).await.unwrap();
     assert_eq!(recorded, 1, "the unsigned version is not another decision");
 
+    let mut duplicate = next.clone();
+    duplicate["requestId"] = json!("duplicate");
+    duplicate["previousId"] = Value::Null;
+    let (status, error) = call(
+        &f.app,
+        "/api/privacy-assessments",
+        Some(&f.operator),
+        Some(duplicate),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(error["error"], "dpia_already_exists");
+
     next["requestId"] = json!("stale");
     assert_eq!(
         call(

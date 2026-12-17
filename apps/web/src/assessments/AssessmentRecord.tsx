@@ -39,7 +39,9 @@ export function AssessmentFacts({ row, peek = false }: { row: Version; peek?: bo
         <Person person={row.owner} inline />
       </MetadataListItem>
       {row.approver && (
-        <MetadataListItem label={t("assessment.approver")}>
+        <MetadataListItem
+          label={t(row.legacy || f.status === "approved" ? "assessment.approver" : "assessment.proposedApprover")}
+        >
           <Person
             person={row.approver}
             inline
