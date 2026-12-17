@@ -3,9 +3,7 @@ use super::*;
 use axum::Extension;
 use open_compliance_aws::aws_connector;
 use open_compliance_connectors::{
-    ReviewIdentity,
-    connector_contract::Provider,
-    connector_inventory::{self, ConnectedFence},
+    ReviewIdentity, connector_contract::Provider, connector_inventory,
 };
 use open_compliance_entra::entra;
 use open_compliance_github::{
@@ -21,17 +19,6 @@ pub(super) struct Connections {
     pub(super) aws: Option<Extension<Arc<aws_connector::Config>>>,
     pub(super) okta: Option<Extension<Arc<okta_connector::Config>>>,
     pub(super) entra: Option<Extension<Arc<entra::Config>>>,
-}
-
-pub(super) fn provider(key: &str) -> Option<Provider> {
-    Some(match key {
-        "github" => Provider::Github,
-        "aws" => Provider::Aws,
-        "google_workspace" => Provider::GoogleWorkspace,
-        "okta" => Provider::Okta,
-        "entra" => Provider::Entra,
-        _ => return None,
-    })
 }
 
 async fn github(state: &AppState, workspace: &str) -> Option<Vec<ReviewIdentity>> {
@@ -77,45 +64,98 @@ pub(super) struct Snapshot {
 }
 
 impl Connections {
-    async fn read(&self, state: &AppState, workspace: &str, source: Provider) -> Option<Snapshot> {
-        let fence = {
-            let mut db = state.pool.acquire().await.ok()?;
-            match connector_inventory::connected_fence(&mut db, workspace, source)
-                .await
-                .ok()?
+    pub(super) async fn open(
+        &self,
+        db: &mut PgConnection,
+        state: &AppState,
+        workspace: &str,
+        provider: Provider,
+    ) -> Result<Option<accounts::Reader>, sqlx::Error> {
+        let configured = match provider {
+            Provider::Github => github_routes::connection(state)
+                .filter(|c| c.workspace() == workspace)
+                .map(|_| vec![]),
+            Provider::Aws => self
+                .aws
+                .as_ref()
+                .filter(|c| c.workspace() == workspace)
+                .map(|_| vec![]),
+            Provider::Okta => self
+                .okta
+                .as_ref()
+                .filter(|c| c.workspace() == workspace)
+                .map(|c| vec![c.org().to_owned()]),
+            Provider::Entra => self
+                .entra
+                .as_ref()
+                .filter(|c| c.workspace == workspace)
+                .map(|c| vec![c.tenant_id.clone()]),
+            Provider::GoogleWorkspace
+                if self
+                    .google
+                    .as_ref()
+                    .is_some_and(|c| c.workspace() == workspace) =>
             {
-                ConnectedFence::Disconnected => return None,
-                ConnectedFence::Connected(at) => at,
+                sqlx::query_scalar::<_, bool>(
+                    "SELECT EXISTS (SELECT 1 FROM google_workspace_grants WHERE workspace_id = $1)",
+                )
+                .bind(workspace)
+                .fetch_one(&mut *db)
+                .await?
+                .then(Vec::new)
             }
+            _ => None,
         };
-        let rows = match source {
-            Provider::Github => github(state, workspace).await?,
-            Provider::Aws => {
-                aws_connector::review_accounts(
-                    self.aws.as_ref().filter(|c| c.workspace() == workspace)?,
-                )
-                .await?
-            }
-            Provider::GoogleWorkspace => {
-                google_routes::review_accounts(
-                    self.google
-                        .as_ref()
-                        .filter(|c| c.workspace() == workspace)?,
-                    &state.pool,
-                )
-                .await?
-            }
-            Provider::Okta => {
-                okta_connector::review_accounts(
-                    self.okta.as_ref().filter(|c| c.workspace() == workspace)?,
-                )
-                .await?
-            }
-            Provider::Entra => {
-                entra::review_accounts(self.entra.as_ref().filter(|c| c.workspace == workspace)?)
+        accounts::Reader::open(
+            db,
+            workspace,
+            provider,
+            configured,
+            state.access.approval_example,
+        )
+        .await
+    }
+
+    async fn read(&self, state: &AppState, workspace: &str, source: Provider) -> Option<Snapshot> {
+        let reader = {
+            let mut db = state.pool.acquire().await.ok()?;
+            self.open(&mut db, state, workspace, source).await.ok()??
+        };
+        let fence = reader.fence;
+        let rows = if reader.example {
+            reader.example_accounts()?
+        } else {
+            match source {
+                Provider::Github => github(state, workspace).await?,
+                Provider::Aws => {
+                    aws_connector::review_accounts(
+                        self.aws.as_ref().filter(|c| c.workspace() == workspace)?,
+                    )
                     .await?
+                }
+                Provider::GoogleWorkspace => {
+                    google_routes::review_accounts(
+                        self.google
+                            .as_ref()
+                            .filter(|c| c.workspace() == workspace)?,
+                        &state.pool,
+                    )
+                    .await?
+                }
+                Provider::Okta => {
+                    okta_connector::review_accounts(
+                        self.okta.as_ref().filter(|c| c.workspace() == workspace)?,
+                    )
+                    .await?
+                }
+                Provider::Entra => {
+                    entra::review_accounts(
+                        self.entra.as_ref().filter(|c| c.workspace == workspace)?,
+                    )
+                    .await?
+                }
+                _ => return None,
             }
-            _ => return None,
         };
         let mut seen = BTreeSet::new();
         if rows.is_empty()
@@ -151,7 +191,7 @@ impl Connections {
         let results = futures_util::future::join_all(keys.iter().map(|key| async move {
             tokio::time::timeout(
                 Duration::from_secs(60),
-                self.read(state, workspace, provider(key)?),
+                self.read(state, workspace, accounts::provider(key)?),
             )
             .await
             .ok()?

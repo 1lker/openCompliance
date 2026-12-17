@@ -91700,7 +91700,8 @@
         "description": "Only the systems available to this workspace, without connector settings or credentials.",
         "required": [
           "access",
-          "providers"
+          "providers",
+          "systems"
         ],
         "properties": {
           "access": {
@@ -91711,6 +91712,38 @@
             "items": {
               "type": "string"
             }
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountSource"
+            }
+          }
+        }
+      },
+      "AccountSource": {
+        "type": "object",
+        "required": [
+          "provider",
+          "health",
+          "coverage"
+        ],
+        "properties": {
+          "coverage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorRunCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorInventoryHealth"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
           }
         }
       },
