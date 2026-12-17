@@ -79,7 +79,7 @@ const NON_PERSONAL: &[&str] = &[
     "followUpId", "followUpRequestId", "foundAt", "framework", "frameworkCodes", "frameworkName",
     "frameworks", "freshnessAtImport", "from", "fromDueOn", "fromState", "generatedAt",
     "githubRepositoryName", "googleRosterDecision", "googleRosterReason", "grade", "groups",
-    "guidance", "health", "heldSince", "help", "high", "historyNextBefore", "holderMemberId",
+    "guidance", "health", "heldSince", "help", "hiddenSections", "high", "historyNextBefore", "holderMemberId",
     "howToFix", "id", "identifier", "identityVerificationMethod", "identityVerificationStatus",
     "identityVerifiedOn", "impact", "implementationNotes", "implementationStatus", "implementedAt",
     "importBatchId", "importKey", "importedAt", "importedByMemberId", "inScopeFrom", "incidentId",
