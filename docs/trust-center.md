@@ -13,6 +13,12 @@ Check the published entry from a signed-out browser. Verify the download behavio
 
 On the **Updates** tab, choose **New update** to tell customers about a change to your security practices, privacy notice or subprocessors. Review it before you publish: an update cannot be edited afterwards. Visitors read updates on the public page and can subscribe by email. A subscription counts only after the visitor confirms it from the link they receive, and every email carries an unsubscribe link. Email subscriptions need outgoing email on the server; without it, updates still appear on the public page.
 
+## State your security commitments
+
+On the **Branding and domain** tab, choose **Add commitment** to state how you protect data in a short card, such as “Data is encrypted at rest”, with a one-line title and a description. Visitors read the cards before they open a document.
+
+To leave the commitments, the questions and answers or the links off the public page without deleting them, turn off **Show security commitments**, **Show questions and answers** or **Show links** on the **Overview** tab. What you wrote is kept.
+
 ## Accept privacy requests
 
 A workspace administrator can turn on **Privacy requests** so visitors can submit a data subject request from the public page. Each request starts its response deadline and appears under [Privacy](privacy.md#assign-and-track-a-request).
