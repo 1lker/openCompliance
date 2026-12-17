@@ -2126,17 +2126,30 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
         assert_eq!(redeem(issued.body).await.status, StatusCode::NO_CONTENT);
         if case == "suspended" {
             sqlx::query("UPDATE workspace_lifecycle SET suspended_at=now() WHERE workspace_id=$1")
-                .bind(w).execute(pool).await.unwrap();
+                .bind(w)
+                .execute(pool)
+                .await
+                .unwrap();
             let start_denied = send(app, Method::GET, &start, Credentials::None, None).await;
             assert_eq!(start_denied.status, StatusCode::NOT_FOUND);
             assert_eq!(start_denied.headers[header::X_FRAME_OPTIONS], "DENY");
             assert!(!start_denied.headers.contains_key(header::SET_COOKIE));
-            assert_eq!(issue(challenge).await.status,StatusCode::UNAUTHORIZED);
-            let paused = send(app,Method::POST,&finish,Credentials::Session(proof),None).await;
-            assert_eq!(paused.status,StatusCode::ACCEPTED);
+            assert_eq!(issue(challenge).await.status, StatusCode::UNAUTHORIZED);
+            let paused = send(
+                app,
+                Method::POST,
+                &finish,
+                Credentials::Session(proof),
+                None,
+            )
+            .await;
+            assert_eq!(paused.status, StatusCode::ACCEPTED);
             assert!(!paused.headers.contains_key(header::SET_COOKIE));
             sqlx::query("UPDATE workspace_lifecycle SET suspended_at=NULL WHERE workspace_id=$1")
-                .bind(w).execute(pool).await.unwrap();
+                .bind(w)
+                .execute(pool)
+                .await
+                .unwrap();
         }
         if case == "expired" {
             sqlx::query(

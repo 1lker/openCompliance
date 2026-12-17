@@ -6,7 +6,9 @@ use crate::{
     incidents, installation_identity, limits, members, my_work, oidc_routes, ops_health,
     ops_metrics, setup_check, vendors, workspace_activity, workspace_brand, workspace_name,
 };
-use open_compliance_identity::{embedding, language_settings, platform, roles, saml, scim, website_profile};
+use open_compliance_identity::{
+    embedding, language_settings, platform, roles, saml, scim, website_profile,
+};
 
 define_openapi! {
     pub(super) struct SystemApi("system");
