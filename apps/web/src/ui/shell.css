@@ -281,8 +281,10 @@ dialog.oc-command-menu {
   text-overflow: ellipsis;
 }
 
+/* The separator keeps its end margin; the crumb before it already ends with its own padding. */
 .oc-inset-trail > .oc-breadcrumbs li > span[aria-hidden="true"] {
   flex: none;
+  margin-inline-start: 0;
 }
 
 /* The workspace's name keeps its full width beside a trail; the trail is what shortens. */
