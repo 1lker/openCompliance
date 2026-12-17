@@ -40,6 +40,7 @@ struct Writer {
 fn governance_body(workspace: &str, member: &str) -> Value {
     json!({
         "workspaceId": workspace, "memberId": member, "requestId": "governance-lock",
+        "details":{"status":"active","owedTo":"Customer","obligationKind":"contractual","nextReview":"2027-06-01"},
         "kind": "obligation", "title": "Access review", "source": "Contract",
         "requirement": "Review access annually", "ownerMemberId": member, "linkedIds": [],
     })

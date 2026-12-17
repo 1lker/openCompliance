@@ -110,6 +110,20 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
         nc_ids.push(body["nonconformity"]["id"].as_str().unwrap().to_owned());
     }
 
+    let mut system = json!({"workspaceId":ws_a,"memberId":"op-a","requestId":"shared-system",
+        "kind":"ai_system","title":"Routing","provider":"Internal","purpose":"Sort tickets",
+        "dataUsed":"Subjects","riskCategory":"limited","ownerMemberId":"op-a","linkedIds":[],
+        "details":{"status":"in_use","nextReview":days_ahead(today,2),"model":"Classifier",
+        "organisationRole":"deployer","personalData":false,"affectedPeople":"Agents",
+        "riskReason":"Suggestions only","oversight":"Manual routing"}});
+    let (status, receipt) = post(&app, "/api/governance", &op_a, system.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{receipt}");
+    let system_id = receipt["id"].as_str().unwrap();
+    let shared = format!("/api/governance?kind=ai_system&record={system_id}");
+    system["requestId"] = json!("private-system");
+    let (_, private) = post(&app, "/api/governance", &op_a, system.clone()).await;
+    let private_id = private["id"].as_str().unwrap();
+
     // Create engagement selecting ONLY index [0] of each, and release to rev-a.
     let (status, eng) = post(
         &app,
@@ -119,6 +133,7 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
             "workspaceId": ws_a,
             "memberId": "op-a",
             "requestId": "eng-scope",
+            "governancePins":[{"id":system_id,"revision":1}],
             "title": "Scoped Review",
             "reviewerMemberId": "rev-a",
             "periodFrom": days_ago(today, 10),
@@ -142,6 +157,51 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+
+    system["requestId"] = json!("edit-system");
+    system["expectedRevision"] = json!(1);
+    system["title"] = json!("Confidential revision");
+    let edit = format!("/api/governance/{system_id}");
+    assert_eq!(
+        put(&app, &edit, &op_a, system.clone()).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        put(&app, &edit, &reviewer_a, system).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let (status, page) = get(&app, &shared, &reviewer_a).await;
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["records"][0]["title"], "Routing");
+    assert_eq!(page["records"][0]["revision"], 1);
+    assert_no_active_key(&page["records"], "shared governance");
+    let (_, filtered) = get(
+        &app,
+        "/api/governance?kind=ai_system&q=Confidential",
+        &reviewer_a,
+    )
+    .await;
+    assert_eq!(filtered["records"], json!([]));
+    let hidden = raw_call(
+        &app,
+        Method::GET,
+        &format!("/api/governance?kind=ai_system&record={private_id}"),
+        Some(&reviewer_a),
+        None,
+    )
+    .await;
+    assert_eq!(hidden.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        hidden,
+        raw_call(
+            &app,
+            Method::GET,
+            "/api/governance?kind=ai_system&record=9223372036854775807",
+            Some(&reviewer_a),
+            None
+        )
+        .await
+    );
 
     // Mutate selected records AFTER pinning (post-pin revision + finding + effectiveness review).
     let (status, _) = post(
@@ -484,6 +544,10 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
     .await;
     assert_eq!(status, StatusCode::OK);
 
+    assert_eq!(
+        get(&app, &shared, &reviewer_a).await.0,
+        StatusCode::NOT_FOUND
+    );
     let (status, after_revoke) = get(&app, "/api/internal-audits", &reviewer_a).await;
     assert_eq!(status, StatusCode::OK, "{after_revoke}");
     assert!(after_revoke["audits"].as_array().unwrap().is_empty());

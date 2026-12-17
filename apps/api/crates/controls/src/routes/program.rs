@@ -13,9 +13,12 @@ pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
             "/governance",
-            route_guard::get(Members(MANAGE_PROGRAM), governance_registers::list)
-                .post(Members(MANAGE_PROGRAM), governance_registers::create)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[crate::access::Role::Reviewer])),
+                governance_registers::list,
+            )
+            .post(Members(MANAGE_PROGRAM), governance_registers::create)
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/governance/{id}",

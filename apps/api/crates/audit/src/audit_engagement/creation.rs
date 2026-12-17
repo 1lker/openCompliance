@@ -401,6 +401,7 @@ pub async fn create(
     {
         return Err(selection_unavailable());
     }
+    governance_records::attach_registers(&mut tx, &engagement, &input.governance_pins).await?;
     let internal_audit_ids = input
         .internal_audit_ids
         .iter()
