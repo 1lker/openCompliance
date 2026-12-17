@@ -26,6 +26,8 @@ pub(crate) enum Place {
     Query(&'static str),
     /// The query parameter of this name, which must be set.
     RequiredQuery(&'static str),
+    /// Match a field of a row on the authorised page. Never forwarded to the route.
+    Select(&'static str, &'static str),
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -99,6 +101,93 @@ const SCOPE: Argument = one_of(
     &["mine", "everyone", "no_owner"],
     "Whose tasks to list. Defaults to your own.",
 );
+
+const AFTER: Argument = text(
+    "after",
+    "after",
+    "Cursor from nextAfter on the previous page.",
+);
+const ID: Argument = path("id", "The record ID.");
+const OFFSET: Argument = Argument {
+    name: "offset",
+    description: "Omit for the first page. Pass the next offset for later pages.",
+    kind: Kind::Number,
+    place: Place::Query("offset"),
+};
+const REGISTER_PAGE: Argument = Argument {
+    description: "Omit for the first page. Pass 1 for the second page, then 2 and so on.",
+    ..PAGE
+};
+
+const fn select(rows: &'static str, field: &'static str) -> Argument {
+    Argument {
+        name: "id",
+        description: "The record ID from the list. Repeat the page arguments used to list it.",
+        kind: Kind::Text,
+        place: Place::Select(rows, field),
+    }
+}
+
+/// Some registers expose rows only through a guarded collection. Select only after that
+/// handler applied workspace, sharing, role and paging restrictions. Never fall back to
+/// returning the whole page when a selector misses or the response shape changes.
+pub(crate) fn select_record(
+    tool: &Tool,
+    arguments: Option<&Value>,
+    read: &mut open_compliance_core::route_guard::InternalAnswer,
+) {
+    if !read.status.is_success() || read.too_large {
+        return;
+    }
+    // Only the named register belongs in the tool result, never the accompanying
+    // disclosure policy, exempt domains, NDA text or other site configuration.
+    if tool.name == "list_trust_center_documents" {
+        let page = serde_json::from_slice::<Value>(&read.body).unwrap_or_default();
+        read.body = json!({"documents": page["documents"]}).to_string().into();
+        return;
+    }
+    let mut selectors = tool
+        .arguments
+        .iter()
+        .filter_map(|arg| match arg.place {
+            Place::Select(rows, field) => Some((rows, field, arg.name)),
+            _ => None,
+        })
+        .peekable();
+    let Some(&(rows, _, _)) = selectors.peek() else {
+        return;
+    };
+    let page = serde_json::from_slice::<Value>(&read.body).ok();
+    let record = page
+        .as_ref()
+        .and_then(|page| {
+            if rows.is_empty() {
+                page.as_array()
+            } else {
+                page[rows].as_array()
+            }
+        })
+        .and_then(|items| {
+            items.iter().find(|item| {
+                selectors.clone().all(|(_, field, name)| {
+                    let Some(expected) = arguments.and_then(|a| a[name].as_str()) else {
+                        return false;
+                    };
+                    let expected = expected.trim();
+                    item[field].as_str() == Some(expected)
+                        || item[field]
+                            .as_i64()
+                            .is_some_and(|id| id.to_string() == expected)
+                })
+            })
+        });
+    if let Some(record) = record {
+        read.body = record.to_string().into();
+    } else {
+        read.status = axum::http::StatusCode::NOT_FOUND;
+        read.body = Default::default();
+    }
+}
 
 /// Every tool the server offers, in the order `tools/list` names them.
 pub(crate) const TOOLS: &[Tool] = &[
@@ -704,6 +793,1036 @@ pub(crate) const TOOLS: &[Tool] = &[
         path: "/workspace/readiness/needs-attention",
         arguments: &[],
     },
+    Tool {
+        name: "list_assets",
+        title: "Assets",
+        description: "Inventory of assets, including their source, classification, owner and review dates.",
+        path: "/assets",
+        arguments: &[text("query", "q", "Search the register."), OFFSET],
+    },
+    Tool {
+        name: "get_asset",
+        title: "Asset",
+        description: "Asset details. Use the ID from list_assets.",
+        path: "/assets/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_changes",
+        title: "Changes",
+        description: "Changes visible to you.",
+        path: "/changes",
+        arguments: &[text("query", "q", "Search the register."), AFTER],
+    },
+    Tool {
+        name: "get_change",
+        title: "Change",
+        description: "Change details. Use the ID from list_changes.",
+        path: "/changes/{id}",
+        arguments: &[ID, BEFORE],
+    },
+    Tool {
+        name: "list_findings",
+        title: "Findings",
+        description: "Findings visible to you.",
+        path: "/external-findings",
+        arguments: &[text("query", "q", "Search the register."), AFTER],
+    },
+    Tool {
+        name: "get_finding",
+        title: "Finding",
+        description: "Finding details. Use the ID from list_findings.",
+        path: "/external-findings/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_internal_audits",
+        title: "Internal audits",
+        description: "Internal audits visible to you.",
+        path: "/internal-audits",
+        arguments: &[
+            text(
+                "engagement_id",
+                "engagementId",
+                "Limit the register to this engagement.",
+            ),
+            BEFORE,
+        ],
+    },
+    Tool {
+        name: "get_internal_audit",
+        title: "Internal audit",
+        description: "Internal audit details. Use the ID from list_internal_audits.",
+        path: "/internal-audits/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_management_reviews",
+        title: "Management reviews",
+        description: "Management reviews visible to you.",
+        path: "/management-reviews",
+        arguments: &[
+            text(
+                "engagement_id",
+                "engagementId",
+                "Limit the register to this engagement.",
+            ),
+            BEFORE,
+        ],
+    },
+    Tool {
+        name: "get_management_review",
+        title: "Management review",
+        description: "Management review details. Use the ID from list_management_reviews.",
+        path: "/management-reviews/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_processing_activities",
+        title: "Processing activities",
+        description: "Processing activities visible to you.",
+        path: "/processing-activities",
+        arguments: &[text("query", "q", "Search the register."), BEFORE],
+    },
+    Tool {
+        name: "get_processing_activity",
+        title: "Processing activity",
+        description: "Processing activity details. Use the ID from list_processing_activities.",
+        path: "/processing-activities/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_data_subject_requests",
+        title: "Data subject requests",
+        description: "Data subject requests visible to you.",
+        path: "/data-subject-requests",
+        arguments: &[text("query", "search", "Search requests."), BEFORE],
+    },
+    Tool {
+        name: "get_data_subject_request",
+        title: "Data subject request",
+        description: "Data subject request details. Use the ID from list_data_subject_requests.",
+        path: "/data-subject-requests/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_questionnaires",
+        title: "Questionnaires",
+        description: "Questionnaires visible to you.",
+        path: "/security-questionnaires",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_questionnaire",
+        title: "Questionnaire",
+        description: "Questionnaire details. Use the ID from list_questionnaires.",
+        path: "/security-questionnaires/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_remediations",
+        title: "Remediations",
+        description: "Remediation tasks in your scope, with owners, due dates and supporting evidence.",
+        path: "/remediations",
+        arguments: &[
+            text("status", "status", "Filter by task status."),
+            text("check_id", "checkId", "Only tasks for this check."),
+            BEFORE,
+        ],
+    },
+    Tool {
+        name: "get_remediation",
+        title: "Remediation",
+        description: "Remediation details. Use the ID from list_remediations.",
+        path: "/remediations/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_offboardings",
+        title: "Offboardings",
+        description: "Offboardings visible to you.",
+        path: "/program/offboarding",
+        arguments: &[PAGE],
+    },
+    Tool {
+        name: "get_offboarding",
+        title: "Offboarding",
+        description: "Offboarding details. Use the ID from list_offboardings.",
+        path: "/program/offboarding/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_scope_entries",
+        title: "Scope entries",
+        description: "Scope entries visible to you.",
+        path: "/program/scope",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_scope_entry",
+        title: "Scope entry",
+        description: "Scope entry details. Use the ID from list_scope_entries.",
+        path: "/program/scope/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_applicability_statements",
+        title: "Applicability statements",
+        description: "Applicability statements visible to you.",
+        path: "/program/applicability-statements",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_applicability_statement",
+        title: "Applicability statement",
+        description: "Applicability statement details. Use the ID from list_applicability_statements.",
+        path: "/program/applicability-statements/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_risk_snapshots",
+        title: "Risk snapshots",
+        description: "Risk snapshots visible to you.",
+        path: "/program/risks/snapshots",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_risk_snapshot",
+        title: "Risk snapshot",
+        description: "Risk snapshot details. Use the ID from list_risk_snapshots.",
+        path: "/program/risks/snapshots/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_hipaa_assessments",
+        title: "HIPAA assessments",
+        description: "HIPAA assessments visible to you.",
+        path: "/hipaa-sra/assessments",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_hipaa_assessment",
+        title: "HIPAA assessment",
+        description: "HIPAA assessment details. Use the ID from list_hipaa_assessments.",
+        path: "/hipaa-sra/assessments/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_soa_versions",
+        title: "Statement of Applicability versions",
+        description: "Statement of Applicability versions visible to you.",
+        path: "/iso-27001/soa-versions",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_soa_version",
+        title: "Statement of Applicability version",
+        description: "Statement of Applicability version details. Use the ID from list_soa_versions.",
+        path: "/iso-27001/soa-versions/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_restore_drills",
+        title: "Restore drills",
+        description: "Restore drills visible to you.",
+        path: "/recovery/drills",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_restore_drill",
+        title: "Restore drill",
+        description: "Restore drill details. Use the ID from list_restore_drills.",
+        path: "/recovery/drills/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_custom_rules",
+        title: "Custom rules",
+        description: "Custom rules visible to you.",
+        path: "/custom-rules",
+        arguments: &[AFTER],
+    },
+    Tool {
+        name: "get_custom_rule",
+        title: "Custom rule",
+        description: "Custom rule details. Use the ID from list_custom_rules.",
+        path: "/custom-rules/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_prowler_scans",
+        title: "Prowler scans",
+        description: "Prowler scans visible to you.",
+        path: "/prowler-imports",
+        arguments: &[AFTER],
+    },
+    Tool {
+        name: "get_prowler_scan",
+        title: "Prowler scan",
+        description: "Prowler scan details. Use the ID from list_prowler_scans.",
+        path: "/prowler-imports/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_audit_request_lists",
+        title: "Audit request lists",
+        description: "Audit request lists visible to you.",
+        path: "/audit-request-lists",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_audit_request_list",
+        title: "Audit request list",
+        description: "Audit request list details. Use the ID from list_audit_request_lists.",
+        path: "/audit-request-lists/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_trainings",
+        title: "Trainings",
+        description: "Trainings visible to you.",
+        path: "/program/trainings",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_training",
+        title: "Training",
+        description: "Training details. Use the ID from list_trainings.",
+        path: "/program/trainings/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "get_evidence_document",
+        title: "Evidence document",
+        description: "Evidence document details. Use the ID from list_evidence_documents.",
+        path: "/documents/{id}",
+        arguments: &[ID, BEFORE],
+    },
+    Tool {
+        name: "list_people",
+        title: "People",
+        description: "Directory of people with their policy, screening and training status.",
+        path: "/program/people",
+        arguments: &[
+            one_of(
+                "status",
+                "status",
+                &["active", "left", "all"],
+                "Active by default. Choose all to include people who have left.",
+            ),
+            text("query", "q", "Search the register."),
+            PAGE,
+        ],
+    },
+    Tool {
+        name: "get_person",
+        title: "Person",
+        description: "Person details. Use the ID from list_people.",
+        path: "/program/people",
+        arguments: &[
+            one_of(
+                "status",
+                "status",
+                &["active", "left", "all"],
+                "Active by default. Choose all to include people who have left.",
+            ),
+            text("query", "q", "Search the register."),
+            PAGE,
+            select("people", "id"),
+        ],
+    },
+    Tool {
+        name: "list_devices",
+        title: "Devices",
+        description: "Device posture by provider, including ownership, encryption and last contact.",
+        path: "/program/devices",
+        arguments: &[text("query", "q", "Search the register."), PAGE],
+    },
+    Tool {
+        name: "get_device",
+        title: "Device",
+        description: "Device details. Use the ID from list_devices.",
+        path: "/program/devices",
+        arguments: &[
+            text("query", "q", "Search the register."),
+            PAGE,
+            select("devices", "deviceId"),
+            Argument {
+                name: "provider",
+                description: "The device provider from list_devices.",
+                ..select("devices", "provider")
+            },
+        ],
+    },
+    Tool {
+        name: "list_incident_follow_ups",
+        title: "Incident follow-ups",
+        description: "Incident follow-ups visible to you.",
+        path: "/incidents/follow-ups",
+        arguments: &[
+            text(
+                "incident_id",
+                "incidentId",
+                "Only follow-ups for this incident.",
+            ),
+            BEFORE,
+        ],
+    },
+    Tool {
+        name: "get_incident_follow_up",
+        title: "Incident follow up",
+        description: "Incident follow-up details. Use the ID from list_incident_follow_ups.",
+        path: "/incidents/follow-ups",
+        arguments: &[
+            text(
+                "incident_id",
+                "incidentId",
+                "Only follow-ups for this incident.",
+            ),
+            BEFORE,
+            select("followUps", "id"),
+        ],
+    },
+    Tool {
+        name: "list_questionnaire_answers",
+        title: "Questionnaire answers",
+        description: "Search the answer library for reusable questions and answers.",
+        path: "/questionnaire-answers",
+        arguments: &[text("query", "q", "Search the register."), BEFORE],
+    },
+    Tool {
+        name: "get_questionnaire_answer",
+        title: "Questionnaire answer",
+        description: "Questionnaire answer details. Use the ID from list_questionnaire_answers.",
+        path: "/questionnaire-answers",
+        arguments: &[
+            text("query", "q", "Search the register."),
+            BEFORE,
+            select("answers", "id"),
+        ],
+    },
+    Tool {
+        name: "list_trust_center_documents",
+        title: "Trust Center documents",
+        description: "Published and withdrawn Trust Center documents with their access settings.",
+        path: "/trust-center",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_trust_center_document",
+        title: "Trust Center document",
+        description: "Trust Center document details. Use the ID from list_trust_center_documents.",
+        path: "/trust-center",
+        arguments: &[select("documents", "id")],
+    },
+    Tool {
+        name: "list_trust_center_updates",
+        title: "Trust Center updates",
+        description: "Trust Center updates visible to you.",
+        path: "/trust-center/updates",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_trust_center_update",
+        title: "Trust Center update",
+        description: "Trust Center update details. Use the ID from list_trust_center_updates.",
+        path: "/trust-center/updates",
+        arguments: &[BEFORE, select("updates", "id")],
+    },
+    Tool {
+        name: "list_trust_center_access_requests",
+        title: "Trust Center access requests",
+        description: "Trust Center access requests visible to you.",
+        path: "/trust-center/access-requests",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_trust_center_access_request",
+        title: "Trust Center access request",
+        description: "Trust Center access request details. Use the ID from list_trust_center_access_requests.",
+        path: "/trust-center/access-requests",
+        arguments: &[select("requests", "id")],
+    },
+    Tool {
+        name: "list_security_objectives",
+        title: "Security objectives",
+        description: "Security objectives visible to you.",
+        path: "/iso-27001/objectives",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_security_objective",
+        title: "Security objective",
+        description: "Security objective details. Use the ID from list_security_objectives.",
+        path: "/iso-27001/objectives",
+        arguments: &[BEFORE, select("objectives", "id")],
+    },
+    Tool {
+        name: "list_responsibilities",
+        title: "Responsibilities",
+        description: "Responsibilities visible to you.",
+        path: "/program/responsibilities",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_responsibility",
+        title: "Responsibility",
+        description: "Responsibility details. Use the ID from list_responsibilities.",
+        path: "/program/responsibilities",
+        arguments: &[select("responsibilities", "key")],
+    },
+    Tool {
+        name: "list_legal_holds",
+        title: "Legal holds",
+        description: "Legal holds visible to you.",
+        path: "/retention/legal-holds",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_legal_hold",
+        title: "Legal hold",
+        description: "Legal hold details. Use the ID from list_legal_holds.",
+        path: "/retention/legal-holds",
+        arguments: &[BEFORE, select("holds", "id")],
+    },
+    Tool {
+        name: "list_change_systems",
+        title: "Change systems",
+        description: "Change systems visible to you.",
+        path: "/changes/systems",
+        arguments: &[AFTER],
+    },
+    Tool {
+        name: "get_change_system",
+        title: "Change system",
+        description: "Change system details. Use the ID from list_change_systems.",
+        path: "/changes/systems",
+        arguments: &[AFTER, select("systems", "id")],
+    },
+    Tool {
+        name: "list_policy_groups",
+        title: "Policy groups",
+        description: "Policy groups visible to you.",
+        path: "/program/policy-audience/groups",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_policy_group",
+        title: "Policy group",
+        description: "Policy group details. Use the ID from list_policy_groups.",
+        path: "/program/policy-audience/groups",
+        arguments: &[BEFORE, select("groups", "id")],
+    },
+    Tool {
+        name: "list_custom_roles",
+        title: "Custom roles",
+        description: "Custom roles visible to you.",
+        path: "/workspace/roles",
+        arguments: &[AFTER],
+    },
+    Tool {
+        name: "get_custom_role",
+        title: "Custom role",
+        description: "Custom role details. Use the ID from list_custom_roles.",
+        path: "/workspace/roles",
+        arguments: &[AFTER, select("roles", "id")],
+    },
+    Tool {
+        name: "list_offboarding_systems",
+        title: "Offboarding systems",
+        description: "Offboarding systems visible to you.",
+        path: "/program/offboarding",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_offboarding_system",
+        title: "Offboarding system",
+        description: "Offboarding system details. Use the ID from list_offboarding_systems.",
+        path: "/program/offboarding",
+        arguments: &[select("systems", "id")],
+    },
+    Tool {
+        name: "list_exceptions",
+        title: "Exceptions",
+        description: "Check exceptions by expiry, with their owners, decisions and retest status.",
+        path: "/workspace/readiness/exceptions",
+        arguments: &[
+            one_of(
+                "scope",
+                "scope",
+                &["open", "closed"],
+                "Open by default. Choose closed for previous exceptions.",
+            ),
+            text(
+                "after_expires_at",
+                "afterExpiresAt",
+                "Expiry from nextAfter.",
+            ),
+            text(
+                "after_exception_id",
+                "afterExceptionId",
+                "Exception ID from nextAfter.",
+            ),
+            text("after_check_id", "afterCheckId", "Check ID from nextAfter."),
+        ],
+    },
+    Tool {
+        name: "get_exception",
+        title: "Exception",
+        description: "Exception details. Use the ID from list_exceptions.",
+        path: "/workspace/readiness/exceptions",
+        arguments: &[
+            one_of(
+                "scope",
+                "scope",
+                &["open", "closed"],
+                "Open by default. Choose closed for previous exceptions.",
+            ),
+            text(
+                "after_expires_at",
+                "afterExpiresAt",
+                "Expiry from nextAfter.",
+            ),
+            text(
+                "after_exception_id",
+                "afterExceptionId",
+                "Exception ID from nextAfter.",
+            ),
+            text("after_check_id", "afterCheckId", "Check ID from nextAfter."),
+            select("exceptions", "exceptionId"),
+        ],
+    },
+    Tool {
+        name: "list_obligations",
+        title: "Obligations",
+        description: "Obligations visible to you.",
+        path: "/governance?kind=obligation",
+        arguments: &[REGISTER_PAGE],
+    },
+    Tool {
+        name: "get_obligation",
+        title: "Obligation",
+        description: "Obligation details. Use the ID from list_obligations.",
+        path: "/governance?kind=obligation",
+        arguments: &[REGISTER_PAGE, select("records", "id")],
+    },
+    Tool {
+        name: "list_ai_systems",
+        title: "AI systems",
+        description: "AI systems visible to you.",
+        path: "/governance?kind=ai_system",
+        arguments: &[REGISTER_PAGE],
+    },
+    Tool {
+        name: "get_ai_system",
+        title: "AI system",
+        description: "AI system details. Use the ID from list_ai_systems.",
+        path: "/governance?kind=ai_system",
+        arguments: &[REGISTER_PAGE, select("records", "id")],
+    },
+    Tool {
+        name: "list_isms_records",
+        title: "ISMS records",
+        description: "Context, parties, roles, metrics, software or continuity records from the selected register.",
+        path: "/iso-27001/registers",
+        arguments: &[
+            Argument {
+                name: "kind",
+                description: "The ISMS register.",
+                kind: Kind::OneOf(&[
+                    "context",
+                    "parties",
+                    "roles",
+                    "metrics",
+                    "software",
+                    "continuity",
+                ]),
+                place: Place::RequiredQuery("kind"),
+            },
+            REGISTER_PAGE,
+        ],
+    },
+    Tool {
+        name: "get_isms_record",
+        title: "ISMS record",
+        description: "ISMS record details. Use the ID from list_isms_records.",
+        path: "/iso-27001/registers",
+        arguments: &[
+            Argument {
+                name: "kind",
+                description: "The ISMS register.",
+                kind: Kind::OneOf(&[
+                    "context",
+                    "parties",
+                    "roles",
+                    "metrics",
+                    "software",
+                    "continuity",
+                ]),
+                place: Place::RequiredQuery("kind"),
+            },
+            REGISTER_PAGE,
+            select("records", "id"),
+        ],
+    },
+    Tool {
+        name: "list_audit_requests",
+        title: "Audit requests",
+        description: "Audit requests visible to you.",
+        path: "/audit-engagements/{audit_id}/requests",
+        arguments: &[path("audit_id", "The audit ID.")],
+    },
+    Tool {
+        name: "get_audit_request",
+        title: "Audit request",
+        description: "Audit request details. Use the ID from list_audit_requests.",
+        path: "/audit-engagements/{audit_id}/requests/{id}",
+        arguments: &[path("audit_id", "The audit ID."), ID],
+    },
+    Tool {
+        name: "list_audit_populations",
+        title: "Audit populations",
+        description: "Audit populations visible to you.",
+        path: "/audit-engagements/{audit_id}/populations",
+        arguments: &[path("audit_id", "The audit ID.")],
+    },
+    Tool {
+        name: "get_audit_population",
+        title: "Audit population",
+        description: "Audit population details. Use the ID from list_audit_populations.",
+        path: "/audit-engagements/{audit_id}/populations/{id}",
+        arguments: &[path("audit_id", "The audit ID."), ID],
+    },
+    Tool {
+        name: "list_audit_follow_ups",
+        title: "Audit follow-ups",
+        description: "Audit follow-ups visible to you.",
+        path: "/audit-engagements/{audit_id}/feedback",
+        arguments: &[path("audit_id", "The audit ID."), BEFORE],
+    },
+    Tool {
+        name: "get_audit_follow_up",
+        title: "Audit follow up",
+        description: "Audit follow-up thread. Use the followUpId from list_audit_follow_ups.",
+        path: "/audit-engagements/{audit_id}/feedback/{id}",
+        arguments: &[path("audit_id", "The audit ID."), BEFORE, ID],
+    },
+    Tool {
+        name: "list_dpias",
+        title: "DPIAs",
+        description: "Impact assessments for one processing activity, newest first.",
+        path: "/processing-activities/{activity_id}/dpia/records",
+        arguments: &[path("activity_id", "The activity ID."), BEFORE],
+    },
+    Tool {
+        name: "get_dpia",
+        title: "DPIA",
+        description: "DPIA details. Use the ID from list_dpias.",
+        path: "/processing-activities/{activity_id}/dpia/records",
+        arguments: &[
+            path("activity_id", "The activity ID."),
+            BEFORE,
+            select("records", "id"),
+        ],
+    },
+    Tool {
+        name: "list_dpia_screenings",
+        title: "DPIA screenings",
+        description: "DPIA screenings visible to you.",
+        path: "/processing-activities/{activity_id}/dpia/screenings",
+        arguments: &[path("activity_id", "The activity ID."), BEFORE],
+    },
+    Tool {
+        name: "get_dpia_screening",
+        title: "DPIA screening",
+        description: "DPIA screening details. Use the ID from list_dpia_screenings.",
+        path: "/processing-activities/{activity_id}/dpia/screenings",
+        arguments: &[
+            path("activity_id", "The activity ID."),
+            BEFORE,
+            select("screenings", "id"),
+        ],
+    },
+    Tool {
+        name: "list_transfer_assessments",
+        title: "Transfer assessments",
+        description: "Transfer assessments visible to you.",
+        path: "/vendors/{vendor_id}/transfer-assessments",
+        arguments: &[path("vendor_id", "The vendor ID."), BEFORE],
+    },
+    Tool {
+        name: "get_transfer_assessment",
+        title: "Transfer assessment",
+        description: "Transfer assessment details. Use the ID from list_transfer_assessments.",
+        path: "/vendors/{vendor_id}/transfer-assessments",
+        arguments: &[
+            path("vendor_id", "The vendor ID."),
+            BEFORE,
+            select("records", "id"),
+        ],
+    },
+    Tool {
+        name: "list_risk_treatment_items",
+        title: "Risk treatment items",
+        description: "Risk treatment items visible to you.",
+        path: "/program/risks/{risk_id}/treatment-items",
+        arguments: &[path("risk_id", "The risk ID."), AFTER],
+    },
+    Tool {
+        name: "get_risk_treatment_item",
+        title: "Risk treatment item",
+        description: "Risk treatment item details. Use the ID from list_risk_treatment_items.",
+        path: "/program/risks/{risk_id}/treatment-items",
+        arguments: &[
+            path("risk_id", "The risk ID."),
+            AFTER,
+            select("items", "id"),
+        ],
+    },
+    Tool {
+        name: "list_members",
+        title: "Members",
+        description: "Members visible to you.",
+        path: "/members",
+        arguments: &[AFTER],
+    },
+    Tool {
+        name: "get_member",
+        title: "Member",
+        description: "Member details. Use the ID from list_members.",
+        path: "/members",
+        arguments: &[AFTER, select("members", "memberId")],
+    },
+    Tool {
+        name: "list_activity_events",
+        title: "Activity events",
+        description: "Activity events visible to you.",
+        path: "/workspace/activity",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_activity_event",
+        title: "Activity event",
+        description: "Activity event details. Use the ID from list_activity_events.",
+        path: "/workspace/activity",
+        arguments: &[BEFORE, select("events", "id")],
+    },
+    Tool {
+        name: "list_planned_audits",
+        title: "Planned audits",
+        description: "Planned audits visible to you.",
+        path: "/audit-programme",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_planned_audit",
+        title: "Planned audit",
+        description: "Planned audit details. Use the ID from list_planned_audits.",
+        path: "/audit-programme",
+        arguments: &[select("audits", "id")],
+    },
+    Tool {
+        name: "list_audit_phases",
+        title: "Audit phases",
+        description: "Audit phases visible to you.",
+        path: "/audit-engagements/{audit_id}/phases",
+        arguments: &[path("audit_id", "The audit ID.")],
+    },
+    Tool {
+        name: "get_audit_phase",
+        title: "Audit phase",
+        description: "Audit phase details. Use the ID from list_audit_phases.",
+        path: "/audit-engagements/{audit_id}/phases",
+        arguments: &[path("audit_id", "The audit ID."), select("phases", "kind")],
+    },
+    Tool {
+        name: "list_manual_evidence",
+        title: "Manual evidence",
+        description: "Manual evidence visible to you.",
+        path: "/controls/{control_id}/manual-evidence",
+        arguments: &[path("control_id", "The control ID."), BEFORE],
+    },
+    Tool {
+        name: "get_manual_evidence",
+        title: "Manual evidence",
+        description: "Manual evidence details. Use the ID from list_manual_evidence.",
+        path: "/controls/{control_id}/manual-evidence",
+        arguments: &[
+            path("control_id", "The control ID."),
+            BEFORE,
+            select("evidence", "id"),
+        ],
+    },
+    Tool {
+        name: "list_control_reviews",
+        title: "Control reviews",
+        description: "Control reviews visible to you.",
+        path: "/controls/{control_id}/reviews",
+        arguments: &[path("control_id", "The control ID."), BEFORE],
+    },
+    Tool {
+        name: "get_control_review",
+        title: "Control review",
+        description: "Control review details. Use the ID from list_control_reviews.",
+        path: "/controls/{control_id}/reviews",
+        arguments: &[
+            path("control_id", "The control ID."),
+            BEFORE,
+            select("reviews", "id"),
+        ],
+    },
+    Tool {
+        name: "list_policy_rounds",
+        title: "Policy rounds",
+        description: "Policy rounds visible to you.",
+        path: "/program/policies/{policy_id}/distribution",
+        arguments: &[path("policy_id", "The policy ID."), BEFORE],
+    },
+    Tool {
+        name: "get_policy_round",
+        title: "Policy round",
+        description: "Policy round details. Use the ID from list_policy_rounds.",
+        path: "/program/policies/{policy_id}/distribution",
+        arguments: &[
+            path("policy_id", "The policy ID."),
+            BEFORE,
+            select("rounds", "id"),
+        ],
+    },
+    Tool {
+        name: "list_prowler_findings",
+        title: "Prowler findings",
+        description: "Prowler findings visible to you.",
+        path: "/prowler-imports/{scan_id}/findings",
+        arguments: &[path("scan_id", "The scan ID."), AFTER],
+    },
+    Tool {
+        name: "get_prowler_finding",
+        title: "Prowler finding",
+        description: "Prowler finding details. Use the ID from list_prowler_findings.",
+        path: "/prowler-imports/{scan_id}/findings",
+        arguments: &[
+            path("scan_id", "The scan ID."),
+            AFTER,
+            select("findings", "id"),
+        ],
+    },
+    Tool {
+        name: "list_message_templates",
+        title: "Finding message templates",
+        description: "Finding message templates visible to you.",
+        path: "/external-findings/message-templates",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_message_template",
+        title: "Message template",
+        description: "Message template details. Use the ID from list_message_templates.",
+        path: "/external-findings/message-templates",
+        arguments: &[select("", "id")],
+    },
+    Tool {
+        name: "list_policy_exclusions",
+        title: "Policy exclusions",
+        description: "Policy exclusions visible to you.",
+        path: "/program/policy-audience/exclusions",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_policy_exclusion",
+        title: "Policy exclusion",
+        description: "Policy exclusion details. Use the ID from list_policy_exclusions.",
+        path: "/program/policy-audience/exclusions",
+        arguments: &[BEFORE, select("exclusions", "id")],
+    },
+    Tool {
+        name: "list_policy_templates",
+        title: "Policy templates",
+        description: "Policy templates visible to you.",
+        path: "/program/policies/templates",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_policy_template",
+        title: "Policy template",
+        description: "Policy template details. Use the ID from list_policy_templates.",
+        path: "/program/policies/templates",
+        arguments: &[select("templates", "id")],
+    },
+    Tool {
+        name: "list_inbox_items",
+        title: "Inbox items",
+        description: "Inbox items visible to you.",
+        path: "/me/inbox",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_inbox_item",
+        title: "Inbox item",
+        description: "Inbox item details. Use the ID from list_inbox_items.",
+        path: "/me/inbox",
+        arguments: &[BEFORE, select("items", "id")],
+    },
+    Tool {
+        name: "list_signature_requests",
+        title: "Pending signature requests",
+        description: "Pending signature requests visible to you.",
+        path: "/document-signatures",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_signature_request",
+        title: "Signature request",
+        description: "Signature request details. Use the ID from list_signature_requests.",
+        path: "/document-signatures",
+        arguments: &[select("", "id")],
+    },
+    Tool {
+        name: "list_policy_acknowledgements",
+        title: "Policy acknowledgements",
+        description: "Policy acknowledgements visible to you.",
+        path: "/policy-acknowledgements",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_policy_acknowledgement",
+        title: "Policy acknowledgement",
+        description: "Policy acknowledgement details. Use the ID from list_policy_acknowledgements.",
+        path: "/policy-acknowledgements/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_cookie_observations",
+        title: "Cookie observations",
+        description: "Cookie observations visible to you.",
+        path: "/cookie-banner",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_cookie_observation",
+        title: "Cookie observation",
+        description: "Cookie observation details. Use the cookie name from list_cookie_observations.",
+        path: "/cookie-banner",
+        arguments: &[select("observations", "name")],
+    },
+    Tool {
+        name: "list_audit_exports",
+        title: "Audit exports",
+        description: "Audit exports visible to you.",
+        path: "/audit-engagements/{audit_id}/exports",
+        arguments: &[path("audit_id", "The audit ID."), AFTER],
+    },
+    Tool {
+        name: "get_audit_export",
+        title: "Audit export",
+        description: "Audit export details. Use the ID from list_audit_exports.",
+        path: "/audit-engagements/{audit_id}/exports",
+        arguments: &[
+            path("audit_id", "The audit ID."),
+            AFTER,
+            select("exports", "id"),
+        ],
+    },
 ];
 
 /// Why the arguments of a call were refused, as the assistant reads it.
@@ -728,7 +1847,10 @@ pub(crate) fn describe(tool: &Tool) -> Value {
         let mut schema = schema;
         schema["description"] = Value::from(argument.description);
         properties.insert(argument.name.to_owned(), schema);
-        if matches!(argument.place, Place::Path | Place::RequiredQuery(_)) {
+        if matches!(
+            argument.place,
+            Place::Path | Place::RequiredQuery(_) | Place::Select(..)
+        ) {
             required.push(argument.name);
         }
     }
@@ -836,11 +1958,14 @@ pub(crate) fn address(tool: &Tool, arguments: Option<&Value>) -> Result<String, 
                 let value = value(argument, given)?;
                 path = path.replace(&format!("{{{}}}", argument.name), &encode(&value));
             }
-            (Place::Path | Place::RequiredQuery(_), None) => {
+            (Place::Path | Place::RequiredQuery(_) | Place::Select(..), None) => {
                 return Err(ArgumentError(format!("{}: required", argument.name)));
             }
             (Place::Query(name) | Place::RequiredQuery(name), Some(given)) => {
                 query.push(format!("{name}={}", encode(&value(argument, given)?)));
+            }
+            (Place::Select(..), Some(given)) => {
+                value(argument, given)?;
             }
             (Place::Query(_), None) => {}
         }

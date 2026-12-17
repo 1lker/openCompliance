@@ -17,6 +17,7 @@ export type NavAreaKey =
   | "controls"
   | "frameworks"
   | "policies"
+  | "people"
   | "assigned-policies"
   | "risk-register"
   | "governance"
@@ -59,6 +60,7 @@ const NAV_AREA_KEYS: ReadonlySet<string> = new Set<NavAreaKey>([
   "controls",
   "frameworks",
   "policies",
+  "people",
   "assigned-policies",
   "risk-register",
   "governance",
@@ -130,7 +132,7 @@ const AREA_BY_VIEW: Record<ArrivalView, NavAreaKey> = {
   "hipaa-risk-assessment": "frameworks",
   "applicability-statements": "frameworks",
   policies: "policies",
-  people: "policies",
+  people: "people",
   "assigned-policies": "assigned-policies",
   "risk-register": "risk-register",
   "governance": "governance",

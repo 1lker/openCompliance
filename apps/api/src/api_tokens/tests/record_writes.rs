@@ -38,8 +38,12 @@ pub(super) async fn exercise(
     ];
     let mut tokens = Vec::new();
     for (session, service) in [(cookie, true), (other_cookie, false)] {
+        let mut requested = scopes.to_vec();
+        if service {
+            requested.push("manage_webhooks");
+        }
         let input = json!({
-            "requestId":"records", "name":"Integration", "scopes":scopes,
+            "requestId":"records", "name":"Integration", "scopes":requested,
             "expiresOn":expiry, "serviceAccount":service
         });
         let created = send(
@@ -55,6 +59,12 @@ pub(super) async fn exercise(
     }
     let service = &tokens[0];
     let foreign = &tokens[1];
+    // The service account retains framework management and all five write grants alongside webhook management.
+    let hooks = send(app, Method::GET, HOOKS, Credentials::Token(service), None).await;
+    assert_eq!(hooks.status, StatusCode::OK);
+    let denied = send(app, Method::GET, HOOKS, Credentials::Token(foreign), None).await;
+    assert_eq!(denied.status, StatusCode::FORBIDDEN);
+    assert_eq!(denied.error(), "scope_not_granted");
     let selection = "frameworks/aicpa-soc2";
     let manager = &values[5];
     let enable = json!({"enabled":true});

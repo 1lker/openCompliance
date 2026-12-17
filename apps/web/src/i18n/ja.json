@@ -414,8 +414,6 @@
   "awsInventory": {
     "service": "AWS {{service}}",
     "cluster": "RDSクラスター",
-    "owner": "Ownerタグ「{{owner}}」",
-    "unassigned": "メンバー未割り当て",
     "unreadable": "Ownerタグを取得できません",
     "untagged": "Ownerタグなし",
     "partial": "一部のAWSリソースの一覧が不完全です。",

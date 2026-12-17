@@ -806,7 +806,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const assetsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.assets,
-    validateSearch: searchParams("q", "kind", "state", "attention", "page", "new"),
+    validateSearch: searchParams("q", "kind", "source", "state", "attention", "page", "new"),
     ...screenOptions("assets", () => import("./screens/AssetsScreen")),
   });
   const assetRecordRoute = createRoute({

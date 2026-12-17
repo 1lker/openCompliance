@@ -1,0 +1,103 @@
+{
+  "upload": {
+    "title": "질문지 보내기",
+    "contact": "연락처 정보",
+    "name": "이름",
+    "emailHint": "팀은 답변을 위해 이름과 이메일을 삭제하거나 질문지를 거절할 때까지 보관합니다.",
+    "file": "보안 질문지",
+    "format": "CSV 또는 XLSX, 최대 {{size}}MB",
+    "hint": "제목이 “Question”인 열을 사용하거나 한 행에 질문 하나씩 적어 주세요. 질문은 최대 {{limit}}개입니다.",
+    "submit": "질문지 보내기",
+    "sent": "질문지를 팀에 보냈습니다.",
+    "invalidName": "이름을 160자 이내로 입력하세요.",
+    "invalidFile": "파일 이름이 160자 이내이고 비어 있지 않은 CSV 또는 XLSX 파일을 선택하세요.",
+    "large": "{{size}}MB 이하의 파일을 선택하세요.",
+    "unavailable": "이 트러스트 센터는 더 이상 질문지를 받지 않습니다.",
+    "invalid": "연락처 정보와 파일을 확인하세요. 질문 열을 사용하거나 한 행에 질문 하나씩 적어 주세요.",
+    "failure": "질문지를 보내지 못했습니다. 다시 시도하세요."
+  },
+  "trustCenter": "트러스트 센터",
+  "notFound": "트러스트 센터를 찾을 수 없음",
+  "notFoundHint": "링크를 공유한 조직에 링크를 확인하세요.",
+  "loadError": "트러스트 센터를 불러오지 못했습니다",
+  "loadHint": "트러스트 센터를 가져오지 못했습니다. 다시 시도하세요.",
+  "refreshError": "트러스트 센터를 새로 고치지 못했습니다",
+  "refreshHint": "마지막으로 불러온 결과를 표시합니다.",
+  "requestSent": "요청을 보냈습니다",
+  "updates": {
+    "title": "업데이트",
+    "subscribe": "구독",
+    "empty": "아직 업데이트가 없습니다.",
+    "read": "업데이트 읽기"
+  },
+  "email": "이메일 주소",
+  "cancel": "취소",
+  "close": "닫기",
+  "invalidEmail": "올바른 이메일 주소를 입력하세요.",
+  "invalidInput": "입력 내용을 확인하고 다시 시도하세요.",
+  "rateLimited": "요청이 너무 많습니다. 나중에 다시 시도하세요.",
+  "invalidLink": "이 링크는 더 이상 작동하지 않습니다",
+  "linkFailure": "구독을 변경하지 못했습니다. 다시 시도하세요.",
+  "subscribe": {
+    "title": "업데이트 구독",
+    "emailHint": "주소 확인을 위한 링크를 보내 드립니다. 업데이트 메일에서 언제든지 구독을 취소할 수 있습니다.",
+    "submit": "확인 메일 보내기",
+    "sent": "받은편지함에서 구독을 확인하세요.",
+    "unavailable": "지금은 이메일 구독을 사용할 수 없습니다.",
+    "failure": "확인 이메일을 보내지 못했습니다. 다시 시도하세요."
+  },
+  "confirm": {
+    "title": "구독 확인",
+    "description": "이 트러스트 센터가 업데이트를 게시할 때마다 이메일을 받습니다.",
+    "submit": "구독 확인",
+    "done": "업데이트를 구독했습니다.",
+    "invalid": "새 확인 링크를 받으려면 다시 구독하세요."
+  },
+  "unsubscribe": {
+    "title": "업데이트 구독 취소",
+    "description": "이 트러스트 센터의 업데이트 이메일을 더 이상 받지 않습니다.",
+    "submit": "구독 취소",
+    "done": "업데이트 구독을 취소했습니다.",
+    "invalid": "가장 최근 업데이트 이메일에 있는 구독 취소 링크를 사용하세요."
+  },
+  "privacy": {
+    "title": "개인정보 요청",
+    "emailHint": "개인정보 담당 팀이 이 주소로 답변하며 본인 확인을 요청할 수 있습니다.",
+    "type": "요청 유형",
+    "chooseType": "요청 유형 선택",
+    "details": "세부 정보",
+    "detailsHint": "팀이 무엇을 해 주기를 원하는지 적어 주세요. 비밀번호와 신분증 번호는 적지 마세요.",
+    "missingDetails": "요청 내용을 적어 주세요.",
+    "submit": "요청 보내기",
+    "sent": "요청이 개인정보 담당 팀에 전달되었습니다.",
+    "unavailable": "이 트러스트 센터는 지금 개인정보 요청을 받을 수 없습니다.",
+    "failure": "개인정보 요청을 보내지 못했습니다. 다시 시도하세요."
+  },
+  "rights": {
+    "access": "내 데이터 열람",
+    "rectification": "내 데이터 정정",
+    "erasure": "내 데이터 삭제",
+    "restriction": "내 데이터 이용 제한",
+    "portability": "내 데이터 이전",
+    "objection": "내 데이터 이용에 대한 반대",
+    "automated_decision_review": "자동화된 결정 검토"
+  },
+  "nav": {
+    "label": "섹션",
+    "questions": "질문"
+  },
+  "language": {
+    "title": "언어",
+    "label": "언어: {{language}}"
+  },
+  "links": {
+    "title": "링크"
+  },
+  "poweredBy": "<product>Open Compliance</product> 기반",
+  "theme": {
+    "label": "테마",
+    "light": "라이트",
+    "dark": "다크",
+    "system": "시스템"
+  }
+}

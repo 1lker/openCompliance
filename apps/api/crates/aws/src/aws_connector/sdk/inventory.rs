@@ -14,15 +14,15 @@ use tokio::time::{Instant, timeout_at};
 use url::Url;
 
 use super::{Session, db_clusters_page, db_instances_page, named, sigv4, xml};
-use crate::aws_connector::source::CallError;
+use crate::aws_connector::{collect::policy_match::aws_partition, source::CallError};
 
 type Result<T> = std::result::Result<T, CallError>;
 const INVALID: CallError = CallError::Unavailable;
 
 pub(crate) struct Listing {
-    region: String,
-    service: &'static str,
-    rows: Option<Vec<Observed>>,
+    pub(in crate::aws_connector) region: String,
+    pub(in crate::aws_connector) service: &'static str,
+    pub(in crate::aws_connector) rows: Option<Vec<Observed>>,
 }
 
 impl Listing {
@@ -32,9 +32,35 @@ impl Listing {
         workspace: &str,
         account: &str,
         at: DateTime<Utc>,
-    ) -> std::result::Result<(), sqlx::Error> {
+    ) -> std::result::Result<bool, sqlx::Error> {
         let source = format!("{account}/{}/{}", self.region, self.service);
-        asset_inventory::reconcile(
+        // Preserve the row and its member decisions when upgrading a pre-ARN listing.
+        if let Some(rows) = &self.rows {
+            let (legacy, arns): (Vec<_>, Vec<_>) = rows
+                .iter()
+                .filter_map(|row| {
+                    Some((
+                        row.details.get("resourceId")?.as_str()?,
+                        row.provider_id.as_str(),
+                    ))
+                })
+                .unzip();
+            if !legacy.is_empty() {
+                sqlx::query(
+                    "UPDATE assets a SET provider_id = ids.arn
+                     FROM unnest($3::text[], $4::text[]) AS ids(old_id, arn)
+                     WHERE a.workspace_id = $1 AND a.provider = 'aws' AND a.source = $2
+                       AND a.kind = 'system' AND a.provider_id = ids.old_id",
+                )
+                .bind(workspace)
+                .bind(&source)
+                .bind(legacy)
+                .bind(arns)
+                .execute(&mut *connection)
+                .await?;
+            }
+        }
+        let reconciled = asset_inventory::reconcile(
             connection,
             workspace,
             Source {
@@ -46,7 +72,7 @@ impl Listing {
             self.rows.as_deref(),
         )
         .await?;
-        Ok(())
+        Ok(reconciled.is_some())
     }
 }
 
@@ -72,28 +98,74 @@ pub(crate) async fn read(session: &Session, regions: &[String], deadline: Instan
     listings
 }
 
-fn resource(id: String, name: String, owner: Result<Option<String>>) -> Result<Observed> {
-    if id.trim().is_empty() || id.len() > 256 || id.contains('\0') || name.contains('\0') {
+type Tags = std::collections::BTreeMap<String, String>;
+
+fn display(value: &str, limit: usize) -> String {
+    value
+        .chars()
+        .filter(|c| {
+            !c.is_control() && !matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+        .take(limit)
+        .collect::<String>()
+        .trim()
+        .to_owned()
+}
+
+fn tags<'a>(pairs: impl Iterator<Item = (Option<&'a str>, Option<&'a str>)>) -> Result<Tags> {
+    let mut result = Tags::new();
+    for (key, value) in pairs {
+        let key = display(key.ok_or(INVALID)?, 128);
+        if key.is_empty()
+            || result.len() >= 100
+            || result
+                .insert(key, display(value.unwrap_or_default(), 256))
+                .is_some()
+        {
+            return Err(INVALID);
+        }
+    }
+    Ok(result)
+}
+
+fn resource(id: String, name: String, tags: Result<Tags>) -> Result<Observed> {
+    if id.is_empty()
+        || id.len() > 256
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.:".contains(&b))
+    {
         return Err(INVALID);
     }
     let mut details = serde_json::Map::new();
-    match owner {
-        Ok(Some(tag)) if !tag.contains('\0') => {
-            details.insert("ownerTag".into(), Value::String(tag));
+    match tags {
+        Ok(tags) => {
+            if let Some(owner) = tags.get("Owner") {
+                details.insert("ownerTag".into(), owner.clone().into());
+            }
+            let labels: Vec<_> = tags
+                .into_iter()
+                .map(|(key, value)| format!("{key}={value}"))
+                .collect();
+            details.insert("tags".into(), labels.into());
         }
-        Ok(None) => {}
-        _ => {
+        Err(_) => {
             details.insert("ownerTagUnreadable".into(), Value::Bool(true));
         }
     }
     Ok(Observed {
         provider_id: id,
-        name,
+        name: display(&name, 300),
         details,
     })
 }
 
 async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Observed>> {
+    if !sigv4::is_valid_aws_region(region) {
+        return Err(INVALID);
+    }
+    let partition = aws_partition(region);
+    let account = &session.account;
     let config = session.regional(region);
     let mut rows = Vec::new();
     let mut seen = HashSet::new();
@@ -119,19 +191,15 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                     {
                         continue;
                     }
-                    let tag = |key: &str| {
-                        instance
-                            .tags()
-                            .iter()
-                            .find(|t| t.key() == Some(key))
-                            .and_then(|t| t.value())
-                            .map(str::to_owned)
-                    };
-                    rows.push(resource(
-                        id.clone(),
-                        tag("Name").unwrap_or(id),
-                        Ok(tag("Owner")),
-                    )?);
+                    let labels = tags(instance.tags().iter().map(|t| (t.key(), t.value())));
+                    let name = labels
+                        .as_ref()
+                        .ok()
+                        .and_then(|t| t.get("Name"))
+                        .filter(|v| !v.is_empty())
+                        .unwrap_or(&id)
+                        .clone();
+                    rows.push(resource(id, name, labels)?);
                 }
                 page.next_token
             }
@@ -141,10 +209,17 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                     .await
                     .map_err(|_| INVALID)?;
                 for db in page.db_instances() {
+                    let name = named(db.db_instance_identifier())?;
+                    let expected = format!("arn:{partition}:rds:{region}:{account}:db:{name}");
+                    if db.db_instance_arn() != Some(expected.as_str())
+                        || display(&name, 300) != name
+                    {
+                        return Err(INVALID);
+                    }
                     rows.push(resource(
                         named(db.dbi_resource_id())?,
-                        named(db.db_instance_identifier())?,
-                        Ok(rds_owner(db.tag_list())),
+                        name,
+                        tags(db.tag_list().iter().map(|t| (t.key(), t.value()))),
                     )?);
                 }
                 page.marker
@@ -155,10 +230,16 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                     .await
                     .map_err(|_| INVALID)?;
                 for db in page.db_clusters() {
+                    let name = named(db.db_cluster_identifier())?;
+                    let expected = format!("arn:{partition}:rds:{region}:{account}:cluster:{name}");
+                    if db.db_cluster_arn() != Some(expected.as_str()) || display(&name, 300) != name
+                    {
+                        return Err(INVALID);
+                    }
                     rows.push(resource(
                         named(db.db_cluster_resource_id())?,
-                        named(db.db_cluster_identifier())?,
-                        Ok(rds_owner(db.tag_list())),
+                        name,
+                        tags(db.tag_list().iter().map(|t| (t.key(), t.value()))),
                     )?);
                 }
                 page.marker
@@ -173,14 +254,26 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                     .map_err(|_| INVALID)?;
                 for function in page.functions() {
                     let arn = named(function.function_arn())?;
-                    let owner = client
+                    let name = named(function.function_name())?;
+                    if arn != format!("arn:{partition}:lambda:{region}:{account}:function:{name}") {
+                        return Err(INVALID);
+                    }
+                    let labels = client
                         .list_tags()
                         .resource(&arn)
                         .send()
                         .await
-                        .map(|output| output.tags().and_then(|tags| tags.get("Owner")).cloned())
-                        .map_err(|_| INVALID);
-                    rows.push(resource(arn, named(function.function_name())?, owner)?);
+                        .map_err(|_| INVALID)
+                        .and_then(|output| {
+                            tags(
+                                output
+                                    .tags()
+                                    .into_iter()
+                                    .flatten()
+                                    .map(|(k, v)| (Some(k.as_str()), Some(v.as_str()))),
+                            )
+                        });
+                    rows.push(resource(arn, name, labels)?);
                 }
                 page.next_marker
             }
@@ -209,8 +302,8 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                     if bucket.region.as_deref().is_some_and(|r| r != region) {
                         return Err(INVALID);
                     }
-                    let owner = bucket_owner(session, region, &bucket.name).await;
-                    rows.push(resource(bucket.name.clone(), bucket.name, owner)?);
+                    let labels = bucket_tags(session, region, &bucket.name).await;
+                    rows.push(resource(bucket.name.clone(), bucket.name, labels)?);
                 }
                 page.next
             }
@@ -224,6 +317,7 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                         .map_err(|_| INVALID)?;
                 for name in page.clusters {
                     if name.is_empty()
+                        || name.len() > 100
                         || !name
                             .bytes()
                             .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
@@ -232,15 +326,15 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                         return Err(INVALID);
                     }
                     let url = endpoint(region, "eks", &format!("/clusters/{name}"))?;
-                    let owner = get(session, region, "eks", &url).await.and_then(|body| {
+                    let labels = get(session, region, "eks", &url).await.and_then(|body| {
                         let data: Value = serde_json::from_str(&body).map_err(|_| INVALID)?;
-                        let tags = data
+                        let map = data
                             .pointer("/cluster/tags")
                             .and_then(Value::as_object)
                             .ok_or(INVALID)?;
-                        Ok(tags.get("Owner").and_then(Value::as_str).map(str::to_owned))
+                        tags(map.iter().map(|(k, v)| (Some(k.as_str()), v.as_str())))
                     });
-                    rows.push(resource(name.clone(), name, owner)?);
+                    rows.push(resource(name.clone(), name, labels)?);
                 }
                 page.next_token
             }
@@ -251,7 +345,33 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
             return Err(INVALID);
         }
     }
+    let mut identities = HashSet::new();
     for row in &mut rows {
+        let id = &row.provider_id;
+        let arn = match service {
+            "EC2" => format!("arn:{partition}:ec2:{region}:{account}:instance/{id}"),
+            "RDS" => format!("arn:{partition}:rds:{region}:{account}:db:{}", row.name),
+            "RDS cluster" => format!(
+                "arn:{partition}:rds:{region}:{account}:cluster:{}",
+                row.name
+            ),
+            "S3" => format!("arn:{partition}:s3:::{id}"),
+            "EKS" => format!("arn:{partition}:eks:{region}:{account}:cluster/{id}"),
+            "Lambda" => id.clone(),
+            _ => return Err(INVALID),
+        };
+        if arn.len() > 256
+            || !identities.insert(arn.clone())
+            || !arn
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.:/".contains(&b))
+        {
+            return Err(INVALID);
+        }
+        if arn != *id {
+            row.details.insert("resourceId".into(), id.clone().into());
+            row.provider_id = arn;
+        }
         row.details.insert("region".into(), region.into());
         row.details.insert("service".into(), service.into());
     }
@@ -263,13 +383,6 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
 struct Clusters {
     clusters: Vec<String>,
     next_token: Option<String>,
-}
-
-fn rds_owner(tags: &[aws_sdk_rds::types::Tag]) -> Option<String> {
-    tags.iter()
-        .find(|tag| tag.key() == Some("Owner"))
-        .and_then(|tag| tag.value())
-        .map(str::to_owned)
 }
 
 fn endpoint(region: &str, service: &str, path: &str) -> Result<Url> {
@@ -290,10 +403,10 @@ async fn get(session: &Session, region: &str, service: &str, url: &Url) -> Resul
     .map_err(|err| err.classify())
 }
 
-async fn bucket_owner(session: &Session, region: &str, bucket: &str) -> Result<Option<String>> {
+async fn bucket_tags(session: &Session, region: &str, bucket: &str) -> Result<Tags> {
     let body = match sigv4::s3_get_subresource(session, bucket, Some(region), "tagging").await {
         Ok(body) => body,
-        Err(err) if err.code.as_deref() == Some("NoSuchTagSet") => return Ok(None),
+        Err(err) if err.code.as_deref() == Some("NoSuchTagSet") => return Ok(Tags::new()),
         Err(_) => return Err(INVALID),
     };
     let root = xml::single_direct_child(&body, "Tagging")
@@ -302,18 +415,16 @@ async fn bucket_owner(session: &Session, region: &str, bucket: &str) -> Result<O
     let set = xml::single_direct_child(root, "TagSet")
         .map_err(|_| INVALID)?
         .ok_or(INVALID)?;
+    let mut pairs = Vec::new();
     for tag in xml::direct_children(set, "Tag")
         .map_err(|_| INVALID)?
         .into_iter()
         .flatten()
     {
-        if xml::direct_text(tag, "Key")
-            .map_err(|_| INVALID)?
-            .as_deref()
-            == Some("Owner")
-        {
-            return xml::direct_text(tag, "Value").map_err(|_| INVALID);
-        }
+        pairs.push((
+            xml::direct_text(tag, "Key").map_err(|_| INVALID)?,
+            xml::direct_text(tag, "Value").map_err(|_| INVALID)?,
+        ));
     }
-    Ok(None)
+    tags(pairs.iter().map(|(k, v)| (k.as_deref(), v.as_deref())))
 }
