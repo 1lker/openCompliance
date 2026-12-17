@@ -14,7 +14,7 @@ Rules: DESIGN.md §1.2–§1.8, §4.9 (drawer and peek rows), pattern 2, pattern
 
 | Job | Use |
 | --- | --- |
-| Create or edit | `FormDrawer` (`size="wide"` for a table, picker, timeline, long text, steps or many fields) |
+| Create or edit | `FormDrawer` (`size="wide"` for a table, picker, timeline, long text, steps or many fields; `size="page"` only for a form that is one long document, the policy editor) |
 | One or two fields | `FormDialog` |
 | A recorded reason | `ReasonDialog` |
 | Destructive or hard to undo | `ConfirmDialog` (focus on `Cancel`, solid destructive confirm, stays open while busy) |
