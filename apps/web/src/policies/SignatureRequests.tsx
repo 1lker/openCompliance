@@ -193,7 +193,7 @@ function RequestRow({ access, item, refresh }: RowProps) {
           <Button variant="ghost" label={t("seals.proof")} onClick={() => download.mutate("proof")} />
         </>}
       </InlineRow>
-      {dialog === "sign" && <ReviewDrawer access={access} item={item} refresh={() => refresh(item.policyId)} close={() => setDialog(undefined)} />}
+      {dialog === "sign" && <ReviewDrawer access={access} item={item} refresh={refresh} close={() => setDialog(undefined)} />}
       {(refuse || dialog === "cancel") && <ConfirmDialog title={t(refuse ? "seals.refuse" : "seals.cancel")}
         description={t("seals.end")} actionLabel={t(refuse ? "seals.refuse" : "seals.cancel")} cancelLabel={t("seals.back")}
         isBusy={decide.isPending} onClose={() => setDialog(undefined)} onConfirm={() => decide.mutate()}
