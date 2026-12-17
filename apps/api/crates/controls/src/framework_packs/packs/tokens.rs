@@ -196,6 +196,7 @@ pub(super) async fn finish_activation(
     member: &Member,
     path: &PackPath,
     active: bool,
+    mut changed: bool,
 ) -> Result<(), AppError> {
     // Like Frameworks, enable only the required category. Disabling also
     // turns off any optional categories, all under the same transaction.
@@ -211,10 +212,10 @@ pub(super) async fn finish_activation(
             };
             let request = crate::access::random_token()
                 .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
-            activate(connection, member, &part, false, &request, true).await?;
+            changed |= activate(connection, member, &part, false, &request, true).await?;
         }
     }
     let id = identifier(path.origin, &path.framework, &path.edition);
     // Selection has two states instead of a revision number.
-    record_writes::finish(connection, &id, i32::from(active)).await
+    record_writes::finish_with_change(connection, &id, i32::from(active), changed).await
 }

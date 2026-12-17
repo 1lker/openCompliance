@@ -1006,7 +1006,7 @@ pub async fn set_activation(
     }
 
     let token_write = crate::route_guard::record_writes::is_token_write();
-    activate(
+    let changed = activate(
         &mut tx,
         &member,
         &path,
@@ -1016,7 +1016,7 @@ pub async fn set_activation(
     )
     .await?;
     if token_write {
-        tokens::finish_activation(&mut tx, &member, &path, input.active).await?;
+        tokens::finish_activation(&mut tx, &member, &path, input.active, changed).await?;
     }
     finish(tx, member, &path, StatusCode::OK, window).await
 }
@@ -1028,7 +1028,7 @@ async fn activate(
     active: bool,
     request_id: &str,
     token_write: bool,
-) -> Result<(), AppError> {
+) -> Result<bool, AppError> {
     let mut pack = recorded_pack(connection, member, path, true).await?;
     if token_write && pack.as_ref().is_some_and(|row| row.superseded) {
         return Err(not_found());
@@ -1041,6 +1041,7 @@ async fn activate(
     match pack {
         Some(pack) if pack.active != active => {
             record_activation(connection, member, pack.id, active, request_id).await?;
+            return Ok(true);
         }
         Some(_) => {}
         // Deactivating a shipped pack this workspace never activated changes nothing.
@@ -1048,5 +1049,5 @@ async fn activate(
             && catalogue::find(&path.framework, &path.edition).is_some() => {}
         None => return Err(not_found()),
     }
-    Ok(())
+    Ok(false)
 }

@@ -168,6 +168,50 @@ export function WideTile(props: TileLink & {
 }
 
 /**
+ * One share and the parts it is made of, across a whole row of its `TileGrid`: the label, the share drawn large with
+ * its count, one bar the width of the tile, and under a hairline each part as its own small meter (name, count, bar).
+ * The parts sit side by side from 40rem and one under another on a phone, so three bars of one measure are one card
+ * instead of three tiles of unequal height.
+ */
+export function BreakdownTile({ label, value, unit, progress, parts }: {
+  label: ReactNode;
+  value: ReactNode;
+  unit?: ReactNode;
+  progress: TileProgress;
+  parts: readonly { key: string; name: ReactNode; figure: ReactNode; progress: TileProgress }[];
+}) {
+  return (
+    <div className="oc-wide-tile">
+      <Card padding={5} className="oc-stat-tile">
+        <div className="oc-stat-tile-body">
+          <div className="oc-stat-tile-head"><span className="oc-stat-tile-label">{label}</span></div>
+          <div className="oc-stat-tile-figure">
+            <span className="oc-stat-tile-value">{formatFigure(value)}</span>
+            {unit !== undefined && unit !== null && <>{" "}<span className="oc-stat-tile-unit">{unit}</span></>}
+          </div>
+          <div className="oc-stat-tile-bar">
+            <ProgressBar label={progress.label} value={progress.value} max={progress.max} isLabelHidden />
+          </div>
+          {parts.length > 0 && (
+            <div className="oc-breakdown-parts">
+              {parts.map((part) => (
+                <div key={part.key} className="oc-breakdown-part">
+                  <div className="oc-breakdown-part-head">
+                    <span className="oc-breakdown-part-name">{part.name}</span>
+                    <span className="oc-breakdown-part-figure">{part.figure}</span>
+                  </div>
+                  <ProgressBar label={part.progress.label} value={part.progress.value} max={part.progress.max} isLabelHidden />
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+/**
  * One bar with at most two facts on one muted line under it ("0% · 0 of 33"): the figure of a stat tile, and the same
  * figure wherever a list row or a peek shows that number, so a readiness bar reads alike on every screen. With
  * `isLabelHidden` the bar's label names it for screen readers only, for a row that stays two lines high.
