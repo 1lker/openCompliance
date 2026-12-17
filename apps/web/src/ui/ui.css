@@ -2057,29 +2057,6 @@ a:has(.oc-break-at-separators) {
   padding-inline: 0;
 }
 
-/*
- * Our own text tile: up to three capitals in the square a logo file takes, so the name beside it starts where every
- * other name starts. The letters are the smallest steps of the type scale, in the primary text colour on the tile.
- */
-.oc-mark-monogram {
-  color: var(--color-text-primary);
-  font-size: var(--font-size-2xs);
-  font-weight: var(--font-weight-semibold, 600);
-  line-height: 1;
-  letter-spacing: 0;
-}
-
-.oc-mark-monogram.oc-mark-lg {
-  font-size: var(--font-size-xs);
-  letter-spacing: -0.02em;
-}
-
-.oc-mark-monogram:not(.oc-mark-square) {
-  font-size: var(--text-supporting-size);
-  font-weight: var(--font-weight-regular, 400);
-  letter-spacing: 0;
-}
-
 .oc-mark-slot {
   display: inline-flex;
   align-items: center;

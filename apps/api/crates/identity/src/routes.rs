@@ -8,8 +8,8 @@ use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes,
 
 use crate::scim;
 use crate::{
-    ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members,
-    my_name, oidc_routes, saml, website_profile, workspace_brand, workspace_name,
+    ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members, my_name,
+    oidc_routes, saml, website_profile, workspace_brand, workspace_name,
 };
 
 pub fn routes() -> ApiRoutes {

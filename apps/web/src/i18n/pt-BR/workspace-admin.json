@@ -86,6 +86,7 @@
     "image": "Imagem",
     "nameSaved": "Nome do espaço de trabalho salvo",
     "yourNameSaved": "Seu nome foi salvo",
+    "nameFromDirectory": "Seu provedor de identidade define seu nome.",
     "addYourName": "Adicionar seu nome",
     "nameLength": "Digite um nome em uma linha com até 160 caracteres.",
     "nameFailed": "Não foi possível salvar o nome. Tente novamente.",

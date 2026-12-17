@@ -14,7 +14,7 @@ import { languageMember, languageQuery, type LanguageScope } from "./language";
 import MyNameDialog from "./MyNameDialog";
 
 /** The member's own name, which they set themselves: a member an operator created on the host starts without one. */
-function NameRow({ access }: { access: WorkspaceAccess }) {
+function NameRow({ access, isManaged }: { access: WorkspaceAccess; isManaged: boolean }) {
   const { t } = useTranslation("workspace-admin");
   const { displayName } = useSessionNames(access);
   const [naming, setNaming] = useState(false);
@@ -22,14 +22,17 @@ function NameRow({ access }: { access: WorkspaceAccess }) {
     <>
       <SettingRow
         label={t("settings.name")}
+        description={isManaged ? t("settings.nameFromDirectory") : undefined}
         value={(
           <InlineRow justify="end">
             {displayName ? <Text>{displayName}</Text> : <Text color="secondary">{t("members.unnamed")}</Text>}
-            <Button label={displayName ? t("settings.rename") : t("settings.addYourName")} variant="secondary" onClick={() => setNaming(true)} />
+            {!isManaged && (
+              <Button label={displayName ? t("settings.rename") : t("settings.addYourName")} variant="secondary" onClick={() => setNaming(true)} />
+            )}
           </InlineRow>
         )}
       />
-      <MyNameDialog access={access} name={displayName ?? ""} isOpen={naming} onClose={() => setNaming(false)} />
+      {!isManaged && <MyNameDialog access={access} name={displayName ?? ""} isOpen={naming} onClose={() => setNaming(false)} />}
     </>
   );
 }
@@ -55,7 +58,7 @@ export default function AccountSection({ access }: { access: LanguageScope }) {
       )}
       {(data || !isError) && (
         <SettingRows aria-label={t("settings.sections.account")}>
-          {member && <NameRow access={member} />}
+          {member && data && <NameRow access={member} isManaged={data.nameManagedByDirectory === true} />}
           <SettingRow
             keepValueWhole
             label={t("account.language")}

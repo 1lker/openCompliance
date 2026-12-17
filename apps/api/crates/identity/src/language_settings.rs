@@ -30,6 +30,9 @@ pub struct LanguageSettings {
     language: String,
     /// Used only on Auto when no browser language is available.
     workspace_default: String,
+    /// The identity provider provisions the member (SCIM) and sets their name, so the account
+    /// shows it without a way to change it.
+    name_managed_by_directory: bool,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -50,13 +53,18 @@ async fn settings(db: &mut PgConnection, access: Member) -> Result<LanguageSetti
     )
     .bind(&access.workspace_id)
     .bind(&access.member_id)
-    .fetch_one(db)
+    .fetch_one(&mut *db)
     .await
     .map_err(database_unavailable)?;
+    let name_managed_by_directory =
+        crate::my_name::managed_by_directory(db, &access.workspace_id, &access.member_id)
+            .await
+            .map_err(database_unavailable)?;
     Ok(LanguageSettings {
         access,
         language,
         workspace_default,
+        name_managed_by_directory,
     })
 }
 

@@ -86,6 +86,7 @@
     "image": "画像",
     "nameSaved": "ワークスペース名を保存しました",
     "yourNameSaved": "名前を保存しました",
+    "nameFromDirectory": "名前は ID プロバイダーが設定します。",
     "addYourName": "名前を追加",
     "nameLength": "名前は1行で160文字以内にしてください。",
     "nameFailed": "名前を保存できませんでした。再試行してください。",

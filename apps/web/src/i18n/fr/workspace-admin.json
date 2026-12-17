@@ -86,6 +86,7 @@
     "image": "Image",
     "nameSaved": "Nom de l’espace de travail enregistré",
     "yourNameSaved": "Votre nom est enregistré",
+    "nameFromDirectory": "Votre fournisseur d’identité définit votre nom.",
     "addYourName": "Ajouter votre nom",
     "nameLength": "Saisissez un nom d’une ligne qui ne dépasse pas 160 caractères.",
     "nameFailed": "Impossible d’enregistrer le nom. Réessayez.",

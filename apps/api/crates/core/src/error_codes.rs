@@ -485,6 +485,7 @@ define_error_codes! {
     MongodbAtlasRunUnavailable => "mongodb_atlas_run_unavailable",
     MongodbAtlasSealUnavailable => "mongodb_atlas_seal_unavailable",
     MongodbAtlasUnavailable => "mongodb_atlas_unavailable",
+    NameManagedByDirectory => "name_managed_by_directory",
     NdaAcceptanceRequired => "nda_acceptance_required",
     NetlifyRunInProgress => "netlify_run_in_progress",
     NoAccessWindow => "no_access_window",

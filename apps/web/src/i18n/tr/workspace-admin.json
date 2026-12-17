@@ -86,6 +86,7 @@
     "image": "Görsel",
     "nameSaved": "Çalışma alanı adı kaydedildi",
     "yourNameSaved": "Adınız kaydedildi",
+    "nameFromDirectory": "Adınızı kimlik sağlayıcınız belirler.",
     "addYourName": "Adınızı ekleyin",
     "nameLength": "Tek satırda en fazla 160 karakterlik bir ad girin.",
     "nameFailed": "Ad kaydedilemedi. Tekrar deneyin.",

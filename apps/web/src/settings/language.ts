@@ -8,7 +8,11 @@ import { sessionScopeKey } from "../shared/access";
 import { withRequestTimeout } from "../shared/timeouts";
 
 export type LanguageScope = WorkspaceAccess | "demo";
-export type LanguageSettings = Omit<components["schemas"]["LanguageSettings"], "access"> & { temporary?: boolean };
+export type LanguageSettings = Omit<components["schemas"]["LanguageSettings"], "access" | "nameManagedByDirectory"> & {
+  temporary?: boolean;
+  /** The identity provider provisions the member and sets their name, so the account shows it without a way to change it. */
+  nameManagedByDirectory?: boolean;
+};
 type LanguageChange = { target: "account"; language: Preference } | { target: "workspace"; language: Language };
 
 async function requestLanguages(
@@ -22,7 +26,7 @@ async function requestLanguages(
     throw new Error("Invalid language settings");
   }
   // Preserve a choice from a newer bundle, even when this picker cannot offer it.
-  return { language, workspaceDefault };
+  return { language, workspaceDefault, nameManagedByDirectory: payload.nameManagedByDirectory === true };
 }
 
 // Store the demo choice separately from the resolved first-paint language. Auto must keep

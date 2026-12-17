@@ -86,6 +86,7 @@
     "image": "Afbeelding",
     "nameSaved": "Naam van werkruimte opgeslagen",
     "yourNameSaved": "Uw naam is opgeslagen",
+    "nameFromDirectory": "Uw identiteitsprovider stelt uw naam in.",
     "addYourName": "Naam toevoegen",
     "nameLength": "Voer een naam in van maximaal 160 tekens op één regel.",
     "nameFailed": "Kan de naam niet opslaan. Probeer het opnieuw.",

@@ -624,7 +624,7 @@ fn writers() -> [Writer; 242] {
             method: Method::PUT,
             path: "/api/me/name",
             body: |_, _| json!({"displayName": "Priya Shah"}),
-            event: None,
+            event: Some("member_name_changed"),
         },
         Writer {
             name: "set the workspace language",

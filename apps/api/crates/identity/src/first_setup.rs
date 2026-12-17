@@ -171,7 +171,7 @@ pub async fn create(
     state.access.require_origin(&headers)?;
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     let digest = access::digest_token(&input.setup_code).ok_or_else(errors::not_found)?;
-    let display_name = validation::single_line_text(&input.display_name, limits::TITLE_MAX)
+    let display_name = validation::person_name(&input.display_name, limits::TITLE_MAX)
         .ok_or_else(errors::invalid)?;
     let contact_email = match input.contact_email.as_deref().map(str::trim) {
         None | Some("") => None,

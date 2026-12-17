@@ -86,6 +86,7 @@
     "image": "Image",
     "nameSaved": "Workspace name saved",
     "yourNameSaved": "Your name is saved",
+    "nameFromDirectory": "Your identity provider sets your name.",
     "addYourName": "Add your name",
     "nameLength": "Enter a name of one line that is not longer than 160 characters.",
     "nameFailed": "Could not save the name. Try again.",

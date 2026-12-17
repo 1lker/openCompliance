@@ -3,7 +3,8 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { ApiError, isExampleReadOnlyError } from "../shared/apiError";
+import { memberKeys } from "../members/queries";
+import { ApiError, apiErrorCode, isExampleReadOnlyError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast } from "../ui/feedback";
 import { FormDialog } from "../ui/overlay/Dialogs";
@@ -38,12 +39,16 @@ export default function MyNameDialog({ access, name, isOpen, onClose }: {
     mutationFn: (next: string) => setMyName(access, next, withRequestTimeout()),
     onSuccess: (saved) => {
       queryClient.setQueryData<SessionNames>(sessionNamesKeys.all(access), (current) => ({ ...current, displayName: saved }));
+      // Members lists the member by name; every page of it read so far is read again.
+      void queryClient.invalidateQueries({ queryKey: memberKeys.all(access) });
       toast.done(t("settings.yourNameSaved"));
       onClose();
     },
     onError: (failure) => {
       setError(isExampleReadOnlyError(failure)
         ? "settings.readOnly"
+        : apiErrorCode(failure) === "name_managed_by_directory"
+        ? "settings.nameFromDirectory"
         : failure instanceof ApiError && failure.status === 400
         ? "settings.nameLength"
         : "settings.nameFailed");
