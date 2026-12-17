@@ -77638,6 +77638,123 @@
         "x-required-capability": "api_token:run_connector_check"
       }
     },
+    "/api/v1/controls": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "createTokenControl",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenCreateControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_controls"
+      }
+    },
     "/api/v1/controls/{controlId}/files": {
       "post": {
         "tags": [
@@ -77854,6 +77971,256 @@
           }
         ],
         "x-required-capability": "api_token:upload_evidence"
+      }
+    },
+    "/api/v1/controls/{id}": {
+      "put": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "updateTokenControl",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenUpdateControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_controls"
+      }
+    },
+    "/api/v1/controls/{id}/retire": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "retireTokenControl",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRetireControl"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_controls"
       }
     },
     "/api/v1/custom-rules/{ruleId}/results": {
@@ -78426,6 +78793,498 @@
         "x-required-capability": "api_token:ai_assistant"
       }
     },
+    "/api/v1/policies": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "createTokenPolicy",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenCreatePolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_policies"
+      }
+    },
+    "/api/v1/policies/{id}": {
+      "put": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "updateTokenPolicy",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenUpdatePolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_policies"
+      }
+    },
+    "/api/v1/policies/{id}/retire": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "retireTokenPolicy",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenRetirePolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_policies"
+      }
+    },
+    "/api/v1/policies/{id}/submit": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "submitTokenPolicy",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenSubmitPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_policies"
+      }
+    },
     "/api/v1/records": {
       "get": {
         "tags": [
@@ -78554,6 +79413,498 @@
           }
         ],
         "x-required-capability": "api_token:read_records"
+      }
+    },
+    "/api/v1/risks": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "createTokenRisk",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenCreateRisk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_risks"
+      }
+    },
+    "/api/v1/risks/{id}": {
+      "put": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "updateTokenRisk",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenUpdateRisk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_risks"
+      }
+    },
+    "/api/v1/risks/{id}/close": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "closeTokenRisk",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenReason"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_risks"
+      }
+    },
+    "/api/v1/risks/{id}/reopen": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "reopenTokenRisk",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenReason"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_risks"
       }
     },
     "/api/v1/scim/v2/{workspace}/Groups": {
@@ -79386,92 +80737,56 @@
         "x-required-capability": "api_token:read_status"
       }
     },
-    "/api/v1/webhooks": {
-      "get": {
-        "tags": [
-          "notifications::webhooks"
-        ],
-        "operationId": "listWebhooks",
-        "responses": {
-          "200": {
-            "description": "Masked custom webhooks",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/NotificationDestination"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Requires manage_webhooks; or the token's scopes do not include this route",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApiError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "apiToken": []
-          }
-        ],
-        "x-required-capability": "api_token:manage_webhooks"
-      },
+    "/api/v1/tasks": {
       "post": {
         "tags": [
-          "notifications::webhooks"
+          "open_compliance_core::route_guard::record_writes"
         ],
-        "operationId": "createWebhook",
+        "operationId": "createTokenTask",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateWebhook"
+                "$ref": "#/components/schemas/TokenCreateTask"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "201": {
-            "description": "Webhook and one-time secret",
+          "200": {
+            "description": "Saved or replayed receipt",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CreatedWebhook"
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
                 }
               }
             }
           },
           "400": {
-            "description": "Invalid subscription or URL",
+            "description": "Invalid fields or idempotency key",
             "content": {
               "application/json": {
                 "schema": {
@@ -79491,7 +80806,27 @@
             }
           },
           "403": {
-            "description": "Requires manage_webhooks; or the token's scopes do not include this route",
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -79516,16 +80851,25 @@
             "apiToken": []
           }
         ],
-        "x-required-capability": "api_token:manage_webhooks"
+        "x-required-capability": "api_token:write_tasks"
       }
     },
-    "/api/v1/webhooks/{id}": {
+    "/api/v1/tasks/{id}": {
       "put": {
         "tags": [
-          "notifications::webhooks"
+          "open_compliance_core::route_guard::record_writes"
         ],
-        "operationId": "updateWebhook",
+        "operationId": "updateTokenTask",
         "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -79539,7 +80883,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateNotificationDestinationRequest"
+                "$ref": "#/components/schemas/TokenUpdateTask"
               }
             }
           },
@@ -79547,11 +80891,31 @@
         },
         "responses": {
           "200": {
-            "description": "Masked webhook",
+            "description": "Saved or replayed receipt",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/NotificationDestination"
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
                 }
               }
             }
@@ -79567,7 +80931,7 @@
             }
           },
           "403": {
-            "description": "Requires manage_webhooks; or the token's scopes do not include this route",
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
             "content": {
               "application/json": {
                 "schema": {
@@ -79577,7 +80941,17 @@
             }
           },
           "404": {
-            "description": "Webhook not found",
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -79602,14 +80976,25 @@
             "apiToken": []
           }
         ],
-        "x-required-capability": "api_token:manage_webhooks"
-      },
-      "delete": {
+        "x-required-capability": "api_token:write_tasks"
+      }
+    },
+    "/api/v1/tasks/{id}/complete": {
+      "post": {
         "tags": [
-          "notifications::webhooks"
+          "open_compliance_core::route_guard::record_writes"
         ],
-        "operationId": "deleteWebhook",
+        "operationId": "completeTokenTask",
         "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
           {
             "name": "id",
             "in": "path",
@@ -79619,9 +81004,46 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenCompleteTask"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "204": {
-            "description": "Webhook removed"
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           },
           "401": {
             "description": "A current API token is required: the token is missing, unknown, expired or revoked",
@@ -79634,7 +81056,7 @@
             }
           },
           "403": {
-            "description": "Requires manage_webhooks; or the token's scopes do not include this route",
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
             "content": {
               "application/json": {
                 "schema": {
@@ -79644,7 +81066,17 @@
             }
           },
           "404": {
-            "description": "Webhook not found",
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -79669,7 +81101,624 @@
             "apiToken": []
           }
         ],
-        "x-required-capability": "api_token:manage_webhooks"
+        "x-required-capability": "api_token:write_tasks"
+      }
+    },
+    "/api/v1/vendors": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "createTokenVendor",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenCreateVendor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_vendors"
+      }
+    },
+    "/api/v1/vendors/{id}": {
+      "put": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "updateTokenVendor",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenUpdateVendor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_vendors"
+      }
+    },
+    "/api/v1/vendors/{id}/offboarding": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "offboardingTokenVendor",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenOffboardVendor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_vendors"
+      }
+    },
+    "/api/v1/vendors/{id}/reopen": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "reopenTokenVendor",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenReason"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_vendors"
+      }
+    },
+    "/api/v1/vendors/{id}/use": {
+      "post": {
+        "tags": [
+          "open_compliance_core::route_guard::record_writes"
+        ],
+        "operationId": "useTokenVendor",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenStartVendor"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed receipt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Record or revision created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordWriteReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or permission denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Record not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Version, state or idempotency conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:write_vendors"
       }
     },
     "/api/vendors": {
@@ -91565,7 +93614,11 @@
           "ai_assistant",
           "scim",
           "rotate_token",
-          "manage_webhooks"
+          "write_controls",
+          "write_risks",
+          "write_policies",
+          "write_vendors",
+          "write_tasks"
         ]
       },
       "ApiTokenState": {
@@ -107549,12 +109602,6 @@
           "name": {
             "type": "string"
           },
-          "recordEvents": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
           "url": {
             "type": "string"
           }
@@ -108648,34 +110695,6 @@
         },
         "additionalProperties": false
       },
-      "CreateWebhook": {
-        "type": "object",
-        "required": [
-          "name",
-          "url"
-        ],
-        "properties": {
-          "events": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/NotificationCategory"
-            }
-          },
-          "name": {
-            "type": "string"
-          },
-          "recordEvents": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "url": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
       "CreatedAiAssistantToken": {
         "type": "object",
         "required": [
@@ -108793,21 +110812,6 @@
               "null"
             ],
             "description": "One-time `whsec_`-prefixed HMAC-SHA256 signing secret for custom `webhook` destinations\n(`null` for Slack and Microsoft Teams). Returned once on creation and never again.\nReceivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over\n`<X-Open-Compliance-Timestamp>.<raw body>`) in constant time, reject timestamps outside a\nreceiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with\n`X-Open-Compliance-Event`)."
-          }
-        }
-      },
-      "CreatedWebhook": {
-        "type": "object",
-        "required": [
-          "destination",
-          "signingSecret"
-        ],
-        "properties": {
-          "destination": {
-            "$ref": "#/components/schemas/NotificationDestination"
-          },
-          "signingSecret": {
-            "type": "string"
           }
         }
       },
@@ -119954,6 +121958,7 @@
           "invalid_prowler_report",
           "invalid_pull_request",
           "invalid_reason",
+          "invalid_policy_owner",
           "invalid_remediation_owner",
           "invalid_remediation_proof",
           "invalid_request",
@@ -148289,7 +150294,6 @@
           "targetHint",
           "hasSigningSecret",
           "events",
-          "recordEvents",
           "enabled",
           "health",
           "lastStatus",
@@ -148348,12 +150352,6 @@
           },
           "name": {
             "type": "string"
-          },
-          "recordEvents": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
           },
           "targetHint": {
             "type": "string",
@@ -157247,7 +159245,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Members who edited this draft revision in place, in addition to the original author."
+            "description": "In-place editors, including the viewer if their service account wrote or\nedited this revision. The app and approval guard use the same list."
           },
           "participants": {
             "type": "array",
@@ -164678,6 +166676,22 @@
             }
           }
         ]
+      },
+      "RecordWriteReceipt": {
+        "type": "object",
+        "required": [
+          "id",
+          "version"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       },
       "Recorded": {
         "type": "object",
@@ -183762,6 +185776,355 @@
           }
         }
       },
+      "TokenCompleteTask": {
+        "type": "object",
+        "properties": {
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenCreateControl": {
+        "type": "object",
+        "required": [
+          "title",
+          "objective",
+          "scope",
+          "ownerMemberId",
+          "applicability",
+          "nextReviewOn"
+        ],
+        "properties": {
+          "applicability": {
+            "type": "string"
+          },
+          "applicabilityRationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "automatedRule": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidenceAssigneeMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidenceCadence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidenceGraceDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "evidenceInterval": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextReviewOn": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "reviewIntervalMonths": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenCreatePolicy": {
+        "type": "object",
+        "required": [
+          "title",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for a service account. Omit for a personal token."
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenCreateRisk": {
+        "type": "object",
+        "required": [
+          "title",
+          "riskStatement",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "annexACodes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "impact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "likelihood": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "residualImpact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "residualLikelihood": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "riskStatement": {
+            "type": "string"
+          },
+          "scopeEntryIds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "treatment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TokenTreatment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenCreateTask": {
+        "type": "object",
+        "required": [
+          "title",
+          "dueOn",
+          "ownerMemberId",
+          "repeat"
+        ],
+        "properties": {
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "repeat": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenCreateVendor": {
+        "type": "object",
+        "required": [
+          "name",
+          "service",
+          "ownerMemberId",
+          "country",
+          "dataShared",
+          "processingRole"
+        ],
+        "properties": {
+          "catalogVendorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contractReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contractSignedOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": "string"
+          },
+          "dataShared": {
+            "type": "string"
+          },
+          "dpaReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dpaSignedOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dpaUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "legalEntity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "processingRole": {
+            "type": "string"
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TokenVendorRisk"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "securityPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "service": {
+            "type": "string"
+          },
+          "subprocessorsUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trustPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "TokenEvidence": {
         "type": "object",
         "required": [
@@ -183831,6 +186194,64 @@
         },
         "additionalProperties": false
       },
+      "TokenOffboardVendor": {
+        "type": "object",
+        "required": [
+          "expectedVersion",
+          "endedOn",
+          "confirmation",
+          "dataDisposition"
+        ],
+        "properties": {
+          "confirmation": {
+            "type": "string"
+          },
+          "dataDisposition": {
+            "type": "string"
+          },
+          "endedOn": {
+            "type": "string"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenReason": {
+        "type": "object",
+        "required": [
+          "expectedVersion",
+          "reason"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenRetireControl": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenRetirePolicy": {
+        "type": "object",
+        "additionalProperties": false
+      },
       "TokenRun": {
         "type": "object",
         "required": [
@@ -183839,6 +186260,477 @@
         "properties": {
           "connector": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenScores": {
+        "type": "object",
+        "required": [
+          "impact",
+          "likelihood"
+        ],
+        "properties": {
+          "impact": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "likelihood": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenStartVendor": {
+        "type": "object",
+        "required": [
+          "expectedVersion"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenSubmitPolicy": {
+        "type": "object",
+        "required": [
+          "expectedVersion"
+        ],
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenTreatment": {
+        "type": "object",
+        "required": [
+          "strategy",
+          "rationale"
+        ],
+        "properties": {
+          "rationale": {
+            "type": "string"
+          },
+          "strategy": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenUpdateControl": {
+        "type": "object",
+        "required": [
+          "expectedVersion",
+          "title",
+          "objective",
+          "scope",
+          "ownerMemberId",
+          "applicability",
+          "nextReviewOn"
+        ],
+        "properties": {
+          "applicability": {
+            "type": "string"
+          },
+          "applicabilityRationale": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "automatedRule": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidenceAssigneeMemberId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidenceCadence": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "evidenceGraceDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "evidenceInterval": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "nextReviewOn": {
+            "type": "string"
+          },
+          "objective": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenUpdatePolicy": {
+        "type": "object",
+        "required": [
+          "expectedVersion",
+          "title",
+          "content"
+        ],
+        "properties": {
+          "changeClass": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changeReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "content": {
+            "type": "string"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inPlace": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Edit an unpublished draft without incrementing its revision."
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenUpdateRisk": {
+        "type": "object",
+        "required": [
+          "expectedVersion",
+          "title",
+          "riskStatement",
+          "ownerMemberId"
+        ],
+        "properties": {
+          "annexACodes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "impact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "impactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "likelihood": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "likelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "residualImpact": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "residualImpactScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "residualLikelihood": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "residualLikelihoodScore": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "riskStatement": {
+            "type": "string"
+          },
+          "scopeEntryIds": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "treatment": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TokenTreatment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenUpdateTask": {
+        "type": "object",
+        "required": [
+          "expectedVersion",
+          "title",
+          "dueOn",
+          "ownerMemberId",
+          "repeat"
+        ],
+        "properties": {
+          "details": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dueOn": {
+            "type": "string"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "repeat": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenUpdateVendor": {
+        "type": "object",
+        "required": [
+          "expectedVersion",
+          "name",
+          "service",
+          "ownerMemberId",
+          "country",
+          "dataShared",
+          "processingRole"
+        ],
+        "properties": {
+          "contractReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "contractSignedOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "country": {
+            "type": "string"
+          },
+          "dataShared": {
+            "type": "string"
+          },
+          "dpaExemptionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dpaReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dpaSignedOn": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dpaUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "legalEntity": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "ownerMemberId": {
+            "type": "string"
+          },
+          "processingRole": {
+            "type": "string"
+          },
+          "risk": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TokenVendorRisk"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "securityPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "service": {
+            "type": "string"
+          },
+          "subprocessorsUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trustPageUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "TokenVendorRisk": {
+        "type": "object",
+        "properties": {
+          "inherent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "inherentScores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TokenScores"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "residual": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "residualScores": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TokenScores"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "treatment": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -186638,15 +189530,6 @@
               "string",
               "null"
             ]
-          },
-          "recordEvents": {
-            "type": [
-              "array",
-              "null"
-            ],
-            "items": {
-              "type": "string"
-            }
           },
           "url": {
             "type": [

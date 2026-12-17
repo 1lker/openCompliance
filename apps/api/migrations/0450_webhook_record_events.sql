@@ -22,13 +22,12 @@ END $$;
 DO $$
 DECLARE
     installed text;
-    constraint_name text;
 BEGIN
-    SELECT conname, pg_get_expr(conbin, conrelid) INTO STRICT constraint_name, installed
-    FROM pg_constraint WHERE conrelid = 'api_tokens'::regclass AND contype = 'c'
-        AND pg_get_expr(conbin, conrelid) LIKE '%rotate_token%';
-    EXECUTE format('ALTER TABLE api_tokens DROP CONSTRAINT %I', constraint_name);
-    EXECUTE format('ALTER TABLE api_tokens ADD CONSTRAINT %I CHECK (%s)', constraint_name,
+    -- Extend the named 0449 constraint without losing any of its record-write scopes.
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
+    WHERE conrelid = 'api_tokens'::regclass AND conname = 'service_account_scopes';
+    ALTER TABLE api_tokens DROP CONSTRAINT service_account_scopes;
+    EXECUTE format('ALTER TABLE api_tokens ADD CONSTRAINT service_account_scopes CHECK (%s)',
         replace(installed, '''rotate_token''', '''rotate_token''::text, ''manage_webhooks'''));
 
     SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint

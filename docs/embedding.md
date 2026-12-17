@@ -68,6 +68,12 @@ oc --json list controls
 oc --json get controls 42
 ```
 
+### Create and update records
+
+Grant only the register scopes the integration needs. The [record write API](api.md#create-and-update-records) supports `write_controls`, `write_risks`, `write_policies`, `write_vendors` and `write_tasks`. Send JSON to `POST /api/v1/{register}` to create a record or `PUT /api/v1/{register}/{id}` to update it.
+
+Use a new `Idempotency-Key` for each operation and reuse it only to retry the same request. Save the returned ID and version. For updates, use the write receipt’s version or the register revision as `expectedVersion`. A webhook version can differ because it also counts lifecycle changes.
+
 ### Submit evidence
 
 For `upload_evidence`, grant access to the control. Use a real PDF and replace the date with the evidence date. The client hashes the file. The server pins it to the current control revision.
@@ -146,9 +152,8 @@ Use the [subscription API](api.md#webhook-subscriptions) to list, update or remo
 
 ## Not possible yet
 
-- [#1332](https://github.com/1lker/openCompliance/issues/1332) Create and update controls, risks, policies, vendors and tasks through the token API.
 - [#1333](https://github.com/1lker/openCompliance/issues/1333) List and enable frameworks with a token.
-- [#1334](https://github.com/1lker/openCompliance/issues/1334) Receive check result changes (`check.result_changed`) and audit phase transitions (`audit.phase_changed`).
+- [#1334](https://github.com/1lker/openCompliance/issues/1334) Subscribe to `check.result_changed` or `audit.phase_changed`. The other nine [record events](notifications.md#record-events) are available.
 - [#1335](https://github.com/1lker/openCompliance/issues/1335) Use a published `/api/v1` OpenAPI contract and generated TypeScript and Python clients.
 - [#1340](https://github.com/1lker/openCompliance/issues/1340) Embed screens with allowed frame origins and one-time sign-in.
 

@@ -491,6 +491,19 @@ async fn every_operation_in_the_contract_names_the_capability_its_route_requires
                 continue;
             };
             let named = operation[crate::route_guard::CAPABILITY_EXTENSION].as_str();
+            if let Some(scope) = named.and_then(|s| s.strip_prefix("api_token:write_")) {
+                assert!(path.starts_with(&format!("/api/v1/{scope}")));
+                assert!(
+                    operation["parameters"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .any(|p| p["in"] == "header"
+                            && p["name"] == "Idempotency-Key"
+                            && p["required"] == true),
+                    "{method} {path}"
+                );
+            }
             if named != Some(route.requirement.capability_label().as_str()) || named == Some("") {
                 failures.push(format!("{method} {path}: {named:?}"));
             }

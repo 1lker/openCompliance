@@ -68,6 +68,26 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
     get label() { return i18n.t("automation.export_audit_handoff.label"); },
     get description() { return i18n.t("automation.export_audit_handoff.description"); },
   },
+  write_controls: {
+    get label() { return translate("writeControls"); },
+    get description() { return translate("writeControlsHint"); },
+  },
+  write_risks: {
+    get label() { return translate("writeRisks"); },
+    get description() { return translate("writeRisksHint"); },
+  },
+  write_policies: {
+    get label() { return translate("writePolicies"); },
+    get description() { return translate("writePoliciesHint"); },
+  },
+  write_vendors: {
+    get label() { return translate("writeVendors"); },
+    get description() { return translate("writeVendorsHint"); },
+  },
+  write_tasks: {
+    get label() { return translate("writeTasks"); },
+    get description() { return translate("writeTasksHint"); },
+  },
   manage_webhooks: {
     get label() { return translate("manageWebhooks"); },
     get description() { return translate("manageWebhooksHint"); },

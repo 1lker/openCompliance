@@ -48,9 +48,18 @@ const REVISION_SELECT_BODY: &str = concat!("draft.policy_id::text AS policy_id,d
     draft.created_at,draft.created_by_member_id,lifecycle.state,",
     person_sql!("draft.workspace_id", "draft.created_by_member_id"), " AS created_by,
     COALESCE((
-        SELECT jsonb_agg(DISTINCT edit.edited_by_member_id ORDER BY edit.edited_by_member_id)
-        FROM program_policy_draft_edits edit
-        WHERE (edit.workspace_id,edit.policy_id,edit.revision)=(draft.workspace_id,draft.policy_id,draft.revision)
+        WITH editors AS (
+            SELECT edited_by_member_id AS actor FROM program_policy_draft_edits
+            WHERE (workspace_id,policy_id,revision)=(draft.workspace_id,draft.policy_id,draft.revision)
+        )
+        SELECT jsonb_agg(actor ORDER BY actor) FROM (
+            SELECT actor FROM editors
+            UNION
+            SELECT token.created_by_member_id FROM api_tokens token
+            WHERE token.workspace_id=draft.workspace_id AND token.service_account_id=token.id AND token.created_by_member_id=$4
+              AND ('service:' || token.id = draft.created_by_member_id
+                   OR 'service:' || token.id IN (SELECT actor FROM editors))
+        ) responsible
     ), '[]'::jsonb) AS edited_by_member_ids,
     COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
@@ -314,7 +323,8 @@ struct PolicyRevision {
     /// The author by display name.
     #[sqlx(json)]
     created_by: PersonRef,
-    /// Members who edited this draft revision in place, in addition to the original author.
+    /// In-place editors, including the viewer if their service account wrote or
+    /// edited this revision. The app and approval guard use the same list.
     #[sqlx(json)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     edited_by_member_ids: Vec<String>,
@@ -711,11 +721,12 @@ pub async fn history(
     let before = query.before.as_deref().map(revision_number).transpose()?;
     require_policy(&mut tx, &member, id, false).await?;
     let mut revisions = sqlx::query_as::<_, PolicyRevision>(sqlx::AssertSqlSafe(format!(
-        "SELECT {REVISION_SELECT_BODY} AND ($3::integer IS NULL OR draft.revision<$3) ORDER BY draft.revision DESC LIMIT $4"
+        "SELECT {REVISION_SELECT_BODY} AND ($3::integer IS NULL OR draft.revision<$3) ORDER BY draft.revision DESC LIMIT $5"
     )))
     .bind(&member.workspace_id)
     .bind(id)
     .bind(before)
+    .bind(&member.member_id)
     .bind((PAGE_SIZE + 1) as i64)
     .fetch_all(&mut *tx)
     .await
@@ -765,7 +776,18 @@ pub async fn create(
     let (title, content) = normalize(&input.title, &input.content)?;
     // A policy drafted from a template goes to the holder of the responsibility its main control
     // belongs to; any other policy, and a template nobody eligible stands behind, to its drafter.
-    let mut owner = None;
+    let mut owner = open_compliance_core::route_guard::record_writes::policy_owner();
+    if let Some(id) = owner.as_deref() {
+        governance::require_owner(&mut tx, &member.workspace_id, id)
+            .await
+            .map_err(|error| {
+                if error.is_not_found() {
+                    errors::invalid_code(ErrorCode::InvalidPolicyOwner)
+                } else {
+                    error
+                }
+            })?;
+    }
     if let Some(start) = &input.template {
         let shipped = policy_templates::find(&start.id)?.ok_or_else(invalid)?;
         if i32::try_from(shipped.version).ok() != Some(start.version) {
@@ -782,6 +804,12 @@ pub async fn create(
         &content,
         input.template.as_ref(),
         owner.as_deref(),
+    )
+    .await?;
+    open_compliance_core::route_guard::record_writes::finish(
+        &mut tx,
+        &revision.policy_id,
+        revision.revision,
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -1075,6 +1103,12 @@ pub async fn revise(
             .await?,
         )
     };
+    open_compliance_core::route_guard::record_writes::finish(
+        &mut tx,
+        &revision.policy_id,
+        revision.revision,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
@@ -1323,6 +1357,7 @@ async fn revision(
     .bind(&member.workspace_id)
     .bind(id)
     .bind(number)
+    .bind(&member.member_id)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?
@@ -1341,6 +1376,7 @@ async fn revision_with_creation_digest(
     .bind(&member.workspace_id)
     .bind(id)
     .bind(number)
+    .bind(&member.member_id)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?

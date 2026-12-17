@@ -110,7 +110,9 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
     if (scope === "rotate_token") return service;
     if (scope === "upload_evidence") return canUploadEvidence;
     if (scope === "create_evidence") return canUploadControls;
-    if (scope === "export_audit_handoff" || scope === "record_changes") return meets(access, "program_management:workspace");
+    if (scope === "write_controls" && !meets(access, "contribution:own_controls")) return false;
+    if (scope === "write_tasks" && !meets(access, "contribution:assigned_work")) return false;
+    if (scope.startsWith("write_") || scope === "export_audit_handoff" || scope === "record_changes") return meets(access, "program_management:workspace");
     return true;
   });
   const uploads = canUploadEvidence && scopes.includes("upload_evidence");

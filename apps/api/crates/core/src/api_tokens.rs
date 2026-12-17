@@ -80,11 +80,16 @@ pub enum Scope {
     Scim,
     /// Replace only this service account’s credential.
     RotateToken,
+    WriteControls,
+    WriteRisks,
+    WritePolicies,
+    WriteVendors,
+    WriteTasks,
     ManageWebhooks,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 13] = [
+pub const SCOPES: [Scope; 18] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
@@ -97,6 +102,11 @@ pub const SCOPES: [Scope; 13] = [
     Scope::AiAssistantWrite,
     Scope::Scim,
     Scope::RotateToken,
+    Scope::WriteControls,
+    Scope::WriteRisks,
+    Scope::WritePolicies,
+    Scope::WriteVendors,
+    Scope::WriteTasks,
     Scope::ManageWebhooks,
 ];
 
@@ -106,9 +116,19 @@ impl Scope {
     pub fn grantable_by(self, member: &Member) -> bool {
         match self {
             Self::CreateEvidence => route_guard::OWN_CONTROLS.admits(member),
-            Self::RecordChanges | Self::ExportAuditHandoff => {
+            Self::WriteControls => {
                 route_guard::MANAGE_PROGRAM.admits(member)
+                    && route_guard::OWN_CONTROLS.admits(member)
             }
+            Self::WriteTasks => {
+                route_guard::MANAGE_PROGRAM.admits(member)
+                    && route_guard::ASSIGNED_WORK.admits(member)
+            }
+            Self::WriteRisks
+            | Self::WritePolicies
+            | Self::WriteVendors
+            | Self::RecordChanges
+            | Self::ExportAuditHandoff => route_guard::MANAGE_PROGRAM.admits(member),
             Self::ReadRecords
             | Self::RunConnectorCheck
             | Self::Scim
@@ -121,6 +141,11 @@ impl Scope {
 
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::WriteControls => "write_controls",
+            Self::WriteRisks => "write_risks",
+            Self::WritePolicies => "write_policies",
+            Self::WriteVendors => "write_vendors",
+            Self::WriteTasks => "write_tasks",
             Self::ManageWebhooks => "manage_webhooks",
             Self::Scim => "scim",
             Self::RotateToken => "rotate_token",
@@ -740,6 +765,17 @@ async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted
     .fetch_one(connection)
     .await
     .map_err(token_unavailable)
+}
+
+/// The request's one idempotency key.
+pub fn idempotency_key(headers: &HeaderMap) -> Result<String, AppError> {
+    let mut keys = headers.get_all("idempotency-key").iter();
+    keys.next()
+        .filter(|_| keys.next().is_none())
+        .and_then(|value| value.to_str().ok())
+        .filter(|key| crate::valid_id(key))
+        .map(str::to_owned)
+        .ok_or_else(|| crate::errors::invalid_code(ErrorCode::IdempotencyKeyRequired))
 }
 
 /// Records in Activity that the token was refused, and why. The token's value is never recorded.
