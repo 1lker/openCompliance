@@ -16,7 +16,8 @@ export const PageSlotsContext = createContext<PageSlotsValue | undefined>(undefi
  * Lets a state of a page that is drawn inside `Page` (a shared state many screens return as their content, such as the
  * example workspace's connection) fill the page's own places, so it looks like any other page of its type: `status`
  * beside the title, `notice` above the content, `facts` in the Properties panel of a record or connection page. A
- * screen that knows its status, notice and facts passes them to `Page` as props instead, and a prop wins over a slot.
+ * screen that knows its status, notice and facts passes them to `Page` as props instead; a `status` or `facts` prop wins
+ * over a slot, and a slotted notice is drawn under the page's own notice, never dropped.
  * Outside a `Page` it draws nothing.
  */
 export function PageSlot({ name, children }: { name: PageSlotName; children: ReactNode }) {

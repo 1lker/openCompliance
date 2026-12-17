@@ -595,7 +595,9 @@ export function Page({
     >
       <VStack ref={setBodyEl} gap={6} aria-busy={isBusy || undefined} className={bodyClassName}>
         {shell?.banners}
-        {notice ?? (slotClaims.notice > 0 ? <div ref={setNoticeSlot} className="oc-portal-slot" /> : undefined)}
+        {notice}
+        {/* Beside the page's own notice, never in place of it: an example page that reports a failed refresh still says it is example data. */}
+        {slotClaims.notice > 0 && <div ref={setNoticeSlot} className="oc-portal-slot" />}
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
           {asideFacts ? (
