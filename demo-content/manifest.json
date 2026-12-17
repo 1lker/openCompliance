@@ -261,6 +261,206 @@
       "kind": "procedure"
     },
     {
+      "key": "vendor-github-questionnaire",
+      "title": "GitHub vendor questionnaire, project's own answers Q4 2026",
+      "source": "vendors/vendor-github-questionnaire.csv",
+      "output": "vendor-github-questionnaire.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "vendor-oracle-questionnaire",
+      "title": "Oracle Cloud Infrastructure vendor questionnaire, project's own answers Q4 2026",
+      "source": "vendors/vendor-oracle-questionnaire.csv",
+      "output": "vendor-oracle-questionnaire.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "vendor-vercel-questionnaire",
+      "title": "Vercel DNS vendor questionnaire, project's own answers Q4 2026",
+      "source": "vendors/vendor-vercel-questionnaire.csv",
+      "output": "vendor-vercel-questionnaire.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "vendor-github-review",
+      "title": "GitHub vendor review notes Q4 2026",
+      "source": "vendors/vendor-github-review.md",
+      "output": "vendor-github-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "vendor-oracle-review",
+      "title": "Oracle Cloud Infrastructure vendor review notes Q4 2026",
+      "source": "vendors/vendor-oracle-review.md",
+      "output": "vendor-oracle-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "vendor-vercel-review",
+      "title": "Vercel DNS vendor review notes Q4 2026",
+      "source": "vendors/vendor-vercel-review.md",
+      "output": "vendor-vercel-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "vendor-github-dpa-summary",
+      "title": "GitHub data processing arrangement review",
+      "source": "vendors/vendor-github-dpa-summary.md",
+      "output": "vendor-github-dpa-summary.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "vendor-follow-up-register",
+      "title": "Vendor and privacy follow-up register Q4 2026",
+      "source": "vendors/vendor-follow-up-register.csv",
+      "output": "vendor-follow-up-register.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "privacy-processing-register",
+      "title": "Record of processing activities Q4 2026",
+      "source": "privacy/privacy-processing-register.csv",
+      "output": "privacy-processing-register.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "privacy-demo-dpia",
+      "title": "Public example visitor data impact assessment",
+      "source": "privacy/privacy-demo-dpia.md",
+      "output": "privacy-demo-dpia.docx",
+      "render": "docx",
+      "classification": "confidential",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-request-exercise-log",
+      "title": "Data subject request exercise log",
+      "source": "privacy/privacy-request-exercise-log.csv",
+      "output": "privacy-request-exercise-log.csv",
+      "render": "copy",
+      "classification": "confidential",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "privacy-retention-schedule",
+      "title": "Privacy retention schedule Q4 2026",
+      "source": "privacy/privacy-retention-schedule.csv",
+      "output": "privacy-retention-schedule.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "privacy-breach-runbook",
+      "title": "Personal data incident notification runbook",
+      "source": "privacy/privacy-breach-runbook.md",
+      "output": "privacy-breach-runbook.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "privacy-request-intake",
+      "title": "Data subject request handling procedure",
+      "source": "privacy/privacy-request-intake.md",
+      "output": "privacy-request-intake.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "privacy-retention-review",
+      "title": "Retention schedule review notes",
+      "source": "privacy/privacy-retention-review.md",
+      "output": "privacy-retention-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-transfer-review",
+      "title": "Member account transfer review",
+      "source": "privacy/privacy-transfer-review.md",
+      "output": "privacy-transfer-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-breach-tabletop",
+      "title": "Personal data incident tabletop notes",
+      "source": "privacy/privacy-breach-tabletop.md",
+      "output": "privacy-breach-tabletop.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-processing-review",
+      "title": "Processing activity review notes Q4 2026",
+      "source": "privacy/privacy-processing-review.md",
+      "output": "privacy-processing-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-notice-review",
+      "title": "Privacy notice review notes",
+      "source": "privacy/privacy-notice-review.md",
+      "output": "privacy-notice-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-request-delivery",
+      "title": "Request exercise response checklist",
+      "source": "privacy/privacy-request-delivery.md",
+      "output": "privacy-request-delivery.docx",
+      "render": "docx",
+      "classification": "confidential",
+      "ownerRole": "operator",
+      "kind": "evidence"
+    },
+    {
       "key": "repository-review",
       "title": "Q4 access review decision log",
       "source": "evidence/access/repository-review.csv",
