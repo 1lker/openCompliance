@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -579,13 +578,7 @@ export default function InternalAuditsView({
             <CadenceDueText schedule={cadence.data.managementReview} asOf={cadence.data.asOf} />
           </MetadataListItem>
         </Facts>
-      ) : (
-        <Facts placement="page" aria-label={auditT("governanceReviewCadences")}>
-          <MetadataListItem label={auditT("managementReviewCadence")}>
-            <Text color="secondary">{auditT("noReviewCadence")}</Text>
-          </MetadataListItem>
-        </Facts>
-      )
+      ) : undefined
     ) : hasAuditCadence ? (
       <Facts placement="page" aria-label={auditT("governanceReviewCadences")}>
         <MetadataListItem label={auditT("internalAuditCadence")}>
@@ -595,13 +588,7 @@ export default function InternalAuditsView({
           <CadenceDueText schedule={cadence.data.internalAudit} asOf={cadence.data.asOf} />
         </MetadataListItem>
       </Facts>
-    ) : (
-      <Facts placement="page" aria-label={auditT("governanceReviewCadences")}>
-        <MetadataListItem label={auditT("internalAuditCadence")}>
-          <Text color="secondary">{auditT("noReviewCadence")}</Text>
-        </MetadataListItem>
-      </Facts>
-    );
+    ) : undefined;
 
   const secondaryActions = canManageProgram && effectiveSection !== "corrective-actions" ? (
     <PageHeaderMenu

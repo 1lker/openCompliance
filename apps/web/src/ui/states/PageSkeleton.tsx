@@ -12,6 +12,7 @@ import { HomeFocus } from "../layout/HomeCards";
 import { Page, type PageType } from "../layout/Page";
 import { useIsInsidePage, useShellPageContext } from "../layout/PageContext";
 import { usePageHostContext } from "../layout/PageHostContext";
+import { PageSlot } from "../layout/PageSlot";
 import { WayfindingBreadcrumbs } from "../layout/WayfindingBreadcrumbs";
 import "../ui.css";
 
@@ -453,7 +454,7 @@ export function CheckDetailSkeletonBody() {
   );
 }
 
-/** Companion skeleton for a connection page (facts + tests table + access). */
+/** Companion skeleton for a region that loads a connection's facts and rows inside another page (Home, Program scope, the GitHub regions). */
 export function ConnectionSkeletonBody() {
   return (
     <VStack gap={6}>
@@ -470,6 +471,21 @@ export function ConnectionSkeletonBody() {
         <SkeletonRows count={4} />
       </VStack>
     </VStack>
+  );
+}
+
+/**
+ * Companion skeleton for a connector's own page as the record template draws it (DESIGN.md pattern 18): the facts in
+ * the Properties panel (through `PageSlot`, so it is the same inside a page that is already drawn and in the route's
+ * pending frame) and the Tests card beside it, so nothing moves when the page settles. Only `PageSkeleton
+ * kind="connection"` draws it; a region of another page uses `ConnectionSkeletonBody`, which claims no panel.
+ */
+function ConnectionPageSkeletonBody() {
+  return (
+    <>
+      <PageSlot name="facts"><PropertiesSkeleton /></PageSlot>
+      <RegionCardSkeleton rows={4} titleWidth="5rem" />
+    </>
   );
 }
 
@@ -833,7 +849,7 @@ export function PageSkeleton({
       ) : kind === "dashboard" ? (
         <DashboardSkeletonBody />
       ) : kind === "connection" ? (
-        <ConnectionSkeletonBody />
+        <ConnectionPageSkeletonBody />
       ) : kind === "record" ? (
         recordBody === "tiles" ? <OverviewSkeletonBody tiles={tiles} /> : <RecordSkeletonBody />
       ) : kind === "form" ? (

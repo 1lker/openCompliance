@@ -596,7 +596,6 @@
   "governanceReviewCadences": "ガバナンスレビューの頻度",
   "managementReviewCadence": "マネジメントレビューの頻度",
   "nextManagementReview": "次回マネジメントレビュー",
-  "noReviewCadence": "レビュー頻度未設定",
   "internalAuditCadence": "内部監査の頻度",
   "nextInternalAudit": "次回内部監査",
   "moreManagementReviewActions": "マネジメントレビューのその他の操作",
