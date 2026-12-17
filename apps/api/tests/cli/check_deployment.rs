@@ -25,12 +25,68 @@ fn check(database: Option<&str>, settings: &[(&str, &str)]) -> (i32, Value) {
 
 #[test]
 fn deployment_diagnostics_report_only_static_states_without_provider_discovery() {
+    const MODE: &str = "OPEN_COMPLIANCE_DEPLOYMENT_MODE";
+    const SIGNUP: &str = "OPEN_COMPLIANCE_WORKSPACE_SIGNUP";
+    const KEY: &str = "OPEN_COMPLIANCE_PLATFORM_KEY_FILE";
+    let directory = tempfile::tempdir().unwrap();
+    let file = directory.path().join("private-platform-key");
+    let path = file.to_str().unwrap();
+    let material = "k".repeat(32);
+    fs::write(&file, format!("{material}\n")).unwrap();
+    for settings in [
+        vec![(MODE, "unknown-private-value")],
+        vec![(SIGNUP, "invite")],
+        vec![(MODE, "single"), (SIGNUP, "open")],
+        vec![(MODE, "multi")],
+        vec![(MODE, "multi"), (KEY, "missing-private-file")],
+        vec![(MODE, "multi"), (KEY, path), (SIGNUP, "invalid-policy")],
+        vec![(MODE, "multi"), (KEY, path), (SIGNUP, "open")],
+        vec![(MODE, "multi"), (KEY, path), (SIGNUP, "approval")],
+    ] {
+        let (exit, report) = check(None, &settings);
+        assert_eq!(exit, 1);
+        assert_eq!(report["deploymentValid"], false);
+        let (exit, stdout, stderr) = run(&[], None, &settings);
+        assert_ne!(exit, 0);
+        assert!(stderr.contains("OPEN_COMPLIANCE_"), "{stderr}");
+        let output = format!("{report}{stdout}{stderr}");
+        for private in [
+            path,
+            &material,
+            "unknown-private-value",
+            "missing-private-file",
+        ] {
+            assert!(!output.contains(private));
+        }
+    }
+    let multi = [(MODE, "multi"), (KEY, path)];
+    let (_, report) = check(None, &multi);
+    assert_eq!(report["deploymentMode"], "multi");
+    assert_eq!(report["workspaceSignup"], "invite");
+    assert_eq!(report["deploymentValid"], true);
+    for signup in ["approval", "open"] {
+        let mut settings = multi.to_vec();
+        settings.extend([
+            (SIGNUP, signup),
+            ("OPEN_COMPLIANCE_SMTP_HOST", "mail.example.test"),
+            ("OPEN_COMPLIANCE_SMTP_PORT", "587"),
+            ("OPEN_COMPLIANCE_SMTP_SECURITY", "starttls"),
+            ("OPEN_COMPLIANCE_SMTP_FROM", "team@example.test"),
+        ]);
+        let (_, report) = check(None, &settings);
+        assert_eq!(report["workspaceSignup"], signup);
+        assert_eq!(report["deploymentValid"], true);
+        assert!(!report.to_string().contains(&material));
+    }
+    fs::write(&file, "k".repeat(31)).unwrap();
+    assert_eq!(check(None, &multi).1["deploymentValid"], false);
+
     assert_eq!(
         check(None, &[]),
         (
             1,
             json!({
-                "version":"dev",
+                "deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"version":"dev",
                 "access":"valid","authentication":"preview","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
                 "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"disabled","database":"unavailable",
                 "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
@@ -59,7 +115,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         invalid,
         json!({
-            "version":"dev",
+            "deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"version":"dev",
             "access":"invalid","authentication":"not_checked","github":"not_checked","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"invalid","database":"unavailable",
             "azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked",
@@ -115,7 +171,7 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
     assert_eq!(
         check(None, &oidc).1,
         json!({
-            "version":"dev",
+            "deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"version":"dev",
             "access":"valid","authentication":"oidc_configured","github":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled",
             "prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","evidenceStore":"configured","database":"unavailable",
             "azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled",
@@ -589,8 +645,8 @@ async fn deployment_diagnostics_check_the_actual_migration_ledger_without_change
     read("incompatible", 1);
 }
 
-const OFFLINE_PREVIEW: &str = r#"{"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled","version":"dev"}"#;
-const OFFLINE_INVALID_ACCESS: &str = r#"{"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","fleet":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked","version":"dev"}"#;
+const OFFLINE_PREVIEW: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"valid","authentication":"preview","github":"disabled","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"disabled","googleCloud":"disabled","slack":"disabled","evidenceStore":"disabled","database":"unavailable","azure":"disabled","entra":"disabled","okta":"disabled","rippling":"disabled","jumpcloud":"disabled","supabase":"disabled","vercel":"disabled","cloudflare":"disabled","netlify":"disabled","heroku":"disabled","render":"disabled","digitalocean":"disabled","mongodbAtlas":"disabled","intune":"disabled","jamfPro":"disabled","kandji":"disabled","fleet":"disabled","encryptionSecret":"disabled","azureDevops":"disabled","bitbucket":"disabled","gitlab":"disabled","crowdstrikeFalcon":"disabled","microsoftDefenderEndpoint":"disabled","datadog":"disabled","knowbe4":"disabled","onepassword":"disabled","pagerduty":"disabled","bamboohr":"disabled","deel":"disabled","jira":"disabled","linear":"disabled","snyk":"disabled","sophosCentral":"disabled","snowflake":"disabled","tenableVm":"disabled","qualysVmdr":"disabled","version":"dev"}"#;
+const OFFLINE_INVALID_ACCESS: &str = r#"{"deploymentMode":"single","workspaceSignup":"invite","deploymentValid":true,"access":"invalid","authentication":"not_checked","github":"not_checked","prowler":"disabled","dueSoonWindow":"disabled","notifications":"disabled","googleWorkspace":"not_checked","googleCloud":"not_checked","slack":"not_checked","evidenceStore":"disabled","database":"unavailable","azure":"not_checked","entra":"not_checked","okta":"not_checked","rippling":"not_checked","jumpcloud":"not_checked","supabase":"not_checked","vercel":"not_checked","cloudflare":"not_checked","netlify":"not_checked","heroku":"not_checked","render":"not_checked","digitalocean":"not_checked","mongodbAtlas":"not_checked","intune":"not_checked","jamfPro":"not_checked","kandji":"not_checked","fleet":"not_checked","encryptionSecret":"disabled","azureDevops":"not_checked","bitbucket":"not_checked","gitlab":"not_checked","crowdstrikeFalcon":"not_checked","microsoftDefenderEndpoint":"not_checked","datadog":"not_checked","knowbe4":"not_checked","onepassword":"not_checked","pagerduty":"not_checked","bamboohr":"not_checked","deel":"not_checked","jira":"not_checked","linear":"not_checked","snyk":"not_checked","sophosCentral":"not_checked","snowflake":"not_checked","tenableVm":"not_checked","qualysVmdr":"not_checked","version":"dev"}"#;
 const LIVE_SECRET: &str = "sentinel-client-secret-that-must-never-be-printed";
 
 fn run(args: &[&str], database: Option<&str>, settings: &[(&str, &str)]) -> (i32, String, String) {

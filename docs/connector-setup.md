@@ -414,9 +414,11 @@ Earlier builds read these 14 AWS Essential Eight deployment environment variable
 
 ### AWS systems in Assets
 
-Manual and scheduled runs inventory EC2 instances, RDS instances and clusters, S3 general purpose buckets, Lambda functions and EKS clusters in the selected regions. The role needs `ec2:DescribeInstances`, `rds:DescribeDBInstances`, `rds:DescribeDBClusters`, `s3:ListAllMyBuckets`, `lambda:ListFunctions` and `eks:ListClusters`. Allow `s3:GetBucketTagging`, `lambda:ListTags` and `eks:DescribeCluster` to read the case-sensitive `Owner` tag for those resources. The tag never assigns a workspace member.
+Manual and scheduled runs inventory EC2 instances, RDS instances and clusters, S3 general purpose buckets, Lambda functions and EKS clusters in the selected regions. The role needs `ec2:DescribeInstances`, `rds:DescribeDBInstances`, `rds:DescribeDBClusters`, `s3:ListAllMyBuckets`, `lambda:ListFunctions` and `eks:ListClusters`. Allow `s3:GetBucketTagging`, `lambda:ListTags` and `eks:DescribeCluster` to read tags for those resources. The case-sensitive `Owner` tag never assigns a workspace member. The register shows the Owner tag. The full tag list is available only on the current asset record. Asset history records changes without copying tag values. Keep secrets out of tags.
 
-In **Assets**, filter by **Systems**. A complete listing marks missing resources **Not seen**, then **Removed** after 30 days since last seen. An incomplete listing or a region excluded from collection preserves prior assets. A returning resource keeps its assignments and history.
+In **Assets**, filter by **Source → AWS**. Open **Details** for the account, resource ID, region, tags and first and last observation. Each workspace tracks a resource by account, region and ARN. When the connector observes a resource with a legacy ID, it upgrades that ID to the ARN in place. Collection preserves member decisions and history.
+
+A complete listing marks a missing resource **Not seen** with the date. It stays there until it returns or a member retires it. An incomplete listing or an excluded region leaves its assets unchanged. An optional tag read can fail while the resource listing succeeds. The record then shows tags as unavailable. Absence detection and run coverage still use the resource listing. Check the read permissions and run collection again. The asset listing, connector health and individual test results are separate.
 
 ### Permissions
 

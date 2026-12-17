@@ -2294,6 +2294,16 @@ pub(crate) fn webhook_input() -> Value {
 async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     let app = webhook_app(pool);
     let value = webhook_token(&app, admin, true).await;
+    let capabilities: Value = sqlx::query_scalar(
+        "SELECT s.capabilities FROM service_accounts s
+         JOIN api_tokens t ON (t.workspace_id, t.id) = (s.workspace_id, s.id)
+         WHERE s.workspace_id = $1 AND t.scopes = ARRAY['manage_webhooks']",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    assert_eq!(capabilities, json!([]));
     let auth = Credentials::Token(&value);
     let other = sign_in(pool, &app, &access::random_token().unwrap(), "other").await;
     let personal = webhook_token(&app, &other, false).await;

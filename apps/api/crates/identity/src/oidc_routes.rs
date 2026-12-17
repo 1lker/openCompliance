@@ -305,14 +305,17 @@ pub async fn options(State(state): State<AppState>) -> Json<AuthOptions> {
     let saml = !state.access.public_demo
         && state.oidc.is_none()
         && state.access.oidc.is_none()
-        && sqlx::query_scalar::<_, bool>(
+        // Shared hosting offers workspace-ID sign-in independently of any company's
+        // configuration. Only SAML start checks the selected workspace's connection.
+        && (state.access.multi_workspace || sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS(SELECT 1 FROM workspace_saml WHERE tested_at IS NOT NULL)
                 AND EXISTS(SELECT 1 FROM oidc_session_policy WHERE id AND fingerprint IS NULL)",
         )
         .fetch_one(&state.pool)
         .await
-        .unwrap_or(false);
-    let workspace_id = if state.oidc.is_some() || saml {
+        .unwrap_or(false));
+    // Even the first company on a shared installation must not be identified to visitors.
+    let workspace_id = if !state.access.multi_workspace && (state.oidc.is_some() || saml) {
         only_workspace(&state.pool).await
     } else {
         None

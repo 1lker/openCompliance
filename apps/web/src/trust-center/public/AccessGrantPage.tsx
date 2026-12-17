@@ -17,6 +17,7 @@ import { RowWithAction } from "../../ui/RowWithAction";
 import { PageSkeleton } from "../../ui/states/PageSkeleton";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
+import { useVisitorLanguage, VisitorLanguageMenu } from "./VisitorLanguageMenu";
 import type { AccessGrantState } from "./useAccessGrant";
 import { ActionLink } from "../../ui/layout/ActionLink";
 
@@ -37,13 +38,15 @@ export function AccessGrantPage({
   trustCenterHref: string;
 }) {
   const { t } = useTranslation("trust-center");
+  useVisitorLanguage();
+  const languageMenu = <VisitorLanguageMenu />;
   const [name, setName] = useState("");
   const [accepted, setAccepted] = useState(false);
   const [problem, setProblem] = useState<FieldProblem<Field> | null>(null);
 
   if (state.kind === "loading") {
     return (
-      <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
+      <PublicTrustCenterShell languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
         <PageSkeleton kind="record" label={t("grant.loading")} />
       </PublicTrustCenterShell>
     );
@@ -52,7 +55,7 @@ export function AccessGrantPage({
   if (state.kind === "not_found" || state.kind === "ended") {
     const ended = state.kind === "ended";
     return (
-      <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
+      <PublicTrustCenterShell languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
         <EmptyState
           headingLevel={1}
           title={ended ? (state.reason === "revoked" ? t("grant.disabled") : t("grant.expired")) : t("grant.missing")}
@@ -68,7 +71,7 @@ export function AccessGrantPage({
   if (state.kind === "error") {
     return (
       <PublicTrustCenterShell
-        appearanceMenu={appearanceMenu}
+        languageMenu={languageMenu} appearanceMenu={appearanceMenu}
         pageHeader={<PageHeader title={t("grant.title")} />}
         notice={(
           <PageFailure
@@ -101,7 +104,7 @@ export function AccessGrantPage({
 
   return (
     <PublicTrustCenterShell
-      appearanceMenu={appearanceMenu}
+      languageMenu={languageMenu} appearanceMenu={appearanceMenu}
       pageHeader={<PageHeader title={grant.title} />}
       notice={state.acceptError ? (
         <PageFailure kind="load" headingLevel={2} title={state.acceptError} />

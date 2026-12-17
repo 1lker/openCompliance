@@ -1963,6 +1963,20 @@
         "operationId": "listAssets",
         "parameters": [
           {
+            "name": "source",
+            "in": "query",
+            "description": "Filter by AWS, manual entry or other connectors.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "aws",
+                "manual",
+                "other"
+              ]
+            }
+          },
+          {
             "name": "kind",
             "in": "query",
             "required": false,
@@ -91921,7 +91935,8 @@
         "description": "Only the systems available to this workspace, without connector settings or credentials.",
         "required": [
           "access",
-          "providers"
+          "providers",
+          "systems"
         ],
         "properties": {
           "access": {
@@ -91932,6 +91947,38 @@
             "items": {
               "type": "string"
             }
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountSource"
+            }
+          }
+        }
+      },
+      "AccountSource": {
+        "type": "object",
+        "required": [
+          "provider",
+          "health",
+          "coverage"
+        ],
+        "properties": {
+          "coverage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorRunCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorInventoryHealth"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
           }
         }
       },
@@ -95452,7 +95499,7 @@
           },
           "complete": {
             "type": "boolean",
-            "description": "Whether the last attempt read the whole listing. An incomplete one changed no asset."
+            "description": "Whether the last attempt read the whole listing. Optional AWS tag reads do not affect coverage."
           },
           "completedAt": {
             "type": [
@@ -164532,6 +164579,7 @@
         "description": "One active framework as the public page names it.",
         "required": [
           "name",
+          "mark",
           "status",
           "certificate"
         ],
@@ -164545,6 +164593,13 @@
                 "type": "null"
               }
             ]
+          },
+          "mark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which shipped framework this is (`iso-iec-27001`), so the page can draw its emblem; null for\na framework the operator imported, whose identifier stays private."
           },
           "name": {
             "type": "string"

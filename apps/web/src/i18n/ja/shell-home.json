@@ -1,4 +1,5 @@
 {
+  "formErrors_other": "{{count}} 件の項目を確認してください",
   "nav": {
     "operator": "運用担当者",
     "reviewer": "レビュー担当者",
