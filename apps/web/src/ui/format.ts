@@ -4,14 +4,16 @@ const t = i18n.getFixedT(null, "shell-home");
 
 /**
  * The English date format. Dates read "3 Dec 2026", times read
- * "3 Dec 2026, 09:00 UTC". Always UTC, never seconds, never ISO. The month
- * names are fixed here so every browser prints the same text.
+ * "3 Dec 2026, 12:00 GMT+3": the viewer's own time zone, named after the
+ * time ("UTC" for a viewer in UTC), never seconds, never ISO. The month names
+ * are fixed here so every browser prints the same text.
  *
- * A time says "UTC" itself, so a label beside it never repeats the zone. A
- * value the API sends as a calendar date (OpenAPI `format: date`, written
- * `2026-12-20`) has no time to show and reads as the date alone. An instant
- * that merely falls at midnight keeps its time: its type does not say it is a
- * date.
+ * A time names its zone itself, so a label beside it never repeats the zone,
+ * and a screenshot of it stays exact. `DateText` and `RelativeTime` keep the
+ * UTC form in the tooltip. A value the API sends as a calendar date (OpenAPI
+ * `format: date`, written `2026-12-20`) has no time and no zone: it reads as
+ * that date for every viewer. An instant that merely falls at midnight keeps
+ * its time: its type does not say it is a date.
  */
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 const MS_PER_DAY = 86_400_000;
@@ -45,41 +47,136 @@ export function parseInstant(value: string): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function dayText(date: Date): string {
-  if (i18n.language !== "en") {
-    return localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const UTC = "UTC";
+
+/** The viewer's time zone as the browser reports it; UTC where it reports none. */
+export function viewerTimeZone(): string {
+  try {
+    return new Intl.DateTimeFormat().resolvedOptions().timeZone || UTC;
+  } catch {
+    return UTC;
   }
-  return `${date.getUTCDate()} ${MONTHS[date.getUTCMonth()] ?? ""} ${date.getUTCFullYear()}`;
 }
 
+const UTC_MIDNIGHT = /T00:00(:00(\.0+)?)?(Z|[+-]00:?00)?$/;
+
+/**
+ * Whether a value names a day, not a moment: a calendar date, or an instant at exactly midnight UTC shown without its
+ * time. The second is how a date someone picked is stored where the column holds an instant (a token's expiry "at the
+ * start of 20 Dec (UTC)", an exception's last day): its day is the UTC day for every viewer, never the day before.
+ */
+function namesUtcDay(value: string, withTime: boolean): boolean {
+  return isCalendarDate(value) || (!withTime && UTC_MIDNIGHT.test(value));
+}
+
+/**
+ * The zone a value is read in: a value that names a day is read as written (UTC), any other instant in the viewer's
+ * zone. `withTime` says the time is shown beside the day, so the day must be the one that time falls on. Pass the
+ * result as `timeZone` wherever a date is formatted outside this file.
+ */
+export function displayTimeZone(value: string, withTime = false): string {
+  return namesUtcDay(value, withTime) ? UTC : viewerTimeZone();
+}
+
+type ClockParts = { year: number; month: number; day: number; hour: number; minute: number; zone: string };
+
+const partFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** The calendar and clock fields of an instant in a zone, with the zone's short name (`UTC`, `GMT+3`, `GMT-3:30`). */
+function clockParts(date: Date, timeZone: string): ClockParts {
+  if (timeZone === UTC) {
+    return {
+      year: date.getUTCFullYear(), month: date.getUTCMonth(), day: date.getUTCDate(),
+      hour: date.getUTCHours(), minute: date.getUTCMinutes(), zone: UTC,
+    };
+  }
+  let format = partFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat("en-GB", {
+      timeZone, year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit",
+      hourCycle: "h23", timeZoneName: "shortOffset",
+    });
+    partFormats.set(timeZone, format);
+  }
+  const found: Record<string, string> = {};
+  for (const part of format.formatToParts(date)) found[part.type] = part.value;
+  const zone = found.timeZoneName ?? UTC;
+  return {
+    year: Number(found.year), month: Number(found.month) - 1, day: Number(found.day),
+    hour: Number(found.hour), minute: Number(found.minute),
+    // A zone that stands on UTC today (London in winter, Reykjavik) reads "GMT"; UTC is the word the app uses.
+    zone: zone === "GMT" ? UTC : zone,
+  };
+}
+
+/**
+ * The viewer's calendar day of a moment, written `2026-12-12`: the key that groups events by day beside times shown
+ * in the viewer's zone. `formatDate` reads the key back as that same day.
+ */
+export function viewerDay(value: string | number): string {
+  const date = typeof value === "number" ? new Date(value) : parseInstant(value);
+  if (!date || Number.isNaN(date.getTime())) return "";
+  const parts = clockParts(date, viewerTimeZone());
+  return `${String(parts.year).padStart(4, "0")}-${twoDigits(parts.month + 1)}-${twoDigits(parts.day)}`;
+}
+
+function dayText(date: Date, timeZone: string): string {
+  if (i18n.language !== "en") {
+    return localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone });
+  }
+  const parts = clockParts(date, timeZone);
+  return `${parts.day} ${MONTHS[parts.month] ?? ""} ${parts.year}`;
+}
+
+function clockText(date: Date, timeZone: string): string {
+  const parts = clockParts(date, timeZone);
+  return `${twoDigits(parts.hour)}:${twoDigits(parts.minute)} ${parts.zone}`;
+}
+
+/** The hour of a daily schedule the server keeps in UTC, in the viewer's zone: `09:00 GMT+3`. */
 export function formatHourUtc(hour: number) {
-  return formatTime(new Date(Date.UTC(2000, 0, 1, hour)).toISOString());
+  return formatTime(new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate(), hour)).toISOString());
 }
 
 function twoDigits(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-/** "3 Dec 2026" */
-export function formatDate(value: string): string {
+/**
+ * "3 Dec 2026". A moment reads as the viewer's day; a value that names a day (a calendar date, or midnight UTC shown
+ * without its time) as that UTC day. Pass `withTime` when the time is printed beside it.
+ */
+export function formatDate(value: string, withTime = false): string {
   const date = parseInstant(value);
-  return date ? dayText(date) : UNAVAILABLE_DATE_TEXT;
+  return date ? dayText(date, displayTimeZone(value, withTime)) : UNAVAILABLE_DATE_TEXT;
 }
 
-/** "3 Dec 2026, 09:00 UTC"; a calendar date with no time reads "3 Dec 2026". */
+/** "3 Dec 2026, 12:00 GMT+3" in the viewer's zone; a calendar date with no time reads "3 Dec 2026". */
 export function formatDateTime(value: string): string {
   const date = parseInstant(value);
   if (!date) return UNAVAILABLE_DATE_TEXT;
-  if (isCalendarDate(value)) return dayText(date);
-  return `${dayText(date)}, ${twoDigits(date.getUTCHours())}:${twoDigits(date.getUTCMinutes())} UTC`;
+  if (isCalendarDate(value)) return dayText(date, UTC);
+  const timeZone = viewerTimeZone();
+  return `${dayText(date, timeZone)}, ${clockText(date, timeZone)}`;
 }
 
-/** "09:00 UTC"; a calendar date with no time reads "3 Dec 2026". */
+/** "12:00 GMT+3" in the viewer's zone; a calendar date with no time reads "3 Dec 2026". */
 export function formatTime(value: string): string {
   const date = parseInstant(value);
   if (!date) return UNAVAILABLE_DATE_TEXT;
-  if (isCalendarDate(value)) return dayText(date);
-  return `${twoDigits(date.getUTCHours())}:${twoDigits(date.getUTCMinutes())} UTC`;
+  if (isCalendarDate(value)) return dayText(date, UTC);
+  return clockText(date, viewerTimeZone());
+}
+
+/**
+ * The same instant in UTC, "3 Dec 2026, 09:00 UTC", for the tooltip of a time shown in another zone. Null for a
+ * value that names a day, an unreadable value, and a viewer whose zone already reads UTC at that instant.
+ */
+export function utcTooltip(value: string, withTime = true): string | null {
+  const date = parseInstant(value);
+  if (!date || namesUtcDay(value, withTime)) return null;
+  if (clockParts(date, viewerTimeZone()).zone === UTC) return null;
+  return `${dayText(date, UTC)}, ${clockText(date, UTC)}`;
 }
 
 /**

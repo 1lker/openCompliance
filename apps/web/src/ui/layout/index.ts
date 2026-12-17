@@ -47,6 +47,7 @@ export {
   RowSummary,
   Rows,
   type ListRowProps,
+  type RowColumn,
   type RowSummaryProps,
   type RowsKind,
   type RowsProps,
