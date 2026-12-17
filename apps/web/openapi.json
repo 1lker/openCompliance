@@ -4265,7 +4265,7 @@
         },
         "responses": {
           "200": {
-            "description": "Signed handoff package: a ZIP archive holding manifest.json, its detached Ed25519 signature manifest.sig, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff.",
+            "description": "Signed handoff package: a ZIP archive holding manifest.json, detached Ed25519 and ML-DSA-65 signatures, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff.",
             "content": {
               "application/zip": {
                 "schema": {
@@ -128561,6 +128561,7 @@
           "packageDigest",
           "packageSize",
           "keyFingerprint",
+          "mlDsaFingerprint",
           "engagementState"
         ],
         "properties": {
@@ -128582,6 +128583,12 @@
             "type": "string",
             "description": "Fingerprint of the key that signed the package."
           },
+          "mlDsaFingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "packageDigest": {
             "type": "string",
             "description": "SHA-256 of the package's signed manifest, prefixed with sha256:. verify-handoff prints the same value."
@@ -128599,6 +128606,7 @@
           "access",
           "signingConfigured",
           "signingFingerprint",
+          "mlDsaFingerprint",
           "exports",
           "nextAfter"
         ],
@@ -128611,6 +128619,12 @@
             "items": {
               "$ref": "#/components/schemas/HandoffExport"
             }
+          },
+          "mlDsaFingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "nextAfter": {
             "type": [
@@ -176432,6 +176446,8 @@
           "id",
           "publicKey",
           "fingerprint",
+          "mlDsaFingerprint",
+          "mlDsaPublicKey",
           "activatedAt",
           "retiredAt",
           "createdBy",
@@ -176467,6 +176483,18 @@
           },
           "id": {
             "type": "string"
+          },
+          "mlDsaFingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mlDsaPublicKey": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "publicKey": {
             "type": "string",

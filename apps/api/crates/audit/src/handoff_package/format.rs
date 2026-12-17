@@ -3,8 +3,10 @@
 
 /// Identifies the package format inside its manifest.
 pub(crate) const FORMAT: &str = "open-compliance.audit-handoff-package";
-/// The only package format version this build writes and reads.
-pub(crate) const FORMAT_VERSION: u32 = 1;
+/// New exports use both signatures. Version 1 is read-only.
+pub(crate) const FORMAT_VERSION: u32 = 2;
+pub(crate) const ML_ALGORITHM: &str = "ML-DSA-65";
+pub(crate) const ML_SIGNATURE_FILE: &str = "manifest.ml-dsa-65.sig";
 /// The signature algorithm named in the manifest.
 pub(crate) const ALGORITHM: &str = "Ed25519";
 

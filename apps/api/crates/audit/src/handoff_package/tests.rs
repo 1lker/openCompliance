@@ -9,7 +9,7 @@ use ring::digest::SHA256_OUTPUT_LEN;
 use serde_json::{Value, json};
 
 use super::{
-    format::{HANDOFF_FILE, MANIFEST_FILE, SIGNATURE_FILE},
+    format::{HANDOFF_FILE, MANIFEST_FILE, ML_SIGNATURE_FILE, SIGNATURE_FILE},
     manifest::{EngagementHeader, Exporter, SectionStatus, fingerprint, sha256_hex},
     package::{self, Header, PackageArtifact, PackageError, Selected, Signer},
     signing::{ActiveKey, SigningSecret, test_key},
@@ -165,6 +165,30 @@ async fn a_byte_flipped_inside_the_archive_fails() {
 #[tokio::test]
 async fn missing_and_unexpected_files_are_named() {
     let package = signed().await;
+    for target in [SIGNATURE_FILE, ML_SIGNATURE_FILE] {
+        let mut damaged = files(&package.bytes);
+        damaged
+            .iter_mut()
+            .find(|(name, _)| name == target)
+            .unwrap()
+            .1[0] ^= 1;
+        let report = check(&archive(&damaged), Some(&package.fingerprint));
+        assert!(!report.passed() && !report.origin_checked);
+        assert!(
+            report.problems.iter().any(|line| line.contains(target)),
+            "{}",
+            report.render()
+        );
+
+        let mut missing = files(&package.bytes);
+        missing.retain(|(name, _)| name != target);
+        let report = check(&archive(&missing), None);
+        assert!(
+            !report.passed() && names_file(&report, target),
+            "{}",
+            report.render()
+        );
+    }
     let mut without = files(&package.bytes);
     without.retain(|(name, _)| name != HANDOFF_FILE);
     let report = check(&archive(&without), Some(&package.fingerprint));
@@ -279,15 +303,58 @@ async fn the_manifest_lists_every_file_with_its_digest_and_every_section() {
             .iter()
             .map(|(name, _)| name.as_str())
             .collect::<Vec<_>>(),
-        [MANIFEST_FILE, SIGNATURE_FILE, HANDOFF_FILE]
+        [
+            MANIFEST_FILE,
+            SIGNATURE_FILE,
+            ML_SIGNATURE_FILE,
+            HANDOFF_FILE
+        ]
     );
+    assert_eq!(manifest.format_version, 2);
+    let ml = manifest.ml_dsa_signing_key.unwrap().fingerprint;
+    let pinned = |bytes: &[u8], pin: &str| {
+        verify::verify_with_pins(
+            &mut Cursor::new(bytes),
+            Some(&package.fingerprint),
+            Some(pin),
+        )
+        .passed()
+    };
+    assert!(pinned(&package.bytes, &ml));
+    assert!(!pinned(&package.bytes, &package.fingerprint));
+
+    // Even a fresh Ed25519 signature cannot authorize a mixed version.
+    let mut legacy = files.clone();
+    let mut header: Value = serde_json::from_slice(&legacy[0].1).unwrap();
+    header["formatVersion"] = json!(1);
+    legacy[0].1 = serde_json::to_vec_pretty(&header).unwrap();
+    legacy[1].1 = package
+        .key
+        .sign(&package.secret, "northwind", &legacy[0].1)
+        .unwrap();
+    assert!(!check(&archive(&legacy), None).passed());
+    legacy.remove(2);
+    assert!(!check(&archive(&legacy), None).passed());
+    header.as_object_mut().unwrap().remove("mlDsaSigningKey");
+    legacy[0].1 = serde_json::to_vec_pretty(&header).unwrap();
+    assert!(!check(&archive(&legacy), None).passed());
+    legacy[1].1 = package
+        .key
+        .sign(&package.secret, "northwind", &legacy[0].1)
+        .unwrap();
+    assert!(check(&archive(&legacy), Some(&package.fingerprint)).passed());
+    assert!(!pinned(&archive(&legacy), &ml));
     assert_eq!(manifest.files.len(), 1);
-    assert_eq!(manifest.files[0].sha256, sha256_hex(&files[2].1));
+    assert_eq!(manifest.files[0].sha256, sha256_hex(&files[3].1));
     assert!(super::manifest::complete_sections(&manifest.sections));
     let mut incomplete: Value = serde_json::from_slice(&files[0].1).unwrap();
     incomplete["sections"].as_array_mut().unwrap().pop();
     let mut changed = files.clone();
     changed[0].1 = serde_json::to_vec_pretty(&incomplete).unwrap();
+    changed[2].1 = package
+        .key
+        .sign_ml_dsa(&package.secret, "northwind", &changed[0].1)
+        .unwrap();
     changed[1].1 = package
         .key
         .sign(&package.secret, "northwind", &changed[0].1)
@@ -604,6 +671,10 @@ async fn pre_redaction_manifest_with_redaction_not_available_still_verifies() {
     redaction["status"] = json!("notAvailable");
     redaction["note"] = json!("The product cannot redact records yet.");
     entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+    entries[2].1 = package
+        .key
+        .sign_ml_dsa(&package.secret, "northwind", &entries[0].1)
+        .unwrap();
     entries[1].1 = package
         .key
         .sign(&package.secret, "northwind", &entries[0].1)
@@ -986,7 +1057,7 @@ fn resign_handoff(
     mutate: impl FnOnce(&mut Value),
 ) -> Vec<u8> {
     let mut entries = files(original_bytes);
-    let mut handoff: Value = serde_json::from_slice(&entries[2].1).unwrap();
+    let mut handoff: Value = serde_json::from_slice(&entries[3].1).unwrap();
     mutate(&mut handoff);
     let new_handoff = serde_json::to_vec(&handoff).unwrap();
     let mut manifest_json: Value = serde_json::from_slice(&entries[0].1).unwrap();
@@ -999,8 +1070,9 @@ fn resign_handoff(
     handoff_entry["size"] = json!(new_handoff.len() as u64);
     handoff_entry["sha256"] = json!(sha256_hex(&new_handoff));
     entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+    entries[2].1 = key.sign_ml_dsa(secret, "northwind", &entries[0].1).unwrap();
     entries[1].1 = key.sign(secret, "northwind", &entries[0].1).unwrap();
-    entries[2].1 = new_handoff;
+    entries[3].1 = new_handoff;
     archive(&entries)
 }
 
@@ -1069,7 +1141,7 @@ fn resign_package(
 ) -> Vec<u8> {
     let mut entries = files(original_bytes);
     let mut manifest_json: Value = serde_json::from_slice(&entries[0].1).unwrap();
-    let mut handoff: Value = serde_json::from_slice(&entries[2].1).unwrap();
+    let mut handoff: Value = serde_json::from_slice(&entries[3].1).unwrap();
     mutate(&mut manifest_json, &mut handoff);
     let new_handoff = serde_json::to_vec(&handoff).unwrap();
     let handoff_entry = manifest_json["files"]
@@ -1081,8 +1153,9 @@ fn resign_package(
     handoff_entry["size"] = json!(new_handoff.len() as u64);
     handoff_entry["sha256"] = json!(sha256_hex(&new_handoff));
     entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+    entries[2].1 = key.sign_ml_dsa(secret, "northwind", &entries[0].1).unwrap();
     entries[1].1 = key.sign(secret, "northwind", &entries[0].1).unwrap();
-    entries[2].1 = new_handoff;
+    entries[3].1 = new_handoff;
     archive(&entries)
 }
 
@@ -1203,7 +1276,7 @@ async fn document_redaction_pointing_outside_documents_folder_is_rejected() {
     entries.push(("decoy.txt".to_owned(), decoy_bytes.clone()));
 
     let mut manifest_json: Value = serde_json::from_slice(&entries[0].1).unwrap();
-    let mut handoff: Value = serde_json::from_slice(&entries[2].1).unwrap();
+    let mut handoff: Value = serde_json::from_slice(&entries[3].1).unwrap();
     handoff["redactions"][0]["file"] = json!("decoy.txt");
     handoff["redactions"][0]["redactedDigest"] = json!(decoy_digest);
     handoff["documentVersions"][0]["file"] = json!("decoy.txt");
@@ -1225,8 +1298,11 @@ async fn document_redaction_pointing_outside_documents_folder_is_rejected() {
     }));
 
     entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+    entries[2].1 = key
+        .sign_ml_dsa(&secret, "northwind", &entries[0].1)
+        .unwrap();
     entries[1].1 = key.sign(&secret, "northwind", &entries[0].1).unwrap();
-    entries[2].1 = new_handoff;
+    entries[3].1 = new_handoff;
 
     let report = check(&archive(&entries), Some(&fp));
     assert!(!report.passed(), "{}", report.render());
@@ -1465,7 +1541,7 @@ async fn tombstoned_document_with_verified_redacted_copy_passes_while_originals_
     let original_disguised_as_redacted = {
         let mut entries = files(&tombstoned_redacted);
         let mut manifest_json: Value = serde_json::from_slice(&entries[0].1).unwrap();
-        let mut handoff: Value = serde_json::from_slice(&entries[2].1).unwrap();
+        let mut handoff: Value = serde_json::from_slice(&entries[3].1).unwrap();
         let orig_digest = handoff["redactions"][0]["originalDigest"].clone();
         handoff["redactions"][0]["redactedDigest"] = orig_digest.clone();
         handoff["documentVersions"][0]["digest"] = orig_digest.clone();
@@ -1493,8 +1569,11 @@ async fn tombstoned_document_with_verified_redacted_copy_passes_while_originals_
         doc_entry["sha256"] = json!(original_doc_hex);
 
         entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+        entries[2].1 = key
+            .sign_ml_dsa(&secret, "northwind", &entries[0].1)
+            .unwrap();
         entries[1].1 = key.sign(&secret, "northwind", &entries[0].1).unwrap();
-        entries[2].1 = new_handoff;
+        entries[3].1 = new_handoff;
         archive(&entries)
     };
     let report = check(&original_disguised_as_redacted, Some(&fp));
@@ -1551,6 +1630,9 @@ async fn tombstoned_document_with_verified_redacted_copy_passes_while_originals_
             "sha256": original_doc_hex,
         }));
         entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+        entries[2].1 = key
+            .sign_ml_dsa(&secret, "northwind", &entries[0].1)
+            .unwrap();
         entries[1].1 = key.sign(&secret, "northwind", &entries[0].1).unwrap();
         archive(&entries)
     };
@@ -1619,7 +1701,7 @@ fn resign_tombstoned_redacted_at_path(
 ) -> Vec<u8> {
     let mut entries = files(tombstoned_redacted);
     let mut manifest_json: Value = serde_json::from_slice(&entries[0].1).unwrap();
-    let mut handoff: Value = serde_json::from_slice(&entries[2].1).unwrap();
+    let mut handoff: Value = serde_json::from_slice(&entries[3].1).unwrap();
 
     let (entry_name, _) = entries
         .iter_mut()
@@ -1647,8 +1729,9 @@ fn resign_tombstoned_redacted_at_path(
     handoff_entry["sha256"] = json!(sha256_hex(&new_handoff));
 
     entries[0].1 = serde_json::to_vec_pretty(&manifest_json).unwrap();
+    entries[2].1 = key.sign_ml_dsa(secret, "northwind", &entries[0].1).unwrap();
     entries[1].1 = key.sign(secret, "northwind", &entries[0].1).unwrap();
-    entries[2].1 = new_handoff;
+    entries[3].1 = new_handoff;
     archive(&entries)
 }
 
