@@ -84,6 +84,15 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
         "service_rotation_replayed",
         "Service account rotation response recovered",
     ),
+    ("platform_workspace_created", "Workspace created"),
+    ("platform_workspace_suspended", "Workspace suspended"),
+    ("platform_workspace_resumed", "Workspace resumed"),
+    ("platform_workspace_deleted", "Workspace deleted"),
+    (
+        "platform_service_account_created",
+        "First service account created",
+    ),
+    ("platform_request_refused", "Platform request refused"),
     ("service_token_rotated", "Service account token rotated"),
     (
         "service_token_limited",
@@ -1043,6 +1052,7 @@ mod tests {
         include_str!("../../../../migrations/0412_task_sync.sql"),
         include_str!("../../../../migrations/0413_trust_updates.sql"),
         include_str!("../../../../migrations/0421_language_settings.sql"),
+        include_str!("../../../../migrations/0469_platform_workspaces.sql"),
         include_str!("../../../../migrations/0482_embedded_sign_in.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
@@ -1062,6 +1072,7 @@ mod tests {
         for dynamic in DYNAMIC_CHECKS {
             let additions = dynamic
                 .split_once("previous_check,")
+                .or_else(|| dynamic.split_once("', installed,"))
                 .expect("dynamic check arguments")
                 .1
                 .split_once(");")
@@ -1082,7 +1093,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 427);
+        assert_eq!(db_kinds.len(), 433);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

@@ -22,5 +22,6 @@ use open_compliance_core::{
     oidc_provider, oidc_store, people, route_guard, valid_id, validation,
 };
 
-pub use routes::routes;
+pub mod platform;
+pub use routes::{platform_routes, routes};
 pub mod saml;

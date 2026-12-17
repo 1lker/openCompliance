@@ -70,6 +70,9 @@ pub async fn start(
     }
     let mut tx = state.pool.begin().await.map_err(db_error)?;
     access::require_current_sign_in(&mut tx, &state.access).await?;
+    open_compliance_core::platform::require_active(&mut tx, &input.workspace_id)
+        .await
+        .map_err(|_| refused())?;
     let response = begin(
         &mut tx,
         &state,
@@ -362,6 +365,9 @@ pub async fn consume(
     }
     let mut tx = state.pool.begin().await.map_err(db_error)?;
     access::require_current_sign_in(&mut tx, &state.access).await?;
+    open_compliance_core::platform::require_active(&mut tx, &w)
+        .await
+        .map_err(|_| refused())?;
     access::lock_workspace(&mut tx, &w)
         .await
         .map_err(db_error)?;

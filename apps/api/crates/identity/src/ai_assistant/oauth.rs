@@ -744,6 +744,12 @@ async fn member_exists(
     workspace: &str,
     member: &str,
 ) -> Result<bool, AppError> {
+    if open_compliance_core::platform::require_active(connection, workspace)
+        .await
+        .is_err()
+    {
+        return Ok(false);
+    }
     Ok(sqlx::query_scalar::<_, bool>(
         "SELECT true FROM workspace_members WHERE workspace_id = $1 AND member_id = $2 FOR SHARE",
     )

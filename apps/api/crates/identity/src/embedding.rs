@@ -137,6 +137,7 @@ async fn eligible(
          JOIN effective_workspace_members m
          ON m.workspace_id=t.workspace_id AND m.member_id=original.created_by_member_id
          JOIN workspaces w ON w.id=t.workspace_id
+         JOIN workspace_lifecycle l ON l.workspace_id=w.id AND l.suspended_at IS NULL
          JOIN workspace_members target ON target.workspace_id=t.workspace_id AND target.member_id=$3
          LEFT JOIN workspace_saml s ON s.workspace_id=t.workspace_id
          LEFT JOIN workspace_member_profiles p ON p.workspace_id=t.workspace_id AND p.member_id=$3
@@ -144,7 +145,7 @@ async fn eligible(
          AND (t.secret_expires_at IS NULL OR t.secret_expires_at>clock_timestamp())
          AND 'embed_sign_in'=ANY(t.scopes) AND $4=ANY(w.frame_origins)
          AND (s.enforced IS NOT TRUE OR NOT saml_domain_matches(p.contact_email,s.domains))
-         FOR SHARE OF t, target",
+         FOR SHARE OF t, target, l",
     )
     .bind(w)
     .bind(id)
@@ -338,7 +339,8 @@ pub async fn start(
 ) -> Result<Response, AppError> {
     state.access.require_private_mode()?;
     let origins = sqlx::query_scalar::<_, Vec<String>>(
-        "SELECT frame_origins FROM workspaces WHERE id=$1 AND $2=ANY(frame_origins)",
+        "SELECT w.frame_origins FROM workspaces w JOIN workspace_lifecycle l ON l.workspace_id=w.id
+         WHERE w.id=$1 AND l.suspended_at IS NULL AND $2=ANY(w.frame_origins) FOR SHARE OF l",
     )
     .bind(&browser.workspace)
     .bind(&browser.origin)
@@ -384,6 +386,7 @@ pub async fn finish(
     if !available {
         return Ok(StatusCode::ACCEPTED.into_response());
     }
+    open_compliance_core::platform::require_active(&mut tx, w).await?;
     access::lock_workspace(&mut tx, w).await.map_err(db)?;
     let row = sqlx::query_as::<_,(String,i64)>(
         "DELETE FROM embed_links

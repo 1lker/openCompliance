@@ -4,7 +4,7 @@
 
 Leave `OPEN_COMPLIANCE_DEPLOYMENT_MODE` unset or set it to `single` for one company. The first administrator uses the one-time setup link. Leave `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` unset.
 
-In `multi` mode the server requires a mounted platform key and disables first setup. See [deployment settings](self-hosting.md#deployment-mode). Provisioning and public sign-up are still in development. Keep existing customers on separate installations until those routes ship.
+In `multi` mode the server requires a mounted platform key and disables first setup. See [deployment settings](self-hosting.md#deployment-mode). Use the [platform API](api.md#platform-api) from a trusted backend to provision, suspend, resume and delete companies. Public registration is still in development.
 
 ## Connect a backend
 
@@ -143,7 +143,7 @@ Use HTTPS on both sites. Under **Settings → Workspace → Embedded access**, a
 
 A direct tab uses its ordinary session. The frame uses its own cookie even on a same-site deployment where both cookies travel together. Signing out ends both sessions presented by the browser. Signing in directly clears the embedded cookie. Replacing an embedded session ends the prior embedded session. Revoking or rotating the issuing credential or changing the grantor’s role ends existing delegated sessions.
 
-Embedded sessions use the member’s role, record access and usual session lifetime. Deployment OIDC and enforced SAML for the member prevent link sign-in.
+Embedded sessions use the member’s role, record access and usual session lifetime. Deployment OIDC and enforced SAML for the member prevent link sign-in. Suspending a workspace ends its sessions and discards outstanding sign-in links.
 
 Even an embedded administrator must sign in directly to manage members, roles, access codes, service accounts, API tokens, frame origins, SAML, SCIM or other identity settings. Embedded members cannot create or revoke assistant tokens or authorize OAuth clients. Revoking a delegation ends its embedded sessions. It does not undo earlier work or affect independently issued credentials.
 
@@ -177,10 +177,10 @@ Use the [subscription API](api.md#webhook-subscriptions) to list, update or remo
 
 ### Phase 2 features for multi-tenant hosting
 
-These features are planned only for `multi` mode. None is available today.
+These features are for `multi` mode.
 
-- [#1337](https://github.com/1lker/openCompliance/issues/1337) Provision, suspend, resume and delete workspaces through a platform API.
-- [#1401](https://github.com/1lker/openCompliance/issues/1401) Export one workspace to operator-controlled storage.
+- [#1337](https://github.com/1lker/openCompliance/issues/1337) Provision, suspend, resume and delete workspaces through the [platform API](api.md#platform-api).
+- [#1401](https://github.com/1lker/openCompliance/issues/1401) Planned export of one workspace to operator-controlled storage. No workspace export is available yet.
 - [#1338](https://github.com/1lker/openCompliance/issues/1338) Configure all server-bound connector settings per workspace.
 - [#1339](https://github.com/1lker/openCompliance/issues/1339) Set per-workspace rate limits and read usage counts.
 

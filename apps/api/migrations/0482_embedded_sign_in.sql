@@ -43,6 +43,16 @@ CREATE TABLE embed_links (
 );
 CREATE INDEX embed_link_expiry ON embed_links(expires_at);
 
+-- A quick resume must not restore authorization issued before the suspension.
+CREATE FUNCTION discard_suspended_embed_links() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    DELETE FROM embed_links WHERE workspace_id=NEW.workspace_id;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER discard_suspended_embed_links AFTER UPDATE OF suspended_at ON workspace_lifecycle
+    FOR EACH ROW WHEN (NEW.suspended_at IS NOT NULL)
+    EXECUTE FUNCTION discard_suspended_embed_links();
+
 -- Extend the installed constraints without dropping other token scopes or event kinds.
 DO $$
 DECLARE

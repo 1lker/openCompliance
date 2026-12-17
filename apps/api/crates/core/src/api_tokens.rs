@@ -566,6 +566,9 @@ async fn found(
             return Err(invalid_token());
         }
     };
+    crate::platform::require_active(connection, &stored.workspace_id)
+        .await
+        .map_err(|_| invalid_token())?;
     // Take the same lock order as membership administration, including for service accounts.
     if lock
         && ADMISSION

@@ -170,6 +170,11 @@ pub async fn sign_in(
         return Err(unauthorized());
     };
 
+    // Only shared deployments can suspend a company. Keep single-mode code
+    // redemption independent of the lifecycle table, including in upgrade fixtures.
+    if state.access.multi_workspace {
+        crate::platform::require_active(&mut transaction, &workspace_id).await?;
+    }
     let matched_target = MemberTarget {
         workspace_id,
         member_id,

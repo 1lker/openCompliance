@@ -5,10 +5,7 @@ import MarkdownIt from "markdown-it";
 import { basePath, mount, outputFile, route } from "./paths.mjs";
 import { site } from "../site.config.mjs";
 import { icon, logo, markup, raw } from "./html.mjs";
-
-const language = process.env.OC_DOCS_LANG === "tr" ? "tr" : "en";
-const messages = JSON.parse(readFileSync(new URL(`../../apps/web/src/i18n/${language}/docs.json`, import.meta.url)));
-const t = (key) => messages[key];
+import { language, t } from "./docs-i18n.mjs";
 
 // Only public guides belong here. This order also drives previous and next.
 const groups = {
