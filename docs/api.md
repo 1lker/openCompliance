@@ -14,11 +14,11 @@ Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form start
 
 ## Contract and client libraries
 
-Download the [OpenAPI document](/api/v1/openapi.json) from your installation with `GET /api/v1/openapi.json`. It is public and contains only bearer-token operations. Each operation names the scope to grant in `x-required-scope`. Set the server origin yourself, including the scheme and port. The paths already include `/api/v1`.
+Download the OpenAPI document from your installation with `GET /api/v1/openapi.json`. It is public and contains only bearer-token operations. Each operation names its required scope in `x-required-scope`. Service accounts cannot hold the `scim` or `ai_assistant` scope. Use a SCIM provisioning token for SCIM and an AI assistant token or OAuth access token for MCP. Set the server origin yourself, including the scheme and port. The paths already include `/api/v1`.
 
 Additions within `/api/v1` are compatible. Clients should ignore unknown response fields. A breaking change, such as removing a field or making an optional request parameter mandatory, requires `/api/v2`.
 
-Download the TypeScript package (`.tgz`) or Python wheel (`.whl`) from the [release](https://github.com/1lker/openCompliance/releases) matching your server. Install the downloaded file with `npm install ./<filename>.tgz` or `python -m pip install ./<filename>.whl`. Configure `open-compliance-client` with `basePath` and `accessToken`, or `open_compliance_client` with `host` and `access_token`. Pass the token value without the `Bearer ` prefix. Keep tokens in server-side code.
+Download the TypeScript package (`.tgz`) or Python wheel (`.whl`) from the [release](https://github.com/1lker/openCompliance/releases) matching your server. Older Python clients can reject new enum values. Download the matching `.sha256` file and verify the package with `sha256sum -c <filename>.sha256` (on macOS, `shasum -a 256 -c <filename>.sha256`). Install the downloaded file with `npm install ./<filename>.tgz` or `python -m pip install ./<filename>.whl`. Configure `open-compliance-client` with `basePath` and `accessToken`, or `open_compliance_client` with `host` and `access_token`. Pass the token value without the `Bearer ` prefix. Keep tokens in server-side code.
 
 ## Service accounts
 

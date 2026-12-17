@@ -3,17 +3,18 @@ on:
   workflow_call:
   pull_request:
     paths:
-      - "apps/api/**"
+      - "apps/api/src/openapi/v1.rs"
       - "apps/web/openapi.json"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain.toml"
       - "scripts/build-api-clients.sh"
       - ".github/workflows/api-clients.yml"
       - ".github/workflows/release.yml"
 
 permissions:
   contents: read
+
+concurrency:
+  group: api-clients-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   build:

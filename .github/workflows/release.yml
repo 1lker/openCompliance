@@ -133,9 +133,14 @@ jobs:
           shopt -s nullglob
           ts=("$CLIENTS"/open-compliance-client-*.tgz)
           py=("$CLIENTS"/open_compliance_client-*.whl)
-          if [[ "$DOWNLOAD" == success && ${#ts[@]} == 1 && ${#py[@]} == 1 ]]; then
-            if ! cp "${ts[0]}" "${py[0]}" dist/; then
-              rm -f "dist/${ts[0]##*/}" "dist/${py[0]##*/}" || true
+          verify_client() {
+            local name=${1##*/}
+            (cd "$CLIENTS" && sha256sum "$name" | cmp -s - "$name.sha256")
+          }
+          if [[ "$DOWNLOAD" == success && ${#ts[@]} == 1 && ${#py[@]} == 1 ]] \
+              && verify_client "${ts[0]}" && verify_client "${py[0]}"; then
+            if ! cp "${ts[0]}"{,.sha256} "${py[0]}"{,.sha256} dist/; then
+              rm -f "dist/${ts[0]##*/}"{,.sha256} "dist/${py[0]##*/}"{,.sha256} || true
               echo '::warning::Could not stage the clients. Publishing the server release without them.'
             fi
           else
