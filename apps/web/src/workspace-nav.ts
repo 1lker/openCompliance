@@ -131,6 +131,8 @@ export const views = {
   assets: { get label() { return t("nav.assets"); }, href: workspaceHref("assets") },
   privacy: { get label() { return t("nav.privacy"); }, href: workspaceHref("privacy") },
   "cookie-banner": { get label() { return i18n.t("cookies.name"); }, href: workspaceHref("cookie-banner") },
+  "dpias": { get label() { return t("nav.dpiaAssessments"); }, href: workspaceHref("dpias") },
+  "transfer-assessments": { get label() { return t("nav.transferAssessments"); }, href: workspaceHref("transfer-assessments") },
   "processing-activities": { get label() { return t("nav.processingActivities"); }, href: workspaceHref("processing-activities") },
   "data-subject-requests": { get label() { return t("nav.dataSubjectRequests"); }, href: workspaceHref("data-subject-requests") },
   vulnerabilities: { get label() { return t("nav.vulnerabilities"); }, href: workspaceHref("vulnerabilities") },
@@ -242,6 +244,8 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "privacy",
     "cookie-banner",
     "processing-activities",
+    "dpias",
+    "transfer-assessments",
     "data-subject-requests",
     "vulnerabilities",
     "trust-center",
@@ -258,6 +262,8 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "changes",
     "tests",
     "privacy",
+    "dpias",
+    "transfer-assessments",
     "data-subject-requests",
     "vulnerabilities",
     "settings",
@@ -423,6 +429,8 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   privacy: "privacy",
   "data-subject-requests": "privacy",
   "cookie-banner": "privacy",
+  "dpias": "privacy",
+  "transfer-assessments": "privacy",
   "processing-activities": "privacy",
   audits: "audits",
   engagements: "audits",
@@ -659,7 +667,7 @@ export function areaBreadcrumbsForView(
     ];
   }
 
-  if (view === "data-subject-requests" || view === "cookie-banner" || view === "processing-activities") {
+  if (view === "data-subject-requests" || view === "dpias" || view === "transfer-assessments" || view === "cookie-banner" || view === "processing-activities") {
     return [
       { label: t("nav.program") },
       { label: t("nav.privacy"), href: views.privacy.href },

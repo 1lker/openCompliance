@@ -1,3 +1,4 @@
+import { LinkedAssessments } from "../assessments/Assessments";
 import { formatInlineCount, signalCount, tierAnswer, tierQuestion, translate } from "./labels";
 import { vendorPublicSignalsQuery } from "./publicSignals";
 import { CommentCount } from "../comments/CommentCount";
@@ -688,6 +689,7 @@ function Details({ onAccessChange, access, vendor, tiering, onAssessRisk }: {
           ]} />
         ) : <Text color="secondary">{tVendor("notAssessed")}</Text>}
       </Region>
+      <LinkedAssessments kind="transfer" access={access} vendor={vendor.id} />
       {reachesSection(access, "manageVendors") && (
         <TransferAssessments key={vendor.id} vendor={vendor} access={access} onAccessChange={onAccessChange} />
       )}
