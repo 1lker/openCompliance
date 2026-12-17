@@ -11,6 +11,7 @@ use open_compliance_identity::{language_settings, roles, saml, scim, website_pro
 define_openapi! {
     pub(super) struct SystemApi("system");
     paths(
+        crate::openapi::v1::document,
         crate::task_sync::receive,
         ops_health::health,
         ops_health::live,

@@ -12,6 +12,14 @@ The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's 
 
 Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form starts with, in days from today (30 when unset), and `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` to the latest expiry a new token may have (366 when unset); a later one is refused with `422 expiry_too_late`. The maximum applies separately to every replacement. A service account with `rotate_token` can renew indefinitely. A token stops working at the start of its expiry date, UTC. Set `OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE` to how many requests one token may make in a minute (60 when unset); past it the token is refused with `429 rate_limited` and a `Retry-After` header. Each is a whole number from 1 to 2147483647, the default no greater than the maximum, and the maximum short enough that today plus its days falls on or before 9999-12-31, the last date the API can write; any other value stops the server at startup. A revoked or expired token's refusals count in a minute of their own, so its first refusal is always recorded.
 
+## Contract and client libraries
+
+Download the OpenAPI document from your installation with `GET /api/v1/openapi.json`. It is public and contains only bearer-token operations. Each operation names its required scope in `x-required-scope`. Service accounts cannot hold the `scim` or `ai_assistant` scope. Use a SCIM provisioning token for SCIM and an AI assistant token or OAuth access token for MCP. Set the server origin yourself, including the scheme and port. The paths already include `/api/v1`.
+
+Additions within `/api/v1` are compatible. Clients should ignore unknown response fields. A breaking change, such as removing a field or making an optional request parameter mandatory, requires `/api/v2`.
+
+Download the TypeScript package (`.tgz`) or Python wheel (`.whl`) from the [release](https://github.com/1lker/openCompliance/releases) matching your server. Older Python clients can reject new enum values. Download the matching `.sha256` file and verify the package with `sha256sum -c <filename>.sha256` (on macOS, `shasum -a 256 -c <filename>.sha256`). Install the downloaded file with `npm install ./<filename>.tgz` or `python -m pip install ./<filename>.whl`. Configure `open-compliance-client` with `basePath` and `accessToken`, or `open_compliance_client` with `host` and `access_token`. Pass the token value without the `Bearer ` prefix. Keep tokens in server-side code.
+
 ## Service accounts
 
 In **Settings → API tokens**, choose **Create service account** to give an integration a workspace identity. Select its scopes and expiry. A service account has no browser login or member assignment, cannot manage members through SCIM, and cannot use AI assistant scopes. The register shows the creator, original creation time and last rotation time. Leaving the workspace or changing roles does not transfer or cancel the account's access.
@@ -32,6 +40,23 @@ If the response is lost, repeat the same request with the **original bearer toke
 
 For evidence uploads, custom rule results, record writes and change records, reuse the same `Idempotency-Key` and payload across a rotation to retrieve the original result.
 
+## List and select frameworks
+
+Use `GET /api/v1/frameworks` with `read_records` and program management access. The response lists shipped packs and the workspace's available custom editions in `frameworks`. Pass `nextBefore` as `?before=…` until it is null. Each entry has an `id`, `name`, `edition`, `origin` and `enabled` flag. Use the returned ID unchanged.
+
+For each enabled framework, `checks` counts pinned checks on applicable mapped controls by result (`passed`, `failed`, `insufficientEvidence`, `notReported`). A check counts once per control. The `coverage` counts distinguish requirements with an active control (`mapped`) from those without one (`noControl`). Disabled frameworks return zero counts. Disabling keeps mappings.
+
+Only an administrator who manages the program can grant `manage_frameworks` to a token or service account. This scope allows selection only. Grant `read_records` separately if the integration needs the list.
+
+```sh
+curl -X PUT "$BASE_URL/api/v1/frameworks/aicpa-soc2" \
+  -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" \
+  -H "Idempotency-Key: setup-soc2-1" -H "Content-Type: application/json" \
+  -d '{"enabled":true}'
+```
+
+The receipt is `{"id":"aicpa-soc2","enabled":true}`. SOC 2 appears once. Enabling includes Security and keeps optional categories already selected on Frameworks. Send `{"enabled":false}` with a new key to turn off the whole framework. Retry the same request with the original key within 30 days to recover its receipt without changing the selection again. Reusing a key for a different request returns `409`. Unknown and unavailable IDs return the same `404`. Activity identifies the framework and the token or service account on each change. An unchanged selection keeps its receipt without adding a change to Activity.
+
 ## Create and update records
 
 Choose a separate write scope for each register. None is selected by default. Issuing any of these scopes requires workspace administration and program management. Controls also require contribution to owned controls or wider access, and tasks require contribution to assigned work or wider access. The browser's permissions and record checks still apply to every write. Personal tokens depend on their creator's current access. Service accounts retain the permissions granted at creation.
@@ -46,7 +71,7 @@ Send JSON to `POST /api/v1/{register}` to create and `PUT /api/v1/{register}/{id
 | `vendors` | `write_vendors` | `/use`, `/offboarding`, `/reopen` | All require `expectedVersion`. Use requires prior approval. Offboarding requires `endedOn`, `dataDisposition` and `confirmation`. Reopening requires `reason`. |
 | `tasks` | `write_tasks` | `/complete` | Optional `note`. Only the assigned person can complete an ad hoc task. |
 
-Send exactly one `Idempotency-Key` on each write, including actions. Use 1–64 lowercase ASCII letters, digits, hyphens or underscores. A missing or invalid key returns `400 idempotency_key_required`. Use a fresh key for each operation. Retrying the same route and JSON with the same key returns the original receipt with 200, including after service-account rotation. Reusing a key for a different record write returns `409 idempotency_key_reused`. Do not send a workspace, acting member or request ID. See the OpenAPI request schemas for the accepted fields.
+Send exactly one `Idempotency-Key` on each write, including actions. Use 1–64 lowercase ASCII letters, digits, hyphens or underscores. A missing or invalid key returns `400 idempotency_key_required`. Use a fresh key for each operation. Retrying the same route and JSON with the same key returns the original receipt with 200, including after service-account rotation. Receipts expire 30 days after the successful write. After expiry a retry can perform the operation again. Background cleanup removes expired receipts hourly in batches, without deleting Activity. Unchanged task updates and matching completions by the owner keep their receipts without recording a change. Activity identifies each changed record by kind and ID alongside the token name. Reusing a live key for a different record write returns `409 idempotency_key_reused`. Do not send a workspace, acting member or request ID. See the OpenAPI request schemas for the accepted fields.
 
 A service account can never own a record or be assigned work. When creating a policy it must supply `ownerMemberId` for an eligible human operator in the same workspace. An absent, ineligible, missing or foreign owner returns `400 invalid_policy_owner`. For a personal token omit this field. Its author owns the policy. Controls, risks, vendors and tasks require an eligible human owner for both token types. A control's optional evidence assignee must also be eligible.
 

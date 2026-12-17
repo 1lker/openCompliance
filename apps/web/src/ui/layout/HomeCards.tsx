@@ -178,6 +178,24 @@ export function StackedBar({ parts }: { parts: readonly { key: string; count: nu
 }
 
 /**
+ * The legend of a `StackedBar` outside Home: each part as swatch, count, label. The parts share equal columns, as many
+ * as fit (four across a record card, one on a phone), so swatches and counts line up at every width.
+ */
+export function StatLegend({ items, label }: { items: readonly { key: string; label: ReactNode; count: number; swatch: HomeSwatch }[]; label: string }) {
+  return (
+    <ul className="oc-stat-legend" role="group" aria-label={label}>
+      {items.map((item) => (
+        <li key={item.key} className="oc-stat-legend-item">
+          <span className="oc-home-swatch" data-swatch={item.swatch} aria-hidden />
+          <span className="oc-stat-legend-count">{formatCount(item.count)}</span>
+          <span className="oc-stat-legend-label">{item.label}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
  * A process in steps as one horizontal track: a short bar per step (filled when done, accented for one under way,
  * in the danger fill for a late one) with the step's name under it. On a phone, and always with more
  * than four steps, only the current step's name shows, with "2 of 4" beside it. `note` is one quiet line under the

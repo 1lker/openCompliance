@@ -188,6 +188,63 @@ async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_r
         "route/OpenAPI contract parity failed:\n{}",
         failures.join("\n")
     );
+
+    let response = crate::app(state(lazy_pool()), Path::new("unused"))
+        .oneshot(
+            Request::get("/api/v1/openapi.json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "public, max-age=86400"
+    );
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let published: Value = serde_json::from_slice(&body).unwrap();
+    assert!(published.get("servers").is_none());
+    assert!(
+        published["components"]["schemas"]
+            .get("ApiLimits")
+            .is_none()
+    );
+    assert_eq!(
+        published["components"]["securitySchemes"]["apiToken"]["scheme"],
+        "bearer"
+    );
+    let expected: BTreeMap<_, _> = registered
+        .iter()
+        .filter_map(|route| match route.requirement {
+            Requirement::Token(scope) => Some((
+                (
+                    route.method.as_str().to_lowercase(),
+                    unnamed_parameters(&format!("/api{}", route.path)),
+                ),
+                scope.as_str(),
+            )),
+            _ => None,
+        })
+        .collect();
+    let mut actual = BTreeMap::new();
+    let mut operations = Vec::new();
+    for (path, item) in published["paths"].as_object().unwrap() {
+        for (method, op) in item.as_object().unwrap() {
+            assert_eq!(op["security"], json!([{"apiToken": []}]));
+            let scope = op["x-required-scope"].as_str().unwrap();
+            let id = op["operationId"].as_str().unwrap();
+            operations.push(format!("{method} {path} {id} {scope}"));
+            actual.insert((method.clone(), unnamed_parameters(path)), scope);
+        }
+    }
+    assert_eq!(actual, expected);
+    // Router parity alone cannot catch a rename or removal on both sides.
+    operations.sort();
+    assert_eq!(
+        operations.join("\n"),
+        include_str!("v1-operations.txt").trim_end()
+    );
 }
 
 #[test]
@@ -480,6 +537,15 @@ async fn every_operation_in_the_contract_names_the_capability_its_route_requires
             let named = operation[crate::route_guard::CAPABILITY_EXTENSION].as_str();
             if let Some(scope) = named.and_then(|s| s.strip_prefix("api_token:write_")) {
                 assert!(path.starts_with(&format!("/api/v1/{scope}")));
+            }
+            match path.as_str() {
+                "/api/v1/frameworks" => assert_eq!(named, Some("api_token:read_records")),
+                "/api/v1/frameworks/{id}" => assert_eq!(named, Some("api_token:manage_frameworks")),
+                _ => {}
+            }
+            if named.is_some_and(|s| {
+                s.starts_with("api_token:write_") || s == "api_token:manage_frameworks"
+            }) {
                 assert!(
                     operation["parameters"]
                         .as_array()
@@ -1496,6 +1562,8 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
 const PUBLIC_ROUTES: &[(&str, &str)] = &[
+    // Integrators need the static token contract before obtaining a token.
+    ("GET", "/v1/openapi.json"),
     // The provider signs the raw delivery. Only explicitly mapped members can perform writes.
     ("POST", "/task-sync/{provider}"),
     // Embedded visitors read the notice and submit choices or observed names only.

@@ -1457,6 +1457,11 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
         ("write_policies", Method::POST, "/api/v1/policies"),
         ("write_vendors", Method::POST, "/api/v1/vendors"),
         ("write_tasks", Method::POST, "/api/v1/tasks"),
+        (
+            "manage_frameworks",
+            Method::PUT,
+            "/api/v1/frameworks/aicpa-soc2",
+        ),
     ];
     let mut values = Vec::new();
     for (scope, _, _) in &routes {
@@ -1479,6 +1484,18 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
                 assert_eq!(denied.status, StatusCode::FORBIDDEN, "{scope} on {path}");
                 assert_eq!(denied.error(), "scope_not_granted");
             }
+        }
+        if *scope != "read_records" {
+            let denied = send(
+                &app,
+                Method::GET,
+                "/api/v1/frameworks",
+                Credentials::Token(&value),
+                None,
+            )
+            .await;
+            assert_eq!(denied.status, StatusCode::FORBIDDEN);
+            assert_eq!(denied.error(), "scope_not_granted");
         }
         values.push(value);
     }
@@ -1587,6 +1604,23 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
         &expiry,
     )
     .await;
+    let list = send(&app, Method::GET, "/api/v1/frameworks", read, None).await;
+    assert_eq!(list.status, StatusCode::OK, "{}", list.text);
+    let rows = list.body["frameworks"].as_array().unwrap();
+    assert!(!list.text.contains("aicpa-soc2-"));
+    assert_eq!(rows.iter().filter(|p| p["id"] == "aicpa-soc2").count(), 1);
+    let soc = rows.iter().find(|p| p["id"] == "aicpa-soc2").unwrap();
+    assert_eq!(soc["enabled"], true);
+    assert!(soc["coverage"]["noControl"].as_i64().unwrap() > 0);
+    assert_eq!(soc["checks"]["passed"], 0);
+    assert!(soc.get("readiness").is_none());
+    assert!(list.body.get("access").is_none());
+    assert!(
+        !send(&app, Method::GET, "/api/v1/frameworks", other_token, None)
+            .await
+            .text
+            .contains("internal-ops")
+    );
     // Keep administration but remove program management. Exports must stop immediately.
     sqlx::query(
         "WITH added AS (

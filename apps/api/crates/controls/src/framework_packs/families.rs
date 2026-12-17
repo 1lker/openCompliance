@@ -7,11 +7,13 @@ use super::Origin;
 /// A framework whose parts each ship as their own pack, by the framework identifiers of those
 /// packs, the required part first.
 pub struct ShippedFamily {
+    pub id: &'static str,
     pub name: &'static str,
     pub parts: &'static [&'static str],
 }
 
 pub const SHIPPED_FAMILIES: &[ShippedFamily] = &[ShippedFamily {
+    id: "aicpa-soc2",
     name: "SOC 2",
     parts: &[
         "aicpa-soc2-security",

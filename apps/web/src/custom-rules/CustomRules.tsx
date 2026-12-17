@@ -193,6 +193,12 @@ export default function CustomRules({
           />
         )}
         date={<ReportFact entry={entry} />}
+        columns={[
+          { key: "id", size: "reference", content: <MachineText as="span" type="supporting">{entry.rule.id}</MachineText> },
+          { key: "source", size: "reference", content: t("rules.selfReported") },
+          { key: "subjects", size: "short", content: subjectsFact(entry.results) },
+          { key: "report", size: "time", content: <ReportFact entry={entry} /> },
+        ]}
       />
     ),
   }];

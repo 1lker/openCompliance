@@ -1,8 +1,7 @@
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
-import { MetadataListItem } from "@astryxdesign/core/MetadataList";
-import { Text } from "@astryxdesign/core/Text";
-import { Facts, InlineFacts, TightStack } from "../ui/layout";
+import { ContentStack, InlineFacts } from "../ui/layout";
+import { StackedBar, StatLegend, type HomeSwatch } from "../ui/layout/HomeCards";
 import { Region } from "../ui/Region";
 import type { ReviewKindSummary, ReviewSummary } from "./types";
 
@@ -23,27 +22,21 @@ function formatKindSummary(entry: ReviewKindSummary): string {
 export function EngagementReviewSummary({ summary }: { summary: ReviewSummary }) {
   const { t: auditT } = useTranslation("audit-engagements");
   const byKind = summary.byKind ?? [];
+  const parts: { key: string; label: string; count: number; swatch: HomeSwatch }[] = [
+    { key: "accepted", label: auditT("accepted"), count: summary.accepted, swatch: "passed" },
+    { key: "waiting", label: auditT("waitingForReview"), count: summary.waitingForReview, swatch: "neutral" },
+    { key: "flagged", label: auditT("flagged"), count: summary.flagged, swatch: "insufficient" },
+    { key: "notProvided", label: auditT("notProvided"), count: summary.notProvided, swatch: "failed" },
+  ];
   return (
     <Region title={auditT("reviewSummary")} headingId="engagement-review-summary-heading" level={2}>
-      <TightStack>
-        <Facts placement="page">
-          <MetadataListItem label={auditT("accepted")}>
-            <Text hasTabularNumbers>{inlineCount(summary.accepted)}</Text>
-          </MetadataListItem>
-          <MetadataListItem label={auditT("waitingForReview")}>
-            <Text hasTabularNumbers>{inlineCount(summary.waitingForReview)}</Text>
-          </MetadataListItem>
-          <MetadataListItem label={auditT("flagged")}>
-            <Text hasTabularNumbers>{inlineCount(summary.flagged)}</Text>
-          </MetadataListItem>
-          <MetadataListItem label={auditT("notProvided")}>
-            <Text hasTabularNumbers>{inlineCount(summary.notProvided)}</Text>
-          </MetadataListItem>
-        </Facts>
+      <ContentStack>
+        <StackedBar parts={parts.map(({ key, count, swatch }) => ({ key, count, swatch }))} />
+        <StatLegend label={auditT("reviewSummary")} items={parts} />
         {byKind.length > 0 && (
           <InlineFacts items={byKind.map(formatKindSummary)} />
         )}
-      </TightStack>
+      </ContentStack>
     </Region>
   );
 }

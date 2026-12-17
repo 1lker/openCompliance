@@ -416,6 +416,18 @@ fn write_csv_event(out: &mut impl Write, event: &ActivityEvent) -> io::Result<()
 
 fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if let Some((kind, id)) = event.sync_record.as_deref().and_then(|s| s.split_once(' ')) {
+        if event.kind == "api_token_record_written" {
+            let record = match kind {
+                "framework" => "framework",
+                "control" => "control",
+                "policy" => "policy",
+                "risk" => "risk",
+                "vendor" => "vendor",
+                "task" => "ad_hoc_task",
+                _ => "unknown",
+            };
+            return (record, id.to_owned(), String::new());
+        }
         let record = match kind {
             "action" => "corrective_action",
             "policy" => "policy_assignment",
@@ -762,6 +774,11 @@ fn event_summary(event: &ActivityEvent) -> String {
     {
         parts.push(format!("Treatment plan item: {item_title}"));
     }
+    if event.kind == "api_token_record_written"
+        && let Some(name) = &event.api_token_name
+    {
+        parts.push(format!("API token: {name}"));
+    }
     if let Some(grant) = &event.service_grant {
         parts.push(format!("Grant: {grant}"));
     }
@@ -1070,6 +1087,24 @@ mod tests {
 
     #[test]
     fn primary_record_prefers_viewed_record_and_custom_rule_and_handles_deleted_targets() {
+        let mut written = sample_event("1", "api_token_record_written", "owner", "Priya Shah");
+        written.api_token_name = Some("Integration".into());
+        for (kind, exported) in [
+            ("framework", "framework"),
+            ("control", "control"),
+            ("policy", "policy"),
+            ("risk", "risk"),
+            ("vendor", "vendor"),
+            ("task", "ad_hoc_task"),
+        ] {
+            written.sync_record = Some(format!("{kind} 42"));
+            assert_eq!(
+                primary_record(&written),
+                (exported, "42".to_owned(), String::new())
+            );
+            assert!(event_summary(&written).contains("Integration"));
+        }
+
         // Pushed custom rule result carries both custom_rule_id and check_id: custom_rule wins.
         let mut pushed = sample_event("1", "api_token_result_pushed", "owner", "Priya Shah");
         pushed.custom_rule_id = Some("backup.verified".to_owned());

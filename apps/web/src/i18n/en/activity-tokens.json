@@ -1,5 +1,8 @@
 {
   "recordWritten": "Record changed with an API token",
+  "framework": "Framework",
+  "manageFrameworks": "Manage frameworks",
+  "manageFrameworksHint": "Enable or disable frameworks in this workspace.",
   "writeControls": "Manage controls",
   "writeControlsHint": "Create, edit and retire controls.",
   "writeRisks": "Manage risks",

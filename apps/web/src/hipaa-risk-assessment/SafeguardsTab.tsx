@@ -67,6 +67,10 @@ export function SafeguardsTab({ safeguards, answers, filter, openId, hrefFor, on
         title={title(safeguard)}
         status={<SafeguardStatusText status={answer?.status ?? null} />}
         meta={<InlineFacts items={[requirementText(safeguard), <RequirementCode>{safeguard.id}</RequirementCode>]} />}
+        columns={[
+          { key: "requirement", size: "text", content: requirementText(safeguard) },
+          { key: "code", size: "reference", content: <RequirementCode>{safeguard.id}</RequirementCode> },
+        ]}
       />
     ),
   }];
