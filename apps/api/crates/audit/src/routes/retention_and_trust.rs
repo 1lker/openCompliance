@@ -2,7 +2,7 @@
 
 use axum::extract::DefaultBodyLimit;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::{Members, MembersRecordingRefusals, Public};
+use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, MembersRecordingRefusals, Public};
 use open_compliance_core::route_guard::{
     self, ApiRoutes, LEGAL_HOLD, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_RETENTION,
 };
@@ -160,7 +160,7 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/trust-center/access-requests/{id}/approve",
-            route_guard::post(Members(MANAGE_PROGRAM), access_requests::approve)
+            route_guard::post(DirectMembers(MANAGE_PROGRAM), access_requests::approve)
                 .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
         )
         .route(
@@ -179,7 +179,7 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/trust-center/access-requests/{id}/link",
-            route_guard::post(Members(MANAGE_PROGRAM), access_requests::reissue_link)
+            route_guard::post(DirectMembers(MANAGE_PROGRAM), access_requests::reissue_link)
                 .layer(DefaultBodyLimit::max(access_requests::DECISION_BODY_LIMIT)),
         )
         .route(

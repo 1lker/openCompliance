@@ -672,6 +672,13 @@ where
     H: Handler<T, AppState>,
     T: 'static,
 {
+    // Apply the direct-session floor even to administrator writes registered by
+    // other feature crates. Dispatch and the declared route matrix must agree.
+    let requirement = if writes(&method) && requirement == Requirement::Members(ADMINISTER) {
+        Requirement::DirectMembers(ADMINISTER)
+    } else {
+        requirement
+    };
     let filter = routing::MethodFilter::try_from(method.clone())
         .expect("Guarded routes use standard methods");
     let handler_name = std::any::type_name::<H>();
@@ -1989,6 +1996,8 @@ mod tests {
             }),
         );
         assert_eq!(routes.declared().len(), 2);
+        assert!(routes.declared().iter().all(|route|
+            route.requirement == Requirement::DirectMembers(ADMINISTER)));
         assert_eq!(routes.declared()[0].method, Method::PATCH);
         assert_eq!(routes.declared()[1].method, Method::DELETE);
 

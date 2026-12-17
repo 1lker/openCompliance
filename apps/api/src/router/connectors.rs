@@ -7,7 +7,7 @@ use crate::azure;
 use crate::entra;
 use crate::google_cloud;
 use crate::limits;
-use crate::route_guard::Requirement::Members;
+use crate::route_guard::Requirement::{DirectMembers, Members};
 use crate::route_guard::{self, ADMINISTER, ApiRoutes};
 
 pub(super) fn routes() -> ApiRoutes {
@@ -54,16 +54,16 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/google-cloud/verify",
-            route_guard::post_collecting(Members(ADMINISTER), google_cloud::routes::verify),
+            route_guard::post_collecting(DirectMembers(ADMINISTER), google_cloud::routes::verify),
         )
         .route(
             "/connectors/google-cloud/runs",
-            route_guard::post_collecting(Members(ADMINISTER), google_cloud::routes::run_now),
+            route_guard::post_collecting(DirectMembers(ADMINISTER), google_cloud::routes::run_now),
         )
         .route(
             "/connectors/google-cloud/schedule",
             route_guard::put(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 google_cloud::routes::configure_schedule,
             ),
         )
@@ -73,15 +73,15 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/azure/verify",
-            route_guard::post_collecting(Members(ADMINISTER), azure::routes::verify),
+            route_guard::post_collecting(DirectMembers(ADMINISTER), azure::routes::verify),
         )
         .route(
             "/connectors/azure/runs",
-            route_guard::post_collecting(Members(ADMINISTER), azure::routes::run_now),
+            route_guard::post_collecting(DirectMembers(ADMINISTER), azure::routes::run_now),
         )
         .route(
             "/connectors/azure/schedule",
-            route_guard::put(Members(ADMINISTER), azure::routes::configure_schedule)
+            route_guard::put(DirectMembers(ADMINISTER), azure::routes::configure_schedule)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -90,16 +90,16 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/entra/runs",
-            route_guard::post_collecting(Members(ADMINISTER), entra::routes::run_now),
+            route_guard::post_collecting(DirectMembers(ADMINISTER), entra::routes::run_now),
         )
         .route(
             "/connectors/entra/schedule",
-            route_guard::put(Members(ADMINISTER), entra::routes::configure_schedule)
+            route_guard::put(DirectMembers(ADMINISTER), entra::routes::configure_schedule)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/entra/roster/{objectId}",
-            route_guard::post(Members(ADMINISTER), entra::routes::decide)
+            route_guard::post(DirectMembers(ADMINISTER), entra::routes::decide)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
 }

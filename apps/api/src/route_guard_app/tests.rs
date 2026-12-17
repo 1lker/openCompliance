@@ -1086,12 +1086,13 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
                     if member.embedded_origin.is_some()
                         && matches!(route.requirement, Requirement::DirectMembers(_))
                     {
-                        assert_eq!(
-                            answer.status, WRONG_ROLE,
-                            "{} {} embedded {who}",
-                            route.method, route.path
-                        );
-                        assert_eq!(answer.body["error"], ROLE_NOT_ALLOWED);
+                        match route.refusal_answer {
+                            RefusalAnswer::Json => {
+                                assert_eq!(answer.status, WRONG_ROLE, "{} {} embedded {who}", route.method, route.path);
+                                assert_eq!(answer.body["error"], ROLE_NOT_ALLOWED);
+                            }
+                            RefusalAnswer::Page => assert!(answer.redirected_for(ROLE_NOT_ALLOWED), "{} {} embedded {who}", route.method, route.path),
+                        }
                     } else if admits.admits(member) {
                         if turned_away(route, &answer) {
                             route_failures.push(format!(

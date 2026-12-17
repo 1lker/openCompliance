@@ -1,6 +1,6 @@
 //! Route registrations for this feature module.
 
-use open_compliance_core::route_guard::Requirement::Members;
+use open_compliance_core::route_guard::Requirement::{DirectMembers, Members};
 use open_compliance_core::route_guard::{self, ADMINISTER, ApiRoutes};
 
 use crate::sophos_central;
@@ -13,12 +13,12 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/sophos-central/runs",
-            route_guard::post_collecting(Members(ADMINISTER), sophos_central::routes::run_now),
+            route_guard::post_collecting(DirectMembers(ADMINISTER), sophos_central::routes::run_now),
         )
         .route(
             "/connectors/sophos-central/schedule",
             route_guard::post(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 sophos_central::routes::configure_schedule,
             ),
         )

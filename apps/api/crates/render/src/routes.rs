@@ -1,6 +1,6 @@
 //! Route registrations for this feature module.
 
-use open_compliance_core::route_guard::Requirement::Members;
+use open_compliance_core::route_guard::Requirement::{DirectMembers, Members};
 use open_compliance_core::route_guard::{self, ADMINISTER, ApiRoutes};
 
 use crate::render_connector;
@@ -13,25 +13,25 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/render/connect",
-            route_guard::post_collecting(Members(ADMINISTER), render_connector::routes::connect),
+            route_guard::post_collecting(DirectMembers(ADMINISTER), render_connector::routes::connect),
         )
         .route(
             "/connectors/render/verify",
-            route_guard::post_collecting(Members(ADMINISTER), render_connector::routes::verify),
+            route_guard::post_collecting(DirectMembers(ADMINISTER), render_connector::routes::verify),
         )
         .route(
             "/connectors/render/runs",
-            route_guard::post_collecting(Members(ADMINISTER), render_connector::routes::run_now),
+            route_guard::post_collecting(DirectMembers(ADMINISTER), render_connector::routes::run_now),
         )
         .route(
             "/connectors/render/schedule",
             route_guard::post(
-                Members(ADMINISTER),
+                DirectMembers(ADMINISTER),
                 render_connector::routes::configure_schedule,
             ),
         )
         .route(
             "/connectors/render/disconnect",
-            route_guard::post(Members(ADMINISTER), render_connector::routes::disconnect),
+            route_guard::post(DirectMembers(ADMINISTER), render_connector::routes::disconnect),
         )
 }

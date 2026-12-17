@@ -4,7 +4,7 @@ use axum::extract::DefaultBodyLimit;
 use open_compliance_core::access::Role;
 use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::{Members, MembersRecordingRefusals, Token};
+use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, MembersRecordingRefusals, Token};
 use open_compliance_core::route_guard::{
     self, ADMINISTER, ADMINISTER_AND_ASSIGNED_WORK, ADMINISTER_AND_OWN_CONTROLS, APPROVE, Admits,
     ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_CHECKS_OR_APPROVE,
@@ -20,7 +20,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/recovery/drills",
             route_guard::get(Members(ADMINISTER), restore_drills::list)
-                .post(Members(ADMINISTER), restore_drills::record)
+                .post(DirectMembers(ADMINISTER), restore_drills::record)
                 .layer(DefaultBodyLimit::max(control_register::BODY_LIMIT)),
         )
         .route(
@@ -126,13 +126,13 @@ pub(super) fn routes() -> ApiRoutes {
                 Members(ADMINISTER.or(&[Role::Reviewer])),
                 external_findings::templates::list_templates,
             )
-            .post(Members(ADMINISTER), external_findings::templates::create_template)
+            .post(DirectMembers(ADMINISTER), external_findings::templates::create_template)
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/external-findings/message-templates/{id}",
-            route_guard::put(Members(ADMINISTER), external_findings::templates::update_template)
-            .delete(Members(ADMINISTER), external_findings::templates::delete_template)
+            route_guard::put(DirectMembers(ADMINISTER), external_findings::templates::update_template)
+            .delete(DirectMembers(ADMINISTER), external_findings::templates::delete_template)
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
