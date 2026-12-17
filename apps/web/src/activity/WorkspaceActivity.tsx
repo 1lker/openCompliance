@@ -32,7 +32,7 @@ import {
   Region,
   RegisterTable,
 } from "../ui/layout";
-import type { PersonRecord } from "../ui/Person";
+import { Person, type PersonRecord } from "../ui/Person";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { ActivityEventPeek } from "./ActivityEventPeek";
@@ -314,9 +314,11 @@ export default function WorkspaceActivity({
 
   const activity = useWorkspaceActivity(access, queryFilters, parsed.before);
   const people = useMemberPeople(access);
-  // Passing a defined (empty) relationship keeps Person inline so avatar, name and "You" sit on one line.
+  // Keep roster lookup for ID-only events and localize the signed-in member marker.
   const renderPerson: InlinePersonRenderer = (member: PersonRecord | string, relationship = "") =>
-    people(member, relationship);
+    typeof member !== "string" && member.id === access.memberId
+      ? <Person person={member} markers={[relationship, t("you")]} inline />
+      : people(member, relationship);
 
   const events = useMemo(() => activity.data?.events ?? [], [activity.data]);
   const actorChoices = useActivityActors(access, events, parsed.actors, Boolean(activity.data));

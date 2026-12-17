@@ -1,3 +1,5 @@
+import { translate } from "../i18n/activity-tokens";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import type { SearchableItem, TypeaheadStatus } from "@astryxdesign/core/Typeahead";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -77,12 +79,12 @@ export function noUploadTargetToChoose(lists: ReadonlyArray<{
 }>) {
   if (lists.some((list) => list.choices.length > 0)) return undefined;
   const readable = lists.filter((list) => !list.outOfScope);
-  if (!readable.length) return "The evidence requests and controls cannot be read for this token.";
-  if (readable.some((list) => list.query.isPending)) return "Wait for the evidence requests and controls to load.";
+  if (!readable.length) return translate("targetsUnavailable");
+  if (readable.some((list) => list.query.isPending)) return translate("waitTargets");
   if (readable.some((list) => !list.query.data || (list.query.isError && !list.query.isFetchNextPageError))) {
-    return "Retry loading the evidence requests and controls to choose one.";
+    return translate("retryTargets");
   }
-  return "A token that uploads evidence needs at least one evidence request or control.";
+  return translate("uploadTargetRequired");
 }
 
 /** One list of targets with the states it passes through: loading, failed, empty, out of scope. Once the first
@@ -106,29 +108,30 @@ export function UploadTargetChoices<T>({ access, label, description, subject, em
   onChange: (next: SearchableItem[]) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("activity-tokens");
   const { query, choices, outOfScope, readByHand } = targets;
   if (outOfScope) {
     return (
       <PageFailure
         kind="denied"
         announcement="status"
-        title={`The ${subject} cannot be read.`}
-        description="Reload the page to read them again."
+        title={t("cannotRead", { subject })}
+        description={t("reloadHint")}
       />
     );
   }
   if (query.isPending) {
-    return <RegionSkeleton label={`Loading ${subject}`} rows={3} />;
+    return <RegionSkeleton label={t("loading", { subject })} rows={3} />;
   }
   const retryButton = (
-    <Button label="Retry" aria-label={`Retry loading ${subject}`} variant="secondary"
+    <Button label={t("retry")} aria-label={t("retryLoading", { subject })} variant="secondary"
       isLoading={query.isFetching && !query.isFetchingNextPage} onClick={() => readByHand(query.refetch)} />
   );
   if (!query.data) {
-    return <PageFailure kind="load" title={`Could not load the ${subject}.`} action={retryButton} />;
+    return <PageFailure kind="load" title={t("loadFailed", { subject })} action={retryButton} />;
   }
   const refreshError = query.isError && !query.isFetchNextPageError ? (
-    <PageFailure kind="load" title={`Could not load the ${subject}.`} action={retryButton} />
+    <PageFailure kind="load" title={t("loadFailed", { subject })} action={retryButton} />
   ) : null;
   if (!choices.length) {
     return (
