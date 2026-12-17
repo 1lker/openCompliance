@@ -6,7 +6,7 @@ author: Open Compliance
 # Quarterly access review procedure
 
 **Owner:** ilker  
-**Reviewed:** 2026-10-02
+**Reviewed:** 2026-10-08
 
 1. Collect the repository and package registry member lists for the quarter.
 2. Compare each grant to a current role and work item. Record the reviewer, decision and date.

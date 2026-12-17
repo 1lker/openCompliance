@@ -6,8 +6,8 @@ author: Open Compliance
 # Information security policy
 
 **Owner:** ilker  
-**Approved:** 2026-09-14  
-**Next review:** 2027-09-14  
+**Approved:** 2026-11-15  
+**Next review:** 2026-12-15  
 **Status:** Approved example
 
 ## Scope

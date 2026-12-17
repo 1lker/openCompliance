@@ -6,7 +6,7 @@ author: Open Compliance
 # Access control policy
 
 **Owner:** ilker  
-**Approved:** 2026-09-14
+**Approved:** 2026-11-15
 
 Access is granted for a named task and a defined period. Repository changes require review; release permissions are limited to maintainers. External auditor and penetration tester access is scoped to the agreed work. Accounts are reviewed quarterly and removed when their work ends.
 
