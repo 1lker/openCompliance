@@ -3317,6 +3317,7 @@ dependencies = [
  "utoipa",
  "webpki-roots",
  "x509-cert",
+ "zip",
 ]
 
 [[package]]

@@ -91,6 +91,7 @@ open-compliance-qualys-vmdr.workspace = true
 
 [dev-dependencies]
 aws-lc-rs.workspace = true
+zip.workspace = true
 nornir-auth-saml = { workspace = true, features = ["test-support"] }
 flate2.workspace = true
 lopdf.workspace = true
