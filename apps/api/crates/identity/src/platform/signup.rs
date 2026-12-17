@@ -7,6 +7,7 @@ use axum::{
     extract::{State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
 };
+use open_compliance_core::route_guard::ADMINISTER;
 use open_compliance_core::{
     outbound_mail::Mailer,
     signin_throttle::{PeerAddr, SignInThrottle},
@@ -15,6 +16,46 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
 use std::time::Duration;
 use utoipa::ToSchema;
+
+const MAIL_WINDOW_SECONDS: i32 = 60 * 60;
+const WORK_BATCH: usize = 16;
+const CONFIRMATION_MINUTES: i32 = 15;
+
+/// Serialize quota reservations, not delivery. A failed transaction releases its
+/// reservation. SMTP failures count against the budget to bound outbound attempts.
+async fn reserve_confirmation(conn: &mut PgConnection, limit: u32) -> Result<(), AppError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(133703,0)")
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
+    sqlx::query(
+        "DELETE FROM signup_confirmation_mail
+        WHERE reserved_at<=statement_timestamp()-make_interval(secs=>$1::int)",
+    )
+    .bind(MAIL_WINDOW_SECONDS)
+    .execute(&mut *conn)
+    .await
+    .map_err(db)?;
+    // Selecting the Nth most recent send also handles an operator lowering the cap.
+    let wait = sqlx::query_scalar::<_, i64>(
+        "SELECT greatest(1,ceil(extract(epoch FROM
+            reserved_at + make_interval(secs=>$1::int) - statement_timestamp()))::bigint)
+        FROM signup_confirmation_mail ORDER BY reserved_at DESC OFFSET $2 LIMIT 1",
+    )
+    .bind(MAIL_WINDOW_SECONDS)
+    .bind(i64::from(limit) - 1)
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(db)?;
+    if let Some(seconds) = wait {
+        return Err(access::ended::rate_limited_error(seconds as u64));
+    }
+    sqlx::query("INSERT INTO signup_confirmation_mail DEFAULT VALUES")
+        .execute(conn)
+        .await
+        .map_err(db)?;
+    Ok(())
+}
 
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
@@ -62,21 +103,24 @@ pub async fn submit(
     body: Result<Json<CompanySignup>, JsonRejection>,
 ) -> Result<StatusCode, AppError> {
     state.access.require_origin(&headers)?;
-    throttle.admit_signup_source(throttle.source_ip(peer, &headers), false)?;
+    let source = throttle.source_ip(peer, &headers);
+    throttle.admit_signup_source(source, false)?;
     let Json(input) = body.map_err(|_| errors::invalid())?;
     let email = mailbox(&input.email)?;
     let company = name(&input.company)?;
     let administrator = name(&input.name)?;
-    throttle.admit_signup_email(&email, false)?;
+    throttle.admit_signup_email(source, &email, false)?;
     let mailer = mailer.ok_or_else(unavailable)?.0;
     let id = access::random_token().map_err(|_| unavailable())?;
     let token = access::random_token().map_err(|_| unavailable())?;
     let digest = access::digest_token(&token).ok_or_else(unavailable)?;
+    let mut tx = state.pool.begin().await.map_err(db)?;
+    reserve_confirmation(&mut tx, state.access.signup_mail_per_hour).await?;
     // Neither the response nor the email discloses whether the company or person is known.
     sqlx::query(
         "INSERT INTO company_signup_requests
         (id,company,administrator,email,confirmation_digest,expires_at,requires_approval)
-        VALUES ($1,$2,$3,$4,$5,statement_timestamp()+interval '15 minutes',$6)",
+        VALUES ($1,$2,$3,$4,$5,statement_timestamp()+make_interval(mins=>$7),$6)",
     )
     .bind(&id)
     .bind(company)
@@ -84,11 +128,13 @@ pub async fn submit(
     .bind(&email)
     .bind(digest.as_slice())
     .bind(state.access.signup_approval)
-    .execute(&state.pool)
+    .bind(CONFIRMATION_MINUTES)
+    .execute(&mut *tx)
     .await
     .map_err(db)?;
+    tx.commit().await.map_err(db)?;
     let body = format!(
-        "Confirm your work email to continue setting up a workspace. This link expires in 15 minutes.\n\n{}/signup#confirm={token}\n\nIf you did not request a workspace, ignore this email.",
+        "Confirm your work email to continue setting up a workspace. This link expires in {CONFIRMATION_MINUTES} minutes.\n\n{}/signup#confirm={token}\n\nIf you did not request a workspace, ignore this email.",
         state.access.origin()
     );
     if mailer
@@ -118,7 +164,8 @@ pub async fn confirm(
     body: Result<Json<CompanyConfirmation>, JsonRejection>,
 ) -> Result<StatusCode, AppError> {
     state.access.require_origin(&headers)?;
-    throttle.admit_signup_source(throttle.source_ip(peer, &headers), true)?;
+    let source = throttle.source_ip(peer, &headers);
+    throttle.admit_signup_source(source, true)?;
     let Json(input) = body.map_err(|_| errors::invalid())?;
     let digest = access::digest_token(&input.token).ok_or_else(errors::invalid)?;
     // A single update consumes the challenge even on simultaneous submissions. A switch
@@ -136,38 +183,73 @@ pub async fn confirm(
     .await
     .map_err(db)?
     .ok_or_else(errors::invalid)?;
-    throttle.admit_signup_email(&email, true)?;
+    throttle.admit_signup_email(source, &email, true)?;
     tx.commit().await.map_err(db)?;
     Ok(StatusCode::ACCEPTED)
 }
 
-// Serialize only competing registrations. Use a fixed acquisition order and separate
-// advisory lock namespaces for mailbox and company.
-pub(super) async fn duplicate(
-    conn: &mut PgConnection,
-    request: &CompanyRequest,
-) -> Result<bool, AppError> {
+// Use the confirmed address exactly, including any plus tag. Throttle aliases
+// are not evidence that two registration addresses belong to the same person.
+async fn duplicate(conn: &mut PgConnection, request: &CompanyRequest) -> Result<bool, AppError> {
     sqlx::query("SELECT pg_advisory_xact_lock(133701,hashtext(lower($1)))")
         .bind(&request.email)
         .execute(&mut *conn)
         .await
         .map_err(db)?;
-    sqlx::query("SELECT pg_advisory_xact_lock(133702,hashtext(lower($1)))")
-        .bind(&request.company)
-        .execute(&mut *conn)
+    sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS (
+            SELECT 1 FROM workspace_member_profiles p
+            JOIN workspace_members m USING (workspace_id,member_id)
+            JOIN workspace_lifecycle l USING (workspace_id)
+            WHERE lower(btrim(p.contact_email))=lower($1)
+              AND p.deactivated_at IS NULL AND l.suspended_at IS NULL
+              AND m.first_signed_in_at IS NOT NULL AND {}
+        ) OR EXISTS (
+            SELECT 1 FROM company_signup_requests WHERE lower(email)=lower($1)
+              AND id<>$2 AND confirmed_at IS NOT NULL AND expires_at>statement_timestamp()
+        )",
+        ADMINISTER.member_sql("m")
+    )))
+    .bind(&request.email)
+    .bind(&request.id)
+    .fetch_one(conn)
+    .await
+    .map_err(db)
+}
+
+// The notice goes only to the verified mailbox. Never include another workspace's
+// details. If SMTP is unavailable, the committed row remains a notice, not a signup.
+async fn notify_duplicate(
+    state: &AppState,
+    mailer: &Mailer,
+    request: &CompanyRequest,
+) -> Result<(), AppError> {
+    let body = "We received your verified registration. This address already has a pending request or administers an existing workspace. No new workspace was created. Check your earlier email or contact the hosting operator for help.";
+    if mailer
+        .send(
+            &request.email,
+            "Your Open Compliance registration".into(),
+            body.into(),
+            None,
+        )
         .await
-        .map_err(db)?;
-    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM workspace_member_profiles WHERE lower(btrim(contact_email))=lower($1))
-        OR EXISTS(SELECT 1 FROM workspaces WHERE lower(btrim(display_name))=lower($2))
-        OR EXISTS(SELECT 1 FROM company_signup_requests WHERE id<>$3 AND confirmed_at IS NOT NULL
-            AND expires_at>statement_timestamp() AND (lower(email)=lower($1) OR lower(company)=lower($2)))")
-        .bind(&request.email).bind(&request.company).bind(&request.id).fetch_one(conn).await.map_err(db)
+        .is_ok()
+    {
+        sqlx::query("DELETE FROM company_signup_requests WHERE id=$1 AND notice_pending")
+            .bind(&request.id)
+            .execute(&state.pool)
+            .await
+            .map_err(db)?;
+    } else {
+        tracing::warn!("Registration notice deferred");
+    }
+    Ok(())
 }
 
 async fn process(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
     let mut tx = state.pool.begin().await.map_err(db)?;
     let Some(request) = sqlx::query_as::<_, CompanyRequest>(
-        "SELECT id,company,administrator,email,expires_at FROM company_signup_requests
+        "SELECT id,company,administrator,email,expires_at,confirmed_at,possible_duplicate FROM company_signup_requests
          WHERE verified_at IS NOT NULL AND confirmed_at IS NULL AND requires_approval=$1
          AND expires_at>statement_timestamp() AND retry_at<=statement_timestamp()
          ORDER BY retry_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",
@@ -180,21 +262,29 @@ async fn process(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
         return Ok(false);
     };
     let id = request.id.clone();
-    if duplicate(&mut tx, &request).await? {
-        sqlx::query("DELETE FROM company_signup_requests WHERE id=$1")
-            .bind(&id)
-            .execute(&mut *tx)
-            .await
-            .map_err(db)?;
-    } else if state.access.signup_approval {
+    let repeated = request.possible_duplicate || duplicate(&mut tx, &request).await?;
+    if state.access.signup_approval {
         sqlx::query(
             "UPDATE company_signup_requests SET confirmed_at=verified_at,confirmation_digest=NULL,
-            expires_at=verified_at+interval '7 days' WHERE id=$1",
+             expires_at=verified_at+interval '7 days',possible_duplicate=$2 WHERE id=$1",
+        )
+        .bind(&id)
+        .bind(repeated)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    } else if repeated {
+        sqlx::query(
+            "UPDATE company_signup_requests SET possible_duplicate=true,notice_pending=true,
+            retry_at=statement_timestamp()+interval '5 minutes' WHERE id=$1",
         )
         .bind(&id)
         .execute(&mut *tx)
         .await
         .map_err(db)?;
+        tx.commit().await.map_err(db)?;
+        notify_duplicate(state, mailer, &request).await?;
+        return Ok(true);
     } else {
         use sqlx::Acquire;
         let mut attempt = tx.begin().await.map_err(db)?;
@@ -233,7 +323,7 @@ async fn sweep(state: &AppState, mailer: Option<&Mailer>) -> Result<(), AppError
     if state.access.signup_enabled()
         && let Some(mailer) = mailer
     {
-        for _ in 0..16 {
+        for _ in 0..WORK_BATCH {
             if !process(state, mailer).await? {
                 break;
             }

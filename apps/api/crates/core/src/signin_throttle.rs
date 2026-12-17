@@ -38,6 +38,35 @@ pub const MEMBER_WINDOW_SECONDS_SETTING: &str = "OPEN_COMPLIANCE_SIGN_IN_MEMBER_
 /// clients cannot spoof `X-Forwarded-For`.
 pub const TRUSTED_PROXY_IPS_SETTING: &str = "OPEN_COMPLIANCE_TRUSTED_PROXY_IPS";
 
+pub const DEFAULT_SIGNUP_MAIL_PER_HOUR: u32 = 200;
+const SIGNUP_POLICY_LIMIT: u32 = 60;
+const SIGNUP_POLICY_WINDOW: Duration = Duration::from_secs(60);
+const SIGNUP_WINDOW: Duration = Duration::from_secs(15 * 60);
+const SIGNUP_SOURCE_LIMIT: u32 = 8;
+const SIGNUP_CONFIRMATION_LIMIT: u32 = 20;
+const SIGNUP_DOMAIN_LIMIT: u32 = 20;
+const SIGNUP_MAILBOX_LIMIT: u32 = 3;
+const SIGNUP_IPV6_PREFIX: u32 = 64;
+
+/// Prefix grouping applies only to registration. Preserve IPv4-mapped address handling.
+fn signup_source(source: IpAddr) -> IpAddr {
+    match canonical_ip(source) {
+        IpAddr::V6(ip) => {
+            IpAddr::V6((u128::from(ip) & (u128::MAX << (128 - SIGNUP_IPV6_PREFIX))).into())
+        }
+        v4 => v4,
+    }
+}
+
+/// Alias handling is for rate accounting only. Never change the verified recipient.
+fn signup_inbox(local: &str, domain: &str) -> String {
+    let local = local.split_once('+').map_or(local, |(base, _)| base);
+    match domain {
+        "gmail.com" | "googlemail.com" => format!("{}@gmail.com", local.replace('.', "")),
+        _ => format!("{local}@{domain}"),
+    }
+}
+
 /// Default failed-attempt limit per source IP within a throttle window.
 ///
 /// Source: NIST SP 800-63B Section 5.2.2 ("Rate Limiting (Throttling)"), which requires verifiers
@@ -435,8 +464,8 @@ struct State {
     signup_policies: BucketTable<IpAddr>,
     signup_sources: BucketTable<IpAddr>,
     signup_confirmations: BucketTable<IpAddr>,
-    signup_domains: BucketTable<String>,
-    confirmation_domains: BucketTable<String>,
+    signup_domains: BucketTable<(IpAddr, String)>,
+    confirmation_domains: BucketTable<(IpAddr, String)>,
     signup_mailboxes: BucketTable<String>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
@@ -498,12 +527,12 @@ impl SignInThrottle {
 
     pub fn admit_signup_policy(&self, source: IpAddr) -> Result<(), crate::AppError> {
         let now = (self.clock)();
-        let window = Duration::from_secs(60);
+        let window = SIGNUP_POLICY_WINDOW;
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
         let bucket = state
             .signup_policies
-            .bump(canonical_ip(source), window, now);
-        if bucket.failures > 60 {
+            .bump(signup_source(source), window, now);
+        if bucket.failures > SIGNUP_POLICY_LIMIT {
             return Err(crate::access::ended::rate_limited_error(
                 bucket.remaining_seconds(window, now).unwrap_or(1),
             ));
@@ -518,14 +547,14 @@ impl SignInThrottle {
         confirmation: bool,
     ) -> Result<(), crate::AppError> {
         let now = (self.clock)();
-        let window = Duration::from_secs(15 * 60);
+        let window = SIGNUP_WINDOW;
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
         let (table, limit) = if confirmation {
-            (&mut state.signup_confirmations, 20)
+            (&mut state.signup_confirmations, SIGNUP_CONFIRMATION_LIMIT)
         } else {
-            (&mut state.signup_sources, 8)
+            (&mut state.signup_sources, SIGNUP_SOURCE_LIMIT)
         };
-        let bucket = table.bump(canonical_ip(source), window, now);
+        let bucket = table.bump(signup_source(source), window, now);
         if bucket.failures > limit {
             return Err(crate::access::ended::rate_limited_error(
                 bucket.remaining_seconds(window, now).unwrap_or(1),
@@ -536,29 +565,33 @@ impl SignInThrottle {
 
     pub fn admit_signup_email(
         &self,
+        source: IpAddr,
         email: &str,
         confirmation: bool,
     ) -> Result<(), crate::AppError> {
-        let (_, domain) = email.rsplit_once('@').ok_or_else(crate::errors::invalid)?;
+        let email = email.to_ascii_lowercase();
+        let (local, domain) = email.rsplit_once('@').ok_or_else(crate::errors::invalid)?;
         let now = (self.clock)();
-        let window = Duration::from_secs(15 * 60);
+        let window = SIGNUP_WINDOW;
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
         let domains = if confirmation {
             &mut state.confirmation_domains
         } else {
             &mut state.signup_domains
         };
-        let domain = domains.bump(domain.to_owned(), window, now);
-        if domain.failures > 20 {
+        let bucket = domains.bump((signup_source(source), domain.to_owned()), window, now);
+        if bucket.failures > SIGNUP_DOMAIN_LIMIT {
             return Err(crate::access::ended::rate_limited_error(
-                domain.remaining_seconds(window, now).unwrap_or(1),
+                bucket.remaining_seconds(window, now).unwrap_or(1),
             ));
         }
         if confirmation {
             return Ok(());
         }
-        let mailbox = state.signup_mailboxes.bump(email.to_owned(), window, now);
-        if mailbox.failures > 3 {
+        let mailbox = state
+            .signup_mailboxes
+            .bump(signup_inbox(local, domain), window, now);
+        if mailbox.failures > SIGNUP_MAILBOX_LIMIT {
             return Err(crate::access::ended::rate_limited_error(
                 mailbox.remaining_seconds(window, now).unwrap_or(1),
             ));
