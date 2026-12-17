@@ -315,13 +315,21 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
     ...state.apiTrainingSnapshots.map(snapshotSource),
   ];
 
+  // The join reads no account of its own. Before anything exists for it to read (no HR roster, no HR system
+  // connected, no imported file or training snapshot, no run) it is not connected. Any other state, and every
+  // problem state the server reports, is shown as the server reports it.
+  const hasNothingToRead = (state.health === "verified" || state.health === "configured")
+    && !state.hrRosterSources
+    && state.connectedHrProviders.length === 0
+    && !screening
+    && training.length === 0
+    && !latestRun;
+
   return (
     <Page
       type="connection"
       mark={PEOPLE_JOINS_MARK}
-      // The join reads no account of its own: with no HR roster and no HR system connected it has nothing to read,
-      // so it is not connected, whatever health the server reports for the join itself.
-      status={<ConnectorHealthText state={!state.hrRosterSources && state.connectedHrProviders.length === 0 ? "not_configured" : state.health} />}
+      status={<ConnectorHealthText state={hasNothingToRead ? "not_configured" : state.health} />}
       primaryAction={!latestRun ? runButton : undefined}
       secondaryActions={!latestRun ? menu : undefined}
       actions={latestRun ? <>{runButton}{menu}</> : undefined}

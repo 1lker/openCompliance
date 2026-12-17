@@ -454,12 +454,33 @@ export function CheckDetailSkeletonBody() {
   );
 }
 
-/**
- * Companion skeleton for a connection page as the record template draws it (DESIGN.md pattern 18): the facts in the
- * Properties panel (through `PageSlot`, so it is the same inside a page that is already drawn and in the route's
- * pending frame) and the Tests card beside it, so nothing moves when the page settles.
- */
+/** Companion skeleton for a region that loads a connection's facts and rows inside another page (Home, Program scope, the GitHub regions). */
 export function ConnectionSkeletonBody() {
+  return (
+    <VStack gap={6}>
+      <HStack gap={6} wrap="wrap">
+        {[0, 1, 2, 3].map((index) => (
+          <VStack key={index} gap={0}>
+            <Line size="meta" width="5rem" />
+            <Line width="9rem" />
+          </VStack>
+        ))}
+      </HStack>
+      <VStack gap={3}>
+        <Line width="min(80%, 10rem)" />
+        <SkeletonRows count={4} />
+      </VStack>
+    </VStack>
+  );
+}
+
+/**
+ * Companion skeleton for a connector's own page as the record template draws it (DESIGN.md pattern 18): the facts in
+ * the Properties panel (through `PageSlot`, so it is the same inside a page that is already drawn and in the route's
+ * pending frame) and the Tests card beside it, so nothing moves when the page settles. Only `PageSkeleton
+ * kind="connection"` draws it; a region of another page uses `ConnectionSkeletonBody`, which claims no panel.
+ */
+function ConnectionPageSkeletonBody() {
   return (
     <>
       <PageSlot name="facts"><PropertiesSkeleton /></PageSlot>
@@ -807,7 +828,7 @@ export function PageSkeleton({
       ) : kind === "dashboard" ? (
         <DashboardSkeletonBody />
       ) : kind === "connection" ? (
-        <ConnectionSkeletonBody />
+        <ConnectionPageSkeletonBody />
       ) : kind === "record" ? (
         recordBody === "tiles" ? <OverviewSkeletonBody tiles={tiles} /> : <RecordSkeletonBody />
       ) : kind === "form" ? (

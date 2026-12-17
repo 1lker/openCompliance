@@ -1914,7 +1914,6 @@
     "accountableHint": "App roles set what members may do. A responsibility names who answers for an area of the program, and new starter controls in that area go to its holder.",
     "title": "Program responsibilities",
     "history": "History",
-    "historyHint": "Every change of holder, name or description, newest first.",
     "historyTable": "Responsibility history",
     "historyEmptyHint": "Name a holder above. Each change is kept here with its date, for your auditor.",
     "historyEmpty": "No changes yet",

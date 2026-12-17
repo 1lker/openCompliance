@@ -1966,7 +1966,6 @@
     "accountableHint": "I ruoli nell’app definiscono ciò che i membri possono fare. Una responsabilità indica chi risponde di un’area del programma. I nuovi controlli iniziali di quell’area vengono assegnati al titolare.",
     "title": "Responsabilità del programma",
     "history": "Cronologia",
-    "historyHint": "Tutte le modifiche a titolare, nome o descrizione, dalle più recenti.",
     "historyTable": "Cronologia delle responsabilità",
     "historyEmptyHint": "Indicare un titolare sopra. Ogni modifica viene conservata qui con la data per l’auditor.",
     "historyEmpty": "Nessuna modifica",
