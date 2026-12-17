@@ -993,7 +993,25 @@ impl ApiRoutes {
             .with_state(state);
         // The API as the MCP server calls it from inside a request: the same routes and guards,
         // without the extension that reaches it, so it holds no reference to itself.
-        let internal = InternalApi::default();
+        // Axum prefers a fixed segment to a parameter, even if the sibling
+        // uses another method. Index all prefixes, including nested resources.
+        let mut fixed = std::collections::HashSet::new();
+        for route in &self.declared {
+            let mut prefix = String::new();
+            for segment in route.path.split('/').skip(1) {
+                prefix.push('/');
+                if segment.starts_with('{') {
+                    prefix.push_str("{}");
+                } else {
+                    prefix.push_str(segment);
+                    fixed.insert(prefix.clone());
+                }
+            }
+        }
+        let internal = InternalApi {
+            fixed: std::sync::Arc::new(fixed),
+            ..Default::default()
+        };
         if internal.router.set(api.clone()).is_err() {
             unreachable!("A new internal API is set once");
         }
@@ -1031,6 +1049,7 @@ fn assets_service(web_dist: &Path) -> Router {
 /// browser.
 #[derive(Clone, Default)]
 pub struct InternalApi {
+    fixed: std::sync::Arc<std::collections::HashSet<String>>,
     router: std::sync::Arc<std::sync::OnceLock<Router>>,
 }
 
@@ -1043,6 +1062,44 @@ pub struct InternalAnswer {
 }
 
 impl InternalApi {
+    /// A tool parameter must never select a fixed sibling such as
+    /// /program/offboarding/export. Check the encoded path before dispatch.
+    pub fn matches_template(&self, template: &str, address: &str) -> bool {
+        let mut actual = address
+            .split('?')
+            .next()
+            .unwrap_or_default()
+            .split('/')
+            .skip(1);
+        let mut prefix = String::new();
+        for part in template
+            .split('?')
+            .next()
+            .unwrap_or_default()
+            .split('/')
+            .skip(1)
+        {
+            let Some(segment) = actual.next() else {
+                return false;
+            };
+            prefix.push('/');
+            if part.starts_with('{') {
+                let start = prefix.len();
+                prefix.push_str(segment);
+                if self.fixed.contains(&prefix) {
+                    return false;
+                }
+                prefix.truncate(start);
+                prefix.push_str("{}");
+            } else if part == segment {
+                prefix.push_str(part);
+            } else {
+                return false;
+            }
+        }
+        actual.next().is_none()
+    }
+
     /// Calls `GET /api{path_and_query}` and reads at most `limit` bytes of its answer.
     /// `extensions` are the calling request's: the deployment's settings and connector
     /// configurations reach the API through them, so the read answers as it would in the browser.

@@ -328,7 +328,7 @@ pub(crate) fn describe(tool: &WriteTool) -> Value {
     json!({
         "name": tool.name,
         "title": tool.title,
-        "description": tool.description,
+        "description": super::tools::description(tool.path, tool.description),
         "inputSchema": schema,
         "annotations": {
             "title": tool.title,

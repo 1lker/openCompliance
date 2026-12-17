@@ -330,6 +330,21 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         }
     }
 
+    for (name, args) in [
+        ("submit_change", json!({"change_id":"systems"})),
+        ("retire_policy", json!({"policy_id":"templates"})),
+        (
+            "update_change",
+            json!({"change_id":"settings","category":"cloud-console-and-iam","change_type":"normal","title":"Change"}),
+        ),
+    ] {
+        let (failed, text) = call(&app, writer, name, args).await;
+        assert!(
+            failed && text.contains("Reserved path segment"),
+            "{name}: {text}"
+        );
+    }
+
     // Repeating a create with the same key uses the route's receipt. A second
     // workspace cannot see or edit that ID, even with the new grant.
     let input = json!({"question":"Who reviews changes?", "answer":"The service owner.", "idempotency_key":"example"});

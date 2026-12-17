@@ -587,6 +587,75 @@ async fn an_assistant_reads_what_its_member_reads_and_every_call_is_recorded() {
             assert!(!text.contains(outside), "{tool}");
         }
     }
+    // A value that matches a literal sibling must not redirect a tool, even
+    // when both endpoints admit the same operator.
+    for (tool, args) in [
+        ("get_offboarding", json!({"id":"export"})),
+        ("get_processing_activity", json!({"id":"exports"})),
+        ("get_change", json!({"id":"systems"})),
+        ("get_finding", json!({"id":"message-templates"})),
+        ("get_remediation", json!({"id":"github"})),
+        ("get_remediation", json!({"id":"due-dates"})),
+        ("get_prowler_scan", json!({"id":"settings"})),
+        ("get_prowler_scan", json!({"id":"catalog"})),
+        ("get_risk", json!({"id":"method"})),
+        ("get_vendor", json!({"id":"catalog"})),
+        ("get_audit", json!({"audit_id":"reviewers"})),
+        (
+            "list_audit_requests",
+            json!({"audit_id":"evidence-candidates"}),
+        ),
+    ] {
+        let (failed, text) = call(&app, &managers, tool, args).await;
+        assert!(
+            failed && text.contains("Reserved path segment"),
+            "{tool}: {text}"
+        );
+    }
+
+    // Create actual records through the other workspace's browser routes.
+    // One detail uses a path ID, the other selects a row of a scoped page.
+    let due = (chrono::Utc::now().date_naive() + chrono::Days::new(30)).to_string();
+    for (route, input, field, tool) in [
+        (
+            "/api/assets",
+            json!({"name":"Outside inventory","requestId":"inventory","reviewDueOn":due}),
+            "asset",
+            "get_asset",
+        ),
+        (
+            "/api/program/policy-audience/groups",
+            json!({"workspaceId":other,"memberId":"outsider","name":"Outside group","requestId":"group"}),
+            "group",
+            "get_policy_group",
+        ),
+    ] {
+        let created = send(
+            &app,
+            Method::POST,
+            route,
+            Credentials::Session(&outsider),
+            Some(input),
+        )
+        .await;
+        assert!(created.status.is_success(), "{tool}: {}", created.text);
+        let id = created.body[field]["id"].as_str().unwrap();
+        let args = json!({"id":id});
+        let (failed, text) = call(&app, &outsiders, tool, args.clone()).await;
+        assert!(!failed, "{tool}: {text}");
+        let detail: Value = serde_json::from_str(&text).unwrap();
+        let record = detail.get(field).unwrap_or(&detail);
+        assert_eq!(record["id"], id);
+        let foreign = call(&app, &managers, tool, args).await;
+        assert!(
+            foreign.0 && foreign.1.starts_with("Not found"),
+            "{tool}: {foreign:?}"
+        );
+        assert_eq!(
+            foreign,
+            call(&app, &managers, tool, json!({"id":"9223372036854775807"})).await
+        );
+    }
     // Real records in each workspace, including a successful lookup and a foreign ID.
     for (key, local, foreign) in [
         (&admins, "admin", "outsider"),
