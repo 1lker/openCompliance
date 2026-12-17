@@ -15,7 +15,7 @@ Q4 2026 · Owner: ilker · Discussion material
 
 # Open decisions
 
-- SEC-26-014: registry membership export and grant decisions remain outstanding.
+- SEC-26-014: registry membership export remains outstanding; known roles were retained.
 - The recurring access-review reminder is being set up.
 - OPS-26-008: clarify and exercise the evidence-volume copy step.
 
@@ -23,7 +23,7 @@ Q4 2026 · Owner: ilker · Discussion material
 
 - Release integrity and access to publishing systems remain priorities.
 - Two maintainers share release and recovery work.
-- Request: reserve time for the registry review and the recovery exercise.
+- Request: reserve time for registry reconciliation and the recovery exercise.
 
 # Next review
 

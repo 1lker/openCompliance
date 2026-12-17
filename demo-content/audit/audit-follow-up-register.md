@@ -11,7 +11,7 @@ author: Open Compliance
 | Item | Origin | Action and owner | Target | Status / verification |
 |---|---|---|---|---|
 | Late quarterly review | Annual change and access audit | ilker sets a recurring request and 14-day reminder | 2026-12-21 | Open; verify the next cycle |
-| Missing registry population | Q4 access review | Caner supplies export; ilker records decisions under SEC-26-014 | 2026-12-18 | Open; no registry decision yet |
+| Missing registry export | Q4 access review | Caner supplies export; ilker reconciles it under SEC-26-014 | 2026-12-18 | Open; known publisher roles retained |
 | Historical Dependabot exception | Annual change and access audit | ilker retains sample and ruleset evidence | Ongoing | Exception noted; ruleset now requires approval |
 | Evidence-volume copy | REST-26-03 | ilker clarifies and exercises the step under OPS-26-008 | 2026-12-22 | Open; exercise needed |
 

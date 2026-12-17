@@ -12,7 +12,7 @@ author: Open Compliance
 
 ## Correction and cause
 
-The repository collaborators and hosting administrator group were reviewed after the due date; no removal was required in those populations. The registry list was not available, so the Q4 review as a whole remains incomplete. SEC-26-014 tracks that separate missing export and decision.
+The repository collaborators and hosting administrator group were reviewed after the due date; no removal was required in those populations. Known registry publisher roles were retained, but the supporting list was not available. SEC-26-014 tracks that separate missing export and reconciliation.
 
 The review depended on a maintainer remembering the date. There was no recurring reminder or escalation to surface a missed review.
 
