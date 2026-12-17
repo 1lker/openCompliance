@@ -210,6 +210,9 @@ export function EngagementPeek({
     ...(detail.riskSnapshots?.length
       ? [{ label: auditT("riskSnapshots"), count: inlineCount(detail.riskSnapshots.length), section: "governance" as const }]
       : []),
+    ...(detail.governanceRecords?.length
+      ? [{ label: auditT("registerRecords"), count: inlineCount(detail.governanceRecords.length), section: "records" as const }]
+      : []),
     ...(detail.internalAudits?.length
       ? [{ label: auditT("internalAudits"), count: inlineCount(detail.internalAudits.length), section: "records" as const }]
       : []),

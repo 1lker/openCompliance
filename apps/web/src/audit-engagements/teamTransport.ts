@@ -133,6 +133,7 @@ export async function addEngagementEvidence(
     policyRosterSelections?: PolicyRosterSelection[];
     controlIds?: string[];
     riskIds?: string[];
+    governancePins?: { id: string; revision: number }[];
     internalAuditIds?: string[];
     managementReviewIds?: string[];
     nonconformityIds?: string[];

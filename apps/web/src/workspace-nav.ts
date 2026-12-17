@@ -246,6 +246,7 @@ export const roleViewKeys: Record<WorkspaceAccess["role"], readonly ViewKey[]> =
     "trust-center",
   ],
   reviewer: [
+    "governance",
     "my-work",
     "inbox",
     "evidence",
