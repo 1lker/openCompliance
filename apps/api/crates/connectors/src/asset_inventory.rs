@@ -174,7 +174,15 @@ pub async fn reconcile(
     if completed_at.is_some_and(|completed| completed > at) {
         return Ok(None);
     }
-    let Some(listing) = listing else {
+    // Missing tag access does not erase positive observations. It cannot establish
+    // absence or advance the last fully covered sync.
+    let tag_gap = source.provider == Provider::Aws
+        && listing.is_some_and(|items| {
+            items
+                .iter()
+                .any(|item| item.details.contains_key("ownerTagUnreadable"))
+        });
+    if listing.is_none() || tag_gap {
         sqlx::query(
             "UPDATE asset_syncs SET attempted_at = GREATEST(attempted_at, $5), complete = false
              WHERE workspace_id = $1 AND provider = $2 AND source = $3 AND kind = $4",
@@ -186,6 +194,8 @@ pub async fn reconcile(
         .bind(at)
         .execute(&mut *connection)
         .await?;
+    }
+    let Some(listing) = listing else {
         return Ok(None);
     };
 
@@ -324,6 +334,10 @@ pub async fn reconcile(
         .bind(touched || returns)
         .execute(&mut *connection)
         .await?;
+    }
+
+    if tag_gap {
+        return Ok(None);
     }
 
     let listed: BTreeSet<&str> = observed.keys().copied().collect();

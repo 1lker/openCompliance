@@ -21,6 +21,7 @@ import {
   FilterBar,
   FilterSelector,
   InlineFacts,
+  NarrowFilters,
   Notice,
   Page,
   PageFailure,
@@ -138,21 +139,8 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       : t("assetCount", { count: page.matching, matching: formatCount(page.matching) })
     : undefined;
 
-  const filterBar = (
-    <FilterBar overflowLabels={overflowLabels}
-      label={t("filterAssets")}
-      count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
-    >
-      <TextInput
-        label={t("searchAssets")}
-        isLabelHidden
-        placeholder={t("searchByName")}
-        type="search"
-        enterKeyHint="search"
-        value={searchBox.draft}
-        onChange={searchBox.onChange}
-        onKeyDown={searchBox.onKeyDown}
-      />
+  const facets = (
+    <>
       <FilterSelector
         label={t("kind")}
         isLabelHidden
@@ -213,6 +201,26 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           attention: (ASSET_ATTENTIONS as readonly string[]).includes(value) ? value as AssetAttention : null,
         })}
       />
+    </>
+  );
+  const activeCount = [route.source, route.kind, route.state, route.attention].filter(Boolean).length;
+
+  const filterBar = (
+    <FilterBar overflowLabels={overflowLabels}
+      label={t("filterAssets")}
+      count={narrow && countText ? <VisuallyHidden role="status">{countText}</VisuallyHidden> : countText}
+    >
+      <TextInput
+        label={t("searchAssets")}
+        isLabelHidden
+        placeholder={t("searchByName")}
+        type="search"
+        enterKeyHint="search"
+        value={searchBox.draft}
+        onChange={searchBox.onChange}
+        onKeyDown={searchBox.onKeyDown}
+      />
+      {narrow ? <NarrowFilters activeCount={activeCount}>{facets}</NarrowFilters> : facets}
     </FilterBar>
   );
 
@@ -223,9 +231,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
     const { service, region, ownerTag, ownerTagUnreadable }: Record<string, unknown> = asset.details;
     const type = service === "RDS cluster" ? inventory("awsInventory.cluster") : service;
     return [
-      <Mark inline key="aws" kind="connector" id="aws">
-        {typeof type === "string" ? inventory("awsInventory.service", { service: type }) : assetKindText(asset)}
-      </Mark>,
+      typeof type === "string" ? inventory("awsInventory.service", { service: type }) : assetKindText(asset),
       typeof region === "string" && region,
       typeof ownerTag === "string" && ownerTag.trim()
         ? inventory("awsInventory.owner", { owner: ownerTag })
@@ -246,17 +252,18 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           ? !narrow && inventory("awsInventory.unassigned")
           : <PersonFact key="owner" person={null} emptyLabel={t("noOwner")} open={asset.state === "active"} />;
       const scope = scopeText(asset);
+      const title = <Link href={assetHref(asset.id, route)}>{asset.name}</Link>;
       return (
         <RowSummary
           columns={[
             { key: "source", size: "text", content: source },
-            { key: "region", size: "text", content: region },
-            ...(hasAws ? [{ key: "tag", size: "date" as const, content: tag }] : []),
-            { key: "owner", size: "text", content: owner },
-            { key: "scope", size: "text", content: scope },
+            { key: "region", size: "person", content: region },
+            ...(hasAws ? [{ key: "tag", size: "time" as const, content: tag }] : []),
+            { key: "owner", size: "person", content: asset.provider === "aws" && !asset.owner ? t("noOwner") : owner },
+            { key: "scope", size: "person", content: scope },
             { key: "date", size: "date", content: <RowDate asset={asset} /> },
           ]}
-          title={<Link href={assetHref(asset.id, route)}>{asset.name}</Link>}
+          title={asset.provider === "aws" ? <Mark inline kind="connector" id="aws">{title}</Mark> : title}
           status={asset.state === "active" ? undefined : <AssetStateText state={asset.state} />}
           meta={(
             <InlineFacts

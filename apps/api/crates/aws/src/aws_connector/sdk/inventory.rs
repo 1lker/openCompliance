@@ -26,17 +26,13 @@ pub(crate) struct Listing {
 }
 
 impl Listing {
-    pub(crate) fn complete(&self) -> bool {
-        self.rows.is_some()
-    }
-
     pub(crate) async fn store(
         self,
         connection: &mut PgConnection,
         workspace: &str,
         account: &str,
         at: DateTime<Utc>,
-    ) -> std::result::Result<(), sqlx::Error> {
+    ) -> std::result::Result<bool, sqlx::Error> {
         let source = format!("{account}/{}/{}", self.region, self.service);
         // Preserve the row and its member decisions when upgrading a pre-ARN listing.
         if let Some(rows) = &self.rows {
@@ -64,7 +60,7 @@ impl Listing {
                 .await?;
             }
         }
-        asset_inventory::reconcile(
+        let reconciled = asset_inventory::reconcile(
             connection,
             workspace,
             Source {
@@ -76,7 +72,7 @@ impl Listing {
             self.rows.as_deref(),
         )
         .await?;
-        Ok(())
+        Ok(reconciled.is_some())
     }
 }
 
@@ -213,9 +209,16 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                     .await
                     .map_err(|_| INVALID)?;
                 for db in page.db_instances() {
+                    let name = named(db.db_instance_identifier())?;
+                    let expected = format!("arn:{partition}:rds:{region}:{account}:db:{name}");
+                    if db.db_instance_arn() != Some(expected.as_str())
+                        || display(&name, 300) != name
+                    {
+                        return Err(INVALID);
+                    }
                     rows.push(resource(
                         named(db.dbi_resource_id())?,
-                        named(db.db_instance_identifier())?,
+                        name,
                         tags(db.tag_list().iter().map(|t| (t.key(), t.value()))),
                     )?);
                 }
@@ -227,9 +230,15 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                     .await
                     .map_err(|_| INVALID)?;
                 for db in page.db_clusters() {
+                    let name = named(db.db_cluster_identifier())?;
+                    let expected = format!("arn:{partition}:rds:{region}:{account}:cluster:{name}");
+                    if db.db_cluster_arn() != Some(expected.as_str()) || display(&name, 300) != name
+                    {
+                        return Err(INVALID);
+                    }
                     rows.push(resource(
                         named(db.db_cluster_resource_id())?,
-                        named(db.db_cluster_identifier())?,
+                        name,
                         tags(db.tag_list().iter().map(|t| (t.key(), t.value()))),
                     )?);
                 }
@@ -308,6 +317,7 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
                         .map_err(|_| INVALID)?;
                 for name in page.clusters {
                     if name.is_empty()
+                        || name.len() > 100
                         || !name
                             .bytes()
                             .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
@@ -335,6 +345,7 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
             return Err(INVALID);
         }
     }
+    let mut identities = HashSet::new();
     for row in &mut rows {
         let id = &row.provider_id;
         let arn = match service {
@@ -350,6 +361,7 @@ async fn list(session: &Session, region: &str, service: &str) -> Result<Vec<Obse
             _ => return Err(INVALID),
         };
         if arn.len() > 256
+            || !identities.insert(arn.clone())
             || !arn
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"-_.:/".contains(&b))

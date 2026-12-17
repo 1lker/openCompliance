@@ -196,7 +196,7 @@ pub struct Sync {
     source: String,
     kind: String,
     attempted_at: DateTime<Utc>,
-    /// Whether the last attempt read the whole listing. An incomplete one changed no asset.
+    /// Whether the last attempt read the whole listing and its tags. An incomplete one cannot establish absence.
     complete: bool,
     completed_at: Option<DateTime<Utc>>,
 }

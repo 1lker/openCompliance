@@ -88,6 +88,8 @@
   "awsSource": "AWS",
   "otherConnectors": "Diğer bağlayıcılar",
   "awsConnector": "AWS bağlayıcısı",
+  "awsArn": "Kaynak ARN’si",
+  "awsRdsCluster": "RDS kümesi",
   "awsAccount": "AWS hesabı",
   "awsRegion": "Bölge",
   "awsResourceType": "Kaynak türü",

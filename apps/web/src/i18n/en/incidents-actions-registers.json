@@ -88,6 +88,8 @@
   "awsSource": "AWS",
   "otherConnectors": "Other connectors",
   "awsConnector": "AWS connector",
+  "awsArn": "Resource ARN",
+  "awsRdsCluster": "RDS cluster",
   "awsAccount": "AWS account",
   "awsRegion": "Region",
   "awsResourceType": "Resource type",

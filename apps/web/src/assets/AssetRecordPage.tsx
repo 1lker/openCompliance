@@ -206,16 +206,17 @@ function Details({ asset, history }: { asset: Asset; history: readonly AssetEven
   ]);
   const reported: FactItem[] = Object.entries(details)
     .filter(([key]) => !aws || key !== "account")
-    .map(([key, value]) => ({ key, text: detailText(value) }))
+    .map(([key, value]) => ({ key, text: aws && key === "service" && value === "RDS cluster" ? t("awsRdsCluster") : detailText(value) }))
     .filter((item): item is { key: string; text: string } => item.text !== null)
     .map(({ key, text }) => ({ label: (aws ? labels.get(key) : undefined) ?? detailLabel(key), value: text }));
+  const idLabel = aws && asset.providerId?.startsWith("arn:") ? t("awsArn") : t("id", { value: source ?? translate("provider") });
   const identity: FactItem[] = [
     { label: t("source"), value: aws
       ? <Mark inline kind="connector" id="aws"><TextLink href={workspaceHref("aws")}>{t("awsConnector")}</TextLink></Mark>
       : source ?? t("recordedByHand") },
     ...(aws && typeof details.account === "string"
       ? [{ label: t("awsAccount"), value: <Identifier value={details.account} label={t("awsAccount")} /> }] : []),
-    ...(asset.providerId ? [{ label: t("id", { value: source ?? translate("provider") }), value: <Identifier value={asset.providerId} label={t("id", { value: source ?? translate("providerLower") })} /> }] : []),
+    ...(asset.providerId ? [{ label: idLabel, value: <Identifier value={asset.providerId} label={idLabel} /> }] : []),
     { label: source ? t("firstListed") : t("recorded"), value: <DateText value={asset.firstSeenAt} /> },
     ...(source ? [{ label: t("lastListed"), value: <DateText value={asset.lastSeenAt} withTime /> }] : []),
     ...(missing ? [{ label: t("awsMissingSince"), value: <DateText value={missing.at} withTime /> }] : []),

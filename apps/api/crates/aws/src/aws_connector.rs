@@ -839,10 +839,6 @@ async fn record(
 ) -> Result<i64, store::StoreError> {
     // An account failure has no listings to reconcile. Invalidate only this account's
     // coverage, including a first attempt before any regions could be enumerated.
-    let inventory_complete = reading
-        .inventory
-        .iter()
-        .all(sdk::inventory::Listing::complete);
     if reading.failure.is_some() {
         sqlx::query(
             "UPDATE asset_syncs SET complete = false, attempted_at = $3
@@ -876,8 +872,9 @@ async fn record(
         .execute(&mut *connection)
         .await?;
     }
+    let mut complete = reading.failure.is_none();
     for listing in reading.inventory {
-        listing
+        complete &= listing
             .store(
                 connection,
                 &config.workspace,
@@ -888,7 +885,6 @@ async fn record(
     }
     let mut checks = Vec::new();
     let mut unread_regions: Vec<String> = Vec::new();
-    let mut complete = reading.failure.is_none() && inventory_complete;
     for (rule, evaluation) in reading.evaluations {
         let unread = evaluation.unread.clone();
         let result = collect::recorded(
