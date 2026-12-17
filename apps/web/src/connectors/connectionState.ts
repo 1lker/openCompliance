@@ -79,10 +79,10 @@ export function connectionState({
 export function connectorRowHealth(row: ConnectorListRow): ConnectorRowHealth {
   if (row.kind === "not_enabled") return "not_configured";
   if (row.kind === "file_import") {
-    // A file-import source has no connection to check: it is listed with the connected ones once a file was imported,
-    // and the row shows "File import" in place of a health mark.
-    if (row.read.status !== "ready") return row.read.status;
-    return row.read.lastImportAt === null ? "not_configured" : "verified";
+    // A file-import source has no connection to check and nothing to connect: it is ready as soon as the member may open
+    // it, so it is listed with the connected ones (never folded away under Not connected), and the row shows
+    // "File import" in place of a health mark.
+    return row.read.status === "ready" ? "verified" : row.read.status;
   }
   if (row.kind === "inventory") return connectionState(row.connector).state;
   if (row.read.status === "loading") return "loading";
