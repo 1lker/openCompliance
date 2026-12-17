@@ -1,4 +1,6 @@
 {
+  "formErrors_one": "1 Feld prüfen",
+  "formErrors_other": "{{count}} Felder prüfen",
   "nav": {
     "operator": "Operator",
     "reviewer": "Prüfer",
