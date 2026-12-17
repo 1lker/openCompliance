@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Audits: four more frozen populations (policy acknowledgements, check exceptions, remediation tasks and
+  Google Workspace administrators), and each sample the audit team draws opens an evidence request unless the
+  row is its own evidence. Upgrade applies migration `0433_audit_population_kinds`.
 - Offboarding: a leaver's overdue access removals and tasks are on Home and My work and are announced
   once; a removal confirmation can carry a proof document; the audit team opens the offboarding record of a
   leaver it sampled in an engagement. Upgrade applies migration `0434_offboarding_follow_ups`.
