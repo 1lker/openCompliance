@@ -73,6 +73,7 @@ export default function PublishedDocumentsSection({
     ? [...documents]
     : documents.filter((item) => item.status === filter);
 
+  const showAccess = filtered.some((item) => item.access === "on_request");
   const showDownloads = filtered.some((item) => item.downloadCount > 0);
   const documentColumn: TableColumn<TrustCenterDocument> = {
     key: "document",
@@ -95,7 +96,11 @@ export default function PublishedDocumentsSection({
         )}
         status={<TrustStatus kind="trust_center_document" state={item.status} />}
         columns={[
-          { key: "access", size: "short", content: item.access === "on_request" ? t("document.request") : undefined },
+          ...(showAccess ? [{
+            key: "access",
+            size: "short" as const,
+            content: item.access === "on_request" ? t("document.request") : undefined,
+          }] : []),
           { key: "file", size: "text", content: <bdi>{item.fileName}</bdi> },
           { key: "version", size: "short", content: t("document.number", { version: formatCount(item.documentVersion) }) },
           { key: "published", size: "date", content: <>{t("filter.published")} <DateText value={item.publishedAt} /></> },

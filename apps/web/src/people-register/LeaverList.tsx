@@ -91,6 +91,7 @@ export default function LeaverList({
   const hasChecklist = data?.systems.some((system) => system.kind === "checklist");
   const records = data?.records ?? [];
   const showEmail = records.some((record) => record.person.email);
+  const showDepartment = records.some((record) => record.person.department);
   const showDue = records.some(leaverDue);
   const hasFilters = route.period !== "all" || route.leaverState !== "all";
   const peeked = route.peek ? records.find((record) => record.id === route.peek) : undefined;
@@ -137,7 +138,7 @@ export default function LeaverList({
           columns={[
             { key: "left", size: "date", content: <>{t("leaverList.left")} <DateText value={record.leftOn} /></> },
             ...(showEmail ? [{ key: "email", size: "text" as const, content: record.person.email }] : []),
-            { key: "department", size: "text", content: record.person.department },
+            ...(showDepartment ? [{ key: "department", size: "text" as const, content: record.person.department }] : []),
             { key: "progress", size: "date", content: removalText(record) },
             ...(showDue ? [{ key: "due", size: "date" as const, content: due && <>{t("leaverList.due")} <DateText value={due} /></> }] : []),
           ]}

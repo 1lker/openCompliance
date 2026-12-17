@@ -279,6 +279,8 @@ export default function InternalAuditsSection({
 
   // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
   // line, over reference, auditor and findings, with the audit's one date at the end of that line, under the status.
+  const hasFindingCount = (audit: InternalAudit) => audit.status !== "planned" || audit.findingCount > 0;
+  const showFindings = list.items.some(hasFindingCount);
   const columns: TableColumn<InternalAudit>[] = [{
     key: "audit",
     header: t("internalAudit"),
@@ -292,7 +294,7 @@ export default function InternalAuditsSection({
             items={[
               t("auditId", { id: audit.id }),
               audit.auditor ? personFact(audit.auditor) : audit.auditorName,
-              (audit.status !== "planned" || audit.findingCount > 0)
+              hasFindingCount(audit)
                 ? t("findingCount", { count: audit.findingCount, total: formatCount(audit.findingCount) })
                 : null,
             ]}
@@ -302,7 +304,11 @@ export default function InternalAuditsSection({
         columns={[
           { key: "id", size: "reference", content: t("auditId", { id: audit.id }) },
           { key: "auditor", size: "date", content: audit.auditor ? personFact(audit.auditor) : audit.auditorName },
-          { key: "findings", size: "short", content: (audit.status !== "planned" || audit.findingCount > 0) ? t("findingCount", { count: audit.findingCount, total: formatCount(audit.findingCount) }) : undefined },
+          ...(showFindings ? [{
+            key: "findings",
+            size: "short" as const,
+            content: hasFindingCount(audit) ? t("findingCount", { count: audit.findingCount, total: formatCount(audit.findingCount) }) : undefined,
+          }] : []),
           { key: "date", size: "date", content: auditDateFact(audit) },
         ]}
       />

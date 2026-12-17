@@ -202,6 +202,7 @@ export function DataSubjectRequestsPage({
     ? new Date(listQuery.dataUpdatedAt).toISOString()
     : cachedFallback?.loadedAt;
   const requests = page?.requests ?? [];
+  const showVerification = requests.some((row) => !isIdentityVerifiedForAcceptance(row.identityVerificationStatus));
   const canManage = page ? page.canManage : hasPrivacyAccess(access);
   const canReadRequesterDetails = page ? page.canReadRequesterDetails : hasPrivacyAccess(access);
   const filtered = hasActiveDsrFilters(filters);
@@ -385,7 +386,11 @@ export function DataSubjectRequestsPage({
         note={dsrSummaryMatch(row.summary, filters.search) ?? undefined}
         columns={[
           { key: "owner", size: "person", content: <PersonFact person={row.owner} /> },
-          { key: "verification", size: "text", content: isIdentityVerifiedForAcceptance(row.identityVerificationStatus) ? undefined : <DsrVerificationFact status={row.identityVerificationStatus} closed={isDsrClosed(row)} /> },
+          ...(showVerification ? [{
+            key: "verification",
+            size: "text" as const,
+            content: isIdentityVerifiedForAcceptance(row.identityVerificationStatus) ? undefined : <DsrVerificationFact status={row.identityVerificationStatus} closed={isDsrClosed(row)} />,
+          }] : []),
           { key: "received", size: "date", content: <Trans ns="privacy" i18nKey="dsr.receivedDate" components={{ date: <DateText value={row.receivedOn} /> }} /> },
           { key: "deadline", size: "date", content: <DsrDeadlineFact request={row} /> },
         ]}

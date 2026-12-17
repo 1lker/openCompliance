@@ -233,6 +233,8 @@ export default function PeopleList({
 
   // Headings whenever the result spans more than one section, also on a page that falls inside one.
   const sectioned = data ? PEOPLE_SECTIONS.filter((section) => data.sections[section] > 0).length > 1 : false;
+  const showRole = people.some((person) => person.memberRole);
+  const showAsked = people.some((person) => askedText(person.policies, "policy") || askedText(person.trainings, "training"));
   const columns: TableColumn<RegisterPerson>[] = [{
     key: "person",
     header: t("peopleList.person"),
@@ -240,6 +242,7 @@ export default function PeopleList({
     renderCell: (person) => {
       const asked = [askedText(person.policies, "policy"), askedText(person.trainings, "training")]
         .filter((part): part is string => part !== null);
+      const askedFact = asked.length > 0 ? <InlineFacts items={asked} /> : undefined;
       return (
         <RowSummary
           title={(
@@ -258,9 +261,9 @@ export default function PeopleList({
           status={sectioned ? undefined : <PersonState person={person} />}
           columns={[
             { key: "department", size: "text", content: person.department ?? person.email },
-            { key: "role", size: "short", content: person.memberRole ? roleLabels[person.memberRole] : null },
+            ...(showRole ? [{ key: "role", size: "short" as const, content: person.memberRole ? roleLabels[person.memberRole] : null }] : []),
             { key: "source", size: "text", content: sourceLabels[person.source] },
-            { key: "asked", size: "text", content: asked.length > 0 ? <InlineFacts items={asked} /> : undefined },
+            ...(showAsked ? [{ key: "asked", size: "text" as const, content: askedFact }] : []),
           ]}
           meta={<InlineFacts items={[
             person.department ?? person.email,
@@ -268,7 +271,7 @@ export default function PeopleList({
             sourceLabels[person.source],
           ]} />}
           metaTitle={[person.email, person.department].filter(Boolean).join(" · ")}
-          date={asked.length > 0 ? <InlineFacts items={asked} /> : undefined}
+          date={askedFact}
         />
       );
     },
