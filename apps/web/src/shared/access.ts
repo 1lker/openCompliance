@@ -7,7 +7,8 @@ import type { WorkspaceAccess } from "../api";
 export function sessionScopeKey(access: WorkspaceAccess) {
   const presets = (access.presets ?? []).join(",");
   const capabilities = (access.capabilities ?? []).map((grant) => `${grant.capability}:${grant.reach}`).join(",");
-  return [access.workspaceId, access.memberId, access.role, presets, capabilities, access.embeddedOrigin] as const;
+  const scope = [access.workspaceId, access.memberId, access.role, presets, capabilities] as const;
+  return access.embeddedOrigin ? [...scope, access.embeddedOrigin] as const : scope;
 }
 
 /**
@@ -17,7 +18,7 @@ export function sessionScopeKey(access: WorkspaceAccess) {
 export function sameAccess(current: WorkspaceAccess, next: WorkspaceAccess): boolean {
   const before = sessionScopeKey(current);
   const after = sessionScopeKey(next);
-  return before.every((part, index) => part === after[index]);
+  return before.length === after.length && before.every((part, index) => part === after[index]);
 }
 
 /** Whether two sessions belong to the same member of the same workspace, whatever role or scope each holds. */

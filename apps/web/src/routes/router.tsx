@@ -44,6 +44,7 @@ import {
 } from "./paths";
 import { usePublicAppearanceMenu } from "./publicAppearance";
 import { installWorkspaceScrollRestoration } from "./scrollRestoration";
+import { embeddedHref, embeddedParent } from "./embedded";
 import { parseUrlSearch, searchParams, stringifyUrlSearch } from "./search";
 import { START_SCREEN_LOADERS } from "./startScreens";
 import { ScreenLoadError, ViewRestrictedError, WorkspaceRouteError } from "./WorkspaceRouteOutlet";
@@ -204,12 +205,14 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.privacy,
     validateSearch: searchParams(),
     ...screenOptions("privacy", () => import("./screens/PrivacyIndexScreen")),
-    beforeLoad: ({ context }) => {
+    beforeLoad: ({ context, location }) => {
       const { access } = context.session;
       if (!access) return;
       const target = firstAllowedPrivacyHref(access);
       if (!target) throw new ViewRestrictedError("privacy");
-      throw redirect({ href: target, replace: true });
+      const href = embeddedParent(access, location.searchStr) ? embeddedHref(target) : target;
+      if (!href) throw new ViewRestrictedError("privacy");
+      throw redirect({ href, replace: true });
     },
   });
   const auditsRoute = createRoute({
@@ -217,12 +220,14 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths.audits,
     validateSearch: searchParams(),
     ...screenOptions("audits", () => import("./screens/AuditsIndexScreen")),
-    beforeLoad: ({ context }) => {
+    beforeLoad: ({ context, location }) => {
       const { access } = context.session;
       if (!access) return;
       const target = firstAllowedAuditsHref(access);
       if (!target) throw new ViewRestrictedError("audits");
-      throw redirect({ href: target, replace: true });
+      const href = embeddedParent(access, location.searchStr) ? embeddedHref(target) : target;
+      if (!href) throw new ViewRestrictedError("audits");
+      throw redirect({ href, replace: true });
     },
   });
   const evidenceRoute = createRoute({
@@ -474,6 +479,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths["hipaa-risk-assessment"],
     beforeLoad: ({ location }) => {
       const target = new URLSearchParams({ pack: HIPAA_PACK_ID, tab: RISK_ASSESSMENT_TAB });
+      if (location.search.embed === "1") target.set("embed", "1");
       throw redirect({
         href: `${viewPaths.frameworks}?${target.toString()}${hashSuffix(location.hash)}`,
         replace: true,
