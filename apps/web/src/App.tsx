@@ -18,6 +18,7 @@ import { EvidenceSections, UploadDocumentAction } from "./evidence-documents/Evi
 import { CREATE_API_TOKEN_BUTTON_ID } from "./api-tokens/ApiTokensView";
 import { ADD_MEMBER_BUTTON_ID } from "./members/MembersView";
 import ExampleRoleNotice from "./example-roles/ExampleRoleNotice";
+import { asksForSetup, guidesFirstRun } from "./home/FirstRunGuide";
 import { frameworkHeaderAction } from "./framework-packs/PackImportAction";
 import { useSetupCheck } from "./setup-check/useSetupCheck";
 import { NotificationsAction } from "./notifications/NotificationsView";
@@ -43,6 +44,8 @@ import WorkspaceShell, { views } from "./WorkspaceShell";
 import WorkspaceSignIn from "./WorkspaceSignIn";
 import { Notice } from "./ui/states";
 import { TextLink } from "./ui/layout/TextLink";
+
+const FirstSignIn = lazy(() => import("./onboarding/FirstSignIn"));
 
 function WorkspaceApp({
   appearanceMenu,
@@ -294,6 +297,17 @@ function WorkspaceApp({
       )}
     </>
   );
+
+  // The first sign-in flow takes the whole window over Home: the shell comes back when it closes.
+  if (access && view === "overview" && !notFound && !needsStartRedirect && !roleRestricted && !verifyingNavigation
+    && !hideProtectedContent && isReadyWorkspaceState(state) && asksForSetup(search) && guidesFirstRun(access)) {
+    return (
+      <Suspense fallback={<WorkspaceEntryPending />}>
+        <FirstSignIn key={`first-sign-in:${sessionKey}`} access={access} onNavigate={navigate}
+          onClose={() => session.onNavigateSearch("", { replace: true })} />
+      </Suspense>
+    );
+  }
 
   return (
     <WorkspaceShell

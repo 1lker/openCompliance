@@ -742,14 +742,19 @@ pub async fn record_activity(
     workspace_id: &str,
     member_id: &str,
     kind: &str,
+    change_id: Option<i64>,
 ) -> Result<(), AppError> {
-    sqlx::query("INSERT INTO access_events (workspace_id, member_id, kind) VALUES ($1, $2, $3)")
-        .bind(workspace_id)
-        .bind(member_id)
-        .bind(kind)
-        .execute(connection)
-        .await
-        .map_err(database_unavailable)?;
+    sqlx::query(
+        "INSERT INTO access_events (workspace_id, member_id, kind, change_record_id)
+         VALUES ($1, $2, $3, $4)",
+    )
+    .bind(workspace_id)
+    .bind(member_id)
+    .bind(kind)
+    .bind(change_id)
+    .execute(connection)
+    .await
+    .map_err(database_unavailable)?;
     Ok(())
 }
 

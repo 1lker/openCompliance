@@ -215,7 +215,7 @@ for (const shot of [
   });
 }
 
-// A new workspace: nothing recorded yet, no company profile, website or other member, so Get started shows.
+// A new workspace: nothing recorded yet, no company profile, website or other member, so the setup flow opens once; Home then offers it in one row.
 for (const shot of [
   { suffix: "empty-1440", width: 1440, height: 900 },
   { suffix: "empty-360", width: 360, height: 800 },
@@ -232,8 +232,9 @@ for (const shot of [
     }]) }));
     await page.route("**/api/workspace/brand", (route) => route.fulfill({ json: { website: null, logo: null } }));
     await page.goto("/");
+    await page.getByRole("button", { name: "Set up later" }).click();
     await page.getByRole("heading", { level: 1, name: "Home" }).waitFor();
-    await page.getByRole("region", { name: "Get started", exact: true }).waitFor();
+    await page.getByRole("region", { name: "Finish setting up", exact: true }).waitFor();
     await shoot(page, shot.width, shot.height, `${OUT}/${NAME}-${shot.suffix}.png`);
     await context.close();
   });

@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-reviews/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["accessReviewSystems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-reviews/{id}": {
         parameters: {
             query?: never;
@@ -36,6 +52,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/access-reviews/{id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recordAccessChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/access-reviews/{id}/decisions": {
         parameters: {
             query?: never;
@@ -46,6 +78,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["decideAccessReviewAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/access-reviews/{id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["exportAccessReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10941,6 +10989,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/saml/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["startSaml"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/saml/{workspace}/acs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["consumeSaml"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/saml/{workspace}/metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["samlMetadata"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/security-questionnaires": {
         parameters: {
             query?: never;
@@ -12685,6 +12781,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/saml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readSaml"];
+        put: operations["saveSaml"];
+        post?: never;
+        delete: operations["deleteSaml"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspace/saml/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["testSaml"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/scim": {
         parameters: {
             query?: never;
@@ -12749,6 +12877,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/website-profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["readWebsiteProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -12799,7 +12943,7 @@ export interface components {
          * @description The reviewer's decision on one account.
          * @enum {string}
          */
-        AccessDecision: "keep" | "revoke";
+        AccessDecision: "keep" | "change" | "revoke";
         /** @enum {string} */
         AccessEndReason: "ended" | "completed" | "revoked" | "removed";
         /** @description The most recently ended engagement of a reviewer whose access has ended. */
@@ -12882,6 +13026,8 @@ export interface components {
             /** Format: date */
             dueOn: string;
             id: string;
+            /** Format: int64 */
+            openChangeCount: number;
             /**
              * Format: int64
              * @description Revoked accounts whose removal is not recorded yet.
@@ -12896,7 +13042,7 @@ export interface components {
             signedOffAt: string | null;
             signedOffBy: components["schemas"]["PersonRef"] | null;
             source: components["schemas"]["AccessReviewSource"];
-            /** @description Which export a pasted list came from; null for workspace members. */
+            /** @description Export provenance or the selected providers. Null for workspace members. */
             sourceNote: string | null;
             startedBy: components["schemas"]["PersonRef"];
             status: components["schemas"]["AccessReviewStatus"];
@@ -12907,15 +13053,29 @@ export interface components {
             /** @description The account's identifier in the system: a member ID, a login or an email. */
             account: string;
             /** Format: date-time */
+            changeRecordedAt?: string | null;
+            changeRecordedBy?: components["schemas"]["PersonRef"] | null;
+            changeReference?: string | null;
+            /** Format: date */
+            changedOn?: string | null;
+            /** Format: date-time */
             decidedAt: string | null;
             decidedBy: components["schemas"]["PersonRef"] | null;
             decision: components["schemas"]["AccessDecision"] | null;
             displayName: string | null;
+            email?: string | null;
+            /** Format: date-time */
+            fetchedAt?: string | null;
+            groups?: string[] | null;
             id: string;
             /** @description Whether the account belongs to a member of this workspace. */
             isMember: boolean;
+            /** Format: date-time */
+            lastActivity?: string | null;
+            mfa?: boolean | null;
             /** @description The viewer's own account, which they may not decide. */
             own: boolean;
+            provider?: string | null;
             reason: string | null;
             /** Format: date-time */
             removalRecordedAt: string | null;
@@ -12931,11 +13091,14 @@ export interface components {
             state: components["schemas"]["AccessReviewAccountState"];
         };
         /**
-         * @description Where one account stands: not decided yet, kept, revoked with its removal still to record, or
-         *     revoked and removed.
+         * @description The decision and, for revoked access, whether removal has been recorded.
          * @enum {string}
          */
-        AccessReviewAccountState: "to_decide" | "kept" | "removal_open" | "removed";
+        AccessReviewAccountState: "to_decide" | "kept" | "changed" | "removal_open" | "removed";
+        AccessReviewCollectionFailure: {
+            error: string;
+            failedSources: string[];
+        };
         /** @description One access review with its frozen list and what the viewer may do with it. */
         AccessReviewDetail: {
             access: components["schemas"]["Member"];
@@ -12968,12 +13131,17 @@ export interface components {
          * @description Where a review's frozen list of accounts came from.
          * @enum {string}
          */
-        AccessReviewSource: "workspace_members" | "pasted_list";
+        AccessReviewSource: "workspace_members" | "pasted_list" | "connected" | "csv";
         /**
          * @description Whether a review is still being worked on or signed off.
          * @enum {string}
          */
         AccessReviewStatus: "in_review" | "completed";
+        /** @description Only the systems available to this workspace, without connector settings or credentials. */
+        AccessReviewSystems: {
+            access: components["schemas"]["Member"];
+            providers: string[];
+        };
         /** @description One outstanding assignment and the digest of the revision text its reader was shown. */
         AcknowledgeAllItem: {
             id: string;
@@ -13057,6 +13225,12 @@ export interface components {
              */
             auditFeedbackItemTitle?: string | null;
             auditItemId: string | null;
+            /**
+             * @description Change record ID and title when the event concerns one change record. Events recorded before the ID was
+             *     kept, a CSV import and a settings change carry none.
+             */
+            changeRecordId?: string | null;
+            changeRecordTitle?: string | null;
             checkId: string | null;
             /** @description Title of the check the event is about. */
             checkTitle?: string | null;
@@ -14864,6 +15038,7 @@ export interface components {
         };
         AuthOptions: {
             oidc: boolean;
+            saml?: boolean;
             /**
              * @description With identity sign-in, the workspace's ID when the deployment holds exactly one, so the
              *     sign-in screen need not ask for it.
@@ -19770,6 +19945,9 @@ export interface components {
             /** Format: int32 */
             revision: number;
         };
+        DeleteSaml: {
+            revision: string;
+        };
         /**
          * @description What triggered a deletion tombstone or retention run.
          * @enum {string}
@@ -22648,6 +22826,10 @@ export interface components {
         };
         /** @enum {string} */
         ExerciseType: "tabletop" | "technical_restore" | "failover";
+        ExportAccessReview: {
+            memberId: string;
+            workspaceId: string;
+        };
         ExportDsrRequest: {
             memberId: string;
             /** Format: date */
@@ -33788,6 +33970,10 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        ReadWebsiteProfile: {
+            /** @description The company's website, an `https` address. */
+            website: string;
+        };
         ReadinessChecks: {
             database: components["schemas"]["DatabaseCheck"];
             evidenceDirectory: components["schemas"]["EvidenceDirectoryCheck"];
@@ -33909,7 +34095,15 @@ export interface components {
             evidence: unknown;
             evidenceRevisionDigest: string;
         };
-        /** @description Keeps or revokes one account. A revoke needs a reason. */
+        RecordAccessChange: {
+            accountId: string;
+            /** Format: date */
+            changedOn: string;
+            memberId: string;
+            reference: string;
+            workspaceId: string;
+        };
+        /** @description Changes and revocations require a reason. */
         RecordAccessDecision: {
             accountId: string;
             decision: components["schemas"]["AccessDecision"];
@@ -36663,6 +36857,49 @@ export interface components {
          * @enum {string}
          */
         SafeguardStatus: "implemented" | "partial" | "not_implemented" | "not_applicable";
+        SamlConnection: {
+            allowIdpInitiated: boolean;
+            domains: string[];
+            emailAttribute: string;
+            enforced: boolean;
+            issuer: string;
+            nameAttribute: string;
+            recoveryMember: string;
+            revision: string;
+            /** Format: date-time */
+            testedAt?: string | null;
+        };
+        SamlPost: {
+            RelayState?: string | null;
+            SAMLResponse: string;
+            confirm?: string | null;
+        };
+        SamlRedirect: {
+            access?: components["schemas"]["Member"] | null;
+            location: string;
+        };
+        SamlSettings: {
+            access: components["schemas"]["Member"];
+            acsUrl: string;
+            administrators: components["schemas"]["Member"][];
+            connection?: components["schemas"]["SamlConnection"] | null;
+            entityId: string;
+        };
+        SamlStart: {
+            returnTo?: string | null;
+            workspaceId: string;
+        };
+        SamlUpdate: {
+            allowIdpInitiated: boolean;
+            domains: string[];
+            emailAttribute: string;
+            enforced: boolean;
+            metadataUrl?: string | null;
+            metadataXml?: string | null;
+            nameAttribute: string;
+            recoveryMember: string;
+            revision?: string | null;
+        };
         /**
          * @description Whether the product holds the evidence for a sampled row.
          * @enum {string}
@@ -37674,6 +37911,8 @@ export interface components {
         SignInMethod: "accessCode" | "oidc";
         /** @description Signs a review off. */
         SignOffAccessReview: {
+            /** @description The independent signer's explicit second decision for each unlinked account kept. */
+            confirmedKeepIds?: string[];
             memberId: string;
             workspaceId: string;
         };
@@ -38489,9 +38728,11 @@ export interface components {
         StartAccessReview: {
             /** @description The pasted list; required for a pasted list, absent otherwise. */
             accounts?: components["schemas"]["PastedAccount"][] | null;
+            csv?: string | null;
             /** Format: date */
             dueOn: string;
             memberId: string;
+            providers?: string[] | null;
             requestId: string;
             reviewerMemberId: string;
             source: components["schemas"]["AccessReviewSource"];
@@ -38711,6 +38952,13 @@ export interface components {
         SuggestedExclusion: {
             starterControlId: string;
             starterControlTitle: string;
+        };
+        /** @description A logo the website declares, small enough and of a type the workspace keeps. */
+        SuggestedLogo: {
+            /** @description The image, base64 encoded, for the administrator to see and upload if they keep it. */
+            data: string;
+            /** @description `image/png`, `image/jpeg` or `image/webp`, decided from the image's leading bytes. */
+            mediaType: string;
         };
         SuggestedVendor: {
             id: string;
@@ -41536,6 +41784,19 @@ export interface components {
         };
         /** @enum {string} */
         WebsiteKind: "security" | "subprocessors" | "dpa" | "iso27001" | "iso27701" | "iso42001" | "soc2_type1" | "soc2_type2" | "pci_dss";
+        /** @description Suggestions for the administrator to confirm. Every field may be missing. */
+        WebsiteProfile: {
+            description: string | null;
+            logo: components["schemas"]["SuggestedLogo"] | null;
+            /** @description Markets the page's languages and domain point to: `eu`, `uk`, `us` or `tr`. */
+            markets: string[];
+            name: string | null;
+        };
+        WebsiteProfileRead: {
+            /** @description Why there are no suggestions: `refused` (not a public https website) or `unreachable`. */
+            problem: string | null;
+            profile: components["schemas"]["WebsiteProfile"] | null;
+        };
         WindowReplyBody: components["schemas"]["WindowResult"] | components["schemas"]["ApiError"];
         WindowRequest: {
             /** @description Decimal history run ID. Requires a non-null memberId. */
@@ -42059,7 +42320,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description requestId was already used for a different review */
+            /** @description requestId was already used for a different review or live collection is paused (collection_paused) */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -42068,7 +42329,63 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description No review started. failedSources lists the systems to retry or omit. */
+            424: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewCollectionFailure"];
+                };
+            };
             /** @description Access review could not be stored */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    accessReviewSystems: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available account sources */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewSystems"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sources could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -42138,6 +42455,78 @@ export interface operations {
             };
             /** @description Access review could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    recordAccessChange: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordAccessChange"];
+            };
+        };
+        responses: {
+            /** @description Change completed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description Invalid completion date or reference */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Cannot confirm own account; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review or account unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review or decision changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -42219,6 +42608,69 @@ export interface operations {
             };
             /** @description Decision could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportAccessReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Access review ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportAccessReview"];
+            };
+        };
+        responses: {
+            /** @description Signed review and its decisions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessReviewDetail"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Review unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The review is not signed off */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -99614,6 +100066,88 @@ export interface operations {
             };
         };
     };
+    startSaml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SamlStart"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SamlRedirect"];
+                };
+            };
+        };
+    };
+    consumeSaml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": components["schemas"]["SamlPost"];
+            };
+        };
+        responses: {
+            /** @description Confirm an IdP launch */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Verified assertion */
+            303: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid sign-in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    samlMetadata: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/samlmetadata+xml": string;
+                };
+            };
+        };
+    };
     listSecurityQuestionnaires: {
         parameters: {
             query?: {
@@ -110270,6 +110804,162 @@ export interface operations {
             };
         };
     };
+    readSaml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SamlSettings"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    saveSaml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SamlUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SamlSettings"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteSaml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeleteSaml"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SamlSettings"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    testSaml: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SamlRedirect"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     scimSettings: {
         parameters: {
             query?: never;
@@ -110543,6 +111233,66 @@ export interface operations {
             };
             /** @description The website could not be saved */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readWebsiteProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadWebsiteProfile"];
+            };
+        };
+        responses: {
+            /** @description What the website's home page suggests for the workspace, or why it could not be read. Nothing is saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WebsiteProfileRead"];
+                };
+            };
+            /** @description The website is not an https address of up to 2,000 characters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Only workspace administrators read a website, or the request origin or session binding is wrong; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this mode */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

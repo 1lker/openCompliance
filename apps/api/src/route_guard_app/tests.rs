@@ -920,6 +920,8 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
         .flatten()
         .collect();
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+
+    saml::check_saml_routes().await;
 }
 
 async fn capture_pool() -> PgPool {
@@ -1403,7 +1405,7 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// Every route that serves callers without a session, with the reason it needs none. A new public
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
-const PUBLIC_ROUTES: [(&str, &str); 38] = [
+const PUBLIC_ROUTES: &[(&str, &str)] = &[
     // The provider signs the raw delivery. Only explicitly mapped members can perform writes.
     ("POST", "/task-sync/{provider}"),
     // Embedded visitors read the notice and submit choices or observed names only.
@@ -1431,6 +1433,10 @@ const PUBLIC_ROUTES: [(&str, &str); 38] = [
     ("GET", "/authentication"),
     // Single sign-on starts before a session exists.
     ("POST", "/oidc/start"),
+    // The SP publishes metadata, starts sign-in and consumes signed assertions without a session.
+    ("GET", "/saml/{workspace}/metadata"),
+    ("POST", "/saml/start"),
+    ("POST", "/saml/{workspace}/acs"),
     // The identity provider returns the browser here to finish sign-in.
     ("GET", "/oidc/callback"),
     // Says whether the deployment still needs its first administrator.
@@ -2697,3 +2703,5 @@ fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import
         );
     }
 }
+
+mod saml;

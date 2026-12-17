@@ -213,6 +213,12 @@ pub async fn sign_in(
         return Err(unauthorized());
     }
 
+    super::saml::check_fallback(
+        &mut transaction,
+        &matched_target.workspace_id,
+        &matched_target.member_id,
+    )
+    .await?;
     let member = sqlx::query_as::<_, (String, String)>(
         "WITH consumed AS (
             DELETE FROM access_codes WHERE digest = $1 AND expires_at > statement_timestamp()

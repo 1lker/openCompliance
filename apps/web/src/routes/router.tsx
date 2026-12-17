@@ -170,7 +170,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const homeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: homePath,
-    validateSearch: searchParams("signIn", "view", "peek"),
+    validateSearch: searchParams("signIn", "view", "peek", "setup"),
     ...screenOptions("overview", loadOverview),
     beforeLoad: (options) => {
       if (isKnownLegacyViewSearch(options.location.searchStr)) {

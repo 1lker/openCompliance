@@ -145,6 +145,8 @@ async fn keep_an_administrator(
              SELECT 1 FROM workspace_members
              WHERE workspace_id = $1 AND role = 'operator' AND member_id <> $2
                AND 'administrator' = ANY(presets)
+         ) AND NOT EXISTS (
+             SELECT 1 FROM workspace_saml WHERE workspace_id=$1 AND recovery_member=$2
          )",
     )
     .bind(workspace)

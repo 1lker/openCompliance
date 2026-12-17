@@ -522,6 +522,19 @@ async fn normal_change_full_lifecycle_with_independent_approval_linked_evidence_
             "change_record_created",
         ]
     );
+    // Every lifecycle event points at this change record, so the activity log can name it.
+    let records: Vec<&str> = activity.body["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| {
+            e["kind"]
+                .as_str()
+                .is_some_and(|k| k.starts_with("change_record_"))
+        })
+        .filter_map(|e| e["changeRecordId"].as_str())
+        .collect();
+    assert_eq!(records, [change_id.to_string().as_str(); 5]);
 }
 
 #[tokio::test]

@@ -6,7 +6,7 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadSignInOptions, type WorkspaceAccess } from "./api";
+import { ApiError, changeSession, downloadVerificationBundle, exportCheck, loadSignInOptions, startSaml, type WorkspaceAccess } from "./api";
 import { BODY_LIMIT_1K } from "./shared/limits";
 import { SESSION_TIMEOUT_MS, withRequestTimeout } from "./shared/timeouts";
 import { useActionToast } from "./ui/feedback";
@@ -30,6 +30,7 @@ export function EvidenceSignIn({
 }) {
   const { t } = useTranslation();
   const [method, setMethod] = useState<"loading" | "unavailable" | "oidc" | "code">("loading");
+  const [saml, setSaml] = useState(false);
   const [knownWorkspace, setKnownWorkspace] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -40,6 +41,7 @@ export function EvidenceSignIn({
     void loadSignInOptions(signal).then(
       (options) => {
         if (controller.signal.aborted) return;
+        setSaml(options.saml);
         setKnownWorkspace(options.workspaceId);
         setMethod(options.oidc ? "oidc" : "code");
       },
@@ -65,12 +67,13 @@ export function EvidenceSignIn({
           }} />}
         />
       )}
+      {saml && <SamlSignIn key={knownWorkspace} workspace={knownWorkspace} returnTo={returnTo} level={sectionLevel} />}
       {method === "oidc" && (
         <OidcSignIn headingLevel={sectionLevel} returnTo={returnTo} knownWorkspace={knownWorkspace}
-          invitationCode={invitationCode} />
+          invitationCode={invitationCode} secondary={saml} />
       )}
       {method === "code" && (
-        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} />
+        <AccessCodeSignIn headingLevel={sectionLevel} onSuccess={onSuccess} invitationCode={invitationCode} secondary={saml} />
       )}
     </ContentStack>
   );
@@ -84,7 +87,34 @@ function SignInBlocked({ id, children }: { id: string; children: string }) {
   return <Text id={id} type="supporting" color="secondary" role="status">{children}</Text>;
 }
 
-function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode }: {
+function SamlSignIn({ workspace, returnTo, level }: { workspace: string | null; returnTo?: string; level: 2 | 3 }) {
+  const { t } = useTranslation();
+  const [workspaceId, setWorkspaceId] = useState(workspace ?? "");
+  const [status, setStatus] = useState<"idle" | "busy" | "failed">("idle");
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (status === "busy" || !workspaceId.trim()) return;
+    setStatus("busy");
+    void startSaml({ workspaceId: workspaceId.trim(), returnTo }, withRequestTimeout()).catch(() => setStatus("failed"));
+  }
+  return (
+    <Region title={t("signIn.workAccount")} level={level}>
+      <form onSubmit={submit}>
+        <ContentStack>
+          {!workspace && <TextInput label={t("signIn.id")} isRequired value={workspaceId} onChange={setWorkspaceId} />}
+          {status === "failed" && <Notice status="error" title={t("signIn.samlFailed")}
+            description={t("signIn.samlRetry")} />}
+          <Actions>
+            <Button type="submit" label={t("signIn.continueSaml")} variant="primary" isLoading={status === "busy"} isDisabled={!workspaceId.trim()} />
+          </Actions>
+        </ContentStack>
+      </form>
+    </Region>
+  );
+}
+
+function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode, secondary }: {
+  secondary: boolean;
   headingLevel: 2 | 3;
   returnTo?: string;
   /** The deployment's one workspace, which then need not be typed. */
@@ -135,7 +165,7 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode }: 
           <TightStack>
             {blocked && <SignInBlocked id={blockedId}>{t("signIn.required")}</SignInBlocked>}
             <Actions>
-              <Button type="submit" variant="primary" label={t("signIn.continueSso")} isDisabled={blocked}
+              <Button type="submit" variant={secondary ? "secondary" : "primary"} label={t("signIn.continueSso")} isDisabled={blocked}
                 aria-describedby={blocked ? blockedId : undefined} />
             </Actions>
           </TightStack>
@@ -145,7 +175,8 @@ function OidcSignIn({ headingLevel, returnTo, knownWorkspace, invitationCode }: 
   );
 }
 
-function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode }: {
+function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode, secondary }: {
+  secondary: boolean;
   headingLevel: 2 | 3;
   onSuccess: () => void;
   invitationCode?: string;
@@ -210,7 +241,7 @@ function AccessCodeSignIn({ headingLevel, onSuccess, invitationCode }: {
           <TightStack>
             {blocked && <SignInBlocked id={blockedId}>{t("signIn.blocked")}</SignInBlocked>}
             <Actions>
-              <Button type="submit" variant="primary" label={t("signIn.submit")} isLoading={busy} isDisabled={!code.trim()}
+              <Button type="submit" variant={secondary ? "secondary" : "primary"} label={t("signIn.submit")} isLoading={busy} isDisabled={!code.trim()}
                 aria-describedby={blocked ? blockedId : undefined} />
             </Actions>
           </TightStack>

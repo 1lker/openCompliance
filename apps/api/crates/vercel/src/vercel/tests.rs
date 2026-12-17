@@ -72,6 +72,12 @@ async fn all_ten_rules_pass_on_healthy_enterprise_team_and_replay_offline_withou
         &collected.settings,
         collected.started_at,
     );
+    assert!(
+        result_for(&results, "vercel-leavers-removed")
+            .observations()
+            .iter()
+            .any(|obs| obs.key == "who-left-3-wkr-cleo")
+    );
     for result in &results {
         assert_eq!(
             result.outcome(),

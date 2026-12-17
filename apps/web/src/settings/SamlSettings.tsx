@@ -1,0 +1,173 @@
+import { Button } from "@astryxdesign/core/Button";
+import { FormLayout } from "@astryxdesign/core/FormLayout";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { MoreMenu } from "@astryxdesign/core/MoreMenu";
+import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
+import { Selector } from "@astryxdesign/core/Selector";
+import { Text } from "@astryxdesign/core/Text";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
+import { useState } from "react";
+import type { WorkspaceAccess } from "../api";
+import { withDestructiveLast } from "../ui/layout/menuOrder";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { useActionToast } from "../ui/feedback";
+import { useIsNarrow } from "../ui/breakpoints";
+import { Identifier } from "../ui/Identifier";
+import { Facts, InlineRow, Notice, SettingRow, SettingsGroup } from "../ui/layout";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
+import { deleteSaml, readSaml, samlKey, saveSaml, testSaml, type SamlSettings } from "./saml";
+
+export function SamlRow({ access }: { access: WorkspaceAccess }) {
+  const { t } = useTranslation();
+  const [edit, setEdit] = useState<SamlSettings | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const client = useQueryClient();
+  const toast = useActionToast();
+  const queryKey = samlKey(access);
+  const query = useQuery({ queryKey, queryFn: ({ signal }) => readSaml(access, signal) });
+  const test = useMutation({ mutationFn: () => testSaml(access) });
+  function saved(settings: SamlSettings) {
+    void client.cancelQueries({ queryKey, exact: true });
+    client.setQueryData(queryKey, settings);
+    setEdit(null);
+    setDeleting(null);
+  }
+  const remove = useMutation({
+    mutationFn: (revision: string) => deleteSaml(access, { revision }),
+    onSuccess: (settings) => {
+      saved(settings);
+      toast.done(t("saml.deleted"));
+    },
+  });
+  const current = query.data?.connection;
+  const description = !current ? t("saml.connect")
+    : !current.testedAt ? t("saml.testRequired")
+      : t(current.enforced ? "saml.requiredFor" : "saml.availableFor", { domains: current.domains.join(", ") });
+  return (
+    <>
+      <SettingRow label={t("saml.title")} description={description} value={
+        query.isPending ? <InlineTextSkeleton label={t("saml.loading")} />
+          : query.isError ? <Button variant="secondary" label={t("saml.retry")} onClick={() => void query.refetch()} />
+            : <InlineRow justify="end">
+              <Button label={current ? t("saml.manage") : t("saml.setup")} variant="secondary" onClick={() => setEdit(query.data)} />
+              {current && <MoreMenu label={t("saml.actions")} alignment="end" items={withDestructiveLast([
+                { id: "test", label: t("saml.test"), onClick: () => test.mutate() },
+                { id: "delete", label: t("saml.delete"), variant: "destructive",
+                  onClick: () => { remove.reset(); setDeleting(current.revision); } },
+              ])} />}
+            </InlineRow>
+      } />
+      {test.isError && <SettingRow label={t("saml.testFailed")} description={t("saml.testRetry")} />}
+      {edit && <SamlDrawer settings={edit} access={access} close={() => setEdit(null)} saved={saved} />}
+      {deleting && <ConfirmDialog cancelLabel={t("saml.cancel")} title={t("saml.deleteTitle")}
+        description={t("saml.deleteWarning")}
+        actionLabel={t("saml.delete")} actionVariant="destructive" isBusy={remove.isPending}
+        onClose={() => setDeleting(null)} onConfirm={() => remove.mutate(deleting)}
+        error={remove.isError ? t("saml.deleteFailed") : undefined} />}
+    </>
+  );
+}
+
+function SamlDrawer({ settings, access, close, saved }: {
+  settings: SamlSettings; access: WorkspaceAccess; close: () => void; saved: (settings: SamlSettings) => void;
+}) {
+  const { t } = useTranslation();
+  const narrow = useIsNarrow();
+  const member = access.memberId;
+  const c = settings.connection;
+  const toast = useActionToast();
+  const [step, setStep] = useState(1);
+  const [source, setSource] = useState("url");
+  const [url, setUrl] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [email, setEmail] = useState(c?.emailAttribute ?? "email");
+  const [name, setName] = useState(c?.nameAttribute ?? "name");
+  const [domains, setDomains] = useState(c?.domains.join(", ") ?? "");
+  const [recovery, setRecovery] = useState(c?.recoveryMember ?? member);
+  const [allowIdpInitiated, setAllowIdpInitiated] = useState(c?.allowIdpInitiated ?? false);
+  const [enforced, setEnforced] = useState(c?.enforced ?? false);
+  const domainList = domains.split(",").map((item) => item.trim().toLowerCase()).filter(Boolean);
+  const upload = source === "file" ? file : null;
+  const metadataUrl = source === "url" ? url.trim() : "";
+  const changed = !!upload || !!metadataUrl || email !== (c?.emailAttribute ?? "email") || name !== (c?.nameAttribute ?? "name")
+    || domains !== (c?.domains.join(", ") ?? "");
+  const canEnforce = !!c?.testedAt && !changed;
+  const problem = step === 1
+    ? upload && upload.size > 192 * 1024 ? t("saml.fileTooLarge")
+      : metadataUrl && !metadataUrl.startsWith("https://") ? t("saml.httpsRequired")
+        : !c && !upload && !metadataUrl ? t("saml.metadataRequired") : undefined
+    : !email.trim() || !name.trim() || email.trim() === name.trim() ? t("saml.distinctAttributes")
+      : !domainList.length || domainList.some((d) => !/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(d)) ? t("saml.invalidDomains")
+        : !settings.administrators.some((admin) => admin.memberId === recovery) ? t("saml.chooseAdmin")
+          : enforced && !canEnforce ? t("saml.optionalFirst") : undefined;
+  const save = useMutation({
+    mutationFn: async () => saveSaml(access, {
+      revision: c?.revision, metadataUrl: metadataUrl || undefined, metadataXml: await upload?.text(),
+      emailAttribute: email.trim(), nameAttribute: name.trim(), domains: domainList, recoveryMember: recovery, enforced, allowIdpInitiated,
+    }),
+    onSuccess: (result) => { toast.done(enforced ? t("saml.enforcementSaved") : t("saml.saved")); saved(result); },
+  });
+
+  return (
+    <FormDrawer size="wide" cancelLabel={t("saml.cancel")} title={step === 1 ? t("saml.connection") : t("saml.identityAccess")} stepKey={String(step)}
+      submitLabel={step === 1 ? t("saml.continue") : t("saml.save")} onClose={close}
+      onBack={step === 2 ? () => setStep(1) : undefined}
+      isSubmitting={save.isPending} isDirty={changed || allowIdpInitiated !== !!c?.allowIdpInitiated || recovery !== (c?.recoveryMember ?? member) || enforced !== !!c?.enforced}
+      disabledReason={problem} isSubmitDisabled={!!problem}
+      error={save.isError ? t("saml.saveFailed") : undefined}
+      onSubmit={() => { if (!problem) { if (step === 1) setStep(2); else save.mutate(); } }}
+    >
+      {step === 1 ? <>
+        <SettingsGroup title={t("saml.serviceProvider")}>
+          <Facts placement="stack" items={[
+            { label: t("saml.entityId"), value: <Identifier isWhole label={t("saml.copyEntity")} value={settings.entityId} /> },
+            { label: t("saml.acs"), value: <Identifier isWhole label={t("saml.copyAcs")} value={settings.acsUrl} /> },
+          ]} />
+          <Text color="secondary">{t("saml.providerHint")}</Text>
+        </SettingsGroup>
+        <SettingsGroup title={t("saml.provider")} asForm>
+          {c && <Facts placement="stack" items={[{ label: t("saml.issuer"), value: <Identifier isWhole label={t("saml.copyIssuer")} value={c.issuer} /> }]} />}
+          <RadioList label={t("saml.source")} value={source} onChange={(value) => setSource(value ?? "url")}>
+            <RadioListItem value="url" label={t("saml.url")} />
+            <RadioListItem value="file" label={t("saml.upload")} />
+          </RadioList>
+          {source === "url"
+            ? <TextInput label={c ? t("saml.replacement") : t("saml.url")} type="url" value={url} onChange={setUrl}
+                placeholder="https://idp.example.com/metadata" isOptional={!!c} description={t("saml.importOnce")} />
+            : <FileInput label={t("saml.xml")} accept=".xml,application/xml,text/xml" value={file}
+                description={t("saml.xmlHint")} onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)} />}
+        </SettingsGroup>
+      </> : <>
+        <SettingsGroup title={t("saml.mapping")} asForm>
+          <FormLayout defaultOptionality="required" direction={narrow ? "vertical" : "horizontal"}>
+            <TextInput label={t("saml.email")} value={email} onChange={setEmail} isRequired />
+            <TextInput label={t("saml.name")} value={name} onChange={setName} isRequired />
+          </FormLayout>
+          <Text color="secondary">{t("saml.matching")}</Text>
+        </SettingsGroup>
+        <SettingsGroup title={t("saml.policy")}>
+          <FormLayout defaultOptionality="required">
+            <TextInput label={t("saml.domains")} placeholder="example.com, example.org" value={domains} onChange={setDomains}
+              description={t("saml.domainsHint")} isRequired />
+            <Selector label={t("saml.recoveryAdmin")} value={recovery} isRequired
+              options={settings.administrators.map((a) => ({ value: a.memberId, label: a.displayName ?? t("saml.unnamed") }))}
+              onChange={(value) => setRecovery(value ?? "")} />
+            <Text color="secondary">{t("saml.recoveryHint")}</Text>
+            <CheckboxInput label={t("saml.allowLaunch")} value={allowIdpInitiated} onChange={setAllowIdpInitiated}
+              description={t("saml.launchHint")} />
+            <RadioList label={t("saml.signIn")} value={enforced ? "required" : "optional"} onChange={(value) => setEnforced(value === "required")}>
+              <RadioListItem value="optional" label={t("saml.optional")} />
+              <RadioListItem value="required" label={t("saml.required")} isDisabled={!canEnforce} />
+            </RadioList>
+            {!canEnforce && <Text color="secondary">{t("saml.testFirst")}</Text>}
+            {enforced && <Notice status="warning" title={t("saml.enforcedWarning")} />}
+          </FormLayout>
+        </SettingsGroup>
+      </>}
+    </FormDrawer>
+  );
+}

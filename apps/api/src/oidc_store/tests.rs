@@ -701,6 +701,8 @@ async fn oidc_callback_returns_to_validated_workspace_paths_and_falls_back_for_u
         let location = env.complete(subject, None, Some(tampered)).await;
         assert_eq!(location, expected, "tampered {subject} {tampered:?}");
     }
+
+    deployment_oidc_policy_supersedes_workspace_saml(&env).await;
 }
 
 #[tokio::test]
@@ -1592,4 +1594,142 @@ async fn the_member_list_pages_through_members_who_need_an_action_then_active_th
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{cursor}: {refused}");
     }
+}
+
+async fn deployment_oidc_policy_supersedes_workspace_saml(env: &OidcTestEnv) {
+    use nornir_auth_saml::test_support::{
+        ResponseParams, Sign, encode, idp_metadata_xml, response_xml, sign_response,
+    };
+    for id in ["owner", "other"] {
+        env.seed_member(id, crate::access::Role::Operator, id).await;
+        sqlx::query(
+            "INSERT INTO workspace_member_profiles (workspace_id,member_id,contact_email)
+            VALUES ($1,$2,$3)",
+        )
+        .bind(&env.workspace)
+        .bind(id)
+        .bind(format!("{id}@example.org"))
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    }
+    let other = env
+        .sign_in_with_claims("other", &IdpPersonClaims::default())
+        .await;
+    sqlx::query(
+        "INSERT INTO workspace_saml
+            (workspace_id,revision,metadata_xml,email_attribute,name_attribute,domains,enforced,tested_at,recovery_member,allow_idp_initiated)
+         VALUES ($1,'r',$2,'email','name',ARRAY['example.org'],true,now(),'owner',true)",
+    )
+    .bind(&env.workspace)
+    .bind(idp_metadata_xml("issuer", "https://idp.example.org/sso"))
+    .execute(&env.pool)
+    .await
+    .unwrap();
+
+    // A workspace cannot lock out a member who met the deployment's OIDC policy.
+    assert_eq!(
+        env.api_json("/api/session", &other, None).await.0,
+        StatusCode::OK
+    );
+    env.complete("other", None, None).await;
+    let owner = env
+        .sign_in_with_claims("owner", &IdpPersonClaims::default())
+        .await;
+    assert_eq!(
+        env.api_json("/api/session", &owner, None).await.0,
+        StatusCode::OK
+    );
+    let events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='break_glass_sign_in'",
+    )
+    .bind(&env.workspace)
+    .fetch_one(&env.pool)
+    .await
+    .unwrap();
+    assert_eq!(events, 0);
+    let (_, options) = env.api_json("/api/authentication", &owner, None).await;
+    assert_eq!(options["oidc"], true);
+    assert_ne!(options["saml"], true);
+    for path in ["/api/saml/start", "/api/workspace/saml/test"] {
+        let (status, _) = env
+            .api_json(path, &owner, Some(json!({"workspaceId":env.workspace})))
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+    }
+
+    // A valid unsolicited assertion is refused even on a stale preview process.
+    let base = format!("{OIDC_ORIGIN}/api/saml/{}", env.workspace);
+    let mut params = ResponseParams::new(
+        "issuer",
+        "other",
+        &format!("{base}/metadata"),
+        &format!("{base}/acs"),
+        Utc::now().timestamp(),
+    );
+    params.attributes = vec![
+        ("email".into(), vec!["other@example.org".into()]),
+        ("name".into(), vec!["Other".into()]),
+    ];
+    let assertion = encode(&sign_response(&response_xml(&params), Sign::Assertion));
+    let form = form_urlencoded::Serializer::new(String::new())
+        .append_pair("SAMLResponse", &assertion)
+        .append_pair("confirm", "yes")
+        .finish();
+    let preview = crate::app(
+        crate::AppState {
+            pool: env.pool.clone(),
+            evidence_store: None,
+            access: crate::access::AccessPolicy::new(OIDC_ORIGIN, false, false).unwrap(),
+            oidc: None,
+            github: None,
+        },
+        Path::new("unused"),
+    );
+    let post = |app: &Router| {
+        app.clone().oneshot(
+            Request::post(format!("/api/saml/{}/acs", env.workspace))
+                .header(header::ORIGIN, OIDC_ORIGIN)
+                .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
+                .body(Body::from(form.clone()))
+                .unwrap(),
+        )
+    };
+    for router in [&env.router, &preview] {
+        assert_eq!(
+            post(router).await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    // The same assertion works only after the deployment explicitly returns to preview.
+    activate_policy(&env.pool, None, true)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        post(&env.router).await.unwrap().status(),
+        StatusCode::UNAUTHORIZED
+    );
+    let response = post(&preview).await.unwrap();
+    assert_eq!(response.status(), StatusCode::SEE_OTHER);
+    let cookie = response.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let session = || {
+        preview.clone().oneshot(
+            Request::get("/api/session")
+                .header(header::COOKIE, cookie)
+                .body(Body::empty())
+                .unwrap(),
+        )
+    };
+    assert_eq!(session().await.unwrap().status(), StatusCode::OK);
+    sqlx::query("UPDATE oidc_session_policy SET generation=generation+1 WHERE id")
+        .execute(&env.pool)
+        .await
+        .unwrap();
+    assert_eq!(session().await.unwrap().status(), StatusCode::UNAUTHORIZED);
 }

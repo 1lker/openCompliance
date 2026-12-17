@@ -9,11 +9,44 @@ use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes,
 use crate::scim;
 use crate::{
     ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members,
-    oidc_routes, workspace_brand, workspace_name,
+    oidc_routes, saml, website_profile, workspace_brand, workspace_name,
 };
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
+        .route(
+            "/workspace/saml",
+            route_guard::get(Members(ADMINISTER), saml::read)
+                .put(Members(ADMINISTER), saml::save)
+                .delete(Members(ADMINISTER), saml::delete)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/workspace/saml/test",
+            route_guard::post(Members(ADMINISTER), saml::test_connection),
+        )
+        .route(
+            "/saml/start",
+            route_guard::post(Public("starts SAML before a session exists"), saml::start)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/saml/{workspace}/metadata",
+            route_guard::get(
+                Public("published service provider metadata for identity providers"),
+                saml::metadata,
+            ),
+        )
+        .route(
+            "/saml/{workspace}/acs",
+            route_guard::post(
+                Public("receives the signed identity assertion before sign-in"),
+                saml::consume,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K))
+            .layer(axum::middleware::from_fn(saml::throttle_acs))
+            .layer(axum::middleware::from_fn(oidc_routes::no_referrer)),
+        )
         .route(
             "/workspace/scim",
             route_guard::get(Members(ADMINISTER), scim::settings)
@@ -80,6 +113,11 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/website",
             route_guard::put(Members(ADMINISTER), workspace_brand::set_website)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/workspace/website-profile",
+            route_guard::post(Members(ADMINISTER), website_profile::read)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(

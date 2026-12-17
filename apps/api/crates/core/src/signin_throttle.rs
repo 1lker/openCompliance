@@ -431,7 +431,15 @@ where
 #[derive(Default)]
 struct State {
     sources: BucketTable<IpAddr>,
+    saml_starts: BucketTable<IpAddr>,
+    saml_callbacks: BucketTable<IpAddr>,
     members: BucketTable<MemberTarget>,
+}
+
+/// Separate budgets keep unsolicited callbacks from exhausting sign-in starts or recovery.
+pub enum SamlEndpoint {
+    Start,
+    Callback,
 }
 
 /// Shared, thread-safe in-process sign-in throttle state carried by the router as an `Extension`.
@@ -479,6 +487,27 @@ impl SignInThrottle {
     /// untrusted callers cannot spoof their source address.
     pub fn source_ip(&self, peer: PeerAddr, headers: &HeaderMap) -> IpAddr {
         resolve_source_ip(peer.0, headers, &self.settings.trusted_proxies)
+    }
+
+    pub fn admit_saml(
+        &self,
+        endpoint: SamlEndpoint,
+        source: IpAddr,
+    ) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = Duration::from_secs(self.settings.source_window_seconds);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let table = match endpoint {
+            SamlEndpoint::Start => &mut state.saml_starts,
+            SamlEndpoint::Callback => &mut state.saml_callbacks,
+        };
+        let bucket = table.bump(canonical_ip(source), window, now);
+        if bucket.failures > self.settings.source_max_attempts {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
     }
 
     /// Returns `Some(retry_after_seconds)` when `source` has reached the per-source failed-attempt

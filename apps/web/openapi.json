@@ -167,7 +167,68 @@
             }
           },
           "409": {
-            "description": "requestId was already used for a different review",
+            "description": "requestId was already used for a different review or live collection is paused (collection_paused)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "424": {
+            "description": "No review started. failedSources lists the systems to retry or omit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewCollectionFailure"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Access review could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/access-reviews/sources": {
+      "get": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "accessReviewSystems",
+        "responses": {
+          "200": {
+            "description": "Available account sources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewSystems"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -177,7 +238,7 @@
             }
           },
           "500": {
-            "description": "Access review could not be stored",
+            "description": "Sources could not be read",
             "content": {
               "application/json": {
                 "schema": {
@@ -260,6 +321,98 @@
           },
           "500": {
             "description": "Access review could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/changes": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "recordAccessChange",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordAccessChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Change completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid completion date or reference",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cannot confirm own account; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Review or account unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Review or decision changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -362,6 +515,88 @@
           },
           "500": {
             "description": "Decision could not be stored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member"
+      }
+    },
+    "/api/access-reviews/{id}/export": {
+      "post": {
+        "tags": [
+          "access_reviews"
+        ],
+        "operationId": "exportAccessReview",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Access review ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportAccessReview"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed review and its decisions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessReviewDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Review unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The review is not signed off",
             "content": {
               "application/json": {
                 "schema": {
@@ -72393,6 +72628,106 @@
         "x-required-capability": "privacy:workspace | legal_hold:workspace | program_management:workspace | workspace_administration:workspace"
       }
     },
+    "/api/saml/start": {
+      "post": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "startSaml",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SamlStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamlRedirect"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/saml/{workspace}/acs": {
+      "post": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "consumeSaml",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/SamlPost"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Confirm an IdP launch"
+          },
+          "303": {
+            "description": "Verified assertion"
+          },
+          "401": {
+            "description": "Invalid sign-in"
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/saml/{workspace}/metadata": {
+      "get": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "samlMetadata",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/samlmetadata+xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/security-questionnaires": {
       "get": {
         "tags": [
@@ -85910,6 +86245,182 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/workspace/saml": {
+      "get": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "readSaml",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamlSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "saveSaml",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SamlUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamlSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "delete": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "deleteSaml",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteSaml"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamlSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/workspace/saml/test": {
+      "post": {
+        "tags": [
+          "saml"
+        ],
+        "operationId": "testSaml",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SamlRedirect"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/scim": {
       "get": {
         "tags": [
@@ -86211,6 +86722,77 @@
         },
         "x-required-capability": "workspace_administration:workspace"
       }
+    },
+    "/api/workspace/website-profile": {
+      "post": {
+        "tags": [
+          "website_profile"
+        ],
+        "operationId": "readWebsiteProfile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReadWebsiteProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What the website's home page suggests for the workspace, or why it could not be read. Nothing is saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebsiteProfileRead"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The website is not an https address of up to 2,000 characters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Only workspace administrators read a website, or the request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
     }
   },
   "components": {
@@ -86345,6 +86927,7 @@
         "description": "The reviewer's decision on one account.",
         "enum": [
           "keep",
+          "change",
           "revoke"
         ]
       },
@@ -86533,6 +87116,7 @@
           "decidedCount",
           "revokedCount",
           "openRemovalCount",
+          "openChangeCount",
           "overdue"
         ],
         "properties": {
@@ -86555,6 +87139,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "openChangeCount": {
+            "type": "integer",
+            "format": "int64"
           },
           "openRemovalCount": {
             "type": "integer",
@@ -86597,7 +87185,7 @@
               "string",
               "null"
             ],
-            "description": "Which export a pasted list came from; null for workspace members."
+            "description": "Export provenance or the selected providers. Null for workspace members."
           },
           "startedBy": {
             "$ref": "#/components/schemas/PersonRef"
@@ -86635,6 +87223,36 @@
             "type": "string",
             "description": "The account's identifier in the system: a member ID, a login or an email."
           },
+          "changeRecordedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "changeRecordedBy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "changeReference": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
           "decidedAt": {
             "type": [
               "string",
@@ -86668,6 +87286,28 @@
               "null"
             ]
           },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetchedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "groups": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
           "id": {
             "type": "string"
           },
@@ -86675,9 +87315,28 @@
             "type": "boolean",
             "description": "Whether the account belongs to a member of this workspace."
           },
+          "lastActivity": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "mfa": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "own": {
             "type": "boolean",
             "description": "The viewer's own account, which they may not decide."
+          },
+          "provider": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "reason": {
             "type": [
@@ -86730,13 +87389,32 @@
       },
       "AccessReviewAccountState": {
         "type": "string",
-        "description": "Where one account stands: not decided yet, kept, revoked with its removal still to record, or\nrevoked and removed.",
+        "description": "The decision and, for revoked access, whether removal has been recorded.",
         "enum": [
           "to_decide",
           "kept",
+          "changed",
           "removal_open",
           "removed"
         ]
+      },
+      "AccessReviewCollectionFailure": {
+        "type": "object",
+        "required": [
+          "error",
+          "failedSources"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "failedSources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "AccessReviewDetail": {
         "type": "object",
@@ -86838,7 +87516,9 @@
         "description": "Where a review's frozen list of accounts came from.",
         "enum": [
           "workspace_members",
-          "pasted_list"
+          "pasted_list",
+          "connected",
+          "csv"
         ]
       },
       "AccessReviewStatus": {
@@ -86848,6 +87528,25 @@
           "in_review",
           "completed"
         ]
+      },
+      "AccessReviewSystems": {
+        "type": "object",
+        "description": "Only the systems available to this workspace, without connector settings or credentials.",
+        "required": [
+          "access",
+          "providers"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "providers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "AcknowledgeAllItem": {
         "type": "object",
@@ -87110,6 +87809,19 @@
             "description": "Label of the reviewed item an audit feedback event is about, formatted the same way the\nengagement screens name it."
           },
           "auditItemId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "changeRecordId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Change record ID and title when the event concerns one change record. Events recorded before the ID was\nkept, a CSV import and a settings change carry none."
+          },
+          "changeRecordTitle": {
             "type": [
               "string",
               "null"
@@ -92823,6 +93535,9 @@
         ],
         "properties": {
           "oidc": {
+            "type": "boolean"
+          },
+          "saml": {
             "type": "boolean"
           },
           "workspaceId": {
@@ -109607,6 +110322,17 @@
           }
         ]
       },
+      "DeleteSaml": {
+        "type": "object",
+        "required": [
+          "revision"
+        ],
+        "properties": {
+          "revision": {
+            "type": "string"
+          }
+        }
+      },
       "DeletionTrigger": {
         "type": "string",
         "description": "What triggered a deletion tombstone or retention run.",
@@ -120505,6 +121231,22 @@
           "technical_restore",
           "failover"
         ]
+      },
+      "ExportAccessReview": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "ExportDsrRequest": {
         "type": "object",
@@ -160174,6 +160916,19 @@
         },
         "additionalProperties": false
       },
+      "ReadWebsiteProfile": {
+        "type": "object",
+        "required": [
+          "website"
+        ],
+        "properties": {
+          "website": {
+            "type": "string",
+            "description": "The company's website, an `https` address."
+          }
+        },
+        "additionalProperties": false
+      },
       "ReadinessChecks": {
         "type": "object",
         "required": [
@@ -160549,9 +161304,38 @@
           }
         }
       },
+      "RecordAccessChange": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "accountId",
+          "changedOn",
+          "reference"
+        ],
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "changedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "RecordAccessDecision": {
         "type": "object",
-        "description": "Keeps or revokes one account. A revoke needs a reason.",
+        "description": "Changes and revocations require a reason.",
         "required": [
           "workspaceId",
           "memberId",
@@ -170243,6 +171027,205 @@
           "not_applicable"
         ]
       },
+      "SamlConnection": {
+        "type": "object",
+        "required": [
+          "revision",
+          "issuer",
+          "emailAttribute",
+          "nameAttribute",
+          "domains",
+          "enforced",
+          "allowIdpInitiated",
+          "recoveryMember"
+        ],
+        "properties": {
+          "allowIdpInitiated": {
+            "type": "boolean"
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "emailAttribute": {
+            "type": "string"
+          },
+          "enforced": {
+            "type": "boolean"
+          },
+          "issuer": {
+            "type": "string"
+          },
+          "nameAttribute": {
+            "type": "string"
+          },
+          "recoveryMember": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "string"
+          },
+          "testedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "SamlPost": {
+        "type": "object",
+        "required": [
+          "SAMLResponse"
+        ],
+        "properties": {
+          "RelayState": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "SAMLResponse": {
+            "type": "string"
+          },
+          "confirm": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "SamlRedirect": {
+        "type": "object",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "access": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Member"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "location": {
+            "type": "string"
+          }
+        }
+      },
+      "SamlSettings": {
+        "type": "object",
+        "required": [
+          "access",
+          "entityId",
+          "acsUrl",
+          "administrators"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "acsUrl": {
+            "type": "string"
+          },
+          "administrators": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Member"
+            }
+          },
+          "connection": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SamlConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "entityId": {
+            "type": "string"
+          }
+        }
+      },
+      "SamlStart": {
+        "type": "object",
+        "required": [
+          "workspaceId"
+        ],
+        "properties": {
+          "returnTo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        }
+      },
+      "SamlUpdate": {
+        "type": "object",
+        "required": [
+          "emailAttribute",
+          "nameAttribute",
+          "domains",
+          "enforced",
+          "allowIdpInitiated",
+          "recoveryMember"
+        ],
+        "properties": {
+          "allowIdpInitiated": {
+            "type": "boolean"
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "emailAttribute": {
+            "type": "string"
+          },
+          "enforced": {
+            "type": "boolean"
+          },
+          "metadataUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "metadataXml": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nameAttribute": {
+            "type": "string"
+          },
+          "recoveryMember": {
+            "type": "string"
+          },
+          "revision": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
       "SampleEvidence": {
         "type": "string",
         "description": "Whether the product holds the evidence for a sampled row.",
@@ -173658,6 +174641,13 @@
           "memberId"
         ],
         "properties": {
+          "confirmedKeepIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The independent signer's explicit second decision for each unlinked account kept."
+          },
           "memberId": {
             "type": "string"
           },
@@ -176486,12 +177476,27 @@
             },
             "description": "The pasted list; required for a pasted list, absent otherwise."
           },
+          "csv": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "dueOn": {
             "type": "string",
             "format": "date"
           },
           "memberId": {
             "type": "string"
+          },
+          "providers": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
           },
           "requestId": {
             "type": "string"
@@ -177262,6 +178267,24 @@
           },
           "starterControlTitle": {
             "type": "string"
+          }
+        }
+      },
+      "SuggestedLogo": {
+        "type": "object",
+        "description": "A logo the website declares, small enough and of a type the workspace keeps.",
+        "required": [
+          "mediaType",
+          "data"
+        ],
+        "properties": {
+          "data": {
+            "type": "string",
+            "description": "The image, base64 encoded, for the administrator to see and upload if they keep it."
+          },
+          "mediaType": {
+            "type": "string",
+            "description": "`image/png`, `image/jpeg` or `image/webp`, decided from the image's leading bytes."
           }
         }
       },
@@ -187336,6 +188359,74 @@
           "soc2_type2",
           "pci_dss"
         ]
+      },
+      "WebsiteProfile": {
+        "type": "object",
+        "description": "Suggestions for the administrator to confirm. Every field may be missing.",
+        "required": [
+          "name",
+          "description",
+          "markets",
+          "logo"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logo": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SuggestedLogo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "markets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Markets the page's languages and domain point to: `eu`, `uk`, `us` or `tr`."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "WebsiteProfileRead": {
+        "type": "object",
+        "required": [
+          "profile",
+          "problem"
+        ],
+        "properties": {
+          "problem": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why there are no suggestions: `refused` (not a public https website) or `unreachable`."
+          },
+          "profile": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WebsiteProfile",
+                "description": "The suggestions, or null when the website could not be read."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "WindowReplyBody": {
         "oneOf": [

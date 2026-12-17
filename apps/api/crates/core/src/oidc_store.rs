@@ -520,12 +520,72 @@ mod tests {
             preview_credentials_valid(&pool, &session_digest, &code_digest).await,
             (true, true)
         );
+        // A stale preview process must honor the deployment policy in the database.
+        let saml_workspace = crate::access::random_token().unwrap();
+        seed_workspace_member(&pool, &saml_workspace, "saml-user").await;
+        sqlx::query(
+            "INSERT INTO workspace_saml
+                (workspace_id,revision,metadata_xml,email_attribute,name_attribute,domains,enforced,tested_at,recovery_member)
+             VALUES ($1,'rev','unused','email','name',ARRAY['example.org'],false,now(),'saml-user')",
+        )
+        .bind(&saml_workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let saml_state = crate::AppState {
+            pool: pool.clone(),
+            evidence_store: None,
+            access: crate::access::AccessPolicy::new("http://127.0.0.1:3000", false, false)
+                .unwrap(),
+            oidc: None,
+            github: None,
+        };
+        let saml_token = crate::access::random_token().unwrap();
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            axum::http::header::COOKIE,
+            format!("oc_loopback_session={saml_token}").parse().unwrap(),
+        );
+        sqlx::query(
+            "INSERT INTO sessions (digest,workspace_id,member_id,authentication_method,saml_revision)
+             VALUES ($1,$2,'saml-user','saml','rev:1')",
+        )
+        .bind(crate::access::digest_token(&saml_token).unwrap().as_slice())
+        .bind(&saml_workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+        assert!(
+            crate::access::session_owner(&saml_state, &headers)
+                .await
+                .is_some()
+        );
         let fingerprint = [1; 32];
         let generation = activate_policy(&pool, Some(&fingerprint), false)
             .await
             .unwrap()
             .unwrap();
         assert_eq!(generation, 2);
+        assert!(
+            crate::access::session_owner(&saml_state, &headers)
+                .await
+                .is_none()
+        );
+        // Even a matching generation cannot waive the required OIDC issuer and ACR.
+        assert_eq!(
+            sqlx::query("UPDATE sessions SET saml_revision='rev:2' WHERE workspace_id=$1")
+                .bind(&saml_workspace)
+                .execute(&pool)
+                .await
+                .unwrap()
+                .rows_affected(),
+            1
+        );
+        assert!(
+            crate::access::session_owner(&saml_state, &headers)
+                .await
+                .is_none()
+        );
         assert_eq!(invalidation_events(&pool).await, 1);
         let mut denied = pool.begin().await.unwrap();
         assert!(!require_preview_policy(&mut denied).await.unwrap());
@@ -618,6 +678,12 @@ mod tests {
         seed_preview_credentials(&pool).await;
         let preview = activate_policy(&pool, None, true).await.unwrap().unwrap();
         assert_eq!(preview, generation + 1);
+        // Removing OIDC does not revive a session from an earlier generation.
+        assert!(
+            crate::access::session_owner(&saml_state, &headers)
+                .await
+                .is_none()
+        );
         assert_eq!(invalidation_events(&pool).await, 2);
         assert_eq!(
             preview_credentials_valid(&pool, &session_digest, &code_digest).await,
@@ -672,6 +738,8 @@ mod tests {
             preview_credentials_valid(&pool, &session_digest, &code_digest).await,
             (false, false)
         );
+
+        crate::access::saml::tests::check_break_glass_enforcement(&pool).await;
     }
 
     #[tokio::test]

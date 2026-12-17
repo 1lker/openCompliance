@@ -1305,6 +1305,19 @@ fn private_key() -> Vec<u8> {
     crate::test_support::rsa_private_key_pem().to_vec()
 }
 
+/// A paged organization for testing the integrity of frozen access-review accounts.
+pub(crate) async fn review_connection(
+    workspace: &str,
+) -> (Connection, tokio::task::JoinHandle<()>) {
+    let source = Synthetic::new(&ALL);
+    source.with(|github| github.outside_collaborators[0].2 = "disabled");
+    let (transport, credentials, server) = serve(&source).await;
+    (
+        Connection::fixture_without_repository(workspace.to_owned(), credentials, transport),
+        server,
+    )
+}
+
 async fn serve(
     source: &Synthetic,
 ) -> (GitHubTransport, AppCredentials, tokio::task::JoinHandle<()>) {

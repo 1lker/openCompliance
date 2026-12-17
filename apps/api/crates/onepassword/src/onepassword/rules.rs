@@ -1991,8 +1991,19 @@ fn person_observation(
     } else {
         String::new()
     };
+    let key = if person.hr_status == HrStatus::Leaver {
+        let order = match person.standing {
+            PersonStanding::LeaverActiveAfterGrace => 0,
+            PersonStanding::LeaverWithinGrace => 2,
+            PersonStanding::LeaverNoAccount | PersonStanding::LeaverSuspended => 3,
+            _ => 1,
+        };
+        leavers::leaver_key(order, &person.person_id)
+    } else {
+        format!("person-{}", person.person_id.trim())
+    };
     Observation {
-        key: format!("person-{}", person.person_id.trim()),
+        key,
         label: format!("Person {who}"),
         detail: format!(
             "HR status {:?}; matched {vault}. {}{events_text}",

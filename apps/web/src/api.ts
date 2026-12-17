@@ -498,7 +498,7 @@ export async function loadAuthentication(signal?: AbortSignal): Promise<boolean>
 }
 
 /** How this deployment signs people in, and its one workspace's ID when identity sign-in can name it. */
-export type SignInOptions = { oidc: boolean; workspaceId: string | null };
+export type SignInOptions = { oidc: boolean; saml: boolean; workspaceId: string | null };
 
 export async function loadSignInOptions(signal?: AbortSignal): Promise<SignInOptions> {
   const response = await fetch("/api/authentication", { signal, cache: "no-store" });
@@ -511,7 +511,20 @@ export async function loadSignInOptions(signal?: AbortSignal): Promise<SignInOpt
   const workspaceId = typeof configuration.workspaceId === "string" && configuration.workspaceId.trim()
     ? configuration.workspaceId
     : null;
-  return { oidc: configuration.oidc, workspaceId };
+  return { oidc: configuration.oidc, saml: configuration.saml === true, workspaceId };
+}
+
+export async function startSaml(input: components["schemas"]["SamlStart"], signal: AbortSignal) {
+  const response = await fetch("/api/saml/start", {
+    method: "POST", headers: { "Content-Type": "application/json" }, signal, body: JSON.stringify(input),
+  });
+  if (response.status === 429) throw createSignInThrottledError(response.headers.get("Retry-After"), response.headers.get("Date"));
+  if (!response.ok) throw new ApiError(response.status);
+  const data: unknown = await response.json();
+  if (!isRecord(data) || typeof data.location !== "string" || new URL(data.location).protocol !== "https:") {
+    throw new Error("Invalid sign-in address");
+  }
+  window.location.assign(data.location);
 }
 
 export async function changeSession(code?: string): Promise<void> {
