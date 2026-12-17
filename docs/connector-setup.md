@@ -12,10 +12,10 @@ Every connector can be connected from its own page. An administrator opens the c
 
 - seals each key, token, password or private key with the [server encryption secret](self-hosting.md) and keeps it in the database; the browser never gets it back, and the form says only that one is saved;
 - fills in the connector's workspace setting with the administrator's workspace;
-- writes each key to a file only the app's own user can read, under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` (by default a directory under the system temporary directory), and points the connector's `_FILE` setting at it;
+- writes each key to a file only the app's own user can read, under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` (by default a directory under the system temporary directory; `compose.yaml` does not pass this setting, because another directory needs its own mount), and points the connector's `_FILE` setting at it;
 - loads its connectors again, without a restart. If it refuses the settings, the connector's page says why.
 
-A setting the server's environment sets (for example in `.env` or `settings.env`) keeps that value and cannot be changed in the app. Saving keys needs the server encryption secret; the cloud installer always sets one. Connectors no longer need shared sign-in to start, on a server set up either way; [shared sign-in with OIDC and MFA](sign-in-and-access.md#shared-sign-in-with-oidc) is still recommended for the administrators who connect them. The public demo refuses connectors. 
+A setting the server's environment sets (for example in `.env` or `settings.env`) keeps that value and cannot be changed in the app. Saving keys needs the server encryption secret; the cloud installer always sets one. Connectors no longer need shared sign-in to start, on a server set up either way, and an administrator can run them by hand; [shared sign-in with OIDC and MFA](sign-in-and-access.md#shared-sign-in-with-oidc) is still recommended for the administrators who connect them. Scheduled GitHub and Google Workspace collection runs only with shared sign-in (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings), and `check-deployment` without `--live` reports a connector set in the server's environment as failed until then. The public demo refuses connectors. 
 
 An administrator can also **Turn off** any connector. Its settings then read as unset, whether they were saved in the app or set in the environment, and its tests stop running until it is turned on again. Saving settings, turning a connector off and turning it on are recorded in **Activity**.
 
@@ -29,7 +29,7 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
 
 ### Before either connector
 
-1. Set up [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](self-hosting.md#run-shared-deployments-over-https). Put those settings in `.env`.
+1. Set up [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](self-hosting.md#run-shared-deployments-over-https). Put those settings in `.env`. Connectors also start with invitation-link sign-in, and an administrator can run them by hand. Scheduled GitHub and Google Workspace collection runs only with shared sign-in (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings), and `check-deployment` without `--live` reports a connector set in the server's environment as failed until then.
 2. Start Open Compliance (`docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d`), link your identity as an operator of the `default` workspace with `link-oidc-identity`, and sign in.
 3. Add at least one system to **Program scope**: every repository you collect is mapped to a scope entry.
 4. Open **Connectors**. GitHub and Google Workspace both read **Not connected**.
