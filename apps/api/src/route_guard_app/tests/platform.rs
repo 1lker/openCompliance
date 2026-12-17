@@ -2,6 +2,23 @@
 use super::*;
 use open_compliance_core::{platform::Platform, signin_throttle::Settings};
 
+#[derive(Default)]
+pub(super) struct Mailbox(pub(super) std::sync::Mutex<Vec<(String, String, String)>>);
+impl open_compliance_core::outbound_mail::OutboundMail for Mailbox {
+    fn send<'a>(
+        &'a self,
+        to: &'a str,
+        subject: String,
+        body: String,
+        _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
+    ) -> open_compliance_core::outbound_mail::MailFuture<'a> {
+        Box::pin(async move {
+            self.0.lock().unwrap().push((to.to_owned(), subject, body));
+            Ok(())
+        })
+    }
+}
+
 const ROOT: &str = "/api/platform/v1/workspaces";
 const QUEUE: &str = "/api/platform/v1/signup-requests";
 
@@ -146,6 +163,9 @@ pub(super) async fn exercise(pool: &PgPool) {
             .status()
     };
     assert_eq!(session().await, S::OK);
+    let waiting = crate::members::codes::issue_code(pool, &id, "waiting", Role::Operator, None)
+        .await
+        .unwrap();
     let other_cookie = sign_in(pool, &app, &other, Role::Operator).await;
     signed_document(pool, &id).await;
     signed_document(pool, &other).await;
@@ -156,7 +176,7 @@ pub(super) async fn exercise(pool: &PgPool) {
         .iter()
         .find(|r| r["id"] == id)
         .unwrap();
-    assert_eq!(row["members"], 1);
+    assert_eq!(row["members"], 2);
     assert_eq!(row.as_object().unwrap().len(), 6);
     let path = format!("{ROOT}/{id}");
     let first = format!("{path}/service-accounts");
@@ -185,6 +205,18 @@ pub(super) async fn exercise(pool: &PgPool) {
     )
     .await;
     assert_eq!(session().await, S::UNAUTHORIZED);
+    let refused = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"code":waiting}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), S::UNAUTHORIZED);
     send(
         &app,
         "GET",
@@ -271,4 +303,33 @@ pub(super) async fn exercise(pool: &PgPool) {
         S::NOT_FOUND,
     )
     .await;
+
+    let mailbox = std::sync::Arc::new(Mailbox::default());
+    let mailer: open_compliance_core::outbound_mail::Mailer = mailbox.clone();
+    let sending = app.clone().layer(axum::Extension(mailer));
+    let address = format!("{}@example.org", &request[..16]);
+    sqlx::query("INSERT INTO company_signup_requests(id,company,administrator,email,confirmed_at,expires_at)
+        VALUES($1,'Confirmed','Owner',$2,now(),now()+interval '1 day')").bind(&request).bind(&address).execute(pool).await.unwrap();
+    let approve = format!("{QUEUE}/{request}/approve");
+    send(&sending, "POST", &approve, &key, Value::Null, S::NO_CONTENT).await;
+    send(&sending, "POST", &approve, &key, Value::Null, S::NOT_FOUND).await;
+    {
+        let delivered = mailbox.0.lock().unwrap();
+        assert_eq!(delivered.len(), 1);
+        assert_eq!(delivered[0].0, address);
+        assert!(delivered[0].2.contains(&format!("{ORIGIN}/#code=")));
+    }
+    for _ in 0..61 {
+        let response = app
+            .clone()
+            .oneshot(Request::get(QUEUE).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        if response.status() == S::TOO_MANY_REQUESTS {
+            assert!(response.headers().contains_key(header::RETRY_AFTER));
+            return;
+        }
+        assert_eq!(response.status(), S::UNAUTHORIZED);
+    }
+    panic!("platform attempts were not limited");
 }

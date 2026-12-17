@@ -385,6 +385,16 @@ pub async fn start(
         return Err(errors::invalid());
     }
 
+    if state.access.multi_workspace {
+        let mut conn = state
+            .pool
+            .acquire()
+            .await
+            .map_err(errors::database_unavailable)?;
+        open_compliance_core::platform::require_active(&mut conn, &workspace_id)
+            .await
+            .map_err(|_| failed())?;
+    }
     let mut attempt = provider.begin();
     let return_to = payload
         .return_to

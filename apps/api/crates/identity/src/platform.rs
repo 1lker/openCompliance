@@ -181,7 +181,7 @@ async fn target(conn: &mut PgConnection, call: &Call, id: &str) -> Result<(), Ap
     Ok(())
 }
 
-#[utoipa::path(post,path="/api/platform/v1/workspaces",request_body=PlatformWorkspaceInput,responses((status=201,body=PlatformInvitation),(status=400,description="Invalid workspace or administrator"),(status=409,description="ID unavailable")))]
+#[utoipa::path(post,path="/api/platform/v1/workspaces",operation_id="createPlatformWorkspace",request_body=PlatformWorkspaceInput,responses((status=201,body=PlatformInvitation),(status=400,description="Invalid workspace or administrator"),(status=409,description="ID unavailable")))]
 pub async fn create(
     State(state): State<AppState>,
     Extension(call): Extension<Call>,
@@ -194,7 +194,7 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(invitation)))
 }
 
-#[utoipa::path(get,path="/api/platform/v1/workspaces",responses((status=200,body=Vec<PlatformUsage>)))]
+#[utoipa::path(get,path="/api/platform/v1/workspaces",operation_id="listPlatformWorkspaces",responses((status=200,body=Vec<PlatformUsage>)))]
 pub async fn list(
     State(state): State<AppState>,
     Extension(_call): Extension<Call>,
@@ -223,7 +223,7 @@ async fn lock(
     Ok((tx, suspended))
 }
 
-#[utoipa::path(post,path="/api/platform/v1/workspaces/{id}/suspend",params(("id"=String,Path)),responses((status=204,description="Suspended")))]
+#[utoipa::path(post,path="/api/platform/v1/workspaces/{id}/suspend",operation_id="suspendPlatformWorkspace",params(("id"=String,Path)),responses((status=204,description="Suspended")))]
 pub async fn suspend(
     State(state): State<AppState>,
     Extension(_call): Extension<Call>,
@@ -241,7 +241,7 @@ pub async fn suspend(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(post,path="/api/platform/v1/workspaces/{id}/resume",params(("id"=String,Path)),responses((status=204,description="Active, previous sessions stay closed")))]
+#[utoipa::path(post,path="/api/platform/v1/workspaces/{id}/resume",operation_id="resumePlatformWorkspace",params(("id"=String,Path)),responses((status=204,description="Active, previous sessions stay closed")))]
 pub async fn resume(
     State(state): State<AppState>,
     Extension(_call): Extension<Call>,
@@ -258,13 +258,26 @@ pub async fn resume(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(delete,path="/api/platform/v1/workspaces/{id}",params(("id"=String,Path)),responses((status=204,description="Permanently deleted"),(status=409,description="Requires 30 continuous days suspended and no active legal hold")))]
+#[utoipa::path(delete,path="/api/platform/v1/workspaces/{id}",operation_id="deletePlatformWorkspace",params(("id"=String,Path)),responses((status=204,description="Permanently deleted"),(status=409,description="Requires 30 continuous days suspended and no active legal hold")))]
 pub async fn delete(
     State(state): State<AppState>,
     Extension(call): Extension<Call>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, AppError> {
     let (mut tx, _) = lock(&state, &id).await?;
+    let candidates: Vec<String> = if state.evidence_store.is_some() {
+        sqlx::query_scalar(
+            "SELECT artifact_digest FROM github_change_captures WHERE workspace_id=$1 AND artifact_digest IS NOT NULL
+             UNION SELECT content_digest FROM evidence_document_versions WHERE workspace_id=$1 AND content_digest IS NOT NULL
+             UNION SELECT content_digest FROM external_finding_report_files WHERE workspace_id=$1
+             UNION SELECT content_digest FROM training_material_files WHERE workspace_id=$1
+             UNION SELECT content_digest FROM record_comment_files WHERE workspace_id=$1
+             UNION SELECT source_sha256 FROM prowler_scan_imports WHERE workspace_id=$1
+             UNION SELECT redacted_content_digest FROM evidence_redactions WHERE workspace_id=$1 AND redacted_content_digest IS NOT NULL",
+        ).bind(&id).fetch_all(&mut *tx).await.map_err(db)?
+    } else {
+        Vec::new()
+    };
     activity(&mut tx, &id, "platform_workspace_deleted").await?;
     if !sqlx::query_scalar::<_, bool>("SELECT delete_suspended_workspace($1,$2)")
         .bind(&id)
@@ -281,10 +294,16 @@ pub async fn delete(
         .await
         .map_err(db)?;
     tx.commit().await.map_err(db)?;
+    open_compliance_core::evidence_store::cleanup_unreferenced_blobs(
+        &state.pool,
+        state.evidence_store.as_ref(),
+        &candidates,
+    )
+    .await;
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(post,path="/api/platform/v1/workspaces/{id}/service-accounts",params(("id"=String,Path)),responses((status=201,body=FirstServiceToken),(status=409,description="Suspended or already provisioned")))]
+#[utoipa::path(post,path="/api/platform/v1/workspaces/{id}/service-accounts",operation_id="issueFirstServiceAccount",params(("id"=String,Path)),responses((status=201,body=FirstServiceToken),(status=409,description="Suspended or already provisioned")))]
 pub async fn first_service(
     State(state): State<AppState>,
     Extension(_call): Extension<Call>,
@@ -301,7 +320,7 @@ pub async fn first_service(
     let (token_id,expires_at)=sqlx::query_as::<_,(i64,DateTime<Utc>)>(
         "INSERT INTO api_tokens(workspace_id,public_id,secret_digest,name,scopes,created_by_member_id,expires_at,request_id)
         SELECT $1,$2,$3,'Platform status',ARRAY['read_status','rotate_token'],'system',
-            statement_timestamp()+make_interval(days=>$4),'platform-bootstrap'
+            ((statement_timestamp() AT TIME ZONE 'UTC')::date + $4::integer)::timestamp AT TIME ZONE 'UTC','platform-bootstrap'
         WHERE NOT EXISTS (SELECT 1 FROM service_accounts WHERE workspace_id=$1)
         RETURNING id,expires_at").bind(&id).bind(minted.public_id).bind(minted.secret_digest).bind(days)
         .fetch_optional(&mut *tx).await.map_err(db)?.ok_or_else(conflict)?;
@@ -336,7 +355,7 @@ async fn requests(state: &AppState) -> Result<Transaction<'static, Postgres>, Ap
     Ok(tx)
 }
 
-#[utoipa::path(get,path="/api/platform/v1/signup-requests",responses((status=200,body=Vec<CompanyRequest>)))]
+#[utoipa::path(get,path="/api/platform/v1/signup-requests",operation_id="listCompanyRequests",responses((status=200,body=Vec<CompanyRequest>)))]
 pub async fn pending(
     State(state): State<AppState>,
     Extension(_call): Extension<Call>,
@@ -387,7 +406,7 @@ async fn invite(
     Ok(id)
 }
 
-#[utoipa::path(post,path="/api/platform/v1/signup-requests/{id}/approve",params(("id"=String,Path)),responses((status=204,description="Workspace created and invitation sent")))]
+#[utoipa::path(post,path="/api/platform/v1/signup-requests/{id}/approve",operation_id="approveCompanyRequest",params(("id"=String,Path)),responses((status=204,description="Workspace created and invitation sent")))]
 pub async fn approve(
     State(state): State<AppState>,
     Extension(call): Extension<Call>,
@@ -402,7 +421,7 @@ pub async fn approve(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(post,path="/api/platform/v1/signup-requests/{id}/reject",params(("id"=String,Path)),responses((status=204,description="Request removed")))]
+#[utoipa::path(post,path="/api/platform/v1/signup-requests/{id}/reject",operation_id="rejectCompanyRequest",params(("id"=String,Path)),responses((status=204,description="Request removed")))]
 pub async fn reject(
     State(state): State<AppState>,
     Extension(_call): Extension<Call>,
