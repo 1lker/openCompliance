@@ -87540,6 +87540,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description Workspace created and invitation queued for retry */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Workspace created and invitation sent */
             204: {
                 headers: {
