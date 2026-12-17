@@ -85,6 +85,7 @@
   "recordedByHand": "Elle kaydedildi",
   "id": "{{value}} kimliği",
   "allAssetSources": "Tüm kaynaklar",
+  "manualSystemSource": "Elle eklenen sistem",
   "awsSource": "AWS",
   "otherConnectors": "Diğer bağlayıcılar",
   "awsConnector": "AWS bağlayıcısı",

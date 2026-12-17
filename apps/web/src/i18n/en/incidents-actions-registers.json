@@ -85,6 +85,7 @@
   "recordedByHand": "Recorded by hand",
   "id": "{{value}} ID",
   "allAssetSources": "All sources",
+  "manualSystemSource": "Manual system",
   "awsSource": "AWS",
   "otherConnectors": "Other connectors",
   "awsConnector": "AWS connector",

@@ -227,7 +227,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
   const showFilters = filtered || route.page > 1 || Boolean(page && page.counts.total + page.matching > 0);
 
   function sourceFacts(asset: Asset) {
-    if (asset.provider !== "aws") return [assetKindText(asset), !asset.provider && t("recordedByHand")];
+    if (asset.provider !== "aws") return [asset.provider ? assetKindText(asset) : t("manualSystemSource")];
     const { service, region, ownerTag, ownerTagUnreadable }: Record<string, unknown> = asset.details;
     const type = service === "RDS cluster" ? inventory("awsInventory.cluster") : service;
     return [
@@ -256,11 +256,13 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       return (
         <RowSummary
           columns={[
-            { key: "source", size: "date", content: source },
-            { key: "region", size: "person", content: region },
-            ...(hasAws ? [{ key: "tag", size: "time" as const, content: tag }] : []),
-            { key: "owner", size: "short", content: asset.provider === "aws" && !asset.owner ? t("noOwner") : owner },
-            { key: "scope", size: "text", content: scope },
+            { key: "source", size: hasAws ? "date" : "time", content: source },
+            ...(hasAws ? [
+              { key: "region", size: "person" as const, content: region },
+              { key: "tag", size: "time" as const, content: tag },
+            ] : []),
+            { key: "owner", size: hasAws ? "short" : "text", content: asset.provider === "aws" && !asset.owner ? t("noOwner") : owner },
+            { key: "scope", size: hasAws ? "text" : "time", content: scope },
             { key: "date", size: "date", content: <RowDate asset={asset} /> },
           ]}
           title={asset.provider === "aws" ? <Mark inline kind="connector" id="aws">{title}</Mark> : title}
