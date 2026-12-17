@@ -2022,8 +2022,6 @@ async fn load_public(
         return Ok(None);
     };
     let logo_url = logo_updated_at.map(|at| branding::logo_path(&slug, at));
-    // Without a favicon of its own the page takes the icon made from the logo.
-    let logo_favicon_url = logo_updated_at.map(|at| branding::logo_favicon_path(&slug, at));
 
     #[derive(FromRow)]
     struct PublicSettings {
@@ -2060,6 +2058,20 @@ async fn load_public(
         .as_ref()
         .is_some_and(|row| row.questionnaire_uploads_enabled);
     let indexing_enabled = settings_row.as_ref().is_none_or(|row| row.indexing_enabled);
+    // Without a favicon of its own the page takes the icon made from the logo. A logo that cannot
+    // be decoded makes none, and the page then keeps the product's icon.
+    let own_favicon = settings_row
+        .as_ref()
+        .is_some_and(|row| row.favicon.is_some());
+    let logo_favicon_url = match logo_updated_at {
+        Some(at) if !own_favicon => {
+            open_compliance_core::workspace_logo::tab_icon(&mut tx, &slug, at)
+                .await
+                .map_err(errors::database_unavailable)?
+                .map(|_| branding::logo_favicon_path(&slug, at))
+        }
+        _ => None,
+    };
     let (
         title,
         summary,
@@ -2306,26 +2318,29 @@ pub async fn public_favicon(
         // No favicon is set: the icon made from the workspace's logo, under the same rule as the
         // logo itself (`public_logo`), so a Trust Center that is switched off serves neither.
         None => {
-            let logo: Option<(Vec<u8>, String)> = sqlx::query_as(
-                "SELECT w.logo, w.logo_media_type FROM workspaces w
-                 WHERE w.id = $1 AND w.id <> $2 AND w.logo IS NOT NULL AND w.logo_media_type IS NOT NULL
+            let mut connection = state
+                .pool
+                .acquire()
+                .await
+                .map_err(errors::database_unavailable)?;
+            let updated_at: DateTime<Utc> = sqlx::query_scalar(
+                "SELECT w.logo_updated_at FROM workspaces w
+                 WHERE w.id = $1 AND w.id <> $2 AND w.logo_updated_at IS NOT NULL
                    AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
                                    WHERE s.workspace_id = w.id AND NOT s.public_visible)",
             )
             .bind(&slug)
             .bind(access::DEMO_WORKSPACE)
-            .fetch_optional(&state.pool)
+            .fetch_optional(&mut *connection)
             .await
-            .map_err(errors::database_unavailable)?;
-            let (logo, media_type) = logo.ok_or_else(not_found)?;
-            let icon = tokio::task::spawn_blocking(move || {
-                open_compliance_core::workspace_logo::tab_icon_png(&logo, &media_type)
-            })
-            .await
-            .ok()
-            .flatten()
+            .map_err(errors::database_unavailable)?
             .ok_or_else(not_found)?;
-            (icon, "image/png".to_owned())
+            let icon =
+                open_compliance_core::workspace_logo::tab_icon(&mut connection, &slug, updated_at)
+                    .await
+                    .map_err(errors::database_unavailable)?
+                    .ok_or_else(not_found)?;
+            (icon.to_vec(), "image/png".to_owned())
         }
     };
     let mut response = Response::new(axum::body::Body::from(bytes));

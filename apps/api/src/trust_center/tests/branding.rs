@@ -149,6 +149,16 @@ async fn accent_favicon_and_questions_are_saved_and_shown_publicly() {
         let (status, _, body) = send_raw(&fx.app, Method::GET, &address, None, None).await;
         assert_eq!((status, &body), (StatusCode::NOT_FOUND, &missing));
     }
+    // A logo the server cannot decode makes no icon, so the page keeps the product's own.
+    sqlx::query("UPDATE workspaces SET logo = $2, logo_updated_at = now() WHERE id = $1")
+        .bind(&fx.workspace)
+        .bind(&LOGO[..20])
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+    let page = public_page(&fx).await;
+    assert!(page["logoUrl"].is_string());
+    assert!(page["faviconUrl"].is_null(), "{page}");
     let (status, body) = settings(&fx, json!({ "publicVisible": false })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
     for address in [&logo_url, &logo_icon_url] {

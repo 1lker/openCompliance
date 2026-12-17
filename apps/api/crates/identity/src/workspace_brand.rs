@@ -253,15 +253,19 @@ pub async fn read_favicon(
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let logo = open_compliance_core::workspace_logo::load(&mut tx, &member.workspace_id)
-        .await
-        .map_err(errors::database_unavailable)?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    let icon = logo
-        .ok_or_else(errors::not_found)?
-        .tab_icon()
-        .await
+    let logo = read_brand(&mut tx, &member.workspace_id)
+        .await?
+        .logo
         .ok_or_else(errors::not_found)?;
+    let icon = open_compliance_core::workspace_logo::tab_icon(
+        &mut tx,
+        &member.workspace_id,
+        logo.updated_at,
+    )
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::OK,
         [
@@ -276,7 +280,7 @@ pub async fn read_favicon(
                 HeaderValue::from_static("default-src 'none'; sandbox"),
             ),
         ],
-        icon,
+        icon.to_vec(),
     )
         .into_response())
 }

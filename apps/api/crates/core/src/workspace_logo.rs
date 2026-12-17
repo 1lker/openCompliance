@@ -6,8 +6,9 @@
 //! the limits counts as no logo, and the email or PDF is then exactly what a workspace without a
 //! logo gets.
 
-use std::io::Cursor;
+use std::{collections::VecDeque, io::Cursor, sync::Arc};
 
+use chrono::{DateTime, Utc};
 use image::{ImageFormat, ImageReader, Limits, imageops::FilterType};
 
 /// The widest and tallest uploaded picture the server decodes, in pixels.
@@ -20,6 +21,16 @@ const PRINT_MAX_HEIGHT: u32 = 144;
 /// The side of the square browser tab icon made from the logo, in pixels: twice the 32 px a
 /// high-density tab shows.
 const TAB_ICON_SIDE: u32 = 64;
+/// The tab icons kept in memory, one per workspace: a few kilobytes each.
+const TAB_ICONS_KEPT: usize = 64;
+
+/// A finished tab icon; `None` for a logo that cannot be decoded.
+type TabIcon = Option<Arc<[u8]>>;
+
+/// The finished tab icons by workspace and the time its logo was uploaded, newest last. Anyone can
+/// ask for a public icon, so each logo is decoded once, and the lock lets one decode run at a time.
+static TAB_ICONS: tokio::sync::Mutex<VecDeque<(String, DateTime<Utc>, TabIcon)>> =
+    tokio::sync::Mutex::const_new(VecDeque::new());
 
 /// A workspace's logo, decoded and scaled down for print.
 #[derive(Clone)]
@@ -51,7 +62,7 @@ fn decode_upload(bytes: &[u8], media_type: &str) -> Option<image::DynamicImage> 
 /// The browser tab icon made from an uploaded logo: a square PNG with the whole logo centred in
 /// it and nothing around it, so a wide logo is not stretched. `None` when the file cannot be
 /// decoded within the limits. It decodes on the calling thread: call it from a blocking task.
-pub fn tab_icon_png(bytes: &[u8], media_type: &str) -> Option<Vec<u8>> {
+fn tab_icon_png(bytes: &[u8], media_type: &str) -> Option<Vec<u8>> {
     let logo = decode_upload(bytes, media_type)?
         .resize(TAB_ICON_SIDE, TAB_ICON_SIDE, FilterType::Lanczos3)
         .into_rgba8();
@@ -138,14 +149,6 @@ impl StoredLogo {
         })
     }
 
-    /// The browser tab icon made from the logo ([`tab_icon_png`]), away from the request threads.
-    pub async fn tab_icon(self) -> Option<Vec<u8>> {
-        tokio::task::spawn_blocking(move || tab_icon_png(&self.bytes, &self.media_type))
-            .await
-            .ok()
-            .flatten()
-    }
-
     /// [`StoredLogo::decode`] away from the request threads.
     pub async fn print(self) -> Option<PrintLogo> {
         tokio::task::spawn_blocking(move || self.decode())
@@ -174,4 +177,48 @@ pub async fn load(
         media_type,
         workspace_name: workspace_name.filter(|name| !name.trim().is_empty()),
     }))
+}
+
+/// The browser tab icon of `workspace`, made from the logo uploaded at `updated_at`, or `None` when
+/// that logo is gone or cannot be decoded. The caller has already established that the reader may
+/// see this workspace's logo. It takes the caller's connection rather than one of its own, so
+/// requests that wait for their turn never wait for the pool as well.
+pub async fn tab_icon(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    updated_at: DateTime<Utc>,
+) -> Result<TabIcon, sqlx::Error> {
+    let mut icons = TAB_ICONS.lock().await;
+    if let Some((_, _, icon)) = icons
+        .iter()
+        .find(|(owner, at, _)| owner == workspace && *at == updated_at)
+    {
+        return Ok(icon.clone());
+    }
+    let logo = sqlx::query_as::<_, (Vec<u8>, String)>(
+        "SELECT logo, logo_media_type FROM workspaces
+          WHERE id = $1 AND logo_updated_at = $2
+            AND logo IS NOT NULL AND logo_media_type IS NOT NULL",
+    )
+    .bind(workspace)
+    .bind(updated_at)
+    .fetch_optional(connection)
+    .await?;
+    let Some((bytes, media_type)) = logo else {
+        return Ok(None);
+    };
+    let owner = workspace.to_owned();
+    // The lock goes with the work: a reader who leaves does not let a second decode start.
+    Ok(tokio::task::spawn_blocking(move || {
+        let icon: TabIcon = tab_icon_png(&bytes, &media_type).map(Arc::from);
+        icons.retain(|(kept, _, _)| *kept != owner);
+        if icons.len() >= TAB_ICONS_KEPT {
+            icons.pop_front();
+        }
+        icons.push_back((owner, updated_at, icon.clone()));
+        icon
+    })
+    .await
+    .ok()
+    .flatten())
 }
