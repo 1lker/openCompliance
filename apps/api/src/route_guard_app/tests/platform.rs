@@ -96,6 +96,7 @@ pub(super) async fn exercise(pool: &PgPool) {
     let mut deployment = state(pool.clone());
     deployment.access.approval_example = false;
     deployment.access.multi_workspace = false;
+    deployment.access.signup_open = false;
     let single = crate::app(deployment.clone(), Path::new("unused"));
     let key = access::random_token().unwrap();
     let missing = send(
@@ -361,7 +362,7 @@ pub(super) async fn exercise(pool: &PgPool) {
     let sending = app.clone().layer(axum::Extension(mailer));
     let address = format!("{}@example.org", &request[..16]);
     sqlx::query("INSERT INTO company_signup_requests(id,company,administrator,email,confirmed_at,expires_at)
-        VALUES($1,'Confirmed','Owner',$2,now(),now()+interval '1 day')").bind(&request).bind(&address).execute(pool).await.unwrap();
+        VALUES($1,$1,'Owner',$2,now(),now()+interval '1 day')").bind(&request).bind(&address).execute(pool).await.unwrap();
     let approve = format!("{QUEUE}/{request}/approve");
     send(&sending, "POST", &approve, &key, Value::Null, S::NO_CONTENT).await;
     send(&sending, "POST", &approve, &key, Value::Null, S::NOT_FOUND).await;

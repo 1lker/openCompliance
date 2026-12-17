@@ -127,9 +127,9 @@ test("shows real check totals and links directly to recent evidence", async ({ p
   const failedLink = checkResults.getByRole("link", { name: "Failed: 2 of 6 checks", exact: true });
   const insufficientLink = checkResults.getByRole("link", { name: "Insufficient evidence: 3 of 6 checks", exact: true });
   const passedLink = checkResults.getByRole("link", { name: "Passed: 1 of 6 checks", exact: true });
-  await expect(failedLink).toHaveAttribute("href", `${evidencePath}?result=failed`);
-  await expect(insufficientLink).toHaveAttribute("href", `${evidencePath}?result=insufficient_evidence`);
-  await expect(passedLink).toHaveAttribute("href", `${evidencePath}?result=passed`);
+  await expect(failedLink).toHaveAttribute("href", `${evidencePath}?result=failed&runs=latest`);
+  await expect(insufficientLink).toHaveAttribute("href", `${evidencePath}?result=insufficient_evidence&runs=latest`);
+  await expect(passedLink).toHaveAttribute("href", `${evidencePath}?result=passed&runs=latest`);
 
   const recentChecks = page.getByRole("region", { name: "Recent checks", exact: true });
   await expect(recentChecks.getByRole("listitem")).toHaveCount(5);

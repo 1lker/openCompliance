@@ -112,6 +112,11 @@ fn deployment_diagnostics_report_only_static_states_without_provider_discovery()
         let (_, report) = check(None, &settings);
         assert_eq!(report["workspaceSignup"], signup);
         assert_eq!(report["deploymentValid"], true);
+        for (value, valid) in [("12", true), ("0", false), ("-1", false), ("many", false)] {
+            let mut limited = settings.clone();
+            limited.push(("OPEN_COMPLIANCE_SIGNUP_CONFIRMATION_EMAILS_PER_HOUR", value));
+            assert_eq!(check(None, &limited).1["deploymentValid"], valid);
+        }
         assert!(!report.to_string().contains(&material));
     }
     fs::write(&file, "k".repeat(31)).unwrap();

@@ -1,3 +1,5 @@
+import { embeddedHref } from "../../routes/embedded";
+import { useShellPageContext } from "./PageContext";
 import { useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { LinkProvider } from "@astryxdesign/core/Link";
 import { useSideNavRenderMode } from "@astryxdesign/core/SideNav";
@@ -77,6 +79,12 @@ function NavigationLink({ onClick, to: _to, ref, ...props }: NavigationLinkProps
     if (!inMobileNav) return;
     afterClickHandled(event, closeMobileNav);
   };
+  const shell = useShellPageContext();
+  if (shell?.embedded && props.href && !props.download && !props.href.startsWith("#")) {
+    const href = embeddedHref(props.href);
+    if (!href) return null;
+    return <a {...props} href={href} target="_self" ref={ref} onClick={handleClick} />;
+  }
   return <a {...props} ref={ref} onClick={handleClick} />;
 }
 

@@ -11517,6 +11517,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["companySignupPolicy"];
+        put?: never;
+        post: operations["submitCompanySignup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/signup/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirmCompanySignup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/starter-controls": {
         parameters: {
             query?: never;
@@ -17719,7 +17751,8 @@ export interface components {
             passed: number;
             /**
              * Format: int64
-             * @description Every check, whatever its result, not applicable included.
+             * @description Every current check, whatever its result, not applicable included: the latest run of
+             *     each rule on each target, and every self-reported check. Earlier runs are not counted.
              */
             total: number;
         };
@@ -18011,13 +18044,28 @@ export interface components {
          * @enum {string}
          */
         CommitmentIcon: "shield" | "lock" | "key" | "eye" | "server" | "database" | "cloud" | "code" | "bug" | "people" | "document" | "monitoring";
+        CompanyConfirmation: {
+            token: string;
+        };
         CompanyRequest: {
             administrator: string;
             company: string;
+            /** Format: date-time */
+            confirmedAt?: string | null;
             email: string;
             /** Format: date-time */
             expiresAt: string;
             id: string;
+            /** @description Another pending request or a signed-in administrator uses this address. */
+            possibleDuplicate: boolean;
+        };
+        CompanySignup: {
+            company: string;
+            email: string;
+            name: string;
+        };
+        CompanySignupPolicy: {
+            approvalRequired: boolean;
         };
         CompensatingControl: {
             controlId: string;
@@ -31799,14 +31847,23 @@ export interface components {
         Overview: {
             access?: components["schemas"]["Member"] | null;
             collectionPause?: components["schemas"]["CollectionPauseNotice"] | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks that failed.
+             */
             failed: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks that lack evidence.
+             */
             insufficientEvidence: number;
             /** Format: date-time */
             latestCheckedAt: string | null;
             nextAuditMilestone?: components["schemas"]["NextAuditMilestone"] | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks that passed.
+             */
             passed: number;
             recentChecks: components["schemas"]["CheckSummary"][];
             /**
@@ -31820,7 +31877,12 @@ export interface components {
              * @description Distinct Google Workspace tenants among checks.
              */
             tenantCount: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks, whatever their result: the latest run of each rule on each target and
+             *     every self-reported check. An earlier run of the same rule on the same target stays on
+             *     Evidence and is not counted here, so the totals do not grow with each scheduled run.
+             */
             total: number;
         };
         /**
@@ -43699,7 +43761,7 @@ export interface components {
             roles: components["schemas"]["CustomRole"][];
         };
         WorkspaceStatus: {
-            /** @description The workspace's checks by their latest recorded result. */
+            /** @description The workspace's current checks by their result. */
             checks: components["schemas"]["CheckTotals"];
         };
         WriteAdHocTask: {
@@ -52504,6 +52566,8 @@ export interface operations {
                 provider?: string;
                 /** @description Repository or target name to keep, ignoring case and surrounding whitespace. */
                 repository?: string;
+                /** @description true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too. */
+                current?: boolean;
                 /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
                 afterCheckedAt?: string;
                 /** @description Copy id from nextCursor. Requires afterCheckedAt. */
@@ -87359,7 +87423,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone */
+            /** @description Totals for the authorized current checks (the latest run of each rule on each target and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -87769,7 +87833,10 @@ export interface operations {
     };
     listCompanyRequests: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Cursor from the preceding page */
+                after?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -87778,11 +87845,20 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    /** @description Cursor for the next page, omitted on the last page */
+                    "X-Next-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyRequest"][];
                 };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description A platform key is required */
             401: {
@@ -104133,6 +104209,146 @@ export interface operations {
             };
         };
     };
+    companySignupPolicy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompanySignupPolicy"];
+                };
+            };
+            /** @description Registration disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request limit reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    submitCompanySignup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanySignup"];
+            };
+        };
+        responses: {
+            /** @description Check your email */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid contact information */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Incorrect origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Registration disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request limit reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Delivery unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    confirmCompanySignup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Confirmation received */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid, expired or consumed link */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Incorrect origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Registration disabled */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Request limit reached */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     listStarterControls: {
         parameters: {
             query?: never;
@@ -109264,7 +109480,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description How many of the token's workspace's checks have each result, and when the latest was checked. Recorded in Activity under the token's name */
+            /** @description How many of the token's workspace's current checks (the latest run of each rule on each target and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name */
             200: {
                 headers: {
                     [name: string]: unknown;

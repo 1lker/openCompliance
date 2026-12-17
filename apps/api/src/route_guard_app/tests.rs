@@ -28,6 +28,7 @@ fn state(pool: PgPool) -> AppState {
     // The approval example's routes exist only in its mode; declare and walk them too.
     access.approval_example = true;
     access.multi_workspace = true;
+    access.signup_open = true;
     AppState {
         pool,
         evidence_store: None,
@@ -1093,7 +1094,18 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 
     saml::check_saml_routes().await;
-    platform::exercise(&pool).await;
+    Box::pin(platform::exercise(&pool)).await;
+    // Isolate the installation-wide mail budget and approval queue from concurrent tests.
+    let url = std::env::var("OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL").unwrap();
+    open_compliance_core::scratch_database::ScratchDatabase::run(
+        &url,
+        "signup_matrix",
+        |db| async move {
+            open_compliance_migrations::MIGRATOR.run(&db).await.unwrap();
+            Box::pin(signup::exercise(&db)).await;
+        },
+    )
+    .await;
 }
 
 async fn capture_pool() -> PgPool {
@@ -1615,6 +1627,12 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/oidc/callback"),
     // Says whether the deployment still needs its first administrator.
     ("GET", "/setup"),
+    // A visitor checks the registration policy before a membership exists.
+    ("GET", "/signup"),
+    // A visitor requests a confirmation email before a workspace exists.
+    ("POST", "/signup"),
+    // A single-use email challenge establishes mailbox control without a session.
+    ("POST", "/signup/confirm"),
     // Creates the first administrator with the one-time code of the setup link the server printed.
     ("POST", "/setup"),
     // Says whether the browser has a session, and why it ended.
@@ -2883,3 +2901,4 @@ fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import
 
 mod platform;
 mod saml;
+mod signup;
