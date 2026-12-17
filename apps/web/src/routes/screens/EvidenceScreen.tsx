@@ -63,6 +63,7 @@ export default function EvidenceScreen() {
     result: evidenceRoute.result,
     provider: evidenceRoute.provider,
     repository: evidenceRoute.repository,
+    latest: evidenceRoute.latest,
   };
   const currentPageKey = pageKey(evidenceRoute);
   const loadedPageKey = session.state.kind === "ready" ? session.state.evidence.pageKey : undefined;

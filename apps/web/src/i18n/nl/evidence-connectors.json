@@ -263,6 +263,8 @@
     "result": "Resultaat",
     "connector": "Connector",
     "filterChecksByResultAndConnector": "Controles filteren op resultaat en connector",
+    "runs": "Runs",
+    "latestRuns": "Alleen laatste run",
     "documents": "Documenten",
     "requests": "Verzoeken",
     "evidenceSections": "Onderdelen van Bewijs",

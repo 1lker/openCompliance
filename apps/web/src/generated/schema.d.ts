@@ -17831,7 +17831,8 @@ export interface components {
             passed: number;
             /**
              * Format: int64
-             * @description Every check, whatever its result, not applicable included.
+             * @description Every current check, whatever its result, not applicable included: the latest run of
+             *     each rule on each target, and every self-reported check. Earlier runs are not counted.
              */
             total: number;
         };
@@ -31936,14 +31937,23 @@ export interface components {
         Overview: {
             access?: components["schemas"]["Member"] | null;
             collectionPause?: components["schemas"]["CollectionPauseNotice"] | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks that failed.
+             */
             failed: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks that lack evidence.
+             */
             insufficientEvidence: number;
             /** Format: date-time */
             latestCheckedAt: string | null;
             nextAuditMilestone?: components["schemas"]["NextAuditMilestone"] | null;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks that passed.
+             */
             passed: number;
             recentChecks: components["schemas"]["CheckSummary"][];
             /**
@@ -31957,7 +31967,12 @@ export interface components {
              * @description Distinct Google Workspace tenants among checks.
              */
             tenantCount: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Current checks, whatever their result: the latest run of each rule on each target and
+             *     every self-reported check. An earlier run of the same rule on the same target stays on
+             *     Evidence and is not counted here, so the totals do not grow with each scheduled run.
+             */
             total: number;
         };
         /**
@@ -43826,7 +43841,7 @@ export interface components {
             roles: components["schemas"]["CustomRole"][];
         };
         WorkspaceStatus: {
-            /** @description The workspace's checks by their latest recorded result. */
+            /** @description The workspace's current checks by their result. */
             checks: components["schemas"]["CheckTotals"];
         };
         WriteAdHocTask: {
@@ -52631,6 +52646,8 @@ export interface operations {
                 provider?: string;
                 /** @description Repository or target name to keep, ignoring case and surrounding whitespace. */
                 repository?: string;
+                /** @description true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too. */
+                current?: boolean;
                 /** @description Copy checkedAt verbatim from nextCursor. Requires afterId. */
                 afterCheckedAt?: string;
                 /** @description Copy id from nextCursor. Requires afterCheckedAt. */
@@ -87555,7 +87572,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone */
+            /** @description Totals for the authorized current checks (the latest run of each rule on each target and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -109730,7 +109747,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description How many of the token's workspace's checks have each result, and when the latest was checked. Recorded in Activity under the token's name */
+            /** @description How many of the token's workspace's current checks (the latest run of each rule on each target and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name */
             200: {
                 headers: {
                     [name: string]: unknown;

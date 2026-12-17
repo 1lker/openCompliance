@@ -14,14 +14,14 @@ const STATUS_READ: &str = "api_token_status_read";
 #[derive(Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspaceStatus {
-    /// The workspace's checks by their latest recorded result.
+    /// The workspace's current checks by their result.
     checks: checks::CheckTotals,
 }
 
 #[utoipa::path(
     get, path = "/api/v1/status", operation_id = "getWorkspaceStatus",
     responses(
-        (status = 200, description = "How many of the token's workspace's checks have each result, and when the latest was checked. Recorded in Activity under the token's name", body = WorkspaceStatus),
+        (status = 200, description = "How many of the token's workspace's current checks (the latest run of each rule on each target and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name", body = WorkspaceStatus),
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 500, description = "Status could not be read", body = ApiError)
     )

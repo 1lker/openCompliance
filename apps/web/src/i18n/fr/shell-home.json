@@ -309,7 +309,6 @@
     "nothingOverdue": "Rien n’est en retard",
     "dueTodayCount": "{{value}} à échéance aujourd’hui",
     "ofTotal": "sur {{total}}",
-    "ofRecordedResults": "sur {{total}} résultats enregistrés",
     "waitingUnit": "en attente",
     "loadingYourWork": "Chargement de votre travail",
     "connections": "Connexions",
