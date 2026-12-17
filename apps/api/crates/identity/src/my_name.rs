@@ -2,7 +2,8 @@
 //! names the people they add, but a member an operator created on the host (`issue-access`) has
 //! no profile, so the app showed them as "Name not set" with no way to change it. Any member
 //! sets their own name here; nobody sets another member's. A member the identity provider
-//! provisions (SCIM) keeps the name the provider sends, and a change is recorded in Activity.
+//! provisions (SCIM) keeps the name the provider sends. A change is recorded in Activity, and the
+//! event keeps the name before and after.
 
 use axum::{
     Json,
@@ -81,6 +82,17 @@ pub async fn set_mine(
     {
         return Err(errors::conflict(ErrorCode::NameManagedByDirectory));
     }
+    // No profile row and a profile with no name both mean there was no name before.
+    let previous = sqlx::query_scalar::<_, Option<String>>(
+        "SELECT display_name FROM workspace_member_profiles
+          WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(&member.member_id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .flatten();
     // The session's own member only: the request names nobody, so it cannot name someone else.
     let changed = sqlx::query(
         "INSERT INTO workspace_member_profiles
@@ -98,13 +110,17 @@ pub async fn set_mine(
     .rows_affected()
         > 0;
     if changed {
-        access::event(
-            &mut tx,
-            &member.workspace_id,
-            &member.member_id,
-            EVENT_NAME_CHANGED,
-            None,
+        // The names before and after stay with the event, so a change can be traced later.
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind, member_name_change)
+             VALUES ($1, $2, $3, jsonb_build_object('previous', $4::text, 'new', $5::text))",
         )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(EVENT_NAME_CHANGED)
+        .bind(&previous)
+        .bind(&display_name)
+        .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
     }
