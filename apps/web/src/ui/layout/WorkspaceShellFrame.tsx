@@ -7,7 +7,6 @@ import { Icon } from "@astryxdesign/core/Icon";
 import { MobileNav } from "@astryxdesign/core/MobileNav";
 import { SideNavRenderContext } from "@astryxdesign/core/SideNav";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
-import { ChevronRight } from "lucide-react";
 import { use, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useIsCompact } from "../breakpoints";
 import {
@@ -21,6 +20,7 @@ import {
 import type { NavIcon } from "../../workspace-nav";
 import "../shell.css";
 import { RecordPanelContext } from "./RecordNavigation";
+import { TopBarTrailSlotContext } from "./TopBarTrail";
 import { AppSidebar, DockModeContext, SidebarTriggerGlyph } from "./AppSidebar";
 
 export type ShellNavItem = {
@@ -241,6 +241,7 @@ export function WorkspaceShellFrame({
       : selectedGroup?.title;
 
   const [recordPanel, setRecordPanel] = useState<HTMLDivElement | null>(null);
+  const [trailSlot, setTrailSlot] = useState<HTMLDivElement | null>(null);
   const sideNav = (
     <AppSidebar
       recordTarget={isCompact ? undefined : setRecordPanel}
@@ -309,14 +310,18 @@ export function WorkspaceShellFrame({
             <span className="oc-inset-crumb-root">{workspaceName}</span>
             {crumb && (
               <>
-                <ChevronRight className="oc-inset-crumb-sep" size={14} strokeWidth={1.75} aria-hidden="true" />
+                <span className="oc-inset-crumb-sep" aria-hidden="true" />
                 <span className="oc-inset-crumb">{crumb}</span>
               </>
             )}
           </nav>
+          {/* The page's own breadcrumb trail (`TopBarTrail`): it follows the workspace's name in place of the section's. */}
+          <div ref={setTrailSlot} className="oc-inset-trail" />
         </header>
         <div className="oc-inset-body">
-          <RecordPanelContext value={recordPanel}>{children}</RecordPanelContext>
+          <TopBarTrailSlotContext value={trailSlot}>
+            <RecordPanelContext value={recordPanel}>{children}</RecordPanelContext>
+          </TopBarTrailSlotContext>
         </div>
         {overlays}
         {hasCommandMenu && (

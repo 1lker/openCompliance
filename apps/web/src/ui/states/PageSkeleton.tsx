@@ -13,6 +13,7 @@ import { Page, type PageType } from "../layout/Page";
 import { useIsInsidePage, useShellPageContext } from "../layout/PageContext";
 import { usePageHostContext } from "../layout/PageHostContext";
 import { PageSlot } from "../layout/PageSlot";
+import { TopBarTrail, useIsTrailInTopBar } from "../layout/TopBarTrail";
 import { WayfindingBreadcrumbs } from "../layout/WayfindingBreadcrumbs";
 import "../ui.css";
 
@@ -158,11 +159,12 @@ const FILTER_CHIP_WIDTHS = ["6.5rem", "5.5rem", "6rem", "5rem", "6.5rem"] as con
  */
 function RecordHeaderSkeleton({ breadcrumbs, isTitleShort = false }: { breadcrumbs?: ReactNode; isTitleShort?: boolean }) {
   const host = usePageHostContext();
+  const isTrailInTopBar = useIsTrailInTopBar();
   return (
     <div className="oc-page-header oc-skeleton-header">
       {breadcrumbs !== undefined ? (
-        <WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={breadcrumbs} />
-      ) : (
+        <TopBarTrail><WayfindingBreadcrumbs areaBreadcrumbs={host?.areaBreadcrumbs} screenBreadcrumbs={breadcrumbs} /></TopBarTrail>
+      ) : isTrailInTopBar ? null : (
         <span className="oc-skeleton-crumbs oc-skeleton-pulse" aria-hidden="true"><Line size="meta" width="8.5rem" /></span>
       )}
       <div className="oc-skeleton-title-row oc-skeleton-pulse" aria-hidden="true">
