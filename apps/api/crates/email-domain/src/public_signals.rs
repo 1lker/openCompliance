@@ -3,24 +3,27 @@
 //! Email domains), the TLS its main website serves, and its `security.txt` file (RFC 9116).
 //!
 //! Nothing here needs credentials or a scoring service. The only requests are public DNS lookups,
-//! one TLS handshake with the domain and bounded HTTPS reads of its website and `security.txt`. Every
+//! one TLS handshake with the domain, bounded HTTPS reads of its website and `security.txt`, and
+//! one read of Have I Been Pwned's public breach catalogue for the domain ([`breaches`]). Every
 //! address is resolved and checked through the shared outbound guard first, so a domain that
 //! resolves to a private, loopback or otherwise non-public address is never contacted.
 
 use std::{io, net::SocketAddr, sync::Arc, time::Duration};
 
 use chrono::{DateTime, Utc};
-use futures_util::future::{BoxFuture, join4};
+use futures_util::future::{BoxFuture, join5};
 use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 use utoipa::ToSchema;
 
 use crate::email_domain::resolver::DnsResolver;
 
+pub mod breaches;
 mod email;
 pub mod security_txt;
 mod tls;
 mod website;
+pub use breaches::BreachNotice;
 pub use website::{WebsiteFinding, WebsiteKind};
 
 /// How long the email-domain lookups of one domain may take.
@@ -106,6 +109,10 @@ pub struct DomainSignals {
     /// Links and certification mentions found at readAt. Absent for legacy or failed reads.
     #[serde(default)]
     pub website: Option<Vec<WebsiteFinding>>,
+    /// Breaches the public catalogue listed for the domain at readAt; empty when it listed none.
+    /// Absent when the catalogue could not be read, is switched off, or the read is older.
+    #[serde(default)]
+    pub breaches: Option<Vec<BreachNotice>>,
     pub read_at: DateTime<Utc>,
 }
 
@@ -125,6 +132,7 @@ pub type Lookup =
 pub struct SystemSignalReader {
     dns: Arc<dyn DnsResolver>,
     lookup: Lookup,
+    breaches: bool,
 }
 
 impl SystemSignalReader {
@@ -142,18 +150,35 @@ impl SystemSignalReader {
     }
 
     pub fn with_lookup(dns: Arc<dyn DnsResolver>, lookup: Lookup) -> Self {
-        Self { dns, lookup }
+        Self {
+            dns,
+            lookup,
+            breaches: true,
+        }
+    }
+
+    /// The same reader, never asking the breach catalogue: no vendor domain leaves for it.
+    pub fn without_breach_notices(mut self) -> Self {
+        self.breaches = false;
+        self
     }
 }
 
 impl PublicSignalReader for SystemSignalReader {
     fn read<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, DomainSignals> {
         Box::pin(async move {
-            let (email, tls, security_txt, website) = join4(
+            let (email, tls, security_txt, website, breaches) = join5(
                 email::read(&*self.dns, domain, Instant::now() + EMAIL_BUDGET),
                 tls::read(domain, &self.lookup),
                 security_txt::read(domain, &self.lookup),
                 website::read(domain, &self.lookup),
+                async {
+                    if self.breaches {
+                        breaches::read(domain, &self.lookup).await
+                    } else {
+                        None
+                    }
+                },
             )
             .await;
             DomainSignals {
@@ -161,15 +186,25 @@ impl PublicSignalReader for SystemSignalReader {
                 tls,
                 security_txt,
                 website,
+                breaches,
                 read_at: Utc::now(),
             }
         })
     }
 }
 
-/// The reader for a server whose DNS is `dns`.
-pub fn system_signal_reader(dns: Arc<dyn DnsResolver>) -> Arc<dyn PublicSignalReader> {
-    Arc::new(SystemSignalReader::new(dns))
+/// The reader for a server whose DNS is `dns`. With `breach_notices` off it never asks the
+/// public breach catalogue.
+pub fn system_signal_reader(
+    dns: Arc<dyn DnsResolver>,
+    breach_notices: bool,
+) -> Arc<dyn PublicSignalReader> {
+    let reader = SystemSignalReader::new(dns);
+    Arc::new(if breach_notices {
+        reader
+    } else {
+        reader.without_breach_notices()
+    })
 }
 
 /// Why the outbound guard refused or could not resolve a domain, as a sentence for the record.
