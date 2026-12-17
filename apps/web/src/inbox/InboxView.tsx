@@ -12,7 +12,6 @@ import { notificationCategories, type NotificationCategory } from "../notificati
 import { viewPaths } from "../routes/paths";
 import { isAuthError } from "../shared/apiError";
 import { RelativeTime } from "../ui/DateText";
-import { protoVariant } from "../ui/proto";
 import { useActionToast } from "../ui/feedback";
 import { formatCount, parseInstant } from "../ui/format";
 import { Actions, ContentStack, EmptyState, ListRow, Page, PageFailure, RowSection, Rows } from "../ui/layout";
@@ -152,9 +151,9 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         href={item.linkPath}
         onActivate={() => open([item], item.linkPath)}
         title={item.readAt === null ? <strong>{title}</strong> : title}
-        status={item.readAt === null && protoVariant("oc-proto-inbox") !== "b" ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
+        status={item.readAt === null ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
         meta={categoryLabel(item.category)}
-        date={<RelativeTime value={item.createdAt} now={now} isCompact={protoVariant("oc-proto-inbox") !== null} />}
+        date={<RelativeTime value={item.createdAt} now={now} isCompact />}
       />
     );
   }
@@ -171,9 +170,9 @@ export default function InboxView({ access }: { access: WorkspaceAccess }) {
         href={FAILED_CHECKS_PATH}
         onActivate={() => open(entry.items, FAILED_CHECKS_PATH)}
         title={isUnread ? <strong>{title}</strong> : title}
-        status={isUnread && protoVariant("oc-proto-inbox") !== "b" ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
+        status={isUnread ? <StatusMark form="badge" tone="info" label={t("inbox.new")} /> : undefined}
         meta={categoryLabel(newest.category)}
-        date={<RelativeTime value={newest.createdAt} now={now} isCompact={protoVariant("oc-proto-inbox") !== null} />}
+        date={<RelativeTime value={newest.createdAt} now={now} isCompact />}
         body={(
           <Actions>
             <Button

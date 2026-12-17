@@ -381,7 +381,7 @@ A chip is for a state the reader cannot already see. Each rule is mechanical; th
 3. **A status column exists only when its rows can differ.** When a filter, tab or section pins one value of the fact, the column goes. Where the column stays, every cell shows its chip (no blank cell, 2.4), and the quiet form keeps a column of normal states calm.
 4. **One chip per row.** A row shows at most one chip: the loudest state (Failure, then Attention, then the rest). Every other fact of the row is plain text in its meta line.
 5. **Once per record.** A record's lifecycle chip appears once: in the page header's `status` slot, or as the `Status` fact of its Properties panel, never both and never again in the content.
-6. **Where it sits.** In a table, in the status column. On a list row or card, at the end of the title line, never under the description or at the card's foot. Never inside a heading, a link or a button label.
+6. **Where it sits.** In a table, in the status column. On a list row or card, at the end of the title line, never under the description or at the card's foot. The one exception is the check list beside an open check on Evidence (`CheckTable`, product owner's pick, 18 Dec 2026): the list is a narrow column, so the result opens the row's meta line (`Failed`, then the source and the date) and the title keeps the full width and is never cut. Never inside a heading, a link or a button label.
 7. **Not for non-states.** Roles, kinds, categories, counts, `Read-only`, editions and "Latest 30" are plain text (2.2). A count is never a chip.
 8. **Static.** A chip is never a link or a button, never carries a tooltip that holds information the row does not, and never holds two icons or a second chip.
 

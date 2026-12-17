@@ -20,7 +20,6 @@ import { hrefForViewSearch } from "../routes/paths";
 import { SEARCH_DEBOUNCE_MS } from "../shared/limits";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { protoVariant } from "../ui/proto";
 import { Actions, ContentStack, FilterBar, InlineFacts, InlineRow, ListRow, NarrowFilters, Rows } from "../ui/layout";
 import { useIsNarrow } from "../ui/breakpoints";
 import { CHECK_RESULT_FORMS, CheckResultBadge } from "../ui/status/CheckResultBadge";
@@ -225,14 +224,12 @@ export function CheckTable({
     const label = check.selfReported
       ? t("evidence.rowTitle", { title: check.title, subject: check.repository, source: t("evidence.selfReported") })
       : t("evidence.rowTitleSimple", { title: check.title, subject: check.repository });
-    const proto = protoVariant("oc-proto-checks");
     return (
       <ListRow
         key={check.id}
-        title={proto === "b" ? <Text maxLines={1}>{check.title}</Text> : check.title}
-        status={proto ? undefined : <CheckResultBadge result={check.status} />}
+        title={check.title}
         meta={(
-          <InlineRow>{proto && <CheckResultBadge result={check.status} size="supporting" />}<InlineFacts
+          <InlineRow><CheckResultBadge result={check.status} size="supporting" /><InlineFacts
             items={[
               <bdi key="subject"><BreakAtSeparators value={check.repository} /></bdi>,
               // At most three facts: a self-reported check says so in place of its date, which the open check shows.
