@@ -725,7 +725,7 @@ dialog.oc-command-menu {
   inline-size: 46%;
 }
 
-/* SidebarRail: the sidebar's edge. A 2 px line shows on hover; a click toggles the sidebar. */
+/* SidebarRail: the sidebar's edge. A click toggles the sidebar; the cursor and the tooltip say so, and no line is drawn. */
 .oc-sb-rail {
   position: absolute;
   inset-block: 0;
@@ -740,22 +740,6 @@ dialog.oc-command-menu {
 
 .oc-sb[data-state="collapsed"] .oc-sb-rail {
   cursor: e-resize;
-}
-
-.oc-sb-rail::after {
-  content: "";
-  position: absolute;
-  inset-block: 20px;
-  inset-inline-start: 50%;
-  inline-size: 2px;
-  border-radius: 2px;
-  transform: translateX(-50%);
-  background-color: transparent;
-  transition: background-color 150ms var(--oc-sb-ease);
-}
-
-.oc-sb-rail:hover::after {
-  background-color: var(--color-border-emphasized);
 }
 
 /* The menus that open from the sidebar. */
