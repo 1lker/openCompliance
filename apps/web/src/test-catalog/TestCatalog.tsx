@@ -25,6 +25,7 @@ import { frameworkGroup, groupFrameworks } from "../framework-packs/frameworkFam
 import { viewSearchForLocation, workspaceHref } from "../routes/paths";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateText, RelativeTime } from "../ui/DateText";
+import { protoVariant } from "../ui/proto";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
   ActionLink,
@@ -128,7 +129,7 @@ function ownerText(entry: TestCatalogEntry): string | undefined {
 function LastCompleteRunFact({ entry }: { entry: TestCatalogEntry }) {
   const { t } = useTranslation("security-operations");
   const value = lastCompleteRun(entry.scopes);
-  return value ? <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <RelativeTime value={value} /> }} /> : <>{t("tests.noCompleteRun")}</>;
+  return value ? <Trans ns="security-operations" i18nKey="tests.ran" components={{ date: <RelativeTime value={value} isCompact={protoVariant("oc-proto-testpage") !== null} /> }} /> : <>{t("tests.noCompleteRun")}</>;
 }
 
 /** Without a result filter the list is grouped by result, worst first, in the Status filter's order: a test whose
@@ -495,7 +496,8 @@ function CatalogList({
         const disabled = entry.state === "disabled" && !reviewer;
         const reason = undecidedReason(entry, reviewer);
         const source = disabled ? disabledReason(entry) : providerDisplay[entry.provider].label;
-        const cadence = reason || disabled ? undefined : cadenceText(entry.cadence, reviewer);
+        const proto = protoVariant("oc-proto-testpage");
+        const cadence = reason || disabled || proto ? undefined : cadenceText(entry.cadence, reviewer);
         const threads = openThreadsFact(openThreads?.get(entry.ruleId));
         const supports = supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework);
         const owner = ownerText(entry);
@@ -524,7 +526,7 @@ function CatalogList({
                 )}
               </Mark>
             )}
-            status={<NarrowEntryState entry={entry} reviewer={reviewer} />}
+            status={proto === "b" && sections ? undefined : <NarrowEntryState entry={entry} reviewer={reviewer} />}
             statusSize="long"
             columns={[
               { key: "source", size: "text", content: source },
