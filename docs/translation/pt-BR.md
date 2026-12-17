@@ -71,6 +71,31 @@ em conformidade, certificada ou pronta para uma auditoria.
 | Trust Center | Central de Confiança |
 | request | solicitação |
 | due date | prazo |
+| vendor tier | nível do fornecedor |
+| vendor review | análise do fornecedor |
+| data processing agreement | acordo de tratamento de dados |
+| data subject request | solicitação do titular |
+| privacy notice | aviso de privacidade |
+| access review sign-off | assinatura da análise de acesso |
+| SCIM provisioning | provisionamento via SCIM |
+| group mapping | mapeamento de grupos |
+| identity provider | provedor de identidade |
+| SAML single sign-on | login único via SAML |
+| break-glass administrator | administrador de emergência |
+| API token | token de API |
+| activity log | registro de atividades |
+| audit handoff | pacote de auditoria |
+| management review | análise crítica pela direção |
+| information security management system (ISMS) | sistema de gestão da segurança da informação (SGSI) |
+| incident timeline | linha do tempo do incidente |
+| change record | registro de mudança |
+| onboarding | integração inicial |
+| Trust Center update | atualização da Central de Confiança |
+| email subscription | assinatura por e-mail |
+| subscriber | assinante |
+| subscribe | assinar |
+| unsubscribe | cancelar assinatura |
+| on request | sob solicitação |
 
 Use **revisão** para uma versão numerada e **análise** para a atividade do revisor.
 Use **operador** também para a função de operador do espaço de trabalho. Quando houver

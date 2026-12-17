@@ -1,0 +1,68 @@
+{
+  "trustCenter": "Central de Confiança",
+  "notFound": "Central de Confiança não encontrada",
+  "notFoundHint": "Confira o link com a organização que o compartilhou.",
+  "loadError": "Não foi possível carregar a Central de Confiança",
+  "loadHint": "Não foi possível obter a Central de Confiança. Tente novamente.",
+  "refreshError": "Não foi possível atualizar a Central de Confiança",
+  "refreshHint": "Exibindo os últimos resultados carregados.",
+  "requestSent": "Solicitação enviada",
+  "updates": {
+    "title": "Atualizações",
+    "subscribe": "Assinar",
+    "empty": "Ainda não há atualizações.",
+    "read": "Ler atualização"
+  },
+  "email": "E-mail",
+  "cancel": "Cancelar",
+  "close": "Fechar",
+  "invalidEmail": "Digite um e-mail válido.",
+  "invalidInput": "Confira os dados e tente novamente.",
+  "rateLimited": "Muitas solicitações. Tente mais tarde.",
+  "invalidLink": "Este link não funciona mais",
+  "linkFailure": "Não foi possível alterar sua assinatura. Tente novamente.",
+  "subscribe": {
+    "title": "Assinar atualizações",
+    "emailHint": "Enviaremos um link para confirmar seu endereço. Você pode cancelar a assinatura em qualquer e-mail de atualização.",
+    "submit": "Enviar confirmação",
+    "sent": "Confira sua caixa de entrada para confirmar a assinatura.",
+    "unavailable": "As assinaturas por e-mail estão indisponíveis no momento.",
+    "failure": "Não foi possível enviar o e-mail de confirmação. Tente novamente."
+  },
+  "confirm": {
+    "title": "Confirmar assinatura",
+    "description": "Você receberá um e-mail sempre que esta Central de Confiança publicar uma atualização.",
+    "submit": "Confirmar assinatura",
+    "done": "Sua assinatura de atualizações está ativa.",
+    "invalid": "Assine novamente para receber outro link de confirmação."
+  },
+  "unsubscribe": {
+    "title": "Cancelar assinatura de atualizações",
+    "description": "Você deixará de receber e-mails de atualização desta Central de Confiança.",
+    "submit": "Cancelar assinatura",
+    "done": "Você cancelou a assinatura de atualizações.",
+    "invalid": "Use o link de cancelamento no e-mail de atualização mais recente."
+  },
+  "privacy": {
+    "title": "Solicitação de privacidade",
+    "emailHint": "A equipe de privacidade responderá neste endereço e poderá pedir que você confirme sua identidade.",
+    "type": "Tipo de solicitação",
+    "chooseType": "Selecione o tipo de solicitação",
+    "details": "Detalhes",
+    "detailsHint": "Descreva o que você gostaria que a equipe fizesse. Não inclua senhas nem números de documentos.",
+    "missingDetails": "Descreva sua solicitação.",
+    "submit": "Enviar solicitação",
+    "sent": "Sua solicitação foi enviada à equipe de privacidade.",
+    "unavailable": "Esta Central de Confiança não pode receber solicitações de privacidade no momento.",
+    "failure": "Não foi possível enviar sua solicitação de privacidade. Tente novamente."
+  },
+  "rights": {
+    "access": "Acessar meus dados",
+    "rectification": "Corrigir meus dados",
+    "erasure": "Eliminar meus dados",
+    "restriction": "Restringir o uso dos meus dados",
+    "portability": "Transferir meus dados",
+    "objection": "Opor-me ao uso dos meus dados",
+    "automated_decision_review": "Revisar uma decisão automatizada"
+  }
+}
