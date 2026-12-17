@@ -1,9 +1,10 @@
 //! Installation operations. No route here accepts a member, session or workspace token.
 pub mod delivery;
+pub mod signup;
 use axum::{
     Extension, Json,
-    extract::{Path, State},
-    http::StatusCode,
+    extract::{Path, Query, State, rejection::QueryRejection},
+    http::{HeaderMap, HeaderValue, StatusCode},
 };
 use chrono::{DateTime, Utc};
 use open_compliance_core::{api_tokens, outbound_mail::Mailer, platform::Call};
@@ -62,6 +63,9 @@ pub struct CompanyRequest {
     company: String,
     administrator: String,
     email: String,
+    /// Another pending request or a signed-in administrator uses this address.
+    possible_duplicate: bool,
+    confirmed_at: Option<DateTime<Utc>>,
     expires_at: DateTime<Utc>,
 }
 
@@ -356,21 +360,66 @@ async fn requests(state: &AppState) -> Result<Transaction<'static, Postgres>, Ap
     Ok(tx)
 }
 
-#[utoipa::path(get,path="/api/platform/v1/signup-requests",operation_id="listCompanyRequests",responses((status=200,body=Vec<CompanyRequest>)))]
+const PENDING_PAGE_SIZE: usize = 100;
+
+#[utoipa::path(get,path="/api/platform/v1/signup-requests",operation_id="listCompanyRequests",
+    params(("after"=Option<String>,Query,description="Cursor from the preceding page")),
+    responses((status=200,body=Vec<CompanyRequest>,headers(("X-Next-After"=String,description="Cursor for the next page, omitted on the last page"))),
+              (status=400,description="Invalid cursor")))]
 pub async fn pending(
     State(state): State<AppState>,
     Extension(_call): Extension<Call>,
-) -> Result<Json<Vec<CompanyRequest>>, AppError> {
+    query: Result<Query<open_compliance_core::page_cursor::AfterQuery>, QueryRejection>,
+) -> Result<(HeaderMap, Json<Vec<CompanyRequest>>), AppError> {
     let mut tx = requests(&state).await?;
-    let rows=sqlx::query_as("SELECT id,company,administrator,email,expires_at FROM company_signup_requests WHERE confirmed_at IS NOT NULL ORDER BY confirmed_at,id")
-        .fetch_all(&mut *tx).await.map_err(db)?;
+    let after = open_compliance_core::page_cursor::after_cursor(query)?;
+    let (at, id) = match after.as_deref() {
+        None => (None, ""),
+        Some(cursor) => {
+            let (time, id) = cursor
+                .split_once('.')
+                .filter(|(_, id)| valid_id(id))
+                .ok_or_else(errors::invalid)?;
+            let at = time
+                .parse::<i64>()
+                .ok()
+                .and_then(DateTime::<Utc>::from_timestamp_micros)
+                .ok_or_else(errors::invalid)?;
+            (Some(at), id)
+        }
+    };
+    let mut rows = sqlx::query_as::<_, CompanyRequest>(
+        "SELECT id,company,administrator,email,expires_at,confirmed_at,possible_duplicate
+         FROM company_signup_requests WHERE confirmed_at IS NOT NULL
+         AND ($1::timestamptz IS NULL OR (confirmed_at,id)>($1,$2))
+         ORDER BY confirmed_at,id LIMIT $3",
+    )
+    .bind(at)
+    .bind(id)
+    .bind((PENDING_PAGE_SIZE + 1) as i64)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(db)?;
     tx.commit().await.map_err(db)?;
-    Ok(Json(rows))
+    let mut headers = HeaderMap::new();
+    if rows.len() > PENDING_PAGE_SIZE {
+        rows.truncate(PENDING_PAGE_SIZE);
+        let last = rows.last().ok_or_else(unavailable)?;
+        let micros = last
+            .confirmed_at
+            .ok_or_else(unavailable)?
+            .timestamp_micros();
+        headers.insert(
+            "x-next-after",
+            HeaderValue::from_str(&format!("{micros}.{}", last.id)).map_err(|_| unavailable())?,
+        );
+    }
+    Ok((headers, Json(rows)))
 }
 
 async fn take(conn: &mut PgConnection, id: &str) -> Result<CompanyRequest, AppError> {
     sqlx::query_as("DELETE FROM company_signup_requests WHERE id=$1 AND confirmed_at IS NOT NULL AND expires_at>statement_timestamp()
-        RETURNING id,company,administrator,email,expires_at").bind(id).fetch_optional(conn).await.map_err(db)?.ok_or_else(errors::not_found)
+        RETURNING id,company,administrator,email,expires_at,confirmed_at,possible_duplicate").bind(id).fetch_optional(conn).await.map_err(db)?.ok_or_else(errors::not_found)
 }
 
 async fn invite(
@@ -391,6 +440,14 @@ async fn invite(
         },
     )
     .await?;
+    // Written once, here: later directory edits never change who registered the company.
+    sqlx::query("UPDATE workspaces SET signup_email=$2,signup_member_id=$3 WHERE id=$1")
+        .bind(&invitation.id)
+        .bind(&email)
+        .bind(&member)
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
     delivery::Delivery::enqueue(conn, invitation, &member, email, digest).await
 }
 
@@ -403,6 +460,7 @@ pub async fn approve(
 ) -> Result<StatusCode, AppError> {
     let mut tx = requests(&state).await?;
     let request = take(&mut tx, &id).await?;
+    // A possible duplicate is advisory. The operator makes the decision.
     let Extension(mailer) = mailer.ok_or_else(unavailable)?;
     let delivery = invite(&mut tx, &state, request).await?;
     target(&mut tx, &call, &delivery.invitation.id).await?;

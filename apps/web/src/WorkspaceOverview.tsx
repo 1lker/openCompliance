@@ -71,7 +71,7 @@ export function CheckCounts({ access, overview }: { access?: WorkspaceAccess | n
             key={result}
             label={label}
             value={value}
-            href={workspaceHref("evidence", { result })}
+            href={workspaceHref("evidence", { result, runs: "latest" })}
             linkLabel={t("home.result", { label: resultWords[result], count: total, value: formatCount(total), part: formatCount(count) })}
           />
         ) : (

@@ -80,7 +80,7 @@ pub fn routes() -> ApiRoutes {
     path = "/api/overview",
     operation_id = "getWorkspaceOverview",
     responses(
-        (status = 200, description = "Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone", body = Overview),
+        (status = 200, description = "Totals for the authorized current checks (the latest run of each rule on each target and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone", body = Overview),
         (status = 401, description = "A session is required", body = ApiError),
         (status = 500, description = "Overview could not be read", body = ApiError)
     )
@@ -126,6 +126,7 @@ pub struct CheckSummaryQuery {
     result: Option<String>,
     provider: Option<String>,
     repository: Option<String>,
+    current: Option<bool>,
 }
 
 #[utoipa::path(
@@ -136,6 +137,7 @@ pub struct CheckSummaryQuery {
         ("result" = Option<String>, Query, description = "Comma-separated check results to keep: passed, failed, insufficient_evidence, not_applicable. Absent keeps every result."),
         ("provider" = Option<String>, Query, description = "Comma-separated connector providers to keep (for example github, aws, google_workspace). Absent keeps every connector and self-reported check."),
         ("repository" = Option<String>, Query, description = "Repository or target name to keep, ignoring case and surrounding whitespace."),
+        ("current" = Option<bool>, Query, description = "true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too."),
         ("afterCheckedAt" = Option<DateTime<Utc>>, Query, description = "Copy checkedAt verbatim from nextCursor. Requires afterId."),
         ("afterId" = Option<String>, Query, description = "Copy id from nextCursor. Requires afterCheckedAt.")
     ),
@@ -220,6 +222,7 @@ pub async fn list_check_summaries(
             results: results.as_deref(),
             providers: providers.as_deref(),
             repository,
+            current: query.current.unwrap_or(false),
         },
     )
     .await

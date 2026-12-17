@@ -13,6 +13,7 @@ import {
   publicTrustCenterAccessPath,
   unsubscribePath,
   publicTrustCenterPath,
+  signupPath,
   viewForPath,
   viewPaths,
 } from "../src/routes/paths";
@@ -257,6 +258,7 @@ test("opens every workspace view at its own path", async () => {
     expect(routesByPath.has(publicTrustCenterPath), `missing public Trust Center route at ${publicTrustCenterPath}`).toBe(true);
     expect(routesByPath.has(publicTrustCenterAccessPath), `missing Trust Center access link route at ${publicTrustCenterAccessPath}`).toBe(true);
     expect(routesByPath.has(unsubscribePath), `missing email unsubscribe route at ${unsubscribePath}`).toBe(true);
+    expect(routesByPath.has(signupPath), `missing company sign-up route at ${signupPath}`).toBe(true);
     expect(routesByPath.has("$"), "missing unknown-path catch-all route").toBe(true);
 
     const detailRoutes: [string, WorkspaceView, WorkspaceChildRoute][] = [];
@@ -268,6 +270,7 @@ test("opens every workspace view at its own path", async () => {
         || routePath === publicTrustCenterPath
         || routePath === publicTrustCenterAccessPath
         || routePath === unsubscribePath
+        || routePath === signupPath
         || routePath === "$"
       ) {
         continue;

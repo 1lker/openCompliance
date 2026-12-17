@@ -307,7 +307,6 @@
     "nothingOverdue": "Geen achterstand",
     "dueTodayCount": "{{value}} vandaag te voltooien",
     "ofTotal": "van {{total}}",
-    "ofRecordedResults": "van {{total}} vastgelegde resultaten",
     "waitingUnit": "in afwachting",
     "loadingYourWork": "Je werk laden",
     "connections": "Verbindingen",

@@ -309,9 +309,15 @@ pub struct CollectionPauseNotice {
 #[derive(Default, Serialize, sqlx::FromRow, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct Overview {
+    /// Current checks, whatever their result: the latest run of each rule on each target and
+    /// every self-reported check. An earlier run of the same rule on the same target stays on
+    /// Evidence and is not counted here, so the totals do not grow with each scheduled run.
     total: i64,
+    /// Current checks that passed.
     passed: i64,
+    /// Current checks that failed.
     failed: i64,
+    /// Current checks that lack evidence.
     insufficient_evidence: i64,
     /// Distinct repositories among checks whose source is neither a Google Workspace tenant nor a
     /// custom rule's self-reported subject.
@@ -564,6 +570,34 @@ async fn read_scoped(
     .await
 }
 
+/// SQL common table expression `latest_run`: the check of the latest run of each
+/// `(provider, rule, target)` of the workspace `$1`, whoever may read that run. One pass over
+/// the workspace's connector checks, so its cost does not grow with the runs kept per rule.
+pub fn latest_runs() -> &'static str {
+    "latest_run AS MATERIALIZED (
+         SELECT DISTINCT ON (subject.provider, subject.rule_id, subject.target_id)
+                subject.check_id
+         FROM connector_check_records subject
+         JOIN checks run
+           ON (run.workspace_id, run.id) = (subject.workspace_id, subject.check_id)
+         WHERE subject.workspace_id = $1 AND run.tombstoned_at IS NULL
+         ORDER BY subject.provider, subject.rule_id, subject.target_id,
+                  run.checked_at DESC, run.id DESC
+     )"
+}
+
+/// SQL condition: the check is the current result of what it checked. A connector check is one
+/// run of a rule against a target, so only the latest run of each `(provider, rule, target)`
+/// is current, the way the Tests screen reads a test's result; a later run replaces it whether
+/// or not the caller may read that run. A check with no connector record (self-reported
+/// evidence) and an imported Prowler finding, which shares its rule and target with the other
+/// findings of its scan, is always current. Expects `checks`, its left-joined `record` and the
+/// [`latest_runs`] expression in the query's `WITH`.
+pub fn current_check() -> &'static str {
+    "(record.check_id IS NULL OR record.target_id LIKE 'prowler:%'
+      OR checks.id IN (SELECT check_id FROM latest_run))"
+}
+
 /// Server-side filters applied to [`summaries`].
 #[derive(Default)]
 pub struct CheckSummaryFilters<'a> {
@@ -571,6 +605,8 @@ pub struct CheckSummaryFilters<'a> {
     pub results: Option<&'a [CheckStatus]>,
     pub providers: Option<&'a [Provider]>,
     pub repository: Option<&'a str>,
+    /// Keep only current checks ([`current_check`]): the latest run of each rule on each target.
+    pub current: bool,
 }
 
 /// One page of authorized check summaries, newest first. `search` keeps checks whose title,
@@ -587,12 +623,13 @@ pub async fn summaries(
         return Ok(CheckSummaries::default());
     };
     let after = if cursor.is_some() {
-        "AND checks.checked_at <= $8 AND (checks.checked_at < $8 OR checks.id > $9)"
+        "AND checks.checked_at <= $9 AND (checks.checked_at < $9 OR checks.id > $10)"
     } else {
         ""
     };
     let sql = format!(
-        "SELECT jsonb_build_object(
+        "WITH {latest_runs}
+         SELECT jsonb_build_object(
                     'id', checks.id, 'title', checks.title, 'repository', checks.repository,
                     'checkedAt', checks.checked_at, 'status', checks.status,
                     'provider', record.provider, 'selfReported', {self_reported},
@@ -624,10 +661,13 @@ pub async fn summaries(
            AND ($7::text IS NULL
                 OR lower(checks.repository) = lower($7)
                 OR (record.target_name IS NOT NULL AND lower(record.target_name) = lower($7)))
+           AND (NOT $8 OR {current})
            {after}
          ORDER BY checks.checked_at DESC, checks.id LIMIT $3",
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
+        current = current_check(),
+        latest_runs = latest_runs(),
     );
     let provider_names = filters.providers.map(|list| {
         list.iter()
@@ -641,7 +681,8 @@ pub async fn summaries(
         .bind(filters.search)
         .bind(filters.results.map(<[CheckStatus]>::to_vec))
         .bind(provider_names)
-        .bind(filters.repository);
+        .bind(filters.repository)
+        .bind(filters.current);
     let query = if let Some(cursor) = cursor {
         query.bind(cursor.checked_at).bind(cursor.id)
     } else {
@@ -679,7 +720,7 @@ pub async fn overview(
     overview_in(connection, workspace, reviewer).await
 }
 
-/// How many of a workspace's checks have each result, and when the latest was checked: the
+/// How many of a workspace's current checks ([`current_check`]) have each result, and when the latest was checked: the
 /// overview's totals over every check of the workspace, for a caller that reads them without a
 /// member, such as an API token.
 pub async fn workspace_totals(
@@ -700,7 +741,8 @@ pub async fn workspace_totals(
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckTotals {
-    /// Every check, whatever its result, not applicable included.
+    /// Every current check, whatever its result, not applicable included: the latest run of
+    /// each rule on each target, and every self-reported check. Earlier runs are not counted.
     total: i64,
     passed: i64,
     failed: i64,
@@ -717,11 +759,12 @@ async fn overview_in(
 ) -> Result<Overview, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         r#"
-        WITH authorized AS NOT MATERIALIZED (
+        WITH {latest_runs}, authorized AS NOT MATERIALIZED (
             SELECT checks.id, checks.title, checks.repository, checks.checked_at, checks.status,
                    checks.retention_due_at,
                    record.provider, record.target_id, {self_reported} AS self_reported,
-                   custom_result.check_id IS NOT NULL AS custom_rule_result
+                   custom_result.check_id IS NOT NULL AS custom_rule_result,
+                   {current} AS current
             FROM checks
             LEFT JOIN connector_check_records record
               ON record.workspace_id = checks.workspace_id AND record.check_id = checks.id
@@ -732,10 +775,11 @@ async fn overview_in(
         ), recent AS (
             SELECT * FROM authorized ORDER BY checked_at DESC, id LIMIT 5
         )
-        SELECT count(*) AS total,
-               count(*) FILTER (WHERE status = 'passed') AS passed,
-               count(*) FILTER (WHERE status = 'failed') AS failed,
-               count(*) FILTER (WHERE status = 'insufficient_evidence') AS insufficient_evidence,
+        SELECT count(*) FILTER (WHERE current) AS total,
+               count(*) FILTER (WHERE current AND status = 'passed') AS passed,
+               count(*) FILTER (WHERE current AND status = 'failed') AS failed,
+               count(*) FILTER (WHERE current AND status = 'insufficient_evidence')
+                   AS insufficient_evidence,
                count(DISTINCT repository COLLATE "C")
                    FILTER (WHERE provider IS DISTINCT FROM 'google_workspace'
                                  AND NOT custom_rule_result
@@ -752,6 +796,8 @@ async fn overview_in(
         "#,
         self_reported = self_reported_json("checks.workspace_id", "checks.id"),
         check_scope = check_scope(),
+        current = current_check(),
+        latest_runs = latest_runs(),
     )))
     .bind(workspace)
     .bind(reviewer)
