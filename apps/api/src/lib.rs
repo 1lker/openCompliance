@@ -4,6 +4,7 @@ mod cli;
 #[cfg(test)]
 mod cookie_banner_tests;
 mod crates;
+mod deployment;
 mod deployment_check;
 #[cfg(test)]
 mod error_contract_tests;

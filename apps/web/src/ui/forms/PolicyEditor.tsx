@@ -49,12 +49,20 @@ function VisualEditor({ value, onChange, onUnsafe, isDisabled, onBlur, status, p
   const { t } = useTranslation("policies-risks-checks");
   const [initial] = useState(() => ({ value, doc: openMarkdown(value) }));
   const [unsafe, setUnsafe] = useState(false);
+  // In a page drawer the formatting bar is held at the top of the scrolling page and the member list at its bottom:
+  // the caret, a section jumped to and the next placeholder stop clear of both.
+  const [scrollClearance] = useState(() => {
+    const height = window.innerHeight;
+    return { top: Math.min(96, Math.round(height * 0.15)), bottom: Math.round(height * 0.25), left: 0, right: 0 };
+  });
   const editor = useEditor({
     extensions,
     content: initial.doc ?? "",
     editable: !isDisabled,
     shouldRerenderOnTransaction: false,
     editorProps: {
+      scrollMargin: scrollClearance,
+      scrollThreshold: scrollClearance,
       attributes: { role: "textbox", "aria-label": t("policies.policyText"), "aria-multiline": "true", spellcheck: "true" },
       decorations: ({ doc }) => DecorationSet.create(doc, locations(doc, placeholders).tokens.map(({ from, to }) =>
         Decoration.inline(from, to, { class: "oc-placeholder-mark" }))),

@@ -280,10 +280,17 @@ pub async fn seed_legacy(
     user_ids: &[String],
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
-    sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
-        .bind(workspace)
-        .execute(&mut *tx)
-        .await?;
+    if let Err(error) =
+        sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+            .bind(workspace)
+            .execute(&mut *tx)
+            .await
+    {
+        if error.as_database_error().and_then(|db| db.constraint()) == Some("platform_retired_id") {
+            return tx.rollback().await;
+        }
+        return Err(error);
+    }
     lock(&mut tx, workspace).await?;
     let seeded = sqlx::query_scalar::<_, bool>(
         "SELECT seeded_at IS NOT NULL FROM google_roster_state WHERE workspace_id = $1",

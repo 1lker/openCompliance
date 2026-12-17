@@ -431,6 +431,7 @@ where
 #[derive(Default)]
 struct State {
     sources: BucketTable<IpAddr>,
+    platform: BucketTable<IpAddr>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
     members: BucketTable<MemberTarget>,
@@ -487,6 +488,35 @@ impl SignInThrottle {
     /// untrusted callers cannot spoof their source address.
     pub fn source_ip(&self, peer: PeerAddr, headers: &HeaderMap) -> IpAddr {
         resolve_source_ip(peer.0, headers, &self.settings.trusted_proxies)
+    }
+
+    pub(crate) fn admit_platform(&self, source: IpAddr) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = Duration::from_secs(60);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let bucket = state.platform.bump(canonical_ip(source), window, now);
+        if bucket.failures == 61 {
+            tracing::warn!(%source, attempts = bucket.failures, window_seconds = 60,
+                "Platform request limit reached");
+        }
+        if bucket.failures > 60 {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    /// One refusal warning per source window. The first 429 summarizes exhaustion
+    /// separately. Later refusals do not allocate another bucket or write to storage.
+    pub(crate) fn note_platform_refusal(&self, source: IpAddr) {
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(bucket) = state.platform.buckets.get_mut(&canonical_ip(source))
+            && !bucket.activity_recorded
+        {
+            bucket.activity_recorded = true;
+            tracing::warn!(%source, window_seconds=60,"Platform authentication refused");
+        }
     }
 
     pub fn admit_saml(
@@ -679,7 +709,7 @@ fn is_trusted(ip: IpAddr, trusted_proxies: &[IpNetwork]) -> bool {
 
 /// Records one summarized `'sign_in_throttled'` Activity event in `access_events` and emits a
 /// structured warning log without logging or storing raw access codes or secrets.
-pub async fn record_throttled_event(pool: &PgPool, summary: &ThrottledSummary) {
+pub async fn record_throttled_event(state: &crate::AppState, summary: &ThrottledSummary) {
     tracing::warn!(
         scope = summary.scope.as_str(),
         attempts = summary.attempts,
@@ -697,7 +727,10 @@ pub async fn record_throttled_event(pool: &PgPool, summary: &ThrottledSummary) {
             .unwrap_or(SYSTEM_MEMBER_ID),
         "Sign-in attempts throttled"
     );
-    if persist_throttled_event(pool, summary).await.is_err() {
+    if persist_throttled_event(&state.pool, summary, state.access.multi_workspace)
+        .await
+        .is_err()
+    {
         tracing::error!(
             scope = summary.scope.as_str(),
             "A sign-in throttling event could not be recorded in Activity"
@@ -708,11 +741,17 @@ pub async fn record_throttled_event(pool: &PgPool, summary: &ThrottledSummary) {
 async fn persist_throttled_event(
     pool: &PgPool,
     summary: &ThrottledSummary,
+    multi_workspace: bool,
 ) -> Result<(), sqlx::Error> {
     let attempts = i32::try_from(summary.attempts).unwrap_or(i32::MAX);
     let window_seconds = i32::try_from(summary.window_seconds).unwrap_or(i32::MAX);
     let source = summary.source.to_string();
 
+    // A source burst spans companies. A claimed member on the last attempt cannot
+    // choose which company sees the shared address and attempt count.
+    if multi_workspace && summary.scope == ThrottleScope::Source {
+        return Ok(());
+    }
     if let Some(target) = &summary.target {
         let inserted = sqlx::query(
             "INSERT INTO access_events (
@@ -742,6 +781,10 @@ async fn persist_throttled_event(
         }
     }
 
+    // Unattributed bursts belong only in the deployment log on a shared installation.
+    if multi_workspace {
+        return Ok(());
+    }
     let (fallback_attempts, fallback_window_seconds) = match summary.scope {
         ThrottleScope::Source => (attempts, window_seconds),
         ThrottleScope::Member => {

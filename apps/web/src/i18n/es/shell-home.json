@@ -1,4 +1,6 @@
 {
+  "formErrors_one": "1 campo requiere atención",
+  "formErrors_other": "{{count}} campos requieren atención",
   "nav": {
     "operator": "Operador",
     "reviewer": "Revisor",

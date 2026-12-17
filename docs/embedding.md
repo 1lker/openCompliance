@@ -2,9 +2,9 @@
 
 ## Deployment modes
 
-**Single tenant (`single`) is the default and the only option today.** If your company runs Open Compliance for itself, stay on `single`. Use the one-time setup link to create the workspace. If your platform serves several customers, run a separate installation for each. Leave `OPEN_COMPLIANCE_DEPLOYMENT_MODE` unset. The server does not yet read this setting.
+Leave `OPEN_COMPLIANCE_DEPLOYMENT_MODE` unset or set it to `single` for one company. The first administrator uses the one-time setup link. Leave `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` unset.
 
-**Multi-tenant hosting (`multi`) is planned** ([#1337](https://github.com/1lker/openCompliance/issues/1337)) for commercial or shared services that need several companies on one installation. Each company would have its own workspace. Once available, operators will need to opt in with `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`. Leaving it unset will keep the installation in `single` mode.
+In `multi` mode the server requires a mounted platform key and disables first setup. See [deployment settings](self-hosting.md#deployment-mode). Use the [platform API](api.md#platform-api) from a trusted backend to provision, suspend, resume and delete companies. Public registration is still in development.
 
 ## Connect a backend
 
@@ -161,9 +161,10 @@ Use the [subscription API](api.md#webhook-subscriptions) to list, update or remo
 
 ### Phase 2 features for multi-tenant hosting
 
-These features are planned only for `multi` mode. None is available today.
+These features are for `multi` mode.
 
-- [#1337](https://github.com/1lker/openCompliance/issues/1337) Provision, suspend, export and delete workspaces through a platform API.
+- [#1337](https://github.com/1lker/openCompliance/issues/1337) Provision, suspend, resume and delete workspaces through the [platform API](api.md#platform-api).
+- [#1401](https://github.com/1lker/openCompliance/issues/1401) Planned export of one workspace to operator-controlled storage. No workspace export is available yet.
 - [#1338](https://github.com/1lker/openCompliance/issues/1338) Configure all server-bound connector settings per workspace.
 - [#1339](https://github.com/1lker/openCompliance/issues/1339) Set per-workspace rate limits and read usage counts.
 
