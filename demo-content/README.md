@@ -16,7 +16,7 @@ Each entry has:
 - `kind`: `policy`, `procedure`, `evidence`, `report`, `register`, or `deck`.
 - `starterEntry` and `libraryItemId`: optional starter control and evidence-item identifiers. When `libraryItemId` is present the loader pins the file to that adopted item; if both are given, the first component of `libraryItemId` must match `starterEntry`.
 
-Use Markdown sources for `pdf`, `docx` and `pptx`, and CSV sources for `xlsx`. `copy` outputs only `.csv` and `.txt`: CSV is copied as CSV; plain text, Markdown and JSON sources may be copied to `.txt`. Markdown and JSON are never uploaded with `.md` or `.json` extensions. The JSON manifest describes the pack and is read by the loader; it is not uploaded.
+Use Markdown sources for `pdf`, `docx` and `pptx`, and CSV sources for `xlsx`. Presentations must not contain linked, online or embedded video; the builder inspects the rendered PPTX packages and refuses video or linked media. `copy` outputs only `.csv` and `.txt`: CSV is copied as CSV; plain text, Markdown and JSON sources may be copied to `.txt`. Markdown and JSON are never uploaded with `.md` or `.json` extensions. The JSON manifest describes the pack and is read by the loader; it is not uploaded.
 
 On dev-build-2, run the builder through the scoped VM runner for the commit being checked. The underlying command there is:
 

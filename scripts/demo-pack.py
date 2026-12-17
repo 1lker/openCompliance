@@ -8,6 +8,7 @@ import sys
 import tarfile
 import zipfile
 from pathlib import Path, PurePosixPath
+from xml.etree import ElementTree
 from xml.sax.saxutils import escape
 
 ROOT = Path('/repo/demo-content')
@@ -142,6 +143,32 @@ def normalize_zip(path):
             zip_entry(archive, name, data)
 
 
+def check_presentation(path):
+    """Slides contain no linked, online or embedded video or external media."""
+    with zipfile.ZipFile(path) as package:
+        for name in package.namelist():
+            if not (name.endswith('.xml') or name.endswith('.rels')):
+                continue
+            try:
+                root = ElementTree.fromstring(package.read(name))
+            except ElementTree.ParseError:
+                fail(f'invalid presentation XML: {path.name}/{name}')
+            for element in root.iter():
+                tag = element.tag.rsplit('}', 1)[-1].lower()
+                if tag in ('videofile', 'video', 'onlinevideo', 'media'):
+                    fail(f'video or media in presentation: {path.name}/{name}')
+                if tag != 'relationship':
+                    continue
+                kind = element.get('Type', '').lower().rsplit('/', 1)[-1]
+                target = element.get('Target', '').lower().split('?', 1)[0].split('#', 1)[0]
+                external = element.get('TargetMode', '').lower() == 'external'
+                if kind in ('video', 'media', 'videofile', 'onlinevideo') or (
+                    external and (kind != 'hyperlink' or any(host in target for host in ('youtube.com/', 'youtu.be/', 'vimeo.com/')) or target.endswith(('.mp4', '.webm', '.mov', '.avi')))
+                ):
+                    fail(f'linked or online media in presentation: {path.name}/{name}')
+    print(f'Checked {path.name}: no video or linked media')
+
+
 def archive(version):
     files = sorted(PACK.iterdir(), key=lambda path: path.name)
     size = 0
@@ -150,6 +177,8 @@ def archive(version):
             fail(f'not an output file: {path.name}')
         if path.suffix in ('.docx', '.pptx', '.xlsx'):
             normalize_zip(path)
+        if path.suffix == '.pptx':
+            check_presentation(path)
         length = path.stat().st_size
         if not length or length > MAX_PACK_FILE:
             fail(f'output exceeds size limits: {path.name}')
