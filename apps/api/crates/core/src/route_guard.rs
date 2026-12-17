@@ -39,10 +39,11 @@ use crate::{
 
 /// Responses sent as they are: downloads that are compressed already (archives, PDFs) and raw bytes,
 /// which compressing again would only slow down.
-const SENT_AS_STORED: [&str; 3] = [
+const SENT_AS_STORED: [&str; 4] = [
     "application/zip",
     "application/pdf",
     "application/octet-stream",
+    "application/vnd.openxmlformats-officedocument.",
 ];
 
 /// The status a signed-in member gets on every route their role may not call.
@@ -553,10 +554,29 @@ async fn enforce_token(scope: Scope, request: Request, next: Next) -> Response {
         write: writes(request.method()),
     };
     match api_tokens::admit(&state, request.headers(), scope, settings).await {
-        Ok(()) => {
-            api_tokens::ADMISSION
+        Ok(token) => {
+            let answer = api_tokens::ADMISSION
                 .scope(admission, next.run(request))
-                .await
+                .await;
+            // The guard records authentication and scope refusals. Record failed
+            // input and business-rule checks too, without logging request data.
+            if token.service_account_id.is_some()
+                && answer.status().is_client_error()
+                && !matches!(
+                    answer.status(),
+                    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+                )
+            {
+                let recorded = async {
+                    let mut conn = state.pool.acquire().await?;
+                    api_tokens::event(&mut conn, &token, "service_request_refused").await
+                }
+                .await;
+                if recorded.is_err() {
+                    tracing::error!("Could not record a refused service account request");
+                }
+            }
+            answer
         }
         Err(refusal) => refusal.into_response(),
     }
@@ -1227,8 +1247,12 @@ fn page_service(
 
 /// The responses the API compresses for a client that accepts it.
 fn compressible() -> impl Predicate + Send + Sync + 'static {
-    let [zip, pdf, bytes] = SENT_AS_STORED.map(NotForContentType::const_new);
-    DefaultPredicate::new().and(zip).and(pdf).and(bytes)
+    let [zip, pdf, bytes, office] = SENT_AS_STORED.map(NotForContentType::const_new);
+    DefaultPredicate::new()
+        .and(zip)
+        .and(pdf)
+        .and(bytes)
+        .and(office)
 }
 
 async fn api_not_found() -> AppError {
@@ -1495,6 +1519,18 @@ mod tests {
             ("zip", "application/zip"),
             ("pdf", "application/pdf"),
             ("bytes", "application/octet-stream"),
+            (
+                "docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+            (
+                "pptx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
+            (
+                "xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
         ];
         let routes = answers
             .iter()

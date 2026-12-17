@@ -1,0 +1,9 @@
+Status: Synthetic example
+Snapshot: 2026-12-17
+risk_id,scenario,likelihood,impact,owner,treatment,status
+RSK-26-01,Change reaches main without independent review,medium,high,ilker,Code owner approval and review history,Historical exception noted
+RSK-26-02,Former maintainer retains write access,low,high,ilker,Quarterly access review,SEC-26-014 open
+RSK-26-03,Compromised dependency reaches release,medium,high,Caner,Pinned Actions and scans and provenance,Review next release
+RSK-26-04,Two maintainers unavailable,medium,medium,ilker,Document release and recovery,OPS-26-008 open
+RSK-26-05,Real data enters public example,low,medium,ilker,Separate synthetic example,Recheck on change
+Synthetic example

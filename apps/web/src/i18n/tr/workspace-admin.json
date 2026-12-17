@@ -385,9 +385,9 @@
         "drata": ".tar.gz veya .json",
         "ciso_assistant": ".tar.gz"
       },
-      "fileHint": "Kabul edilen biçimler: {{extensions}}. PDF, PNG, JPEG, TXT veya CSV biçimindeki kanıt dosyaları aktarılır.",
-      "fileLimit": "Kabul edilen biçimler: {{extensions}}. Boyutu {{fileLimit}} değerini aşmayan PDF, PNG, JPEG, TXT veya CSV biçimindeki kanıt dosyaları aktarılır.",
-      "archiveLimit": "Kabul edilen biçimler: {{extensions}} (en fazla {{archiveLimit}}). Boyutu {{fileLimit}} değerini aşmayan PDF, PNG, JPEG, TXT veya CSV biçimindeki kanıt dosyaları aktarılır.",
+      "fileHint": "Kabul edilen biçimler: {{extensions}}. Belge ayarlarının izin verdiği kanıt dosyaları aktarılır.",
+      "fileLimit": "Kabul edilen biçimler: {{extensions}}. Belge ayarlarının izin verdiği, en fazla {{fileLimit}} boyutundaki kanıt dosyaları aktarılır.",
+      "archiveLimit": "Kabul edilen biçimler: {{extensions}} (en fazla {{archiveLimit}}). Belge ayarlarının izin verdiği, en fazla {{fileLimit}} boyutundaki kanıt dosyaları aktarılır.",
       "period": {
         "all": "Tüm tarihler",
         "asOf": "{{date}} ve öncesi",
@@ -486,7 +486,7 @@
         "evidence_without_revision": "Kanıt kaydında içe aktarılabilecek dosya revizyonu yok",
         "evidence_not_imported_for_link": "Kanıt içe aktarılamadığı için kontrol bağlantısı atlandı",
         "duplicate_source_record": "Arşivde yinelenen kaynak kaydının ilk örneği korundu",
-        "unsupported_file_type": "Dosya türü izin verilen kanıt biçimlerinden (PDF, PNG, JPEG, TXT, CSV) biri değil",
+        "unsupported_file_type": "Dosya türüne belge ayarlarında izin verilmiyor",
         "file_too_large": "Dosya, kanıt boyutu sınırını aşıyor",
         "empty_file": "Dosya boş (0 bayt)",
         "unsafe_file_name": "Dosya adı izin verilmeyen karakterler içeriyor veya uzantı eşleşmiyor",

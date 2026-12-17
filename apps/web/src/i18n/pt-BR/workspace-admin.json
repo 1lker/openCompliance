@@ -390,9 +390,9 @@
         "drata": ".tar.gz ou .json",
         "ciso_assistant": ".tar.gz"
       },
-      "fileHint": "Formatos aceitos: {{extensions}}. Arquivos de evidência em PDF, PNG, JPEG, TXT ou CSV são transferidos.",
-      "fileLimit": "Formatos aceitos: {{extensions}}. Arquivos de evidência de até {{fileLimit}} em PDF, PNG, JPEG, TXT ou CSV são transferidos.",
-      "archiveLimit": "Formatos aceitos: {{extensions}} até {{archiveLimit}}. Arquivos de evidência de até {{fileLimit}} em PDF, PNG, JPEG, TXT ou CSV são transferidos.",
+      "fileHint": "Formatos aceitos: {{extensions}}. São transferidos os arquivos de evidência permitidos pelas configurações de documentos.",
+      "fileLimit": "Formatos aceitos: {{extensions}}. São transferidos os arquivos de evidência permitidos de até {{fileLimit}}.",
+      "archiveLimit": "Formatos aceitos: {{extensions}} até {{archiveLimit}}. São transferidos os arquivos de evidência permitidos de até {{fileLimit}}.",
       "period": {
         "all": "Todas as datas",
         "asOf": "Até {{date}} inclusive",
@@ -494,7 +494,7 @@
         "evidence_without_revision": "O registro de evidência não tem revisão de arquivo para importar",
         "evidence_not_imported_for_link": "Não foi possível importar a evidência. O vínculo com o controle foi ignorado",
         "duplicate_source_record": "Registro de origem duplicado no arquivo. Primeira entrada mantida",
-        "unsupported_file_type": "Tipo de arquivo fora dos formatos aceitos para evidências (PDF, PNG, JPEG, TXT, CSV)",
+        "unsupported_file_type": "Tipo de arquivo não permitido pelas configurações de documentos",
         "file_too_large": "Arquivo acima do limite de tamanho de evidências",
         "empty_file": "Arquivo vazio (0 bytes)",
         "unsafe_file_name": "O nome do arquivo contém caracteres proibidos ou a extensão é incompatível",

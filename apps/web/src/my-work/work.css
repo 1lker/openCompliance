@@ -262,6 +262,47 @@
   align-items: center;
 }
 
+/*
+ * A list under 50rem wide (a tablet, or a laptop with the sidebar open) cannot hold four fixed columns and a title:
+ * the kind or status moves under the title, which gets the column back.
+ */
+.work-list {
+  container: work-list / inline-size;
+}
+
+@media (width >= 40rem) {
+  @container work-list (width < 50rem) {
+    .work-list .oc-list-row-head {
+      grid-template-columns: minmax(0, 1fr) 12.5rem 6rem var(--size-element-md);
+      grid-template-areas: "title date owner menu" "kind date owner menu";
+      row-gap: var(--spacing-0-5);
+    }
+
+    .work-list .oc-list-row-head > .oc-list-row-title {
+      grid-area: title;
+    }
+
+    .work-kind,
+    .work-status {
+      grid-area: kind;
+      padding-inline-start: calc(var(--spacing-5) + var(--spacing-2));
+    }
+
+    .work-date {
+      grid-area: date;
+    }
+
+    .work-owner,
+    .work-unassigned {
+      grid-area: owner;
+    }
+
+    .work-list .oc-row-hover-actions {
+      grid-area: menu;
+    }
+  }
+}
+
 @media (width < 40rem) {
   .work-toolbar .oc-view-tabs-end,
   .work-segments {

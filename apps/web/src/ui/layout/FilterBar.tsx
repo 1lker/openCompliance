@@ -223,6 +223,11 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
     if (isGhost && isHiddenLabelGhostControl(child)) {
       const isActive = countActiveValues(child) > 0;
       patch.controlClassName = chipClassName(props.controlClassName, isActive, true);
+      // As a `Selector` chip does: the facet before the value ("Owner | Priya Shah"). Drawn in the start slot and
+      // hidden from the accessibility tree, so the control's text stays the value and its name stays the label.
+      if (isActive && props.startIcon === undefined && typeof props.label === "string") {
+        patch.startIcon = <span className="oc-filter-chip-facet" aria-hidden="true">{props.label}</span>;
+      }
     } else if (isGhost) {
       patch.controlClassName = appendClassName(props.controlClassName, "oc-filter-ghost-control");
     }
@@ -278,10 +283,62 @@ function filterSignature(items: readonly ReactNode[]): string {
   }).join("|");
 }
 
+/** The label of the option whose value is `value`, among plain strings, `{ value, label }` options and sections of them. */
+function optionLabel(options: unknown, value: string): string | null {
+  if (!Array.isArray(options)) return null;
+  for (const option of options) {
+    if (typeof option === "string") {
+      if (option === value) return option;
+      continue;
+    }
+    if (option === null || typeof option !== "object") continue;
+    const entry = option as { value?: unknown; label?: unknown; options?: unknown };
+    // An option without a text label has no name to show: never its raw value (an ID or a slug).
+    if (entry.value === value) return typeof entry.label === "string" ? entry.label : null;
+    const nested = optionLabel(entry.options, value);
+    if (nested !== null) return nested;
+  }
+  return null;
+}
+
+/**
+ * When exactly one of the folded filters narrows the list and it is a selector with one chosen option, its facet and
+ * value ("Result: Failed"), so the folded button names the filter as the wide row's chip does; otherwise null. Scope
+ * items (a `SegmentedControl`, an `isScope` picker) are not filters, as in `FilterBar`'s own count. The value is the
+ * text the wide chip shows: a `MultiSelector`'s own `formatValue` where the screen passes one (an option label may
+ * carry a total the chip leaves out).
+ */
+function singleActiveFilterName(filters: readonly ReactNode[]): string | null {
+  let name: string | null = null;
+  let active = 0;
+  for (const filter of filters) {
+    if (isScopeItem(filter)) continue;
+    const count = countActiveValues(filter);
+    if (count === 0) continue;
+    active += count;
+    if (active > 1 || !isValidElement(filter)) return null;
+    const isMulti = filter.type === MultiSelector;
+    if (!isSelectorElement(filter) && !isMulti) return null;
+    const props = filter.props as { label?: unknown; value?: unknown; options?: unknown; renderValue?: unknown };
+    const chosen = Array.isArray(props.value) ? (props.value.length === 1 ? props.value[0] : null) : props.value;
+    if (typeof props.label !== "string" || typeof chosen !== "string") return null;
+    const label = optionLabel(props.options, chosen);
+    if (label === null) return null;
+    // A selector that draws its own value shows something this text cannot repeat.
+    if (!isMulti && props.renderValue !== undefined) return null;
+    const formatValue = isMulti ? (filter.props as MultiSelectorProps).formatValue : undefined;
+    const value = formatValue ? formatValue([{ value: chosen, label }]) : label;
+    name = translate("namedFilter", { facet: props.label, value });
+  }
+  return name;
+}
+
 /**
  * A narrow register's secondary filters (below 40rem): the same quiet "Filters" button the wide row shows when filters
  * overflow, opening the controls in a popover. It sits on the search's line instead of taking a line of its own, and the
- * list stays where it was while the filters open. `activeCount` counts the filters that narrow the list.
+ * list stays where it was while the filters open. `activeCount` counts the filters that narrow the list. With one
+ * filter applied the button names it ("Result: Failed"), cut with an ellipsis where the row has no room for it; with
+ * several it counts them ("Filters (2)"). A screen's own `triggerLabel` is the text for every other case.
  */
 export function NarrowFilters({ activeCount, label = translate("moreFilters"), triggerLabel, children }: {
   triggerLabel?: string;
@@ -290,6 +347,8 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const filters = flattenChildren(children);
+  const activeName = activeCount === 1 ? singleActiveFilterName(filters) : null;
   return (
     <Popover
       label={label}
@@ -303,7 +362,7 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
         <div className="oc-filter-popover">
           <InsideFilterBarContext.Provider value={true}>
             <VStack gap={3}>
-              {flattenChildren(children).map((filter, index) => (
+              {filters.map((filter, index) => (
                 <Fragment key={isValidElement(filter) && filter.key != null ? filter.key : `narrow-${index}`}>
                   {enhancePopoverFilter(filter)}
                 </Fragment>
@@ -314,7 +373,10 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
       )}
     >
       <Button
-        label={triggerLabel ?? (activeCount > 0 ? translate("activeFilters", { value: formatCount(activeCount) }) : translate("filters"))}
+        label={activeName ?? triggerLabel ?? (activeCount > 0 ? translate("activeFilters", { value: formatCount(activeCount) }) : translate("filters"))}
+        // A named button still says what it opens.
+        aria-label={activeName ? `${translate("filters")}, ${activeName}` : undefined}
+        data-named={activeName ? "true" : undefined}
         variant="ghost"
         className="oc-filter-overflow-trigger"
         data-active={activeCount > 0 ? "true" : undefined}

@@ -60,6 +60,9 @@ fn upload(client: &Client, api: &str, args: &[&str]) -> Result<RequestBuilder> {
         "png" => "image/png",
         "txt" => "text/plain",
         "csv" => "text/csv",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         _ => return Err("file"),
     };
     let mut bytes = Vec::new();

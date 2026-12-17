@@ -19,6 +19,7 @@ mod assets;
 mod audit_requests;
 mod connectors;
 pub(crate) mod content;
+mod demo_pack;
 mod evidence_readiness;
 mod privacy;
 mod program;

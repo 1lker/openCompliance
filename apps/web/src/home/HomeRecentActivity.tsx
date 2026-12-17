@@ -28,7 +28,7 @@ import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { EmptyState, HomeCard, ListRow, MachineText, RowGroup, RowGroups, Rows } from "../ui/layout";
-import { formatCount, formatDate } from "../ui/format";
+import { formatCount, formatDate, viewerDay } from "../ui/format";
 import { Person, personName, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
 import { DividerRowsSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { views } from "../workspace-nav";
@@ -139,7 +139,7 @@ function recentGroups(events: ActivityEvent[]): ActivityGroup[] {
     const target = targets.find((item) => !item.supporting) ?? targets[0];
     // A scoped read may name the engagement first but identify a different record.
     const key = record?.recordId && target?.link?.recordType === record.recordType && target.link.recordId === record.recordId
-      ? JSON.stringify([utcDay(event.recordedAt), event.kind, event.actorMemberId ?? event.memberId, record.recordType, record.recordId])
+      ? JSON.stringify([viewerDay(event.recordedAt), event.kind, event.actorMemberId ?? event.memberId, record.recordType, record.recordId])
       : undefined;
     const last = groups.at(-1);
     if (last && key && key === previousKey) {
@@ -255,15 +255,10 @@ function activityText(
     : <>{actorNode} {t("activity.unknown")}</>;
 }
 
-/** The UTC day of a recorded moment ("2026-12-12"), the key of its day group. */
-function utcDay(value: string | number): string {
-  return new Date(value).toISOString().slice(0, 10);
-}
-
 function byDay(groups: ActivityGroup[]) {
   const days: Array<{ key: string; groups: ActivityGroup[] }> = [];
   for (const group of groups) {
-    const key = utcDay(group.event.recordedAt);
+    const key = viewerDay(group.event.recordedAt);
     const last = days.at(-1);
     if (last && last.key === key) last.groups.push(group);
     else days.push({ key, groups: [group] });
@@ -272,8 +267,8 @@ function byDay(groups: ActivityGroup[]) {
 }
 
 function dayLabel(day: string, now: number): string {
-  if (day === utcDay(now)) return t("home.today");
-  if (day === utcDay(now - 86_400_000)) return t("home.yesterday");
+  if (day === viewerDay(now)) return t("home.today");
+  if (day === viewerDay(now - 86_400_000)) return t("home.yesterday");
   return formatDate(day);
 }
 

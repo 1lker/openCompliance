@@ -20,6 +20,7 @@ import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
+import { viewerDay } from "../ui/format";
 import {
   ContentStack,
   CursorPagination,
@@ -89,10 +90,10 @@ type DayGroup = {
   events: ActivityEvent[];
 };
 
-function groupEventsByUtcDay(events: readonly ActivityEvent[]): DayGroup[] {
+function groupEventsByDay(events: readonly ActivityEvent[]): DayGroup[] {
   const groups: DayGroup[] = [];
   for (const event of events) {
-    const isoDay = event.recordedAt.slice(0, 10);
+    const isoDay = viewerDay(event.recordedAt);
     const current = groups.at(-1);
     if (current && current.isoDay === isoDay) {
       current.events.push(event);
@@ -204,7 +205,7 @@ function NarrowActivityRow({
 
 /**
  * DESIGN.md pattern 17 (Activity log): newest-first server-paged register of workspace events
- * grouped by UTC day. Each event is one row with no header row over it: the action, which opens the
+ * grouped by the viewer's day. Each event is one row with no header row over it: the action, which opens the
  * event peek, over the record it concerns (links to records or shows when removed), and who did it
  * and when at the row's end, with the full timestamp on hover. Rows stack below 640 px. URL-synced
  * filters (reads hidden by default), and filtered CSV/JSON export.
@@ -711,7 +712,7 @@ export default function WorkspaceActivity({
   const trimmedSearch = parsed.q.trim();
   if (trimmedSearch !== "") activeFilterSummaryParts.push(t("activityQuery", { query: trimmedSearch }));
 
-  const dayGroups = groupEventsByUtcDay(events);
+  const dayGroups = groupEventsByDay(events);
 
   const overlays = (
     <>

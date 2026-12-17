@@ -10,7 +10,7 @@
 | Stored secrets | AES-256-GCM protects saved connector credentials, SMTP passwords, webhook secrets and private handoff signing keys. HKDF-SHA256 derives a separate key for each purpose from the server encryption secret. Each encryption uses a fresh random nonce. |
 | Evidence and backups | SHA-256 digests cover evidence objects, the capture and recorded check in a verification bundle, and the database dump and optional evidence archive in a workspace backup. |
 | Custom notification webhooks | HMAC-SHA256 authenticates the timestamp and request body with the shared webhook secret. |
-| Handoff packages | The workspace signs the manifest with Ed25519. The manifest lists SHA-256 digests of the files. To [verify the origin](offline-verification.md), obtain the signing key fingerprint independently. |
+| Handoff packages | The workspace signs each version 2 manifest with Ed25519 and ML-DSA-65 (FIPS 204). Version 1 used Ed25519 alone. The manifest lists SHA-256 digests of the files. To [verify the origin](offline-verification.md), obtain both signing key fingerprints independently. |
 | Signed policy copies | Each signed PDF gets its own one-use Ed25519 key. The private key is never stored. The completion certificate in the workspace records the public key, the signature and the PDF’s SHA-256 digest. |
 | Evidence, documents and database at rest | The application does not encrypt evidence files, document files or database records itself, apart from the stored secrets above. Encryption depends on the storage under the evidence and PostgreSQL volumes. See [storage and encryption at rest](evidence-documents.md#storage-and-encryption-at-rest). |
 
@@ -28,7 +28,7 @@ A TLS 1.3 connection that negotiates `X25519MLKEM768` combines classical X25519 
 
 AES-256, SHA-256, HMAC, HKDF and random tokens do not depend on the public-key problems behind RSA and elliptic curves. They do not need replacement as part of this key exchange migration.
 
-Signatures are a separate migration. Handoff packages and signed policy copies still use Ed25519. Identity providers must support new sign-in signatures, connector providers must accept new authentication algorithms, and certificate authorities and clients must support new certificate signatures. Connector JWT signing moved to AWS-LC in [#1311](https://github.com/1lker/openCompliance/pull/1311). The Rust `rsa` crate remains a dependency through `openidconnect` and `nornir-auth-saml` ([#772](https://github.com/1lker/openCompliance/issues/772)).
+Signatures are a separate migration. Handoff packages use the stable ML-DSA-65 API in aws-lc-rs alongside Ed25519. Signed policy copies still use Ed25519. Identity providers must support new sign-in signatures, connector providers must accept new authentication algorithms, and certificate authorities and clients must support new certificate signatures. Connector JWT signing moved to AWS-LC in [#1311](https://github.com/1lker/openCompliance/pull/1311). The Rust `rsa` crate remains a dependency through `openidconnect` and `nornir-auth-saml` ([#772](https://github.com/1lker/openCompliance/issues/772)).
 
 ## Operator settings
 

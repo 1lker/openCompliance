@@ -14,7 +14,7 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 
 - Every screen renders `Page type="register|record|connection|settings|form|overview|split|dashboard"` and passes
   `title`, `breadcrumbs`, `status`, `actions`, `tabs`, `facts`, `notice`; never spacing, width or a frame of its own.
-- Column: 960 (640 for short forms); 1200 only with a Properties panel or on Home's dashboard. Page inset 24 px.
+- Column: 960 (640 for short forms); 1200 for a register, with a Properties panel and on Home's dashboard. Page inset 24 px.
 - Page-type looks are CSS on `oc-page-type-<type>` in `src/ui` only.
 
 ## Title and header

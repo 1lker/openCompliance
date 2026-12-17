@@ -9,6 +9,13 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - Outbound TLS now offers X25519MLKEM768 first for TLS 1.3 and keeps classical groups and TLS 1.2 available.
   `check-deployment --live` reports the group negotiated with the app origin and warns if it is not hybrid.
+- Documents: macro-free DOCX, PPTX and XLSX files are accepted by default. To turn them off, set
+  `OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES=application/pdf,image/png,image/jpeg,text/plain,text/csv`
+  and restart the server. Office packages with macros, ActiveX or linked outside content (a remote
+  template, another workbook, an online or linked video) are refused. Hyperlink addresses, embedded
+  OLE objects, embedded HTML or RTF, DDE links and Excel data connections are not inspected. The same
+  check now applies to training materials and to questionnaires that visitors upload on the Trust
+  Center.
 
 - Sign-in: a SAML sign-in and an access-code sign-in that arrive at the same moment for a member who has
   never signed in no longer end one of them with a server error.

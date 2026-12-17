@@ -22,6 +22,7 @@ import {
   PageFailure,
   RegisterTable,
   RowSummary,
+  type RowColumn,
   SelectionToolbarSlot,
   ViewTabs,
 } from "../ui/layout";
@@ -148,7 +149,20 @@ export function VendorList({
     return mark ? <Mark kind={mark.kind} id={mark.id} lazy>{link}</Mark> : link;
   };
 
-  // One column of two-line rows at every width (list-row spec): the name with its status at the end of the title line,
+  const rowColumns = (vendor: Vendor): RowColumn[] => [
+    { key: "tier", size: "short", content: vendor.tier ? tVendor("tierLevel", { level: tierLabels[vendor.tier] }) : tVendor("noTier") },
+    { key: "owner", size: "person", content: personInSentence(vendor.owner) },
+    { key: "review", size: "date", content: <ReviewFact vendor={vendor} /> },
+    // A count of public facts, never a rating; vendors without a listed domain say nothing.
+    { key: "signals", size: "short", content: vendor.publicSignals ? signalCount(vendor.publicSignals) : undefined },
+    { key: "certificate", size: "time", content: <CertificateFact vendor={vendor} /> },
+    // A place for open threads only while a row of the list has one, so no register carries an empty column.
+    ...(openThreads && openThreads.size > 0
+      ? [{ key: "threads", size: "text" as const, content: openThreadsFact(openThreads.get(vendor.id)) }]
+      : []),
+  ];
+
+  // One column of two-line rows below a wide box (list-row spec): the name with its status at the end of the title line,
   // over owner, tier and next review, with the certificate in the end slot of that line, under the status.
   const columns: TableColumn<Vendor>[] = [{
     key: "vendor",
@@ -169,6 +183,7 @@ export function VendorList({
             ]}
           />
         )}
+        columns={rowColumns(vendor)}
         // Open threads share the end slot: a phone cuts the meta line's end, and an open thread waits on someone.
         date={<InlineFacts items={[openThreadsFact(openThreads?.get(vendor.id)), <CertificateFact key="certificate" vendor={vendor} />]} />}
       />

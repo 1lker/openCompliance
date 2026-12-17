@@ -3238,6 +3238,7 @@ dependencies = [
 name = "open-compliance-api"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "axum",
  "base64 0.23.1",
  "chrono",
@@ -3318,12 +3319,14 @@ dependencies = [
  "utoipa",
  "webpki-roots",
  "x509-cert",
+ "zip",
 ]
 
 [[package]]
 name = "open-compliance-audit"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "axum",
  "base64 0.23.1",
  "chrono",
@@ -3597,6 +3600,7 @@ dependencies = [
 name = "open-compliance-core"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "axum",
  "chrono",
  "ctor-lite",

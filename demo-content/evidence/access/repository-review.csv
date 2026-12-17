@@ -1,0 +1,7 @@
+service,subject,role,decision,reviewed_on,reviewer,follow_up
+Repository,ilker,maintainer,retain,2026-10-06,ilker,
+Repository,Caner,contributor,retain,2026-10-06,ilker,
+Repository,Dependency automation,pull requests,retain,2026-10-06,ilker,
+Oracle Cloud,Administrators group,manage,retain,2026-10-06,ilker,
+Registry,maintainers,publisher,retain,2026-10-06,ilker,SEC-26-014 export outstanding
+Synthetic example,,,,,,

@@ -48,7 +48,10 @@ async function mockRegister(page: Page, rows: Row[], writes: Array<{ path: strin
   });
 }
 
-test("administrators create an API token and see its value once", async ({ page }) => {
+test("administrators create an API token and see its value once", async ({ browser }) => {
+  // West of UTC: the expiry is the start of a UTC day, and must read as that day, not the evening before.
+  const context = await browser.newContext({ timezoneId: "America/Los_Angeles" });
+  const page = await context.newPage();
   await mockSession(page);
   const writes: Array<{ path: string; body: unknown }> = [];
   await mockRegister(page, [], writes);
@@ -120,9 +123,11 @@ test("administrators create an API token and see its value once", async ({ page 
   await expect(createButton).toBeFocused();
   const table = page.getByRole("table", { name: "API tokens" });
   await expect(table.getByText("Status dashboard")).toBeVisible();
+  await expect(table.getByText("5 Jan 2027")).toBeVisible();
   await expect(table.getByText(`${value.slice(0, 20)}…`)).toBeVisible();
   // The value is gone with the dialog: no later view shows it.
   await expect(page.locator("body")).not.toContainText(value.slice(21));
+  await context.close();
 });
 
 test("administrators revoke an API token from its menu and disambiguate duplicate names", async ({ page }) => {

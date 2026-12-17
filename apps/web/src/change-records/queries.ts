@@ -1,11 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { listAssignmentMembers } from "../assignment-members/transport";
 import { usePagedRecordsQuery } from "../data/usePagedRecordsQuery";
 import { useScopeWithdrawal } from "../data/useScopeWithdrawal";
-import { sameMemberScope, sessionScopeKey } from "../shared/access";
-import { ApiError, isAuthError } from "../shared/apiError";
+import { sessionScopeKey } from "../shared/access";
+import { type ApiError, isAuthError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import {
   ChangeApiError,
@@ -25,9 +24,6 @@ export const changeKeys = {
   detail: (access: WorkspaceAccess, changeId: string, beforeHistory: string | null = null) =>
     [...changeKeys.all(access), "detail", changeId, beforeHistory] as const,
   systems: (access: WorkspaceAccess) => [...changeKeys.all(access), "systems"] as const,
-  approversRoot: (access: WorkspaceAccess) => [...changeKeys.all(access), "approvers"] as const,
-  approvers: (access: WorkspaceAccess, requesterMemberId: string) =>
-    [...changeKeys.approversRoot(access), requesterMemberId] as const,
 };
 
 function isChangeScopeFailure(error: unknown): boolean {
@@ -198,54 +194,16 @@ export function useChangeSystemsQuery(
 
 export type OtherChangeApproverStatus = "unknown" | "has_other" | "none";
 
-/**
- * Checks whether the workspace has another active operator holding workspace approval rights
- * besides `requesterMemberId`. Returns `"unknown"` while loading or when unavailable so
- * multi-operator safety defaults are preserved unless a sole-operator state is confirmed.
- */
-export function useHasOtherChangeApprover(
+/** Only a confirmed absence of independent approvers permits solo closure.
+ * The transaction rechecks eligibility in case membership has changed. */
+export function otherChangeApproverStatus(
   access: WorkspaceAccess,
-  requesterMemberId: string | null,
+  record: ChangeRecord | null | undefined,
   enabled: boolean,
 ): OtherChangeApproverStatus {
-  const active = enabled
-    && Boolean(requesterMemberId)
-    && access.role === "operator"
-    && access.workspaceId !== "demo";
-  const queryKey = useMemo(
-    () => (
-      requesterMemberId
-        ? changeKeys.approvers(access, requesterMemberId)
-        : [...changeKeys.approversRoot(access), "none"] as const
-    ),
-    [access, requesterMemberId],
-  );
-  const query = useQuery<OtherChangeApproverStatus>({
-    queryKey,
-    enabled: active,
-    staleTime: 60_000,
-    queryFn: async ({ signal }): Promise<OtherChangeApproverStatus> => {
-      try {
-        const page = await listAssignmentMembers(
-          {
-            workspaceId: access.workspaceId,
-            memberId: access.memberId,
-            role: "operator",
-            capability: "approval",
-            reach: "workspace",
-          },
-          withRequestTimeout(signal),
-        );
-        if (!sameMemberScope(page.access, access)) return "unknown";
-        const hasOther = page.memberIds.some((id) => id !== requesterMemberId) || page.nextAfter !== null;
-        return hasOther ? "has_other" : "none";
-      } catch (failure) {
-        if (failure instanceof ApiError && failure.status === 401) throw failure;
-        return "unknown";
-      }
-    },
-  });
-  return active ? (query.data ?? "unknown") : "unknown";
+  if (!enabled || access.role !== "operator" || access.workspaceId === "demo"
+    || record?.independentApproverAvailable === undefined) return "unknown";
+  return record.independentApproverAvailable ? "has_other" : "none";
 }
 
 /** Targeted cache invalidations after a change mutation or import. */
@@ -256,16 +214,11 @@ export function useChangeMutationsSync(access: WorkspaceAccess) {
     if (changeId) {
       void queryClient.invalidateQueries({ queryKey: changeKeys.details(access, changeId) });
     }
-    void queryClient.invalidateQueries({ queryKey: changeKeys.approversRoot(access) });
-  }, [access, queryClient]);
-
-  const invalidateApprovers = useCallback(() => {
-    void queryClient.invalidateQueries({ queryKey: changeKeys.approversRoot(access) });
   }, [access, queryClient]);
 
   const invalidateSettings = useCallback(() => {
     void queryClient.invalidateQueries({ queryKey: changeKeys.lists(access) });
   }, [access, queryClient]);
 
-  return { invalidateListAndRecord, invalidateApprovers, invalidateSettings };
+  return { invalidateListAndRecord, invalidateSettings };
 }

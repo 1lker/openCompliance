@@ -346,7 +346,7 @@ async fn scoped_control(
     };
     sqlx::query_scalar::<_, i64>(statement)
         .bind(&token.workspace_id)
-        .bind(token.id)
+        .bind(token.principal_id())
         .bind(id)
         .fetch_optional(connection)
         .await
@@ -428,7 +428,9 @@ async fn admitted(
     if lock_control {
         require_control(&mut tx, &token.creator, control, true).await?;
     }
-    if !creator_may_upload_to_target(&mut tx, &token.creator, target, control).await? {
+    if token.service_account_id.is_none()
+        && !creator_may_upload_to_target(&mut tx, &token.creator, target, control).await?
+    {
         return Err(api_tokens::invalid_token());
     }
     Ok((tx, token, control))
@@ -454,7 +456,7 @@ fn target_from(
         ("sha256" = String, Query, description = "SHA-256 of the file computed by the client, prefixed with sha256:"),
         ("evidenceOn" = NaiveDate, Query, description = "The date the file is evidence for")
     ),
-    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit.", content_type = "application/octet-stream"),
+    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and contents must match it; the size limit is the deployment's document limit.", content_type = "application/octet-stream"),
     responses(
         (status = 201, description = "Stored as a document under the token's creator, labelled as uploaded through the token, and pinned to the control's current revision. Recorded in Activity with the token's name", body = UploadedEvidence),
         (status = 200, description = "The idempotency key was sent before with the same upload: what it stored", body = UploadedEvidence),
@@ -463,7 +465,7 @@ fn target_from(
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "The idempotency key was sent before with a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
-        (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
+        (status = 415, description = "File type is not on the allow-list, or the file name or contents do not match it", body = ApiError),
         (status = 500, description = "The file could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )
@@ -501,7 +503,7 @@ pub async fn upload_to_control(
         ("coversFrom" = Option<NaiveDate>, Query, description = "With coversTo, the period the file covers, for a request that asks for no period"),
         ("coversTo" = Option<NaiveDate>, Query, description = "With coversFrom, the last day of the period the file covers")
     ),
-    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit.", content_type = "application/octet-stream"),
+    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and contents must match it; the size limit is the deployment's document limit.", content_type = "application/octet-stream"),
     responses(
         (status = 201, description = "Stored as a document under the token's creator, labelled as uploaded through the token, and submitted for the request, where it waits for a reviewer. The operator who asked for the evidence owns the document. Recorded in Activity with the token's name", body = UploadedEvidence),
         (status = 200, description = "The idempotency key was sent before with the same upload: what it stored", body = UploadedEvidence),
@@ -510,7 +512,7 @@ pub async fn upload_to_control(
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when passing evidence for its period came first)", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
-        (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
+        (status = 415, description = "File type is not on the allow-list, or the file name or contents do not match it", body = ApiError),
         (status = 422, description = "The evidence date or the declared period ends after the upload (evidence_date_after_upload)", body = ApiError),
         (status = 500, description = "The file could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
@@ -607,7 +609,7 @@ async fn upload(
     let (mut tx, token, control_id) = admitted(state, headers, kind, Some(target), true).await?;
     let actor = token.creator.clone();
     // Strictly disjoint from member-supplied valid_id values (which never hold a colon).
-    let request_key = format!("api-token:{}:{key}", token.id);
+    let request_key = format!("api-token:{}:{key}", token.principal_id());
     let evidence_request = match target {
         Target::Control(_) => None,
         Target::EvidenceRequest(id) => Some(id),
@@ -625,7 +627,7 @@ async fn upload(
         .fetch_one(&mut *tx)
         .await
         .map_err(database_unavailable)?,
-        None => token.created_by_member_id.clone(),
+        None => token.actor_id.clone(),
     };
     let request_digest = Sha256::digest(
         serde_json::to_vec(&(
@@ -646,12 +648,17 @@ async fn upload(
         owner_member_id: &owner,
         request_id: &request_key,
         evidence_request: evidence_request.map(|id| (control_id, id)),
-        api_token_id: Some(token.id),
+        api_token_id: Some(token.principal_id()),
     };
     // Check for an idempotent replay before validating evidence-request submission eligibility
     // (a replayed submission still answers 200 after the request stopped awaiting).
-    if let Some(existing) =
-        evidence_documents::existing_upload(&mut tx, &actor, &request_key, Some(token.id)).await?
+    if let Some(existing) = evidence_documents::existing_upload(
+        &mut tx,
+        &actor,
+        &request_key,
+        Some(token.principal_id()),
+    )
+    .await?
     {
         if !evidence_documents::same_document_upload(&existing, &fields, &received)
             || !same_target_replay(
@@ -660,7 +667,7 @@ async fn upload(
                 (control_id, evidence_request),
                 &input,
                 (&request_key, request_digest.as_slice()),
-                token.id,
+                token.principal_id(),
             )
             .await?
         {
@@ -723,7 +730,7 @@ async fn upload(
                 (control_id, evidence_request),
                 &input,
                 (&request_key, request_digest.as_slice()),
-                token.id,
+                token.principal_id(),
             )
             .await?;
             if !same {
@@ -740,7 +747,7 @@ async fn upload(
                 &upload,
                 &input,
                 (&request_key, request_digest.as_slice()),
-                token.id,
+                token.principal_id(),
             )
             .await;
             if let Err(failure) = attached {

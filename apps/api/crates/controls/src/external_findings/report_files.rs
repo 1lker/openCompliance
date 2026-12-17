@@ -77,7 +77,7 @@ pub struct NewReportFile {
         (status = 404, description = "Finding unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID already belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the document size limit", body = ApiError),
-        (status = 415, description = "File type is not on the document allow-list, or the file name or leading bytes do not match it", body = ApiError),
+        (status = 415, description = "File type is not on the document allow-list, or the file name or contents do not match it", body = ApiError),
         (status = 500, description = "File could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )

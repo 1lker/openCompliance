@@ -411,7 +411,8 @@ async fn an_assistant_changes_nothing_and_administrators_cannot_make_one_for_som
         workspace_id: workspace.clone(),
         id: 1,
         name: "test".to_owned(),
-        created_by_member_id: "admin".to_owned(),
+        service_account_id: None,
+        actor_id: "admin".to_owned(),
         creator: access::Member::new(
             &workspace,
             "admin",
@@ -464,7 +465,8 @@ async fn an_assistant_changes_nothing_and_administrators_cannot_make_one_for_som
             workspace_id: workspace.clone(),
             id: 1,
             name: "test".to_owned(),
-            created_by_member_id: "admin".to_owned(),
+            service_account_id: None,
+            actor_id: "admin".to_owned(),
             creator: access::Member::new(
                 &workspace,
                 "admin",
