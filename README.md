@@ -19,6 +19,12 @@
 </p>
 
 <p align="center">
+  <a href="https://compliance.secoa.ai">
+    <img src="docs/images/demo.gif" alt="A 70-second tour of the live demo: install with Docker Compose, Home, adding a framework, controls, connectors, an AWS connector's tests, evidence and the public Trust Center." width="100%">
+  </a>
+</p>
+
+<p align="center">
   <a href="https://github.com/1lker/openCompliance/stargazers"><img alt="GitHub stars" src="https://img.shields.io/github/stars/1lker/openCompliance?style=social"></a>
   <a href="https://github.com/1lker/openCompliance/forks"><img alt="GitHub forks" src="https://img.shields.io/github/forks/1lker/openCompliance?style=social"></a>
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-blue"></a>
