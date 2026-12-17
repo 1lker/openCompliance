@@ -1083,9 +1083,13 @@ ol.oc-rows {
 /* The owner trigger extends past the text line. Leave its hover fill and focus ring intact. */
 .oc-list-row-column:has(.oc-owner-field),
 .oc-list-row-column:has(.oc-owner-field) > * {
-  overflow-x: clip;
-  overflow-y: visible;
-  overflow-clip-margin: 12px;
+  overflow: visible;
+
+  /* Chromium only extends the clip edge when both axes clip. */
+  @supports (overflow-clip-margin: 12px) {
+    overflow: clip;
+    overflow-clip-margin: 12px;
+  }
 }
 
 /* Nested fact groups normally wrap and clip their own overflow. Expose their full width to
