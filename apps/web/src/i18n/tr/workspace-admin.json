@@ -1459,6 +1459,12 @@
       "limited": "Okuma, yorum yapma ve görev oluşturma",
       "limitedHint": "Kayıtlara yorum yapar ve yeni görevler atar.",
       "records": "Kayıtları okuma ve yönetme",
+      "extended": "Diğer kayıtları da yönet",
+      "recordsSummary": "On farklı türde kayıt oluşturabilir ve düzenleyebilir.",
+      "extendedSummary": "Kişisel verileri yönetebilir, herkese açık yayın yapabilir, e-posta gönderebilir ve denetçilere yanıt verebilir.",
+      "includedRecords": "Kapsamdaki kayıtlar",
+      "extendedDetails": "Ek yetkiler",
+      "extendedHint": "Ad, e-posta adresi, posta adresi ve telefon numarası gibi kişisel verileri okuyabilir ve değiştirebilir. Çerez bildirimlerini ve Güven Merkezi güncellemelerini herkese açık olarak yayımlayabilir. Abonelere ve çalışanlara e-posta gönderebilir, politika okuma görevleri ve eğitim atayabilir, yanıt kütüphanesini düzenleyebilir, denetim evrenini paylaşabilir ve denetçilere yanıt verebilir.",
       "recordsHint": "Bunlara ek olarak kontrolleri, politikaları, riskleri, tedarikçileri, görevleri, düzeltici faaliyetleri, olayları, kanıt taleplerini, denetimleri ve erişim incelemelerini yönetir. Onay ve imza işlemleri uygulama üzerinden yapılır.",
       "manage": "Kayıt yönetimi",
       "comment": "Yorumlar ve yeni görevler"

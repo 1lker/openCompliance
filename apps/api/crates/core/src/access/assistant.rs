@@ -8,7 +8,13 @@
 //! whose member allowed changes. The guard records the call of such a tool in the route's own
 //! transaction (`mark_change`), so the call and the change commit together or not at all.
 
-use std::future::Future;
+use std::{
+    future::Future,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use sqlx::PgConnection;
 
@@ -29,8 +35,23 @@ pub struct Assistant {
     /// The token holds the write grant: its member allowed it to change the workspace.
     allows_changes: bool,
     allows_record_changes: bool,
+    allows_extended_records: bool,
     /// The tool whose call changes the workspace, when the token allows it.
     changing: Option<&'static str>,
+    receipt: Option<Arc<Receipt>>,
+}
+
+#[derive(Debug)]
+pub struct Receipt {
+    key_digest: String,
+    request_digest: String,
+    replayed: AtomicBool,
+}
+
+impl Receipt {
+    pub fn replayed(&self) -> bool {
+        self.replayed.load(Ordering::Relaxed)
+    }
 }
 
 tokio::task_local! {
@@ -47,8 +68,34 @@ impl Assistant {
             token_id: token.id,
             allows_changes,
             allows_record_changes: token.allows_record_changes,
+            allows_extended_records: token.allows_extended_records,
             changing: None,
+            receipt: None,
         })
+    }
+
+    /// Attach a retry identity to this call only. The key is already scoped to
+    /// the token and tool. Bind it to the resolved path and validated request.
+    pub fn protect_retry(
+        &mut self,
+        key_digest: String,
+        path: &str,
+        body: &serde_json::Value,
+    ) -> Arc<Receipt> {
+        let request_digest =
+            crate::canonical_json::sha256_hex(format!("{path}\n{body}").as_bytes());
+        let receipt = Arc::new(Receipt {
+            key_digest,
+            request_digest,
+            replayed: AtomicBool::new(false),
+        });
+        self.receipt = Some(receipt.clone());
+        receipt
+    }
+
+    /// Personal fields require the explicit extended grant, including on reads.
+    pub fn extended(&self) -> bool {
+        self.allows_changes && self.allows_record_changes && self.allows_extended_records
     }
 
     /// Whether the token's member allowed it to change the workspace.
@@ -76,9 +123,13 @@ pub(super) fn current() -> Option<Assistant> {
     ASSISTANT.try_with(Clone::clone).ok()
 }
 
-/// Whether a read is running with an MCP token instead of a browser session.
-pub fn is_token_read() -> bool {
-    ASSISTANT.try_with(|_| ()).is_ok() || api_tokens::delegated()
+/// Browser and extended assistant calls still require the route's own role
+/// checks. Delegated REST reads never gain the assistant's contact grant.
+pub fn withhold_contacts() -> bool {
+    api_tokens::delegated()
+        || ASSISTANT
+            .try_with(|assistant| !assistant.extended())
+            .unwrap_or(false)
 }
 
 /// Refuses an assistant on a route that changes state, unless it is changing.
@@ -135,6 +186,7 @@ pub(super) async fn member(
          WHERE workspace_id = $1 AND id = $2 AND created_by_member_id = $3
            AND revoked_at IS NULL AND expires_at > statement_timestamp()
            AND $4 = ANY (scopes) AND (NOT $5 OR allows_record_changes)
+           AND (NOT $6 OR allows_extended_records)
          FOR SHARE",
     )
     .bind(&assistant.workspace_id)
@@ -142,6 +194,7 @@ pub(super) async fn member(
     .bind(&assistant.member_id)
     .bind(api_tokens::Scope::AiAssistantWrite.as_str())
     .bind(assistant.allows_record_changes)
+    .bind(assistant.allows_extended_records)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?
@@ -164,6 +217,42 @@ pub(super) async fn mark_change(connection: &mut PgConnection) -> Result<(), App
     let Some(tool) = assistant.changing else {
         return Ok(());
     };
+    if let Some(receipt) = &assistant.receipt {
+        // Reclaim an expired key atomically, even before the hourly cleanup.
+        // A live conflict locks the receipt through the digest check. A failed
+        // mutation rolls back its reservation, including any expiry refresh.
+        let inserted = sqlx::query(
+            "INSERT INTO ai_assistant_write_receipts
+                (workspace_id, api_token_id, key_digest, request_digest)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (workspace_id, api_token_id, key_digest) DO UPDATE
+             SET request_digest = EXCLUDED.request_digest, expires_at = EXCLUDED.expires_at
+             WHERE ai_assistant_write_receipts.expires_at <= statement_timestamp()",
+        )
+        .bind(&assistant.workspace_id)
+        .bind(assistant.token_id)
+        .bind(&receipt.key_digest)
+        .bind(&receipt.request_digest)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if inserted.rows_affected() == 0 {
+            let saved: String = sqlx::query_scalar(
+                "SELECT request_digest FROM ai_assistant_write_receipts
+                 WHERE workspace_id=$1 AND api_token_id=$2 AND key_digest=$3",
+            )
+            .bind(&assistant.workspace_id)
+            .bind(assistant.token_id)
+            .bind(&receipt.key_digest)
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+            receipt
+                .replayed
+                .store(saved == receipt.request_digest, Ordering::Relaxed);
+            return Err(errors::conflict(crate::ErrorCode::IdempotencyKeyReused));
+        }
+    }
     sqlx::query(
         "WITH call AS (
              INSERT INTO access_events

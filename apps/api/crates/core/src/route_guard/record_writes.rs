@@ -144,21 +144,30 @@ pub async fn finish_with_change(
 
 /// Bound each transaction and let concurrent replicas take different batches.
 pub async fn purge_expired(pool: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
-    sqlx::query(
+    let records = sqlx::query(
         "DELETE FROM api_token_record_writes WHERE ctid IN (
         SELECT ctid FROM api_token_record_writes WHERE expires_at <= statement_timestamp()
         ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
     )",
     )
     .execute(pool)
+    .await?
+    .rows_affected();
+    sqlx::query(
+        "DELETE FROM ai_assistant_write_receipts WHERE ctid IN (
+        SELECT ctid FROM ai_assistant_write_receipts WHERE expires_at <= statement_timestamp()
+        ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
+    )",
+    )
+    .execute(pool)
     .await
-    .map(|result| result.rows_affected())
+    .map(|result| records + result.rows_affected())
 }
 
 pub async fn run_cleanup(pool: sqlx::PgPool) {
     loop {
         match purge_expired(&pool).await {
-            Ok(1000) => continue,
+            Ok(count) if count >= 1000 => continue,
             Ok(_) => {}
             Err(error) => tracing::warn!(?error, "Could not purge expired token write receipts"),
         }

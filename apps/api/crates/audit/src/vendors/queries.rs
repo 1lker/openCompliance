@@ -16,7 +16,7 @@ use crate::{
 /// SQL selecting a `Vendor` from revision rows aliased `v`; `due` is the placeholder of the
 /// due-soon window in days (NULL when the deployment sets none).
 pub(super) fn vendor_fields(due: &str, member: &Member) -> String {
-    let contacts = if member.is_operator() && !access::assistant::is_token_read() {
+    let contacts = if member.is_operator() && !access::assistant::withhold_contacts() {
         "COALESCE((SELECT jsonb_agg(c.details || jsonb_build_object('recordId', 'vendor_contact:' || c.id) ORDER BY link.pos)
           FROM unnest(v.contact_ids) WITH ORDINALITY link(id,pos)
           JOIN vendor_contacts c ON (c.workspace_id,c.vendor_id,c.id)=(v.workspace_id,v.vendor_id,link.id)), '[]'::jsonb)"

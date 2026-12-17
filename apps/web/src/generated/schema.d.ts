@@ -14779,6 +14779,8 @@ export interface components {
              *     member allowed when it was made; false for every other token.
              */
             allowsChanges: boolean;
+            /** @description Present and true only for an assistant connection granted access to additional registers. */
+            allowsExtendedRecords?: boolean;
             /** @description Present and true when the member explicitly allowed MCP record changes. */
             allowsRecordChanges?: boolean;
             /**
@@ -16033,6 +16035,8 @@ export interface components {
              *     request unless `requestsChanges` is true.
              */
             allowChanges?: boolean;
+            /** @description Include the additional registers. Requires allowRecordChanges and fresh consent. */
+            allowExtendedRecords?: boolean;
             /** @description Also allow record creation, edits and status changes. Requires allowChanges and fresh consent. */
             allowRecordChanges?: boolean;
             /** @description The authorization request as the browser's address carried it. */
@@ -19252,6 +19256,8 @@ export interface components {
              *     reviewer's or a tester's).
              */
             allowChanges?: boolean;
+            /** @description Include the additional registers. Requires allowRecordChanges and fresh consent. */
+            allowExtendedRecords?: boolean;
             /** @description Also allow record creation, edits and status changes. Requires allowChanges and fresh consent. */
             allowRecordChanges?: boolean;
             /**
@@ -34782,6 +34788,12 @@ export interface components {
             status: components["schemas"]["FrameworkStatus"] | null;
         };
         /**
+         * @description A section of the public page an operator can leave out without deleting what it holds.
+         *     Documents, updates, frameworks and subprocessors are not here: each has its own control.
+         * @enum {string}
+         */
+        PublicSection: "commitments" | "faqs" | "links";
+        /**
          * @description Read-only public subprocessor entry taken live from the vendor register (IAN-311).
          *     Only the fields IAN-311 names appear here; internal vendor fields are never selected or sent.
          */
@@ -41972,6 +41984,8 @@ export interface components {
             faviconUrl: string | null;
             /** @description Whether the public page lists the workspace's active frameworks. */
             frameworksEnabled: boolean;
+            /** @description Sections with content that the public page leaves out for now. Their content is kept. */
+            hiddenSections: components["schemas"]["PublicSection"][];
             indexingEnabled: boolean;
             /** @description The organisation's own links, in the order the page lists them. */
             links: components["schemas"]["TrustCenterLink"][];
@@ -42440,6 +42454,8 @@ export interface components {
             frameworks?: components["schemas"]["FrameworkSetting"][] | null;
             /** @description Whether the public page lists active frameworks; omitted preserves the current choice. */
             frameworksEnabled?: boolean | null;
+            /** @description The full list of sections the public page leaves out; omitted preserves it. */
+            hiddenSections?: components["schemas"]["PublicSection"][] | null;
             indexingEnabled?: boolean | null;
             /** @description The full list of links, in order; omitted preserves it. */
             links?: components["schemas"]["TrustCenterLink"][] | null;

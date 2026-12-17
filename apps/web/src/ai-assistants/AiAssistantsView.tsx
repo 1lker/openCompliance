@@ -182,7 +182,7 @@ function TokenTable({ tokens, onRevoke }: { tokens: AiAssistantTokenRow[]; onRev
         items={[
           <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
           <Trans ns="workspace-admin" i18nKey="assistants.tokens.createdOn" components={{ date: <DateText value={token.createdAt} /> }} />,
-          token.allowsRecordChanges ? t("assistants.permission.manage") : token.allowsChanges ? t("assistants.permission.comment") : t("assistants.permission.read"),
+          token.allowsExtendedRecords ? t("assistants.permission.extended") : token.allowsRecordChanges ? t("assistants.permission.manage") : token.allowsChanges ? t("assistants.permission.comment") : t("assistants.permission.read"),
         ]}
       />
       {stacked && <TokenState token={token} />}

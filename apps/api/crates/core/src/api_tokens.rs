@@ -440,6 +440,7 @@ pub struct ApiToken {
     pub scopes: Vec<Scope>,
     /// Explicit MCP record consent, separate from the legacy comment and task grant.
     pub allows_record_changes: bool,
+    pub allows_extended_records: bool,
 }
 
 impl ApiToken {
@@ -464,6 +465,7 @@ struct Stored {
     /// token. The connection itself is still current.
     secret_lapsed: bool,
     allows_record_changes: bool,
+    allows_extended_records: bool,
 }
 
 impl Stored {
@@ -491,6 +493,7 @@ impl Stored {
             actor_id: creator.member_id.clone(),
             creator,
             allows_record_changes: self.allows_record_changes,
+            allows_extended_records: self.allows_extended_records,
         }
     }
 
@@ -537,7 +540,7 @@ async fn found(
     lock: bool,
 ) -> Result<(Stored, Member), AppError> {
     let read_token = "SELECT workspace_id, id, name, created_by_member_id, service_account_id, scopes, secret_digest,
-                             allows_record_changes,
+                             allows_record_changes, allows_extended_records,
                              revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired,
                              COALESCE(secret_expires_at <= statement_timestamp(), false) AS secret_lapsed
                       FROM api_tokens WHERE public_id = $1";
@@ -1142,6 +1145,7 @@ mod tests {
             expired: false,
             secret_lapsed: false,
             allows_record_changes: false,
+            allows_extended_records: false,
         };
         assert!(stored(minted.secret_digest.clone()).proves(&presented));
         let Ok(other) = mint() else {

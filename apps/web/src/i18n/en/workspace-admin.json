@@ -1459,6 +1459,12 @@
       "limited": "Read, comment and create tasks",
       "limitedHint": "Discuss records and assign new tasks.",
       "records": "Read and manage records",
+      "extended": "Manage additional registers",
+      "recordsSummary": "Create and edit ten types of records.",
+      "extendedSummary": "Includes personal data, public publishing, email and auditor replies.",
+      "includedRecords": "Included records",
+      "extendedDetails": "Additional permissions",
+      "extendedHint": "Read and change personal data, including names, emails, addresses and phone numbers. Publish cookie notices and Trust Center updates publicly. Email subscribers and employees, assign policy acknowledgements and training, edit the answer library, share audit populations and reply to auditors.",
       "recordsHint": "Also manage controls, policies, risks, vendors, tasks, corrective actions, incidents, evidence requests, audits and access reviews. Approvals and sign-offs stay in the app.",
       "manage": "Manage records",
       "comment": "Comments and new tasks"
