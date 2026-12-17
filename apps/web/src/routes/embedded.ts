@@ -2,6 +2,7 @@ import { canonicalOrLegacyViewForPath, viewPaths } from "./paths";
 import type { WorkspaceAccess } from "../api";
 
 export function embeddedParent(access: WorkspaceAccess | undefined, search: string) {
+  if (typeof window === "undefined" || window.parent === window) return undefined;
   const values = new URLSearchParams(search).getAll("embed");
   return values.length === 1 && values[0] === "1" ? access?.embeddedOrigin : undefined;
 }

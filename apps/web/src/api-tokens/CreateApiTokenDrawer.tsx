@@ -105,6 +105,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
   const canUploadControls = reachesSection(access, "uploadTokenControls");
   const canUploadEvidence = canUploadRequests || canUploadControls;
   const availableScopes = scopeKeys.filter((scope) => {
+    if (scope === "embed_sign_in") return meets(access, "workspace_administration:workspace");
     if (scope === "rotate_token") return service;
     if (scope === "upload_evidence") return canUploadEvidence;
     if (scope === "create_evidence") return canUploadControls;

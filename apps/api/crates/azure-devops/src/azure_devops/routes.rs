@@ -445,7 +445,7 @@ fn parse_loopback_override(
 }
 
 // =============================================================================
-// Route Handlers (all registered under Members(ADMINISTER) in apps/api/src/lib.rs)
+// Routes require workspace administration. Writes also require direct sign-in.
 // =============================================================================
 
 #[utoipa::path(

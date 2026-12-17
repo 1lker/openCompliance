@@ -498,7 +498,7 @@ test("opens every workspace view at its own path", async () => {
   }
 });
 
-test("moves back and forward across routes without reloading the workspace", async ({ page }) => {
+test("moves back and forward across routes without reloading the workspace", { tag: "@narrow" }, async ({ page }) => {
   await mockSession(page, () => reviewer);
   await mockChecks(page, reviewer);
   await page.route("**/api/my-work", (route) => route.fulfill({
@@ -541,6 +541,15 @@ test("moves back and forward across routes without reloading the workspace", asy
   await expect(page).toHaveURL("/evidence");
   await expect(pageHeading(page, "Evidence")).toBeVisible();
   expect(documentLoads).toBe(1);
+
+  // A portal URL opened in a tab must still let the member sign out.
+  const embeddedReviewer = { ...reviewer, embeddedOrigin: "https://portal.example.org" };
+  await mockSession(page, () => embeddedReviewer);
+  await mockChecks(page, embeddedReviewer);
+  await page.goto("/evidence?embed=1");
+  await expect(pageHeading(page, "Evidence")).toBeVisible();
+  await (await openNavigation(page)).getByRole("button", { name: /Reviewer/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeEnabled();
 });
 
 test("shows the shared denied state when a role opens a route it cannot use", async ({ page }) => {

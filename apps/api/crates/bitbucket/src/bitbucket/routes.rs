@@ -1,7 +1,7 @@
 //! Operator HTTP routes for the Bitbucket Cloud connector.
 //!
-//! All 8 endpoints require `Members(ADMINISTER)` at route registration, enforce private mode and
-//! origin checks on mutations, and follow the external-network transaction boundary rule
+//! All endpoints require workspace administration in private mode. Writes also require
+//! direct sign-in and an origin check. Network calls follow the transaction boundary rule
 //! (`access::current_member` before HTTP calls, `access::require_same_member` as the first
 //! statement in the recording transaction).
 
