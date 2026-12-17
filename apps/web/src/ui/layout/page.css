@@ -1428,6 +1428,19 @@ button.oc-list-row-trigger {
   background-color: var(--color-overlay-hover);
 }
 
+/*
+ * The header's own box is square, for its hairline, so the keyboard ring is drawn on the fill's rounded box instead:
+ * a ring and a hover fill of one shape, as on a row.
+ */
+.oc-row-section > button[aria-expanded]:focus-visible {
+  outline: none;
+}
+
+.oc-row-section > button[aria-expanded]:focus-visible::before {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: calc(-1 * var(--focus-outline-width));
+}
+
 .oc-row-section > button[aria-expanded] .astryx-text:first-child {
   font-weight: var(--font-weight-medium);
 }

@@ -2984,6 +2984,14 @@ a:has(.oc-break-at-separators) {
 }
 
 /*
+ * A section that folds (Astryx `Collapsible`) has a text-high trigger with square corners, so its keyboard ring was a
+ * square box around the words. It takes the inner radius, the corner an inline link's fill and ring have.
+ */
+.astryx-collapsible > .astryx-collapsible-trigger {
+  border-radius: var(--radius-inner);
+}
+
+/*
  * No link is underlined: not at rest, not on hover, not on keyboard focus (DESIGN.md 4.10; product owner, 16 Dec 2026).
  * A link reads as a link by where it stands (a title, a row, a card), by its weight (a TextLink is semibold, a cue that
  * is not colour alone, WCAG 1.4.1) or by its arrow (ActionLink). On hover the words take the faint hover fill, 2 px past
