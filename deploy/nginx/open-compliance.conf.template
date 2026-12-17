@@ -101,6 +101,12 @@ http {
             proxy_pass http://open_compliance_app;
         }
 
+        # A follow-up draft waits for a model as long as OPEN_COMPLIANCE_DRAFT_MODEL_TIMEOUT_SECONDS.
+        location ~ ^/api/checks/[^/]+/drafts$ {
+            proxy_read_timeout 210s;
+            proxy_pass http://open_compliance_app;
+        }
+
         location / {
             proxy_pass http://open_compliance_app;
         }
