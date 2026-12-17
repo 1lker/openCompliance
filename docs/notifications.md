@@ -61,7 +61,7 @@ Each line below is a separate example request body. The same four headers and ve
 {"event":"audit.phase_changed","workspaceId":"northwind","deliveryId":110,"kind":"audit","id":"79","version":2,"link":"https://app.example.org/audits/engagements?engagement=79","phase":"fieldwork"}
 ```
 
-- Evidence uses the evidence request ID. Submission is version 1 and the review decision is version 2. A follow-up has its own request ID.
+- Evidence uses the evidence request ID. Attempt n is submitted at version 2n-1 and decided at 2n, so a first submission is 1 and its decision 2, a resubmission 3 and its decision 4. A follow-up has its own request ID.
 - A new control starts at 1. Edits use the saved revision. Retirement sends `control.updated` with the last revision plus one.
 - A risk edit, closure or reopening sends `risk.updated`. Its version is the content revision plus the number of closures and reopenings so far. For example, closing and reopening revision 1 and then saving revision 2 sends versions 2, 3 and 4. Use the record’s own revision for edits.
 - Vendor updates use the saved revision. Policy publication uses the published revision.

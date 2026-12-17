@@ -43,11 +43,13 @@ const EMPTY_PARAMS: ReadonlySet<string> = new Set();
 
 /**
  * Per-view allowlist of list-only search parameters. Any parameter outside this set (including
- * record, detail, peek, tab, create-drawer, OAuth return, or future parameters) defaults to
+ * record, detail, peek, a record's tab, create-drawer, OAuth return, or future parameters) defaults to
  * blocking behind session verification until `/api/session` confirms access.
  */
 const LIST_ONLY_PARAMS: Partial<Record<WorkspaceView, ReadonlySet<string>>> = {
   "evidence-retention": new Set(["tab", "evidenceClass", "status"]),
+  // The Frameworks page's own two tabs and its search; a framework (`pack`), a statement and a peek still wait.
+  frameworks: new Set(["tab", "q"]),
   governance: new Set(["tab", "q", "page", "owner", "status", "due"]),
   engagements: new Set(["after"]),
   findings: new Set(["q", "status", "after"]),
@@ -220,9 +222,12 @@ export function useWorkspaceSession() {
     ));
   }, [needsSessionGate]);
 
-  const handleSameScopeProtectedNav = useCallback(() => {
-    sameScopeGateRef.current = true;
-  }, []);
+  // Another address of the view the member is on, such as its other tab. It waits for the session to be read again
+  // under the rule a move to another view follows: an operator on a list address of a scope this session has
+  // confirmed keeps the page, and the session is read again behind it; every other move waits.
+  const handleSameScopeProtectedNav = useCallback((nextPathname: string, nextSearch: string, nextNotFound: boolean) => {
+    sameScopeGateRef.current = needsSessionGate(accessRef.current, nextPathname, nextSearch, nextNotFound);
+  }, [needsSessionGate]);
 
   const handleUnauthenticatedViewChange = useCallback(() => {
     // Moving between the demo Account pane and a refused private view still needs a fresh session answer.

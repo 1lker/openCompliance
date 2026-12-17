@@ -228,7 +228,7 @@ function matchesRouteTarget(target: RouteTarget | null | undefined, pathname: st
 export function useWorkspaceNavigation(
   hasProtectedScope: boolean,
   onCrossBoundaryProtectedNav: (nextPathname: string, nextSearch: string, nextNotFound: boolean) => void,
-  onSameScopeProtectedNav: () => void,
+  onSameScopeProtectedNav: (nextPathname: string, nextSearch: string, nextNotFound: boolean) => void,
   onUnauthenticatedViewChange: () => void,
   canSkipSessionGate: (nextPathname: string, nextSearch: string, nextNotFound: boolean) => boolean,
   access?: WorkspaceAccess,
@@ -517,7 +517,7 @@ export function useWorkspaceNavigation(
       // The same view at a settled, same-list peek unwind, same-engagement, or same-framework-pack address: the session it verified still holds.
       return;
     } else {
-      onSameScopeProtectedRef.current();
+      onSameScopeProtectedRef.current(nextPathname, nextSearch, nextNotFound);
     }
     bumpNavRevision();
   }, [applyPendingArrival, bumpNavRevision, stampPendingPeekOrigin, updateArrivalOrigin]);
