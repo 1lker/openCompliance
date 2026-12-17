@@ -179,7 +179,7 @@ export function StackedBar({ parts }: { parts: readonly { key: string; count: nu
 
 /**
  * The legend of a `StackedBar` outside Home: each part as swatch, count, label. The parts share equal columns, as many
- * as fit (four across a record card, two on a phone), so swatches and counts line up at every width.
+ * as fit (four across a record card, one on a phone), so swatches and counts line up at every width.
  */
 export function StatLegend({ items, label }: { items: readonly { key: string; label: ReactNode; count: number; swatch: HomeSwatch }[]; label: string }) {
   return (

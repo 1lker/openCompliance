@@ -2546,11 +2546,12 @@ a:has(.oc-break-at-separators) {
   min-inline-size: 0;
 }
 
+/* A long count (Turkish) or large text moves the figure under the name instead of out of the tile. */
 .oc-breakdown-part-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  gap: var(--spacing-3);
+  column-gap: var(--spacing-3);
 }
 
 .oc-breakdown-part-name {
@@ -2562,7 +2563,8 @@ a:has(.oc-break-at-separators) {
   font-size: var(--text-supporting-size);
   color: var(--color-text-secondary);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  margin-inline-start: auto;
+  text-align: end;
 }
 
 /* Two tiles to a row on a phone: an odd last stat tile takes the whole row instead of sitting beside an empty cell. */
