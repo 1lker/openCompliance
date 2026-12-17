@@ -24,7 +24,21 @@ export type NotificationLog = {
   workspaceSettings: WorkspaceReminderSettings | null;
 };
 
+export const recordEvents = [
+  "evidence.submitted",
+  "evidence.decided",
+  "control.created",
+  "control.updated",
+  "risk.updated",
+  "policy.published",
+  "vendor.updated",
+  "task.completed",
+  "connector.health_changed",
+] as const;
+export type RecordEvent = (typeof recordEvents)[number];
+
 export const deliveryEvents = [
+  ...recordEvents,
   "work_digest",
   "collection_incomplete",
   "policy_acknowledgement_reminder",
@@ -99,6 +113,7 @@ function isSettings(value: unknown): value is NotificationSettings {
 function isDestination(value: unknown): value is Destination {
   return isRecord(value) && isNonBlankString(value.id) && typeof value.name === "string"
     && isOneOf(destinationKinds, value.kind) && typeof value.enabled === "boolean"
+    && Array.isArray(value.recordEvents) && value.recordEvents.every((event) => isOneOf(recordEvents, event))
     && Array.isArray(value.events) && value.events.every((event) => isOneOf(destinationEvents, event))
     && typeof value.targetHint === "string" && typeof value.hasSigningSecret === "boolean"
     && isOneOf(destinationHealths, value.health)
@@ -169,8 +184,8 @@ function deliveryOf(payload: Record<string, unknown>): Delivery {
   return payload.delivery;
 }
 
-export type DestinationInput = { kind: DestinationKind; name: string; url: string; events: DestinationEvent[] };
-export type DestinationChange = { name?: string; url?: string; events?: DestinationEvent[]; enabled?: boolean };
+export type DestinationInput = { kind: DestinationKind; name: string; url: string; events: DestinationEvent[]; recordEvents: RecordEvent[] };
+export type DestinationChange = { name?: string; url?: string; events?: DestinationEvent[]; recordEvents?: RecordEvent[]; enabled?: boolean };
 
 /** Adds a destination. A signed webhook answers with its signing secret, which the server never shows again. */
 export async function createDestination(access: WorkspaceAccess, input: DestinationInput) {

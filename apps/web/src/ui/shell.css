@@ -634,7 +634,7 @@ dialog.oc-command-menu {
   display: flex;
   flex-direction: column;
   /* 2 px between pages, as in the sheet: Program's twelve pages then fit a 1440 x 900 window without scrolling. */
-  gap: 2px;
+  gap: var(--spacing-0-5);
   flex: none;
   box-sizing: border-box;
   /* The open row's width less its margins, kept while the sidebar narrows, so a page's name never shortens on the way. */
