@@ -185,6 +185,9 @@ ignores it and says so in the install log.
 - `sudo opencompliance update` takes a backup, pulls the newest image of that tag, moves the server's
   copy of the repository to the commit the image was built from, and restarts.
   `sudo opencompliance update 1.3.0` moves to another release.
+- An update may skip releases: the new version applies every database migration since the server's
+  own in one start. 0.1.0 to `main` (89 migrations) took about a minute with its backup; see the
+  [recovery drill](../../docs/recovery-drill.md).
 - With `auto_update` on, the server does the same every Sunday at about 04:00 UTC. It is off by
   default, so the server never changes on its own.
 - `sudo opencompliance update --verify` first checks, with `gh attestation verify`, that the image was

@@ -13,7 +13,9 @@ sudo OC_TEST_HTTPS_PORT=18443 deploy/cloud/test/upgrade-e2e.sh ghcr.io/1lker/ope
 ```
 
 It needs root, Docker with Compose, git, curl, openssl and python3, and refuses to run where a Compose
-project named `opencompliance` already exists. It removes everything it made. What it does is
+project named `opencompliance` already exists. It removes everything it made, and only that. Two runs
+on one Docker daemon need a project name and ports each (`OC_TEST_PROJECT`, `OC_TEST_HTTPS_PORT`,
+`OC_TEST_EXAMPLE_PORT`) or a Docker daemon each. What it does is
 described at the top of [`deploy/cloud/test/upgrade-e2e.sh`](../deploy/cloud/test/upgrade-e2e.sh) and in
 [Backup, restore, and upgrade](workspace-recovery.md#testing-recovery).
 
@@ -67,11 +69,59 @@ brings up to date first.
   `sudo opencompliance confirm production|drill`; `status` shows a copy that is still paused.
 - `opencompliance status` read health on port 443 even when `settings.env` moved the port. Fixed.
 - Two runs of `upgrade-e2e.sh` on one Docker host take each other's Compose project down: its
-  check for an existing project has no lock. Run one at a time on a host.
+  check for an existing project has no lock. Since the upgrade check below a run removes only what
+  it started and takes a project name of its own (`OC_TEST_PROJECT`).
 - The weekly test now restores the way an operator does: onto a new server that is already
   running, with `opencompliance restore`, then `confirm production`.
 
 **Approval.** Pending a second person's review.
+
+## Upgrade check 2026-12-17: 0.1.0 to main in one step
+
+| | |
+| --- | --- |
+| Type | One-off upgrade check with a comparison of the data, then the technical restore |
+| Owner | ilker |
+| Where | A build VM, each run in a Docker daemon of its own (Docker 29) |
+| Versions | 0.1.0 (`d0346dc`, 195 migrations) → main (`d178e06`, 284 migrations) in one update; also 0.1.0 → 0.1.1 → 0.1.2 (`3f715fa`) → main, 0.1.1 → 0.1.2 → main and 0.1.2 → main |
+| Data | The approval example plus records its operator made by hand through the oldest version's API: a scope entry, a risk with a treatment, a vendor, a policy with two versions, a control with a framework reference, a document, an incident, four comments, a training, a change, a finding, a vulnerability, a processing activity, an audit engagement and a member, with Turkish letters, an emoji, quotes and texts at their length limits |
+
+The comparison of rows and of API answers was done with scripts kept outside the repository; the
+weekly test still compares row counts only.
+
+**What happened.**
+
+1. The update from 0.1.0 straight to main ran the 89 migrations 0252 to 0503 in 1.0 to 1.6 s (the
+   slowest took 40 ms; the example is a small database, so this measures the schema changes, not a
+   large workspace). The whole update took 34 to 38 s with its backup, and 61 s as the unmodified
+   `sudo opencompliance update` on a server that 0.1.0's own `install.sh` had installed in a
+   container with systemd.
+2. No table lost a row. Of 1,437 rows compared over the columns both versions have, the only changes
+   were the built-in framework packs (migration 0260 gives their requirements a description and new
+   notes) and `notification_events.processed_at`, which the running server sets.
+   `record_comments.record_id` changed its type from a number to text (migration 0254) and kept its
+   values.
+3. The new API returned all 31 answers about the hand-made records as the old one had. A record's
+   comments now come as `threads`, each with its first comment (since 0.1.1), with the same content.
+4. On the upgraded server `/api/health/ready`, `check-deployment` and `verify-recovery` passed, the
+   app's log held no error and no repeated warning in eight minutes, and 39 screens opened as the
+   operator in Chromium, the hand-made records' pages among them, without a failed request or a
+   failure banner.
+5. Main started with the approval example on the 0.1.0 example database added its newer example
+   records and overwrote none of the hand-made ones. It does reset the names of the four example
+   members to the current roster's.
+
+**Findings and changes.**
+
+- Two runs of the upgrade test on one Docker daemon shared the project name `opencompliance`, and
+  the run that ended first removed the other's stack. Fixed: a run removes a project only when it
+  started it and every container in it comes from its own directory, and `OC_TEST_PROJECT` names
+  another project.
+- A new 0.1.0 or 0.1.1 server installed through cloud-init does not start its proxy: the checkout is
+  cloned with umask 077 and the proxy cannot read its entrypoint. 0.1.2 fixed it (`readable_checkout`).
+  For this check the files were made readable by hand and the proxy container was recreated.
+- Every screen logs one console error: the Content Security Policy (`font-src 'self'`) blocks a font
+  embedded as a `data:` URL. Not caused by the upgrade; still open.
 
 ## Drill 2026-12-15: lost server, rebuilt from its last backup
 
