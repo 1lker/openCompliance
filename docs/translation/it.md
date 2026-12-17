@@ -71,7 +71,7 @@ check. Reserve judgments about conformity and certification for the auditor.
 | personal data breach | violazione dei dati personali |
 | incident | incidente |
 | security incident | incidente di sicurezza |
-| exercise | esercitazione |
+| exercise | esercitazione (use *Prove* on the Incidents tab) |
 | effectiveness review | riesame dell’efficacia |
 | corrective action | azione correttiva |
 | remediation | intervento correttivo |
