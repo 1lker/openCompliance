@@ -1088,7 +1088,7 @@ ol.oc-rows {
   /* Chromium only extends the clip edge when both axes clip. */
   @supports (overflow-clip-margin: 12px) {
     overflow: clip;
-    overflow-clip-margin: 12px;
+    overflow-clip-margin: calc(var(--spacing-3) + 2px);
   }
 }
 
@@ -1124,6 +1124,11 @@ ol.oc-rows {
 /* A dated fact with its time and zone: `Planned 19 Dec 2026, 13:00 GMT+3`. */
 .oc-list-row-column[data-size="time"] {
   --oc-row-column-size: 15.5rem;
+}
+
+/* A longer label before the timestamp: `Requested until 24 Dec 2026, 15:00 GMT+3`. */
+.oc-list-row-column[data-size="long-time"] {
+  --oc-row-column-size: 18rem;
 }
 
 /* The status keeps one width down the list, so the facts before it line up: two words by default. */
