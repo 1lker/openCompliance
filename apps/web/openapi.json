@@ -6591,6 +6591,96 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/{id}/populations/{population_id}/samples/{ordinal}/offboarding": {
+      "get": {
+        "tags": [
+          "audit_engagement::populations"
+        ],
+        "operationId": "getAuditEngagementSampledOffboarding",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "population_id",
+            "in": "path",
+            "description": "Population ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "ordinal",
+            "in": "path",
+            "description": "The sampled row's position in the population",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The offboarding record of a sampled leaver: every system their access was removed from and what proves it. The audit team sees the proof documents the engagement shares with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SampledOffboarding"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid position",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Population unavailable in this scope, the row was not sampled, or the leaver has no offboarding record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      }
+    },
     "/api/audit-engagements/{id}/processing-activity-exports": {
       "get": {
         "tags": [
@@ -101186,6 +101276,13 @@
           "removedOn"
         ],
         "properties": {
+          "documentIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 5 evidence documents of the workspace that prove it, for example a screenshot or an\nexport from the system's admin console."
+          },
           "itemKey": {
             "type": "string",
             "description": "The item's key: `system:<id>` or `connector:<provider/rule/target>`."
@@ -146658,7 +146755,8 @@
           "removedOn",
           "reference",
           "confirmedBy",
-          "confirmedAt"
+          "confirmedAt",
+          "documents"
         ],
         "properties": {
           "confirmedAt": {
@@ -146667,6 +146765,13 @@
           },
           "confirmedBy": {
             "$ref": "#/components/schemas/PersonRef"
+          },
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffboardingDocument"
+            },
+            "description": "The proof attached when it was confirmed. The audit team sees the documents the\nengagement shares with it."
           },
           "id": {
             "type": "string"
@@ -146742,6 +146847,23 @@
           "systems": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "OffboardingDocument": {
+        "type": "object",
+        "description": "An evidence document a confirmation names as its proof.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The evidence document's ID."
+          },
+          "title": {
+            "type": "string"
           }
         }
       },
@@ -146993,7 +147115,8 @@
           "deadlineOn",
           "state",
           "counts",
-          "items"
+          "items",
+          "samples"
         ],
         "properties": {
           "counts": {
@@ -147024,12 +147147,19 @@
           },
           "reason": {
             "type": "string",
-            "description": "Why the person left the directory, as recorded."
+            "description": "Why the person left the directory, as recorded. Empty for an audit team's sample."
           },
           "recordedAt": {
             "type": "string",
             "format": "date-time",
             "description": "When the departure was recorded."
+          },
+          "samples": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OffboardingSample"
+            },
+            "description": "The audit engagements that sampled this leaver, oldest sample first."
           },
           "state": {
             "$ref": "#/components/schemas/OffboardingState",
@@ -147050,6 +147180,28 @@
           },
           "record": {
             "$ref": "#/components/schemas/OffboardingRecord"
+          }
+        }
+      },
+      "OffboardingSample": {
+        "type": "object",
+        "description": "An audit engagement that sampled the leaver.",
+        "required": [
+          "engagementId",
+          "engagementTitle",
+          "sampledAt"
+        ],
+        "properties": {
+          "engagementId": {
+            "type": "string"
+          },
+          "engagementTitle": {
+            "type": "string"
+          },
+          "sampledAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the leaver was first drawn into a sample of the engagement."
           }
         }
       },
@@ -156121,6 +156273,7 @@
           "occurredAt",
           "facts",
           "drawId",
+          "offboardingRecord",
           "requestId",
           "requestNumber"
         ],
@@ -156148,6 +156301,10 @@
           "occurredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "offboardingRecord": {
+            "type": "boolean",
+            "description": "Whether the sampled person has an offboarding record the audit team can open."
           },
           "ordinal": {
             "type": "integer",
@@ -171319,6 +171476,22 @@
           "held",
           "outstanding"
         ]
+      },
+      "SampledOffboarding": {
+        "type": "object",
+        "description": "The offboarding record of a sampled leaver.",
+        "required": [
+          "access",
+          "record"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "record": {
+            "$ref": "#/components/schemas/OffboardingRecord"
+          }
+        }
       },
       "SaveDraftingSettings": {
         "type": "object",
@@ -188920,7 +189093,8 @@
           "send_reminders",
           "start_renewal",
           "complete_training",
-          "complete_task"
+          "complete_task",
+          "open_offboarding"
         ]
       },
       "WorkCheckAccount": {
@@ -189220,7 +189394,8 @@
           "policy_acknowledgement_renewal",
           "training",
           "mention",
-          "ad_hoc_task"
+          "ad_hoc_task",
+          "offboarding_overdue"
         ]
       },
       "WorkModel": {

@@ -1298,7 +1298,8 @@
       "policy_acknowledgement_renewal": "Acknowledgement renewal",
       "training": "Training",
       "mention": "Mention",
-      "ad_hoc_task": "Task"
+      "ad_hoc_task": "Task",
+      "offboarding_overdue": "Overdue offboarding"
     },
     "scope": {
       "mine": "Mine",

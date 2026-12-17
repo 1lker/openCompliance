@@ -82,7 +82,14 @@ function isConfirmation(value: unknown, optional: boolean): boolean {
   return isRecord(value) && isId(value.id) && isControlDate(value.removedOn)
     && (isNonBlankString(value.reference) || (optional && value.reference === ""))
     && isRecord(value.confirmedBy) && typeof value.confirmedBy.id === "string"
-    && isPersonOf(value.confirmedBy, value.confirmedBy.id) && isTimestamp(value.confirmedAt);
+    && isPersonOf(value.confirmedBy, value.confirmedBy.id) && isTimestamp(value.confirmedAt)
+    && Array.isArray(value.documents)
+    && value.documents.every((document) => isRecord(document) && isId(document.id) && isNonBlankString(document.title));
+}
+
+function isSample(value: unknown): boolean {
+  return isRecord(value) && isNonBlankString(value.engagementId) && isNonBlankString(value.engagementTitle)
+    && isTimestamp(value.sampledAt);
 }
 
 function isItem(value: unknown): value is OffboardingItem {
@@ -111,7 +118,8 @@ function isOffboardingRecord(value: unknown): value is OffboardingRecord {
     && isControlDate(value.leftOn) && isTimestamp(value.recordedAt) && typeof value.reason === "string"
     && isControlDate(value.deadlineOn) && isOneOf(STATES, value.state)
     && isCount(value.counts, ["systems", "onTime", "late", "open", "overdue"])
-    && Array.isArray(value.items) && value.items.every(isItem);
+    && Array.isArray(value.items) && value.items.every(isItem)
+    && Array.isArray(value.samples) && value.samples.every(isSample);
 }
 
 function isSystem(value: unknown): value is OffboardingSystem {
@@ -204,9 +212,27 @@ export async function readOffboardingRecord(access: WorkspaceAccess, id: string,
 }
 
 export async function confirmRemoval(access: WorkspaceAccess, id: string,
-  input: { itemKey: string; removedOn: string; reference: string }, signal: AbortSignal): Promise<OffboardingRecord> {
+  input: { itemKey: string; removedOn: string; reference: string; documentIds: string[] },
+  signal: AbortSignal): Promise<OffboardingRecord> {
   return decodeRecord(await send(`${path}/${encodeURIComponent(id)}/confirmations`, access,
     body(access, "POST", input, signal)));
+}
+
+/**
+ * The offboarding record that answers a sampled leaver of an audit population, for program management and for the
+ * engagement's audit team. The answer must name the session that asked.
+ */
+export async function readSampledOffboarding(access: WorkspaceAccess, engagementId: string, populationId: string,
+  ordinal: number, signal: AbortSignal): Promise<OffboardingRecord> {
+  const url = `/api/audit-engagements/${encodeURIComponent(engagementId)}/populations/${encodeURIComponent(populationId)}/samples/${ordinal}/offboarding`;
+  const response = await fetch(url, { cache: "no-store", signal });
+  const payload: unknown = await response.json().catch(() => undefined);
+  if (!response.ok) throw new ApiError(response.status, errorCodeFromPayload(payload), payload);
+  if (!isRecord(payload) || !isRecord(payload.access)
+    || !sameMemberScope(payload.access as Pick<WorkspaceAccess, "workspaceId" | "memberId" | "role">, access)) {
+    throw new ControlScopeError();
+  }
+  return decodeRecord(payload);
 }
 
 export async function withdrawConfirmation(access: WorkspaceAccess, id: string, confirmationId: string,

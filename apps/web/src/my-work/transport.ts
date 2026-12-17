@@ -18,6 +18,7 @@ import {
 } from "../internal-audits/route";
 import { evidenceRequestHref } from "../overdue-evidence/transport";
 import { evidenceHref } from "../overview-workflow/workflowState";
+import { peopleHref } from "../people-register/route";
 import { policyRecordHref } from "../policies/policyRoute";
 import { buildRecordHref as processingActivityHref } from "../processing-activities/route";
 import { riskRecordHref } from "../risk-register/route";
@@ -98,6 +99,7 @@ const workActions: readonly WorkAction[] = [
   "start_renewal",
   "complete_training",
   "complete_task",
+  "open_offboarding",
 ];
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 const datedGroups: readonly WorkGroupKey[] = ["overdue", "dueToday", "dueSoon", "upcoming"];
@@ -155,6 +157,7 @@ export const allWorkKinds: readonly WorkKind[] = [
   "training",
   "mention",
   "ad_hoc_task",
+  "offboarding_overdue",
 ];
 const workKinds = allWorkKinds;
 
@@ -697,5 +700,8 @@ export function workItemHref(item: WorkItem, access?: WorkspaceAccess): string {
     // A free-form task is done over My work: its peek completes it.
     case "ad_hoc_task":
       return workspaceHref("my-work", { peek: workItemKey(item) });
+    // A leaver with overdue access removals opens their offboarding record on the Leavers tab.
+    case "offboarding_overdue":
+      return peopleHref({ tab: "leavers", peek: item.id });
   }
 }

@@ -168,7 +168,15 @@
     "forExampleIT1042": "Örneğin IT-1042",
     "withdrawQuestion": "Onay geri çekilsin mi?",
     "withdrawItem": "{{name}} için verilen onay kayıtlarda kalır ancak artık sayılmaz. Madde yeniden açılır.",
-    "withdrawRemoval": "{{name}} için verilen onay kayıtlarda kalır ancak artık sayılmaz. Kaldırma işlemi yeniden açılır."
+    "withdrawRemoval": "{{name}} için verilen onay kayıtlarda kalır ancak artık sayılmaz. Kaldırma işlemi yeniden açılır.",
+    "proof": "Kanıt",
+    "auditSample": "Denetim örneklemi",
+    "proofOptional": "Kanıt (isteğe bağlı)",
+    "proofHint": "Sistemin yönetim konsolundan alınmış bir ekran görüntüsü veya dışa aktarım, en fazla {{size}}. Gizli sınıfında bir kanıt belgesi olarak saklanır.",
+    "proofTooLarge": "Dosya {{size}} sınırını aşıyor.",
+    "chooseASmallerFile": "Boyut sınırına uyan bir dosya seçin veya dosyayı kaldırın.",
+    "proofRefused": "Dosya kabul edilmedi. Boyut sınırına uyan bir PDF, görsel, metin veya CSV dosyası seçin.",
+    "proofTitle": "İşten çıkış kanıtı: {{person}}, {{item}}"
   },
   "managerDialog": {
     "managerUpdated": "Yönetici güncellendi.",

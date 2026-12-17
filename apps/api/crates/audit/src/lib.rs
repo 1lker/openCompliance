@@ -20,7 +20,7 @@ pub mod vendors;
 use open_compliance_connectors::{checks, connector_contract, test_settings};
 use open_compliance_controls::{
     check_review, check_review_store, control_register, evidence_documents, external_findings,
-    framework_packs,
+    framework_packs, offboarding,
 };
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, canonical_json, capabilities, config, errors,

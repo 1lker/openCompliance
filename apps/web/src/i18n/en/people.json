@@ -168,7 +168,15 @@
     "forExampleIT1042": "For example IT-1042",
     "withdrawQuestion": "Withdraw confirmation?",
     "withdrawItem": "The confirmation for {{name}} stays on record but no longer counts. The item is open again.",
-    "withdrawRemoval": "The confirmation for {{name}} stays on record but no longer counts. The removal is open again."
+    "withdrawRemoval": "The confirmation for {{name}} stays on record but no longer counts. The removal is open again.",
+    "proof": "Proof",
+    "auditSample": "Audit sample",
+    "proofOptional": "Proof (optional)",
+    "proofHint": "A screenshot or an export from the system's admin console, up to {{size}}. It is stored as a confidential evidence document.",
+    "proofTooLarge": "The file is larger than {{size}}.",
+    "chooseASmallerFile": "Choose a file within the size limit, or remove it.",
+    "proofRefused": "The file was not accepted. Choose a PDF, image, text or CSV file within the size limit.",
+    "proofTitle": "Offboarding proof: {{person}}, {{item}}"
   },
   "managerDialog": {
     "managerUpdated": "Manager updated.",

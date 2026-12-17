@@ -1634,5 +1634,6 @@
   "file": "File",
   "panelSections": {
     "rule": "Rule"
-  }
+  },
+  "opensOffboardingRecord": "opens the offboarding record"
 }

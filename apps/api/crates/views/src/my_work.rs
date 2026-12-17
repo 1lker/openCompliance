@@ -80,10 +80,12 @@ pub enum WorkKind {
     Mention,
     /// A free-form task program management wrote.
     AdHocTask,
+    /// A leaver whose access removal or offboarding task is past its deadline.
+    OffboardingOverdue,
 }
 
 impl WorkKind {
-    const ALL: [Self; 38] = [
+    const ALL: [Self; 39] = [
         Self::ControlReview,
         Self::EvidenceRequest,
         Self::RemediationTask,
@@ -122,6 +124,7 @@ impl WorkKind {
         Self::Training,
         Self::Mention,
         Self::AdHocTask,
+        Self::OffboardingOverdue,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -164,6 +167,7 @@ impl WorkKind {
             Self::Training => "training",
             Self::Mention => "mention",
             Self::AdHocTask => "ad_hoc_task",
+            Self::OffboardingOverdue => "offboarding_overdue",
         }
     }
 
@@ -228,6 +232,8 @@ pub(crate) enum WorkAction {
     CompleteTraining,
     /// Complete a free-form task.
     CompleteTask,
+    /// Open the leaver's offboarding record and confirm what was removed.
+    OpenOffboarding,
 }
 
 impl WorkAction {
@@ -268,6 +274,7 @@ impl WorkAction {
             Self::StartRenewal => "start_renewal",
             Self::CompleteTraining => "complete_training",
             Self::CompleteTask => "complete_task",
+            Self::OpenOffboarding => "open_offboarding",
         }
     }
 }

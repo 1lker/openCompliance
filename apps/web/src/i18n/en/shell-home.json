@@ -415,6 +415,7 @@
     "digest": "Digest",
     "scheduledCollectionIncomplete": "Scheduled collection incomplete",
     "policyAcknowledgementReminder": "Policy acknowledgement reminder",
+    "offboardingOverdue": "Offboarding overdue",
     "connectorNeedsAttention": "Connector needs attention",
     "auditorFollowUp": "Auditor follow-up",
     "replyToAFollowUp": "Reply to a follow-up",
@@ -1637,6 +1638,7 @@
     "policy_approval_requested": "Your approval is asked for the policy {{title}}",
     "approval_decided": "A decision was recorded on {{title}}",
     "policy_acknowledgement_reminder": "Please acknowledge {{title}}",
+    "offboarding_overdue": "Offboarding is overdue for {{title}}",
     "work_digest": "Your work digest: {{title}}"
   },
   "mention": {
