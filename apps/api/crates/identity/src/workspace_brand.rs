@@ -110,7 +110,16 @@ async fn read_brand(
     connection: &mut sqlx::PgConnection,
     workspace: &str,
 ) -> Result<WorkspaceBrand, AppError> {
-    let row = sqlx::query_as::<_, (Option<String>, Option<String>, Option<DateTime<Utc>>, Option<String>, Option<String>)>(
+    let row = sqlx::query_as::<
+        _,
+        (
+            Option<String>,
+            Option<String>,
+            Option<DateTime<Utc>>,
+            Option<String>,
+            Option<String>,
+        ),
+    >(
         "SELECT website, logo_media_type, logo_updated_at, product_name, brand_accent
          FROM workspaces WHERE id = $1",
     )
@@ -406,8 +415,12 @@ fn readable_palette(name: &str) -> bool {
         "amber" => (0x664f00, 0xefd284),
         "monochrome" => (0x1a1d26, 0xeceef2),
         // Indigo has separate text tokens and white button text in both modes.
-        "indigo" => return contrast(0x5753c9, 0xffffff) && contrast(0x6562d8, 0xffffff)
-            && contrast(0x5450c4, 0xf0f1f4) && contrast(0xb1a9ff, 0x1c1e24),
+        "indigo" => {
+            return contrast(0x5753c9, 0xffffff)
+                && contrast(0x6562d8, 0xffffff)
+                && contrast(0x5450c4, 0xf0f1f4)
+                && contrast(0xb1a9ff, 0x1c1e24);
+        }
         _ => return false,
     };
     contrast(light, 0xf0f1f4) && contrast(dark, 0x1c1e24)
@@ -417,7 +430,11 @@ fn contrast(foreground: u32, background: u32) -> bool {
     fn luminance(rgb: u32) -> f64 {
         let channel = |shift: u32| {
             let c = f64::from((rgb >> shift) & 255) / 255.0;
-            if c <= 0.04045 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+            if c <= 0.04045 {
+                c / 12.92
+            } else {
+                ((c + 0.055) / 1.055).powf(2.4)
+            }
         };
         0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
     }
@@ -446,10 +463,16 @@ pub async fn set_brand(
     let name = if input.product_name.trim().is_empty() {
         None
     } else {
-        Some(crate::validation::single_line_text(&input.product_name, 64).ok_or_else(errors::invalid)?)
+        Some(
+            crate::validation::single_line_text(&input.product_name, 64)
+                .ok_or_else(errors::invalid)?,
+        )
     };
     let accent = (!input.brand_accent.is_empty()).then_some(input.brand_accent);
-    if accent.as_deref().is_some_and(|value| !readable_palette(value)) {
+    if accent
+        .as_deref()
+        .is_some_and(|value| !readable_palette(value))
+    {
         return Err(errors::invalid());
     }
     let changed = sqlx::query(
@@ -463,12 +486,22 @@ pub async fn set_brand(
     .await
     .map_err(errors::database_unavailable)?;
     if changed.rows_affected() > 0 {
-        access::event(&mut tx,&member.workspace_id,&member.member_id,"workspace_brand_changed",None)
-            .await.map_err(errors::database_unavailable)?;
+        access::event(
+            &mut tx,
+            &member.workspace_id,
+            &member.member_id,
+            "workspace_brand_changed",
+            None,
+        )
+        .await
+        .map_err(errors::database_unavailable)?;
     }
     let brand = read_brand(&mut tx, &member.workspace_id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(WorkspaceBrandSaved { access: member, brand }))
+    Ok(Json(WorkspaceBrandSaved {
+        access: member,
+        brand,
+    }))
 }
 
 #[cfg(test)]

@@ -2433,11 +2433,18 @@ pub async fn public_entries(
 ) -> Result<Response, AppError> {
     use axum::{http::header, response::IntoResponse};
     state.access.require_private_mode()?;
-    let page = load_public(&state, &slug, false).await?.ok_or_else(not_found)?;
-    let entries: Vec<_> = page.payload.documents.into_iter().map(|doc| PublishedTrustEntry {
-        title: doc.title,
-        summary: doc.summary,
-    }).collect();
+    let page = load_public(&state, &slug, false)
+        .await?
+        .ok_or_else(not_found)?;
+    let entries: Vec<_> = page
+        .payload
+        .documents
+        .into_iter()
+        .map(|doc| PublishedTrustEntry {
+            title: doc.title,
+            summary: doc.summary,
+        })
+        .collect();
     // Anonymous cross-origin reads only. No credentialed CORS or member fields.
     Ok(([(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], Json(entries)).into_response())
 }

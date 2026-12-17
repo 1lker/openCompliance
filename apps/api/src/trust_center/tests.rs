@@ -565,7 +565,10 @@ async fn publish_anonymous_download_immediate_withdrawal_and_activity_events() {
     let entries_url = format!("/api/public/trust-center/{}/entries", fx.workspace);
     let (status, entries) = call_json(&fx.app, Method::GET, &entries_url, None, None).await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(entries, json!([{"title":"SOC 2 Type II Attestation", "summary":"Independent attestation report for 2026."}]));
+    assert_eq!(
+        entries,
+        json!([{"title":"SOC 2 Type II Attestation", "summary":"Independent attestation report for 2026."}])
+    );
     let docs = public_page["documents"].as_array().unwrap();
     assert_eq!(docs.len(), 1, "{public_page}");
     assert_eq!(docs[0]["id"], pub_id);
