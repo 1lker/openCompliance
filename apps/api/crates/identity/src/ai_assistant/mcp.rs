@@ -297,9 +297,10 @@ pub async fn serve(
                     .await
                     .map_err(errors::database_unavailable)?;
                 tx.commit().await.map_err(errors::database_unavailable)?;
-                let read = assistant
+                let mut read = assistant
                     .reading(internal.get(&address, ANSWER_LIMIT, &extensions))
                     .await?;
+                tools::select_record(tool, arguments, &mut read);
                 return Ok(called(&id, answer(read, Call::Read)));
             }
             let Some(tool) = write_tools::find(name) else {

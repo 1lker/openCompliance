@@ -146,6 +146,97 @@ Use the app to review or publish policies, approve vendors, review corrective ac
 
 Confirm the intended change with the member before calling a write tool. Each call uses the browser route’s role and record checks. The server supplies the workspace, acting member and any request ID. Activity records the tool and token in the same transaction as the change.
 
+### Record coverage
+
+Use `tools/list` for the arguments available to this connection. Read tools use the same workspace, sharing rules and role checks as the corresponding register. A missing record and a record outside that scope give the same answer. A dash means there is no dedicated write tool.
+
+For a detail taken from a list, repeat the page or cursor arguments that returned the row. Use the row’s `id`, or `deviceId` with `provider` for devices, `memberId` for members, `key` for responsibilities, `kind` for audit phases and `exceptionId` for exceptions. Use the parent record ID for nested lists. Document tools return metadata only.
+
+| Record | Read tools | Write tools |
+| --- | --- | --- |
+| Access reviews | `list_access_reviews`, `get_access_review` | `create_access_review`, `record_access_removal` |
+| Activity events | `list_activity_events`, `get_activity_event` | — |
+| Ad hoc tasks | `list_tasks`, `list_task_page`, `get_task` | `create_task`, `update_task`, `complete_task` |
+| AI systems | `list_ai_systems`, `get_ai_system` | — |
+| Answer library | `list_questionnaire_answers`, `get_questionnaire_answer` | — |
+| Applicability statements | `list_applicability_statements`, `get_applicability_statement` | — |
+| Assets | `list_assets`, `get_asset` | — |
+| Audit exports | `list_audit_exports`, `get_audit_export` | — |
+| Audit follow-ups | `list_audit_follow_ups`, `get_audit_follow_up` | — |
+| Audit phases | `list_audit_phases`, `get_audit_phase` | — |
+| Audit populations | `list_audit_populations`, `get_audit_population` | — |
+| Audit request lists | `list_audit_request_lists`, `get_audit_request_list` | — |
+| Audit requests | `list_audit_requests`, `get_audit_request` | — |
+| Audits (engagements) | `list_audits`, `get_audit` | `create_audit`, `update_audit`, `reopen_audit` |
+| Change records | `list_changes`, `get_change` | — |
+| Change systems | `list_change_systems`, `get_change_system` | — |
+| Check results | `list_check_results`, `get_check` | — |
+| Control evidence | `list_control_evidence` | — |
+| Control reviews | `list_control_reviews`, `get_control_review` | — |
+| Controls | `list_controls`, `get_control` | `create_control`, `update_control`, `retire_control` |
+| Cookie observations | `list_cookie_observations`, `get_cookie_observation` | — |
+| Corrective actions (nonconformities) | `list_corrective_actions`, `get_corrective_action` | `create_corrective_action`, `update_corrective_action` |
+| Custom roles | `list_custom_roles`, `get_custom_role` | — |
+| Custom rules | `list_custom_rules`, `get_custom_rule` | — |
+| Data subject requests | `list_data_subject_requests`, `get_data_subject_request` | — |
+| Devices | `list_devices`, `get_device` | — |
+| Discussion threads | `list_comments` | `add_comment`, `resolve_comment_thread`, `reopen_comment_thread` |
+| DPIA screenings | `list_dpia_screenings`, `get_dpia_screening` | — |
+| DPIAs | `list_dpias`, `get_dpia` | — |
+| Evidence documents | `list_evidence_documents`, `get_evidence_document` | — |
+| Evidence requests | `list_evidence_requests`, `get_evidence_request` | `create_evidence_request`, `update_evidence_request`, `submit_evidence_request` |
+| Exceptions | `list_exceptions`, `get_exception` | — |
+| Finding message templates | `list_message_templates`, `get_message_template` | — |
+| Findings | `list_findings`, `get_finding` | — |
+| Frameworks | `list_frameworks`, `get_framework_readiness` | — |
+| HIPAA assessments | `list_hipaa_assessments`, `get_hipaa_assessment` | — |
+| Inbox items | `list_inbox_items`, `get_inbox_item` | — |
+| Incident follow-ups | `list_incident_follow_ups`, `get_incident_follow_up` | — |
+| Incidents | `list_incidents`, `get_incident` | `create_incident`, `update_incident`, `change_incident_state` |
+| Internal audits | `list_internal_audits`, `get_internal_audit` | — |
+| ISMS context, parties, roles, metrics, software and continuity | `list_isms_records`, `get_isms_record` | — |
+| ISMS objectives | `list_security_objectives`, `get_security_objective` | — |
+| ISO Statement of Applicability versions | `list_soa_versions`, `get_soa_version` | — |
+| Legal holds | `list_legal_holds`, `get_legal_hold` | — |
+| Management reviews | `list_management_reviews`, `get_management_review` | — |
+| Manual evidence | `list_manual_evidence`, `get_manual_evidence` | — |
+| Members | `list_members`, `get_member` | — |
+| Obligations | `list_obligations`, `get_obligation` | — |
+| Offboarding cases | `list_offboardings`, `get_offboarding` | — |
+| Offboarding systems | `list_offboarding_systems`, `get_offboarding_system` | — |
+| Pending signature requests | `list_signature_requests`, `get_signature_request` | — |
+| People | `list_people`, `get_person` | — |
+| Planned audits | `list_planned_audits`, `get_planned_audit` | — |
+| Policies | `list_policies`, `get_policy` | `create_policy`, `update_policy`, `submit_policy`, `retire_policy` |
+| Policy acknowledgements | `list_policy_acknowledgements`, `get_policy_acknowledgement` | — |
+| Policy exclusions | `list_policy_exclusions`, `get_policy_exclusion` | — |
+| Policy groups | `list_policy_groups`, `get_policy_group` | — |
+| Policy rounds | `list_policy_rounds`, `get_policy_round` | — |
+| Policy templates | `list_policy_templates`, `get_policy_template` | — |
+| Processing activities | `list_processing_activities`, `get_processing_activity` | — |
+| Program scope | `list_scope_entries`, `get_scope_entry` | — |
+| Prowler findings | `list_prowler_findings`, `get_prowler_finding` | — |
+| Prowler scans | `list_prowler_scans`, `get_prowler_scan` | — |
+| Questionnaires | `list_questionnaires`, `get_questionnaire` | — |
+| Remediation tasks | `list_remediations`, `get_remediation` | — |
+| Responsibilities | `list_responsibilities`, `get_responsibility` | — |
+| Restore drills | `list_restore_drills`, `get_restore_drill` | — |
+| Risk snapshots | `list_risk_snapshots`, `get_risk_snapshot` | — |
+| Risk treatment items | `list_risk_treatment_items`, `get_risk_treatment_item` | — |
+| Risks | `list_risks`, `get_risk` | `create_risk`, `update_risk`, `close_risk`, `reopen_risk` |
+| Tests | `list_tests`, `get_test` | — |
+| Trainings | `list_trainings`, `get_training` | — |
+| Transfer assessments | `list_transfer_assessments`, `get_transfer_assessment` | — |
+| Trust Center access requests | `list_trust_center_access_requests`, `get_trust_center_access_request` | — |
+| Trust Center documents | `list_trust_center_documents`, `get_trust_center_document` | — |
+| Trust Center updates | `list_trust_center_updates`, `get_trust_center_update` | — |
+| Vendor register details | `list_vendor_services`, `list_vendor_subprocessors`, `list_vendor_agreements`, `list_vendor_stakeholders` | `update_vendor` |
+| Vendors | `list_vendors`, `get_vendor` | `create_vendor`, `update_vendor`, `start_vendor_use`, `offboard_vendor`, `reopen_vendor` |
+| Vulnerabilities | `list_vulnerabilities`, `get_vulnerability` | — |
+| Work queues and coverage | `my_work`, `needs_attention`, `get_connector_coverage` | — |
+
+### Connecting an assistant
+
 An assistant connects in one of two ways:
 
 - **A pasted token.** Claude Code, Claude Desktop and Cursor send an AI assistant token, which the member creates in Settings, AI assistants, as `Authorization: Bearer oct_…`.
@@ -157,3 +248,27 @@ An assistant connects in one of two ways:
   - The connection shows up as one of the member's AI assistant tokens, under the client's name. Revoking it there stops reads and refreshes. A code traded twice revokes the token it was traded for.
 
 A client like ChatGPT reaches the server from its own cloud, so `APP_ORIGIN` has to be reachable from the internet over HTTPS.
+
+## Webhook subscriptions
+
+A workspace administrator can explicitly grant `manage_webhooks` to a new personal token or service account. It starts unchecked. The scope manages **all signed webhook destinations in that workspace**, including ones added in Settings. A holder can redirect an existing destination to another public HTTPS endpoint without rotating its signing secret. They can subscribe to notification categories that expose record titles, summaries, check names and member names even without `read_records`. Grant this scope only to integrations trusted to receive that information.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/v1/webhooks` | 200 with an array of masked destinations, including their IDs, subscriptions, enabled state and health |
+| `POST /api/v1/webhooks` | 201 with `destination` and a one-time `signingSecret` |
+| `PUT /api/v1/webhooks/{id}` | 200 with the updated masked destination. Supply any of `name`, `url`, `enabled`, `events` and `recordEvents`. Each supplied array replaces that selection. Omitted fields stay unchanged. |
+| `DELETE /api/v1/webhooks/{id}` | 204. The delivery log retains past attempts. |
+
+For example, register a receiver for control revisions and policy publications. Secure the creation response immediately and keep it out of shell and CI logs.
+
+```sh
+curl --fail --silent --show-error -X POST "$APP_ORIGIN/api/v1/webhooks" \
+  -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Change feed","url":"https://hooks.example.org/changes","recordEvents":["control.updated","policy.published"]}'
+```
+
+Select at least one event across both arrays. See [record events and signature verification](notifications.md#record-events) for names and samples. The optional `events` array selects existing notification categories (`failed_checks`, `connector_health`, `assignments`, `approvals`, `due_reminders`, `auditor_follow_ups`, `engagement_access`, `work_digest`). Both arrays default to empty on creation.
+
+The server needs an encryption secret. Only public HTTPS targets are accepted. The server validates DNS on save and again for every delivery, pins the connection and refuses redirects. A response shows only a masked target hint. If the signing secret is lost, rotate it in Settings or replace the webhook. A token without the scope receives `403 scope_not_granted`. Missing IDs, other workspaces’ IDs and Slack or Teams IDs all give the same 404.
