@@ -220,6 +220,8 @@
     "cookie-banner": "Anmelden, um Cookies zu verwalten"
   },
   "saml": {
+    "urlPlaceholder": "https://idp.example.com/metadata",
+    "domainsPlaceholder": "example.com, example.org",
     "title": "Einmalanmeldung mit SAML",
     "connect": "Verbinden Sie Ihren Identitätsanbieter und schreiben Sie SSO für ausgewählte E-Mail-Domains vor.",
     "testRequired": "Testen Sie Ihre Verbindung, um die SAML-Anmeldung zu aktivieren.",
