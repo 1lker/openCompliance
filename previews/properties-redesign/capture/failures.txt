@@ -1,0 +1,3 @@
+people-record-1440: the peek offers no Open link to a record page
+drawer-policies-primary-action-1440: locator.waitFor: Timeout 6000ms exceeded.
+drawer-vendors-primary-action-1440: locator.waitFor: Timeout 6000ms exceeded.

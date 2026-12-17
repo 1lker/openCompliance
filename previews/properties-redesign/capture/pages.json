@@ -1,0 +1,4961 @@
+[
+  {
+    "name": "home-1440",
+    "url": "http://127.0.0.1:4821/",
+    "title": "Home · Open Compliance",
+    "heading": "Home",
+    "facts": []
+  },
+  {
+    "name": "connectors-list-1440",
+    "url": "http://127.0.0.1:4821/connectors",
+    "title": "Connectors · Open Compliance",
+    "heading": "Connectors",
+    "facts": []
+  },
+  {
+    "name": "connectors-peek-1440",
+    "url": "http://127.0.0.1:4821/connectors",
+    "title": "Connectors · Open Compliance",
+    "heading": "Connectors",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Connection",
+          "Reads",
+          "Last complete run",
+          "Next run",
+          "Secret reference",
+          "Setup"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "connectors-coverage-1440",
+    "url": "http://127.0.0.1:4821/connectors/coverage",
+    "title": "Connector coverage · Open Compliance",
+    "heading": "Connectors",
+    "facts": []
+  },
+  {
+    "name": "connector-github-1440",
+    "url": "http://127.0.0.1:4821/github",
+    "title": "GitHub · Open Compliance",
+    "heading": "GitHub",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Repositories",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-aws-1440",
+    "url": "http://127.0.0.1:4821/aws",
+    "title": "AWS · Open Compliance",
+    "heading": "AWS",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Account",
+          "Region",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-google-workspace-1440",
+    "url": "http://127.0.0.1:4821/google-workspace",
+    "title": "Google Workspace · Open Compliance",
+    "heading": "Google Workspace",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Customer and users",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-google-cloud-1440",
+    "url": "http://127.0.0.1:4821/google-cloud",
+    "title": "Google Cloud · Open Compliance",
+    "heading": "Google Cloud",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Projects",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-azure-1440",
+    "url": "http://127.0.0.1:4821/azure",
+    "title": "Azure · Open Compliance",
+    "heading": "Azure",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Subscriptions",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-okta-1440",
+    "url": "http://127.0.0.1:4821/okta",
+    "title": "Okta · Open Compliance",
+    "heading": "Okta",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Org",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-entra-1440",
+    "url": "http://127.0.0.1:4821/entra",
+    "title": "Microsoft Entra ID · Open Compliance",
+    "heading": "Microsoft Entra ID",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Tenant",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-slack-1440",
+    "url": "http://127.0.0.1:4821/slack",
+    "title": "Slack · Open Compliance",
+    "heading": "Slack",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Workspace",
+          "Schedule",
+          "Latest run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-vercel-1440",
+    "url": "http://127.0.0.1:4821/vercel",
+    "title": "Vercel · Open Compliance",
+    "heading": "Vercel",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Team",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-email-domains-1440",
+    "url": "http://127.0.0.1:4821/email-domains",
+    "title": "Email domains · Open Compliance",
+    "heading": "Email domains",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Schedule",
+          "Latest run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-people-joins-1440",
+    "url": "http://127.0.0.1:4821/people-joins",
+    "title": "People joins · Open Compliance",
+    "heading": "People joins",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "HR roster",
+          "Latest run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-rippling-1440",
+    "url": "http://127.0.0.1:4821/rippling",
+    "title": "Rippling · Open Compliance",
+    "heading": "Rippling",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Company",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-jumpcloud-1440",
+    "url": "http://127.0.0.1:4821/jumpcloud",
+    "title": "JumpCloud · Open Compliance",
+    "heading": "JumpCloud",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Organization",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-supabase-1440",
+    "url": "http://127.0.0.1:4821/supabase",
+    "title": "Supabase · Open Compliance",
+    "heading": "Supabase",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Organization and projects",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-cloudflare-1440",
+    "url": "http://127.0.0.1:4821/cloudflare",
+    "title": "Cloudflare · Open Compliance",
+    "heading": "Cloudflare",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Account and zones",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-netlify-1440",
+    "url": "http://127.0.0.1:4821/netlify",
+    "title": "Netlify · Open Compliance",
+    "heading": "Netlify",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Team",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-heroku-1440",
+    "url": "http://127.0.0.1:4821/heroku",
+    "title": "Heroku · Open Compliance",
+    "heading": "Heroku",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Account",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-render-1440",
+    "url": "http://127.0.0.1:4821/render",
+    "title": "Render · Open Compliance",
+    "heading": "Render",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Workspace",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-digitalocean-1440",
+    "url": "http://127.0.0.1:4821/digitalocean",
+    "title": "DigitalOcean · Open Compliance",
+    "heading": "DigitalOcean",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Team",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-mongodb-atlas-1440",
+    "url": "http://127.0.0.1:4821/mongodb-atlas",
+    "title": "MongoDB Atlas · Open Compliance",
+    "heading": "MongoDB Atlas",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Organization",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-intune-1440",
+    "url": "http://127.0.0.1:4821/intune",
+    "title": "Microsoft Intune · Open Compliance",
+    "heading": "Microsoft Intune",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Tenant",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-jamf-pro-1440",
+    "url": "http://127.0.0.1:4821/jamf-pro",
+    "title": "Jamf Pro · Open Compliance",
+    "heading": "Jamf Pro",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Server",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-kandji-1440",
+    "url": "http://127.0.0.1:4821/kandji",
+    "title": "Kandji (Iru) · Open Compliance",
+    "heading": "Kandji (Iru)",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Tenant",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-azure-devops-1440",
+    "url": "http://127.0.0.1:4821/azure-devops",
+    "title": "Azure DevOps · Open Compliance",
+    "heading": "Azure DevOps",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Organization and repositories",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-bitbucket-1440",
+    "url": "http://127.0.0.1:4821/bitbucket",
+    "title": "Bitbucket Cloud · Open Compliance",
+    "heading": "Bitbucket Cloud",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Workspace and repositories",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-gitlab-1440",
+    "url": "http://127.0.0.1:4821/gitlab",
+    "title": "GitLab · Open Compliance",
+    "heading": "GitLab",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Instance and projects",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-crowdstrike-falcon-1440",
+    "url": "http://127.0.0.1:4821/crowdstrike-falcon",
+    "title": "CrowdStrike Falcon · Open Compliance",
+    "heading": "CrowdStrike Falcon",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Tenant",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-microsoft-defender-endpoint-1440",
+    "url": "http://127.0.0.1:4821/microsoft-defender-endpoint",
+    "title": "Microsoft Defender for Endpoint · Open Compliance",
+    "heading": "Microsoft Defender for Endpoint",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Tenant",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-datadog-1440",
+    "url": "http://127.0.0.1:4821/datadog",
+    "title": "Datadog · Open Compliance",
+    "heading": "Datadog",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Site",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-knowbe4-1440",
+    "url": "http://127.0.0.1:4821/knowbe4",
+    "title": "KnowBe4 · Open Compliance",
+    "heading": "KnowBe4",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Account",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-onepassword-1440",
+    "url": "http://127.0.0.1:4821/onepassword",
+    "title": "1Password · Open Compliance",
+    "heading": "1Password",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Account",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-pagerduty-1440",
+    "url": "http://127.0.0.1:4821/pagerduty",
+    "title": "PagerDuty · Open Compliance",
+    "heading": "PagerDuty",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Account and services",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-bamboohr-1440",
+    "url": "http://127.0.0.1:4821/bamboohr",
+    "title": "BambooHR · Open Compliance",
+    "heading": "BambooHR",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Company",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-deel-1440",
+    "url": "http://127.0.0.1:4821/deel",
+    "title": "Deel · Open Compliance",
+    "heading": "Deel",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Organization",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-jira-1440",
+    "url": "http://127.0.0.1:4821/jira",
+    "title": "Jira Cloud · Open Compliance",
+    "heading": "Jira Cloud",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Site and projects",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-linear-1440",
+    "url": "http://127.0.0.1:4821/linear",
+    "title": "Linear · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Workspace and teams",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-snyk-1440",
+    "url": "http://127.0.0.1:4821/snyk",
+    "title": "Snyk · Open Compliance",
+    "heading": "Snyk",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Organizations and repositories",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-fleet-1440",
+    "url": "http://127.0.0.1:4821/fleet",
+    "title": "Fleet · Open Compliance",
+    "heading": "Fleet",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Hosts and disk encryption",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-sophos-central-1440",
+    "url": "http://127.0.0.1:4821/sophos-central",
+    "title": "Sophos Central · Open Compliance",
+    "heading": "Sophos Central",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Endpoints",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-snowflake-1440",
+    "url": "http://127.0.0.1:4821/snowflake",
+    "title": "Snowflake · Open Compliance",
+    "heading": "Snowflake",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Account and users",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-tenable-vm-1440",
+    "url": "http://127.0.0.1:4821/tenable-vm",
+    "title": "Tenable VM · Open Compliance",
+    "heading": "Tenable VM",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Assets and vulnerability findings",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "connector-qualys-vmdr-1440",
+    "url": "http://127.0.0.1:4821/qualys-vmdr",
+    "title": "Qualys VMDR · Open Compliance",
+    "heading": "Qualys VMDR",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Hosts and vulnerability detections",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "risks-list-1440",
+    "url": "http://127.0.0.1:4821/risk-register",
+    "title": "Risks · Open Compliance",
+    "heading": "Risks",
+    "facts": []
+  },
+  {
+    "name": "risks-peek-1440",
+    "url": "http://127.0.0.1:4821/risk-register?peek=risk%3A5",
+    "title": "Risks · Open Compliance",
+    "heading": "Risks",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Owner",
+          "Inherent rating",
+          "Residual rating",
+          "Treatment",
+          "Updated"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "risks-record-1440",
+    "url": "http://127.0.0.1:4821/risk-register?risk=5",
+    "title": "Real data reaches the public demo · Risks · Open Compliance",
+    "heading": "Real data reaches the public demo",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Inherent rating",
+          "Residual rating",
+          "Treatment"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "risks-record-details-1440",
+    "url": "http://127.0.0.1:4821/risk-register?risk=5&tab=details",
+    "title": "Real data reaches the public demo · Risks · Open Compliance",
+    "heading": "Real data reaches the public demo",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Inherent rating",
+          "Residual rating",
+          "Treatment"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Record details",
+        "labels": [
+          "Revision",
+          "Recorded by"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "risks-record-history-1440",
+    "url": "http://127.0.0.1:4821/risk-register?risk=5&tab=history",
+    "title": "Real data reaches the public demo · Risks · Open Compliance",
+    "heading": "Real data reaches the public demo",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Inherent rating",
+          "Residual rating",
+          "Treatment"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Title",
+          "Risk statement",
+          "Owner",
+          "Scope entries",
+          "Inherent rating",
+          "Residual rating",
+          "Treatment strategy",
+          "Treatment rationale"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "risks-record-comments-1440",
+    "url": "http://127.0.0.1:4821/risk-register?risk=5&tab=comments",
+    "title": "Real data reaches the public demo · Risks · Open Compliance",
+    "heading": "Real data reaches the public demo",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Inherent rating",
+          "Residual rating",
+          "Treatment"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "risks-2-record-1440",
+    "url": "http://127.0.0.1:4821/risk-register?risk=4",
+    "title": "The project depends on two maintainers · Risks · Open Compliance",
+    "heading": "The project depends on two maintainers",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Inherent rating",
+          "Residual rating",
+          "Treatment"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "controls-list-1440",
+    "url": "http://127.0.0.1:4821/controls",
+    "title": "Controls · Open Compliance",
+    "heading": "Controls",
+    "facts": []
+  },
+  {
+    "name": "controls-peek-1440",
+    "url": "http://127.0.0.1:4821/controls?peek=control%3A21",
+    "title": "Controls · Open Compliance",
+    "heading": "Controls",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Evidence type"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "controls-record-1440",
+    "url": "http://127.0.0.1:4821/controls/21",
+    "title": "Independent approval of production changes · Controls · Open Compliance",
+    "heading": "Independent approval of production changes",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Revision"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "controls-record-details-1440",
+    "url": "http://127.0.0.1:4821/controls/21?tab=details",
+    "title": "Independent approval of production changes · Controls · Open Compliance",
+    "heading": "Independent approval of production changes",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Revision"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Definition",
+        "labels": [
+          "Scope",
+          "Evidence type"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Automated test",
+        "labels": [
+          "Test",
+          "Source",
+          "Connection"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "controls-record-mappings-1440",
+    "url": "http://127.0.0.1:4821/controls/21?tab=mappings",
+    "title": "Independent approval of production changes · Controls · Open Compliance",
+    "heading": "Independent approval of production changes",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Revision"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "controls-record-history-1440",
+    "url": "http://127.0.0.1:4821/controls/21?tab=history",
+    "title": "Independent approval of production changes · Controls · Open Compliance",
+    "heading": "Independent approval of production changes",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Revision"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Revision history",
+        "labels": [
+          "Owner",
+          "Applicability",
+          "Next review",
+          "Evidence type",
+          "Automated test",
+          "Review interval"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Revision history",
+        "labels": [
+          "Title",
+          "Objective",
+          "Scope"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "controls-record-activity-1440",
+    "url": "http://127.0.0.1:4821/controls/21?tab=activity",
+    "title": "Independent approval of production changes · Controls · Open Compliance",
+    "heading": "Independent approval of production changes",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Revision"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "controls-record-comments-1440",
+    "url": "http://127.0.0.1:4821/controls/21?tab=comments",
+    "title": "Independent approval of production changes · Controls · Open Compliance",
+    "heading": "Independent approval of production changes",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Revision"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "controls-2-record-1440",
+    "url": "http://127.0.0.1:4821/controls/40",
+    "title": "Logging and monitoring · Controls · Open Compliance",
+    "heading": "Logging and monitoring",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Revision"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "policies-list-1440",
+    "url": "http://127.0.0.1:4821/policies",
+    "title": "Policies · Open Compliance",
+    "heading": "Policies",
+    "facts": []
+  },
+  {
+    "name": "policies-record-1440",
+    "url": "http://127.0.0.1:4821/policies/4",
+    "title": "Access Control Policy · Policies · Open Compliance",
+    "heading": "Access Control Policy",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Approvers",
+          "Signatories",
+          "In force",
+          "Latest revision"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Sign-off",
+        "labels": [
+          "Drafted"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "policies-record-acknowledgements-1440",
+    "url": "http://127.0.0.1:4821/policies/4?tab=acknowledgements",
+    "title": "Access Control Policy · Policies · Open Compliance",
+    "heading": "Access Control Policy",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Approvers",
+          "Signatories",
+          "In force",
+          "Latest revision"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "policies-record-controls-1440",
+    "url": "http://127.0.0.1:4821/policies/4?tab=controls",
+    "title": "Access Control Policy · Policies · Open Compliance",
+    "heading": "Access Control Policy",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Approvers",
+          "Signatories",
+          "In force",
+          "Latest revision"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "policies-record-history-1440",
+    "url": "http://127.0.0.1:4821/policies/4?tab=history",
+    "title": "Access Control Policy · Policies · Open Compliance",
+    "heading": "Access Control Policy",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Approvers",
+          "Signatories",
+          "In force",
+          "Latest revision"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "policies-record-comments-1440",
+    "url": "http://127.0.0.1:4821/policies/4?tab=comments",
+    "title": "Access Control Policy · Policies · Open Compliance",
+    "heading": "Access Control Policy",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Approvers",
+          "Signatories",
+          "In force",
+          "Latest revision"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "policies-2-record-1440",
+    "url": "http://127.0.0.1:4821/policies/8",
+    "title": "Privacy notice review · Policies · Open Compliance",
+    "heading": "Privacy notice review",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Approvers",
+          "Signatories",
+          "Effective from",
+          "Next review",
+          "Latest revision"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Sign-off",
+        "labels": [
+          "Drafted",
+          "Approved",
+          "Scheduled"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Sign-off",
+        "labels": [
+          "Review reason"
+        ],
+        "widthPx": 672
+      }
+    ]
+  },
+  {
+    "name": "vendors-list-1440",
+    "url": "http://127.0.0.1:4821/vendors",
+    "title": "Vendors · Open Compliance",
+    "heading": "Vendors",
+    "facts": []
+  },
+  {
+    "name": "vendors-peek-1440",
+    "url": "http://127.0.0.1:4821/vendors?peek=vendor%3A4",
+    "title": "Vendors · Open Compliance",
+    "heading": "Vendors",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Owner",
+          "Tier",
+          "Data shared",
+          "Next review",
+          "Certificate",
+          "Reviews"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "vendors-record-1440",
+    "url": "http://127.0.0.1:4821/vendors?vendor=4",
+    "title": "Linear · Vendors · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "vendors-record-details-1440",
+    "url": "http://127.0.0.1:4821/vendors?vendor=4&tab=details",
+    "title": "Linear · Vendors · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Service",
+        "labels": [
+          "Data shared",
+          "Processing role",
+          "Country",
+          "Legal entity"
+        ],
+        "widthPx": 672
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Approval and contracts",
+        "labels": [
+          "Approval",
+          "Contract",
+          "Data processing agreement"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Tier answers",
+        "labels": [
+          "Does the vendor get access to your systems or networks?",
+          "Would an outage of the vendor stop a service in program scop"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Linear",
+        "labels": [
+          "Usually handles"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "vendors-record-public-signals-1440",
+    "url": "http://127.0.0.1:4821/vendors?vendor=4&tab=signals",
+    "title": "Linear · Vendors · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Public signals",
+        "labels": [
+          "Email protection",
+          "TLS",
+          "security.txt",
+          "Website references",
+          "Public breach notices"
+        ],
+        "widthPx": 722
+      }
+    ]
+  },
+  {
+    "name": "vendors-record-agreements-1440",
+    "url": "http://127.0.0.1:4821/vendors?vendor=4&tab=agreements",
+    "title": "Linear · Vendors · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "vendors-record-services-1440",
+    "url": "http://127.0.0.1:4821/vendors?vendor=4&tab=services",
+    "title": "Linear · Vendors · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "vendors-record-subprocessors-1440",
+    "url": "http://127.0.0.1:4821/vendors?vendor=4&tab=subprocessors",
+    "title": "Linear · Vendors · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "vendors-record-stakeholders-1440",
+    "url": "http://127.0.0.1:4821/vendors?vendor=4&tab=stakeholders",
+    "title": "Linear · Vendors · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "vendors-record-history-1440",
+    "url": "http://127.0.0.1:4821/vendors?vendor=4&tab=history",
+    "title": "Linear · Vendors · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Status"
+        ],
+        "widthPx": 738
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Name",
+          "Service",
+          "Owner",
+          "Tier",
+          "Does the vendor get access to your systems or networks?",
+          "Would an outage of the vendor stop a service in program scop",
+          "Data shared",
+          "Processing role",
+          "Country",
+          "Website",
+          "Approved on",
+          "Approver",
+          "Next review"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Status",
+          "Approved on",
+          "Approver",
+          "Next review"
+        ],
+        "widthPx": 738
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Name",
+          "Service",
+          "Owner",
+          "Tier",
+          "Does the vendor get access to your systems or networks?",
+          "Would an outage of the vendor stop a service in program scop",
+          "Data shared",
+          "Processing role",
+          "Country",
+          "Website"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Tier",
+          "Does the vendor get access to your systems or networks?",
+          "Would an outage of the vendor stop a service in program scop"
+        ],
+        "widthPx": 738
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Name",
+          "Service",
+          "Owner",
+          "Status",
+          "Data shared",
+          "Processing role",
+          "Country",
+          "Website"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Name",
+          "Service",
+          "Owner",
+          "Status",
+          "Data shared",
+          "Processing role",
+          "Country",
+          "Website"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "vendors-record-comments-1440",
+    "url": "http://127.0.0.1:4821/vendors?vendor=4&tab=comments",
+    "title": "Linear · Vendors · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "vendors-2-record-1440",
+    "url": "http://127.0.0.1:4821/vendors?vendor=3",
+    "title": "Vercel · Vendors · Open Compliance",
+    "heading": "Vercel",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "people-list-1440",
+    "url": "http://127.0.0.1:4821/people",
+    "title": "People · Open Compliance",
+    "heading": "People",
+    "facts": []
+  },
+  {
+    "name": "people-peek-1440",
+    "url": "http://127.0.0.1:4821/people?peek=3",
+    "title": "People · Open Compliance",
+    "heading": "People",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Status",
+          "Source",
+          "Policies",
+          "Trainings",
+          "Screening"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "people-list-devices-1440",
+    "url": "http://127.0.0.1:4821/people?tab=devices",
+    "title": "People · Open Compliance",
+    "heading": "People",
+    "facts": []
+  },
+  {
+    "name": "people-list-organisation-chart-1440",
+    "url": "http://127.0.0.1:4821/people?tab=org-chart",
+    "title": "People · Open Compliance",
+    "heading": "People",
+    "facts": []
+  },
+  {
+    "name": "people-list-trainings-1440",
+    "url": "http://127.0.0.1:4821/people?tab=trainings",
+    "title": "People · Open Compliance",
+    "heading": "People",
+    "facts": []
+  },
+  {
+    "name": "people-list-leavers-1440",
+    "url": "http://127.0.0.1:4821/people?tab=leavers",
+    "title": "People · Open Compliance",
+    "heading": "People",
+    "facts": []
+  },
+  {
+    "name": "audits-engagements-list-1440",
+    "url": "http://127.0.0.1:4821/audits/engagements",
+    "title": "Audit engagements · Open Compliance",
+    "heading": "Audits",
+    "facts": []
+  },
+  {
+    "name": "audits-engagements-peek-1440",
+    "url": "http://127.0.0.1:4821/audits/engagements?peek=d1d088a0-17aa-4d8a-abb2-2652cf913903",
+    "title": "Audit engagements · Open Compliance",
+    "heading": "Audits",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Audit type",
+          "Period (UTC)",
+          "Access",
+          "Audit team"
+        ],
+        "widthPx": 628
+      },
+      {
+        "where": "peek",
+        "propertiesPanel": false,
+        "heading": "Included in this engagement",
+        "labels": [
+          "Accepted",
+          "Waiting for review",
+          "Flagged"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "audits-engagements-record-1440",
+    "url": "http://127.0.0.1:4821/audits/engagements?engagement=d1d088a0-17aa-4d8a-abb2-2652cf913903",
+    "title": "SOC 2 change approval review, December 2026 · Audit engagements · Open Compliance",
+    "heading": "SOC 2 change approval review, December 2026",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Audit type",
+          "Period (UTC)",
+          "Access"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Overview",
+        "labels": [
+          "Audit team",
+          "Included records",
+          "Audit opinion"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "audits-engagements-record-audit-team-1440",
+    "url": "http://127.0.0.1:4821/audits/engagements?engagement=d1d088a0-17aa-4d8a-abb2-2652cf913903&section=team",
+    "title": "SOC 2 change approval review, December 2026 · Audit engagements · Open Compliance",
+    "heading": "SOC 2 change approval review, December 2026",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Audit type",
+          "Period (UTC)",
+          "Access"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "audits-engagements-record-selected-evidence-1440",
+    "url": "http://127.0.0.1:4821/audits/engagements?engagement=d1d088a0-17aa-4d8a-abb2-2652cf913903&section=evidence",
+    "title": "SOC 2 change approval review, December 2026 · Audit engagements · Open Compliance",
+    "heading": "SOC 2 change approval review, December 2026",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Audit type",
+          "Period (UTC)",
+          "Access"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Change approval #532",
+        "labels": [
+          "Repository",
+          "Checked",
+          "Evidence revision",
+          "Capture digest"
+        ],
+        "widthPx": 762
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Details",
+        "labels": [
+          "Pull request review 1",
+          "Pull request review 2"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "audits-engagements-record-policies-scope-1440",
+    "url": "http://127.0.0.1:4821/audits/engagements?engagement=d1d088a0-17aa-4d8a-abb2-2652cf913903&section=governance",
+    "title": "SOC 2 change approval review, December 2026 · Audit engagements · Open Compliance",
+    "heading": "SOC 2 change approval review, December 2026",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Audit type",
+          "Period (UTC)",
+          "Access"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "audits-engagements-record-governance-records-1440",
+    "url": "http://127.0.0.1:4821/audits/engagements?engagement=d1d088a0-17aa-4d8a-abb2-2652cf913903&section=records",
+    "title": "SOC 2 change approval review, December 2026 · Audit engagements · Open Compliance",
+    "heading": "SOC 2 change approval review, December 2026",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Audit type",
+          "Period (UTC)",
+          "Access"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "audits-engagements-record-requests-1440",
+    "url": "http://127.0.0.1:4821/audits/engagements?engagement=d1d088a0-17aa-4d8a-abb2-2652cf913903&section=requests",
+    "title": "SOC 2 change approval review, December 2026 · Audit engagements · Open Compliance",
+    "heading": "SOC 2 change approval review, December 2026",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Audit type",
+          "Period (UTC)",
+          "Access"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "audits-engagements-record-samples-1440",
+    "url": "http://127.0.0.1:4821/audits/engagements?engagement=d1d088a0-17aa-4d8a-abb2-2652cf913903&section=samples",
+    "title": "SOC 2 change approval review, December 2026 · Audit engagements · Open Compliance",
+    "heading": "SOC 2 change approval review, December 2026",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Audit type",
+          "Period (UTC)",
+          "Access"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "audits-engagements-record-feedback-1440",
+    "url": "http://127.0.0.1:4821/audits/engagements?engagement=d1d088a0-17aa-4d8a-abb2-2652cf913903&section=feedback",
+    "title": "SOC 2 change approval review, December 2026 · Audit engagements · Open Compliance",
+    "heading": "SOC 2 change approval review, December 2026",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Audit type",
+          "Period (UTC)",
+          "Access"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "audits-engagements-record-details-1440",
+    "url": "http://127.0.0.1:4821/audits/engagements?engagement=d1d088a0-17aa-4d8a-abb2-2652cf913903&section=details",
+    "title": "SOC 2 change approval review, December 2026 · Audit engagements · Open Compliance",
+    "heading": "SOC 2 change approval review, December 2026",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Audit type",
+          "Period (UTC)",
+          "Access"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Engagement details",
+        "labels": [
+          "Created",
+          "Created by",
+          "Released"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "audits-findings-list-1440",
+    "url": "http://127.0.0.1:4821/audits/findings",
+    "title": "External findings · Open Compliance",
+    "heading": "Audits",
+    "facts": []
+  },
+  {
+    "name": "audits-findings-peek-1440",
+    "url": "http://127.0.0.1:4821/audits/findings?peek=d57bf1d5-f04f-4e14-a85f-c35356b51e51",
+    "title": "External findings · Open Compliance",
+    "heading": "Audits",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Assigned tester",
+          "Remediation owner",
+          "Assigned by",
+          "Created",
+          "Reports"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "audits-findings-record-1440",
+    "url": "http://127.0.0.1:4821/audits/findings?finding=d57bf1d5-f04f-4e14-a85f-c35356b51e51",
+    "title": "Example finding: plain HTTP served without HTTPS redirect · External findings · Open Compliance",
+    "heading": "Example finding: plain HTTP served without HTTPS redirect",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Assigned tester",
+          "Remediation owner",
+          "Assigned by",
+          "Created"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "audits-findings-record-remediation-1440",
+    "url": "http://127.0.0.1:4821/audits/findings?finding=d57bf1d5-f04f-4e14-a85f-c35356b51e51&tab=remediation",
+    "title": "Example finding: plain HTTP served without HTTPS redirect · External findings · Open Compliance",
+    "heading": "Example finding: plain HTTP served without HTTPS redirect",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Assigned tester",
+          "Remediation owner",
+          "Assigned by",
+          "Created"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "audits-findings-record-details-1440",
+    "url": "http://127.0.0.1:4821/audits/findings?finding=d57bf1d5-f04f-4e14-a85f-c35356b51e51&tab=details",
+    "title": "Example finding: plain HTTP served without HTTPS redirect · External findings · Open Compliance",
+    "heading": "Example finding: plain HTTP served without HTTPS redirect",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Assigned tester",
+          "Remediation owner",
+          "Assigned by",
+          "Created"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Report receipts",
+        "labels": [
+          "Recorded",
+          "Report document",
+          "Revision fingerprint",
+          "Report ID"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "internal-audits-list-1440",
+    "url": "http://127.0.0.1:4821/audits/internal",
+    "title": "Internal audits · Open Compliance",
+    "heading": "Audits",
+    "facts": []
+  },
+  {
+    "name": "internal-audits-peek-1440",
+    "url": "http://127.0.0.1:4821/audits/internal?peek=audit%3A2",
+    "title": "Internal audits · Open Compliance",
+    "heading": "Audits",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Auditor",
+          "Planned date",
+          "Audited controls"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "internal-audits-record-1440",
+    "url": "http://127.0.0.1:4821/audits/internal?audit=2",
+    "title": "Hosting and supplier internal audit · Internal audits · Open Compliance",
+    "heading": "Hosting and supplier internal audit",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Auditor",
+          "Planned date"
+        ],
+        "widthPx": 912
+      }
+    ]
+  },
+  {
+    "name": "internal-audits-record-findings-1440",
+    "url": "http://127.0.0.1:4821/audits/internal?audit=2&tab=findings",
+    "title": "Hosting and supplier internal audit · Internal audits · Open Compliance",
+    "heading": "Hosting and supplier internal audit",
+    "facts": []
+  },
+  {
+    "name": "internal-audits-record-history-1440",
+    "url": "http://127.0.0.1:4821/audits/internal?audit=2&tab=history",
+    "title": "Hosting and supplier internal audit · Internal audits · Open Compliance",
+    "heading": "Hosting and supplier internal audit",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Revision history",
+        "labels": [
+          "Status",
+          "Title",
+          "Auditor",
+          "Planned date",
+          "Scope",
+          "Criteria",
+          "Independence note",
+          "Framework references",
+          "Audited controls",
+          "Program scope entries"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "internal-audits-2-record-1440",
+    "url": "http://127.0.0.1:4821/audits/internal?audit=1",
+    "title": "Annual change and access internal audit · Internal audits · Open Compliance",
+    "heading": "Annual change and access internal audit",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Auditor",
+          "Planned date",
+          "Audit date"
+        ],
+        "widthPx": 912
+      }
+    ]
+  },
+  {
+    "name": "nonconformities-list-1440",
+    "url": "http://127.0.0.1:4821/corrective-actions",
+    "title": "Corrective actions · Open Compliance",
+    "heading": "Corrective actions",
+    "facts": []
+  },
+  {
+    "name": "nonconformities-peek-1440",
+    "url": "http://127.0.0.1:4821/corrective-actions?peek=nonconformity%3A1",
+    "title": "Corrective actions · Open Compliance",
+    "heading": "Corrective actions",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Source",
+          "Severity",
+          "Owner",
+          "Due date",
+          "Effectiveness reviews"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "nonconformities-record-1440",
+    "url": "http://127.0.0.1:4821/corrective-actions?nonconformity=1",
+    "title": "Automate quarterly access review reminders · Corrective actions · Open Compliance",
+    "heading": "Automate quarterly access review reminders",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Severity",
+          "Due date",
+          "Source",
+          "Discovered on"
+        ],
+        "widthPx": 912
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Linked source",
+        "labels": [
+          "Related control",
+          "Internal audit"
+        ],
+        "widthPx": 870
+      }
+    ]
+  },
+  {
+    "name": "nonconformities-record-effectiveness-reviews-1440",
+    "url": "http://127.0.0.1:4821/corrective-actions?nonconformity=1&tab=effectiveness",
+    "title": "Automate quarterly access review reminders · Corrective actions · Open Compliance",
+    "heading": "Automate quarterly access review reminders",
+    "facts": []
+  },
+  {
+    "name": "nonconformities-record-history-1440",
+    "url": "http://127.0.0.1:4821/corrective-actions?nonconformity=1&tab=history",
+    "title": "Automate quarterly access review reminders · Corrective actions · Open Compliance",
+    "heading": "Automate quarterly access review reminders",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Revision history",
+        "labels": [
+          "Status",
+          "Title",
+          "Severity",
+          "Owner",
+          "Due date",
+          "Related control",
+          "Description",
+          "Immediate correction",
+          "Root cause",
+          "Corrective action"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "audits-questionnaires-1440",
+    "url": "http://127.0.0.1:4821/audits/questionnaires",
+    "title": "Security questionnaires · Open Compliance",
+    "heading": "Audits",
+    "facts": []
+  },
+  {
+    "name": "access-reviews-1440",
+    "url": "http://127.0.0.1:4821/access-reviews",
+    "title": "Access reviews · Open Compliance",
+    "heading": "Access reviews",
+    "facts": []
+  },
+  {
+    "name": "access-reviews-signed-off-1440",
+    "url": "http://127.0.0.1:4821/access-reviews?status=completed",
+    "title": "Access reviews · Open Compliance",
+    "heading": "Access reviews",
+    "facts": []
+  },
+  {
+    "name": "tests-list-1440",
+    "url": "http://127.0.0.1:4821/tests?show=all",
+    "title": "Tests · Open Compliance",
+    "heading": "Tests",
+    "facts": []
+  },
+  {
+    "name": "tests-peek-1440",
+    "url": "http://127.0.0.1:4821/tests?show=all&peek=test%3Agithub.change-approval",
+    "title": "Tests · Open Compliance",
+    "heading": "Tests",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Latest result",
+          "Last complete run",
+          "Runs",
+          "Supports"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "tests-record-1440",
+    "url": "http://127.0.0.1:4821/tests?rule=github.change-approval&show=all",
+    "title": "Change approval · Tests · Open Compliance",
+    "heading": "Change approval",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Latest result",
+          "Last complete run",
+          "Owner",
+          "Source",
+          "Runs",
+          "Version"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "tests-record-details-1440",
+    "url": "http://127.0.0.1:4821/tests?rule=github.change-approval&tab=details&show=all",
+    "title": "Change approval · Tests · Open Compliance",
+    "heading": "Change approval",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Latest result",
+          "Last complete run",
+          "Owner",
+          "Source",
+          "Runs",
+          "Version"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "How the result is decided",
+        "labels": [
+          "Passes when",
+          "Fails when",
+          "Insufficient evidence when"
+        ],
+        "widthPx": 672
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "What it reads",
+        "labels": [
+          "Resource scope",
+          "Provider permissions"
+        ],
+        "widthPx": 672
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "What it reads",
+        "labels": [
+          "Provider scopes",
+          "Rule"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "tests-record-mappings-1440",
+    "url": "http://127.0.0.1:4821/tests?rule=github.change-approval&tab=mappings&show=all",
+    "title": "Change approval · Tests · Open Compliance",
+    "heading": "Change approval",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Latest result",
+          "Last complete run",
+          "Owner",
+          "Source",
+          "Runs",
+          "Version"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "tests-record-versions-1440",
+    "url": "http://127.0.0.1:4821/tests?rule=github.change-approval&tab=versions&show=all",
+    "title": "Change approval · Tests · Open Compliance",
+    "heading": "Change approval",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Latest result",
+          "Last complete run",
+          "Owner",
+          "Source",
+          "Runs",
+          "Version"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Version 1 · runs now",
+        "labels": [
+          "What it checks",
+          "Passes when",
+          "Fails when",
+          "Insufficient evidence when"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "tests-record-comments-1440",
+    "url": "http://127.0.0.1:4821/tests?rule=github.change-approval&tab=comments&show=all",
+    "title": "Change approval · Tests · Open Compliance",
+    "heading": "Change approval",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Latest result",
+          "Last complete run",
+          "Owner",
+          "Source",
+          "Runs",
+          "Version"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "tests-2-record-1440",
+    "url": "http://127.0.0.1:4821/tests?rule=google-cloud.vm-os-version-and-eol&show=all",
+    "title": "Compute Engine VMs run vendor-supported operating system releases · Tests · Open Compliance",
+    "heading": "Compute Engine VMs run vendor-supported operating system releases",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Latest result",
+          "Last complete run",
+          "Owner",
+          "Source",
+          "Runs",
+          "Version"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "test-record-settings-1440",
+    "url": "http://127.0.0.1:4821/tests?rule=google-workspace.alert-center-alerts-triaged&tab=settings",
+    "title": "Google Workspace Alert Center alerts triaged within SLA · Tests · Open Compliance",
+    "heading": "Google Workspace Alert Center alerts triaged within SLA",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Latest result",
+          "Last complete run",
+          "Owner",
+          "Source",
+          "Runs",
+          "Version"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "custom-rules-1440",
+    "url": "http://127.0.0.1:4821/tests?tab=custom",
+    "title": "Tests · Open Compliance",
+    "heading": "Tests",
+    "facts": []
+  },
+  {
+    "name": "vulnerabilities-list-1440",
+    "url": "http://127.0.0.1:4821/vulnerabilities",
+    "title": "Vulnerabilities · Open Compliance",
+    "heading": "Vulnerabilities",
+    "facts": []
+  },
+  {
+    "name": "vulnerabilities-peek-1440",
+    "url": "http://127.0.0.1:4821/vulnerabilities?peek=vulnerability%3A2",
+    "title": "Vulnerabilities · Open Compliance",
+    "heading": "Vulnerabilities",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Severity",
+          "Owner",
+          "Affected scope",
+          "Found on",
+          "Policy deadline"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "vulnerabilities-record-1440",
+    "url": "http://127.0.0.1:4821/vulnerabilities/2",
+    "title": "Outdated image library in the label worker · Vulnerabilities · Open Compliance",
+    "heading": "Outdated image library in the label worker",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Status",
+          "Severity",
+          "Owner",
+          "Found on",
+          "Policy deadline"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Summary",
+        "labels": [
+          "Affected scope",
+          "Source",
+          "Recorded by"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "vulnerabilities-record-history-1440",
+    "url": "http://127.0.0.1:4821/vulnerabilities/2?tab=history",
+    "title": "Outdated image library in the label worker · Vulnerabilities · Open Compliance",
+    "heading": "Outdated image library in the label worker",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Status",
+          "Severity",
+          "Owner",
+          "Found on",
+          "Policy deadline"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "vulnerabilities-2-record-1440",
+    "url": "http://127.0.0.1:4821/vulnerabilities/1",
+    "title": "Export links remain active after sign-out · Vulnerabilities · Open Compliance",
+    "heading": "Export links remain active after sign-out",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Status",
+          "Severity",
+          "Owner",
+          "Found on",
+          "Policy deadline"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Summary",
+        "labels": [
+          "Affected scope",
+          "Source",
+          "Recorded by"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "incidents-list-1440",
+    "url": "http://127.0.0.1:4821/incidents",
+    "title": "Incidents · Open Compliance",
+    "heading": "Incidents",
+    "facts": []
+  },
+  {
+    "name": "incidents-peek-1440",
+    "url": "http://127.0.0.1:4821/incidents?peek=incident%3A2",
+    "title": "Incidents · Open Compliance",
+    "heading": "Incidents",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Severity",
+          "Owner",
+          "Detected",
+          "Affected systems",
+          "Timeline"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "incidents-record-1440",
+    "url": "http://127.0.0.1:4821/incidents/2",
+    "title": "INC-0002 · Unexpected forwarding rule in the alerts mailbox · Incidents · Open Compliance",
+    "heading": "Unexpected forwarding rule in the alerts mailbox",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Severity",
+          "Detected",
+          "Affected systems"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "incidents-record-details-1440",
+    "url": "http://127.0.0.1:4821/incidents/2?tab=details",
+    "title": "INC-0002 · Unexpected forwarding rule in the alerts mailbox · Incidents · Open Compliance",
+    "heading": "Unexpected forwarding rule in the alerts mailbox",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Severity",
+          "Detected",
+          "Affected systems"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Affected systems and links",
+        "labels": [
+          "Affected systems"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Reporter and dates",
+        "labels": [
+          "Reporter",
+          "Reported"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "incidents-record-activity-1440",
+    "url": "http://127.0.0.1:4821/incidents/2?tab=activity",
+    "title": "INC-0002 · Unexpected forwarding rule in the alerts mailbox · Incidents · Open Compliance",
+    "heading": "Unexpected forwarding rule in the alerts mailbox",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Severity",
+          "Detected",
+          "Affected systems"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "incidents-2-record-1440",
+    "url": "http://127.0.0.1:4821/incidents/1",
+    "title": "INC-0001 · Dispatch tablet missing after shift change · Incidents · Open Compliance",
+    "heading": "Dispatch tablet missing after shift change",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Severity",
+          "Detected",
+          "Affected systems"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "changes-list-1440",
+    "url": "http://127.0.0.1:4821/changes",
+    "title": "Changes · Open Compliance",
+    "heading": "Changes",
+    "facts": []
+  },
+  {
+    "name": "changes-peek-1440",
+    "url": "http://127.0.0.1:4821/changes?peek=change%3A1",
+    "title": "Changes · Open Compliance",
+    "heading": "Changes",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Category",
+          "System",
+          "Requester",
+          "Approval",
+          "Time",
+          "Source",
+          "Checklist",
+          "History"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "changes-record-1440",
+    "url": "http://127.0.0.1:4821/changes/1",
+    "title": "Require a new sign-in at shift handover · Changes · Open Compliance",
+    "heading": "Require a new sign-in at shift handover",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "State",
+          "Requester",
+          "Time",
+          "Source"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Change details",
+        "labels": [
+          "Category",
+          "Target system",
+          "Linked ticket"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "changes-record-implementation-1440",
+    "url": "http://127.0.0.1:4821/changes/1?tab=implementation",
+    "title": "Require a new sign-in at shift handover · Changes · Open Compliance",
+    "heading": "Require a new sign-in at shift handover",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "State",
+          "Requester",
+          "Time",
+          "Source"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "changes-record-history-1440",
+    "url": "http://127.0.0.1:4821/changes/1?tab=history",
+    "title": "Require a new sign-in at shift handover · Changes · Open Compliance",
+    "heading": "Require a new sign-in at shift handover",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "State",
+          "Requester",
+          "Time",
+          "Source"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "changes-2-record-1440",
+    "url": "http://127.0.0.1:4821/changes/2",
+    "title": "Restrict forwarding from the alerts mailbox · Changes · Open Compliance",
+    "heading": "Restrict forwarding from the alerts mailbox",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "State",
+          "Requester",
+          "Time",
+          "Source"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Change details",
+        "labels": [
+          "Category",
+          "Target system",
+          "Linked ticket"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "assets-list-1440",
+    "url": "http://127.0.0.1:4821/connectors/assets",
+    "title": "Assets · Open Compliance",
+    "heading": "Connectors",
+    "facts": []
+  },
+  {
+    "name": "assets-record-1440",
+    "url": "http://127.0.0.1:4821/connectors/assets/2",
+    "title": "1lker/oc-sandbox · Assets · Open Compliance",
+    "heading": "1lker/oc-sandbox",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Kind",
+          "Owner",
+          "Scope entry",
+          "Classification",
+          "Last listed"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "assets-record-details-1440",
+    "url": "http://127.0.0.1:4821/connectors/assets/2?tab=details",
+    "title": "1lker/oc-sandbox · Assets · Open Compliance",
+    "heading": "1lker/oc-sandbox",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Kind",
+          "Owner",
+          "Scope entry",
+          "Classification",
+          "Last listed"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Source",
+        "labels": [
+          "Source",
+          "GitHub ID",
+          "First listed",
+          "Last listed"
+        ],
+        "widthPx": 672
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "What GitHub reports",
+        "labels": [
+          "Archived"
+        ],
+        "widthPx": 672
+      }
+    ]
+  },
+  {
+    "name": "assets-2-record-1440",
+    "url": "http://127.0.0.1:4821/connectors/assets/1",
+    "title": "1lker/opencompliance · Assets · Open Compliance",
+    "heading": "1lker/opencompliance",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Kind",
+          "Owner",
+          "Scope entry",
+          "Classification",
+          "Last listed"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Classification"
+        ],
+        "widthPx": 738
+      }
+    ]
+  },
+  {
+    "name": "processing-activities-list-1440",
+    "url": "http://127.0.0.1:4821/privacy/processing-activities",
+    "title": "Processing activities · Open Compliance",
+    "heading": "Privacy",
+    "facts": []
+  },
+  {
+    "name": "processing-activities-peek-1440",
+    "url": "http://127.0.0.1:4821/privacy/processing-activities?peek=processing-activity%3A3",
+    "title": "Processing activities · Open Compliance",
+    "heading": "Privacy",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Owner",
+          "DPIA",
+          "Next review",
+          "Review interval",
+          "Legal basis"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "processing-activities-record-1440",
+    "url": "http://127.0.0.1:4821/privacy/processing-activities/3",
+    "title": "Public demo visitors · Processing activities · Open Compliance",
+    "heading": "Public demo visitors",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Role",
+          "Owner",
+          "DPIA",
+          "Next review"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Processing details",
+        "labels": [
+          "Legal basis",
+          "Sensitive personal data",
+          "Large-scale processing",
+          "Review cadence"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Processing details",
+        "labels": [
+          "Categories of data subjects",
+          "Categories of personal data",
+          "Recipients"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "processing-activities-record-dpia-1440",
+    "url": "http://127.0.0.1:4821/privacy/processing-activities/3?tab=dpia",
+    "title": "Public demo visitors · Processing activities · Open Compliance",
+    "heading": "Public demo visitors",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Role",
+          "Owner",
+          "DPIA",
+          "Next review"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "processing-activities-record-revisions-1440",
+    "url": "http://127.0.0.1:4821/privacy/processing-activities/3?tab=revisions",
+    "title": "Public demo visitors · Processing activities · Open Compliance",
+    "heading": "Public demo visitors",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Role",
+          "Owner",
+          "DPIA",
+          "Next review"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Revision history",
+        "labels": [
+          "Name",
+          "Purpose",
+          "Role",
+          "Status",
+          "Owner",
+          "Categories of data subjects",
+          "Categories of personal data",
+          "Sensitive personal data",
+          "Large-scale processing",
+          "Recipients",
+          "Review interval"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "processing-activities-record-activity-1440",
+    "url": "http://127.0.0.1:4821/privacy/processing-activities/3?tab=activity",
+    "title": "Public demo visitors · Processing activities · Open Compliance",
+    "heading": "Public demo visitors",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Role",
+          "Owner",
+          "DPIA",
+          "Next review"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "processing-activities-2-record-1440",
+    "url": "http://127.0.0.1:4821/privacy/processing-activities/2",
+    "title": "Security vulnerability reports · Processing activities · Open Compliance",
+    "heading": "Security vulnerability reports",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Role",
+          "Owner",
+          "DPIA",
+          "Next review"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Processing details",
+        "labels": [
+          "Legal basis",
+          "Sensitive personal data",
+          "Large-scale processing",
+          "Retention period",
+          "Review cadence"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Processing details",
+        "labels": [
+          "Categories of data subjects",
+          "Categories of personal data",
+          "Recipients",
+          "Latest review note"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "data-subject-requests-list-1440",
+    "url": "http://127.0.0.1:4821/privacy/requests",
+    "title": "Data subject requests · Open Compliance",
+    "heading": "Privacy",
+    "facts": []
+  },
+  {
+    "name": "data-subject-requests-peek-1440",
+    "url": "http://127.0.0.1:4821/privacy/requests?peek=dsr%3A4",
+    "title": "Data subject requests · Open Compliance",
+    "heading": "Privacy",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Rights requested",
+          "Statutory deadline",
+          "Received",
+          "Identity verification",
+          "Owner",
+          "Outcome"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "data-subject-requests-record-1440",
+    "url": "http://127.0.0.1:4821/privacy/requests?request=4",
+    "title": "DSR-2026-0104 · Data subject requests · Open Compliance",
+    "heading": "DSR-2026-0104 · Portability",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Status",
+          "Request type",
+          "Statutory deadline",
+          "Identity verification",
+          "Owner"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Deadline and statutory clock",
+        "labels": [
+          "Received on"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Requester and identity verification",
+        "labels": [
+          "Requester category",
+          "Intake channel",
+          "Processing role",
+          "Verification method"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Requester and identity verification",
+        "labels": [
+          "Full name",
+          "Contact email"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Workflow steps and affected systems",
+        "labels": [
+          "Article 19 notice",
+          "Third-party redaction"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Outcome and response",
+        "labels": [
+          "Outcome",
+          "Response date",
+          "Closed by",
+          "Evidence reference"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Retention and audit trail",
+        "labels": [
+          "Retention rule",
+          "Personal data state",
+          "Logged by"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "data-subject-requests-2-record-1440",
+    "url": "http://127.0.0.1:4821/privacy/requests?request=3",
+    "title": "DSR-2026-0103 · Data subject requests · Open Compliance",
+    "heading": "DSR-2026-0103 · Rectification",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Status",
+          "Request type",
+          "Statutory deadline",
+          "Identity verification",
+          "Owner"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Deadline and statutory clock",
+        "labels": [
+          "Received on"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Requester and identity verification",
+        "labels": [
+          "Requester category",
+          "Intake channel",
+          "Processing role",
+          "Verification method"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Requester and identity verification",
+        "labels": [
+          "Full name",
+          "Contact email"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Workflow steps and affected systems",
+        "labels": [
+          "Article 19 notice",
+          "Third-party redaction"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Retention and audit trail",
+        "labels": [
+          "Retention rule",
+          "Personal data state",
+          "Logged by"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "privacy-dpias-1440",
+    "url": "http://127.0.0.1:4821/privacy/dpias",
+    "title": "DPIAs · Open Compliance",
+    "heading": "Privacy",
+    "facts": []
+  },
+  {
+    "name": "privacy-transfer-assessments-1440",
+    "url": "http://127.0.0.1:4821/privacy/transfer-assessments",
+    "title": "Transfer assessments · Open Compliance",
+    "heading": "Privacy",
+    "facts": []
+  },
+  {
+    "name": "privacy-cookies-1440",
+    "url": "http://127.0.0.1:4821/privacy/cookies",
+    "title": "Cookie consent · Open Compliance",
+    "heading": "Privacy",
+    "facts": []
+  },
+  {
+    "name": "applicability-statements-list-1440",
+    "url": "http://127.0.0.1:4821/frameworks?tab=applicability",
+    "title": "Applicability statements · Frameworks · Frameworks · Open Compliance",
+    "heading": "Frameworks",
+    "facts": []
+  },
+  {
+    "name": "applicability-statements-peek-1440",
+    "url": "http://127.0.0.1:4821/frameworks?tab=applicability&peek=statement%3A1",
+    "title": "Applicability statements · Frameworks · Frameworks · Open Compliance",
+    "heading": "Frameworks",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Recorded by",
+          "Recorded",
+          "Controls"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "applicability-statements-record-1440",
+    "url": "http://127.0.0.1:4821/frameworks?tab=applicability&statement=1",
+    "title": "SOC 2 Security applicability for Open Compliance · Frameworks · Open Compliance",
+    "heading": "SOC 2 Security applicability for Open Compliance",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Recorded by",
+          "Recorded",
+          "Controls"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "governance-1440",
+    "url": "http://127.0.0.1:4821/governance",
+    "title": "Governance · Open Compliance",
+    "heading": "Governance",
+    "facts": []
+  },
+  {
+    "name": "governance-ai-systems-1440",
+    "url": "http://127.0.0.1:4821/governance?tab=ai-systems",
+    "title": "Governance · Open Compliance",
+    "heading": "Governance",
+    "facts": []
+  },
+  {
+    "name": "prowler-scans-1440",
+    "url": "http://127.0.0.1:4821/connectors/prowler-scans",
+    "title": "Prowler scans · Open Compliance",
+    "heading": "Connectors",
+    "facts": [
+      {
+        "where": "dialog-or-drawer",
+        "propertiesPanel": false,
+        "heading": "Import target",
+        "labels": [
+          "AWS account",
+          "Supported",
+          "Maximum size"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "my-work-1440",
+    "url": "http://127.0.0.1:4821/my-work",
+    "title": "My work · Open Compliance",
+    "heading": "My work",
+    "facts": []
+  },
+  {
+    "name": "my-work-first-item-link-1440",
+    "url": "http://127.0.0.1:4821/people?tab=leavers&peek=1",
+    "title": "People · Open Compliance",
+    "heading": "People",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Access removal",
+          "Left",
+          "Remove access by",
+          "Recorded"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "inbox-1440",
+    "url": "http://127.0.0.1:4821/inbox",
+    "title": "Inbox · Open Compliance",
+    "heading": "Inbox",
+    "facts": []
+  },
+  {
+    "name": "assigned-policies-1440",
+    "url": "http://127.0.0.1:4821/assigned-policies",
+    "title": "Assigned policies · Open Compliance",
+    "heading": "Assigned policies",
+    "facts": []
+  },
+  {
+    "name": "evidence-split-1440",
+    "url": "http://127.0.0.1:4821/evidence",
+    "title": "Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": [
+      {
+        "where": "detail-pane",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Repository",
+          "Connection",
+          "Coverage",
+          "Checked",
+          "Retention due"
+        ],
+        "widthPx": 467
+      },
+      {
+        "where": "detail-pane",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Check",
+          "Pull request review 1",
+          "Pull request review 2",
+          "Revision fingerprint"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "dialog-or-drawer",
+        "propertiesPanel": false,
+        "heading": "Scope",
+        "labels": [
+          "Record"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "evidence-documents-1440",
+    "url": "http://127.0.0.1:4821/evidence?section=documents",
+    "title": "Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": []
+  },
+  {
+    "name": "evidence-requests-1440",
+    "url": "http://127.0.0.1:4821/evidence?section=requests",
+    "title": "Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": []
+  },
+  {
+    "name": "evidence-exceptions-1440",
+    "url": "http://127.0.0.1:4821/evidence?section=exceptions",
+    "title": "Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": []
+  },
+  {
+    "name": "check-detail-second-row-1440",
+    "url": "http://127.0.0.1:4821/evidence?check=github-approval-aea247c506cec09763dd8cb90c477f5d50899c990d3822510fbb03a12bde3276",
+    "title": "Change approval #712 · Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": [
+      {
+        "where": "detail-pane",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Repository",
+          "Connection",
+          "Coverage",
+          "Checked",
+          "Retention due"
+        ],
+        "widthPx": 467
+      },
+      {
+        "where": "detail-pane",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Check",
+          "Revision fingerprint"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "dialog-or-drawer",
+        "propertiesPanel": false,
+        "heading": "Scope",
+        "labels": [
+          "Record"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "check-detail-details-open-1440",
+    "url": "http://127.0.0.1:4821/evidence",
+    "title": "Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": [
+      {
+        "where": "detail-pane",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Repository",
+          "Connection",
+          "Coverage",
+          "Checked",
+          "Retention due"
+        ],
+        "widthPx": 467
+      },
+      {
+        "where": "detail-pane",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Check",
+          "Pull request review 1",
+          "Pull request review 2",
+          "Revision fingerprint"
+        ],
+        "widthPx": 467
+      },
+      {
+        "where": "dialog-or-drawer",
+        "propertiesPanel": false,
+        "heading": "Scope",
+        "labels": [
+          "Record"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "frameworks-list-1440",
+    "url": "http://127.0.0.1:4821/frameworks",
+    "title": "Frameworks · Open Compliance",
+    "heading": "Frameworks",
+    "facts": []
+  },
+  {
+    "name": "framework-soc2-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017",
+    "title": "SOC 2 · Security · Frameworks · Open Compliance",
+    "heading": "SOC 2 · Security",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Edition",
+          "Requirements with a control"
+        ],
+        "widthPx": 912
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Readiness",
+        "labels": [
+          "Controls with current evidence",
+          "Checks passing",
+          "Policies in force",
+          "Evidence documents collected"
+        ],
+        "widthPx": 912
+      },
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Licence",
+          "Source",
+          "Edition"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "framework-soc2-applicability-statements-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&tab=applicability",
+    "title": "Applicability statements · SOC 2 · Security · Frameworks · Open Compliance",
+    "heading": "SOC 2 · Security",
+    "facts": []
+  },
+  {
+    "name": "framework-iso27001-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Fiso-iec-27001%2F2022",
+    "title": "Overview · ISO/IEC 27001 · Frameworks · Open Compliance",
+    "heading": "ISO/IEC 27001",
+    "facts": []
+  },
+  {
+    "name": "framework-iso27001-statement-of-applicability-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=soa",
+    "title": "Statement of Applicability · ISO/IEC 27001 · Frameworks · Open Compliance",
+    "heading": "ISO/IEC 27001",
+    "facts": []
+  },
+  {
+    "name": "framework-iso27001-risk-assessment-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=risks",
+    "title": "Risk assessment · ISO/IEC 27001 · Frameworks · Open Compliance",
+    "heading": "ISO/IEC 27001",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Live risk register summary",
+        "labels": [
+          "Total risks",
+          "Untreated risks",
+          "Accepted without approval",
+          "Overdue treatment items"
+        ],
+        "widthPx": 1126
+      }
+    ]
+  },
+  {
+    "name": "framework-iso27001-clauses-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=clauses",
+    "title": "Clauses 4–10 · ISO/IEC 27001 · Frameworks · Open Compliance",
+    "heading": "ISO/IEC 27001",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Clause 4 — Context & Scope",
+        "labels": [
+          "Active scope entries",
+          "Active scope periods"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Clause 5 — Leadership, Policies & Roles",
+        "labels": [
+          "Policies in force",
+          "Workspace members"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Clause 6 — Planning — Risks, SoA & Objectives",
+        "labels": [
+          "Approved SoA versions",
+          "Met ISMS objectives"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Clause 7 — Support",
+        "labels": [
+          "Evidence documents",
+          "Completed policy acknowledgements",
+          "Controls with active owner"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Clause 8 — Operation",
+        "labels": [
+          "Open treatment plan items",
+          "Overdue treatment plan items",
+          "Frozen risk snapshots"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Clause 9 — Performance Evaluation",
+        "labels": [
+          "Internal audits",
+          "Management reviews"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "framework-iso27001-traceability-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=traceability",
+    "title": "Traceability · ISO/IEC 27001 · Frameworks · Open Compliance",
+    "heading": "ISO/IEC 27001",
+    "facts": []
+  },
+  {
+    "name": "framework-iso27001-gaps-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=gaps",
+    "title": "Gaps · ISO/IEC 27001 · Frameworks · Open Compliance",
+    "heading": "ISO/IEC 27001",
+    "facts": []
+  },
+  {
+    "name": "framework-iso27001-requirements-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Fiso-iec-27001%2F2022&section=requirements",
+    "title": "Requirements · ISO/IEC 27001 · Frameworks · Open Compliance",
+    "heading": "ISO/IEC 27001",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Edition",
+          "Requirements with a control"
+        ],
+        "widthPx": 912
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Readiness",
+        "labels": [
+          "Controls with current evidence",
+          "Checks passing",
+          "Policies in force",
+          "Evidence documents collected"
+        ],
+        "widthPx": 912
+      },
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Licence",
+          "Source",
+          "Edition"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "framework-hipaa-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Fhipaa-security-rule%2F45cfr164c-2020",
+    "title": "HIPAA Security Rule · Frameworks · Open Compliance",
+    "heading": "HIPAA Security Rule",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Edition",
+          "Requirements",
+          "Status"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "framework-requirement-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Faicpa-soc2-security%2F2017&requirement=CC1.2",
+    "title": "CC1.2 Independent oversight by the governing body · SOC 2 · Security · Frameworks · Open Compliance",
+    "heading": "SOC 2 · Security",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Edition",
+          "Requirements with a control"
+        ],
+        "widthPx": 912
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Readiness",
+        "labels": [
+          "Controls with current evidence",
+          "Checks passing",
+          "Policies in force",
+          "Evidence documents collected"
+        ],
+        "widthPx": 912
+      },
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Licence",
+          "Source",
+          "Edition"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "framework-hipaa-risk-assessment-1440",
+    "url": "http://127.0.0.1:4821/frameworks?pack=shipped%2Fhipaa-security-rule%2F45cfr164c-2020&tab=risk-assessment",
+    "title": "HIPAA Security Rule · Frameworks · Open Compliance",
+    "heading": "HIPAA Security Rule",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Edition",
+          "Requirements",
+          "Status"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "drawer-check-redacted-copy-1440",
+    "url": "http://127.0.0.1:4821/evidence",
+    "title": "Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": [
+      {
+        "where": "detail-pane",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Repository",
+          "Connection",
+          "Coverage",
+          "Checked",
+          "Retention due"
+        ],
+        "widthPx": 467
+      },
+      {
+        "where": "detail-pane",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Check",
+          "Pull request review 1",
+          "Pull request review 2",
+          "Revision fingerprint"
+        ],
+        "widthPx": 0
+      },
+      {
+        "where": "dialog-or-drawer",
+        "propertiesPanel": false,
+        "heading": "Scope",
+        "labels": [
+          "Record"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "drawer-risks-primary-action-1440",
+    "url": "http://127.0.0.1:4821/risk-register?risk=5",
+    "title": "Real data reaches the public demo · Risks · Open Compliance",
+    "heading": "Real data reaches the public demo",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Inherent rating",
+          "Residual rating",
+          "Treatment"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "drawer-controls-primary-action-1440",
+    "url": "http://127.0.0.1:4821/controls/21?tab=evidence",
+    "title": "Independent approval of production changes · Controls · Open Compliance",
+    "heading": "Independent approval of production changes",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Revision"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "drawer-vulnerabilities-primary-action-1440",
+    "url": "http://127.0.0.1:4821/vulnerabilities/2",
+    "title": "Outdated image library in the label worker · Vulnerabilities · Open Compliance",
+    "heading": "Outdated image library in the label worker",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Status",
+          "Severity",
+          "Owner",
+          "Found on",
+          "Policy deadline"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Summary",
+        "labels": [
+          "Affected scope",
+          "Source",
+          "Recorded by"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "drawer-incidents-primary-action-1440",
+    "url": "http://127.0.0.1:4821/incidents/2",
+    "title": "INC-0002 · Unexpected forwarding rule in the alerts mailbox · Incidents · Open Compliance",
+    "heading": "Unexpected forwarding rule in the alerts mailbox",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Severity",
+          "Detected",
+          "Affected systems"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "drawer-processing-activities-primary-action-1440",
+    "url": "http://127.0.0.1:4821/privacy/processing-activities/3",
+    "title": "Public demo visitors · Processing activities · Open Compliance",
+    "heading": "Public demo visitors",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Role",
+          "Owner",
+          "DPIA",
+          "Next review"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Processing details",
+        "labels": [
+          "Legal basis",
+          "Sensitive personal data",
+          "Large-scale processing",
+          "Review cadence"
+        ],
+        "widthPx": 720
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Processing details",
+        "labels": [
+          "Categories of data subjects",
+          "Categories of personal data",
+          "Recipients"
+        ],
+        "widthPx": 720
+      }
+    ]
+  },
+  {
+    "name": "drawer-nonconformities-primary-action-1440",
+    "url": "http://127.0.0.1:4821/corrective-actions?nonconformity=1",
+    "title": "Automate quarterly access review reminders · Corrective actions · Open Compliance",
+    "heading": "Automate quarterly access review reminders",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Severity",
+          "Due date",
+          "Source",
+          "Discovered on"
+        ],
+        "widthPx": 912
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Linked source",
+        "labels": [
+          "Related control",
+          "Internal audit"
+        ],
+        "widthPx": 870
+      }
+    ]
+  },
+  {
+    "name": "drawer-internal-audits-primary-action-1440",
+    "url": "http://127.0.0.1:4821/audits/internal?audit=2",
+    "title": "Hosting and supplier internal audit · Internal audits · Open Compliance",
+    "heading": "Hosting and supplier internal audit",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Auditor",
+          "Planned date"
+        ],
+        "widthPx": 912
+      }
+    ]
+  },
+  {
+    "name": "drawer-audits-findings-primary-action-1440",
+    "url": "http://127.0.0.1:4821/audits/findings?finding=d57bf1d5-f04f-4e14-a85f-c35356b51e51",
+    "title": "Example finding: plain HTTP served without HTTPS redirect · External findings · Open Compliance",
+    "heading": "Example finding: plain HTTP served without HTTPS redirect",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Assigned tester",
+          "Remediation owner",
+          "Assigned by",
+          "Created"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "drawer-control-pinned-document-1440",
+    "url": "http://127.0.0.1:4821/controls/21",
+    "title": "Independent approval of production changes · Controls · Open Compliance",
+    "heading": "Independent approval of production changes",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Revision"
+        ],
+        "widthPx": 298
+      },
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "File",
+          "Evidence date",
+          "Uploaded",
+          "Pinned by",
+          "Pinned on",
+          "SHA-256"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "drawer-vendor-record-review-1440",
+    "url": "http://127.0.0.1:4821/vendors?vendor=4",
+    "title": "Linear · Vendors · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 298
+      }
+    ]
+  },
+  {
+    "name": "drawer-vulnerability-add-1440",
+    "url": "http://127.0.0.1:4821/vulnerabilities",
+    "title": "Vulnerabilities · Open Compliance",
+    "heading": "Vulnerabilities",
+    "facts": [
+      {
+        "where": "dialog-or-drawer",
+        "propertiesPanel": false,
+        "heading": "Current policy",
+        "labels": [
+          "Source"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "drawer-prowler-set-aws-account-1440",
+    "url": "http://127.0.0.1:4821/connectors/prowler-scans",
+    "title": "Prowler scans · Open Compliance",
+    "heading": "Connectors",
+    "facts": [
+      {
+        "where": "dialog-or-drawer",
+        "propertiesPanel": false,
+        "heading": "Import target",
+        "labels": [
+          "AWS account",
+          "Supported",
+          "Maximum size"
+        ],
+        "widthPx": 0
+      }
+    ]
+  },
+  {
+    "name": "trust-center-1440",
+    "url": "http://127.0.0.1:4821/trust-center",
+    "title": "Trust Center · Open Compliance",
+    "heading": "Trust Center",
+    "facts": []
+  },
+  {
+    "name": "trust-center-documents-1440",
+    "url": "http://127.0.0.1:4821/trust-center?section=documents",
+    "title": "Trust Center · Open Compliance",
+    "heading": "Trust Center",
+    "facts": []
+  },
+  {
+    "name": "trust-center-subprocessors-1440",
+    "url": "http://127.0.0.1:4821/trust-center?section=subprocessors",
+    "title": "Trust Center · Open Compliance",
+    "heading": "Trust Center",
+    "facts": []
+  },
+  {
+    "name": "trust-center-access-requests-1440",
+    "url": "http://127.0.0.1:4821/trust-center?section=access",
+    "title": "Trust Center · Open Compliance",
+    "heading": "Trust Center",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Access to private documents",
+        "labels": [
+          "Confidentiality agreement",
+          "Links stay open",
+          "Approve on arrival"
+        ],
+        "widthPx": 1126
+      }
+    ]
+  },
+  {
+    "name": "trust-center-branding-and-domain-1440",
+    "url": "http://127.0.0.1:4821/trust-center?section=branding",
+    "title": "Trust Center · Open Compliance",
+    "heading": "Trust Center",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Public page",
+        "labels": [
+          "Heading",
+          "Summary",
+          "Look"
+        ],
+        "widthPx": 1126
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Contact and links",
+        "labels": [
+          "Contact email",
+          "Privacy notice",
+          "Links"
+        ],
+        "widthPx": 1126
+      }
+    ]
+  },
+  {
+    "name": "trust-center-updates-1440",
+    "url": "http://127.0.0.1:4821/trust-center?section=updates",
+    "title": "Trust Center · Open Compliance",
+    "heading": "Trust Center",
+    "facts": []
+  },
+  {
+    "name": "trust-center-document-peek-1440",
+    "url": "http://127.0.0.1:4821/trust-center?section=documents&document=db66631e9b071b1f7a19953686614d91",
+    "title": "Trust Center · Open Compliance",
+    "heading": "Trust Center",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Version",
+          "File",
+          "Published by"
+        ],
+        "widthPx": 628
+      },
+      {
+        "where": "peek",
+        "propertiesPanel": false,
+        "heading": "Details",
+        "labels": [
+          "Fingerprint"
+        ],
+        "widthPx": 628
+      }
+    ]
+  },
+  {
+    "name": "settings-workspace-1440",
+    "url": "http://127.0.0.1:4821/settings/workspace",
+    "title": "Workspace · Open Compliance",
+    "heading": "Workspace",
+    "facts": []
+  },
+  {
+    "name": "settings-workspace-server-health-1440",
+    "url": "http://127.0.0.1:4821/settings/workspace?section=server-health",
+    "title": "Workspace · Open Compliance",
+    "heading": "Server health",
+    "facts": [
+      {
+        "where": "dialog-or-drawer",
+        "propertiesPanel": false,
+        "heading": "Setup check",
+        "labels": [
+          "Tested live",
+          "Server and connector checks",
+          "Storage",
+          "Server credentials"
+        ],
+        "widthPx": 812
+      }
+    ]
+  },
+  {
+    "name": "settings-workspace-audits-1440",
+    "url": "http://127.0.0.1:4821/settings/workspace?section=audits",
+    "title": "Workspace · Open Compliance",
+    "heading": "Audits",
+    "facts": []
+  },
+  {
+    "name": "settings-account-1440",
+    "url": "http://127.0.0.1:4821/settings?section=account",
+    "title": "Settings · Open Compliance",
+    "heading": "Account",
+    "facts": []
+  },
+  {
+    "name": "settings-members-1440",
+    "url": "http://127.0.0.1:4821/settings/members",
+    "title": "Members · Open Compliance",
+    "heading": "Members",
+    "facts": []
+  },
+  {
+    "name": "settings-scim-1440",
+    "url": "http://127.0.0.1:4821/settings/scim",
+    "title": "SCIM provisioning · Open Compliance",
+    "heading": "SCIM provisioning",
+    "facts": []
+  },
+  {
+    "name": "settings-api-tokens-1440",
+    "url": "http://127.0.0.1:4821/settings/api-tokens",
+    "title": "API tokens · Open Compliance",
+    "heading": "API tokens",
+    "facts": []
+  },
+  {
+    "name": "settings-ai-assistants-1440",
+    "url": "http://127.0.0.1:4821/settings/ai-assistants",
+    "title": "AI assistants · Open Compliance",
+    "heading": "AI assistants",
+    "facts": []
+  },
+  {
+    "name": "settings-notifications-1440",
+    "url": "http://127.0.0.1:4821/settings/notifications",
+    "title": "Notifications · Open Compliance",
+    "heading": "Notifications",
+    "facts": []
+  },
+  {
+    "name": "settings-activity-1440",
+    "url": "http://127.0.0.1:4821/settings/activity",
+    "title": "Activity log · Open Compliance",
+    "heading": "Activity log",
+    "facts": []
+  },
+  {
+    "name": "settings-company-1440",
+    "url": "http://127.0.0.1:4821/settings/company",
+    "title": "Company profile · Open Compliance",
+    "heading": "Company profile",
+    "facts": []
+  },
+  {
+    "name": "settings-program-scope-1440",
+    "url": "http://127.0.0.1:4821/settings/program-scope",
+    "title": "Program scope · Open Compliance",
+    "heading": "Program scope",
+    "facts": []
+  },
+  {
+    "name": "settings-responsibilities-1440",
+    "url": "http://127.0.0.1:4821/settings/responsibilities",
+    "title": "Responsibilities · Open Compliance",
+    "heading": "Responsibilities",
+    "facts": []
+  },
+  {
+    "name": "settings-evidence-retention-1440",
+    "url": "http://127.0.0.1:4821/settings/evidence-retention",
+    "title": "Evidence retention · Open Compliance",
+    "heading": "Evidence retention",
+    "facts": []
+  },
+  {
+    "name": "settings-import-1440",
+    "url": "http://127.0.0.1:4821/settings/import",
+    "title": "Import · Open Compliance",
+    "heading": "Import",
+    "facts": []
+  },
+  {
+    "name": "settings-evidence-retention-deletion-preview-1440",
+    "url": "http://127.0.0.1:4821/settings/evidence-retention?tab=preview",
+    "title": "Evidence retention · Open Compliance",
+    "heading": "Evidence retention",
+    "facts": []
+  },
+  {
+    "name": "settings-evidence-retention-legal-holds-1440",
+    "url": "http://127.0.0.1:4821/settings/evidence-retention?tab=holds",
+    "title": "Evidence retention · Open Compliance",
+    "heading": "Evidence retention",
+    "facts": []
+  },
+  {
+    "name": "settings-evidence-retention-deletion-log-1440",
+    "url": "http://127.0.0.1:4821/settings/evidence-retention?tab=tombstones",
+    "title": "Evidence retention · Open Compliance",
+    "heading": "Evidence retention",
+    "facts": []
+  },
+  {
+    "name": "settings-member-peek-1440",
+    "url": "http://127.0.0.1:4821/settings/members?peek=member%3Aexample-operator",
+    "title": "Members · Open Compliance",
+    "heading": "Members",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": false,
+        "heading": "Details",
+        "labels": [
+          "Status",
+          "Role",
+          "Permissions",
+          "Sign-in",
+          "Last sign-in",
+          "Member ID"
+        ],
+        "widthPx": 770
+      }
+    ]
+  },
+  {
+    "name": "settings-activity-peek-1440",
+    "url": "http://127.0.0.1:4821/settings/activity?peek=258",
+    "title": "Activity log · Open Compliance",
+    "heading": "Activity log",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": false,
+        "heading": "Event",
+        "labels": [
+          "Actor"
+        ],
+        "widthPx": 308
+      }
+    ]
+  },
+  {
+    "name": "settings-program-scope-entry-1440",
+    "url": "http://127.0.0.1:4821/settings/program-scope?entry=5",
+    "title": "Larkfen Dispatch · Program scope · Open Compliance",
+    "heading": "Program scope",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "In scope",
+          "Linked",
+          "Revision"
+        ],
+        "widthPx": 770
+      },
+      {
+        "where": "peek",
+        "propertiesPanel": false,
+        "heading": "Control evidence",
+        "labels": [
+          "Evidenced",
+          "Due soon",
+          "Stale",
+          "Never provided"
+        ],
+        "widthPx": 770
+      },
+      {
+        "where": "peek",
+        "propertiesPanel": false,
+        "heading": "Control evidence",
+        "labels": [
+          "Pinned check outcomes",
+          "Earlier-revision evidence only",
+          "Missing evidence",
+          "Scope links on older revisions only",
+          "As of"
+        ],
+        "widthPx": 770
+      }
+    ]
+  },
+  {
+    "name": "about-dialog-1440",
+    "url": "http://127.0.0.1:4821/",
+    "title": "Home · Open Compliance",
+    "heading": "Home",
+    "facts": [
+      {
+        "where": "dialog-or-drawer",
+        "propertiesPanel": false,
+        "heading": "Open Compliance",
+        "labels": [
+          "Version",
+          "License",
+          "License text"
+        ],
+        "widthPx": 472
+      },
+      {
+        "where": "dialog-or-drawer",
+        "propertiesPanel": false,
+        "heading": "Interface built with Astryx",
+        "labels": [
+          "Packages",
+          "License",
+          "License text"
+        ],
+        "widthPx": 472
+      }
+    ]
+  },
+  {
+    "name": "connector-github-360",
+    "url": "http://127.0.0.1:4821/github",
+    "title": "GitHub · Open Compliance",
+    "heading": "GitHub",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Repositories",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 270
+      }
+    ]
+  },
+  {
+    "name": "connector-aws-360",
+    "url": "http://127.0.0.1:4821/aws",
+    "title": "AWS · Open Compliance",
+    "heading": "AWS",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Account",
+          "Region",
+          "Schedule",
+          "Latest run",
+          "Next run"
+        ],
+        "widthPx": 270
+      }
+    ]
+  },
+  {
+    "name": "risks-record-360",
+    "url": "http://127.0.0.1:4821/risk-register?risk=5",
+    "title": "Real data reaches the public demo · Risks · Open Compliance",
+    "heading": "Real data reaches the public demo",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Inherent rating",
+          "Residual rating",
+          "Treatment"
+        ],
+        "widthPx": 270
+      }
+    ]
+  },
+  {
+    "name": "controls-record-360",
+    "url": "http://127.0.0.1:4821/controls/21",
+    "title": "Independent approval of production changes · Controls · Open Compliance",
+    "heading": "Independent approval of production changes",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Evidence health",
+          "Next review",
+          "Revision"
+        ],
+        "widthPx": 270
+      }
+    ]
+  },
+  {
+    "name": "vendors-record-360",
+    "url": "http://127.0.0.1:4821/vendors?vendor=4",
+    "title": "Linear · Vendors · Open Compliance",
+    "heading": "Linear",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Tier",
+          "Next review",
+          "Certificate"
+        ],
+        "widthPx": 270
+      }
+    ]
+  },
+  {
+    "name": "policies-record-360",
+    "url": "http://127.0.0.1:4821/policies/4",
+    "title": "Access Control Policy · Policies · Open Compliance",
+    "heading": "Access Control Policy",
+    "facts": [
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": null,
+        "labels": [
+          "Owner",
+          "Approvers",
+          "Signatories",
+          "In force",
+          "Latest revision"
+        ],
+        "widthPx": 270
+      },
+      {
+        "where": "page",
+        "propertiesPanel": false,
+        "heading": "Sign-off",
+        "labels": [
+          "Drafted"
+        ],
+        "widthPx": 270
+      }
+    ]
+  },
+  {
+    "name": "risks-peek-360",
+    "url": "http://127.0.0.1:4821/risk-register?peek=risk%3A5",
+    "title": "Risks · Open Compliance",
+    "heading": "Risks",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Owner",
+          "Inherent rating",
+          "Residual rating",
+          "Treatment",
+          "Updated"
+        ],
+        "widthPx": 293
+      }
+    ]
+  },
+  {
+    "name": "vendors-peek-360",
+    "url": "http://127.0.0.1:4821/vendors?peek=vendor%3A4",
+    "title": "Vendors · Open Compliance",
+    "heading": "Vendors",
+    "facts": [
+      {
+        "where": "peek",
+        "propertiesPanel": true,
+        "heading": "Properties",
+        "labels": [
+          "Owner",
+          "Tier",
+          "Data shared",
+          "Next review",
+          "Certificate",
+          "Reviews"
+        ],
+        "widthPx": 293
+      }
+    ]
+  },
+  {
+    "name": "risks-list-360",
+    "url": "http://127.0.0.1:4821/risk-register",
+    "title": "Risks · Open Compliance",
+    "heading": "Risks",
+    "facts": []
+  },
+  {
+    "name": "check-detail-360",
+    "url": "http://127.0.0.1:4821/evidence",
+    "title": "Evidence · Open Compliance",
+    "heading": "Evidence",
+    "facts": []
+  }
+]
