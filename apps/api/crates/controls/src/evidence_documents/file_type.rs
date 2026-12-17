@@ -365,6 +365,45 @@ mod tests {
         }
         many.extend(writer.finish().unwrap().into_inner());
         assert!(!content_matches(DOCX, &many));
+        // Large but moderately compressible entries exercise the expanded-byte limits without
+        // the ratio guard being the reason for refusal.
+        let mut random = 0x62_73_98_1du32;
+        let pattern: Vec<u8> = (0..8192)
+            .map(|_| {
+                random ^= random << 13;
+                random ^= random >> 17;
+                random ^= random << 5;
+                random as u8
+            })
+            .collect();
+        let block: Vec<u8> = pattern
+            .iter()
+            .copied()
+            .cycle()
+            .take(33 * 1024 * 1024)
+            .collect();
+        let large = |count: usize, length: usize| {
+            let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            for (name, contents) in [
+                ("[Content_Types].xml", types.as_bytes()),
+                ("word/document.xml", &b"<root/>"[..]),
+            ] {
+                writer.start_file(name, options).unwrap();
+                writer.write_all(contents).unwrap();
+            }
+            for i in 0..count {
+                writer
+                    .start_file(format!("word/media/part-{i}"), options)
+                    .unwrap();
+                writer.write_all(&block[..length]).unwrap();
+            }
+            writer.finish().unwrap().into_inner()
+        };
+        assert!(content_matches(DOCX, &large(3, 25 * 1024 * 1024)));
+        assert!(!content_matches(DOCX, &large(4, 25 * 1024 * 1024)));
+        assert!(!content_matches(DOCX, &large(1, 33 * 1024 * 1024)));
         assert!(content_matches("application/pdf", b"%PDF-1.7 body"));
         assert!(content_matches("image/png", b"\x89PNG\r\n\x1a\nIHDR"));
         assert!(content_matches("image/jpeg", b"\xff\xd8\xff\xe0JFIF"));
