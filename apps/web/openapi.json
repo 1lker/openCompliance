@@ -164228,6 +164228,7 @@
         "description": "One active framework as the public page names it.",
         "required": [
           "name",
+          "mark",
           "status",
           "certificate"
         ],
@@ -164241,6 +164242,13 @@
                 "type": "null"
               }
             ]
+          },
+          "mark": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Which shipped framework this is (`iso-iec-27001`), so the page can draw its emblem; null for\na framework the operator imported, whose identifier stays private."
           },
           "name": {
             "type": "string"

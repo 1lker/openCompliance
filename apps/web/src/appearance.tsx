@@ -6,6 +6,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
 } from "@astryxdesign/core/DropdownMenu";
+import { Icon } from "@astryxdesign/core/Icon";
 import { defineTheme, type ThemeAdaptations } from "@astryxdesign/core/theme";
 import { neutralPalettes } from "@astryxdesign/theme-neutral";
 import { neutralTheme } from "@astryxdesign/theme-neutral/built";
@@ -1114,29 +1115,43 @@ export function PublicThemeMenu({
   mode,
   onChange,
   alignment = "end",
+  labels,
 }: {
   mode: Mode;
   onChange: (mode: Mode) => void;
   alignment?: "start" | "center" | "end";
+  /**
+   * The menu's words in the visitor's language. With them the trigger is the icon of the current mode alone, named by
+   * `title`, so a phone's top bar keeps room for the organisation's name.
+   */
+  labels?: { title: string } & Record<Mode, string>;
 }) {
+  const title = labels?.title ?? "Theme";
   return (
     <DropdownMenu
-      button={{
-        label: "Theme",
+      button={labels ? {
+        label: title,
+        variant: "ghost",
+        size: "sm",
+        isIconOnly: true,
+        icon: <Icon icon={mode === "light" ? "oc:themeLight" : mode === "dark" ? "oc:themeDark" : "oc:themeSystem"} />,
+        tooltip: title,
+      } : {
+        label: title,
         variant: "ghost",
       }}
       alignment={alignment}
     >
-      <DropdownMenuGroup title="Theme">
+      <DropdownMenuGroup title={title}>
         <DropdownMenuRadioGroup
-          label="Theme"
+          label={title}
           value={mode}
           onChange={(next) => {
             if (isMode(next)) onChange(next);
           }}
         >
           {Object.entries(modeLabels).map(([value, label]) => (
-            <DropdownMenuRadioItem key={value} value={value} label={label} />
+            <DropdownMenuRadioItem key={value} value={value} label={labels && isMode(value) ? labels[value] : label} />
           ))}
         </DropdownMenuRadioGroup>
       </DropdownMenuGroup>
