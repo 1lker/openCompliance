@@ -1192,7 +1192,11 @@
     "policy_signatory_removed": "方針の署名者を外しました",
     "policy_approval_recorded": "方針の承認を記録",
     "policy_signature_viewed": "署名用に方針を表示",
-    "policy_revision_signed": "方針の改訂版に署名"
+    "policy_revision_signed": "方針の改訂版に署名",
+    "program_responsibility_holder_changed": "責任者を変更",
+    "audit_responsibilities_selected": "責任分担を監査チームに共有",
+    "audit_responsibilities_removed": "責任分担の監査チームへの共有を停止",
+    "audit_responsibilities_read": "共有された責任分担を閲覧"
   },
   "targeted": {
     "policy_revision_recorded": "<target/>の下書きを記録",
@@ -1556,7 +1560,11 @@
     "policy_signatory_removed": "<target/>：方針の署名者を外しました",
     "policy_approval_recorded": "<target/>：方針の承認を記録",
     "policy_signature_viewed": "<target/>：署名用に方針を表示",
-    "policy_revision_signed": "<target/>：方針の改訂版に署名"
+    "policy_revision_signed": "<target/>：方針の改訂版に署名",
+    "program_responsibility_holder_changed": "<target/>：責任者を変更",
+    "audit_responsibilities_selected": "<target/>：責任分担を監査チームに共有",
+    "audit_responsibilities_removed": "<target/>：責任分担の監査チームへの共有を停止",
+    "audit_responsibilities_read": "<target/>：共有された責任分担を閲覧"
   },
   "activity": {
     "setup": "ワークスペースを設定",

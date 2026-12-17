@@ -539,8 +539,7 @@
  * dead padding around the click target, a title that wraps rather than being cut, the end slot (status
  * on the title line, date on the metadata line), the "⋯" menu last on the title line, a single-line
  * truncating metadata line preserving "·" separators, and ink-coloured non-underlined row links.
- * Rows are separated by one hairline between rows (none above the first or below the last), as a records
- * `RegisterTable` is.
+ * Rows are separated by space alone, with no line between them, as a records `RegisterTable` is.
  *
  * The row's fill (hover, keyboard focus, the open record) is a rounded box that never sticks out of what holds the
  * list (owner's review, 16 Dec 2026). Two variables set its place, and a `RegisterTable` reads the same two:
@@ -594,13 +593,18 @@ ol.oc-rows:has(> .oc-list-row-item) {
   transition: background-color var(--duration-fast) var(--ease-standard);
 }
 
+/*
+ * No line between rows (owner's decision, 17 Dec 2026): a row is told apart by its own two lines, the space around
+ * them and the fill under the pointer. The 1 px stays, transparent, so a row keeps its height; a list that needs a
+ * rule sets `--oc-row-rule`. A log's one-line rows keep the faint rule (`--oc-row-rule-faint`, `ui.css`).
+ */
 .oc-list-row-item + .oc-list-row-item {
-  border-block-start: 1px solid var(--oc-row-rule, var(--color-border));
+  border-block-start: 1px solid var(--oc-row-rule, transparent);
 }
 
 .oc-list-row-item[data-rows-kind="log"] {
   padding-block: var(--spacing-2);
-  border-block-end: 1px solid var(--color-border);
+  border-block-end: 1px solid var(--oc-row-rule-faint);
 }
 
 .oc-list-row-item[data-rows-kind="log"]::before {

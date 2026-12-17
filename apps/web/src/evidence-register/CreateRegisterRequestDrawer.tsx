@@ -12,6 +12,7 @@ import {
 } from "../controls/evidenceRequestRoles";
 import { createEvidenceRequest, type EvidenceRequest } from "../controls/evidenceRequestTransport";
 import { firstProblem } from "../controls/formProblems";
+import { useDefaultAssignee } from "../controls/useDefaultAssignee";
 import { ControlScopeError, isControlDate, type Control } from "../controls/transport";
 import { ApiError, apiErrorCode } from "../shared/apiError";
 import { isValidText, trimProgramText } from "../shared/decoders";
@@ -41,7 +42,8 @@ export default function CreateRegisterRequestDrawer({
 }) {
   const { t } = useTranslation("evidence-connectors");
   const [control, setControl] = useState<Control | null>(null);
-  const [assigneeMemberId, setAssignee] = useState("");
+  const assignee = useDefaultAssignee(access, control?.id);
+  const { assigneeMemberId } = assignee;
   const [returned, setReturned] = useState<ReadonlySet<string>>(() => new Set());
   const [prompt, setPrompt] = useState("");
   const [dueOn, setDueOn] = useState<ISODateString>();
@@ -70,7 +72,7 @@ export default function CreateRegisterRequestDrawer({
     const text = trimProgramText(prompt);
     const next: typeof problems = {};
     if (!control) next.control = evidenceText("evidence.selectAControl");
-    if (!returned.has(assigneeMemberId)) next.assignee = evidenceText("evidence.selectAnActiveOperatorOrParticipant");
+    if (!returned.has(assigneeMemberId) && !assignee.isDefault(assigneeMemberId)) next.assignee = evidenceText("evidence.selectAnActiveOperatorOrParticipant");
     if (!isValidText(text, TEXT_MAX)) next.prompt = evidenceText("evidence.enterARequestOfUpToCharacters", { value: formatNumber(TEXT_MAX) });
     if (!isControlDate(dueOn)) next.dueOn = evidenceText("evidence.enterAValidUTCDueDate");
     setProblems(next);
@@ -133,7 +135,7 @@ export default function CreateRegisterRequestDrawer({
       onSubmit={submit}
       submitLabel={t("evidence.sendRequest")}
       isSubmitting={busy}
-      isDirty={Boolean(control || assigneeMemberId || prompt || dueOn)}
+      isDirty={Boolean(control || assignee.isChosen || prompt || dueOn)}
       error={serverError.shown}
       onFormChange={serverError.edited}
     >
@@ -153,7 +155,9 @@ export default function CreateRegisterRequestDrawer({
         reach={ASSIGNABLE_OPERATOR_REACH}
         label={t("evidence.assignee")}
         value={assigneeMemberId}
-        onChange={setAssignee}
+        onChange={assignee.choose}
+        description={assignee.reason}
+        knownPeople={assignee.knownPeople}
         onReturnedIdsChange={setReturned}
         onAuthFailure={(failure) => handleAccessError(failure ?? new ControlScopeError())}
         status={status("assignee")}

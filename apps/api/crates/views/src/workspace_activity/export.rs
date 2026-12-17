@@ -611,6 +611,9 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     {
         return ("connector", String::new(), admin.clone());
     }
+    if let Some(responsibility) = &event.responsibility {
+        return ("responsibility", String::new(), responsibility.name.clone());
+    }
     if let Some(drill) = &event.restore_drill {
         return ("restore_drill", drill.id.clone(), String::new());
     }
@@ -956,6 +959,7 @@ mod tests {
             risk_lifecycle_reason: None,
             record_comment: None,
             restore_drill: None,
+            responsibility: None,
             retention_due_at: None,
             lifecycle_event: None,
             sign_in_throttle: None,

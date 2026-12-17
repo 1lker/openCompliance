@@ -13,12 +13,21 @@ const TOTAL_BYTES_MAX: u64 = 96 * 1024 * 1024;
 pub(super) struct Archive {
     inner: zip::ZipArchive<Cursor<Vec<u8>>>,
     read: u64,
+    limit: u64,
 }
 
 impl Archive {
     pub(super) fn open(bytes: Vec<u8>) -> Option<Self> {
         let inner = zip::ZipArchive::new(Cursor::new(bytes)).ok()?;
-        (inner.len() <= ENTRIES_MAX).then_some(Self { inner, read: 0 })
+        (inner.len() <= ENTRIES_MAX).then_some(Self {
+            inner,
+            read: 0,
+            limit: TOTAL_BYTES_MAX,
+        })
+    }
+
+    pub(super) fn restrict(&mut self, limit: u64) {
+        self.limit = self.limit.min(limit);
     }
 
     /// Entry names in archive order, directories left out.
@@ -37,7 +46,7 @@ impl Archive {
     /// The entry's text, or `None` when it is missing, too large or not UTF-8.
     pub(super) fn text(&mut self, name: &str) -> Option<String> {
         let entry = self.inner.by_name(name).ok()?;
-        let allowed = ENTRY_BYTES_MAX.min(TOTAL_BYTES_MAX.saturating_sub(self.read));
+        let allowed = ENTRY_BYTES_MAX.min(self.limit.saturating_sub(self.read));
         if entry.size() > allowed {
             return None;
         }
