@@ -88,3 +88,16 @@ use open_compliance_tenable_vm::tenable_vm;
 use open_compliance_vercel::vercel;
 
 pub use routes::routes;
+
+// These short-lived reads combine many work sources or catalog expressions.
+// Compiling them can take seconds per request. Keep the setting inside the
+// caller's transaction so the next user of the pooled connection is unaffected.
+async fn skip_query_compilation(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+) -> Result<(), AppError> {
+    sqlx::query("SET LOCAL jit = off")
+        .execute(&mut **tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    Ok(())
+}

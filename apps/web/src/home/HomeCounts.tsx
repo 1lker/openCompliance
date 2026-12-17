@@ -261,7 +261,7 @@ function ChecksBlock({ access, overview }: { access: WorkspaceAccess; overview: 
             label,
             count,
             swatch: RESULT_SWATCHES[result],
-            href: canOpen ? workspaceHref("evidence", { result }) : undefined,
+            href: canOpen ? workspaceHref("evidence", { result, runs: "latest" }) : undefined,
             linkLabel: t("home.result", { count: total, value: formatCount(total), label, part: formatCount(count) }),
           };
         })}

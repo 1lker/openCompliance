@@ -1031,6 +1031,7 @@ async fn prepare_inputs(
     configs: Configs,
     only_group: Option<WorkState>,
 ) -> Result<QueueInputs, AppError> {
+    crate::skip_query_compilation(tx).await?;
     let has_kind = |predicate: fn(WorkKind) -> bool| {
         sources_for(member, scope, kinds).any(|(source, _)| predicate(source.kind))
     };
