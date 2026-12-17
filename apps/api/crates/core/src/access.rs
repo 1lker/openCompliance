@@ -398,22 +398,24 @@ async fn session_holder(
     if locked.is_none() {
         return Ok(None);
     }
-    sqlx::query_as(
-        concat!(
-            "SELECT m.*, ",
-            crate::profile_display_name_sql!("p"),
-            " AS display_name, w.display_name AS workspace_name, s.embedded_origin
+    // The privacy upgrade reads ordinary sessions before 0504 adds the embedding
+    // columns. Only the embedded path may name those columns directly. Both paths
+    // check the cookie binding and sign-in policy in the same membership snapshot.
+    macro_rules! session_sql {
+        ($origin:literal, $binding:literal) => {
+            concat!(
+                "SELECT m.*, ",
+                crate::profile_display_name_sql!("p"),
+                " AS display_name, w.display_name AS workspace_name, ",
+                $origin,
+                " AS embedded_origin
          FROM sessions s
          JOIN effective_workspace_members m USING (workspace_id, member_id)
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = m.workspace_id AND p.member_id = m.member_id
          JOIN workspaces w ON w.id = m.workspace_id
          LEFT JOIN workspace_saml saml ON saml.workspace_id=m.workspace_id
-         WHERE s.digest = $1 AND (s.embedded_origin IS NOT NULL) = $5
-           AND (s.embedded_origin IS NULL OR (s.embedded_origin = ANY(w.frame_origins)
-             AND EXISTS (SELECT 1 FROM api_tokens t WHERE t.workspace_id=s.workspace_id
-               AND t.id=s.embedded_token_id AND t.revoked_at IS NULL
-               AND t.expires_at>statement_timestamp() AND 'embed_sign_in'=ANY(t.scopes))))
+         WHERE s.digest = $1
            AND s.expires_at > statement_timestamp()
            AND EXISTS (SELECT 1 FROM workspace_lifecycle l WHERE l.workspace_id = s.workspace_id AND l.suspended_at IS NULL)
            AND (
@@ -431,17 +433,32 @@ async fn session_holder(
                    AND (saml.enforced IS NOT TRUE OR (saml.recovery_member=m.member_id
                         AND 'administrator' = ANY(m.presets))
                         OR NOT saml_domain_matches(p.contact_email,saml.domains)))
-           )"
-        ),
-    )
-    .bind(digest.as_slice())
-    .bind(policy.oidc.as_ref().map(|config| config.issuer.as_str()))
-    .bind(policy.oidc.as_ref().map(|config| config.acr.as_str()))
-    .bind(policy.oidc.as_ref().map(|config| config.generation))
-    .bind(policy.uses_embed_cookie(headers))
-    .fetch_optional(connection)
-    .await
-    .map_err(errors::database_unavailable)
+           ) AND ",
+                $binding
+            )
+        };
+    }
+    let sql = if policy.uses_embed_cookie(headers) {
+        session_sql!(
+            "s.embedded_origin",
+            "s.embedded_origin = ANY(w.frame_origins)
+             AND EXISTS (SELECT 1 FROM api_tokens t WHERE t.workspace_id=s.workspace_id
+               AND t.id=s.embedded_token_id AND t.revoked_at IS NULL
+               AND t.expires_at>statement_timestamp() AND 'embed_sign_in'=ANY(t.scopes))"
+        )
+    } else {
+        // A missing column and a direct session both have no origin. An embedded
+        // session presented under the ordinary cookie name must still be rejected.
+        session_sql!("NULL::text", "to_jsonb(s)->>'embedded_origin' IS NULL")
+    };
+    sqlx::query_as(sql)
+        .bind(digest.as_slice())
+        .bind(policy.oidc.as_ref().map(|config| config.issuer.as_str()))
+        .bind(policy.oidc.as_ref().map(|config| config.acr.as_str()))
+        .bind(policy.oidc.as_ref().map(|config| config.generation))
+        .fetch_optional(connection)
+        .await
+        .map_err(errors::database_unavailable)
 }
 
 /// The member's role is admitted by the route being served, and the member belongs to a private

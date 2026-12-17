@@ -1984,6 +1984,18 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
         assert_eq!(denied.status, crate::route_guard::WRONG_ROLE, "{path}");
         assert_eq!(denied.error(), "role_not_allowed");
     }
+    // Renaming an embedded cookie must not turn delegated access into direct access.
+    let (_, embedded_value) = cookie.split_once('=').unwrap();
+    let disguised = format!("oc_loopback_session={embedded_value}");
+    let refused = send(
+        app,
+        Method::GET,
+        "/api/session",
+        Credentials::Session(&disguised),
+        None,
+    )
+    .await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
     let both = format!("{admin}; {cookie}");
     let direct = send(
         app,
