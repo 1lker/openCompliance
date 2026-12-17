@@ -46,6 +46,7 @@ define_openapi! {
         scim::delete_group,
         roles::list,
         roles::change,
+        ai_drafting::availability,
         ai_drafting::read,
         ai_drafting::save,
         ai_drafting::test_connection,

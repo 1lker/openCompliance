@@ -138,6 +138,31 @@ async fn log(db: &mut PgConnection, member: &Member, kind: &str) -> Result<(), A
         .map_err(database_unavailable)
 }
 
+#[derive(Serialize, ToSchema)]
+pub struct DraftingAvailability {
+    enabled: bool,
+}
+
+#[utoipa::path(get,path="/api/ai-drafting/availability",operation_id="readDraftingAvailability",
+    responses((status=200,description="Whether this workspace can draft",body=DraftingAvailability)))]
+pub async fn availability(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Json<DraftingAvailability>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let enabled = !state.access.approval_example
+        && !state.access.read_only
+        && sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT 1 FROM ai_drafting_settings WHERE workspace_id = $1 AND enabled)",
+        )
+        .bind(&member.workspace_id)
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(database_unavailable)?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(DraftingAvailability { enabled }))
+}
+
 #[utoipa::path(get,path="/api/ai-drafting/settings",operation_id="readDraftingSettings",
     responses((status=200,description="Workspace settings without credentials",body=DraftingSettings)))]
 pub async fn read(
