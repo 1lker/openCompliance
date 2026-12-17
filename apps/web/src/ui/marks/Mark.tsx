@@ -1,6 +1,5 @@
 import { HStack } from "@astryxdesign/core/HStack";
 import { Icon } from "@astryxdesign/core/Icon";
-import { Text } from "@astryxdesign/core/Text";
 import type { ReactNode } from "react";
 import "../icons";
 import type { OcIconName } from "../icons";
@@ -53,8 +52,9 @@ function MarkSymbol({ mark, size, lazy }: { mark: MarkForm; size: MarkSize; lazy
       );
     case "monogram":
       return (
-        <span className={`oc-mark-tile ${markSizeClass[size]}`} aria-hidden="true">
-          <Text type="supporting" color="primary">{mark.text}</Text>
+        // Up to three letters fit the square a file takes; a longer text keeps a tile as wide as itself.
+        <span className={`oc-mark-tile oc-mark-monogram ${mark.text.length <= 3 ? "oc-mark-square " : ""}${markSizeClass[size]}`} aria-hidden="true">
+          {mark.text}
         </span>
       );
     case "tile":
@@ -66,7 +66,8 @@ function MarkSymbol({ mark, size, lazy }: { mark: MarkForm; size: MarkSize; lazy
 
 /**
  * A framework's, connector's or catalog vendor's mark, then its name. The mark is what the manifest decides:
- * the owner's own file, our own text tile (a framework whose owner publishes no logo), or our own glyph tile
+ * the owner's own file, our own text tile (a framework whose owner publishes no logo: up to three letters, in the
+ * same square as a file), or our own glyph tile
  * (a connector whose owner offers no file). Every owner file and glyph tile sits in a fixed square slot of one
  * size, the file fitted centred inside it one token step smaller without changing its proportions, so every name
  * in a Frameworks or Connectors list starts at the same place. The mark is level with the name's first line, and

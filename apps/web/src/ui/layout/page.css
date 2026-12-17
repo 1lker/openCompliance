@@ -1273,6 +1273,16 @@ button.oc-list-row-trigger {
   vertical-align: bottom;
 }
 
+/*
+ * A person in the meta line flows in it too, avatar and name together. As a flex box it took the whole line, so a
+ * second person began a new line and left the "·" between them alone on a line of its own.
+ */
+.oc-list-row-meta .oc-facts-line .oc-fact > .oc-person {
+  display: inline-flex;
+  flex: none;
+  vertical-align: bottom;
+}
+
 .oc-list-row-meta .oc-facts-line .oc-fact:not(:has(> .oc-fact-mark))::before {
   content: "· ";
   content: "· " / "";

@@ -18,7 +18,7 @@ type Provenance = {
 /**
  * A framework shows its owner's logo (`file`, listed in `markAssets`) where the owner publishes one, and our
  * own text tile (`monogram`) where it does not. `text` is always the tile's text, so withdrawing a file is one
- * word.
+ * word. A text of up to three letters draws in the square a file takes, so keep a monogram's text that short.
  */
 export type FrameworkMark = Provenance & { decision: "file" | "monogram"; text: string };
 
@@ -155,7 +155,7 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
   },
   "cis-controls": {
     decision: "monogram",
-    text: "CIS Controls",
+    text: "CIS",
     owner: "Center for Internet Security, Inc. (CIS)",
     sourceUrl: "not_found (logo files are not offered publicly)",
     guidelinesUrl: "https://www.cisecurity.org/cis-logos-and-trademark-use-policy",
@@ -164,7 +164,7 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
   },
   "csa-ccm": {
     decision: "monogram",
-    text: "CSA CCM",
+    text: "CSA",
     owner: "Cloud Security Alliance (CSA)",
     sourceUrl: "not_found",
     guidelinesUrl: "not_found",
@@ -173,7 +173,7 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
   },
   "ca-pipeda": {
     decision: "monogram",
-    text: "PIPEDA",
+    text: "PIP",
     owner: "Government of Canada",
     sourceUrl: "https://laws-lois.justice.gc.ca/eng/acts/p-8.6/",
     guidelinesUrl: "https://www.canada.ca/en/canadian-heritage/services/commercial-use-symbols-canada.html",
@@ -182,7 +182,7 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
   },
   "21-cfr-part-11": {
     decision: "monogram",
-    text: "21 CFR 11",
+    text: "CFR",
     owner: "U.S. Food and Drug Administration (FDA)",
     sourceUrl: "https://www.ecfr.gov/current/title-21/chapter-I/subchapter-A/part-11",
     guidelinesUrl: "not_found",
@@ -191,7 +191,7 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
   },
   ferpa: {
     decision: "monogram",
-    text: "FERPA",
+    text: "FER",
     owner: "U.S. Department of Education",
     sourceUrl: "https://studentprivacy.ed.gov/ferpa",
     guidelinesUrl: "not_found",
@@ -209,7 +209,7 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
   },
   "pci-dss": {
     decision: "monogram",
-    text: "PCI DSS",
+    text: "PCI",
     owner: "PCI Security Standards Council, LLC (PCI SSC)",
     sourceUrl: "https://www.pcisecuritystandards.org/brand-style-guide/",
     guidelinesUrl: "https://www.pcisecuritystandards.org/wp-content/uploads/2024/06/PCI_SSC_Public_Brand_Style_Guide.pdf",

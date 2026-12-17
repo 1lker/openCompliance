@@ -204,6 +204,23 @@
 .oc-record-properties .oc-facts > dl > dd {
   align-self: stretch;
 }
+/*
+ * An action in a value ("Add approver") is shown whole: where its label is longer than the value column, as in
+ * German, the label wraps inside the button and the button grows, never an ellipsis.
+ */
+.oc-record-properties .oc-facts > dl > dd .astryx-button {
+  block-size: auto;
+  min-block-size: var(--size-element-md);
+  max-inline-size: 100%;
+  padding-block: var(--spacing-1-5);
+  white-space: normal;
+  text-align: start;
+}
+.oc-record-properties .oc-facts > dl > dd .astryx-button > span:first-child > span:last-child {
+  overflow: visible;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
 .oc-record-properties .oc-facts > dl > :is(dt:first-of-type, dd:first-of-type) {
   padding-block-start: 0;
   border-block-start: 0;
