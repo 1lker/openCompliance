@@ -29,7 +29,7 @@ Much of this codebase is written with AI coding assistants, by the maintainers a
 
 AI-assisted changes get no shortcut:
 
-- Every pull request, whoever or whatever wrote it, needs green required checks and an approving review of its latest commit from a code owner.
+- Every change, whoever or whatever wrote it, is tested and gets an independent review of its final version before it merges.
 - Access rules are tested, not assumed: a route matrix calls every API route with no session and with every role, and database-backed tests cover workspace boundaries (see [AGENTS.md](AGENTS.md), "API access").
 - Secret scanning, dependency and container scans and static analysis run in CI; [docs/security-scans.md](docs/security-scans.md) lists them.
 - You are responsible for what you submit. Read and understand a change before you open the pull request, and sign it off under the DCO below.
