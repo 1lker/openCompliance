@@ -52,6 +52,20 @@
 - **Evidence that proves itself.** Every check stores what it observed and which rule version judged it. Incomplete evidence never passes by default, and auditors can verify exported evidence offline.
 - **Built for the people who do the work.** Each person sees only what is theirs to do, and auditors get a scoped, time-limited view of exactly the evidence you share.
 
+## What it costs
+
+Nothing for the software. Open Compliance is Apache 2.0, with no paid edition, no per-seat pricing and no hosted version to upsell you to.
+
+| | Hosted compliance platform | Open Compliance |
+| --- | --- | --- |
+| Software | A yearly subscription, usually quoted by sales. Vanta's AWS Marketplace listing starts at $14,000 for 12 months, and the median Vanta contract reported by Vendr is $21,000 a year ([figures collected by soc2auditors.org](https://soc2auditors.org/insights/vanta-pricing/), checked 17 December 2026). | $0 |
+| Where it runs | The vendor's cloud | Your own server: a small VM is enough, and the Oracle Cloud Always Free tier costs $0 |
+| Your evidence and credentials | Held by the vendor | Stay with you |
+| Single sign-on, SCIM, API, Trust Center | Depends on the plan | Included |
+| The audit itself | Paid to an independent auditor | Paid to an independent auditor |
+
+Open Compliance prepares you for the audit; it does not replace the auditor, and the audit opinion is theirs. What it replaces is the subscription. Side-by-side comparisons: [Vanta](https://secoa.ai/vanta-alternative), [Drata](https://secoa.ai/drata-alternative), [Secureframe](https://secoa.ai/secureframe-alternative).
+
 ## Features
 
 Grouped the way the app's sidebar is.
@@ -126,13 +140,13 @@ The interface ships in English, Turkish, German, French, Spanish, Italian, Brazi
 
 ## Quick start
 
-You need Docker Engine 28 or newer with Compose.
+You need Docker Engine 28 or newer with Compose. This runs the published image, so nothing is built on your machine:
 
 ```sh
-git clone https://github.com/1lker/openCompliance.git
+git clone --depth 1 --single-branch https://github.com/1lker/openCompliance.git
 cd openCompliance
 export OPEN_COMPLIANCE_POSTGRES_PASSWORD=$(openssl rand -hex 24)
-docker compose up --build -d
+docker compose -f compose.yaml -f compose.image.yaml up -d
 ```
 
 Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The first start prints a one-time setup link that makes you the administrator:
@@ -141,11 +155,13 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The first start prints a on
 docker compose logs app | grep -A1 "no administrator yet"
 ```
 
-Want to look around first? Start the demo workspace with synthetic data on port 3001:
+Want to look around first? Start the demo workspace with synthetic data on port 3001, with the same password variable set:
 
 ```sh
-docker compose -f compose.yaml -f compose.demo.yaml up --build -d
+OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.image.yaml -f compose.demo.yaml up -d
 ```
+
+To build from source instead, leave out `-f compose.image.yaml` and add `--build`.
 
 For HTTPS, single sign-on, external PostgreSQL, backups and every setting, see the [self-hosting guide](docs/self-hosting.md). On Kubernetes, install the Helm chart published with each release: see [Kubernetes with Helm](docs/helm.md).
 
@@ -178,6 +194,8 @@ The docs are published at [secoa.ai/docs](https://secoa.ai/docs) and live in [`d
 ## Contributing
 
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) to get started, and [docs/development.md](docs/development.md) for the build and test commands. Every pull request needs green checks and a review from a [code owner](.github/CODEOWNERS).
+
+Where the project is going: [ROADMAP.md](ROADMAP.md). Questions and ideas are welcome in [Discussions](https://github.com/1lker/openCompliance/discussions).
 
 Found a security issue? Please report it privately, as described in [SECURITY.md](SECURITY.md).
 
