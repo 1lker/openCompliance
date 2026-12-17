@@ -27,7 +27,7 @@ Downloads are always served as attachments with `X-Content-Type-Options: nosniff
 
 ## Training material files
 
-A program manager can upload a training's material instead of linking to it (**Policies > People > Trainings**). It uses the same private evidence directory and size limit (`OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES`), and its own fixed list of types: PDF, PowerPoint (`.pptx`), Word (`.docx`), MP4 video, PNG and JPEG. Office files pass the same package validation as evidence documents. `OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES` does not change the training list. Longer videos stay hosted elsewhere and are added as a video address. Each person a training is assigned to downloads the file from My work; program managers download it from the training. A stored file is kept when its training moves to other material, and backups include it.
+A program manager can upload a training's material instead of linking to it (**People > Trainings**). It uses the same private evidence directory and size limit (`OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES`), and its own fixed list of types: PDF, PowerPoint (`.pptx`), Word (`.docx`), MP4 video, PNG and JPEG. Office files pass the same package validation as evidence documents. `OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES` does not change the training list. Longer videos stay hosted elsewhere and are added as a video address. Each person a training is assigned to downloads the file from My work; program managers download it from the training. A stored file is kept when its training moves to other material, and backups include it.
 
 ## Storage and encryption at rest
 
