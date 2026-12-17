@@ -19,6 +19,7 @@ export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { NestedWorkItemRow, type NestedWorkItemRowProps } from "./NestedWorkItemRow";
 export { TimelineEntry, type TimelineChange, type TimelineEntryProps } from "./TimelineEntry";
 export { Page, type PageProps, type PageType } from "./Page";
+export { PageSlot } from "./PageSlot";
 export {
   InsidePageContext,
   ShellPageContext,

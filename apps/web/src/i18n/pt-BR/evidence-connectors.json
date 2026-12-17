@@ -928,7 +928,6 @@
     "onRequest": "Sob demanda",
     "latestRun": "Execução mais recente",
     "testsDetail": "Testes",
-    "exampleResults": "Resultado de exemplo mais recente de cada teste de {{name}}. Abra um teste para ver as execuções, as configurações e os controles para os quais ele fornece evidências.",
     "openOnTests": "Abrir em Testes",
     "thisConnectorHasNoBuiltInTest": "Este conector ainda não tem testes integrados.",
     "enterAWholeNumberFrom1To": "Informe um número inteiro de 1 a {{limit}}.",

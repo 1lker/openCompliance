@@ -56,7 +56,6 @@ import {
   type AwsVerification,
 } from "./transport";
 import { ConnectorNotSetUp } from "../connectors/ConnectorNotSetUp";
-import { useExampleConnectorHeader } from "../connectors/ExampleConnectorSummary";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
 
@@ -324,7 +323,6 @@ export default function AwsConnection({ access }: {
   access: WorkspaceAccess;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const exampleHeader = useExampleConnectorHeader("aws", access);
   const toast = useActionToast();
   const headingId = useId();
   const [verification, setVerification] = useState<AwsVerification | null>(null);
@@ -481,12 +479,11 @@ export default function AwsConnection({ access }: {
   if (!connection.configured) {
     const canOpenProwler = access.workspaceId !== "demo" && !isRoleRestricted(access, "prowler-scans");
     return (
-      <Page type="connection" mark={AWS_MARK} headingId={headingId} actions={null} {...exampleHeader}>
+      <Page type="connection" mark={AWS_MARK} headingId={headingId} actions={null}>
         <ConnectorNotSetUp
           provider="aws"
           labelledBy={headingId}
           access={access}
-          exampleInHeader
           consequence={t("providers.aws.awsTestsCannotRunUntilAnAccountIs")}
           permissions={(
             <>

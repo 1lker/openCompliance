@@ -928,7 +928,6 @@
     "onRequest": "À la demande",
     "latestRun": "Dernière exécution",
     "testsDetail": "Tests",
-    "exampleResults": "Dernier résultat de démonstration de chaque test {{name}}. Ouvrez un test pour voir ses exécutions, ses paramètres et les mesures pour lesquelles il fournit des preuves.",
     "openOnTests": "Ouvrir dans Tests",
     "thisConnectorHasNoBuiltInTest": "Ce connecteur n’a pas encore de test intégré.",
     "enterAWholeNumberFrom1To": "Saisissez un entier compris entre 1 et {{limit}}.",
