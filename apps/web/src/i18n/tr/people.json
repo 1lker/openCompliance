@@ -384,7 +384,17 @@
     "groups": "Gruplar",
     "excludedFromPoliciesAndTrainings": "Politika ve eğitimlerin kapsamı dışında",
     "seeTrainingsAndRecordCompletions": "Eğitimleri görüntüle ve tamamlanma bilgilerini kaydet",
-    "devices": "Cihazlar"
+    "devices": "Cihazlar",
+    "group": "Grup",
+    "anyGroup": "Tüm gruplar",
+    "trainingToolRecords": "Eğitim aracı kayıtları",
+    "connectorTraining": {
+      "completed": "Tamamlandı",
+      "past_due": "Süresi geçti",
+      "incomplete": "Tamamlanmadı",
+      "cancelled": "İptal edildi",
+      "unknown": "Bilinmiyor"
+    }
   },
   "peopleView": {
     "people": "Kişiler",
@@ -519,7 +529,20 @@
     "withdrawDescription": "{{person}} için tamamlanma bilgisi kayıtlarda kalır ancak artık sayılmaz. Eğitimin yeniden tamamlanması gerekir.",
     "archiveQuestion": "Eğitim arşivlensin mi?",
     "archiveHint": "Artık kimsenin bu eğitimi alması gerekmez ve eğitim İşlerim bölümünden kaldırılır. Önceki tamamlanma kayıtları korunur.",
-    "archiveTraining": "Eğitimi arşivle"
+    "archiveTraining": "Eğitimi arşivle",
+    "proof": "Kanıt",
+    "proofOptional": "Kanıt (isteğe bağlı)",
+    "proofHint": "Bir sertifika veya eğitim aracından alınan bir dışa aktarım, en fazla {{size}}. Gizli bir kanıt belgesi olarak saklanır.",
+    "proofTooLarge": "Bu dosya {{size}} sınırından büyük.",
+    "chooseASmallerFile": "Daha küçük bir dosya seçin.",
+    "proofRefused": "Bu dosya türü veya boyutu kabul edilmiyor. Başka bir dosya seçin.",
+    "proofTitle": "Eğitim tamamlama: {{person}}, {{title}}",
+    "activity": "Etkinlik",
+    "activityCreated": "Eğitim oluşturuldu",
+    "activityChanged": "Eğitim değiştirildi",
+    "activityArchived": "Eğitim arşivlendi",
+    "activityCompletionRecorded": "{{person}} için tamamlama kaydedildi",
+    "activityCompletionWithdrawn": "{{person}} için tamamlama geri çekildi"
   },
   "hrRosterRegion": {
     "missingStart": "başlangıç tarihi",

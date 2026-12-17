@@ -17,6 +17,8 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
+use std::collections::BTreeMap;
+
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
@@ -25,9 +27,11 @@ use utoipa::{IntoParams, ToSchema};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member, Role},
+    connector_contract::health::provider_display_name,
     control_register::policies::audience::ensure_workspace_members_present_in_tx,
     errors,
     limits::TITLE_MAX,
+    training_roster::{self, TrainingStatus},
     validation,
 };
 
@@ -125,6 +129,24 @@ pub struct PersonGroup {
     pub name: String,
 }
 
+/// A training record a connected training tool (such as KnowBe4) holds for the person, matched
+/// by work email in the tool's latest complete collection.
+#[derive(Clone, Debug, Serialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnectorTraining {
+    /// The connector that collected it, by name.
+    pub source: String,
+    /// The course or campaign, when the tool names it.
+    #[schema(required = true)]
+    pub content_name: Option<String>,
+    pub status: TrainingStatus,
+    #[schema(required = true)]
+    pub completed_on: Option<NaiveDate>,
+}
+
+/// The most connector training records one person lists.
+const MAX_CONNECTOR_TRAININGS: usize = 20;
+
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DirectoryManager {
@@ -162,6 +184,8 @@ pub struct RegisterPerson {
     pub excluded_reason: Option<String>,
     pub policies: PersonTaskCounts,
     pub trainings: PersonTaskCounts,
+    /// What connected training tools recorded for them: completed first, then newest, up to 20.
+    pub connector_trainings: Vec<ConnectorTraining>,
     pub screening: ScreeningState,
     #[schema(required = true)]
     pub screening_completed_on: Option<NaiveDate>,
@@ -426,6 +450,40 @@ pub async fn list(
     .await
     .map_err(errors::database_unavailable)?;
 
+    // Training tools' latest complete collections, by lower-case work email. An incomplete
+    // collection holds no records, so it shows nothing rather than a stale completion.
+    let mut collected: BTreeMap<String, Vec<ConnectorTraining>> = BTreeMap::new();
+    if rows.iter().any(|row| row.email.is_some()) {
+        let snapshots = training_roster::latest(&mut tx, &member.workspace_id)
+            .await
+            .map_err(errors::database_unavailable)?;
+        for (provider, snapshot) in snapshots {
+            for record in snapshot.records {
+                collected
+                    .entry(record.work_email.to_lowercase())
+                    .or_default()
+                    .push(ConnectorTraining {
+                        source: provider_display_name(provider).to_owned(),
+                        content_name: record.content_name,
+                        status: record.status,
+                        completed_on: record.completed_on,
+                    });
+            }
+        }
+    }
+    let mut connector_trainings = |email: Option<&str>| {
+        let mut records = email
+            .and_then(|email| collected.remove(&email.to_lowercase()))
+            .unwrap_or_default();
+        records.sort_by(|a, b| {
+            (b.status == TrainingStatus::Completed, b.completed_on)
+                .cmp(&(a.status == TrainingStatus::Completed, a.completed_on))
+                .then_with(|| a.content_name.cmp(&b.content_name))
+        });
+        records.truncate(MAX_CONNECTOR_TRAININGS);
+        records
+    };
+
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     let total = rows.first().map_or(0, |row| row.total);
@@ -442,6 +500,7 @@ pub async fn list(
     let people = rows
         .into_iter()
         .map(|row| RegisterPerson {
+            connector_trainings: connector_trainings(row.email.as_deref()),
             id: row.id.to_string(),
             display_name: row.display_name,
             email: row.email,

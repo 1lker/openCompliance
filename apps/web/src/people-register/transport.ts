@@ -19,6 +19,8 @@ export type TrainingCounts = Schemas["TrainingCounts"];
 export type TrainingDetail = Omit<Schemas["TrainingDetail"], "access">;
 export type TrainingPersonStatus = Schemas["TrainingPersonStatus"];
 export type TrainingCompletion = Schemas["TrainingCompletion"];
+export type TrainingEvent = Schemas["TrainingEvent"];
+export type ConnectorTraining = Schemas["ConnectorTraining"];
 export type TrainingState = Schemas["TrainingState"];
 export type TrainingMaterialKind = Schemas["TrainingMaterialKind"];
 export type TrainingMaterialFile = Schemas["TrainingMaterialFile"];
@@ -76,6 +78,19 @@ function isGroup(value: unknown): boolean {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.name);
 }
 
+const CONNECTOR_TRAINING_STATES = ["completed", "past_due", "incomplete", "cancelled", "unknown"] as const;
+const TRAINING_EVENT_KINDS = ["created", "changed", "archived", "completion_recorded", "completion_withdrawn"] as const;
+
+function isConnectorTraining(value: unknown): value is ConnectorTraining {
+  return isRecord(value) && isNonBlankString(value.source) && isNullable(value.contentName, isNonBlankString)
+    && isOneOf(CONNECTOR_TRAINING_STATES, value.status) && isNullable(value.completedOn, isControlDate);
+}
+
+function isTrainingEvent(value: unknown): value is TrainingEvent {
+  return isRecord(value) && isId(value.id) && isOneOf(TRAINING_EVENT_KINDS, value.kind) && isPersonRef(value.by)
+    && isNullable(value.personName, isNonBlankString) && isTimestamp(value.occurredAt);
+}
+
 function isRegisterPerson(value: unknown): value is RegisterPerson {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.displayName)
     && (value.manager === undefined || (isRecord(value.manager) && isId(value.manager.id)
@@ -86,6 +101,7 @@ function isRegisterPerson(value: unknown): value is RegisterPerson {
     && Array.isArray(value.groups) && value.groups.every(isGroup)
     && isNullable(value.excludedReason, isNonBlankString)
     && isTaskCounts(value.policies) && isTaskCounts(value.trainings)
+    && Array.isArray(value.connectorTrainings) && value.connectorTrainings.every(isConnectorTraining)
     && isOneOf(SCREENING, value.screening) && isNullable(value.screeningCompletedOn, isControlDate)
     && isOneOf(PEOPLE_SECTIONS, value.section);
 }
@@ -117,7 +133,8 @@ function isTraining(value: unknown): value is Training {
 function isCompletion(value: unknown): value is TrainingCompletion {
   return isRecord(value) && isId(value.id) && isControlDate(value.completedOn)
     && isNullable(value.reference, isNonBlankString) && typeof value.selfAttested === "boolean"
-    && isPersonRef(value.recordedBy) && isTimestamp(value.recordedAt);
+    && isPersonRef(value.recordedBy) && isTimestamp(value.recordedAt)
+    && (value.document === null || (isRecord(value.document) && isId(value.document.id) && isNonBlankString(value.document.title)));
 }
 
 function isPersonStatus(value: unknown): value is TrainingPersonStatus {
@@ -238,11 +255,12 @@ export function myTrainingMaterialHref(id: string): string {
 }
 
 function decodeDetail(payload: Record<string, unknown>): TrainingDetail {
-  const { training, people } = payload;
-  if (!isTraining(training) || !Array.isArray(people) || !people.every(isPersonStatus)) {
+  const { training, people, activity } = payload;
+  if (!isTraining(training) || !Array.isArray(people) || !people.every(isPersonStatus)
+    || !Array.isArray(activity) || !activity.every(isTrainingEvent)) {
     throw new Error("Invalid training");
   }
-  return { training, people };
+  return { training, people, activity };
 }
 
 export async function readTraining(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<TrainingDetail> {
@@ -268,7 +286,7 @@ export async function archiveTraining(access: WorkspaceAccess, id: string, signa
 }
 
 export async function recordTrainingCompletion(access: WorkspaceAccess, id: string,
-  input: { personId: string; completedOn: string; reference?: string }, signal: AbortSignal): Promise<TrainingPersonStatus> {
+  input: { personId: string; completedOn: string; reference?: string; documentId?: string }, signal: AbortSignal): Promise<TrainingPersonStatus> {
   operatorOnly(access);
   const { person } = await send(`${trainingsPath}/${encodeURIComponent(id)}/completions`, access,
     body(access, "POST", input, signal));

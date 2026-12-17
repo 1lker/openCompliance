@@ -13,6 +13,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Offboarding: a leaver's overdue access removals and tasks are on Home and My work and are announced
   once; a removal confirmation can carry a proof document; the audit team opens the offboarding record of a
   leaver it sampled in an engagement. Upgrade applies migration `0434_offboarding_follow_ups`.
+- People: a person's panel lists what a connected training tool (KnowBe4) recorded for them, the list
+  filters by group, a recorded training completion can carry a proof file, and a training shows who changed
+  what. Upgrade applies migration `0435_training_follow_ups`.
 
 ## 0.1.2 (2026-12-17)
 

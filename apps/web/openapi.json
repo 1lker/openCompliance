@@ -94351,6 +94351,13 @@
           "organization"
         ],
         "properties": {
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
+          },
           "auditingPolicyConfirmed": {
             "type": [
               "string",
@@ -94384,6 +94391,13 @@
               "null"
             ],
             "description": "Required for deployment-configured Entra service principal authentication (GUID or\nverified Entra domain)."
+          },
+          "tokenEndpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback override; absent in production builds."
           }
         },
         "additionalProperties": false
@@ -96015,6 +96029,13 @@
               "null"
             ],
             "description": "Optional Atlassian account email for Basic authentication with the scoped API token."
+          },
+          "apiBaseUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Test-only loopback origin override; absent from production builds."
           },
           "bbWorkspace": {
             "type": "string",
@@ -102315,6 +102336,39 @@
           }
         },
         "additionalProperties": false
+      },
+      "ConnectorTraining": {
+        "type": "object",
+        "description": "A training record a connected training tool (such as KnowBe4) holds for the person, matched\nby work email in the tool's latest complete collection.",
+        "required": [
+          "source",
+          "contentName",
+          "status",
+          "completedOn"
+        ],
+        "properties": {
+          "completedOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "contentName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The course or campaign, when the tool names it."
+          },
+          "source": {
+            "type": "string",
+            "description": "The connector that collected it, by name."
+          },
+          "status": {
+            "$ref": "#/components/schemas/TrainingRosterStatus"
+          }
+        }
       },
       "ConnectorValidation": {
         "type": "object",
@@ -162497,6 +162551,13 @@
             "format": "date",
             "description": "The day it was completed (UTC), not in the future."
           },
+          "documentId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An evidence document of the workspace that proves it, for example an uploaded certificate."
+          },
           "memberId": {
             "type": "string"
           },
@@ -163222,6 +163283,7 @@
           "excludedReason",
           "policies",
           "trainings",
+          "connectorTrainings",
           "screening",
           "screeningCompletedOn",
           "section"
@@ -163229,6 +163291,13 @@
         "properties": {
           "active": {
             "type": "boolean"
+          },
+          "connectorTrainings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorTraining"
+            },
+            "description": "What connected training tools recorded for them: completed first, then newest, up to 20."
           },
           "department": {
             "type": [
@@ -182169,12 +182238,24 @@
           "reference",
           "selfAttested",
           "recordedBy",
-          "recordedAt"
+          "recordedAt",
+          "document"
         ],
         "properties": {
           "completedOn": {
             "type": "string",
             "format": "date"
+          },
+          "document": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TrainingProof",
+                "description": "The evidence document recorded as proof."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "id": {
             "type": "string"
@@ -182254,11 +182335,19 @@
         "required": [
           "access",
           "training",
-          "people"
+          "people",
+          "activity"
         ],
         "properties": {
           "access": {
             "$ref": "#/components/schemas/Member"
+          },
+          "activity": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainingEvent"
+            },
+            "description": "The latest changes to the training and its completions, newest first, up to 50."
           },
           "people": {
             "type": "array",
@@ -182270,6 +182359,51 @@
             "$ref": "#/components/schemas/Training"
           }
         }
+      },
+      "TrainingEvent": {
+        "type": "object",
+        "description": "One entry of a training's activity.",
+        "required": [
+          "id",
+          "kind",
+          "by",
+          "personName",
+          "occurredAt"
+        ],
+        "properties": {
+          "by": {
+            "$ref": "#/components/schemas/PersonRef",
+            "description": "Who did it."
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TrainingEventKind"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "personName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Whose completion it was; null for a change to the training itself."
+          }
+        }
+      },
+      "TrainingEventKind": {
+        "type": "string",
+        "description": "What happened to a training.",
+        "enum": [
+          "created",
+          "changed",
+          "archived",
+          "completion_recorded",
+          "completion_withdrawn"
+        ]
       },
       "TrainingGroupTarget": {
         "type": "object",
@@ -182426,6 +182560,33 @@
             "type": "string"
           }
         }
+      },
+      "TrainingProof": {
+        "type": "object",
+        "description": "The evidence document a completion names as its proof.",
+        "required": [
+          "id",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "TrainingRosterStatus": {
+        "type": "string",
+        "description": "Normalized completion status of one training enrolment or completion record.",
+        "enum": [
+          "completed",
+          "past_due",
+          "incomplete",
+          "cancelled",
+          "unknown"
+        ]
       },
       "TrainingState": {
         "type": "string",

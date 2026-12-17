@@ -15265,6 +15265,8 @@ export interface components {
         AzureDevopsAuthKind: "entra_client_secret" | "entra_client_certificate" | "entra_managed_identity" | "pat" | "delegated_token";
         AzureDevopsConnectConflictError: components["schemas"]["AzureDevopsOrganizationConflictError"] | components["schemas"]["ApiError"];
         AzureDevopsConnectRequest: {
+            /** @description Test-only loopback override; absent in production builds. */
+            apiBaseUrl?: string | null;
             /** @description Optional operator confirmation that organisation auditing policy is turned `"off"`. */
             auditingPolicyConfirmed?: string | null;
             /**
@@ -15281,6 +15283,8 @@ export interface components {
              *     verified Entra domain).
              */
             tenantId?: string | null;
+            /** @description Test-only loopback override; absent in production builds. */
+            tokenEndpointUrl?: string | null;
         };
         AzureDevopsConnectionDetails: {
             auditingPolicyConfirmed: string | null;
@@ -15719,6 +15723,8 @@ export interface components {
         BitbucketConnectRequest: {
             /** @description Optional Atlassian account email for Basic authentication with the scoped API token. */
             accountEmail?: string | null;
+            /** @description Test-only loopback origin override; absent from production builds. */
+            apiBaseUrl?: string | null;
             /** @description Bitbucket Cloud workspace slug (lowercase letters, digits, hyphens, underscores, or braced UUID). */
             bbWorkspace: string;
             /**
@@ -17534,6 +17540,19 @@ export interface components {
         };
         ConnectorSwitch: {
             on: boolean;
+        };
+        /**
+         * @description A training record a connected training tool (such as KnowBe4) holds for the person, matched
+         *     by work email in the tool's latest complete collection.
+         */
+        ConnectorTraining: {
+            /** Format: date */
+            completedOn: string | null;
+            /** @description The course or campaign, when the tool names it. */
+            contentName: string | null;
+            /** @description The connector that collected it, by name. */
+            source: string;
+            status: components["schemas"]["TrainingRosterStatus"];
         };
         ConnectorValidation: {
             access: components["schemas"]["Member"];
@@ -34456,6 +34475,8 @@ export interface components {
              * @description The day it was completed (UTC), not in the future.
              */
             completedOn: string;
+            /** @description An evidence document of the workspace that proves it, for example an uploaded certificate. */
+            documentId?: string | null;
             memberId: string;
             /** @description The directory person who completed it. */
             personId: string;
@@ -34666,6 +34687,8 @@ export interface components {
         /** @description One person of the register. */
         RegisterPerson: {
             active: boolean;
+            /** @description What connected training tools recorded for them: completed first, then newest, up to 20. */
+            connectorTrainings: components["schemas"]["ConnectorTraining"][];
             department: string | null;
             displayName: string;
             email: string | null;
@@ -40103,6 +40126,7 @@ export interface components {
         TrainingCompletion: {
             /** Format: date */
             completedOn: string;
+            document: components["schemas"]["TrainingProof"] | null;
             id: string;
             /** Format: date-time */
             recordedAt: string;
@@ -40135,9 +40159,27 @@ export interface components {
         /** @description One training with every assigned person, most urgent first. */
         TrainingDetail: {
             access: components["schemas"]["Member"];
+            /** @description The latest changes to the training and its completions, newest first, up to 50. */
+            activity: components["schemas"]["TrainingEvent"][];
             people: components["schemas"]["TrainingPersonStatus"][];
             training: components["schemas"]["Training"];
         };
+        /** @description One entry of a training's activity. */
+        TrainingEvent: {
+            /** @description Who did it. */
+            by: components["schemas"]["PersonRef"];
+            id: string;
+            kind: components["schemas"]["TrainingEventKind"];
+            /** Format: date-time */
+            occurredAt: string;
+            /** @description Whose completion it was; null for a change to the training itself. */
+            personName: string | null;
+        };
+        /**
+         * @description What happened to a training.
+         * @enum {string}
+         */
+        TrainingEventKind: "created" | "changed" | "archived" | "completion_recorded" | "completion_withdrawn";
         /** @description A group of the people directory a training is assigned to. */
         TrainingGroupTarget: {
             id: string;
@@ -40185,6 +40227,16 @@ export interface components {
             displayName: string;
             id: string;
         };
+        /** @description The evidence document a completion names as its proof. */
+        TrainingProof: {
+            id: string;
+            title: string;
+        };
+        /**
+         * @description Normalized completion status of one training enrolment or completion record.
+         * @enum {string}
+         */
+        TrainingRosterStatus: "completed" | "past_due" | "incomplete" | "cancelled" | "unknown";
         /**
          * @description Where one person stands on one training today (UTC).
          * @enum {string}
