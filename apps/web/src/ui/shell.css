@@ -758,6 +758,15 @@ dialog.oc-command-menu {
   background-color: var(--color-border-emphasized);
 }
 
+/* Keyboard focus lights the same line in the accent: the strip's own outline is a sliver cut by the shell at both ends. */
+.oc-sb-rail:focus-visible {
+  outline: none;
+}
+
+.oc-sb-rail:focus-visible::after {
+  background-color: var(--color-accent);
+}
+
 /* The menus that open from the sidebar. */
 .oc-sb-team-mark .oc-brand-mark {
   inline-size: 20px;

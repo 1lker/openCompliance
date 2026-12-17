@@ -32,7 +32,7 @@ import { useRecentlySavedRow } from "../ui/motion/useRecentlySavedRow";
 import { personName } from "../ui/Person";
 import { SortMenu } from "../ui/SortMenu";
 import { Pager } from "../ui/states";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { PageSkeleton } from "../ui/states/PageSkeleton";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import { canCreateChange, canManageChanges, type ChangeActionKind } from "./changeActions";
 import {
@@ -636,7 +636,7 @@ export default function ChangeRegisterView({
         )}
 
         {!list.items && list.status === "loading" ? (
-          <RegionSkeleton label={t("changes.loadingChanges")} rows={4} />
+          <PageSkeleton kind="register" label={t("changes.loadingChanges")} />
         ) : !list.items && list.status === "error" ? (
           <PageFailure
             kind="load"
