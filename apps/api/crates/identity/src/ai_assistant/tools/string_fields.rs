@@ -203,7 +203,8 @@ pub(super) fn is_string_map(key: &str) -> bool {
 }
 
 pub(super) fn policy(key: &str) -> Option<Policy> {
-    if PERSONAL.binary_search(&key).is_ok() {
+    // The frame allow-list and the one-time backend secret are never tool output.
+    if matches!(key, "origins" | "secret") || PERSONAL.binary_search(&key).is_ok() {
         Some(Policy::Withhold)
     } else if NON_PERSONAL.binary_search(&key).is_ok() || is_string_map(key) {
         Some(Policy::Keep)
