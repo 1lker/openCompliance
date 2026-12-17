@@ -156273,6 +156273,7 @@
           "occurredAt",
           "facts",
           "drawId",
+          "offboardingRecord",
           "requestId",
           "requestNumber"
         ],
@@ -156300,6 +156301,10 @@
           "occurredAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "offboardingRecord": {
+            "type": "boolean",
+            "description": "Whether the sampled person has an offboarding record the audit team can open."
           },
           "ordinal": {
             "type": "integer",

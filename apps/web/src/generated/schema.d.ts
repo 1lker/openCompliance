@@ -32692,6 +32692,8 @@ export interface components {
             label: string;
             /** Format: date-time */
             occurredAt: string;
+            /** @description Whether the sampled person has an offboarding record the audit team can open. */
+            offboardingRecord: boolean;
             /**
              * Format: int32
              * @description 1-based position in the population (oldest first).
