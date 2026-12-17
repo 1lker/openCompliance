@@ -75,8 +75,9 @@ function parse(source: string) {
 // changes (escapes, bullet markers, table padding), but keep punctuation,
 // symbols and cell boundaries. A parser may silently discard a surplus cell.
 function comparable(source: string) {
-  return source.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
-    .replace(/&nbsp;/g, " ").replace(/\\([\\`*_\[\]~|])/g, "$1")
+  // Unescape "&amp;" last, so "&amp;lt;" stays the text "&lt;" and never compares equal to "<".
+  return source.replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\\([\\`*_\[\]~|])/g, "$1")
     .replace(/^([ \t]*)[+*] /gm, "$1- ")
     .replace(/(\|\s*:?)---+(?=:?\s*\|)/g, "$1---")
     .replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, "$1")
