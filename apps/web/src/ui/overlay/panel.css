@@ -398,6 +398,7 @@
 .oc-panel-page {
   --oc-panel-page-column: 46rem;
   --oc-panel-page-pad: var(--oc-panel-gap);
+  --oc-panel-page-pad-end: var(--spacing-6);
   border-inline-start: 0;
 }
 
@@ -434,7 +435,7 @@
 
 /* The page is the surface itself: the fields sit on it with no card around them, and the document is the one frame. */
 .oc-panel-page .astryx-layout-content.oc-overlay-body {
-  padding-block-start: var(--oc-panel-page-pad);
+  padding-block: var(--oc-panel-page-pad) var(--oc-panel-page-pad-end);
   background-color: var(--color-background-surface);
 }
 
@@ -450,9 +451,6 @@
 @media (width >= 40rem) {
   .oc-panel-page {
     --oc-panel-page-pad: var(--spacing-8);
-  }
-
-  .oc-panel-page .astryx-layout-content.oc-overlay-body {
-    padding-block-end: var(--spacing-12);
+    --oc-panel-page-pad-end: var(--spacing-12);
   }
 }
