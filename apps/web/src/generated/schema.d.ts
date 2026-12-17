@@ -38973,6 +38973,10 @@ export interface components {
             keys: components["schemas"]["SigningKey"][];
             nextAfter: string | null;
         };
+        SigningPage: {
+            items: components["schemas"]["SigningRequest"][];
+            nextBefore?: string | null;
+        };
         SigningRequest: {
             canCancel: boolean;
             id: string;
@@ -103079,7 +103083,14 @@ export interface operations {
     };
     listSignatureRequests: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+                /** @description Only this policy */
+                policyId?: string;
+                /** @description Pending or completed requests naming the current signer */
+                personal?: boolean;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -103091,7 +103102,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SigningRequest"][];
+                    "application/json": components["schemas"]["SigningPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
                 };
             };
             /** @description A current session is required */
