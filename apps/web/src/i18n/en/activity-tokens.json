@@ -1,6 +1,7 @@
 {
   "embedSignIn": "Start embedded sessions",
   "embedSignInHint": "Sign in an existing member with their own permissions on an allowed site.",
+  "frameOriginsChanged": "Allowed frame origins changed",
   "embedIssued": "Embedded sign-in link issued",
   "embedRefused": "Embedded sign-in refused",
   "embedRedeemed": "Embedded sign-in link redeemed",

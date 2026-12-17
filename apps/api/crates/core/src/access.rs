@@ -165,6 +165,10 @@ impl ToSchema for Member {
 /// What a member may do once a route has admitted them, read from the permission matrix.
 /// Handlers ask these instead of comparing roles or presets.
 impl Member {
+    pub fn may_configure_frames(&self) -> bool {
+        self.embedded_origin.is_none() && self.has_workspace_administration()
+    }
+
     /// An internal member who reads every record of the workspace, not only those shared with
     /// or assigned to them: one whose contribution reaches past their assigned work, or who
     /// manages the program.
@@ -407,7 +411,10 @@ async fn session_holder(
          JOIN workspaces w ON w.id = m.workspace_id
          LEFT JOIN workspace_saml saml ON saml.workspace_id=m.workspace_id
          WHERE s.digest = $1 AND (s.embedded_origin IS NOT NULL) = $5
-           AND (s.embedded_origin IS NULL OR s.embedded_origin = ANY(w.frame_origins))
+           AND (s.embedded_origin IS NULL OR (s.embedded_origin = ANY(w.frame_origins)
+             AND EXISTS (SELECT 1 FROM api_tokens t WHERE t.workspace_id=s.workspace_id
+               AND t.id=s.embedded_token_id AND t.revoked_at IS NULL
+               AND t.expires_at>statement_timestamp() AND 'embed_sign_in'=ANY(t.scopes))))
            AND s.expires_at > statement_timestamp()
            AND (
                (s.authentication_method = 'oidc' AND s.identity_issuer = $2 AND s.identity_acr = $3
@@ -490,16 +497,7 @@ pub(crate) async fn embedded_frame_origins(
     let member = session_member(&mut conn, &state.access, headers)
         .await
         .ok()??;
-    let origin = member.embedded_origin?;
-    let origins: Vec<String> = sqlx::query_scalar(
-        "SELECT frame_origins FROM workspaces WHERE id=$1 AND $2=ANY(frame_origins)",
-    )
-    .bind(member.workspace_id)
-    .bind(origin)
-    .fetch_optional(&mut *conn)
-    .await
-    .ok()??;
-    Some(origins)
+    Some(vec![member.embedded_origin?])
 }
 
 /// The workspace and member of a current session, read as the guard reads it, for a layer that

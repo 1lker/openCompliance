@@ -141,6 +141,8 @@ Use HTTPS on both sites. Under **Settings → Workspace → Embedded access**, a
 3. Have the backend [issue and redeem the link](api.md#embedded-sign-in). Derive the workspace credential, parent origin and existing member from the customer session. Disable request and response body logging for both calls.
 4. The frame proves possession of the HttpOnly browser cookie and opens Home. No incoming message is needed. Browsers that block the partitioned cookie cannot complete sign-in. For WebKit with cross-site cookies blocked, serve the platform and installation on distinct HTTPS origins under the same site. Keep ordinary sign-in outside the frame.
 
+A direct tab uses its ordinary session. The frame uses its own cookie even on a same-site deployment where both cookies travel together. Signing out ends both sessions presented by the browser. Signing in directly clears the embedded cookie. Replacing an embedded session ends the prior embedded session. Revoking or rotating the issuing credential or changing the grantor’s role ends existing delegated sessions.
+
 The member retains their own access and normal session lifetime. Deployment OIDC and enforced SAML for the member prevent link sign-in. The link cannot create members or change roles. The session cookie is Secure, HttpOnly, SameSite=None and Partitioned. Serve the application through a proxy that preserves the application’s response headers.
 
 ## Receive signed notifications and record events

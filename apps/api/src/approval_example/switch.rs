@@ -1,7 +1,7 @@
 use axum::{
     Json,
     extract::{DefaultBodyLimit, State, rejection::JsonRejection},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, StatusCode},
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
@@ -103,7 +103,7 @@ pub(crate) async fn switch(
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<SwitchRole>, JsonRejection>,
-) -> Result<(StatusCode, [(header::HeaderName, HeaderValue); 1]), AppError> {
+) -> Result<(StatusCode, HeaderMap), AppError> {
     require_available(&state.access)?;
     state.access.require_origin(&headers)?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
@@ -121,7 +121,10 @@ pub(crate) async fn switch(
         return Err(errors::not_found());
     }
     access::require_workspace_role(&mut tx, WORKSPACE, target.member_id, target.role).await?;
-    let previous = match state.access.session_digest(&headers) {
+    if let Some(digest) = state.access.embed_digest(&headers) {
+        access::end_session(&mut tx, &digest).await.map_err(errors::database_unavailable)?;
+    }
+    let previous = match state.access.normal_digest(&headers) {
         Some(digest) => access::end_session(&mut tx, &digest)
             .await
             .map_err(errors::database_unavailable)?
@@ -142,7 +145,7 @@ pub(crate) async fn switch(
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::NO_CONTENT,
-        state.access.cookie(&token, SESSION_MAX_AGE_SECONDS),
+        state.access.session_cookies(&token, SESSION_MAX_AGE_SECONDS),
     ))
 }
 

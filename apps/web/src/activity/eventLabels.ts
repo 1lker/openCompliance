@@ -79,6 +79,7 @@ const labels = new Map<string, () => string>([
   ["api_token_webhooks_read", () => translate("events.api_token_webhooks_read")],
   ["api_token_webhooks_changed", () => translate("events.api_token_webhooks_changed")],
   ["api_token_refused", () => translate("events.api_token_refused")],
+  ["frame_origins_changed", () => translate("frameOriginsChanged")],
   ["embed_link_issued", () => translate("embedIssued")],
   ["embed_link_refused", () => translate("embedRefused")],
   ["embed_link_redeemed", () => translate("embedRedeemed")],

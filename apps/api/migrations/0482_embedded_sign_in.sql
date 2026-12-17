@@ -1,5 +1,33 @@
 ALTER TABLE workspaces ADD COLUMN frame_origins text[] NOT NULL DEFAULT '{}';
-ALTER TABLE sessions ADD COLUMN embedded_origin text;
+ALTER TABLE sessions
+    ADD COLUMN embedded_origin text,
+    ADD COLUMN embedded_token_id bigint,
+    ADD COLUMN embedded_grantor text,
+    ADD CHECK (num_nonnulls(embedded_origin, embedded_token_id, embedded_grantor) IN (0, 3)),
+    ADD FOREIGN KEY (workspace_id, embedded_token_id) REFERENCES api_tokens(workspace_id, id) ON DELETE CASCADE,
+    ADD FOREIGN KEY (workspace_id, embedded_grantor) REFERENCES workspace_members(workspace_id, member_id) ON DELETE CASCADE;
+CREATE INDEX sessions_embed_token ON sessions(workspace_id, embedded_token_id) WHERE embedded_token_id IS NOT NULL;
+CREATE INDEX sessions_embed_grantor ON sessions(workspace_id, embedded_grantor) WHERE embedded_grantor IS NOT NULL;
+
+-- End delegated sessions in the transaction removing the authority. A later promotion
+-- must never bring a previously invalidated session back to life.
+CREATE FUNCTION expire_embedded_sessions() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_TABLE_NAME = 'api_tokens' THEN
+        DELETE FROM sessions WHERE workspace_id=OLD.workspace_id AND embedded_token_id=OLD.id;
+    ELSE
+        DELETE FROM sessions WHERE workspace_id=OLD.workspace_id AND embedded_grantor=OLD.member_id;
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER expire_embed_token AFTER UPDATE OF revoked_at, scopes ON api_tokens
+    FOR EACH ROW WHEN (NEW.revoked_at IS NOT NULL OR NOT ('embed_sign_in'=ANY(NEW.scopes)))
+    EXECUTE FUNCTION expire_embedded_sessions();
+CREATE TRIGGER expire_embed_grantor AFTER UPDATE ON workspace_members
+    FOR EACH ROW WHEN ((OLD.role, OLD.presets, OLD.custom_role_id)
+        IS DISTINCT FROM (NEW.role, NEW.presets, NEW.custom_role_id))
+    EXECUTE FUNCTION expire_embedded_sessions();
+
 CREATE TABLE embed_links (
     challenge text PRIMARY KEY CHECK (challenge ~ '^[0-9a-f]{64}$'),
     digest bytea UNIQUE CHECK (octet_length(digest)=32),
@@ -28,12 +56,13 @@ BEGIN
     SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
       WHERE conrelid='access_events'::regclass AND conname='access_events_kind_check';
     ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
-    EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR %s)', installed, kinds);
+    EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR %s OR kind = %L)', installed, kinds, 'frame_origins_changed');
 
     SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
       WHERE conrelid='access_events'::regclass AND conname='access_events_api_token_target_check';
     ALTER TABLE access_events DROP CONSTRAINT access_events_api_token_target_check;
     EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_api_token_target_check
-        CHECK (CASE WHEN %s THEN api_token_id IS NOT NULL AND ai_assistant_tool IS NULL
+        CHECK (CASE WHEN (%s) OR (kind = ''signed_in'' AND api_token_id IS NOT NULL)
+                    THEN api_token_id IS NOT NULL AND ai_assistant_tool IS NULL
                     ELSE (%s) END)', kinds, installed);
 END $$;

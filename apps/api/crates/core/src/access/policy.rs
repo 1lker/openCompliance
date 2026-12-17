@@ -145,17 +145,45 @@ impl AccessPolicy {
         [(header::SET_COOKIE, value)]
     }
 
-    pub fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
-        let name = if self.uses_embed_cookie(headers) {
-            "__Host-oc_embed"
-        } else {
-            self.cookie_name()
-        };
-        digest_token(unique_cookie(headers, name)?)
+    pub fn normal_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+        digest_token(unique_cookie(headers, self.cookie_name())?)
     }
 
+    pub fn embed_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+        digest_token(unique_cookie(headers, "__Host-oc_embed")?)
+    }
+
+    /// Browser context selects a cookie, never the validity of the other session.
+    /// Same-site parents can share a cookie partition with a direct tab.
     pub fn uses_embed_cookie(&self, headers: &HeaderMap) -> bool {
-        unique_cookie(headers, "__Host-oc_embed").is_some()
+        if self.embed_digest(headers).is_none() {
+            return false;
+        }
+        let dest = headers.get("sec-fetch-dest").and_then(|v| v.to_str().ok());
+        match dest {
+            Some("iframe") => true,
+            Some("document") => false,
+            _ => match headers.get(header::REFERER) {
+                Some(value) => value.to_str().ok().and_then(|s| Url::parse(s).ok()).is_some_and(|url| {
+                    url.origin().ascii_serialization() == self.origin()
+                        && url.query_pairs().any(|(key,value)| key == "embed" && value == "1")
+                }),
+                None => dest.is_none() && self.normal_digest(headers).is_none(),
+            },
+        }
+    }
+
+    pub fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
+        if self.uses_embed_cookie(headers) { self.embed_digest(headers) } else { self.normal_digest(headers) }
+    }
+
+    /// Return the normal session first, then remove any stale partitioned credential.
+    pub fn session_cookies(&self, value: &str, age: u32) -> HeaderMap {
+        let [(name, cookie)] = self.cookie(value, age);
+        let mut headers = HeaderMap::new();
+        headers.append(name, cookie);
+        headers.append(header::SET_COOKIE, self.partitioned_cookie("embed", "", 0));
+        headers
     }
 
     pub fn partitioned_cookie(&self, name: &str, value: &str, age: u32) -> HeaderValue {
