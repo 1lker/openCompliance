@@ -87,8 +87,8 @@ pub(super) async fn answers(
     type Candidate = (bool, String, String, i64, String);
     let rows = sqlx::query_as::<_, Candidate>(
         "WITH terms AS (
-            SELECT to_tsquery('english',
-              replace(plainto_tsquery('english',$2)::text,'&','|')) AS query
+            -- Cast, not to_tsquery: the words are already stemmed, and stemming twice loses some.
+            SELECT replace(plainto_tsquery('english',$2)::text,'&','|')::tsquery AS query
         ), candidates AS (
             SELECT true AS policy, r.policy_id AS id, r.title, r.revision::bigint AS revision,
                    r.content, to_tsvector('english',r.title || ' ' || r.content) AS search
