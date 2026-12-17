@@ -34,7 +34,7 @@
   "publicOnly": "Cette actualité sera visible sur la page publique. L’envoi d’e-mails est désactivé.",
   "missingTitle": "Saisissez un titre.",
   "missingBody": "Rédigez un message.",
-  "invalidText": "Supprimez les caractères de contrôle.",
+  "invalidText": "Retirez les caractères de contrôle.",
   "tooLong": "Limitez-vous à {{limit}} caractères.",
   "review": "Relire l’actualité",
   "cancel": "Annuler",
