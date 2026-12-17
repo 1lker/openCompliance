@@ -24,8 +24,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { ContentStack, InlineRow, TightStack, Tile } from "../ui/layout";
-import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
-import { CoverageText } from "../ui/status/CoverageText";
+import { CONNECTOR_HEALTH_FORMS, ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { COVERAGE_FORMS, CoverageText } from "../ui/status/CoverageText";
 import { Mark } from "../ui/marks/Mark";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -265,7 +265,7 @@ export default function StartAccessReviewDrawer({
         </Tile>
       ) : source === "connected" && (
         <CheckboxList
-          label={t("connected")} hasDividers value={providers} isDisabled={busy}
+          label={t("connected")} value={providers} isDisabled={busy}
           description={t("systemsHint")}
           status={status("accounts")}
           onChange={(ids) => { setProviders(ids); setFailed([]); setError(""); setProblems({}); }}
@@ -273,17 +273,27 @@ export default function StartAccessReviewDrawer({
           {inventory.isPending && systems.map((id) => (
             <CheckboxListItem key={id} value={id} label={systemLabel(id)} isLoading />
           ))}
-          {inventory.data?.map(({ provider: id, health, coverage }) => (
-            <CheckboxListItem key={id} value={id} aria-label={systemLabel(id)}
-              label={<Mark kind="connector" id={id} inline>{systemLabel(id)}</Mark>}
-              description={(
-                <InlineRow>
-                  <ConnectorHealthText state={health === "healthy" ? "verified" : health === "unchecked" ? "configured" : health === "disconnected" ? "not_configured" : health} size="supporting" />
-                  <CoverageText coverage={coverage === "complete" ? "collected" : coverage === "incomplete" ? "partly_collected" : "not_started"} />
-                  {failed.includes(id) && <Text type="supporting">{t("accountsFailed")}</Text>}
-                </InlineRow>
-              )} />
-          ))}
+          {inventory.data?.map(({ provider: id, health, coverage }) => {
+            const lastRun = coverage === "complete" ? "collected" : coverage === "incomplete" ? "partly_collected" : "not_started";
+            return (
+              <CheckboxListItem key={id} value={id} aria-label={systemLabel(id)}
+                label={<Mark kind="connector" id={id} inline>{systemLabel(id)}</Mark>}
+                description={(
+                  <InlineRow>
+                    {health === "healthy" || health === "unchecked" ? (
+                      <>
+                        <Text type="supporting">{CONNECTOR_HEALTH_FORMS[health === "healthy" ? "verified" : "configured"].label}</Text>
+                        <CoverageText coverage={lastRun} />
+                      </>
+                    ) : (
+                      <ConnectorHealthText state={health === "disconnected" ? "not_configured" : health} size="supporting"
+                        reason={COVERAGE_FORMS[lastRun].label} />
+                    )}
+                    {failed.includes(id) && <Text type="supporting">{t("accountsFailed")}</Text>}
+                  </InlineRow>
+                )} />
+            );
+          })}
         </CheckboxList>
       )}
       {(source === "csv" || source === "pasted_list") && (

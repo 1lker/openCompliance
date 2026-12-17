@@ -1,4 +1,4 @@
-import { INVENTORY_PROVIDERS, type Connector } from "../connectors/transport";
+import { INVENTORY_PROVIDERS } from "../connectors/transport";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
@@ -94,7 +94,7 @@ function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
   return { review, accounts, canDecide, canSignOff };
 }
 
-type System = Pick<Connector, "provider" | "health"> & { coverage: Connector["lastRunCoverage"] };
+type System = components["schemas"]["AccountSource"];
 
 function isSystem(value: unknown): value is System {
   return isRecord(value) && isOneOf(INVENTORY_PROVIDERS, value.provider)
