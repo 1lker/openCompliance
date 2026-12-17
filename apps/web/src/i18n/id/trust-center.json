@@ -1,0 +1,105 @@
+{
+  "access": {
+    "nda": "Perjanjian kerahasiaan"
+  },
+  "contact": {
+    "privacy": "Pemberitahuan privasi"
+  },
+  "documents": {
+    "title": "Dokumen yang diterbitkan"
+  },
+  "download": "Unduh",
+  "downloadTitle": "Unduh {{title}}",
+  "faq": {
+    "title": "Tanya jawab"
+  },
+  "filter": {
+    "published": "Diterbitkan"
+  },
+  "framework": {
+    "compliant": "Kepatuhan dinyatakan",
+    "in_progress": "Sedang berjalan",
+    "title": "Kerangka kerja"
+  },
+  "fullName": "Nama lengkap",
+  "grant": {
+    "accept": "Setujui untuk mengunduh dokumen. Nama Anda dan waktunya akan dicatat.",
+    "after": "Setelah Anda menyetujui",
+    "agree": "Saya telah membaca dan menyetujui perjanjian ini",
+    "ask": "Minta tautan baru kepada organisasi yang membagikannya.",
+    "check": "Pastikan Anda menyalin seluruh tautan, atau minta tautan baru kepada organisasi yang membagikannya.",
+    "confirm": "Konfirmasikan bahwa Anda menyetujui perjanjian.",
+    "continue": "Setujui dan lanjutkan",
+    "copy": "Unduh salinan yang Anda tanda tangani",
+    "disabled": "Tautan ini telah dinonaktifkan",
+    "ends": "Akses berakhir",
+    "error": "Persetujuan Anda tidak dapat dicatat. Coba lagi.",
+    "expired": "Tautan ini telah kedaluwarsa",
+    "failed": "Dokumen yang dibagikan tidak dapat dimuat",
+    "loading": "Memuat dokumen yang dibagikan",
+    "missing": "Tautan tidak ditemukan",
+    "none": "Tidak ada dokumen yang tersedia",
+    "open": "Buka Pusat Kepercayaan",
+    "retry": "Coba lagi sebentar lagi.",
+    "shared": "Dokumen dibagikan kepada {{name}}, {{organisation}}.",
+    "sign": "Ketik nama lengkap Anda untuk menandatangani.",
+    "title": "Dokumen yang dibagikan",
+    "withdrawn": "Dokumen yang dibagikan kepada Anda telah ditarik. Minta tautan baru kepada organisasi."
+  },
+  "loadHint": "Pengaturan Pusat Kepercayaan dan dokumen yang diterbitkan tidak dapat diambil. Coba lagi.",
+  "loading": "Memuat Pusat Kepercayaan",
+  "requests": {
+    "accepted": "Perjanjian disetujui"
+  },
+  "role": {
+    "none": "Bukan pemroses",
+    "processor": "Pemroses",
+    "subprocessor": "Subpemroses"
+  },
+  "status": {
+    "vendor": {
+      "approved": "Disetujui",
+      "ended": "Berakhir",
+      "in_use": "Digunakan",
+      "proposed": "Diusulkan"
+    }
+  },
+  "tabs": {
+    "documents": "Dokumen"
+  },
+  "validation": {
+    "max": "Masukkan paling banyak {{max}} karakter."
+  },
+  "vendors": {
+    "role": "Peran pemrosesan",
+    "status": "Status",
+    "title": "Subpemroses",
+    "vendor": "Vendor"
+  },
+  "visitor": {
+    "ask": "Minta",
+    "busy": "Terlalu banyak permintaan sedang menunggu. Coba lagi nanti.",
+    "choose": "Pilih setidaknya satu dokumen.",
+    "closed": "Pusat Kepercayaan ini tidak lagi tersedia.",
+    "company": "Perusahaan",
+    "companyHint": "Masukkan perusahaan atau organisasi Anda.",
+    "email": "Email kantor",
+    "emailHint": "Masukkan email kantor Anda, misalnya nama@perusahaan.com.",
+    "empty": "Belum ada yang diterbitkan",
+    "failed": "Permintaan Anda tidak dapat dikirim. Coba lagi.",
+    "hint": "Dokumen keamanan yang dibagikan organisasi ini akan muncul di sini.",
+    "name": "Masukkan nama Anda.",
+    "nda": "Anda akan diminta menyetujui perjanjian kerahasiaan sebelum mengunduh.",
+    "onRequest": "<title/>, dibagikan atas permintaan",
+    "purpose": "Mengapa Anda memerlukannya",
+    "request": "Minta akses",
+    "requestDocument": "Minta akses ke {{title}}",
+    "review": "{{title}} meninjau setiap permintaan dan mengirimkan tautan pribadi kepada Anda.",
+    "send": "Kirim permintaan",
+    "shared": "Dibagikan atas permintaan",
+    "standards": "Standar yang dijadikan acuan organisasi ini untuk kontrolnya.",
+    "unavailable": "Dokumen yang dipilih tidak lagi dibagikan atas permintaan. Muat ulang halaman dan coba lagi.",
+    "updated": "Terakhir diperbarui",
+    "vendors": "Vendor yang memproses data atas nama organisasi ini."
+  }
+}
