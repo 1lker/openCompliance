@@ -64,7 +64,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 241] {
+fn writers() -> [Writer; 242] {
     [
         Writer {
             name: "framework selection",
@@ -632,6 +632,13 @@ fn writers() -> [Writer; 241] {
             path: "/api/workspace/name",
             body: |_, _| json!({"displayName": "Northwind Compliance"}),
             event: Some("workspace_name_changed"),
+        },
+        Writer {
+            name: "set workspace branding",
+            method: Method::PUT,
+            path: "/api/workspace/brand",
+            body: |_, _| json!({"productName":"Northwind","brandAccent":"teal"}),
+            event: Some("workspace_brand_changed"),
         },
         Writer {
             name: "set the workspace website",

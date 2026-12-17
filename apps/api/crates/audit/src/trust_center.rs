@@ -2411,6 +2411,37 @@ pub async fn public_logo(
     Ok(response)
 }
 
+/// A deliberately small projection of the same publication snapshot as the public page.
+#[derive(Serialize, ToSchema)]
+pub struct PublishedTrustEntry {
+    title: String,
+    #[schema(required = true)]
+    summary: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}/entries", operation_id = "listPublishedTrustEntries",
+    params(("slug" = String, Path, description = "Public Trust Center slug")),
+    responses(
+        (status = 200, description = "Published document titles and summaries", body = [PublishedTrustEntry]),
+        (status = 404, description = "Page unavailable", body = ApiError)
+    )
+)]
+pub async fn public_entries(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Response, AppError> {
+    use axum::{http::header, response::IntoResponse};
+    state.access.require_private_mode()?;
+    let page = load_public(&state, &slug, false).await?.ok_or_else(not_found)?;
+    let entries: Vec<_> = page.payload.documents.into_iter().map(|doc| PublishedTrustEntry {
+        title: doc.title,
+        summary: doc.summary,
+    }).collect();
+    // Anonymous cross-origin reads only. No credentialed CORS or member fields.
+    Ok(([(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], Json(entries)).into_response())
+}
+
 #[cfg(test)]
 mod tests {
 

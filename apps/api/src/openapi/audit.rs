@@ -216,6 +216,7 @@ define_openapi! {
         trust_center::privacy::create,
         trust_center::questionnaires::create,
         trust_center::public_view,
+        trust_center::public_entries,
         trust_center::public_download,
         trust_center::public_favicon,
         trust_center::public_logo,

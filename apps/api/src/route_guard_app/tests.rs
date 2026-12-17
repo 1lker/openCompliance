@@ -1553,6 +1553,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     // Serves published Trust Center documents and, when enabled, the read-only subprocessor list
     // to anonymous visitors without a session.
     ("GET", "/public/trust-center/{slug}"),
+    // Public embeds read only the published document list, without credentials.
+    ("GET", "/public/trust-center/{slug}/entries"),
     // Serves a published Trust Center document attachment to anonymous visitors while published.
     ("GET", "/public/trust-center/{slug}/documents/{id}/download"),
     // Serves the favicon an operator set for the public Trust Center page, or the icon made from
