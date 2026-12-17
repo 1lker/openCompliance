@@ -54715,8 +54715,27 @@
           "platform"
         ],
         "operationId": "listCompanyRequests",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Cursor from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Next-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Cursor for the next page, omitted on the last page"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -54727,6 +54746,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid cursor"
           },
           "401": {
             "description": "A platform key is required",
@@ -75722,6 +75744,105 @@
                 }
               }
             }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/signup": {
+      "get": {
+        "tags": [
+          "platform::signup"
+        ],
+        "operationId": "companySignupPolicy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySignupPolicy"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Registration disabled"
+          },
+          "429": {
+            "description": "Request limit reached"
+          }
+        },
+        "x-required-capability": "public"
+      },
+      "post": {
+        "tags": [
+          "platform::signup"
+        ],
+        "operationId": "submitCompanySignup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanySignup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Check your email"
+          },
+          "400": {
+            "description": "Invalid contact information"
+          },
+          "403": {
+            "description": "Incorrect origin"
+          },
+          "404": {
+            "description": "Registration disabled"
+          },
+          "429": {
+            "description": "Request limit reached"
+          },
+          "500": {
+            "description": "Delivery unavailable"
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/signup/confirm": {
+      "post": {
+        "tags": [
+          "platform::signup"
+        ],
+        "operationId": "confirmCompanySignup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Confirmation received"
+          },
+          "400": {
+            "description": "Invalid, expired or consumed link"
+          },
+          "403": {
+            "description": "Incorrect origin"
+          },
+          "404": {
+            "description": "Registration disabled"
+          },
+          "429": {
+            "description": "Request limit reached"
           }
         },
         "x-required-capability": "public"
@@ -106616,6 +106737,18 @@
         },
         "additionalProperties": false
       },
+      "CompanyConfirmation": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CompanyRequest": {
         "type": "object",
         "required": [
@@ -106623,6 +106756,7 @@
           "company",
           "administrator",
           "email",
+          "possibleDuplicate",
           "expiresAt"
         ],
         "properties": {
@@ -106631,6 +106765,13 @@
           },
           "company": {
             "type": "string"
+          },
+          "confirmedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "email": {
             "type": "string"
@@ -106641,6 +106782,41 @@
           },
           "id": {
             "type": "string"
+          },
+          "possibleDuplicate": {
+            "type": "boolean",
+            "description": "Another pending request or a signed-in administrator uses this address."
+          }
+        }
+      },
+      "CompanySignup": {
+        "type": "object",
+        "required": [
+          "company",
+          "name",
+          "email"
+        ],
+        "properties": {
+          "company": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompanySignupPolicy": {
+        "type": "object",
+        "required": [
+          "approvalRequired"
+        ],
+        "properties": {
+          "approvalRequired": {
+            "type": "boolean"
           }
         }
       },
