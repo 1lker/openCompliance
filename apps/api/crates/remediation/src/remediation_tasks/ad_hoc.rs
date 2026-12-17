@@ -320,7 +320,8 @@ pub async fn create(
     let fields = fields(&mut tx, &member, &input).await?;
     if let Some(id) = replay(&mut tx, &member, &request_id, &fields).await? {
         let task = task(&mut tx, &member, id).await?;
-        open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version).await?;
+        open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version)
+            .await?;
         tx.commit().await.map_err(database_unavailable)?;
         return Ok((StatusCode::OK, Json(task)));
     }
@@ -359,7 +360,8 @@ pub async fn create(
         ),
     };
     let task = task(&mut tx, &member, id).await?;
-    open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version).await?;
+    open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version)
+        .await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok((status, Json(task)))
 }
@@ -480,7 +482,8 @@ pub async fn update(
         record_event(&mut tx, &member, "ad_hoc_task_recorded").await?;
     }
     let task = task(&mut tx, &member, id).await?;
-    open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version).await?;
+    open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version)
+        .await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(task))
 }
@@ -568,7 +571,8 @@ pub async fn complete(
     let note = optional_text(input.note.as_deref(), TEXT_MAX)?;
     complete_owned(&mut tx, &member, id, note).await?;
     let task = task(&mut tx, &member, id).await?;
-    open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version).await?;
+    open_compliance_core::route_guard::record_writes::finish(&mut tx, &task.id, task.version)
+        .await?;
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(task))
 }

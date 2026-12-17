@@ -263,7 +263,12 @@ pub async fn retire(
     };
 
     let control = read_current_control(&mut tx, &member, id, due_soon).await?;
-    open_compliance_core::route_guard::record_writes::finish(&mut tx, &control.id, control.revision).await?;
+    open_compliance_core::route_guard::record_writes::finish(
+        &mut tx,
+        &control.id,
+        control.revision,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,

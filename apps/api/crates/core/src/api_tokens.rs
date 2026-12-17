@@ -85,7 +85,6 @@ pub enum Scope {
     WritePolicies,
     WriteVendors,
     WriteTasks,
-
 }
 
 /// Every scope, least first.
@@ -107,7 +106,6 @@ pub const SCOPES: [Scope; 17] = [
     Scope::WritePolicies,
     Scope::WriteVendors,
     Scope::WriteTasks,
-
 ];
 
 impl Scope {
@@ -116,11 +114,19 @@ impl Scope {
     pub fn grantable_by(self, member: &Member) -> bool {
         match self {
             Self::CreateEvidence => route_guard::OWN_CONTROLS.admits(member),
-            Self::WriteControls => route_guard::MANAGE_PROGRAM.admits(member) && route_guard::OWN_CONTROLS.admits(member),
-            Self::WriteTasks => route_guard::MANAGE_PROGRAM.admits(member) && route_guard::ASSIGNED_WORK.admits(member),
-            Self::WriteRisks | Self::WritePolicies | Self::WriteVendors | Self::RecordChanges | Self::ExportAuditHandoff => {
+            Self::WriteControls => {
                 route_guard::MANAGE_PROGRAM.admits(member)
+                    && route_guard::OWN_CONTROLS.admits(member)
             }
+            Self::WriteTasks => {
+                route_guard::MANAGE_PROGRAM.admits(member)
+                    && route_guard::ASSIGNED_WORK.admits(member)
+            }
+            Self::WriteRisks
+            | Self::WritePolicies
+            | Self::WriteVendors
+            | Self::RecordChanges
+            | Self::ExportAuditHandoff => route_guard::MANAGE_PROGRAM.admits(member),
             Self::ReadRecords | Self::RunConnectorCheck | Self::Scim | Self::RotateToken => {
                 route_guard::ADMINISTER.admits(member)
             }

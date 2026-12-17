@@ -88,7 +88,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("scim_sync", "SCIM directory change"),
     ("scim_contact_changed", "SCIM contact email changed"),
     ("scim_mapping_changed", "SCIM group mapping changed"),
-    ("api_token_record_written", "Record changed with an API token"),
+    (
+        "api_token_record_written",
+        "Record changed with an API token",
+    ),
     ("api_token_revoked", "API token revoked"),
     ("api_token_refused", "API token refused"),
     (

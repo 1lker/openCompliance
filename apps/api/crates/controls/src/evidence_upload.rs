@@ -33,8 +33,7 @@ use crate::{
         retirement::require_not_retired,
         revisions::{current_revision, require_control},
     },
-    
-    errors::{self, conflict, database_unavailable, invalid},
+    errors::{conflict, database_unavailable, invalid},
     evidence_documents::{
         self, Classification, NewDocumentFields, OwnerCheck, Staged, TITLE_LIMIT, Upload,
         settings::DocumentLimits,

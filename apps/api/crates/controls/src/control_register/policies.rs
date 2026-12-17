@@ -767,10 +767,15 @@ pub async fn create(
     // belongs to; any other policy, and a template nobody eligible stands behind, to its drafter.
     let mut owner = open_compliance_core::route_guard::record_writes::policy_owner();
     if let Some(id) = owner.as_deref() {
-        governance::require_owner(&mut tx, &member.workspace_id, id).await
-            .map_err(|error| if error.is_not_found() {
-                errors::invalid_code(ErrorCode::InvalidPolicyOwner)
-            } else { error })?;
+        governance::require_owner(&mut tx, &member.workspace_id, id)
+            .await
+            .map_err(|error| {
+                if error.is_not_found() {
+                    errors::invalid_code(ErrorCode::InvalidPolicyOwner)
+                } else {
+                    error
+                }
+            })?;
     }
     if let Some(start) = &input.template {
         let shipped = policy_templates::find(&start.id)?.ok_or_else(invalid)?;
@@ -790,7 +795,12 @@ pub async fn create(
         owner.as_deref(),
     )
     .await?;
-    open_compliance_core::route_guard::record_writes::finish(&mut tx, &revision.policy_id, revision.revision).await?;
+    open_compliance_core::route_guard::record_writes::finish(
+        &mut tx,
+        &revision.policy_id,
+        revision.revision,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
@@ -1082,7 +1092,12 @@ pub async fn revise(
             .await?,
         )
     };
-    open_compliance_core::route_guard::record_writes::finish(&mut tx, &revision.policy_id, revision.revision).await?;
+    open_compliance_core::route_guard::record_writes::finish(
+        &mut tx,
+        &revision.policy_id,
+        revision.revision,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,

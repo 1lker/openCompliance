@@ -244,7 +244,12 @@ pub async fn submit(
         StatusCode::CREATED
     };
     let revision = revision(&mut tx, &member, id, number).await?;
-    open_compliance_core::route_guard::record_writes::finish(&mut tx, &revision.policy_id, revision.revision).await?;
+    open_compliance_core::route_guard::record_writes::finish(
+        &mut tx,
+        &revision.policy_id,
+        revision.revision,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,

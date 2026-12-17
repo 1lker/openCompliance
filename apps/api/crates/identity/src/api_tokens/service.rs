@@ -19,7 +19,9 @@ pub(super) async fn register(
             let has = |scope| input.scopes.contains(&scope);
             match g.capability {
                 Capability::Contribution => {
-                    has(Scope::WriteControls) || has(Scope::WriteTasks) || has(Scope::UploadEvidence)
+                    has(Scope::WriteControls)
+                        || has(Scope::WriteTasks)
+                        || has(Scope::UploadEvidence)
                         || has(Scope::ReadRecords)
                         || has(Scope::CreateEvidence)
                         || has(Scope::ExportAuditHandoff)
@@ -32,7 +34,6 @@ pub(super) async fn register(
                         || has(Scope::WritePolicies)
                         || has(Scope::WriteVendors)
                         || has(Scope::WriteTasks)
-
                         || has(Scope::ExportAuditHandoff)
                         || has(Scope::CreateEvidence)
                 }

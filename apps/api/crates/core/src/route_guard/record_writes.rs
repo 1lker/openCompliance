@@ -48,16 +48,26 @@ pub fn policy_owner() -> Option<String> {
 // Called after access::guard has checked the live role and locked the policy.
 // A separate SELECT after the lock sees the previous writer's commit.
 pub(crate) async fn begin(conn: &mut PgConnection) -> Result<(), AppError> {
-    let Ok(write) = WRITE.try_with(Arc::clone) else { return Ok(()) };
+    let Ok(write) = WRITE.try_with(Arc::clone) else {
+        return Ok(());
+    };
     let token = &write.token;
     sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))")
-        .bind(&write.key).bind(token.principal_id())
-        .execute(&mut *conn).await.map_err(db)?;
+        .bind(&write.key)
+        .bind(token.principal_id())
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
     let saved: Option<(Vec<u8>, String, i32)> = sqlx::query_as(
         "SELECT request_digest, record_id, version FROM api_token_record_writes
-         WHERE workspace_id=$1 AND api_token_id=$2 AND idempotency_key=$3")
-        .bind(&token.workspace_id).bind(token.principal_id()).bind(&write.key)
-        .fetch_optional(conn).await.map_err(db)?;
+         WHERE workspace_id=$1 AND api_token_id=$2 AND idempotency_key=$3",
+    )
+    .bind(&token.workspace_id)
+    .bind(token.principal_id())
+    .bind(&write.key)
+    .fetch_optional(conn)
+    .await
+    .map_err(db)?;
     if let Some((digest, id, version)) = saved {
         if digest == write.digest {
             // Short-circuit the browser handler. Only the outer token route
@@ -72,16 +82,36 @@ pub(crate) async fn begin(conn: &mut PgConnection) -> Result<(), AppError> {
 /// Called immediately before the browser transaction commits. Session and MCP
 /// calls have no token write context and perform no additional database work.
 pub async fn finish(conn: &mut PgConnection, id: &str, version: i32) -> Result<(), AppError> {
-    let Ok(write) = WRITE.try_with(Arc::clone) else { return Ok(()) };
+    let Ok(write) = WRITE.try_with(Arc::clone) else {
+        return Ok(());
+    };
     let token = &write.token;
-    sqlx::query("INSERT INTO api_token_record_writes
+    sqlx::query(
+        "INSERT INTO api_token_record_writes
          (workspace_id,api_token_id,idempotency_key,request_digest,record_id,version)
-         VALUES ($1,$2,$3,$4,$5,$6)")
-        .bind(&token.workspace_id).bind(token.principal_id()).bind(&write.key)
-        .bind(write.digest.as_slice()).bind(id).bind(version)
-        .execute(&mut *conn).await.map_err(db)?;
-    api_tokens::event(conn, token, "api_token_record_written").await.map_err(db)?;
-    write.result.set((RecordWriteReceipt { id: id.to_owned(), version }, false))
+         VALUES ($1,$2,$3,$4,$5,$6)",
+    )
+    .bind(&token.workspace_id)
+    .bind(token.principal_id())
+    .bind(&write.key)
+    .bind(write.digest.as_slice())
+    .bind(id)
+    .bind(version)
+    .execute(&mut *conn)
+    .await
+    .map_err(db)?;
+    api_tokens::event(conn, token, "api_token_record_written")
+        .await
+        .map_err(db)?;
+    write
+        .result
+        .set((
+            RecordWriteReceipt {
+                id: id.to_owned(),
+                version,
+            },
+            false,
+        ))
         .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))
 }
 
@@ -93,9 +123,7 @@ struct Call {
 }
 
 impl Call {
-    async fn send(
-        self, scope: Scope, path: String, mut body: Value,
-    ) -> Result<Response, AppError> {
+    async fn send(self, scope: Scope, path: String, mut body: Value) -> Result<Response, AppError> {
         let (tx, token) = api_tokens::guard(&self.state, &self.headers).await?;
         if !token.scopes.contains(&scope) {
             return Err(api_tokens::refuse_out_of_scope(tx, &token).await);
@@ -108,17 +136,35 @@ impl Call {
         let policy_owner = if path == "/program/policies" {
             let owner = fields.remove("ownerMemberId").filter(|v| !v.is_null());
             if token.service_account_id.is_some() {
-                Some(owner.as_ref().and_then(Value::as_str).filter(|s| valid_id(s))
-                    .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidPolicyOwner))?.to_owned())
+                Some(
+                    owner
+                        .as_ref()
+                        .and_then(Value::as_str)
+                        .filter(|s| valid_id(s))
+                        .ok_or_else(|| errors::invalid_code(ErrorCode::InvalidPolicyOwner))?
+                        .to_owned(),
+                )
             } else if owner.is_some() {
                 return Err(errors::invalid_code(ErrorCode::InvalidPolicyOwner));
-            } else { None }
-        } else { None };
+            } else {
+                None
+            }
+        } else {
+            None
+        };
         let path = if path.ends_with("/submit") {
-            let revision = fields.remove("expectedVersion").and_then(|v| v.as_i64())
-                .filter(|n| *n > 0).ok_or_else(errors::invalid)?;
-            format!("{}/revisions/{revision}/submit", path.trim_end_matches("/submit"))
-        } else { path };
+            let revision = fields
+                .remove("expectedVersion")
+                .and_then(|v| v.as_i64())
+                .filter(|n| *n > 0)
+                .ok_or_else(errors::invalid)?;
+            format!(
+                "{}/revisions/{revision}/submit",
+                path.trim_end_matches("/submit")
+            )
+        } else {
+            path
+        };
         let task = scope == Scope::WriteTasks;
         let edit_task = task && path != "/work-items/ad-hoc" && !path.ends_with("/complete");
         if !task && let Some(version) = fields.remove("expectedVersion") {
@@ -127,21 +173,49 @@ impl Call {
         if !task || path == "/work-items/ad-hoc" {
             // Separate the browser's member-scoped request namespace from
             // caller-supplied keys, even for two tokens issued by one member.
-            fields.insert("requestId".into(), json!(crate::access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?));
+            fields.insert(
+                "requestId".into(),
+                json!(
+                    crate::access::random_token()
+                        .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?
+                ),
+            );
         }
         fields.insert("workspaceId".into(), json!(token.workspace_id));
         fields.insert("memberId".into(), json!(token.actor_id));
 
-        let write = Arc::new(Write {token, key, digest, policy_owner, result: OnceLock::new()});
+        let write = Arc::new(Write {
+            token,
+            key,
+            digest,
+            policy_owner,
+            result: OnceLock::new(),
+        });
         let mut auth = HeaderMap::new();
-        auth.insert(header::AUTHORIZATION, self.headers[header::AUTHORIZATION].clone());
+        auth.insert(
+            header::AUTHORIZATION,
+            self.headers[header::AUTHORIZATION].clone(),
+        );
         let method = if edit_task { Method::PUT } else { Method::POST };
-        let call = self.internal.dispatch(method, &path, Some(&body), &self.extensions, Some(self.state.access.origin()));
-        let response = WRITE.scope(write.clone(), api_tokens::DELEGATED.scope((auth, scope), call)).await?;
+        let call = self.internal.dispatch(
+            method,
+            &path,
+            Some(&body),
+            &self.extensions,
+            Some(self.state.access.origin()),
+        );
+        let response = WRITE
+            .scope(
+                write.clone(),
+                api_tokens::DELEGATED.scope((auth, scope), call),
+            )
+            .await?;
         match write.result.get() {
             Some((receipt, true)) => Ok(Json(receipt.clone()).into_response()),
             _ if !response.status().is_success() => Ok(response),
-            Some((receipt, false)) => Ok((response.status(), Json(receipt.clone())).into_response()),
+            Some((receipt, false)) => {
+                Ok((response.status(), Json(receipt.clone())).into_response())
+            }
             None => Err(AppError::internal(ErrorCode::AccessUnavailable)),
         }
     }
@@ -316,8 +390,7 @@ input!(TokenReason {
 input!(TokenSubmitPolicy {
     expected_version: i32,
 });
-input!(TokenRetirePolicy {
-});
+input!(TokenRetirePolicy {});
 input!(TokenStartVendor {
     expected_version: i32,
 });
@@ -364,22 +437,146 @@ macro_rules! write {
     };
 }
 
-write!(create_control, "createTokenControl", post, "/api/v1/controls", WriteControls, TokenCreateControl, "/controls");
-write!(update_control, "updateTokenControl", put, "/api/v1/controls/{id}", WriteControls, TokenUpdateControl, "/controls/{}/revisions", id, "id");
-write!(retire_control, "retireTokenControl", post, "/api/v1/controls/{id}/retire", WriteControls, TokenRetireControl, "/controls/{}/retire", id, "id");
-write!(create_risk, "createTokenRisk", post, "/api/v1/risks", WriteRisks, TokenCreateRisk, "/program/risks");
-write!(update_risk, "updateTokenRisk", put, "/api/v1/risks/{id}", WriteRisks, TokenUpdateRisk, "/program/risks/{}/revisions", id, "id");
-write!(close_risk, "closeTokenRisk", post, "/api/v1/risks/{id}/close", WriteRisks, TokenReason, "/program/risks/{}/close", id, "id");
-write!(reopen_risk, "reopenTokenRisk", post, "/api/v1/risks/{id}/reopen", WriteRisks, TokenReason, "/program/risks/{}/reopen", id, "id");
-write!(create_policy, "createTokenPolicy", post, "/api/v1/policies", WritePolicies, TokenCreatePolicy, "/program/policies");
-write!(update_policy, "updateTokenPolicy", put, "/api/v1/policies/{id}", WritePolicies, TokenUpdatePolicy, "/program/policies/{}/revisions", id, "id");
-write!(submit_policy, "submitTokenPolicy", post, "/api/v1/policies/{id}/submit", WritePolicies, TokenSubmitPolicy, "/program/policies/{}/submit", id, "id");
-write!(retire_policy, "retireTokenPolicy", post, "/api/v1/policies/{id}/retire", WritePolicies, TokenRetirePolicy, "/program/policies/{}/retire", id, "id");
-write!(create_vendor, "createTokenVendor", post, "/api/v1/vendors", WriteVendors, TokenCreateVendor, "/vendors");
-write!(update_vendor, "updateTokenVendor", put, "/api/v1/vendors/{id}", WriteVendors, TokenUpdateVendor, "/vendors/{}/revisions", id, "id");
-write!(use_vendor, "useTokenVendor", post, "/api/v1/vendors/{id}/use", WriteVendors, TokenStartVendor, "/vendors/{}/use", id, "id");
-write!(offboarding_vendor, "offboardingTokenVendor", post, "/api/v1/vendors/{id}/offboarding", WriteVendors, TokenOffboardVendor, "/vendors/{}/offboarding", id, "id");
-write!(reopen_vendor, "reopenTokenVendor", post, "/api/v1/vendors/{id}/reopen", WriteVendors, TokenReason, "/vendors/{}/reopen", id, "id");
-write!(create_task, "createTokenTask", post, "/api/v1/tasks", WriteTasks, TokenCreateTask, "/work-items/ad-hoc");
-write!(update_task, "updateTokenTask", put, "/api/v1/tasks/{id}", WriteTasks, TokenUpdateTask, "/work-items/ad-hoc/{}", id, "id");
-write!(complete_task, "completeTokenTask", post, "/api/v1/tasks/{id}/complete", WriteTasks, TokenCompleteTask, "/work-items/ad-hoc/{}/complete", id, "id");
+write!(
+    create_control,
+    "createTokenControl",
+    post, "/api/v1/controls", WriteControls, TokenCreateControl, "/controls"
+);
+write!(
+    update_control,
+    "updateTokenControl",
+    put,
+    "/api/v1/controls/{id}",
+    WriteControls,
+    TokenUpdateControl,
+    "/controls/{}/revisions",
+    id,
+    "id"
+);
+write!(
+    retire_control,
+    "retireTokenControl",
+    post,
+    "/api/v1/controls/{id}/retire",
+    WriteControls,
+    TokenRetireControl,
+    "/controls/{}/retire",
+    id,
+    "id"
+);
+write!(
+    create_risk,
+    "createTokenRisk",
+    post, "/api/v1/risks", WriteRisks, TokenCreateRisk, "/program/risks"
+);
+write!(
+    update_risk,
+    "updateTokenRisk",
+    put, "/api/v1/risks/{id}", WriteRisks, TokenUpdateRisk, "/program/risks/{}/revisions", id, "id"
+);
+write!(
+    close_risk,
+    "closeTokenRisk",
+    post, "/api/v1/risks/{id}/close", WriteRisks, TokenReason, "/program/risks/{}/close", id, "id"
+);
+write!(
+    reopen_risk,
+    "reopenTokenRisk",
+    post,
+    "/api/v1/risks/{id}/reopen",
+    WriteRisks,
+    TokenReason,
+    "/program/risks/{}/reopen",
+    id,
+    "id"
+);
+write!(
+    create_policy,
+    "createTokenPolicy",
+    post, "/api/v1/policies", WritePolicies, TokenCreatePolicy, "/program/policies"
+);
+write!(
+    update_policy,
+    "updateTokenPolicy",
+    put,
+    "/api/v1/policies/{id}",
+    WritePolicies,
+    TokenUpdatePolicy,
+    "/program/policies/{}/revisions",
+    id,
+    "id"
+);
+write!(
+    submit_policy,
+    "submitTokenPolicy",
+    post,
+    "/api/v1/policies/{id}/submit",
+    WritePolicies,
+    TokenSubmitPolicy,
+    "/program/policies/{}/submit",
+    id,
+    "id"
+);
+write!(
+    retire_policy,
+    "retireTokenPolicy",
+    post,
+    "/api/v1/policies/{id}/retire",
+    WritePolicies,
+    TokenRetirePolicy,
+    "/program/policies/{}/retire",
+    id,
+    "id"
+);
+write!(
+    create_vendor,
+    "createTokenVendor",
+    post, "/api/v1/vendors", WriteVendors, TokenCreateVendor, "/vendors"
+);
+write!(
+    update_vendor,
+    "updateTokenVendor",
+    put, "/api/v1/vendors/{id}", WriteVendors, TokenUpdateVendor, "/vendors/{}/revisions", id, "id"
+);
+write!(
+    use_vendor,
+    "useTokenVendor",
+    post, "/api/v1/vendors/{id}/use", WriteVendors, TokenStartVendor, "/vendors/{}/use", id, "id"
+);
+write!(
+    offboarding_vendor,
+    "offboardingTokenVendor",
+    post,
+    "/api/v1/vendors/{id}/offboarding",
+    WriteVendors,
+    TokenOffboardVendor,
+    "/vendors/{}/offboarding",
+    id,
+    "id"
+);
+write!(
+    reopen_vendor,
+    "reopenTokenVendor",
+    post, "/api/v1/vendors/{id}/reopen", WriteVendors, TokenReason, "/vendors/{}/reopen", id, "id"
+);
+write!(
+    create_task,
+    "createTokenTask",
+    post, "/api/v1/tasks", WriteTasks, TokenCreateTask, "/work-items/ad-hoc"
+);
+write!(
+    update_task,
+    "updateTokenTask",
+    put, "/api/v1/tasks/{id}", WriteTasks, TokenUpdateTask, "/work-items/ad-hoc/{}", id, "id"
+);
+write!(
+    complete_task,
+    "completeTokenTask",
+    post,
+    "/api/v1/tasks/{id}/complete",
+    WriteTasks,
+    TokenCompleteTask,
+    "/work-items/ad-hoc/{}/complete",
+    id,
+    "id"
+);

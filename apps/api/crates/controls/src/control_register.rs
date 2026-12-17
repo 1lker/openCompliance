@@ -1255,7 +1255,12 @@ async fn finish_write(
     if &control.definition != expected {
         return Err(conflict(ErrorCode::RequestIdReused));
     }
-    open_compliance_core::route_guard::record_writes::finish(&mut tx, &control.id, control.revision).await?;
+    open_compliance_core::route_guard::record_writes::finish(
+        &mut tx,
+        &control.id,
+        control.revision,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
