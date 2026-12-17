@@ -31,6 +31,19 @@ jobs:
           scripts/build-demo-pack.sh 0.0.0-pr
           cmp "$RUNNER_TEMP/first.sha256" dist/open-compliance-demo-pack-0.0.0-pr.tar.zst.sha256
           du -sh demo-content
+      - name: Check the demo image layer
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/demo-image/demo-pack"
+          docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
+            -v "$PWD/dist:/dist:ro" -v "$RUNNER_TEMP/demo-image:/image" \
+            mirror.gcr.io/library/python:3.14.0-bookworm@sha256:ec171bc30122c014f83f7756fe21c4ab26d33e7c4610a63a18da2728f9ed33f8 \
+            python3 -c 'import tarfile; tarfile.open("/dist/open-compliance-demo-pack-0.0.0-pr.tar.zst", "r:zst").extractall("/image/demo-pack", filter="data")'
+          docker build --file deploy/docker/demo/Dockerfile \
+            --build-arg RELEASE_IMAGE=ghcr.io/1lker/opencompliance:0.1.2 \
+            --tag demo-image-check "$RUNNER_TEMP/demo-image"
+          docker image inspect demo-image-check --format '{{range .Config.Env}}{{println .}}{{end}}' | \
+            grep -Fx 'OPEN_COMPLIANCE_DEMO_PACK_DIRECTORY=/opt/open-compliance-demo-pack'
       - name: Keep the rendered pack
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
