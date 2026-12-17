@@ -349,6 +349,52 @@ async fn an_assistant_reads_what_its_member_reads_and_every_call_is_recorded() {
             .all(|(member, _)| member == "participant")
     );
 
+    // A member revokes only their own token; a revoked token is refused.
+    let path = format!("{TOKENS}/{participant_token}/revoke");
+    let foreign = send(
+        &app,
+        Method::POST,
+        &path,
+        Credentials::Session(&manager),
+        None,
+    )
+    .await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
+    let revoked = send(
+        &app,
+        Method::POST,
+        &path,
+        Credentials::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
+    assert_eq!(revoked.body["token"]["state"], "revoked");
+    let refused = rpc(&app, &participants, 5, "ping", json!({})).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(refused.error(), "api_token_revoked");
+
+    // The member's own list shows only their tokens; the administrators' register shows them all.
+    let own = send(
+        &app,
+        Method::GET,
+        ACCESS,
+        Credentials::Session(&manager),
+        None,
+    )
+    .await;
+    assert_eq!(own.body["tokens"].as_array().unwrap().len(), 1);
+    let register = send(
+        &app,
+        Method::GET,
+        "/api/api-tokens",
+        Credentials::Session(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(register.body["tokens"].as_array().unwrap().len(), 2);
+
+    let (_, participants) = token(&app, &participant, "registers").await;
     // Each new read must still go through the browser guard. Participants can read
     // changes and testers can read findings, so use the opposite role in those rows.
     let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
@@ -557,51 +603,6 @@ async fn an_assistant_reads_what_its_member_reads_and_every_call_is_recorded() {
             call(&app, key, "get_member", json!({"id": "absent"})).await
         );
     }
-
-    // A member revokes only their own token; a revoked token is refused.
-    let path = format!("{TOKENS}/{participant_token}/revoke");
-    let foreign = send(
-        &app,
-        Method::POST,
-        &path,
-        Credentials::Session(&manager),
-        None,
-    )
-    .await;
-    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
-    let revoked = send(
-        &app,
-        Method::POST,
-        &path,
-        Credentials::Session(&participant),
-        None,
-    )
-    .await;
-    assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
-    assert_eq!(revoked.body["token"]["state"], "revoked");
-    let refused = rpc(&app, &participants, 5, "ping", json!({})).await;
-    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
-    assert_eq!(refused.error(), "api_token_revoked");
-
-    // The member's own list shows only their tokens; the administrators' register shows them all.
-    let own = send(
-        &app,
-        Method::GET,
-        ACCESS,
-        Credentials::Session(&manager),
-        None,
-    )
-    .await;
-    assert_eq!(own.body["tokens"].as_array().unwrap().len(), 1);
-    let register = send(
-        &app,
-        Method::GET,
-        "/api/api-tokens",
-        Credentials::Session(&admin),
-        None,
-    )
-    .await;
-    assert_eq!(register.body["tokens"].as_array().unwrap().len(), 2);
 }
 
 #[tokio::test]
