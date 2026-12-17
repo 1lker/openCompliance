@@ -646,37 +646,71 @@ impl GitLabClient {
         Ok(GitLabProject::from(raw))
     }
 
-    /// Lists all direct, inherited, and invited members of a project viewable by the token
-    /// (`GET /api/v4/projects/:id/members/all`,
-    /// `https://docs.gitlab.com/api/members/#list-all-members-of-a-group-or-project-including-inherited-and-invited-members`).
-    /// Used to verify retrospective approver identities against identities the connector read for
-    /// that project.
-    pub(crate) async fn list_project_members(
+    /// Direct and inherited project members, including members from invited groups.
+    /// https://docs.gitlab.com/api/project_members/
+    async fn project_members<T: DeserializeOwned>(
         &self,
         token: &AccessToken,
         project_id: i64,
         deadline: Option<Instant>,
-    ) -> Listing<GitLabActor> {
+    ) -> Listing<T> {
         if project_id <= 0 {
             return Listing {
                 items: Vec::new(),
                 error: Some(SourceError::ProjectUnreachable),
             };
         }
-        let id = project_id.to_string();
-        let raw: Listing<RawUserBasic> = self
-            .get_paginated(
-                token,
-                &["projects", &id, "members", "all"],
-                &[],
-                EndpointKind::Project,
-                deadline,
-            )
-            .await;
+        self.get_paginated(
+            token,
+            &["projects", &project_id.to_string(), "members", "all"],
+            &[],
+            EndpointKind::Project,
+            deadline,
+        )
+        .await
+    }
+
+    /// Retrospective approvals still need identities that have since been blocked.
+    pub(crate) async fn list_project_members(
+        &self,
+        token: &AccessToken,
+        project_id: i64,
+        deadline: Option<Instant>,
+    ) -> Listing<GitLabActor> {
+        let raw: Listing<RawUserBasic> = self.project_members(token, project_id, deadline).await;
         Listing {
             items: raw.items.into_iter().map(GitLabActor::from).collect(),
             error: raw.error,
         }
+    }
+
+    /// Only an active user can supply current access. Require state on every row
+    /// and reject partial pages before filtering the complete membership list.
+    pub(crate) async fn active_project_members(
+        &self,
+        token: &AccessToken,
+        project_id: i64,
+        deadline: Instant,
+    ) -> Option<Vec<GitLabActor>> {
+        #[derive(Deserialize)]
+        struct Member {
+            state: String,
+            #[serde(flatten)]
+            user: RawUserBasic,
+        }
+        let raw: Listing<Member> = self
+            .project_members(token, project_id, Some(deadline))
+            .await;
+        if raw.error.is_some() {
+            return None;
+        }
+        Some(
+            raw.items
+                .into_iter()
+                .filter(|member| member.state == "active")
+                .map(|member| GitLabActor::from(member.user))
+                .collect(),
+        )
     }
 
     /// Reads the IID of the most recently updated merge request in any state on `project_id`

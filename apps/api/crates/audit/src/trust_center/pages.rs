@@ -363,6 +363,21 @@ fn content(payload: &PublicTrustCenter) -> String {
         }
         out.push_str("</ul></section>");
     }
+    if !payload.commitments.is_empty() {
+        out.push_str("<section><h2>Security commitments</h2>");
+        for commitment in &payload.commitments {
+            let _ = write!(out, "<h3>{}</h3>", escape(&commitment.title));
+            for paragraph in commitment
+                .description
+                .split('\n')
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+            {
+                let _ = write!(out, "<p>{}</p>", escape(paragraph));
+            }
+        }
+        out.push_str("</section>");
+    }
     if !payload.faqs.is_empty() {
         out.push_str("<section><h2>Questions and answers</h2>");
         for faq in &payload.faqs {
@@ -756,6 +771,7 @@ mod tests {
             favicon_url: None,
             logo_url: None,
             faqs: Vec::new(),
+            commitments: Vec::new(),
         }
     }
 

@@ -7,7 +7,7 @@ use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, Pub
 use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes, OWN_CONTROLS};
 
 use crate::{
-    ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members,
+    ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members, my_name,
     oidc_routes, saml, website_profile, workspace_brand, workspace_name,
 };
 use crate::{embedding, scim};
@@ -125,6 +125,11 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/me/language",
             route_guard::put(Members(ANY_MEMBER), language_settings::set_mine)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
+            "/me/name",
+            route_guard::put(Members(ANY_MEMBER), my_name::set_mine)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(

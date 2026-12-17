@@ -11,7 +11,7 @@ import {
   namedTargets,
   type NamedTarget,
 } from "../activity/eventLabels";
-import { DEFAULT_ACTIVITY_FILTERS, type ActivityQueryFilters, type ActivityRecordType } from "../activity/filters";
+import type { ActivityRecordType } from "../activity/filters";
 import { primaryRecordFilterTarget, recordLinkFor } from "../activity/recordLinks";
 import {
   ActivityScopeError,
@@ -19,9 +19,9 @@ import {
   reviewerEventKinds,
   type ActivityEvent,
 } from "../activity/transport";
-import { activityKeys } from "../activity/useWorkspaceActivity";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { useExampleRoster } from "../example-roles/useExampleRoster";
+import { HOME_ACTIVITY_FILTERS, homeRecentActivityKey } from "./recentActivityQuery";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
@@ -41,9 +41,6 @@ import { ActionLink } from "../ui/layout/ActionLink";
 const t = i18n.getFixedT(null, "shell-home");
 
 const HEADING_ID = "recent-activity-heading";
-
-/** Home lists what changed; people signing in is routine and stays in the Activity log. */
-const HOME_ACTIVITY_FILTERS: ActivityQueryFilters = { ...DEFAULT_ACTIVITY_FILTERS, leaveOutKinds: ["signed_in"] };
 
 const RECORD_TYPE_VIEW: Partial<Record<ActivityRecordType, WorkspaceView>> = {
   control: "controls",
@@ -294,7 +291,7 @@ export default function HomeRecentActivity({
   onAccessChange: (error?: ApiError) => void;
 }) {
   const query = useQuery({
-    queryKey: activityKeys.page(access, null, HOME_ACTIVITY_FILTERS),
+    queryKey: homeRecentActivityKey(access),
     queryFn: ({ signal }) => listActivity(access, null, withRequestTimeout(signal), HOME_ACTIVITY_FILTERS),
   });
   const { state: rosterState } = useExampleRoster(true);

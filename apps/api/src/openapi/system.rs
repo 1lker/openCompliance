@@ -7,7 +7,7 @@ use crate::{
     ops_metrics, setup_check, vendors, workspace_activity, workspace_brand, workspace_name,
 };
 use open_compliance_identity::{
-    embedding, language_settings, platform, roles, saml, scim, website_profile,
+    embedding, language_settings, my_name, platform, roles, saml, scim, website_profile,
 };
 
 define_openapi! {
@@ -42,6 +42,7 @@ define_openapi! {
         language_settings::read,
         language_settings::set_mine,
         language_settings::set_default,
+        my_name::set_mine,
         workspace_name::rename,
         website_profile::read,
         workspace_brand::read,

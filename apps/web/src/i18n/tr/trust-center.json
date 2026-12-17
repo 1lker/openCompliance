@@ -515,5 +515,27 @@
       "in_use": "Kullanımda",
       "ended": "Sona erdi"
     }
+  },
+  "commitment": {
+    "title": "Güvenlik taahhütleri",
+    "public": "Herkese açık sayfadaki güvenlik taahhütleri",
+    "add": "Taahhüt ekle",
+    "edit": "Taahhüdü düzenle",
+    "save": "Taahhüdü kaydet",
+    "name": "Başlık",
+    "nameHint": "“Veriler şifreli saklanır” gibi kısa bir ifade.",
+    "description": "Açıklama",
+    "missingName": "Bir başlık girin.",
+    "line": "Başlığı tek satırda tutun.",
+    "missingDescription": "Bir açıklama girin.",
+    "editItem": "{{title}} öğesini düzenle",
+    "actions": "{{title}} için işlemler",
+    "empty": "Henüz taahhüt yok. Verileri nasıl koruduğunuzu birkaç kısa kartla anlatın; ziyaretçiler belge açmadan önce okusun.",
+    "remove": "Bu taahhüt kaldırılsın mı?",
+    "removeHint": "“{{title}}” herkese açık sayfadan kalkar.",
+    "removeAction": "Taahhüdü kaldır",
+    "added": "Taahhüt eklendi",
+    "saved": "Taahhüt kaydedildi",
+    "removed": "Taahhüt kaldırıldı"
   }
 }

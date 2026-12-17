@@ -32,6 +32,8 @@
     "lede": "A name and a few answers are enough to suggest your frameworks.",
     "name": "Company name",
     "nameMissing": "Enter the company's name.",
+    "yourName": "Your name",
+    "yourNameMissing": "Enter your name.",
     "namePlaceholder": "Your company",
     "addLogo": "Add logo",
     "changeLogo": "Change logo",

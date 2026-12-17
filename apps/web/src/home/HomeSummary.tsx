@@ -114,7 +114,7 @@ function ChecksTile({ access, overview }: { access: WorkspaceAccess; overview: O
     <HomeSummaryTile
       label={lead === "failed" ? t("home.failedChecks") : lead === "insufficient_evidence" ? t("shell.insufficientEvidence") : t("home.checks")}
       value={formatCount(count)}
-      unit={t("home.ofTotal", { total: formatCount(overview.total) })}
+      unit={t("home.ofRecordedResults", { total: formatCount(overview.total) })}
       tone={lead === "failed" ? "danger" : "neutral"}
       href={canOpen ? workspaceHref("evidence", lead === "passed" ? {} : { result: lead }) : undefined}
       details={[

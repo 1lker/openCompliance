@@ -11,6 +11,7 @@ import { PageHeader } from "../../ui/PageHeader";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicContactSection } from "./PublicContactSection";
 import { PublicDocumentsSection } from "./PublicDocumentsSection";
+import { PublicCommitmentsSection } from "./PublicCommitmentsSection";
 import { PublicFaqSection } from "./PublicFaqSection";
 import { PublicFrameworksSection } from "./PublicFrameworksSection";
 import { PublicSubprocessorsSection } from "./PublicSubprocessorsSection";
@@ -89,6 +90,7 @@ export function PublicTrustCenterPage({
   const showsSubprocessors = data.subprocessorsEnabled && data.subprocessors.length > 0;
   const nav: PublicNavItem[] = [
     data.frameworks.length > 0 && { href: `#${PUBLIC_SECTIONS.frameworks}`, label: tc("framework.title") },
+    data.commitments.length > 0 && { href: `#${PUBLIC_SECTIONS.security}`, label: t("nav.security") },
     { href: `#${PUBLIC_SECTIONS.documents}`, label: tc("tabs.documents") },
     showsUpdates && { href: `#${PUBLIC_SECTIONS.updates}`, label: t("updates.title") },
     data.faqs.length > 0 && { href: `#${PUBLIC_SECTIONS.questions}`, label: t("nav.questions") },
@@ -157,6 +159,7 @@ export function PublicTrustCenterPage({
       ) : undefined}
     >
       {data.frameworks.length > 0 && <PublicFrameworksSection frameworks={data.frameworks} />}
+      {data.commitments.length > 0 && <PublicCommitmentsSection commitments={data.commitments} />}
 
       <PublicDocumentsSection documents={data.documents} onRequestAccess={setRequesting} />
 
