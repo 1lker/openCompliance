@@ -95155,6 +95155,7 @@
       "AssessmentOptions": {
         "type": "object",
         "required": [
+          "primaryDpias",
           "risks",
           "controls",
           "activities",
@@ -95185,6 +95186,16 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AssessmentOption"
+            }
+          },
+          "primaryDpias": {
+            "type": "object",
+            "description": "Latest version by primary activity. Additional links never start a version chain.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
             }
           },
           "risks": {
@@ -122931,6 +122942,7 @@
           "document_version_retained",
           "domain_already_listed",
           "dpa_reference_required",
+          "dpia_already_exists",
           "dpia_not_required",
           "dpia_override_requires_reason_and_approver",
           "draft_changed",
