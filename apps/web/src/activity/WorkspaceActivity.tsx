@@ -7,7 +7,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { MultiSelector } from "@astryxdesign/core/MultiSelector";
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
 import { Selector } from "@astryxdesign/core/Selector";
-import { proportional, type TableColumn } from "@astryxdesign/core/Table";
+import { pixel, proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -18,6 +18,7 @@ import { SEARCH_DEBOUNCE_MS, TITLE_MAX } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
+import { protoVariant } from "../ui/proto";
 import { formatCount, formatDate, translate } from "../i18n/incidents-actions-registers";
 import { viewerDay } from "../ui/format";
 import {
@@ -593,7 +594,40 @@ export default function WorkspaceActivity({
   };
 
   // One sentence row per event: the action over the record it concerns, with who did it and when at the row's end.
-  const columns: TableColumn<ActivityEvent>[] = [
+  const proto = protoVariant("oc-proto-activity");
+  const columns: TableColumn<ActivityEvent>[] = proto === "a" || proto === "b" ? [
+    ...(proto === "b" ? [{
+      key: "time",
+      header: t("activityWhoWhen"),
+      width: pixel(72),
+      renderCell: (event: ActivityEvent) => <Text type="supporting" color="secondary" hasTabularNumbers><DateText value={event.recordedAt} timeOnly showsRecordedValue /></Text>,
+    }] : []),
+    {
+      key: "event",
+      header: t("activity"),
+      width: proportional(5, { minWidth: 0 }),
+      renderCell: (event: ActivityEvent) => (
+        <InlineRow>
+          <ActivityActionLink
+            event={event}
+            href={activityHref({ ...parsed, peekId: event.id })}
+            isSelected={parsed.peekId === event.id}
+            onOpenPeek={() => openPeek(event.id)}
+          />
+          <ActivityRecordDetails event={event} renderPerson={renderPerson} empty={null} />
+        </InlineRow>
+      ),
+    },
+    {
+      key: "actor",
+      header: t("activityWhoWhen"),
+      width: proportional(2, { minWidth: 0 }),
+      align: "end" as const,
+      renderCell: (event: ActivityEvent) => proto === "b"
+        ? <InlineRow justify="end">{renderActivityActor(event, renderPerson)}</InlineRow>
+        : <ActivityWhoAndWhen event={event} renderPerson={renderPerson} atRowEnd />,
+    },
+  ] : [
     {
       key: "event",
       header: t("activity"),

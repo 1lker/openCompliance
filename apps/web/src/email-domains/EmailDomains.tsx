@@ -14,7 +14,8 @@ import ScheduleDialog, { intervalText } from "../connectors/ScheduleDialog";
 import { DEFAULT_INTERVAL_HOURS } from "../github-schedule/ScheduleDrawer";
 import type { ApiError } from "../shared/apiError";
 import { testHref } from "../test-catalog/display";
-import { DateText } from "../ui/DateText";
+import { DateText, RelativeTime } from "../ui/DateText";
+import { protoVariant } from "../ui/proto";
 import { useActionToast } from "../ui/feedback";
 import { formatCount, formatDateTime } from "../ui/format";
 import {
@@ -167,6 +168,8 @@ function TestsTable({
   onOpen: (domain: string, result: EmailDomainResult) => void;
 }) {
   const { t } = useTranslation("evidence-connectors");
+  const proto = protoVariant("oc-proto-emaildomains");
+  const describe = (row: TestRow) => proto === "b" || !row.result.description ? undefined : <Text type="supporting" color="secondary" maxLines={proto === "a" ? 1 : undefined}>{row.result.description}</Text>;
   const titleLink = (row: TestRow) => (
     <Link
       href={testHref(row.result.ruleId)}
@@ -216,10 +219,11 @@ function TestsTable({
             </TightStack>
             {rowMenu(row)}
           </InlineRow>
-          {row.result.description && <Text type="supporting" color="secondary">{row.result.description}</Text>}
+          {describe(row)}
           <InlineRow justify="between">
             <CheckResultBadge result={row.result.outcome as CheckResult} />
-            {showChecked && (
+            {proto && <Text type="supporting" color="secondary" hasTabularNumbers><RelativeTime value={row.result.checkedAt} isCompact /></Text>}
+            {!proto && showChecked && (
               <Text type="supporting" color="secondary" hasTabularNumbers>
                 <DateText value={row.result.checkedAt} withTime />
               </Text>
@@ -238,7 +242,7 @@ function TestsTable({
         <ItemLines
           lead={titleLink(row)}
           supporting={rowMeta(row)}
-          body={row.result.description ? <Text type="supporting" color="secondary">{row.result.description}</Text> : undefined}
+          body={describe(row)}
         />
       ),
     },
@@ -248,6 +252,13 @@ function TestsTable({
       width: proportional(1, { minWidth: CHECK_RESULT_COLUMN_WIDTH }),
       renderCell: (row) => <CheckResultBadge result={row.result.outcome as CheckResult} />,
     },
+    ...(proto ? [{
+      key: "checked",
+      header: t("providers.common.checked"),
+      width: pixel(104),
+      align: "end" as const,
+      renderCell: (row: TestRow) => <Text type="supporting" color="secondary" hasTabularNumbers><RelativeTime value={row.result.checkedAt} isCompact /></Text>,
+    }] : []),
     {
       key: "actions",
       header: <VisuallyHidden>{t("providers.common.actions")}</VisuallyHidden>,
