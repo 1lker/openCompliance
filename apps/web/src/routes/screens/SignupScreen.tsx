@@ -17,8 +17,11 @@ import { usePublicAppearanceMenu } from "../publicAppearance";
 type Step = "form" | "sent" | "confirm" | "approvedNext" | "expired";
 type Failure = "failed" | "invalid" | "limited" | "confirmFailed";
 
+class PolicyLimit extends Error {}
+
 async function readPolicy(signal: AbortSignal) {
   const response = await fetch("/api/signup", { credentials: "omit", cache: "no-store", signal });
+  if (response.status === 429) throw new PolicyLimit();
   if (!response.ok) throw new Error();
   const data: unknown = await response.json();
   if (!isRecord(data) || typeof data.approvalRequired !== "boolean") throw new Error();
@@ -44,7 +47,7 @@ export default function SignupScreen() {
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const title = policy.isError ? t("unavailable") : t(step);
+  const title = policy.isError ? t(policy.error instanceof PolicyLimit ? "limited" : "unavailable") : t(step);
   useDocumentTitle(title);
 
   useEffect(() => {
@@ -113,6 +116,7 @@ export default function SignupScreen() {
   return (
     <SignInFrame appearanceMenu={appearanceMenu}>
       <Heading level={1} ref={heading} tabIndex={-1} aria-live="polite">{title}</Heading>
+      {policy.error instanceof PolicyLimit && <Text as="p">{t("wait")}</Text>}
       {policy.isPending ? <RegionSkeleton label={title} rows={3} /> : policy.isError ? (
         <Actions>
           <Button variant="primary" label={t("retry")} onClick={() => void policy.refetch()} />

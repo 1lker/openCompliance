@@ -36,11 +36,17 @@ pub struct CompanySignupPolicy {
     approval_required: bool,
 }
 
-#[utoipa::path(get,path="/api/signup",operation_id="companySignupPolicy",responses((status=200,body=CompanySignupPolicy),(status=404,description="Registration disabled")))]
-pub async fn policy(State(state): State<AppState>) -> Json<CompanySignupPolicy> {
-    Json(CompanySignupPolicy {
+#[utoipa::path(get,path="/api/signup",operation_id="companySignupPolicy",responses((status=200,body=CompanySignupPolicy),(status=404,description="Registration disabled"),(status=429,description="Request limit reached")))]
+pub async fn policy(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: PeerAddr,
+    Extension(throttle): Extension<SignInThrottle>,
+) -> Result<Json<CompanySignupPolicy>, AppError> {
+    throttle.admit_signup_policy(throttle.source_ip(peer, &headers))?;
+    Ok(Json(CompanySignupPolicy {
         approval_required: state.access.signup_approval,
-    })
+    }))
 }
 
 #[utoipa::path(post,path="/api/signup",operation_id="submitCompanySignup",request_body=CompanySignup,responses(
@@ -61,7 +67,7 @@ pub async fn submit(
     let email = mailbox(&input.email)?;
     let company = name(&input.company)?;
     let administrator = name(&input.name)?;
-    throttle.admit_signup_email(&email)?;
+    throttle.admit_signup_email(&email, false)?;
     let mailer = mailer.ok_or_else(unavailable)?.0;
     let id = access::random_token().map_err(|_| unavailable())?;
     let token = access::random_token().map_err(|_| unavailable())?;
@@ -117,20 +123,21 @@ pub async fn confirm(
     let digest = access::digest_token(&input.token).ok_or_else(errors::invalid)?;
     // A single update consumes the challenge even on simultaneous submissions. A switch
     // from approval to open must never promote an application that required review.
-    let result = sqlx::query(
+    let mut tx = state.pool.begin().await.map_err(db)?;
+    let email = sqlx::query_scalar::<_, String>(
         "UPDATE company_signup_requests SET verified_at=statement_timestamp(),
         expires_at=statement_timestamp()+interval '24 hours'
         WHERE confirmation_digest=$1 AND verified_at IS NULL AND confirmed_at IS NULL
-        AND expires_at>statement_timestamp() AND requires_approval=$2",
+        AND expires_at>statement_timestamp() AND requires_approval=$2 RETURNING email",
     )
     .bind(digest.as_slice())
     .bind(state.access.signup_approval)
-    .execute(&state.pool)
+    .fetch_optional(&mut *tx)
     .await
-    .map_err(db)?;
-    if result.rows_affected() != 1 {
-        return Err(errors::invalid());
-    }
+    .map_err(db)?
+    .ok_or_else(errors::invalid)?;
+    throttle.admit_signup_email(&email, true)?;
+    tx.commit().await.map_err(db)?;
     Ok(StatusCode::ACCEPTED)
 }
 

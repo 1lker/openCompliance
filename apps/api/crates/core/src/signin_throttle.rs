@@ -432,9 +432,11 @@ where
 struct State {
     sources: BucketTable<IpAddr>,
     platform: BucketTable<IpAddr>,
+    signup_policies: BucketTable<IpAddr>,
     signup_sources: BucketTable<IpAddr>,
     signup_confirmations: BucketTable<IpAddr>,
     signup_domains: BucketTable<String>,
+    confirmation_domains: BucketTable<String>,
     signup_mailboxes: BucketTable<String>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
@@ -494,6 +496,21 @@ impl SignInThrottle {
         resolve_source_ip(peer.0, headers, &self.settings.trusted_proxies)
     }
 
+    pub fn admit_signup_policy(&self, source: IpAddr) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = Duration::from_secs(60);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let bucket = state
+            .signup_policies
+            .bump(canonical_ip(source), window, now);
+        if bucket.failures > 60 {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
     /// Distinct budgets ensure an attacker cannot exhaust confirmations by requesting mail.
     pub fn admit_signup_source(
         &self,
@@ -517,16 +534,28 @@ impl SignInThrottle {
         Ok(())
     }
 
-    pub fn admit_signup_email(&self, email: &str) -> Result<(), crate::AppError> {
+    pub fn admit_signup_email(
+        &self,
+        email: &str,
+        confirmation: bool,
+    ) -> Result<(), crate::AppError> {
         let (_, domain) = email.rsplit_once('@').ok_or_else(crate::errors::invalid)?;
         let now = (self.clock)();
         let window = Duration::from_secs(15 * 60);
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
-        let domain = state.signup_domains.bump(domain.to_owned(), window, now);
+        let domains = if confirmation {
+            &mut state.confirmation_domains
+        } else {
+            &mut state.signup_domains
+        };
+        let domain = domains.bump(domain.to_owned(), window, now);
         if domain.failures > 20 {
             return Err(crate::access::ended::rate_limited_error(
                 domain.remaining_seconds(window, now).unwrap_or(1),
             ));
+        }
+        if confirmation {
+            return Ok(());
         }
         let mailbox = state.signup_mailboxes.bump(email.to_owned(), window, now);
         if mailbox.failures > 3 {
