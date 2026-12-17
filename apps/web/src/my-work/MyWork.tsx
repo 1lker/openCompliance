@@ -1,3 +1,4 @@
+import { SignatureRequests } from "../policies/SignatureRequests";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount, translate } from "../i18n/workspaceAdmin";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -1127,6 +1128,7 @@ export default function MyWork({
     />
   );
 
+  const signatures = activeScope === "mine" && !hasFilters && <SignatureRequests access={access} personal />;
   if (showsProgress && data && progress.isSettled) {
     const work = (
       <HomeStack title={t("myWork.toDo")} meta={!hasFilters && total > 0 ? itemCount(total) : undefined}>
@@ -1136,6 +1138,7 @@ export default function MyWork({
     );
     return (
       <Page type="overview" headingRef={headingRef} toolbar={filterBarNode} notice={notice} overlays={overlays} isBusy={isFetching}>
+        {signatures}
         {hasProgress ? (
           <HomeFocus main={work} coverageLabel={t("myWork.progress.title")} coverage={<ParticipantProgress progress={progress} />} />
         ) : work}
@@ -1155,6 +1158,7 @@ export default function MyWork({
       overlays={overlays}
       isBusy={isFetching}
     >
+      {signatures}
       {!data || !progress.isSettled ? (
         status === "error" ? (
           <PageFailure

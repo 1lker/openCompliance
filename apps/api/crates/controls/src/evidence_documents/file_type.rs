@@ -31,7 +31,7 @@ mod tests {
             "<< /Title (First) /Parent 4 0 R /Next 6 0 R /Dest [3 0 R /Fit] >>",
             "<< /Title (Second) /Parent 4 0 R /Prev 5 0 R /Dest [3 0 R /Fit] >>",
         ];
-        let mut body = String::from("%PDF-1.4\n");
+        let mut body = String::from("%PDF-1.4\n% trailer << /Prev 0\n");
         let mut table = String::from("xref\n0 7\n0000000000 65535 f \n");
         for (index, object) in objects.iter().enumerate() {
             table.push_str(&format!("{:010} 00000 n \n", body.len()));
@@ -44,6 +44,18 @@ mod tests {
         };
         let bookmarked = document("", body.len());
         check_static(bookmarked.as_bytes(), bookmarked.len()).unwrap();
+        // The last table is valid in both cases. Only the earlier trailer differs.
+        let revision = |base: &str| {
+            format!(
+                "{base}% trailer << /Prev 0\nxref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 7 /Prev {} >>\nstartxref\n{}\n%%EOF\n",
+                body.len(),
+                base.len() + "% trailer << /Prev 0\n".len()
+            )
+        };
+        let updated = revision(&bookmarked);
+        check_static(updated.as_bytes(), updated.len()).unwrap();
+        let invalid_previous = revision(&document("/Prev 0", body.len()));
+        assert!(check_static(invalid_previous.as_bytes(), invalid_previous.len()).is_err());
         for (entry, offset) in [
             ("/Prev 0", body.len()),
             ("/Pr#65v 0", body.len()),

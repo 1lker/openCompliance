@@ -306,8 +306,9 @@ fn read_reply(mut reply: Vec<u8>) -> Result<Vec<u8>, Unstampable> {
     }
 }
 
-/// Runs the stamp command: limits this process, reads one request from standard input, and
-/// writes the reply to standard output. Returns the process's exit code.
+/// For the child command only. This lowers the calling process's resource limits
+/// before reading one request from stdin. Writes the reply to stdout and returns
+/// the child's exit code.
 pub fn run_command(handler: fn(&[u8], &str) -> Result<Vec<u8>, Unstampable>) -> i32 {
     if let Err(error) = limit_this_process() {
         return match error.kind() {

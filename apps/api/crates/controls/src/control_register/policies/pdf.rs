@@ -46,7 +46,7 @@ fn approved(saved: &PolicyRevision) -> bool {
 }
 
 /// The revision as printed: its owner, author, approval record and dates before its text.
-fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Document {
+pub(super) fn revision_document(owner: &PersonRef, saved: &PolicyRevision) -> Document {
     let mut facts = vec![
         ("Revision", saved.revision.to_string()),
         ("State", state_label(saved.state).to_owned()),

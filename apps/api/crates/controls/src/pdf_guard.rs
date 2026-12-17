@@ -45,20 +45,14 @@ fn skip_space(mut input: &[u8]) -> &[u8] {
     input
 }
 
-fn table_at(pdf: &[u8], value: &[u8]) -> bool {
-    let value = skip_space(value);
+fn offset(value: &[u8]) -> Result<usize, LoadError> {
+    let value = skip_layout(value);
     let digits = value.strip_prefix(b"+").unwrap_or(value);
     let end = digits.iter().take_while(|b| b.is_ascii_digit()).count();
-    let Some(offset) = std::str::from_utf8(&digits[..end])
+    std::str::from_utf8(&digits[..end])
         .ok()
         .and_then(|s| s.parse::<usize>().ok())
-    else {
-        return false;
-    };
-    pdf.get(offset..)
-        .and_then(|section| section.strip_prefix(b"xref"))
-        .and_then(|rest| rest.first())
-        .is_some_and(whitespace)
+        .ok_or(LoadError::Unsupported)
 }
 
 /// Cheap common check for both traditional and modern PDFs.
@@ -86,13 +80,39 @@ fn skip_layout(mut bytes: &[u8]) -> &[u8] {
     }
 }
 
-// Read just the top-level names of the dictionary following a trailer keyword.
-// A /Prev elsewhere (in particular in an outline) is not a table pointer.
-fn trailer<'a>(pdf: &[u8], mut rest: &'a [u8]) -> Result<&'a [u8], LoadError> {
-    let Some(start) = skip_layout(rest).strip_prefix(b"<<") else {
-        return Ok(rest);
-    };
-    rest = start;
+// Start at the referenced xref table. Only its subsection headers and entries
+// may precede the trailer. Leave full validation of the rows to the child.
+fn table_trailer(section: &[u8]) -> Result<&[u8], LoadError> {
+    let mut rest = section
+        .strip_prefix(b"xref")
+        .filter(|tail| tail.first().is_some_and(whitespace))
+        .ok_or(LoadError::Unsupported)?;
+    rest = skip_layout(rest);
+    if !rest.first().is_some_and(u8::is_ascii_digit) {
+        return Err(LoadError::Unsupported);
+    }
+    loop {
+        let end = rest
+            .iter()
+            .position(|b| whitespace(b) || *b == b'%')
+            .unwrap_or(rest.len());
+        let token = &rest[..end];
+        if token.is_empty()
+            || !(token == b"n" || token == b"f" || token.iter().all(u8::is_ascii_digit))
+        {
+            break;
+        }
+        rest = skip_layout(&rest[end..]);
+    }
+    rest.strip_prefix(b"trailer")
+        .and_then(|tail| skip_layout(tail).strip_prefix(b"<<"))
+        .ok_or(LoadError::Unsupported)
+}
+
+// Only top-level names in a trailer dictionary can refer to another table.
+// An outline's /Prev is a sibling reference, not a table pointer.
+fn check_section(section: &[u8], links: &mut Vec<usize>) -> Result<usize, LoadError> {
+    let mut rest = table_trailer(section)?;
     let mut depth = 1usize;
     let mut string = 0usize;
     while let Some((&byte, tail)) = rest.split_first() {
@@ -125,15 +145,14 @@ fn trailer<'a>(pdf: &[u8], mut rest: &'a [u8]) -> Result<&'a [u8], LoadError> {
                 rest = &rest[1..];
                 depth -= 1;
                 if depth == 0 {
-                    return Ok(rest);
+                    return Ok(section.len() - rest.len());
                 }
             }
             b'/' if depth == 1 => {
-                if let Some(offset) =
+                if let Some(value) =
                     after_name(rest, b"Prev").or_else(|| after_name(rest, b"XRefStm"))
-                    && !table_at(pdf, skip_layout(offset))
                 {
-                    return Err(LoadError::Unsupported);
+                    links.push(offset(value)?);
                 }
             }
             _ => {}
@@ -161,17 +180,14 @@ pub fn check_static(pdf: &[u8], limit: usize) -> Result<(), LoadError> {
         .windows(START.len())
         .rposition(|w| w == START)
         .ok_or(LoadError::Unsupported)?;
-    if !table_at(pdf, &pdf[marker + START.len()..]) {
-        return Err(LoadError::Unsupported);
-    }
-    const TRAILER: &[u8] = b"trailer";
-    let mut rest = pdf;
-    while let Some(index) = rest.windows(TRAILER.len()).position(|w| w == TRAILER) {
-        let boundary = index == 0 || whitespace(&rest[index - 1]);
-        rest = &rest[index + TRAILER.len()..];
-        if boundary {
-            rest = trailer(pdf, rest)?;
-        }
+    let mut links = vec![offset(&pdf[marker + START.len()..])?];
+    // Valid sections occupy disjoint ranges. Bound the total work even for
+    // repeated or cyclic links, and never recurse on a file-supplied offset.
+    let mut remaining = pdf.len();
+    while let Some(at) = links.pop() {
+        let section = pdf.get(at..).ok_or(LoadError::Unsupported)?;
+        let consumed = check_section(&section[..section.len().min(remaining)], &mut links)?;
+        remaining -= consumed;
     }
     Ok(())
 }

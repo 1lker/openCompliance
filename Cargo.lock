@@ -3584,6 +3584,7 @@ dependencies = [
  "pulldown-cmark",
  "quick-xml",
  "reqwest",
+ "ring",
  "rustix",
  "serde",
  "serde_json",
