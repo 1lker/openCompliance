@@ -5,8 +5,8 @@
  */
 
 /*
- * R1: Split workspaces (Evidence) share the exact centred 960 px column that Layout contentWidth={960}
- * gives LayoutHeader and LayoutContent, keeping one consistent title left edge across every page.
+ * R1: Split workspaces (Evidence) share the exact centred 1200 px column that Layout contentWidth={1200}
+ * gives LayoutHeader and LayoutContent, keeping one consistent title left edge across every tab of Evidence.
  */
 .oc-page-split-frame {
   display: flex;
@@ -15,8 +15,16 @@
   min-block-size: 0;
   block-size: 100%;
   inline-size: 100%;
-  max-inline-size: 960px;
+  max-inline-size: 1200px;
   margin-inline: auto;
+}
+
+/*
+ * A settings page under area tabs (Privacy's Cookie consent) sits in the area's 1200 px column, so its title and tabs
+ * stay where its sibling pages have them; its sections keep the 960 px column's width, from the same start edge.
+ */
+.oc-page-layout-area.oc-page-type-settings .oc-page-regions {
+  max-inline-size: calc(960px - 2 * var(--spacing-6));
 }
 
 .oc-page-split-frame > * {
@@ -589,7 +597,10 @@
 .oc-detail-pane > :is(section, .astryx-collapsible),
 .oc-record-properties,
 .oc-home-card,
-.oc-home-panel {
+.oc-home-panel,
+.oc-panel .oc-peek-block,
+.oc-panel-card,
+.oc-form-section {
   --oc-row-reach: var(--spacing-3);
   --oc-row-inset: 0px;
 }
@@ -634,7 +645,7 @@ ol.oc-rows {
 /*
  * No line between rows (owner's decision, 17 Dec 2026): a row is told apart by its own two lines, the space around
  * them and the fill under the pointer. The 1 px stays, transparent, so a row keeps its height; a list that needs a
- * rule sets `--oc-row-rule`. A log's one-line rows keep the faint rule (`--oc-row-rule-faint`, `ui.css`).
+ * rule sets `--oc-row-rule`. A log's one-line rows carry none either.
  */
 .oc-list-row-item + .oc-list-row-item {
   border-block-start: 1px solid var(--oc-row-rule, transparent);
@@ -648,9 +659,27 @@ ol.oc-rows {
   border-block-color: transparent;
 }
 
+/*
+ * An Astryx `ListItem` that can be pressed (`href` or `onClick`) inside a `Rows` list takes the same fill as a
+ * `ListRow`. Astryx squares the corners of a pressable row in a divided list and paints its fill from text edge to
+ * text edge, so the hover showed a square box with the words on its edge (a test's peek, AWS's Identity Center
+ * settings, the check picker). The fill is the row's own box here: it is rounded, and it takes the reach and the
+ * inset a `ListRow` has, so the two kinds of row cannot be told apart under the pointer.
+ */
+:is(ul, ol).oc-rows > li.astryx-list-item[data-astryx-pressable] {
+  margin-inline: calc(-1 * var(--oc-row-reach, 0px));
+  padding-inline: calc(var(--oc-row-reach, 0px) + var(--oc-row-inset, var(--spacing-3)));
+  border-radius: var(--radius-element);
+}
+
+/* The plain items of such a list keep their text on the line the pressable rows' text is on. */
+:where(ul, ol).oc-rows:where(:has(> li.astryx-list-item[data-astryx-pressable])) > li.astryx-list-item:where(:not([data-astryx-pressable])) {
+  padding-inline: var(--oc-row-inset, var(--spacing-3));
+}
+
 .oc-list-row-item[data-rows-kind="log"] {
   padding-block: var(--spacing-2);
-  border-block-end: 1px solid var(--oc-row-rule-faint);
+  border-block-end: 1px solid transparent;
 }
 
 .oc-list-row-item[data-rows-kind="log"]::before {
@@ -1405,6 +1434,19 @@ button.oc-list-row-trigger {
 
 .oc-row-section > button[aria-expanded]:hover::before {
   background-color: var(--color-overlay-hover);
+}
+
+/*
+ * The header's own box is square, for its hairline, so the keyboard ring is drawn on the fill's rounded box instead:
+ * a ring and a hover fill of one shape, as on a row.
+ */
+.oc-row-section > button[aria-expanded]:focus-visible {
+  outline: none;
+}
+
+.oc-row-section > button[aria-expanded]:focus-visible::before {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: calc(-1 * var(--focus-outline-width));
 }
 
 .oc-row-section > button[aria-expanded] .astryx-text:first-child {

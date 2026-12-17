@@ -7,14 +7,16 @@ description: Use when you change a page's frame, title, header actions, breadcru
 
 Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas with section tabs", "Wayfinding rules",
 "Settings sections". Code: `apps/web/src/ui/layout/Page.tsx`, `ui/PageHeader.tsx`, `layout/WayfindingBreadcrumbs.tsx`,
-`layout/ArrivalBackLink.tsx`, `layout/ViewTabs.tsx`, `layout/AreaNav.tsx`, `ui/Region.tsx`, `layout/page.css`,
+`layout/ArrivalBackLink.tsx`, `layout/TopBarTrail.tsx`, `layout/ViewTabs.tsx`, `layout/AreaNav.tsx`, `ui/Region.tsx`, `layout/page.css`,
 `layout/inner-nav.css`, `layout/record-page.css`, `ui/ui.css` (`--oc-page-title-size`).
 
 ## Page
 
 - Every screen renders `Page type="register|record|connection|settings|form|overview|split|dashboard"` and passes
   `title`, `breadcrumbs`, `status`, `actions`, `tabs`, `facts`, `notice`; never spacing, width or a frame of its own.
-- Column: 960 (640 for short forms); 1200 for a register, with a Properties panel and on Home's dashboard. Page inset 24 px.
+- Column: 960 (640 for short forms); 1200 for a register, a split, with a Properties panel and on Home's dashboard.
+  Under a row of area tabs every page takes 1200, whatever its type, so no tab changes the page's width: never set a
+  width per tab. Page inset 24 px.
 - Page-type looks are CSS on `oc-page-type-<type>` in `src/ui` only.
 
 ## Title and header
@@ -27,8 +29,10 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 
 ## Wayfinding line
 
-- One quiet line above the title at every width: `‹ Origin` (`ArrivalBackLink`, only after a cross-area link), a short
-  hairline, then the ancestors joined by `›` (`Breadcrumbs`). Secondary ink, never underlined, primary on hover.
+- The ancestors joined by `›` (`Breadcrumbs`) sit in the shell's top row, after the workspace's name, on every page
+  (`TopBarTrail`; `Page` puts them there, a screen only passes `breadcrumbs`). Never a trail above the title in the
+  shell. `‹ Origin` (`ArrivalBackLink`, only after a cross-area link) stands on a line above the title. Secondary ink,
+  never underlined, primary on hover.
 - Ancestors only: the trail ends at the parent and never repeats the `h1`. No `separator` prop (lint). No Back buttons
   on pages; `Back` exists only between steps of a stepped drawer or setup page.
 
@@ -60,5 +64,5 @@ Rules: DESIGN.md §4.1, §4.2, §4.4 (wayfinding line), §4.8, §4.9, "Areas wit
 
 ## Check
 
-Open the page at 1440 and 360: one title size on every page type, the wayfinding line quiet and on one line, the first
+Open the page at 1440 and 360: one title size on every page type, the trail in the top row and on one line, the same width on every tab, the first
 tab aligned with the title, the current tab muted. New page: also add it to the navigation map (DESIGN-GATE Check 16).

@@ -164,8 +164,8 @@ dialog.oc-command-menu {
   box-sizing: border-box;
   background-color: var(--oc-canvas-bg);
   border-block-end: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent);
-  border-start-start-radius: 11px;
-  border-start-end-radius: 11px;
+  border-start-start-radius: calc(var(--radius-container) - 1px);
+  border-start-end-radius: calc(var(--radius-container) - 1px);
 }
 
 .oc-sb-trigger {
@@ -177,7 +177,7 @@ dialog.oc-command-menu {
   block-size: 28px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-inner);
   background: transparent;
   color: var(--color-text-primary);
   cursor: pointer;
@@ -214,10 +214,99 @@ dialog.oc-command-menu {
   color: var(--color-text-primary);
 }
 
-/* A page that draws its own trail (a record under its register) already says where it sits. */
-.signed-workspace:has(.astryx-layout-content .oc-breadcrumbs) .oc-inset-crumb,
-.signed-workspace:has(.astryx-layout-content .oc-breadcrumbs) .oc-inset-crumb-sep {
+/* One "›" between every step of the row, the section's name and the page's trail alike. */
+.oc-inset-crumb-sep::after {
+  content: "›";
+  font-size: calc(var(--text-body-size) + 1px);
+  line-height: 1;
+}
+
+/*
+ * The page's own breadcrumb trail (`TopBarTrail`, a record under its register, a framework under Frameworks) follows
+ * the workspace's name here, on every page that has one; the title has no trail above it. The trail already names the
+ * section, so the section's name gives way to it. One line: a long trail shortens its crumbs with an ellipsis.
+ */
+.oc-inset-trail {
+  display: flex;
+  align-items: center;
+  /* 6 px with the first crumb's own start padding. */
+  gap: var(--spacing-0-5);
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin-inline-start: -2px;
+  font-size: var(--text-body-size);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.oc-inset-trail:empty {
   display: none;
+}
+
+.oc-inset-trail:has(.oc-breadcrumbs)::before {
+  content: "›";
+  flex: none;
+  font-size: calc(var(--text-body-size) + 1px);
+  line-height: 1;
+  color: var(--color-text-secondary);
+}
+
+.oc-inset-trail > .oc-breadcrumbs {
+  min-inline-size: 0;
+}
+
+/*
+ * A crumb clips its own long label at its padding edge, so its padding leaves the link's focus ring its room. The gaps
+ * take that padding into account: 6 px on each side of every "›".
+ */
+.oc-inset-trail > .oc-breadcrumbs > ol {
+  flex-wrap: nowrap;
+  column-gap: var(--spacing-0-5);
+  min-inline-size: 0;
+}
+
+.oc-inset-trail > .oc-breadcrumbs > ol > li {
+  flex: 0 1 auto;
+  column-gap: var(--spacing-0-5);
+  overflow: hidden;
+  padding: var(--spacing-1);
+}
+
+.oc-inset-trail > .oc-breadcrumbs > ol > li + li {
+  padding-inline-start: 0;
+}
+
+.oc-inset-trail > .oc-breadcrumbs > ol > li > :not([aria-hidden="true"]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The separator keeps its end margin; the crumb before it already ends with its own padding. */
+.oc-inset-trail > .oc-breadcrumbs li > span[aria-hidden="true"] {
+  flex: none;
+  margin-inline-start: 0;
+}
+
+/* The workspace's name keeps its full width beside a trail; the trail is what shortens. */
+.signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) .oc-inset-crumbs {
+  flex: none;
+}
+
+.signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) .oc-inset-crumb,
+.signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) .oc-inset-crumb-sep {
+  display: none;
+}
+
+/* A phone has no room for the workspace's name before a trail: the trail alone says where the page sits. */
+@media (width < 40rem) {
+  .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) .oc-inset-crumb-root,
+  .oc-inset-trail:has(.oc-breadcrumbs)::before {
+    display: none;
+  }
+
+  .oc-inset-trail {
+    margin-inline-start: 0;
+  }
 }
 
 @media (width < 64rem) {
@@ -387,7 +476,7 @@ dialog.oc-command-menu {
   block-size: 32px;
   padding: var(--spacing-2);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
   background: transparent;
   box-sizing: border-box;
   overflow: hidden;
@@ -466,7 +555,7 @@ dialog.oc-command-menu {
   inset-inline-start: 20px;
   inline-size: 6px;
   block-size: 6px;
-  border-radius: 50%;
+  border-radius: var(--radius-full);
   background-color: var(--color-text-primary);
   box-shadow: 0 0 0 2px var(--oc-rail-bg);
   opacity: 0;
@@ -500,7 +589,7 @@ dialog.oc-command-menu {
   flex: none;
   inline-size: 32px;
   block-size: 32px;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
 }
 
 .oc-sb-avatar {
@@ -553,7 +642,7 @@ dialog.oc-command-menu {
   padding-inline: 7px 6px;
   border: 1px solid var(--color-border);
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
   background-color: var(--color-background-surface);
   box-sizing: border-box;
   color: var(--color-text-secondary);
@@ -596,7 +685,7 @@ dialog.oc-command-menu {
   block-size: 20px;
   padding-inline: 6px;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
+  border-radius: var(--radius-inner);
   background-color: var(--oc-rail-bg);
   box-sizing: border-box;
   color: var(--color-text-secondary);
@@ -655,7 +744,7 @@ dialog.oc-command-menu {
   block-size: 28px;
   min-inline-size: 0;
   padding-inline: var(--spacing-2);
-  border-radius: 6px;
+  border-radius: var(--radius-inner);
   overflow: hidden;
   color: var(--oc-sb-fg);
   font-size: var(--text-body-size);
@@ -704,7 +793,7 @@ dialog.oc-command-menu {
 .oc-sb-user-skeleton {
   display: block;
   block-size: 48px;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
   background-color: var(--oc-sb-accent);
 }
 
@@ -717,7 +806,7 @@ dialog.oc-command-menu {
 
 .oc-sb-skeleton > span {
   block-size: 10px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background-color: var(--oc-sb-accent);
 }
 
@@ -738,8 +827,14 @@ dialog.oc-command-menu {
   inline-size: 16px;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-inner);
   background: transparent;
   cursor: w-resize;
+}
+
+/* The brand link in the narrow top bar: its keyboard ring takes the inner radius, as every link's does. */
+.astryx-app-shell > a {
+  border-radius: var(--radius-inner);
 }
 
 .oc-sb[data-state="collapsed"] .oc-sb-rail {
@@ -750,7 +845,7 @@ dialog.oc-command-menu {
 .oc-sb-team-mark .oc-brand-mark {
   inline-size: 20px;
   block-size: 20px;
-  border-radius: 5px;
+  border-radius: var(--radius-inner);
 }
 
 /* Below 1024 px: the same sidebar in a sheet from the start edge (shadcn's mobile Sheet, 18rem). */
@@ -833,7 +928,7 @@ dialog.oc-command-menu {
   block-size: 44px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-element);
   background: transparent;
   color: var(--oc-sb-fg-muted);
   cursor: pointer;

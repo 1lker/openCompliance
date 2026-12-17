@@ -60,7 +60,7 @@ export function LibraryItemsDrawer({ isOpen, changes, busy, error, onApply, onCl
             {t("evidence.updatedInTheLibraryApplyingItRecords")}
           </Text>
         )}
-        <CheckboxList label={t("evidence.evidenceItems")} isLabelHidden value={chosen} hasDividers isDisabled={busy}
+        <CheckboxList label={t("evidence.evidenceItems")} isLabelHidden value={chosen} isDisabled={busy}
           onChange={(next) => setSkipped(changes.map((change) => change.libraryItemId).filter((id) => !next.includes(id)))}>
           {changes.map((change) => (
             <CheckboxListItem key={change.libraryItemId} value={change.libraryItemId} align="first-line"

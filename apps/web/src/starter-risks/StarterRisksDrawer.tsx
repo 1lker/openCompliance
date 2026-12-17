@@ -145,7 +145,7 @@ export default function StarterRisksDrawer({ access, isOpen, onClose, onAccessCh
         return (
           <ContentStack key={group.id}>
             <Heading level={3}>{category}</Heading>
-            <CheckboxList label={t("risks.categoryRisks", { category })} isLabelHidden hasDividers isDisabled={busy}
+            <CheckboxList label={t("risks.categoryRisks", { category })} isLabelHidden isDisabled={busy}
               value={selected.filter((id) => ids.includes(id))}
               onChange={(value) => {
                 setSelected((current) => [...current.filter((id) => !ids.includes(id)), ...value]);

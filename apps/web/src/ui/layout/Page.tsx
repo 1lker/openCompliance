@@ -3,7 +3,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, Fragment, isValidElement, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -21,6 +21,7 @@ import { usePageHostContext } from "./PageHostContext";
 import { PageSlotsContext, type PageSlotName, type PageSlotsValue } from "./PageSlot";
 import { RowColumnsScope } from "./Rows";
 import { TabPanel } from "./TextHelpers";
+import { TopBarTrailSlotContext, TrailTargetProvider } from "./TopBarTrail";
 import { WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -49,12 +50,19 @@ const FOCUSABLE_SELECTOR = [
 
 /** A record page with a Properties panel: content column plus the 300 px panel. */
 const RECORD_WITH_PROPERTIES_WIDTH = 1200;
+/**
+ * Every page under a row of area tabs (Connectors, Privacy, Audits, a framework's sections): the tabs lead to sibling
+ * pages of different types, and the title, the tab row and the content must not move when the tab changes. The column
+ * is the widest a sibling takes, a register's.
+ */
+const AREA_WIDTH = 1200;
 
 const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
   register: 1200,
   overview: 960,
   dashboard: 1200,
-  split: 960,
+  // A list beside a reading pane needs a register's room; Evidence's Checks sits beside its register tabs.
+  split: 1200,
   record: 960,
   connection: 960,
   settings: 960,
@@ -320,9 +328,11 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
- *   a register and a record or connection page with a Properties panel in a 1200 px one (a register's rows put
- *   their facts in columns from a 1040 px box), and short forms in a centred 640 px
- *   column (`contentWidth={640}`). Below that width it fills naturally.
+ *   a register, a split and a record or connection page with a Properties panel in a 1200 px one (a register's rows
+ *   put their facts in columns from a 1040 px box), and short forms in a centred 640 px
+ *   column (`contentWidth={640}`). Below that width it fills naturally. Every page under a row of area tabs takes the
+ *   1200 px column, so the title, the tabs and the content stay put from tab to tab; a settings page there keeps its
+ *   sections at the 960 px reading width, from the same start edge.
  * - Record header pinning: pins breadcrumb, title, actions and tabs; the record summary and the content scroll
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
  * - Split reading pane: >=1024 side by side resizable (`useResizable`) while the split holds both 320 px pane floors | otherwise stacked with Divider, or detail in place of the list (`useIsCompact` and the measured split width in `SplitView`)
@@ -358,6 +368,7 @@ export function Page({
   const shell = useShellPageContext();
   const host = usePageHostContext();
   const insidePage = useIsInsidePage();
+  const topBarTrailSlot = useContext(TopBarTrailSlotContext);
   const activeHost = insidePage ? undefined : host;
   const effectiveType = activeHost?.pageType ?? type;
   const isAutoHeightViewport = useIsAutoHeightViewport();
@@ -519,7 +530,10 @@ export function Page({
   const isDetailPage = (isRecord || type === "connection") && activeHost?.titleSize !== "section";
   const pageFacts = facts ?? (slotClaims.facts > 0 ? <div ref={setFactsSlot} className="oc-portal-slot" /> : undefined);
   const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
-  const contentWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
+  const typeWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
+  // One width for every tab of an area, whatever the type of the page a tab leads to.
+  const isAreaColumn = Boolean(resolvedAreaTabs) && effectiveType !== "form" && typeWidth < AREA_WIDTH;
+  const contentWidth = isAreaColumn ? AREA_WIDTH : typeWidth;
   const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
     <div className="oc-record-summary">{pending.summary}</div>
   ) : showHeader && isRecord && summary ? (
@@ -540,7 +554,11 @@ export function Page({
     isScrolled ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
+  // The shell's own page hands its breadcrumb trail to the shell's top row; a page in a dialog, a pane or another page,
+  // and a page outside the shell, keeps it above its title.
+  const trailTarget = insidePage || embedded || activeHost?.titleSize === "section" ? undefined : topBarTrailSlot;
   const headerSlot = showHeader && (!embedded || hasTools) ? (
+    <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
       padding={6}
       paddingBlockEnd={3}
@@ -575,6 +593,7 @@ export function Page({
         {toolbar}
       </VStack>
     </LayoutHeader>
+    </TrailTargetProvider>
   ) : undefined;
 
   const bodyClassName = isAutoHeight ? "oc-page-body-narrow" : undefined;
@@ -631,6 +650,7 @@ export function Page({
         "oc-page-layout",
         `oc-page-type-${effectiveType}`,
         contentWidth === 640 ? "oc-page-layout-narrow" : undefined,
+        isAreaColumn ? "oc-page-layout-area" : undefined,
         effectiveType === "dashboard" ? "oc-page-layout-dashboard" : undefined,
         isDetailPage && showHeader ? "oc-detail-page" : undefined,
       ].filter(Boolean).join(" ")}
