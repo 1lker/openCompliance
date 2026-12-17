@@ -582,6 +582,7 @@ async fn an_assistant_changes_nothing_and_administrators_cannot_make_one_for_som
     // Reading as the member, a write route refuses before its handler runs.
     let assistant = Assistant::for_token(&ApiToken {
         allows_record_changes: false,
+        allows_extended_records: false,
         workspace_id: workspace.clone(),
         id: 1,
         name: "test".to_owned(),
@@ -636,6 +637,7 @@ async fn an_assistant_changes_nothing_and_administrators_cannot_make_one_for_som
     assert!(
         Assistant::for_token(&ApiToken {
             allows_record_changes: false,
+            allows_extended_records: false,
             workspace_id: workspace.clone(),
             id: 1,
             name: "test".to_owned(),

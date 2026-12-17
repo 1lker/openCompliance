@@ -481,6 +481,7 @@ async fn connected(
     scope: &str,
     allow_changes: bool,
     records: bool,
+    extended: bool,
 ) -> Answer {
     let mut request = authorization(client, REDIRECT);
     request["scope"] = json!(scope);
@@ -489,7 +490,7 @@ async fn connected(
         Method::POST,
         "/api/oauth/authorize",
         Credentials::Session(cookie),
-        Some(json!({"request": request, "allow": true, "allowChanges": allow_changes, "allowRecordChanges": records})),
+        Some(json!({"request": request, "allow": true, "allowChanges": allow_changes, "allowRecordChanges": records, "allowExtendedRecords": extended})),
     )
     .await;
     let code = pair(&returned(&decided), "code").unwrap().to_owned();
@@ -599,13 +600,13 @@ async fn a_client_changes_the_workspace_only_when_it_asks_and_the_member_allows_
     assert_eq!(unasked.error(), "invalid_request");
 
     // Asked but not allowed: the connection only reads.
-    let reader = connected(&app, &manager, &client, "read write", false, false).await;
+    let reader = connected(&app, &manager, &client, "read write", false, false, false).await;
     assert_eq!(reader.body["scope"], "read");
     let reader_token = reader.body["access_token"].as_str().unwrap();
     assert!(!lists_tool(&app, reader_token, "add_comment").await);
 
     // Asked and allowed: it reads and changes, and keeps the grant across a refresh.
-    let writer = connected(&app, &manager, &client, "read write", true, false).await;
+    let writer = connected(&app, &manager, &client, "read write", true, false, false).await;
     assert_eq!(writer.body["scope"], "read write");
     let writer_token = writer.body["access_token"].as_str().unwrap();
     assert!(lists_tool(&app, writer_token, "add_comment").await);
@@ -652,9 +653,20 @@ async fn a_client_changes_the_workspace_only_when_it_asks_and_the_member_allows_
     allows.sort_unstable();
     assert_eq!(allows, [false, true]);
 
-    let fresh = connected(&app, &manager, &client, "read write", true, true).await;
+    let fresh = connected(&app, &manager, &client, "read write", true, true, false).await;
     let renewed = refresh(&app, &client, fresh.body["refresh_token"].as_str().unwrap()).await;
     let access = renewed.body["access_token"].as_str().unwrap();
     assert!(lists_tool(&app, access, "create_policy").await);
+    assert!(!lists_tool(&app, access, "create_asset").await);
+    let broad = connected(&app, &manager, &client, "read write", true, true, true).await;
+    let renewed = refresh(&app, &client, broad.body["refresh_token"].as_str().unwrap()).await;
+    assert!(
+        lists_tool(
+            &app,
+            renewed.body["access_token"].as_str().unwrap(),
+            "create_asset"
+        )
+        .await
+    );
     assert!(!lists_tool(&app, refreshed_token, "create_policy").await);
 }

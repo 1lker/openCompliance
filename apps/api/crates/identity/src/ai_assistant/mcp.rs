@@ -83,10 +83,10 @@ fn initialize(params: Option<&Value>) -> Value {
 
 /// The tools a connection may call: the reads, and when its member allowed changes (`changer`),
 /// the changes that member's role may make.
-fn list_tools(changer: Option<&Member>, records: bool) -> Value {
+fn list_tools(changer: Option<&Member>, records: bool, extended: bool) -> Value {
     let mut listed: Vec<Value> = tools::TOOLS.iter().map(tools::describe).collect();
     if let Some(member) = changer {
-        listed.extend(write_tools::usable_by(member, records).map(write_tools::describe));
+        listed.extend(write_tools::usable_by(member, records, extended).map(write_tools::describe));
     }
     json!({"tools": listed})
 }
@@ -275,6 +275,7 @@ pub async fn serve(
             list_tools(
                 assistant.allows_changes().then_some(&token.creator),
                 records,
+                token.allows_extended_records,
             ),
         ),
         "tools/call" => {
@@ -315,6 +316,10 @@ pub async fn serve(
                 Some(
                     "record changes require a new token or a new connection with permission to manage records",
                 )
+            } else if tool.extended && !token.allows_extended_records {
+                Some(
+                    "additional registers require a new token or a new connection with extended record permission",
+                )
             } else if !tool.permits(&token.creator) {
                 Some("the member's role may not use it")
             } else {
@@ -335,6 +340,7 @@ pub async fn serve(
                 workspace_id: &token.workspace_id,
                 member_id: &token.actor_id,
                 request_id: &request_id,
+                token_id: token.id,
             };
             let sent = match write_tools::request(tool, arguments, &caller) {
                 Ok(sent) => sent,
@@ -421,7 +427,7 @@ mod tests {
 
     #[test]
     fn a_read_only_connection_lists_only_tools_that_read() {
-        let listed = list_tools(None, false);
+        let listed = list_tools(None, false, false);
         for tool in listed["tools"].as_array().unwrap() {
             assert_eq!(
                 tool["annotations"]["readOnlyHint"], true,
@@ -444,14 +450,15 @@ mod tests {
         // A reviewer whose connection holds the grant, from a role they no longer hold, still
         // only reads.
         assert_eq!(
-            names(&list_tools(Some(&member(Role::Reviewer)), true)),
-            names(&list_tools(None, false))
+            names(&list_tools(Some(&member(Role::Reviewer)), true, true)),
+            names(&list_tools(None, false, false))
         );
-        let listed = list_tools(Some(&member(Role::Operator)), true);
+        let listed = list_tools(Some(&member(Role::Operator)), true, true);
         let names = names(&listed);
         assert_eq!(
             names.len(),
-            tools::TOOLS.len() + write_tools::usable_by(&member(Role::Operator), true).count()
+            tools::TOOLS.len()
+                + write_tools::usable_by(&member(Role::Operator), true, true).count()
         );
         let (reads, changes) = names.split_at(tools::TOOLS.len());
         assert!(reads.iter().all(|name| tools::find(name).is_some()));
@@ -466,7 +473,7 @@ mod tests {
             );
         }
         // A participant takes part in discussions and does not manage the program.
-        let participant = list_tools(Some(&member(Role::Participant)), true);
+        let participant = list_tools(Some(&member(Role::Participant)), true, true);
         let offered = self::names(&participant);
         let changes = &offered[tools::TOOLS.len()..];
         assert!(changes.contains(&"add_comment"), "{changes:?}");

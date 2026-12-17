@@ -29,6 +29,7 @@ pub struct Assistant {
     /// The token holds the write grant: its member allowed it to change the workspace.
     allows_changes: bool,
     allows_record_changes: bool,
+    allows_extended_records: bool,
     /// The tool whose call changes the workspace, when the token allows it.
     changing: Option<&'static str>,
 }
@@ -47,6 +48,7 @@ impl Assistant {
             token_id: token.id,
             allows_changes,
             allows_record_changes: token.allows_record_changes,
+            allows_extended_records: token.allows_extended_records,
             changing: None,
         })
     }
@@ -135,6 +137,7 @@ pub(super) async fn member(
          WHERE workspace_id = $1 AND id = $2 AND created_by_member_id = $3
            AND revoked_at IS NULL AND expires_at > statement_timestamp()
            AND $4 = ANY (scopes) AND (NOT $5 OR allows_record_changes)
+           AND (NOT $6 OR allows_extended_records)
          FOR SHARE",
     )
     .bind(&assistant.workspace_id)
@@ -142,6 +145,7 @@ pub(super) async fn member(
     .bind(&assistant.member_id)
     .bind(api_tokens::Scope::AiAssistantWrite.as_str())
     .bind(assistant.allows_record_changes)
+    .bind(assistant.allows_extended_records)
     .fetch_optional(connection)
     .await
     .map_err(errors::database_unavailable)?

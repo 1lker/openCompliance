@@ -93715,6 +93715,9 @@
             "type": "boolean",
             "description": "Whether an AI assistant token may also change the workspace through the MCP server, as its\nmember allowed when it was made; false for every other token."
           },
+          "allowsExtendedRecords": {
+            "type": "boolean"
+          },
           "allowsRecordChanges": {
             "type": "boolean",
             "description": "Present and true when the member explicitly allowed MCP record changes."
@@ -97470,6 +97473,10 @@
           "allowChanges": {
             "type": "boolean",
             "description": "With `allow`, the member also allows the client to change the workspace, as it asked\n(`requestsChanges`). False unless set: the connection only reads. Refused as an invalid\nrequest unless `requestsChanges` is true."
+          },
+          "allowExtendedRecords": {
+            "type": "boolean",
+            "description": "Include the additional registers. Requires allowRecordChanges and fresh consent."
           },
           "allowRecordChanges": {
             "type": "boolean",
@@ -108350,6 +108357,10 @@
           "allowChanges": {
             "type": "boolean",
             "description": "Whether the assistant may also call the MCP server's tools that change the workspace, as\nthe member and only where the member's role may. False unless set: the token only reads.\nRefused as an invalid request when the member's role may make no change through them (a\nreviewer's or a tester's)."
+          },
+          "allowExtendedRecords": {
+            "type": "boolean",
+            "description": "Include the additional registers. Requires allowRecordChanges and fresh consent."
           },
           "allowRecordChanges": {
             "type": "boolean",

@@ -14461,6 +14461,7 @@ export interface components {
              *     member allowed when it was made; false for every other token.
              */
             allowsChanges: boolean;
+            allowsExtendedRecords?: boolean;
             /** @description Present and true when the member explicitly allowed MCP record changes. */
             allowsRecordChanges?: boolean;
             /**
@@ -15639,6 +15640,8 @@ export interface components {
              *     request unless `requestsChanges` is true.
              */
             allowChanges?: boolean;
+            /** @description Include the additional registers. Requires allowRecordChanges and fresh consent. */
+            allowExtendedRecords?: boolean;
             /** @description Also allow record creation, edits and status changes. Requires allowChanges and fresh consent. */
             allowRecordChanges?: boolean;
             /** @description The authorization request as the browser's address carried it. */
@@ -18850,6 +18853,8 @@ export interface components {
              *     reviewer's or a tester's).
              */
             allowChanges?: boolean;
+            /** @description Include the additional registers. Requires allowRecordChanges and fresh consent. */
+            allowExtendedRecords?: boolean;
             /** @description Also allow record creation, edits and status changes. Requires allowChanges and fresh consent. */
             allowRecordChanges?: boolean;
             /**

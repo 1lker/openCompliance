@@ -86,6 +86,15 @@ async fn events(
 }
 
 async fn record_token(app: &Router, cookie: &str, request_id: &str) -> super::Answer {
+    record_grant(app, cookie, request_id, false).await
+}
+
+async fn record_grant(
+    app: &Router,
+    cookie: &str,
+    request_id: &str,
+    extended: bool,
+) -> super::Answer {
     let settings = send(app, Method::GET, ACCESS, Credentials::Session(cookie), None).await;
     send(
         app,
@@ -98,6 +107,7 @@ async fn record_token(app: &Router, cookie: &str, request_id: &str) -> super::An
             "expiresOn": settings.body["expiry"]["defaultExpiresOn"],
             "allowChanges": true,
             "allowRecordChanges": true,
+            "allowExtendedRecords": extended,
         })),
     )
     .await
@@ -107,7 +117,13 @@ async fn record_token(app: &Router, cookie: &str, request_id: &str) -> super::An
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     let pool = database().await;
-    let app = app(&pool, None);
+    let app = app(
+        &pool,
+        Some(open_compliance_core::api_tokens::Settings {
+            requests_per_minute: 500,
+            ..Default::default()
+        }),
+    );
     let workspace = access::random_token().unwrap();
     let manager = sign_in(
         &pool,
@@ -178,6 +194,176 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     .await
     .unwrap();
     assert_eq!(marked, 1);
+
+    // Original record consent cannot be replayed into a broader grant.
+    assert_eq!(
+        record_grant(&app, &manager, "fresh", true).await.status,
+        StatusCode::CONFLICT
+    );
+    let expanded = record_grant(&app, &manager, "registers", true).await;
+    assert_eq!(
+        expanded.body["token"]["allowsExtendedRecords"], true,
+        "{}",
+        expanded.status
+    );
+    let writer = expanded.body["value"].as_str().unwrap();
+    let approver = sign_in(
+        &pool,
+        &app,
+        &workspace,
+        "approver",
+        Role::Operator,
+        &[Preset::Approver],
+    )
+    .await;
+    let restricted = record_grant(&app, &approver, "restricted", true).await;
+    let restricted = restricted.body["value"].as_str().unwrap();
+    let offered = tool_names(&app, restricted).await;
+    for name in [
+        "create_asset",
+        "update_asset",
+        "create_planned_audit",
+        "create_change",
+        "update_change",
+        "submit_change",
+        "propose_exception",
+        "add_evidence_item",
+        "record_manual_evidence",
+        "create_custom_rule",
+        "update_custom_rule",
+        "create_data_subject_request",
+        "update_data_subject_request",
+        "create_finding",
+        "update_finding",
+        "set_framework_activation",
+        "create_governance_record",
+        "update_governance_record",
+        "create_hipaa_assessment",
+        "complete_incident_follow_up",
+        "create_internal_audit",
+        "update_internal_audit",
+        "create_security_objective",
+        "update_security_objective",
+        "create_isms_record",
+        "update_isms_record",
+        "create_soa_version",
+        "update_soa_version",
+        "create_management_review",
+        "update_management_review",
+        "create_processing_activity",
+        "update_processing_activity",
+        "create_applicability_statement",
+        "create_offboarding_system",
+        "set_person_manager",
+        "create_person",
+        "create_policy_group",
+        "update_responsibility",
+        "create_risk_snapshot",
+        "create_risk_treatment_item",
+        "update_risk_treatment_item",
+        "create_scope_entry",
+        "update_scope_entry",
+        "create_training",
+        "update_training",
+        "record_training_completion",
+        "create_questionnaire_answer",
+        "update_questionnaire_answer",
+        "record_restore_drill",
+        "assign_remediation",
+        "record_remediation_fix",
+        "place_legal_hold",
+        "create_questionnaire",
+        "answer_questionnaire_question",
+        "change_test_owner",
+        "update_trust_center_document",
+        "record_transfer_assessment",
+        "create_vulnerability",
+        "update_vulnerability",
+        "assign_audit_request",
+        "create_audit_population",
+        "create_document_redaction",
+        "create_management_review_action",
+        "record_audit_finding",
+        "append_incident_timeline_entry",
+        "update_incident_exercise",
+        "create_message_template",
+        "update_message_template",
+        "publish_trust_center_update",
+    ] {
+        assert!(!names.iter().any(|old| old == name), "{name}");
+        assert!(!offered.iter().any(|tool| tool == name), "{name}");
+        for (token, reason) in [(key, "additional registers"), (restricted, "role")] {
+            let refused = rpc(
+                &app,
+                token,
+                2,
+                "tools/call",
+                json!({"name": name, "arguments": {"workspace_id": "outside"}}),
+            )
+            .await;
+            assert_eq!(
+                refused.body["error"]["code"], -32602,
+                "{name}: {}",
+                refused.text
+            );
+            assert!(
+                refused.body["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains(reason),
+                "{name}: {}",
+                refused.text
+            );
+        }
+    }
+
+    // Repeating a create with the same key uses the route's receipt. A second
+    // workspace cannot see or edit that ID, even with the new grant.
+    let input = json!({"question":"Who reviews changes?", "answer":"The service owner.", "idempotency_key":"example"});
+    let (failed, text) = call(&app, writer, "create_questionnaire_answer", input.clone()).await;
+    assert!(!failed, "{text}");
+    let saved: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(saved["access"]["memberId"], "manager");
+    let id = &saved["answer"]["id"];
+    let (failed, text) = call(&app, writer, "create_questionnaire_answer", input).await;
+    assert!(!failed, "{text}");
+    assert_eq!(
+        &serde_json::from_str::<Value>(&text).unwrap()["answer"]["id"],
+        id
+    );
+    let other = access::random_token().unwrap();
+    let outside = sign_in(
+        &pool,
+        &app,
+        &other,
+        "manager",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ComplianceManager],
+    )
+    .await;
+    assert_eq!(turn(&app, &outside, true).await.status, StatusCode::OK);
+    let other_grant = record_grant(&app, &outside, "registers", true).await;
+    let foreign = other_grant.body["value"].as_str().unwrap();
+    for (tool, field, mut args) in [
+        ("get_questionnaire_answer", "id", json!({})),
+        (
+            "update_questionnaire_answer",
+            "questionnaire_answer_id",
+            json!({"question":"Who reviews changes?", "answer":"Different", "revision":1}),
+        ),
+    ] {
+        args[field] = id.clone();
+        let result = call(&app, foreign, tool, args.clone()).await;
+        assert!(
+            result.0 && result.1.starts_with("Not found"),
+            "{tool}: {result:?}"
+        );
+        args[field] = json!("9223372036854775807");
+        assert_eq!(result, call(&app, foreign, tool, args).await);
+    }
+    let recorded: i64 = sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id=$1 AND member_id='manager' AND ai_assistant_tool='create_questionnaire_answer' AND api_token_id=$2")
+        .bind(&workspace).bind(expanded.body["token"]["id"].as_str().unwrap().parse::<i64>().unwrap()).fetch_one(&pool).await.unwrap();
+    assert_eq!(recorded, 2);
 
     // An expanded grant can edit an existing task but cannot overwrite a newer version.
     let mut task = json!({
@@ -547,6 +733,7 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
     let assistant = |id: &str, scopes: Vec<Scope>| {
         Assistant::for_token(&ApiToken {
             allows_record_changes: false,
+            allows_extended_records: false,
             workspace_id: workspace.clone(),
             id: id.parse().unwrap(),
             name: "test".to_owned(),
@@ -927,6 +1114,7 @@ async fn another_workspaces_record_answers_a_change_exactly_like_a_missing_one()
     // The routes the tools send to answer 404 with the same body for both.
     let assistant = Assistant::for_token(&ApiToken {
         allows_record_changes: false,
+        allows_extended_records: false,
         workspace_id: other.clone(),
         id: others_id.parse().unwrap(),
         name: "writer".to_owned(),
@@ -1036,6 +1224,7 @@ async fn an_assistants_change_and_its_mark_commit_together_or_not_at_all() {
     let writer_id: i64 = writer_id.parse().unwrap();
     let writer = Assistant::for_token(&ApiToken {
         allows_record_changes: false,
+        allows_extended_records: false,
         workspace_id: workspace.clone(),
         id: writer_id,
         name: "writer".to_owned(),

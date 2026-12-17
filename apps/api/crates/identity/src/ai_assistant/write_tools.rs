@@ -27,6 +27,7 @@ pub(crate) enum Kind {
     /// One of these values.
     OneOf(&'static [&'static str]),
     Integer,
+    Number,
     Flag,
     Array(&'static Kind),
     Object(&'static [Argument]),
@@ -60,6 +61,8 @@ pub(crate) enum Filled {
     Member,
     /// `requestId`: drawn for each call, so each call adds its own record.
     Request,
+    /// Saving an answer never approves it.
+    Unapproved,
 }
 
 impl Filled {
@@ -67,6 +70,7 @@ impl Filled {
         match self {
             Self::Workspace => "workspaceId",
             Self::Member => "memberId",
+            Self::Unapproved => "approved",
             Self::Request => "requestId",
         }
     }
@@ -81,6 +85,7 @@ pub(crate) struct WriteTool {
     pub put: bool,
     /// Requires explicit consent beyond the original comment and task grant.
     pub record_change: bool,
+    pub extended: bool,
     pub path: &'static str,
     pub arguments: &'static [Argument],
     pub filled: &'static [Filled],
@@ -112,6 +117,7 @@ const ORIGINAL: &[WriteTool] = &[
         title: "Add a comment",
         description: "Adds a comment as the member on a control, policy, risk, evidence request, vendor or test, which opens a thread, or replies in an open thread. The member's role must let them take part in the record's discussion. It mentions no one. Recorded in Activity.",
         record_change: false,
+        extended: false,
         put: false,
         path: "/comments",
         arguments: &[
@@ -160,6 +166,7 @@ const ORIGINAL: &[WriteTool] = &[
         title: "Resolve a comment thread",
         description: "Resolves a comment thread as the member. It stays readable, and takes no reply until it is reopened. Resolving a resolved thread changes nothing. Recorded in Activity.",
         record_change: false,
+        extended: false,
         put: false,
         path: "/comments/{comment_id}/resolve",
         arguments: &[THREAD],
@@ -172,6 +179,7 @@ const ORIGINAL: &[WriteTool] = &[
         title: "Reopen a comment thread",
         description: "Reopens a resolved comment thread as the member, so it takes replies again. Reopening an open thread changes nothing. Recorded in Activity.",
         record_change: false,
+        extended: false,
         put: false,
         path: "/comments/{comment_id}/reopen",
         arguments: &[THREAD],
@@ -184,6 +192,7 @@ const ORIGINAL: &[WriteTool] = &[
         title: "Create a task",
         description: "Creates a task as the member: work outside any check, finding or review, for one owner, with a due date and an optional repeat. The owner finds it in My work and completes it there. Recorded in Activity.",
         record_change: false,
+        extended: false,
         put: false,
         path: "/work-items/ad-hoc",
         arguments: &[
@@ -230,7 +239,10 @@ const ORIGINAL: &[WriteTool] = &[
 ];
 
 pub(crate) fn all() -> impl Iterator<Item = &'static WriteTool> {
-    ORIGINAL.iter().chain(records::TOOLS)
+    ORIGINAL
+        .iter()
+        .chain(records::TOOLS)
+        .chain(records::EXTENDED)
 }
 
 pub(crate) fn find(name: &str) -> Option<&'static WriteTool> {
@@ -247,8 +259,11 @@ impl WriteTool {
 pub(crate) fn usable_by(
     member: &Member,
     records: bool,
+    extended: bool,
 ) -> impl Iterator<Item = &'static WriteTool> {
-    all().filter(move |tool| (!tool.record_change || records) && tool.permits(member))
+    all().filter(move |tool| {
+        (!tool.record_change || records) && (!tool.extended || extended) && tool.permits(member)
+    })
 }
 
 /// Whether `member`'s role may use at least one tool that changes the workspace: only then may a
@@ -263,6 +278,7 @@ impl Kind {
             Self::Line(max) | Self::Text(max) => json!({"type": "string", "maxLength": max}),
             Self::Date => json!({"type": "string", "format": "date"}),
             Self::OneOf(values) => json!({"type": "string", "enum": values}),
+            Self::Number => json!({"type":"number"}),
             Self::Integer => json!({"type":"integer"}),
             Self::Flag => json!({"type":"boolean"}),
             Self::Array(item) => json!({"type":"array", "items":item.schema()}),
@@ -302,11 +318,18 @@ fn object_schema(arguments: &[Argument]) -> Value {
 
 /// The tool as tools/list describes it.
 pub(crate) fn describe(tool: &WriteTool) -> Value {
+    let mut schema = object_schema(tool.arguments);
+    if tool.extended && tool.filled.contains(&Filled::Request) {
+        schema["properties"]["idempotency_key"] = json!({
+            "type": "string", "minLength": 1, "maxLength": LINE_MAX,
+            "description": "Repeat the same key for retries of this change only."
+        });
+    }
     json!({
         "name": tool.name,
         "title": tool.title,
         "description": tool.description,
-        "inputSchema": object_schema(tool.arguments),
+        "inputSchema": schema,
         "annotations": {
             "title": tool.title,
             "readOnlyHint": false,
@@ -321,6 +344,8 @@ pub(crate) fn describe(tool: &WriteTool) -> Value {
 fn value(name: &str, kind: Kind, given: &Value) -> Result<Value, ArgumentError> {
     let refuse = |why: &str| Err(ArgumentError(format!("{name}: {why}")));
     match (kind, given) {
+        (Kind::Number, Value::Number(_)) => Ok(given.clone()),
+        (Kind::Number, _) => refuse("expected a number"),
         (Kind::Integer, _) if given.as_i64().and_then(|n| i32::try_from(n).ok()).is_some() => {
             Ok(given.clone())
         }
@@ -414,6 +439,7 @@ pub(crate) struct Caller<'a> {
     pub workspace_id: &'a str,
     pub member_id: &'a str,
     pub request_id: &'a str,
+    pub token_id: i64,
 }
 
 /// What a call sends: the path under `/api` and the JSON body.
@@ -437,8 +463,20 @@ pub(crate) fn request(
         Some(Value::Object(given)) => given,
         Some(_) => return Err(ArgumentError("arguments must be an object".to_owned())),
     };
+    // Scope retries to the authenticated connection and tool. The workspace API
+    // still owns payload comparisons, replay semantics and transactions.
+    let retry = tool.extended && tool.filled.contains(&Filled::Request);
+    let key = if retry {
+        given
+            .get("idempotency_key")
+            .map(|key| value("idempotency_key", Kind::Line(LINE_MAX), key))
+            .transpose()?
+    } else {
+        None
+    };
     if let Some(unknown) = given
         .keys()
+        .filter(|name| !(retry && *name == "idempotency_key"))
         .find(|name| !tool.arguments.iter().any(|argument| argument.name == *name))
     {
         return Err(ArgumentError(format!(
@@ -477,6 +515,24 @@ pub(crate) fn request(
         let value = match filled {
             Filled::Workspace => caller.workspace_id,
             Filled::Member => caller.member_id,
+            Filled::Unapproved => {
+                body.insert(filled.field().to_owned(), Value::Bool(false));
+                continue;
+            }
+            Filled::Request if key.is_some() => {
+                use sha2::{Digest, Sha256};
+                let hash = Sha256::digest(format!(
+                    "{}:{}:{}",
+                    caller.token_id,
+                    tool.name,
+                    key.as_ref().unwrap()
+                ));
+                body.insert(
+                    filled.field().to_owned(),
+                    Value::from(format!("mcp-{hash:x}")[..52].to_owned()),
+                );
+                continue;
+            }
             Filled::Request => caller.request_id,
         };
         body.insert(filled.field().to_owned(), Value::from(value));
@@ -495,6 +551,7 @@ mod tests {
         workspace_id: "w",
         member_id: "m",
         request_id: "mcp-0123456789abcdef",
+        token_id: 1,
     };
 
     #[test]
@@ -546,7 +603,7 @@ mod tests {
         let member = |role, presets: &[Preset]| Member::new("w", "m", role, presets);
         let manager = member(Role::Operator, &[Preset::ComplianceManager]);
         assert!(may_change(&manager));
-        assert_eq!(usable_by(&manager, false).count(), ORIGINAL.len());
+        assert_eq!(usable_by(&manager, false, false).count(), ORIGINAL.len());
         // A member who takes part in discussions but does not manage the program comments, and
         // creates no task.
         for commenter in [
@@ -554,7 +611,9 @@ mod tests {
             member(Role::Participant, &[]),
         ] {
             assert!(may_change(&commenter), "{:?}", commenter.role);
-            let usable: Vec<&str> = usable_by(&commenter, false).map(|tool| tool.name).collect();
+            let usable: Vec<&str> = usable_by(&commenter, false, false)
+                .map(|tool| tool.name)
+                .collect();
             assert!(usable.contains(&"add_comment"), "{usable:?}");
             assert!(!usable.contains(&"create_task"), "{usable:?}");
         }

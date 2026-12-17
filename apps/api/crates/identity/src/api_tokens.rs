@@ -56,6 +56,9 @@ pub struct ApiTokenRow {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     allows_record_changes: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    allows_extended_records: bool,
     /// The custom rules a token with the push scope may report results for, by identifier; empty
     /// for a token without it.
     custom_rules: Vec<TokenCustomRule>,
@@ -118,6 +121,7 @@ pub(crate) struct StoredRow {
     name: String,
     scopes: Vec<String>,
     allows_record_changes: bool,
+    allows_extended_records: bool,
     #[sqlx(json)]
     custom_rules: Vec<TokenCustomRule>,
     #[sqlx(json)]
@@ -150,6 +154,7 @@ impl From<StoredRow> for ApiTokenRow {
             scopes,
             allows_changes,
             allows_record_changes: row.allows_record_changes,
+            allows_extended_records: row.allows_extended_records,
             custom_rules: row.custom_rules,
             controls: row.controls,
             evidence_requests: row.evidence_requests,
@@ -248,7 +253,7 @@ pub struct RevokedApiToken {
 
 pub(crate) fn row_statement(filter: &str) -> String {
     format!(
-        "SELECT t.id::text AS id, t.service_account_id::text AS service_account_id, t.name, t.scopes, t.allows_record_changes, t.public_id,
+        "SELECT t.id::text AS id, t.service_account_id::text AS service_account_id, t.name, t.scopes, t.allows_record_changes, t.allows_extended_records, t.public_id,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object('id', rule.id, 'title', rule.title)
                                            ORDER BY rule.id)
                           FROM api_token_custom_rules granted

@@ -1,0 +1,9 @@
+-- A token or outstanding authorization code issued under the original list
+-- of ten record types keeps exactly that grant, including across refresh.
+ALTER TABLE api_tokens
+    ADD COLUMN allows_extended_records boolean NOT NULL DEFAULT false
+    CHECK (NOT allows_extended_records OR allows_record_changes);
+
+ALTER TABLE oauth_authorization_codes
+    ADD COLUMN allows_extended_records boolean NOT NULL DEFAULT false
+    CHECK (NOT allows_extended_records OR allows_record_changes);
