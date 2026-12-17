@@ -219,6 +219,8 @@
     "cookie-banner": "サインインしてCookieを管理"
   },
   "saml": {
+    "urlPlaceholder": "https://idp.example.com/metadata",
+    "domainsPlaceholder": "example.com, example.org",
     "title": "SAML シングルサインオン",
     "connect": "IDプロバイダーを接続し、選択したメールドメインで SSO を必須にします。",
     "testRequired": "SAML サインインを有効にするには接続をテストしてください。",
