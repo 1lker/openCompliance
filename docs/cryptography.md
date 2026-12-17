@@ -11,6 +11,8 @@
 | Evidence and backups | SHA-256 digests cover evidence objects, the capture and recorded check in a verification bundle, and the database dump and optional evidence archive in a workspace backup. |
 | Custom notification webhooks | HMAC-SHA256 authenticates the timestamp and request body with the shared webhook secret. |
 | Handoff packages | The workspace signs the manifest with Ed25519. The manifest lists SHA-256 digests of the files. To [verify the origin](offline-verification.md), obtain the signing key fingerprint independently. |
+| Signed policy copies | Each signed PDF gets its own one-use Ed25519 key. The private key is never stored. The completion certificate in the workspace records the public key, the signature and the PDF’s SHA-256 digest. |
+| Evidence, documents and database at rest | The application does not encrypt evidence files, document files or database records itself, apart from the stored secrets above. Encryption depends on the storage under the evidence and PostgreSQL volumes. See [storage and encryption at rest](evidence-documents.md#storage-and-encryption-at-rest). |
 
 ## TLS key exchange
 
@@ -24,10 +26,11 @@ A TLS 1.3 connection that negotiates `X25519MLKEM768` combines classical X25519 
 
 AES-256, SHA-256, HMAC, HKDF and random tokens do not depend on the public-key problems behind RSA and elliptic curves. They do not need replacement as part of this key exchange migration.
 
-Signatures are a separate migration. Handoff signatures still use Ed25519. Identity providers must support new sign-in signatures, connector providers must accept new authentication algorithms, and certificate authorities and clients must support new certificate signatures. Connector JWT signing moved to AWS-LC in [#1311](https://github.com/1lker/openCompliance/pull/1311). The Rust `rsa` crate remains a dependency through `openidconnect` and `nornir-auth-saml` ([#772](https://github.com/1lker/openCompliance/issues/772)).
+Signatures are a separate migration. Handoff packages and signed policy copies still use Ed25519. Identity providers must support new sign-in signatures, connector providers must accept new authentication algorithms, and certificate authorities and clients must support new certificate signatures. Connector JWT signing moved to AWS-LC in [#1311](https://github.com/1lker/openCompliance/pull/1311). The Rust `rsa` crate remains a dependency through `openidconnect` and `nornir-auth-saml` ([#772](https://github.com/1lker/openCompliance/issues/772)).
 
 ## Operator settings
 
+- **Storage.** Put the evidence and PostgreSQL volumes on an encrypted disk or encrypted volumes.
 - **Proxy, ingress or CDN.** Enable TLS 1.3 and include `X25519MLKEM768` in the supported groups. Check the negotiated group with a capable client at each TLS endpoint. TLS 1.3 alone does not establish that a connection used hybrid key exchange.
 - **External PostgreSQL.** [PostgreSQL 18](https://www.postgresql.org/docs/18/runtime-config-connection.html#GUC-SSL-GROUPS) defaults to `ssl_groups = 'X25519:prime256v1'`. If the server’s TLS library supports it, use `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` to allow hybrid connections while retaining classical groups for clients such as the current API.
 - **Backups.** The [backup checksums](workspace-recovery.md) detect changes but provide no confidentiality. Encrypt backups with a strong symmetric key or a tool that supports post-quantum key protection. Avoid relying solely on RSA or elliptic-curve keys to protect the backup key.
