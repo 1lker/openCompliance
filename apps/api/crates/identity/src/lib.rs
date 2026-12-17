@@ -8,6 +8,7 @@ pub mod assignment_members;
 pub mod first_setup;
 pub mod language_settings;
 pub mod members;
+pub mod my_name;
 pub mod oidc_routes;
 pub mod roles;
 mod routes;

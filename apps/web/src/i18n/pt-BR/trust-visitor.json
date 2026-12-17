@@ -84,7 +84,8 @@
   },
   "nav": {
     "label": "Seções",
-    "questions": "Perguntas"
+    "questions": "Perguntas",
+    "security": "Segurança"
   },
   "language": {
     "title": "Idioma",
@@ -99,5 +100,8 @@
     "light": "Claro",
     "dark": "Escuro",
     "system": "Sistema"
+  },
+  "commitments": {
+    "title": "Compromissos de segurança"
   }
 }

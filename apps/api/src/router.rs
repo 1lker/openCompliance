@@ -1,5 +1,6 @@
 //! Assembled API route table merging system routes and per-feature crate routers.
 
+mod account_readers;
 mod connectors;
 mod system;
 #[cfg(test)]
@@ -23,7 +24,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         })
         .merge(open_compliance_controls::routes())
         .merge(open_compliance_remediation::routes())
-        .merge(open_compliance_audit::routes())
+        .merge(open_compliance_audit::routes(account_readers::registry))
         .merge(open_compliance_views::routes())
         .merge(connectors::routes())
         .with_extension(crate::audit_engagement::phases::policy_changes())
