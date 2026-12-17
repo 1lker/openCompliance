@@ -92,6 +92,7 @@
   .oc-outline-status {
     display: block;
     margin-block-start: var(--spacing-1);
+    justify-self: start;
     text-align: start;
   }
 
@@ -184,9 +185,9 @@
   padding-block-end: var(--spacing-2);
 }
 
-.oc-outline-head > .oc-outline-status {
+.oc-outline-head-main > .oc-outline-status {
   flex: none;
-  margin-inline-end: var(--spacing-3);
+  margin-inline-start: auto;
 }
 
 @container (inline-size < 30rem) {
@@ -207,20 +208,7 @@
     margin-inline-end: var(--spacing-2);
   }
 
-  .oc-outline-head:has(> .oc-outline-status) {
-    flex-wrap: wrap;
-  }
-
-  /* A requirement that holds others: its status takes a line of its own under the title. */
-  .oc-outline-head:has(> .oc-outline-status) > .oc-outline-head-main {
-    flex-basis: 60%;
-  }
-
-  .oc-outline-head > .oc-outline-status {
-    order: 1;
-    flex: 1 0 100%;
-    margin-block: 0 var(--spacing-2);
-    padding-inline-start: calc(var(--spacing-3) + var(--spacing-4));
-    text-align: start;
+  .oc-outline-head-main > .oc-outline-status {
+    margin-inline-start: 0;
   }
 }

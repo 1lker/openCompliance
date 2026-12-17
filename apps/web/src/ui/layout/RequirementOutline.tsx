@@ -88,6 +88,7 @@ function Section({ item, depth, isSectionOpen, onToggle }: {
     <>
       <span className="oc-outline-code"><RequirementCode>{item.code}</RequirementCode></span>
       <span className="oc-outline-title">{item.title}</span>
+      {item.status ? <span className="oc-outline-status">{item.status}</span> : null}
     </>
   );
   const chevron = <Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />;
@@ -109,7 +110,6 @@ function Section({ item, depth, isSectionOpen, onToggle }: {
             {label}
           </button>
         )}
-        {item.status ? <span className="oc-outline-status">{item.status}</span> : null}
         <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(requirementCount(item))}</Text>
       </div>
       {isOpen && <OutlineList items={item.children ?? []} depth={depth + 1} isSectionOpen={isSectionOpen} onToggle={onToggle} />}
