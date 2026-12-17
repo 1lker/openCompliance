@@ -147,7 +147,7 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   "applicability-statements": { kind: "register" },
   policies: { kind: "register" },
   "assigned-policies": { kind: "register" },
-  members: { kind: "register" },
+  members: { kind: "register", toolbar: "filters", filters: 0 },
   scim: { kind: "register", rows: 3, toolbar: "none" },
   "api-tokens": { kind: "register", rows: 3, toolbar: "none" },
   "ai-assistants": { kind: "register", rows: 2, toolbar: "none" },
