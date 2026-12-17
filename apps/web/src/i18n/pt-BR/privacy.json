@@ -85,7 +85,7 @@
     "overdue": "{{total}} fora do prazo",
     "dueSoon": "{{total}} com prazo próximo",
     "requestsLink": "Solicitações de titulares, {{open}} em aberto, {{late}} em atraso",
-    "breaches": "Violação de dados pessoais",
+    "breaches": "Violações de dados pessoais",
     "noBreaches": "Violações de dados pessoais, nada registrado",
     "past72Hours": "{{total}} há mais de 72 horas",
     "noDecision": "{{total}} sem decisão",
@@ -223,7 +223,7 @@
     "requireApprover": "Escolha um aprovador para dispensar a DPIA no tratamento de dados sensíveis em larga escala.",
     "screeningSaved": "Triagem da DPIA salva.",
     "screeningFailed": "Não foi possível salvar a triagem da DPIA. Tente novamente.",
-    "screen": "Triagem para DPIA",
+    "screen": "Fazer triagem para DPIA",
     "saveScreening": "Salvar triagem da DPIA",
     "loadScreeningFailed": "Não foi possível carregar a triagem atual da DPIA.",
     "loadScreeningFailedHint": "Tente novamente antes de atualizar a triagem da DPIA.",
@@ -360,7 +360,7 @@
     "sensitive": "Dados pessoais sensíveis",
     "sensitiveHint": "Dados de saúde, biométricos, genéticos, de origem racial ou étnica, opiniões políticas, crenças religiosas, filiação sindical ou orientação sexual (GDPR Art. 9).",
     "largeScale": "Tratamento em grande escala",
-    "largeScaleHint": "Se a atividade também envolver dados sensíveis, a dispensa da DPIA exige justificativa e aprovação.",
+    "largeScaleHint": "Se a atividade também envolver dados sensíveis, a dispensa da DPIA exige uma justificativa e um aprovador.",
     "recipients": "Destinatários",
     "onePerLine": "Um por linha.",
     "retentionPeriod": "Período de retenção",
@@ -447,7 +447,7 @@
     "assessmentHint": "Registre a avaliação de impacto, os riscos vinculados, as medidas de mitigação, o parecer do DPO e a decisão de aprovação.",
     "loadingEvents": "Carregando atividade",
     "eventsFailed": "Alguns eventos de atividade não puderam ser carregados.",
-    "loadingOlderEvents": "Carregar atividades antigas",
+    "loadingOlderEvents": "Carregando atividades anteriores",
     "noEvents": "Nenhuma atividade registrada até agora",
     "noOlderEvents": "Nenhuma atividade mais antiga nesta página",
     "eventsHint": "As revisões, análises e eventos da DPIA desta atividade aparecem aqui.",
@@ -876,11 +876,11 @@
     "responseDate": "Data de resposta",
     "notRecorded": "Sem registro",
     "closedBy": "Encerrada por",
-    "evidenceRefLabel": "Referência do comprovante de resposta",
+    "evidenceRefLabel": "Referência da evidência de resposta",
     "noneRecorded": "Nenhum registro",
     "legalBasis": "Bases legais",
     "detailsAnonymized": "Dados de identificação anonimizados",
-    "privacyRestricted": "Detalhes restritos à privacidade",
+    "privacyRestricted": "Detalhes restritos por motivos de privacidade",
     "pseudonymized": "Visão pseudonimizada",
     "requesterVerification": "Solicitante e verificação de identidade",
     "requesterCategory": "Categoria do solicitante",
@@ -1189,7 +1189,7 @@
     "erasure": "Eliminação",
     "restriction": "Restrição",
     "portability": "Portabilidade",
-    "objection": "Objeção",
+    "objection": "Oposição",
     "automatedReview": "Análise de decisão automatizada",
     "art15": "Art. 15",
     "art16": "Art. 16",
@@ -1474,7 +1474,7 @@
       "loadFailed": "Não foi possível carregar as avaliações.",
       "lastLoaded": "Exibindo a última lista carregada.",
       "loading": "Carregando avaliações",
-      "title": "Avaliação de riscos da HIPAA",
+      "title": "Avaliações de riscos da HIPAA",
       "empty": "Ainda não há avaliações"
     },
     "newAssessment": "Nova avaliação",
@@ -1940,7 +1940,7 @@
         },
         "shared-or-weak-passwords": {
           "title": "Senhas compartilhadas ou fracas",
-          "description": "Várias pessoas compartilham um login ou usam senhas fáceis de adivinhar, dificultando a identificação de quem executou cada ação."
+          "description": "Várias pessoas compartilham um login ou usam senhas previsíveis. Não é possível identificar quem executou cada ação e é fácil adivinhar as senhas."
         },
         "unpatched-software": {
           "title": "Software e dependências sem correções",
@@ -2003,7 +2003,7 @@
           "description": "O provedor de hospedagem sofre uma falha regional e o serviço permanece indisponível."
         },
         "insecure-integrations": {
-          "title": "Integração insegura com terceiros",
+          "title": "Integrações inseguras com terceiros",
           "description": "Chaves de API ou tokens de ferramentas conectadas têm permissões excessivas, ficam armazenados em texto simples ou nunca são renovados."
         },
         "unauthorized-alteration-of-records": {
