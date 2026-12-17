@@ -8,6 +8,31 @@ use crate::{
     valid_id,
     validation::{positive_id, text},
 };
+// Apply the same revision boundary to owner names, searches, and record reads.
+macro_rules! visible_revisions {
+    () => {
+        "WITH latest AS (
+          SELECT DISTINCT ON (g.record_id) g.*, (g.details->>'nextReview')::date AS due_on,
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date AS today
+          FROM governance_revisions g
+          WHERE g.workspace_id=$1 AND ($2::text IS NULL OR g.kind=$2)
+            AND ($3::bigint IS NULL OR g.record_id=$3)
+            AND (($4::text IS NULL AND $5::text IS NULL) OR EXISTS (
+              SELECT FROM audit_engagement_governance pin
+              JOIN audit_engagements e ON (e.workspace_id,e.id)=(pin.workspace_id,pin.engagement_id)
+              WHERE (pin.workspace_id,pin.record_id,pin.revision)=(g.workspace_id,g.record_id,g.revision)
+                AND ($5 IS NULL OR e.id=$5)
+                AND ($4 IS NULL OR (e.revoked_at IS NULL AND e.completed_at IS NULL AND e.released_at IS NOT NULL
+                    AND (e.access_starts_on IS NULL OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on)
+                    AND EXISTS (SELECT FROM audit_engagement_reviewers team
+                        WHERE (team.workspace_id,team.engagement_id)=(e.workspace_id,e.id)
+                          AND team.member_id=$4 AND team.removed_at IS NULL)))))
+          ORDER BY g.record_id DESC,g.revision DESC
+        )
+        "
+    };
+}
+
 mod details;
 use axum::{
     Json,
@@ -90,6 +115,7 @@ pub struct RegisterQuery {
 pub struct GovernancePage {
     access: Member,
     records: Vec<GovernanceRevision>,
+    owners: Vec<PersonRef>,
     has_more: bool,
 }
 
@@ -167,10 +193,20 @@ pub async fn list(
     let has_more = records.len() > PAGE_SIZE;
     records.truncate(PAGE_SIZE);
     people::as_seen_by(member.role, &mut records);
+    let owners = if record.is_some() {
+        vec![]
+    } else {
+        sqlx::query_scalar::<_,sqlx::types::Json<PersonRef>>(concat!(
+            visible_revisions!(), " SELECT (",person_sql!("r.workspace_id","r.owner_member_id"),") - 'active'
+             FROM (SELECT DISTINCT workspace_id,owner_member_id FROM latest) r ORDER BY owner_member_id"
+        )).bind(&member.workspace_id).bind(query.kind).bind(record).bind(member.reviewer_scope()).bind(query.engagement.as_deref())
+        .fetch_all(&mut *tx).await.map_err(database_unavailable)?.into_iter().map(|owner|owner.0).collect()
+    };
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(GovernancePage {
         access: member,
         records,
+        owners,
         has_more,
     }))
 }
@@ -475,25 +511,8 @@ async fn load(
     // Restrict revisions before taking the latest or searching. A newer private revision must
     // never change a reviewer's search results. Mirrors audit_engagement::team_open.
     let mut rows=sqlx::query_as::<_,GovernanceRevision>(concat!(
-        "WITH latest AS (
-          SELECT DISTINCT ON (g.record_id) g.*, (g.details->>'nextReview')::date AS due_on,
-                 (statement_timestamp() AT TIME ZONE 'UTC')::date AS today
-          FROM governance_revisions g
-          WHERE g.workspace_id=$1 AND ($2::text IS NULL OR g.kind=$2)
-            AND ($3::bigint IS NULL OR g.record_id=$3)
-            AND (($4::text IS NULL AND $5::text IS NULL) OR EXISTS (
-              SELECT FROM audit_engagement_governance pin
-              JOIN audit_engagements e ON (e.workspace_id,e.id)=(pin.workspace_id,pin.engagement_id)
-              WHERE (pin.workspace_id,pin.record_id,pin.revision)=(g.workspace_id,g.record_id,g.revision)
-                AND ($5 IS NULL OR e.id=$5)
-                AND ($4 IS NULL OR (e.revoked_at IS NULL AND e.completed_at IS NULL AND e.released_at IS NOT NULL
-                    AND (e.access_starts_on IS NULL OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on)
-                    AND EXISTS (SELECT FROM audit_engagement_reviewers team
-                        WHERE (team.workspace_id,team.engagement_id)=(e.workspace_id,e.id)
-                          AND team.member_id=$4 AND team.removed_at IS NULL)))))
-          ORDER BY g.record_id DESC,g.revision DESC
-        )
-        SELECT r.record_id::text AS id,r.revision,r.kind,r.title,r.source,r.requirement,r.details,
+        visible_revisions!(),
+        "SELECT r.record_id::text AS id,r.revision,r.kind,r.title,r.source,r.requirement,r.details,
           r.provider,r.purpose,r.risk_category,r.data_used,r.links,r.related,r.recorded_at,
           CASE WHEN due_on<today THEN 'overdue' WHEN due_on=today THEN 'due_today'
                WHEN due_on<=today+30 THEN 'due_soon' ELSE 'none' END AS review_state, ",
@@ -514,7 +533,9 @@ async fn load(
         for row in &mut rows {
             row.links.clear();
             row.related = GovernanceRelations::default();
-            row.review_state = "none".into();
+            if filter.engagement.is_some() {
+                row.review_state = "none".into();
+            }
         }
     }
     Ok(rows)
