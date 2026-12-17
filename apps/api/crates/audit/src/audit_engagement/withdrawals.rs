@@ -342,6 +342,7 @@ pub async fn withdraw_check(
         .map_err(database_unavailable)?;
     }
 
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(database_unavailable)?;
     let role = member.role;
     let mut resp = WithdrawnCheckResponse {
@@ -564,6 +565,7 @@ pub async fn withdraw_report(
         .map_err(database_unavailable)?;
     }
 
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(database_unavailable)?;
     let role = member.role;
     let mut resp = WithdrawnReportResponse {
