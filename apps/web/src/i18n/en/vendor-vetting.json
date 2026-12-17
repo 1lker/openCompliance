@@ -17,6 +17,12 @@
   "source": "Source",
   "references": "Website references",
   "domainHelp": "We also look for security information on the website to suggest questionnaire answers.",
+  "breaches": "Public breach notices",
+  "breachesNone": "No breach listed for this domain.",
+  "breachesUnread": "The breach catalogue was not read.",
+  "breachAccounts_one": "{{number}} account",
+  "breachAccounts_other": "{{number}} accounts",
+  "breachUnverified": "not verified by the source",
   "kinds": {
     "security": "Security overview",
     "dpa": "Data processing agreement",

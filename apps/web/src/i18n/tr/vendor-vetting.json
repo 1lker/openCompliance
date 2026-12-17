@@ -17,6 +17,12 @@
   "source": "Kaynak",
   "references": "Web sitesindeki kaynaklar",
   "domainHelp": "Anket yanıtları önermek için web sitesindeki güvenlik bilgilerini de inceleriz.",
+  "breaches": "Herkese açık ihlal bildirimleri",
+  "breachesNone": "Bu alan adı için listelenen ihlal yok.",
+  "breachesUnread": "İhlal kataloğu okunmadı.",
+  "breachAccounts_one": "{{number}} hesap",
+  "breachAccounts_other": "{{number}} hesap",
+  "breachUnverified": "kaynak tarafından doğrulanmadı",
   "kinds": {
     "security": "Güvenliğe genel bakış",
     "dpa": "Veri işleme sözleşmesi",

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { WebsiteSource } from "./WebsiteSuggestions";
 import { formatInlineCount, signalCount, translate } from "./labels";
+import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
@@ -31,6 +32,7 @@ import {
   readVendorSignalsAgain,
   removeVendorSignalDomain,
   vendorPublicSignalsQuery,
+  type BreachNotice,
   type DomainSignals,
   type SignalState,
   type VendorPublicSignals,
@@ -321,7 +323,43 @@ function SignalFacts({ signals }: { signals: DomainSignals }) {
       </TightStack>
     ) : <Text color="secondary">{t(signals.website ? "none" : "unavailable")}</Text>,
   });
+  items.push({
+    label: t("breaches"),
+    value: (
+      <TightStack>
+        {signals.breaches?.map((notice) => <BreachItem key={`${notice.title} ${notice.breachDate}`} notice={notice} />)}
+        {signals.breaches?.length === 0 && <Text color="secondary">{t("breachesNone")}</Text>}
+        {signals.breaches
+          ? <Text type="supporting" color="secondary">{t("source")} <TextLink href={BREACH_SOURCE} isExternalLink>{BREACH_SOURCE_NAME}</TextLink></Text>
+          : <Text color="secondary">{t("breachesUnread")}</Text>}
+      </TightStack>
+    ),
+  });
   return <Facts placement="stack" items={items} />;
+}
+
+/** The breach catalogue, named and linked wherever its notices show: its licence (CC BY 4.0) asks for it. */
+const BREACH_SOURCE = "https://haveibeenpwned.com/";
+const BREACH_SOURCE_NAME = "Have I Been Pwned";
+
+/** One listed breach, as the catalogue states it: a fact, with no severity and no state mark. */
+function BreachItem({ notice }: { notice: BreachNotice }) {
+  const { t } = useTranslation("vendor-vetting");
+  return (
+    <ItemLines
+      lead={<Text weight="medium">{notice.title}</Text>}
+      supporting={(
+        <Text type="supporting" color="secondary">
+          <DateText value={notice.breachDate} />{", "}
+          {t("breachAccounts", { count: notice.accounts, number: formatCount(notice.accounts) })}
+          {notice.verified ? "" : `, ${t("breachUnverified")}`}
+        </Text>
+      )}
+      body={notice.dataClasses.length > 0
+        ? <Text type="supporting" color="secondary">{notice.dataClasses.join(", ")}</Text>
+        : undefined}
+    />
+  );
 }
 
 function joinNodes(nodes: ReactNode[]): ReactNode {

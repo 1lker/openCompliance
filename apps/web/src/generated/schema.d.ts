@@ -16016,6 +16016,30 @@ export interface components {
          * @enum {string}
          */
         BreachClockState: "unstarted" | "pending" | "due_soon" | "past_deadline" | "notified_on_time" | "notified_late" | "not_required";
+        /** @description One breach the catalogue lists for the domain. */
+        BreachNotice: {
+            /**
+             * Format: int64
+             * @description How many accounts the catalogue counts in the breach.
+             */
+            accounts: number;
+            /**
+             * Format: date
+             * @description The day the breach happened, as the catalogue states it.
+             */
+            breachDate: string;
+            /** @description The kinds of data exposed, in the catalogue's words, such as `Email addresses`. */
+            dataClasses: string[];
+            /**
+             * Format: date-time
+             * @description When the catalogue listed the breach.
+             */
+            listedAt: string;
+            /** @description The catalogue's title for the breach. */
+            title: string;
+            /** @description False when the catalogue could not verify the breach. */
+            verified: boolean;
+        };
         /** @enum {string} */
         BreachProcessingRole: "controller" | "processor" | "both";
         /** @enum {string} */
@@ -20893,6 +20917,11 @@ export interface components {
         };
         /** @description Everything read for one domain at one time. */
         DomainSignals: {
+            /**
+             * @description Breaches the public catalogue listed for the domain at readAt; empty when it listed none.
+             *     Absent when the catalogue could not be read, is switched off, or the read is older.
+             */
+            breaches?: components["schemas"]["BreachNotice"][] | null;
             email: components["schemas"]["EmailSignal"];
             /** Format: date-time */
             readAt: string;

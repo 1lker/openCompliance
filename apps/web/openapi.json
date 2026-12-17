@@ -97064,6 +97064,50 @@
           "not_required"
         ]
       },
+      "BreachNotice": {
+        "type": "object",
+        "description": "One breach the catalogue lists for the domain.",
+        "required": [
+          "title",
+          "breachDate",
+          "listedAt",
+          "accounts",
+          "dataClasses",
+          "verified"
+        ],
+        "properties": {
+          "accounts": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How many accounts the catalogue counts in the breach."
+          },
+          "breachDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the breach happened, as the catalogue states it."
+          },
+          "dataClasses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The kinds of data exposed, in the catalogue's words, such as `Email addresses`."
+          },
+          "listedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the catalogue listed the breach."
+          },
+          "title": {
+            "type": "string",
+            "description": "The catalogue's title for the breach."
+          },
+          "verified": {
+            "type": "boolean",
+            "description": "False when the catalogue could not verify the breach."
+          }
+        }
+      },
       "BreachProcessingRole": {
         "type": "string",
         "enum": [
@@ -114200,6 +114244,16 @@
           "readAt"
         ],
         "properties": {
+          "breaches": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/BreachNotice"
+            },
+            "description": "Breaches the public catalogue listed for the domain at readAt; empty when it listed none.\nAbsent when the catalogue could not be read, is switched off, or the read is older."
+          },
           "email": {
             "$ref": "#/components/schemas/EmailSignal"
           },
