@@ -951,6 +951,12 @@
   "personalDataProtectionInTRkiye": "トルコの個人データ保護",
   "ukBaselineCyberSafeguards": "英国の基本的なサイバーセキュリティ対策",
   "ukPersonalDataProtection": "英国の個人データ保護",
+  "fdaElectronicRecordsAndSignatures": "FDA 電子記録・電子署名",
+  "canadianPersonalDataProtection": "カナダの個人データ保護",
+  "usStudentRecordPrivacy": "米国の学生記録のプライバシー",
+  "frenchHealthDataHosting": "フランスの医療データホスティング",
+  "privacyInformationManagement": "プライバシー情報管理",
+  "aiManagementSystem": "AI マネジメントシステム",
   "workspaceDefinedRequirements": "ワークスペースで定義した要求事項",
   "openComplianceIdentifiers": "Open Complianceの識別子",
   "add": "追加",
@@ -1868,5 +1874,14 @@
   "saveScope": "適用範囲の割り当てを保存",
   "chooseScope": "適用範囲の項目を1件以上選択してください。",
   "scopeEmpty": "適用範囲の項目がありません。「プログラムの適用範囲」で項目を追加してください。",
-  "skippedEnded_other": "選択した{{second}}はすべて終了しています（{{value}}）"
+  "skippedEnded_other": "選択した{{second}}はすべて終了しています（{{value}}）",
+  "basics": "基本情報",
+  "ownership": "責任者",
+  "reviewSchedule": "レビュー日程",
+  "followUpRequest": "追加依頼",
+  "request": "依頼",
+  "remediation": "改善対応",
+  "sourceAndLicence": "出典とライセンス",
+  "outline": "概要",
+  "packFile": "パックファイル"
 }
