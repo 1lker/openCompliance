@@ -13,6 +13,15 @@
       "destination": "https://secoa.ai/:path*",
       "permanent": true
     },
+    { "source": "/docs/development", "destination": "https://github.com/1lker/openCompliance/blob/main/docs/development.md", "permanent": true },
+    { "source": "/docs/maintainers", "destination": "https://github.com/1lker/openCompliance/blob/main/docs/maintainers.md", "permanent": true },
+    { "source": "/docs/connector-and-check-plan", "destination": "https://github.com/1lker/openCompliance/blob/main/docs/connector-and-check-plan.md", "permanent": true },
+    { "source": "/docs/astryx-workflow-and-theme-audit", "destination": "https://github.com/1lker/openCompliance/blob/main/docs/astryx-workflow-and-theme-audit.md", "permanent": true },
+    { "source": "/docs/decisions/0001-runtime", "destination": "https://github.com/1lker/openCompliance/blob/main/docs/decisions/0001-runtime.md", "permanent": true },
+    { "source": "/docs/decisions/0002-authentication", "destination": "https://github.com/1lker/openCompliance/blob/main/docs/decisions/0002-authentication.md", "permanent": true },
+    { "source": "/docs/decisions/0003-cloud-install", "destination": "https://github.com/1lker/openCompliance/blob/main/docs/decisions/0003-cloud-install.md", "permanent": true },
+    { "source": "/assets/docs/:file(development|maintainers|connector-and-check-plan|astryx-workflow-and-theme-audit).md", "destination": "https://raw.githubusercontent.com/1lker/openCompliance/main/docs/:file.md", "permanent": true },
+    { "source": "/assets/docs/decisions/:file(0001-runtime|0002-authentication|0003-cloud-install).md", "destination": "https://raw.githubusercontent.com/1lker/openCompliance/main/docs/decisions/:file.md", "permanent": true },
     { "source": "/index", "destination": "/", "permanent": true },
     { "source": "/dsalta-alternative", "destination": "/open-source-compliance-software", "permanent": true },
     { "source": "/github", "destination": "https://github.com/1lker/openCompliance", "permanent": false }
@@ -33,7 +42,7 @@
       ]
     },
     {
-      "source": "/assets/(site\\..*|fonts/.*)",
+      "source": "/assets/(site\\..*|docs\\..*|fonts/.*)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     },
     {
