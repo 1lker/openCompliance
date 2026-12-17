@@ -112,6 +112,16 @@ export default function PolicyLibrary({
   const routeTab: PolicyListTab = route.kind === "list" ? route.tab : "all";
   /** The address keeps the new policy editor open while the list behind it settles a search, a filter or a page. */
   const routeCreating = route.kind === "list" && route.creating;
+  /**
+   * The list's address changed under the open editor, so the entry below the editor's no longer shows this list:
+   * closing the editor then rewrites its own entry instead of stepping back to that one.
+   */
+  const movedUnderEditor = useRef(false);
+  if (!routeCreating) movedUnderEditor.current = false;
+  const listSearch = (next: string) => {
+    if (routeCreating) movedUnderEditor.current = true;
+    return withNewPolicyEditor(next, routeCreating);
+  };
   // The state, owner and review filters live in the URL beside the page, so a reload, Back or a copied link shows the
   // same list.
   const facets = route.kind === "list" ? route.facets : NO_POLICY_FACETS;
@@ -130,7 +140,7 @@ export default function PolicyLibrary({
     activeQuery,
     (committed) => {
       setActiveQuery(committed);
-      onNavigateSearch(withNewPolicyEditor(policyListSearch(committed, routeTab, 1, facets), routeCreating), { replace: true, settled: true });
+      onNavigateSearch(listSearch(policyListSearch(committed, routeTab, 1, facets)), { replace: true, settled: true });
     },
     { maxLength: TITLE_MAX },
   );
@@ -143,10 +153,11 @@ export default function PolicyLibrary({
     setPeekId(null);
     const q = searchBox.takeCommittedDraft();
     setActiveQuery(q);
-    onNavigateSearch(withNewPolicyEditor(policyListSearch(q, routeTab, 1, { ...facets, ...next }), routeCreating), { replace: true, settled: true });
+    onNavigateSearch(listSearch(policyListSearch(q, routeTab, 1, { ...facets, ...next })), { replace: true, settled: true });
   }
   const routePage = route.kind === "list" ? route.page : 1;
   const toPage = useCallback((page: number) => {
+    if (routeCreating) movedUnderEditor.current = true;
     onNavigateSearch(withNewPolicyEditor(policyListSearch(activeQuery, routeTab, page, facets), routeCreating), { replace: true, settled: true });
   }, [activeQuery, facets, onNavigateSearch, routeCreating, routeTab]);
   const paging = useMemo(() => ({ page: routePage, onPageChange: toPage }), [routePage, toPage]);
@@ -176,7 +187,7 @@ export default function PolicyLibrary({
       if (leftForNewPolicy.current) return;
       onNavigateSearch(
         withNewPolicyEditor(search, editor !== undefined),
-        editor === undefined ? (unwind ? { back: true, settled: true } : { replace: true, settled: true }) : { replace: false, settled: true },
+        editor === undefined ? (unwind && !movedUnderEditor.current ? { back: true, settled: true } : { replace: true, settled: true }) : { replace: false, settled: true },
       );
     },
   });
