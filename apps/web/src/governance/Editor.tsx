@@ -111,7 +111,7 @@ export default function Editor({ access, kind, existing, onSaved, onClose, onAcc
     }
     const placeholder = key === "organisationRole" ? g("chooseRole")
       : key === "obligationKind" ? g("chooseType") : undefined;
-    return <Selector label={g(key)} value={draft[key] || null} placeholder={placeholder} isDisabled={busy} isRequired
+    return <Selector label={g(key)} value={draft[key] || undefined} placeholder={placeholder} isDisabled={busy} isRequired
       options={choices} onChange={value => change({ [key]: value })}
       status={!draft[key] ? error(t("required")) : undefined} />;
   }
