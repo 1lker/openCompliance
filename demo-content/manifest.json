@@ -21,6 +21,226 @@
       "kind": "policy"
     },
     {
+      "key": "change-management",
+      "title": "Change management",
+      "source": "policies/change-management.md",
+      "output": "change-management.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "incident-response",
+      "title": "Incident response",
+      "source": "policies/incident-response.md",
+      "output": "incident-response.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "business-continuity",
+      "title": "Business continuity",
+      "source": "policies/business-continuity.md",
+      "output": "business-continuity.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "backup",
+      "title": "Backup policy",
+      "source": "policies/backup.md",
+      "output": "backup.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "vendor-management",
+      "title": "Vendor management",
+      "source": "policies/vendor-management.md",
+      "output": "vendor-management.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "acceptable-use",
+      "title": "Acceptable use policy",
+      "source": "policies/acceptable-use.md",
+      "output": "acceptable-use.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "data-classification",
+      "title": "Data classification policy",
+      "source": "policies/data-classification.md",
+      "output": "data-classification.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "secure-development",
+      "title": "Secure development policy",
+      "source": "policies/secure-development.md",
+      "output": "secure-development.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "vulnerability-management",
+      "title": "Vulnerability management policy",
+      "source": "policies/vulnerability-management.md",
+      "output": "vulnerability-management.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "logging-monitoring",
+      "title": "Logging and monitoring policy",
+      "source": "policies/logging-monitoring.md",
+      "output": "logging-monitoring.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "cryptography",
+      "title": "Cryptography policy",
+      "source": "policies/cryptography.md",
+      "output": "cryptography.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "people-security",
+      "title": "People security policy",
+      "source": "policies/people-security.md",
+      "output": "people-security.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "privacy",
+      "title": "Privacy policy for project operations",
+      "source": "policies/privacy.md",
+      "output": "privacy.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "change-review",
+      "title": "Change review procedure",
+      "source": "procedures/change-review.md",
+      "output": "change-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "incident-triage",
+      "title": "Incident triage procedure",
+      "source": "procedures/incident-triage.md",
+      "output": "incident-triage.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "continuity-activation",
+      "title": "Continuity activation procedure",
+      "source": "procedures/continuity-activation.md",
+      "output": "continuity-activation.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "backup-monitoring",
+      "title": "Backup monitoring procedure",
+      "source": "procedures/backup-monitoring.md",
+      "output": "backup-monitoring.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "vendor-review",
+      "title": "Vendor review procedure",
+      "source": "procedures/vendor-review.md",
+      "output": "vendor-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "data-handling",
+      "title": "Data handling procedure",
+      "source": "procedures/data-handling.md",
+      "output": "data-handling.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "dependency-review",
+      "title": "Dependency review procedure",
+      "source": "procedures/dependency-review.md",
+      "output": "dependency-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "vulnerability-triage",
+      "title": "Vulnerability triage procedure",
+      "source": "procedures/vulnerability-triage.md",
+      "output": "vulnerability-triage.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "access-lifecycle",
+      "title": "Access grant and removal procedure",
+      "source": "procedures/access-lifecycle.md",
+      "output": "access-lifecycle.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
       "key": "access-procedure",
       "title": "Quarterly access review procedure",
       "source": "procedures/access-review.md",
@@ -39,6 +259,206 @@
       "classification": "internal",
       "ownerRole": "operator",
       "kind": "procedure"
+    },
+    {
+      "key": "vendor-github-questionnaire",
+      "title": "GitHub vendor questionnaire, project's own answers Q4 2026",
+      "source": "vendors/vendor-github-questionnaire.csv",
+      "output": "vendor-github-questionnaire.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "vendor-oracle-questionnaire",
+      "title": "Oracle Cloud Infrastructure vendor questionnaire, project's own answers Q4 2026",
+      "source": "vendors/vendor-oracle-questionnaire.csv",
+      "output": "vendor-oracle-questionnaire.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "vendor-vercel-questionnaire",
+      "title": "Vercel DNS vendor questionnaire, project's own answers Q4 2026",
+      "source": "vendors/vendor-vercel-questionnaire.csv",
+      "output": "vendor-vercel-questionnaire.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "vendor-github-review",
+      "title": "GitHub vendor review notes Q4 2026",
+      "source": "vendors/vendor-github-review.md",
+      "output": "vendor-github-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "vendor-oracle-review",
+      "title": "Oracle Cloud Infrastructure vendor review notes Q4 2026",
+      "source": "vendors/vendor-oracle-review.md",
+      "output": "vendor-oracle-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "vendor-vercel-review",
+      "title": "Vercel DNS vendor review notes Q4 2026",
+      "source": "vendors/vendor-vercel-review.md",
+      "output": "vendor-vercel-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "vendor-github-dpa-summary",
+      "title": "GitHub data processing arrangement review",
+      "source": "vendors/vendor-github-dpa-summary.md",
+      "output": "vendor-github-dpa-summary.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "vendor-follow-up-register",
+      "title": "Vendor and privacy follow-up register Q4 2026",
+      "source": "vendors/vendor-follow-up-register.csv",
+      "output": "vendor-follow-up-register.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "privacy-processing-register",
+      "title": "Record of processing activities Q4 2026",
+      "source": "privacy/privacy-processing-register.csv",
+      "output": "privacy-processing-register.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "privacy-demo-dpia",
+      "title": "Public example visitor data impact assessment",
+      "source": "privacy/privacy-demo-dpia.md",
+      "output": "privacy-demo-dpia.docx",
+      "render": "docx",
+      "classification": "confidential",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-request-exercise-log",
+      "title": "Data subject request exercise log",
+      "source": "privacy/privacy-request-exercise-log.csv",
+      "output": "privacy-request-exercise-log.csv",
+      "render": "copy",
+      "classification": "confidential",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "privacy-retention-schedule",
+      "title": "Privacy retention schedule Q4 2026",
+      "source": "privacy/privacy-retention-schedule.csv",
+      "output": "privacy-retention-schedule.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "privacy-breach-runbook",
+      "title": "Personal data incident notification runbook",
+      "source": "privacy/privacy-breach-runbook.md",
+      "output": "privacy-breach-runbook.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "privacy-request-intake",
+      "title": "Data subject request handling procedure",
+      "source": "privacy/privacy-request-intake.md",
+      "output": "privacy-request-intake.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "privacy-retention-review",
+      "title": "Retention schedule review notes",
+      "source": "privacy/privacy-retention-review.md",
+      "output": "privacy-retention-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-transfer-review",
+      "title": "Member account transfer review",
+      "source": "privacy/privacy-transfer-review.md",
+      "output": "privacy-transfer-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-breach-tabletop",
+      "title": "Personal data incident tabletop notes",
+      "source": "privacy/privacy-breach-tabletop.md",
+      "output": "privacy-breach-tabletop.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-processing-review",
+      "title": "Processing activity review notes Q4 2026",
+      "source": "privacy/privacy-processing-review.md",
+      "output": "privacy-processing-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-notice-review",
+      "title": "Privacy notice review notes",
+      "source": "privacy/privacy-notice-review.md",
+      "output": "privacy-notice-review.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "privacy-request-delivery",
+      "title": "Request exercise response checklist",
+      "source": "privacy/privacy-request-delivery.md",
+      "output": "privacy-request-delivery.docx",
+      "render": "docx",
+      "classification": "confidential",
+      "ownerRole": "operator",
+      "kind": "evidence"
     },
     {
       "key": "repository-review",
@@ -423,6 +843,206 @@
       "title": "Q4 management review",
       "source": "slides/management-review.md",
       "output": "management-review.pptx",
+      "render": "pptx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "deck"
+    },
+    {
+      "key": "internal-audit-plan",
+      "title": "Annual change and access internal audit plan",
+      "source": "audit/internal-audit-plan.md",
+      "output": "internal-audit-plan.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "internal-audit-report",
+      "title": "Annual change and access internal audit report",
+      "source": "audit/internal-audit-report.md",
+      "output": "internal-audit-report.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "management-review-minutes",
+      "title": "Q4 project security review minutes",
+      "source": "audit/management-review-minutes.md",
+      "output": "management-review-minutes.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "scope-statement",
+      "title": "Security programme scope statement",
+      "source": "audit/scope-statement.md",
+      "output": "scope-statement.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "applicability-notes",
+      "title": "Statement of applicability working notes",
+      "source": "audit/applicability-notes.md",
+      "output": "applicability-notes.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "risk-assessment-method",
+      "title": "Risk assessment method",
+      "source": "audit/risk-assessment-method.md",
+      "output": "risk-assessment-method.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "risk-treatment-plan",
+      "title": "Q4 risk treatment plan",
+      "source": "audit/risk-treatment-plan.md",
+      "output": "risk-treatment-plan.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "access-corrective-action",
+      "title": "Corrective action: late access review",
+      "source": "audit/access-corrective-action.md",
+      "output": "access-corrective-action.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "registry-follow-up",
+      "title": "Registry access evidence follow-up",
+      "source": "audit/registry-follow-up.md",
+      "output": "registry-follow-up.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "recovery-corrective-action",
+      "title": "Corrective action: evidence-volume recovery step",
+      "source": "audit/recovery-corrective-action.md",
+      "output": "recovery-corrective-action.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "audit-evidence-index",
+      "title": "Change and access audit evidence index",
+      "source": "audit/audit-evidence-index.md",
+      "output": "audit-evidence-index.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "audit-follow-up-register",
+      "title": "Internal audit follow-up register",
+      "source": "audit/audit-follow-up-register.md",
+      "output": "audit-follow-up-register.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "management-review-agenda",
+      "title": "Q4 project security review agenda",
+      "source": "audit/management-review-agenda.md",
+      "output": "management-review-agenda.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "management-action-log",
+      "title": "Q4 management action log",
+      "source": "audit/management-action-log.md",
+      "output": "management-action-log.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "audit-sampling-note",
+      "title": "Audit sampling and limitations note",
+      "source": "audit/audit-sampling-note.md",
+      "output": "audit-sampling-note.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "asset-inventory-q4",
+      "title": "Q4 information asset inventory",
+      "source": "audit/asset-inventory-q4.csv",
+      "output": "asset-inventory-q4.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "risk-register-q4",
+      "title": "Q4 security risk register",
+      "source": "audit/risk-register-q4.csv",
+      "output": "risk-register-q4.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "board-security-update",
+      "title": "Board security update: Q4 2026",
+      "source": "slides/board-security-update.md",
+      "output": "board-security-update.pptx",
+      "render": "pptx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "deck"
+    },
+    {
+      "key": "audit-fieldwork-briefing",
+      "title": "Internal audit fieldwork briefing",
+      "source": "slides/audit-fieldwork-briefing.md",
+      "output": "audit-fieldwork-briefing.pptx",
+      "render": "pptx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "deck"
+    },
+    {
+      "key": "recovery-exercise-briefing",
+      "title": "Recovery exercise briefing",
+      "source": "slides/recovery-exercise-briefing.md",
+      "output": "recovery-exercise-briefing.pptx",
       "render": "pptx",
       "classification": "internal",
       "ownerRole": "operator",
