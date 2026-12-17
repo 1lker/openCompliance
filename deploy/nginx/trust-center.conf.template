@@ -15,6 +15,7 @@ server {
     ssl_certificate /run/secrets/open_compliance_trust_tls_certificate;
     ssl_certificate_key /run/secrets/open_compliance_trust_tls_key;
     ssl_protocols TLSv1.2 TLSv1.3;
+    # Leave ssl_ecdh_curve unset so OpenSSL 3.5+ keeps X25519MLKEM768 in its default groups.
     ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
     ssl_prefer_server_ciphers off;
     ssl_session_tickets off;
