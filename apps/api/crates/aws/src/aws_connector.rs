@@ -837,6 +837,42 @@ async fn record(
     finished_at: DateTime<Utc>,
     reading: Reading,
 ) -> Result<i64, store::StoreError> {
+    // An account failure has no listings to reconcile. Invalidate only this account's
+    // coverage, including a first attempt before any regions could be enumerated.
+    let inventory_complete = reading.inventory.iter().all(sdk::inventory::Listing::complete);
+    if reading.failure.is_some() {
+        sqlx::query(
+            "UPDATE asset_syncs SET complete = false, attempted_at = $3
+             WHERE workspace_id = $1 AND provider = 'aws' AND kind = 'system'
+               AND split_part(source, '/', 1) = $2 AND attempted_at <= $3",
+        )
+        .bind(&config.workspace)
+        .bind(&config.account_id)
+        .bind(started_at)
+        .execute(&mut *connection)
+        .await?;
+        sqlx::query(
+            "INSERT INTO asset_syncs (workspace_id, provider, source, kind, attempted_at, complete)
+             VALUES ($1, 'aws', $2, 'system', $3, false)
+             ON CONFLICT (workspace_id, provider, source, kind) DO UPDATE
+             SET attempted_at = GREATEST(asset_syncs.attempted_at, EXCLUDED.attempted_at)",
+        )
+        .bind(&config.workspace)
+        .bind(&config.account_id)
+        .bind(started_at)
+        .execute(&mut *connection)
+        .await?;
+    } else {
+        sqlx::query(
+            "DELETE FROM asset_syncs WHERE workspace_id = $1 AND provider = 'aws'
+             AND source = $2 AND kind = 'system' AND attempted_at <= $3",
+        )
+        .bind(&config.workspace)
+        .bind(&config.account_id)
+        .bind(started_at)
+        .execute(&mut *connection)
+        .await?;
+    }
     for listing in reading.inventory {
         listing
             .store(
@@ -849,7 +885,7 @@ async fn record(
     }
     let mut checks = Vec::new();
     let mut unread_regions: Vec<String> = Vec::new();
-    let mut complete = reading.failure.is_none();
+    let mut complete = reading.failure.is_none() && inventory_complete;
     for (rule, evaluation) in reading.evaluations {
         let unread = evaluation.unread.clone();
         let result = collect::recorded(

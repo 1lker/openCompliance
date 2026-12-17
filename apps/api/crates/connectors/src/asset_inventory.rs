@@ -6,7 +6,7 @@
 //! - an ID the inventory has never seen appears as a new asset, unowned and in no scope entry;
 //! - a new name or new details are recorded as a change, so a renamed repository keeps its record;
 //! - an asset seen again after it went missing returns;
-//! - an asset missing from the listing becomes `not_seen`, and `removed` at the first complete
+//! - an asset missing from the listing becomes `not_seen`, and (except for AWS) `removed` at the first complete
 //!   sync that finds it still missing [`REMOVED_AFTER_DAYS`] days after it was last seen. It keeps
 //!   its history, owner and scope either way.
 //!
@@ -334,7 +334,8 @@ pub async fn reconcile(
         }
         let next = match existing.state.as_str() {
             "active" => "not_seen",
-            "not_seen" if existing.last_seen_at <= removal_cutoff => "removed",
+            "not_seen" if source.provider != Provider::Aws && existing.last_seen_at <= removal_cutoff => "removed",
+            "removed" if source.provider == Provider::Aws => "not_seen",
             _ => continue,
         };
         event(
