@@ -5,6 +5,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useActionToast } from "../../ui/feedback";
 import { formatCount } from "../../ui/format";
 import { ListRow, Rows } from "../../ui/layout";
 import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
@@ -105,6 +106,7 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
   const [editing, setEditing] = useState<number | "new">();
   const [removing, setRemoving] = useState<number>();
   const [error, setError] = useState("");
+  const toast = useActionToast();
 
   function open(at: number | "new") {
     setError("");
@@ -117,8 +119,9 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
       ? [...commitments, commitment]
       : commitments.map((item, index) => (index === editing ? commitment : item));
     const failure = await onSave(next, editing === "new" ? t("commitment.added") : t("commitment.saved"));
+    // "" means the session changed under the save: the dialog closes, as it does after a save.
     if (failure) setError(failure);
-    else if (failure === null) setEditing(undefined);
+    else setEditing(undefined);
   }
 
   async function move(index: number, by: -1 | 1) {
@@ -126,14 +129,15 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
     const [moved] = next.splice(index, 1);
     if (!moved) return;
     next.splice(index + by, 0, moved);
-    await onSave(next, t("feedback.order"));
+    const failure = await onSave(next, t("feedback.order"));
+    if (failure) toast.failed(failure, { retry: () => void move(index, by) });
   }
 
   async function remove() {
     if (removing === undefined) return;
     const failure = await onSave(commitments.filter((_, index) => index !== removing), t("commitment.removed"));
     if (failure) setError(failure);
-    else if (failure === null) setRemoving(undefined);
+    else setRemoving(undefined);
   }
 
   return (

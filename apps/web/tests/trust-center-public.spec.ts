@@ -159,6 +159,7 @@ function createTrustCenterHarness() {
       faviconUrl: null,
       logoUrl: null,
       faqs: [],
+      commitments: [],
       contactEmail: null,
       privacyUrl: null,
       links: [],

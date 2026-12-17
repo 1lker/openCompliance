@@ -1,4 +1,4 @@
-import { ShieldCheck } from "lucide-react";
+import { Shield } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { PublicCard, PublicCardGrid } from "../../ui/layout";
 import { Region } from "../../ui/Region";
@@ -8,7 +8,8 @@ import type { TrustCenterCommitment } from "./types";
 
 /**
  * What the organisation says about how it protects data, one card each, as Probo's portal shows its security
- * commitments. The organisation writes them; the page states them and confirms nothing.
+ * commitments. The organisation writes them; the page states them and confirms nothing, so the icon is a plain
+ * shield and never a check mark.
  */
 export function PublicCommitmentsSection({ commitments }: { commitments: readonly TrustCenterCommitment[] }) {
   const { t } = useTranslation("trust-visitor");
@@ -18,7 +19,7 @@ export function PublicCommitmentsSection({ commitments }: { commitments: readonl
         {commitments.map((commitment, index) => (
           <PublicCard
             key={`${index}:${commitment.title}`}
-            icon={<ShieldCheck size={18} />}
+            icon={<Shield size={18} />}
             title={<bdi>{commitment.title}</bdi>}
           >
             <WrittenText color="secondary">{commitment.description}</WrittenText>
