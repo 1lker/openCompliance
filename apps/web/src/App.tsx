@@ -2,13 +2,15 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { LayerProvider } from "@astryxdesign/core/Layer";
 import { Theme } from "@astryxdesign/core/theme";
-import { QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Outlet, RouterProvider, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from "react";
 import { ContentStack, NavigationRoot, Page, PageFailure } from "./ui/layout";
 import { useIsNarrow } from "./ui/breakpoints";
 import { NavigationLinkProvider } from "./ui/layout/NavigationLink";
-import { AppearanceMenu, useAppearance } from "./appearance";
+import { ProductNameContext } from "./ui/documentTitle";
+import { workspaceBrandQuery } from "./settings/workspaceBrand";
+import { AppearanceMenu, useAppearance, workspaceTheme } from "./appearance";
 import { CREATE_ENGAGEMENT_BUTTON_ID } from "./AuditEngagements";
 import { NEW_CONTROL_BUTTON_ID } from "./controls/ControlRegister";
 import { parseControlsRoute } from "./controls/FocusedControl";
@@ -448,10 +450,28 @@ function WorkspaceRoot() {
     );
   }
   return (
-    <Theme theme={theme} mode={appearance.mode}>
-      <WorkspaceSessionProvider>
+    <WorkspaceSessionProvider>
+      <WorkspaceAppearance appearanceMenu={appearanceMenu} theme={theme} mode={appearance.mode} />
+    </WorkspaceSessionProvider>
+  );
+}
+
+function WorkspaceAppearance({ appearanceMenu, theme, mode }: {
+  appearanceMenu: ReactNode;
+  theme: ReturnType<typeof useAppearance>["theme"];
+  mode: ReturnType<typeof useAppearance>["appearance"]["mode"];
+}) {
+  const { access } = useWorkspaceRoute();
+  const brand = useQuery({
+    ...(access ? workspaceBrandQuery(access) : { queryKey: ["workspace-brand", "signed-out"] as const }),
+    enabled: Boolean(access && access.workspaceId !== "demo"),
+  });
+  const current = access && access.workspaceId !== "demo" ? brand.data : undefined;
+  return (
+    <Theme theme={workspaceTheme(current?.brandAccent) ?? theme} mode={mode}>
+      <ProductNameContext.Provider value={current?.productName}>
         <WorkspaceNavigationLayer appearanceMenu={appearanceMenu} />
-      </WorkspaceSessionProvider>
+      </ProductNameContext.Provider>
     </Theme>
   );
 }

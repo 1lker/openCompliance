@@ -589,6 +589,8 @@ export default function TrustCenterView({
   const accessDays = overview.settings.accessDays ?? 30;
   const customDomain = overview.settings.customDomain ?? null;
   const fullPublicUrl = overview.settings.publicUrl;
+  const entriesPath = "/api/public/trust-center/" + encodeURIComponent(access.workspaceId) + "/entries";
+  const embed = '<script defer src="' + window.location.origin + '/trust-entries.js" data-entries="' + entriesPath + '"></script>';
   const publicSummary = overview.settings.summary?.trim() || null;
   const filteredDocuments = route.status === "all"
     ? overview.documents
@@ -1034,6 +1036,14 @@ export default function TrustCenterView({
                     </CopyInline>
                   )}
                 />
+              )}
+              {overview.settings.publicVisible && (
+                <SettingRow label={tc("embed.title")} description={tc("embed.hint")} value={(
+                  <CopyInline value={embed} label={tc("embed.code")} announce={tc("embed.copied")}
+                    onCopyFailed={() => toast.failed(tc("feedback.failed"))}>
+                    <TextLink href={entriesPath} target="_blank" rel="noopener noreferrer">{tc("embed.json")}</TextLink>
+                  </CopyInline>
+                )} />
               )}
               <ToggleRow
                 title={tc("visibility.index")}

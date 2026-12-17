@@ -7,6 +7,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 
 /** The workspace's website and logo, as every member reads them. */
 export type WorkspaceBrand = {
+  productName?: string;
+  brandAccent?: string;
   website: string | null;
   logo: { mediaType: string; updatedAt: string } | null;
 };
@@ -18,13 +20,17 @@ export const LOGO_MAX_BYTES = 256 * 1024;
 
 function decodeBrand(value: unknown): WorkspaceBrand {
   if (!isRecord(value)) throw new Error("Invalid workspace brand");
-  const { website, logo } = value;
+  const { website, logo, productName, brandAccent } = value;
+  if ((productName !== undefined && typeof productName !== "string")
+    || (brandAccent !== undefined && typeof brandAccent !== "string")) throw new Error("Invalid workspace branding");
   if (website !== null && typeof website !== "string") throw new Error("Invalid workspace website");
   if (logo !== null && !(isRecord(logo) && typeof logo.mediaType === "string" && isTimestamp(logo.updatedAt))) {
     throw new Error("Invalid workspace logo");
   }
   return {
     website,
+    ...(productName && { productName }),
+    ...(brandAccent && { brandAccent }),
     logo: logo === null ? null : { mediaType: logo.mediaType as string, updatedAt: logo.updatedAt as string },
   };
 }
@@ -50,6 +56,15 @@ export async function readWorkspaceBrand(signal: AbortSignal): Promise<Workspace
 }
 
 /** Saves the website, or removes it when `website` is empty. */
+export async function saveWorkspaceBrand(access: WorkspaceAccess, productName: string, brandAccent: string) {
+  return savedBrand(await send("/api/workspace/brand", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ productName: productName.trim(), brandAccent }),
+    signal: withRequestTimeout(),
+  }), access);
+}
+
 export async function saveWorkspaceWebsite(access: WorkspaceAccess, website: string, signal: AbortSignal) {
   const trimmed = website.trim();
   return savedBrand(await send("/api/workspace/website", {

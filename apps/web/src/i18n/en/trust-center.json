@@ -1,4 +1,11 @@
 {
+  "embed": {
+    "title": "Embed published documents",
+    "hint": "Copy the snippet into your website to list public titles and summaries.",
+    "code": "embed code",
+    "json": "View JSON",
+    "copied": "Embed code copied"
+  },
   "link": {
     "subject": "{{title}}: documents you asked for",
     "body": "Hello {{name}},\n\nYou can open the documents you asked for here:\n{{link}}\n",

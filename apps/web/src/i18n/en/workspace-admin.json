@@ -1,4 +1,27 @@
 {
+  "branding": {
+    "title": "Workspace branding",
+    "hint": "Set the product name and accent for this workspace.",
+    "edit": "Edit branding",
+    "save": "Save branding",
+    "saved": "Workspace branding saved",
+    "name": "Product name",
+    "nameHint": "Leave blank to use the usual name in the sidebar and browser tab.",
+    "accent": "Accent colour",
+    "accentHint": "Each colour has light and dark shades that keep text legible.",
+    "personal": "Use each member’s preference",
+    "failed": "Could not save the branding. Try again.",
+    "nameError": "Use one line of up to 64 characters.",
+    "contrast": "Choose a listed colour. Accent text needs at least 4.5 to 1 contrast in both light and dark modes.",
+    "indigo": "Indigo",
+    "monochrome": "Monochrome",
+    "blue": "Blue",
+    "teal": "Teal",
+    "cyan": "Cyan",
+    "pink": "Pink",
+    "orange": "Orange",
+    "amber": "Amber"
+  },
   "cancel": "Cancel",
   "settings": {
     "drafting": "AI drafting",

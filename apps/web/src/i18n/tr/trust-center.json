@@ -1,4 +1,11 @@
 {
+  "embed": {
+    "title": "Yayımlanan belgeleri sitenize ekleyin",
+    "hint": "Herkese açık başlıkları ve özetleri listelemek için kodu web sitenize ekleyin.",
+    "code": "yerleştirme kodu",
+    "json": "JSON verilerini görüntüle",
+    "copied": "Yerleştirme kodu kopyalandı"
+  },
   "link": {
     "subject": "{{title}} için talep ettiğiniz belgeler",
     "body": "Merhaba {{name}},\n\nTalep ettiğiniz belgelere şu bağlantıdan ulaşabilirsiniz:\n{{link}}\n",

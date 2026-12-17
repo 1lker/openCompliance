@@ -507,6 +507,7 @@
     "vulnerability_reviewer_unselected": "Vulnerability removed from an audit engagement",
     "vulnerability_updated": "Vulnerability updated",
     "work_marked_not_relevant": "Marked not relevant",
+    "workspace_brand_changed": "Workspace branding changed",
     "workspace_logo_changed": "Workspace logo changed",
     "workspace_name_changed": "Workspace name changed",
     "workspace_website_changed": "Workspace website changed",
