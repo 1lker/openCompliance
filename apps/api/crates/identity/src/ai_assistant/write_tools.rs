@@ -519,21 +519,19 @@ pub(crate) fn request(
                 body.insert(filled.field().to_owned(), Value::Bool(false));
                 continue;
             }
-            Filled::Request if key.is_some() => {
-                use sha2::{Digest, Sha256};
-                let hash = Sha256::digest(format!(
-                    "{}:{}:{}",
-                    caller.token_id,
-                    tool.name,
-                    key.as_ref().unwrap()
-                ));
-                body.insert(
-                    filled.field().to_owned(),
-                    Value::from(format!("mcp-{hash:x}")[..52].to_owned()),
-                );
-                continue;
+            Filled::Request => {
+                if let Some(key) = &key {
+                    let material = format!("{}:{}:{key}", caller.token_id, tool.name);
+                    let hash =
+                        open_compliance_core::canonical_json::sha256_hex(material.as_bytes());
+                    body.insert(
+                        filled.field().to_owned(),
+                        Value::from(format!("mcp-{}", &hash[..48])),
+                    );
+                    continue;
+                }
+                caller.request_id
             }
-            Filled::Request => caller.request_id,
         };
         body.insert(filled.field().to_owned(), Value::from(value));
     }
