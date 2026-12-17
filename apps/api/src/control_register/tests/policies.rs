@@ -595,6 +595,27 @@ async fn named_policy_votes_and_signatures_gate_publication() {
                     .is_client_error()
             );
         }
+        assert!(
+            call(&app, &path, Some(&signer), Some(sign.clone()))
+                .await
+                .0
+                .is_client_error()
+        );
+        for cookie in [&signer, &b] {
+            let source = app
+                .clone()
+                .oneshot(
+                    Request::get(format!("{path}/source"))
+                        .header(header::COOKIE, cookie)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(source.status(), StatusCode::OK);
+            let body = to_bytes(source.into_body(), usize::MAX).await.unwrap();
+            assert_eq!(crate::evidence_store::sha256(&body), hash.as_str().unwrap());
+        }
         if outcome != "sign" {
             let (cookie, actor) = if outcome == "cancel" {
                 (&writer, "writer")
@@ -653,6 +674,28 @@ async fn named_policy_votes_and_signatures_gate_publication() {
         assert_eq!(
             call(&app, &proof, Some(&a), None).await.0,
             StatusCode::NOT_FOUND
+        );
+    }
+
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let mut active = lopdf::Document::load_mem(&pdf).unwrap();
+    active.catalog_mut().unwrap().set(
+        "OpenAction",
+        lopdf::dictionary! {"S"=>"JavaScript","JS"=>lopdf::Object::string_literal("void(0)")},
+    );
+    let mut unsafe_bytes = Vec::new();
+    active.save_to(&mut unsafe_bytes).unwrap();
+    for (bytes, expected) in [
+        (b"%PDF-invalid".as_slice(), StatusCode::BAD_REQUEST),
+        (&unsafe_bytes, StatusCode::BAD_REQUEST),
+        (&pdf, StatusCode::OK),
+    ] {
+        let input = json!({"workspaceId":ws,"memberId":"writer","title":"Agreement","agreement":STANDARD.encode(bytes),"signers":["signer"]});
+        assert_eq!(
+            call(&app, &format!("{requests}/new"), Some(&writer), Some(input))
+                .await
+                .0,
+            expected
         );
     }
 }

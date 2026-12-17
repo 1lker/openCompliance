@@ -3200,10 +3200,10 @@ pub async fn delete_record_to_tombstone(
     }
 }
 
-/// Post-commit, advisory-locked `EvidenceStore` blob unlinking across all 7 active reference
+/// Post-commit, advisory-locked `EvidenceStore` blob unlinking across all active reference
 /// tables (`evidence_document_versions`, `evidence_redactions`, `external_finding_report_files`,
 /// `training_material_files`, `record_comment_files`, `github_change_captures`,
-/// `prowler_scan_imports`).
+/// `prowler_scan_imports`, `signing_requests`, `signing_outcomes`).
 ///
 /// Must ONLY be called AFTER the SQL transaction marking rows tombstoned has committed.
 pub async fn cleanup_unreferenced_blobs(
@@ -3248,6 +3248,8 @@ pub async fn cleanup_unreferenced_blobs(
                  SELECT 1 FROM training_material_files
                  WHERE content_digest = $1
              )
+             OR EXISTS (SELECT 1 FROM signing_requests WHERE source_hash = $1)
+             OR EXISTS (SELECT 1 FROM signing_outcomes WHERE file_hash = $1)
              OR EXISTS (SELECT 1 FROM record_comment_files WHERE content_digest = $1)
              OR EXISTS (
                  SELECT 1 FROM github_change_captures

@@ -76,6 +76,20 @@ pub struct SigningRequest {
     signers: Vec<SignatureRecipient>,
 }
 
+// Serialize publication of a new live reference with retention's last-reference check.
+async fn save(
+    tx: &mut PgConnection,
+    store: &EvidenceStore,
+    bytes: Vec<u8>,
+) -> Result<String, AppError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))")
+        .bind(sha256_hex(&bytes))
+        .execute(tx)
+        .await
+        .map_err(db)?;
+    store.write(bytes).await.map_err(|_| unavailable())
+}
+
 async fn event(tx: &mut PgConnection, m: &Member, id: i64, kind: &str) -> Result<(), AppError> {
     sqlx::query("INSERT INTO access_events(workspace_id,member_id,kind,signing_request_id) VALUES ($1,$2,$3,$4)").bind(&m.workspace_id).bind(&m.member_id).bind(kind).bind(id).execute(tx).await.map_err(db)?;
     Ok(())
@@ -105,12 +119,16 @@ pub async fn list(
 pub async fn create(
     State(state): State<AppState>,
     headers: HeaderMap,
+    secret: Option<Extension<Arc<EncryptionSecret>>>,
     payload: Result<Json<NewSignatureRequest>, JsonRejection>,
 ) -> Result<Json<String>, AppError> {
     let (mut tx, m) = access::guard(&state, &headers).await?;
     access::personal_session(&state, &headers)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(&m, &input.workspace_id, &input.member_id)?;
+    if secret.is_none() {
+        return Err(unavailable());
+    }
     if !(1..=20).contains(&input.signers.len()) {
         return Err(invalid());
     }
@@ -150,10 +168,7 @@ pub async fn create(
         }
         _ => return Err(invalid()),
     };
-    let hash = store(&state)?
-        .write(bytes)
-        .await
-        .map_err(|_| unavailable())?;
+    let hash = save(&mut tx, store(&state)?, bytes).await?;
     let id:i64=sqlx::query_scalar("INSERT INTO signing_requests(workspace_id,requester,policy_id,revision,title,source_hash) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id")
  .bind(&m.workspace_id).bind(&m.member_id).bind(policy).bind(input.revision).bind(title).bind(hash).fetch_one(&mut *tx).await.map_err(db)?;
     sqlx::query("INSERT INTO signing_recipients(workspace_id,request_id,member_id) SELECT $1,$2,unnest($3::text[])").bind(&m.workspace_id).bind(id).bind(signers).execute(&mut *tx).await.map_err(db)?;
@@ -232,6 +247,11 @@ pub async fn decide(
                 && input.consent == Some(true)
                 && input.source_hash.as_ref() == Some(&doc.source_hash) =>
         {
+            let viewed:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM signing_views WHERE workspace_id=$1 AND request_id=$2 AND member_id=$3 AND session_ref=$4)")
+                .bind(&m.workspace_id).bind(id).bind(&m.member_id).bind(&session).fetch_one(&mut *tx).await.map_err(db)?;
+            if !viewed {
+                return Err(invalid());
+            }
             let name = input
                 .full_name
                 .filter(|s| valid_name(s))
@@ -318,7 +338,7 @@ async fn finish(
     let pair = seal::key(tx, &m.workspace_id, secret).await?;
     let public = pair.public_key().as_ref();
     let signature = pair.sign(&Sha256::digest(&bytes));
-    let hash = store.write(bytes).await.map_err(|_| unavailable())?;
+    let hash = save(tx, store, bytes).await?;
     sqlx::query("INSERT INTO signing_outcomes(workspace_id,request_id,actor,state,file_hash,key_id,public_key,signature,ended_at) VALUES ($1,$2,$3,'completed',$4,$5,$6,$7,$8)")
  .bind(&m.workspace_id).bind(doc.id).bind(&m.member_id).bind(hash).bind(sha256_hex(public)).bind(public).bind(signature.as_ref()).bind(at).execute(&mut *tx).await.map_err(db)?;
     event(tx, m, doc.id, "signature_completed").await
@@ -339,9 +359,13 @@ pub async fn download(
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
     let (mut tx, m) = access::guard(&state, &headers).await?;
-    access::personal_session(&state, &headers)?;
+    let session = access::personal_session(&state, &headers)?;
     let id = positive_id(&id)?;
     let doc = source(&mut tx, &m, id).await?;
+    if file == "source" && doc.signer {
+        sqlx::query("INSERT INTO signing_views(workspace_id,request_id,member_id,session_ref) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING")
+            .bind(&m.workspace_id).bind(id).bind(&m.member_id).bind(session).execute(&mut *tx).await.map_err(db)?;
+    }
     let response = match file.as_str() {
         "source" => attachment::response(
             "application/pdf",

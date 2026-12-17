@@ -132,6 +132,8 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
                              WHERE tombstoned_at IS NULL
                        UNION SELECT content_digest FROM external_finding_report_files
                        UNION SELECT content_digest FROM training_material_files
+                       UNION SELECT source_hash FROM signing_requests
+                       UNION SELECT file_hash FROM signing_outcomes WHERE file_hash IS NOT NULL
                        UNION SELECT content_digest FROM record_comment_files
                        UNION SELECT source_sha256 FROM prowler_scan_imports
                              WHERE tombstoned_at IS NULL

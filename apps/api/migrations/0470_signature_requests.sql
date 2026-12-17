@@ -21,6 +21,15 @@ CREATE TABLE signing_recipients (
     FOREIGN KEY (workspace_id,request_id) REFERENCES signing_requests
 );
 CREATE INDEX signing_inbox ON signing_recipients (workspace_id,member_id,request_id);
+CREATE TABLE signing_views (
+    workspace_id text NOT NULL,
+    request_id bigint NOT NULL,
+    member_id text NOT NULL,
+    session_ref text NOT NULL,
+    viewed_at timestamptz NOT NULL DEFAULT clock_timestamp(),
+    PRIMARY KEY (workspace_id,request_id,member_id,session_ref),
+    FOREIGN KEY (workspace_id,request_id,member_id) REFERENCES signing_recipients
+);
 CREATE TABLE signing_confirmations (
     workspace_id text NOT NULL,
     request_id bigint NOT NULL,
@@ -33,6 +42,7 @@ CREATE TABLE signing_confirmations (
     source_hash text NOT NULL,
     PRIMARY KEY (workspace_id,request_id,member_id),
     FOREIGN KEY (workspace_id,request_id,member_id) REFERENCES signing_recipients,
+    FOREIGN KEY (workspace_id,request_id,member_id,session_ref) REFERENCES signing_views,
     FOREIGN KEY (workspace_id,request_id,source_hash) REFERENCES signing_requests(workspace_id,id,source_hash)
 );
 CREATE TABLE document_seal_keys (
@@ -63,7 +73,7 @@ DECLARE
     relation_name text;
     previous_check text;
 BEGIN
-    FOREACH relation_name IN ARRAY ARRAY['signing_requests','signing_recipients','signing_confirmations','signing_outcomes'] LOOP
+    FOREACH relation_name IN ARRAY ARRAY['signing_requests','signing_recipients','signing_views','signing_confirmations','signing_outcomes'] LOOP
         EXECUTE format('CREATE TRIGGER immutable BEFORE UPDATE OR DELETE ON %I FOR EACH ROW EXECUTE FUNCTION protect_signed_document()', relation_name);
     END LOOP;
     SELECT pg_get_expr(conbin, conrelid) INTO STRICT previous_check FROM pg_constraint
