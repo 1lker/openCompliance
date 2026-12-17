@@ -39,6 +39,7 @@ import {
   ChangeEffectiveDateDialog,
   ChangeReviewIntervalDialog,
   MarkPolicyReviewedDialog,
+  RetirePolicyDialog,
 } from "./PolicyGovernanceDialogs";
 import { ParticipantField } from "./PolicyParticipants";
 import PolicyHistory from "./PolicyHistory";
@@ -127,6 +128,7 @@ export default function PolicyRecord({
   const [intervalDialogOpen, setIntervalDialogOpen] = useState(false);
   const [markReviewedOpen, setMarkReviewedOpen] = useState(false);
   const [rescheduleOpen, setRescheduleOpen] = useState(false);
+  const [retireOpen, setRetireOpen] = useState(false);
   const [rosterTarget, setRosterTarget] = useState<RosterTarget | null>(null);
   const [distributionVersion, setDistributionVersion] = useState(0);
   const [preferredRoundId, setPreferredRoundId] = useState<string | undefined>(undefined);
@@ -148,6 +150,7 @@ export default function PolicyRecord({
     || intervalDialogOpen
     || markReviewedOpen
     || rescheduleOpen
+    || retireOpen
     || rosterTarget !== null;
   const anyOverlayOpenRef = useRef(anyOverlayOpen);
   anyOverlayOpenRef.current = anyOverlayOpen;
@@ -258,6 +261,7 @@ export default function PolicyRecord({
     setIntervalDialogOpen(false);
     setMarkReviewedOpen(false);
     setRescheduleOpen(false);
+    setRetireOpen(false);
   }
 
   useEffect(() => {
@@ -357,6 +361,16 @@ export default function PolicyRecord({
         onClick: () => openMenuDialog(() => setDirectoryOpen(true)),
       },
     );
+  }
+
+  if (canManage && !retired) {
+    // Destructive items go last, after a divider (DESIGN.md "Menus").
+    items.push({ type: "divider" as const }, {
+      label: t("policies.retirePolicy"),
+      variant: "destructive" as const,
+      isDisabled: disabled,
+      onClick: () => openMenuDialog(() => setRetireOpen(true)),
+    });
   }
 
   const sameAsInForce = policy.inForceRevision !== null && policy.inForceRevision === currentRevision.revision;
@@ -537,6 +551,16 @@ export default function PolicyRecord({
           isOpen
           onClose={() => setRescheduleOpen(false)}
           onSaved={vm.reload}
+          onScopeError={vm.rejectScope}
+        />
+      </OverlayPresence>
+      <OverlayPresence value={canManage && !retired && retireOpen}>
+        <RetirePolicyDialog
+          access={access}
+          policy={policy}
+          isOpen
+          onClose={() => setRetireOpen(false)}
+          onRetired={vm.reload}
           onScopeError={vm.rejectScope}
         />
       </OverlayPresence>

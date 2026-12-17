@@ -153,7 +153,7 @@
   "useNewStatementToRecordWhichControlsApply": "Leg met Nieuwe verklaring vast welke maatregelen voor het programma gelden en waarom andere zijn uitgesloten.",
   "controlTitle": "Titel van maatregel",
   "objective": "Doel",
-  "scope": "Bereik",
+  "scope": "Toepassingsgebied",
   "sourceApplicability": "Toepasselijkheid volgens bron",
   "controlRationale": "Onderbouwing van maatregel",
   "chooseAnEarlierRevision": "Kies een eerdere versie",

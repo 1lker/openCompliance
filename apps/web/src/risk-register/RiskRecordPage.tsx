@@ -31,6 +31,7 @@ import RiskAcceptanceSection from "./RiskAcceptanceSection";
 import RiskDetails from "./RiskDetails";
 import RiskExceptions from "./RiskExceptions";
 import RiskHistory from "./RiskHistory";
+import RiskVendorFindings from "./RiskVendorFindings";
 import { riskListHref, type RiskList, type RiskTab } from "./route";
 import { formatRatingPair, RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
 import TreatmentControls from "./TreatmentControls";
@@ -315,6 +316,7 @@ export default function RiskRecordPage({
               />
             </Region>
           )}
+          {reachesSection(access, "riskVendorFindings") && <RiskVendorFindings access={access} riskId={risk.id} />}
         </>
       )}
       {activeTab === "exceptions" && <RiskExceptions access={access} exceptions={risk.exceptions} />}

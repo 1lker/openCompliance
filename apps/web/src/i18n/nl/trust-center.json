@@ -36,7 +36,7 @@
     "approve": "Goedkeuren",
     "approveFor": "Verzoek van {{name}} goedkeuren",
     "more": "Meer acties voor {{name}}",
-    "decline": "Afwijzen",
+    "decline": "Weigeren",
     "actions": "Acties voor {{name}}",
     "newLink": "Nieuwe link",
     "revoke": "Toegang intrekken"
@@ -181,12 +181,12 @@
     "notFound": "Document niet gevonden",
     "more": "Meer acties voor {{title}}",
     "editDetails": "Details bewerken",
-    "withdraw": "Document intrekken",
+    "withdraw": "Document terugtrekken",
     "missing": "Deze Trust Center-publicatie is niet gevonden in deze werkruimte.",
     "file": "Bestand",
     "publisher": "Gepubliceerd door",
     "editor": "Bijgewerkt door",
-    "remover": "Ingetrokken door",
+    "remover": "Teruggetrokken door",
     "details": "Details",
     "fingerprint": "Vingerafdruk",
     "digest": "vingerafdruk van document",
@@ -273,19 +273,19 @@
     "noOther": "Geen andere versie geüpload",
     "replace": "Upload onder Bewijs een nieuwe versie van dit document om de gepubliceerde kopie op dezelfde plek te vervangen.",
     "openEvidence": "Openen in Bewijs",
-    "renamed": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}} en wordt gepubliceerd als ‘{{publicTitle}}’. Iedereen met de Trust Center-link kan het downloaden. Je kunt het later intrekken.",
-    "disclosure": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}}. Iedereen met de Trust Center-link kan het downloaden. Je kunt het later intrekken."
+    "renamed": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}} en wordt gepubliceerd als ‘{{publicTitle}}’. Iedereen met de Trust Center-link kan het downloaden. Je kunt het later terugtrekken.",
+    "disclosure": "‘{{documentTitle}}’ (versie {{version}}, {{fileName}}) heeft de classificatie {{classificationLabel}}. Iedereen met de Trust Center-link kan het downloaden. Je kunt het later terugtrekken."
   },
   "filter": {
     "all": "Alle",
     "published": "Gepubliceerd",
-    "withdrawn": "Ingetrokken"
+    "withdrawn": "Teruggetrokken"
   },
   "totals": {
     "published_one": "{{number}} gepubliceerd",
     "published_other": "{{number}} gepubliceerd",
-    "withdrawn_one": "{{number}} ingetrokken",
-    "withdrawn_other": "{{number}} ingetrokken",
+    "withdrawn_one": "{{number}} teruggetrokken",
+    "withdrawn_other": "{{number}} teruggetrokken",
     "documents_one": "{{number}} document",
     "documents_other": "{{number}} documenten",
     "downloads_one": "{{number}} download",
@@ -293,7 +293,7 @@
   },
   "documents": {
     "title": "Gepubliceerde documenten",
-    "storage": "Stel eerst privéopslag voor documenten in om bewijsdocumenten in het Trust Center te publiceren.",
+    "storage": "Je kunt pas bewijsdocumenten in het Trust Center publiceren als privéopslag voor documenten is ingesteld.",
     "none": "Nog geen documenten gepubliceerd",
     "choose": "Kies een bewijsdocument via Document publiceren.",
     "status": "Documentstatus",
@@ -334,11 +334,11 @@
   },
   "feedback": {
     "published": "Document gepubliceerd",
-    "withdrawn": "Document ingetrokken",
+    "withdrawn": "Document teruggetrokken",
     "updated": "Gepubliceerd document bijgewerkt",
     "version": "Documentversie bijgewerkt",
     "page": "Openbare pagina opgeslagen",
-    "declined": "Verzoek afgewezen",
+    "declined": "Verzoek geweigerd",
     "revoked": "Toegang ingetrokken",
     "access": "Toegangsinstellingen opgeslagen",
     "contact": "Contactgegevens en links opgeslagen",
@@ -366,16 +366,16 @@
   "loadFailed": "Kan Trust Center niet laden",
   "loadHint": "Kan de instellingen en gepubliceerde documenten van het Trust Center niet ophalen. Probeer het opnieuw.",
   "confirm": {
-    "decline": "Verzoek van {{name}} afwijzen?",
-    "declineHint": "Er wordt geen link gemaakt. Het verzoek blijft als afgewezen in de lijst staan. De bezoeker krijgt niet automatisch bericht.",
+    "decline": "Verzoek van {{name}} weigeren?",
+    "declineHint": "Er wordt geen link gemaakt. Het verzoek blijft als geweigerd in de lijst staan. De bezoeker krijgt niet automatisch bericht.",
     "note": "Notitie voor je team",
-    "declineAction": "Verzoek afwijzen",
+    "declineAction": "Verzoek weigeren",
     "revoke": "Toegang voor {{name}} intrekken?",
     "revokeHint": "De link werkt meteen niet meer. Het verzoek, de geaccepteerde overeenkomst en de downloads blijven geregistreerd.",
     "remove": "Deze vraag verwijderen?",
     "removeHint": "‘{{question}}’ verdwijnt van de openbare pagina.",
     "removeAction": "Vraag verwijderen",
-    "withdraw": "{{title}} intrekken?",
+    "withdraw": "{{title}} terugtrekken?",
     "withdrawHint": "Anonieme bezoekers verliezen direct toegang tot dit document. Het bewijsdocument blijft onder Bewijs staan.",
     "vendors": "Openbare lijst met subverwerkers uitschakelen?",
     "vendorsHint": "Anonieme bezoekers zien de lijst met subverwerkers niet meer in het openbare Trust Center. Je leveranciersregister blijft ongewijzigd.",
@@ -422,12 +422,12 @@
     "details": "Controleer het geselecteerde document en de openbare gegevens en probeer het opnieuw.",
     "publish": "Kan het document niet publiceren. Probeer het opnieuw.",
     "removed": "Deze publicatie is al verwijderd of gewijzigd. Je ziet de actuele lijst.",
-    "withdraw": "Kan het document niet intrekken. Probeer het opnieuw.",
+    "withdraw": "Kan het document niet terugtrekken. Probeer het opnieuw.",
     "newDisclosure": "Bevestig vóór publicatie van de nieuwe versie dat je dit afgeschermde bewijsdocument openbaar wilt maken.",
     "duplicateVersion": "Deze documentversie is al gepubliceerd in het Trust Center.",
     "retention": "Deze documentversie is op grond van het bewaarbeleid verwijderd en kan niet worden gepubliceerd.",
     "pdf": "Deze publicatie is tijdens de pdf-controle gewijzigd. Je ziet de actuele lijst.",
-    "withdrawn": "Deze publicatie is ingetrokken en kan niet meer worden bewerkt.",
+    "withdrawn": "Deze publicatie is teruggetrokken en kan niet meer worden bewerkt.",
     "version": "Kan deze publicatie of documentversie niet vinden.",
     "review": "Controleer de titel, samenvatting en versie en probeer het opnieuw.",
     "update": "Kan het gepubliceerde document niet bijwerken. Probeer het opnieuw.",
@@ -459,7 +459,7 @@
     "agree": "Ik heb deze overeenkomst gelezen en ga ermee akkoord",
     "continue": "Accepteren en doorgaan",
     "none": "Geen documenten beschikbaar",
-    "withdrawn": "De met jou gedeelde documenten zijn ingetrokken. Vraag de organisatie om een nieuwe link.",
+    "withdrawn": "De met jou gedeelde documenten zijn teruggetrokken. Vraag de organisatie om een nieuwe link.",
     "after": "Na je akkoord",
     "error": "Kan je akkoord niet vastleggen. Probeer het opnieuw.",
     "pageTitle": "{{title}}: gedeelde documenten"
@@ -496,7 +496,7 @@
   "status": {
     "trust_center_document": {
       "published": "Gepubliceerd",
-      "withdrawn": "Ingetrokken"
+      "withdrawn": "Teruggetrokken"
     },
     "trust_center_domain": {
       "unverified": "Niet geverifieerd",
@@ -506,7 +506,7 @@
       "pending": "Wacht op besluit",
       "approved": "Toegang verleend",
       "expired": "Verlopen",
-      "declined": "Afgewezen",
+      "declined": "Geweigerd",
       "revoked": "Ingetrokken"
     },
     "vendor": {

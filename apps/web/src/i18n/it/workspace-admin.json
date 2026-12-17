@@ -741,8 +741,8 @@
     "openFindings": "Rilievi aperti di gravità critica e alta",
     "findingsFailed": "Impossibile leggere i rilievi nell’ultima esecuzione.",
     "findingDeadlines": "Rilievi rispetto alla scadenza nell’ultima esecuzione",
-    "criticalLate": "Critici scaduti",
-    "highLate": "Gravità alta, scaduti",
+    "criticalLate": "Critici oltre il termine",
+    "highLate": "Gravità alta, oltre il termine",
     "noFindings": "Nessun rilievo aperto di gravità critica o alta nell’ultima esecuzione.",
     "vulnerabilities": "Vulnerabilità aperte",
     "person": "Persona",
@@ -907,12 +907,12 @@
     "unmatched_other": "{{number}} endpoint Sophos Central senza computer gestito",
     "assetsSummary": "{{number}} asset su {{total}} analizzati nell’intervallo",
     "hostsSummary": "{{number}} host su {{total}} analizzati nell’intervallo",
-    "lateSummary": "{{number}} scaduti su {{total}} aperti di gravità critica e alta",
+    "lateSummary": "{{number}} oltre il termine su {{total}} aperti di gravità critica e alta",
     "criticalCount": "{{number}} critici",
     "highCount": "{{number}} di gravità alta",
-    "openLate": "{{open}} aperti, {{late}} scaduti",
+    "openLate": "{{open}} aperti, {{late}} oltre il termine",
     "open": "{{number}} aperti",
-    "late": "{{summary}} scaduti",
+    "late": "{{summary}} oltre il termine",
     "age": "{{age}} su {{limit}} consentiti",
     "listedAssets_one": "{{number}} asset in elenco",
     "listedAssets_many": "{{number}} asset in elenco",
@@ -954,8 +954,8 @@
       "revoked": "Revocato"
     },
     "task": {
-      "open": "Aperto",
-      "done": "Fine",
+      "open": "Aperta",
+      "done": "Completata",
       "not_relevant": "Non pertinente"
     },
     "connector_scope": {
@@ -998,7 +998,7 @@
       "not_decided": "Da decidere"
     },
     "scanner_finding": {
-      "past_deadline": "Scaduto",
+      "past_deadline": "Termine superato",
       "missing_first_found": "Data del primo rilevamento mancante",
       "deadline_unset": "Scadenza non impostata",
       "within_deadline": "Entro la scadenza",
@@ -1322,7 +1322,7 @@
       "change_record": "Record di modifica",
       "security_incident": "Incidente di sicurezza",
       "incident_follow_up": "Approfondimento sull’incidente",
-      "policy_acknowledgements_overdue": "Richieste di presa visione scadute",
+      "policy_acknowledgements_overdue": "Richieste di presa visione in ritardo",
       "policy_acknowledgement_renewal": "Rinnovo della presa visione",
       "training": "Formazione",
       "mention": "Menzione",
@@ -1335,7 +1335,7 @@
       "no_owner": "Senza responsabile"
     },
     "group": {
-      "overdue": "Scaduto",
+      "overdue": "In ritardo",
       "waitingForYou": "In attesa di intervento personale",
       "waiting": "In attesa",
       "dueToday": "Scade oggi",
@@ -1463,7 +1463,7 @@
         "connectors_working": "{{done}} connettori funzionanti su {{total}}"
       }
     },
-    "overdueAcknowledgements": "{{value}} scaduti"
+    "overdueAcknowledgements": "{{value}} in ritardo"
   },
   "assistants": {
     "permission": {
