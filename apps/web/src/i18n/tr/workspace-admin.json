@@ -1,27 +1,4 @@
 {
-  "branding": {
-    "title": "Çalışma alanı markası",
-    "hint": "Bu çalışma alanının ürün adını ve vurgu rengini belirleyin.",
-    "edit": "Markayı düzenle",
-    "save": "Markayı kaydet",
-    "saved": "Çalışma alanının marka ayarları kaydedildi",
-    "name": "Ürün adı",
-    "nameHint": "Kenar çubuğunda ve tarayıcı sekmesinde varsayılan adı kullanmak için boş bırakın.",
-    "accent": "Vurgu rengi",
-    "accentHint": "Her rengin açık ve koyu temalarda metnin okunmasını kolaylaştıran tonları vardır.",
-    "personal": "Her üyenin kendi tercihini kullan",
-    "failed": "Marka ayarları kaydedilemedi. Tekrar deneyin.",
-    "nameError": "Tek satırda en fazla 64 karakter girin.",
-    "contrast": "Listeden bir renk seçin. Vurgulu metin için açık ve koyu temalarda en az 4,5'e 1 kontrast gerekir.",
-    "indigo": "Çivit mavisi",
-    "monochrome": "Tek renk",
-    "blue": "Mavi",
-    "teal": "Petrol yeşili",
-    "cyan": "Camgöbeği",
-    "pink": "Pembe",
-    "orange": "Turuncu",
-    "amber": "Kehribar"
-  },
   "cancel": "İptal",
   "settings": {
     "drafting": "Yapay zekâ ile taslak oluşturma",
@@ -2526,5 +2503,28 @@
     "basics": "Temel bilgiler",
     "ownershipAndSchedule": "Sahiplik ve takvim",
     "checks": "Doğrulamalar"
+  },
+  "branding": {
+    "title": "Çalışma alanı markası",
+    "hint": "Bu çalışma alanının ürün adını ve vurgu rengini belirleyin.",
+    "edit": "Markayı düzenle",
+    "save": "Markayı kaydet",
+    "saved": "Çalışma alanının marka ayarları kaydedildi",
+    "name": "Ürün adı",
+    "nameHint": "Kenar çubuğunda ve tarayıcı sekmesinde varsayılan adı kullanmak için boş bırakın.",
+    "accent": "Vurgu rengi",
+    "accentHint": "Her rengin açık ve koyu temalarda metnin okunmasını kolaylaştıran tonları vardır.",
+    "personal": "Her üyenin kendi tercihini kullan",
+    "failed": "Marka ayarları kaydedilemedi. Tekrar deneyin.",
+    "nameError": "Tek satırda en fazla 64 karakter girin.",
+    "contrast": "Listeden bir renk seçin. Vurgulu metin için açık ve koyu temalarda en az 4,5'e 1 kontrast gerekir.",
+    "indigo": "Çivit mavisi",
+    "monochrome": "Tek renk",
+    "blue": "Mavi",
+    "teal": "Petrol yeşili",
+    "cyan": "Camgöbeği",
+    "pink": "Pembe",
+    "orange": "Turuncu",
+    "amber": "Kehribar"
   }
 }
