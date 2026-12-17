@@ -239,8 +239,9 @@ function TeamSwitcher({
       aria-label={t("nav.workspace")}
       data-oc-nav="rail"
       className="oc-sb-team-menu"
+      // While its name and note show, they are the button's name (a voice command says what it reads); as a mark alone it is "Workspace".
       renderTrigger={(triggerProps) => (
-        <button type="button" className="oc-sb-btn oc-sb-btn-lg" aria-label={t("nav.workspace")} {...triggerProps}>
+        <button type="button" className="oc-sb-btn oc-sb-btn-lg" aria-label={collapsed ? t("nav.workspace") : undefined} {...triggerProps}>
           {workspaceMark}
           <span className="oc-sb-body">
             <span className="oc-sb-lg-text">
