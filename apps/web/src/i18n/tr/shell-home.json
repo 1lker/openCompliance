@@ -1,4 +1,6 @@
 {
+  "formErrors_one": "1 alanı kontrol edin",
+  "formErrors_other": "{{count}} alanı kontrol edin",
   "nav": {
     "operator": "Yönetici",
     "reviewer": "Denetçi",
@@ -619,6 +621,7 @@
     "dueHelp": "Bu süre içinde son tarihi gelecek işler özette listelenir. Boş bırakırsanız yalnızca geciken işler gösterilir."
   },
   "inbox": {
+    "trustQuestionnaire": "Güven Merkezi üzerinden yeni bir güvenlik anketi geldi",
     "new": "Yeni",
     "earlierToday": "Bugün daha önce",
     "older": "Daha eski",
@@ -1192,7 +1195,11 @@
     "policy_signatory_removed": "politikanın imza yetkilisini kaldırdı",
     "policy_approval_recorded": "politika onayını kaydetti",
     "policy_signature_viewed": "politikayı imzalamak için görüntüledi",
-    "policy_revision_signed": "politika revizyonunu imzaladı"
+    "policy_revision_signed": "politika revizyonunu imzaladı",
+    "program_responsibility_holder_changed": "bir sorumluluğun sahibini değiştirdi",
+    "audit_responsibilities_selected": "sorumlulukları denetim ekibiyle paylaştı",
+    "audit_responsibilities_removed": "sorumlulukların denetim ekibiyle paylaşımını durdurdu",
+    "audit_responsibilities_read": "paylaşılan sorumlulukları görüntüledi"
   },
   "targeted": {
     "policy_revision_recorded": "politika taslağı kaydetti · <target/>",
@@ -1556,7 +1563,11 @@
     "policy_signatory_removed": "politikanın imza yetkilisini kaldırdı · <target/>",
     "policy_approval_recorded": "politika onayını kaydetti · <target/>",
     "policy_signature_viewed": "politikayı imzalamak için görüntüledi · <target/>",
-    "policy_revision_signed": "politika revizyonunu imzaladı · <target/>"
+    "policy_revision_signed": "politika revizyonunu imzaladı · <target/>",
+    "program_responsibility_holder_changed": "sorumluluk sahibini değiştirdi · <target/>",
+    "audit_responsibilities_selected": "sorumlulukları denetim ekibiyle paylaştı · <target/>",
+    "audit_responsibilities_removed": "sorumlulukların denetim ekibiyle paylaşımını durdurdu · <target/>",
+    "audit_responsibilities_read": "paylaşılan sorumlulukları görüntüledi · <target/>"
   },
   "activity": {
     "setup": "çalışma alanını kurdu",

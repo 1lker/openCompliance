@@ -25,11 +25,12 @@ export function profileFill(template: PolicyTemplate, answers?: ProgramAnswers, 
 
   const values: Record<string, string> = {};
   const context: string[] = [];
-  const fields: { key: keyof ProgramAnswers | "company"; value: string }[] = [];
+  const fields: { key: keyof ProgramAnswers | "company"; value: string; placeholder?: string }[] = [];
   function add(key: typeof fields[number]["key"], value: string, token?: string) {
-    fields.push({ key, value });
+    const placeholder = token && template.placeholders.includes(token) ? token : undefined;
+    fields.push({ key, value, placeholder });
     if (!value) return;
-    if (token && template.placeholders.includes(token)) values[token] = value;
+    if (placeholder) values[placeholder] = value;
     else context.push(`- ${draftText(`policies.profileFill.${key}`)}: ${value}`);
   }
 

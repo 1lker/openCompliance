@@ -356,12 +356,12 @@
     "searchTemplatesByTitle": "Şablonları başlığa göre ara",
     "profileFill": {
       "open": "Şirket profilini yeni sekmede aç",
-      "title": "Şirket profilinden alınan bilgiler",
+      "title": "Otomatik doldurulan bilgiler",
       "link": "Profili aç",
-      "missing": "Profilde eksik",
+      "missing": "Doldurulmayan alanlar",
       "loading": "Şirket profili yükleniyor…",
       "unavailable": "Şirket profili yüklenemedi. Taslağı elle doldurabilirsiniz.",
-      "company": "Şirket",
+      "company": "Çalışma alanı adı",
       "headcount": "Çalışan sayısı",
       "workModel": "Çalışma modeli",
       "markets": "Pazarlar",
@@ -370,7 +370,8 @@
       "cloudProviders": "Bulut sağlayıcıları",
       "codeHosts": "Kod barındırma",
       "hrSystems": "İK sistemleri",
-      "deviceManagement": "Cihaz yönetimi"
+      "deviceManagement": "Cihaz yönetimi",
+      "destination": "Köşeli parantez içindeki adlar, doldurulan yer tutucuları gösterir. Şirket profilindeki diğer bilgiler Document Control bölümüne eklenir. Taslak metninde bu bilgileri değiştirebilir veya silebilirsiniz."
     },
     "chooseATemplate": "Şablon seçin",
     "templateLoadFailed": "Şablonlar yüklenemedi",

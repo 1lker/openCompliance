@@ -12,7 +12,10 @@ use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
 
-use super::{ControlQuery, PAGE_SIZE, invalid, not_found, policy_templates, positive_id, text};
+use super::{
+    ControlQuery, PAGE_SIZE, invalid, not_found, policy_templates, positive_id, responsibilities,
+    text,
+};
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::Member,
@@ -760,11 +763,16 @@ pub async fn create(
         &input.request_id,
     )?;
     let (title, content) = normalize(&input.title, &input.content)?;
+    // A policy drafted from a template goes to the holder of the responsibility its main control
+    // belongs to; any other policy, and a template nobody eligible stands behind, to its drafter.
+    let mut owner = None;
     if let Some(start) = &input.template {
         let shipped = policy_templates::find(&start.id)?.ok_or_else(invalid)?;
         if i32::try_from(shipped.version).ok() != Some(start.version) {
             return Err(invalid());
         }
+        owner = responsibilities::defaults::policy_owner(&mut tx, &member.workspace_id, shipped)
+            .await?;
     }
     let (status, revision) = create_draft(
         &mut tx,
@@ -773,6 +781,7 @@ pub async fn create(
         &title,
         &content,
         input.template.as_ref(),
+        owner.as_deref(),
     )
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
@@ -794,16 +803,18 @@ async fn create_draft(
     title: &str,
     content: &str,
     template: Option<&TemplateStart>,
+    owner: Option<&str>,
 ) -> Result<(StatusCode, PolicyRevision), AppError> {
     let created = sqlx::query_scalar::<_, i64>(
         "INSERT INTO program_policies (workspace_id,created_by_member_id,request_id,owner_member_id,template_id,template_version)
-         VALUES ($1,$2,$3,$2,$4,$5) ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
+         VALUES ($1,$2,$3,$6,$4,$5) ON CONFLICT (workspace_id,created_by_member_id,request_id) DO NOTHING RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(&member.member_id)
     .bind(request_id)
     .bind(template.map(|start| start.id.as_str()))
     .bind(template.map(|start| start.version))
+    .bind(owner.unwrap_or(&member.member_id))
     .fetch_optional(&mut *connection)
     .await
     .map_err(errors::database_input)?;

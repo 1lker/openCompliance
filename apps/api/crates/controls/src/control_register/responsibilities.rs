@@ -713,11 +713,12 @@ pub async fn update(
             return Err(not_found());
         }
     }
-    sqlx::query(
+    let change_id: i64 = sqlx::query_scalar(
         "INSERT INTO program_responsibility_changes
             (workspace_id, responsibility, revision, name, description, holder_member_id,
              previous_holder_member_id, changed_by_member_id, request_id, request_digest)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+         RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(key.as_str())
@@ -729,9 +730,23 @@ pub async fn update(
     .bind(&member.member_id)
     .bind(&input.request_id)
     .bind(&digest)
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    if previous_holder.as_deref() != holder {
+        // A new holder is workspace activity; a new name or description alone is not. The event
+        // names the change, which keeps who held it before and who holds it now.
+        sqlx::query(
+            "INSERT INTO access_events (workspace_id, member_id, kind, audit_item_id)
+             VALUES ($1, $2, 'program_responsibility_holder_changed', $3)",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(change_id.to_string())
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     let (responsibility, history) = respond(&mut tx, &member, key).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::OK, Json(seen(member, responsibility, history))))
@@ -833,6 +848,9 @@ pub async fn open_items(
         items,
     }))
 }
+
+pub mod defaults;
+pub mod period;
 
 #[cfg(test)]
 mod tests {

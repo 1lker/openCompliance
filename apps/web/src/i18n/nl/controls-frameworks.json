@@ -1883,5 +1883,8 @@
   "remediation": "Herstel",
   "sourceAndLicence": "Bron en licentie",
   "outline": "Opzet",
-  "packFile": "Pakketbestand"
+  "packFile": "Pakketbestand",
+  "defaultAssigneeHoldsResponsibility": "Draagt de verantwoordelijkheid voor {{name}}",
+  "defaultAssigneeIsControlAssignee": "Verantwoordelijk voor het bewijs van deze beheersmaatregel",
+  "defaultAssigneeOwnsControl": "Eigenaar van deze beheersmaatregel"
 }
