@@ -1,3 +1,5 @@
+Status: Synthetic example
+Snapshot: 2026-12-17
 asset_id,asset,purpose,owner,location_or_service,reviewed_on,follow_up
 AST-26-01,Repository,Source and change review,ilker,GitHub,2026-10-06,Review access quarterly
 AST-26-02,Package registry,Published release images,ilker,GitHub package registry,2026-10-06,SEC-26-014 registry membership export missing

@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Q4 project security review agenda
 
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 **Scheduled:** 2026-12-10  
 **Chair:** ilker  
 **Participants:** ilker and Caner

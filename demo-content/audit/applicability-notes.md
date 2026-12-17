@@ -5,9 +5,12 @@ author: Open Compliance
 
 # Statement of applicability working notes
 
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 **Owner:** ilker  
 **Prepared:** 2026-11-28  
-**Status:** Working notes; decisions require owner review
+**Record state:** Working notes; decisions require owner review
 
 ## Decision method
 

@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Internal audit fieldwork briefing
 
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 2026-11-20 · Owner: ilker
 
 # Purpose and boundary

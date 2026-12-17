@@ -5,9 +5,12 @@ author: Open Compliance
 
 # Corrective action: evidence-volume recovery step
 
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 **Reference:** OPS-26-008  
 **Owner:** ilker  
-**Status:** Open, 2026-12-10
+**Action status:** Open
 
 ## Context
 

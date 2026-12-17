@@ -5,13 +5,15 @@ author: Open Compliance
 
 # Q4 management action log
 
-**Snapshot:** 2026-12-10  
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 **Owner:** ilker  
 **Source:** Draft Q4 project security review minutes
 
 | Action | Owner | Due | Evidence to close | Status |
 |---|---|---|---|---|
-| SEC-26-014: obtain and reconcile registry list | ilker; Caner supplies list | 2026-12-18 | Dated list and reconciliation | Open |
+| SEC-26-014: attach registry export | ilker; Caner supplies list | 2026-12-18 | Export attached to review | Open |
 | Set up access-review reminder | ilker | 2026-12-21 | Schedule and next-cycle reminder and review | Open |
 | OPS-26-008: clarify evidence-volume copy | ilker | 2026-12-22 | Revised steps and a documented exercise | Open |
 

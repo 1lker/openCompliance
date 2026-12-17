@@ -5,8 +5,11 @@ author: Open Compliance
 
 # Q4 project security review minutes
 
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 **Meeting:** 2026-12-10  
-**Status:** Draft for completion  
+**Record state:** Draft for completion  
 **Attendees:** ilker (project lead), Caner (maintainer)  
 **Record owner:** ilker
 
@@ -18,9 +21,9 @@ They also reviewed the 19 August public example availability incident INC-26-004
 
 ## Decisions and actions
 
-| Decision or action | Owner | Due | State at meeting |
+| Decision or action | Owner | Due | State at snapshot |
 |---|---|---|---|
-| Obtain and reconcile registry export under SEC-26-014 | ilker; export from Caner | 2026-12-18 | Open |
+| Attach registry export under SEC-26-014 | ilker; export from Caner | 2026-12-18 | Open |
 | Set up and verify the 14-day review reminder | ilker | 2026-12-21 | Open |
 | Clarify and exercise the evidence-volume copy step under OPS-26-008 | ilker | 2026-12-22 | Open |
 

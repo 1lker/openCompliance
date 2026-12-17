@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Annual change and access internal audit plan
 
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 **Plan date:** 2026-10-20  
 **Owner:** ilker  
 **Auditor:** External auditor, independent of change and access decisions  

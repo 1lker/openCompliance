@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Annual change and access internal audit report
 
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 **Fieldwork:** 2026-11-20  
 **Issued:** 2026-11-27  
 **Auditor:** External auditor  
@@ -22,6 +25,6 @@ The repository and hosting administrator decisions were recorded after the sched
 
 ## Action and next review
 
-ilker owns the corrective action to introduce a recurring evidence request with a reminder 14 days before the next review. Caner will provide the registry export so ilker can reconcile it with the recorded decisions. Verify the reminder and the supporting export before closing their respective actions. The auditor did not independently retest those actions at report issue.
+ilker owns the corrective action to introduce a recurring evidence request with a reminder 14 days before the next review. Caner will provide the registry export for ilker to attach. Close SEC-26-014 when the export is attached; verify the reminder separately. The auditor did not independently retest those actions at report issue.
 
 Synthetic example

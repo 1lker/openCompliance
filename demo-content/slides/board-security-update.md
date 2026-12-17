@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Board security update: Q4 2026
 
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 Q4 2026 · Owner: ilker · Discussion material
 
 # What changed
@@ -13,7 +16,7 @@ Q4 2026 · Owner: ilker · Discussion material
 - The annual change and access audit sampled three pull requests.
 - The historical Dependabot exception remains in the audit record.
 
-# Open decisions
+# Open follow-ups
 
 - SEC-26-014: registry membership export remains outstanding; known roles were retained.
 - The recurring access-review reminder is being set up.
@@ -23,7 +26,7 @@ Q4 2026 · Owner: ilker · Discussion material
 
 - Release integrity and access to publishing systems remain priorities.
 - Two maintainers share release and recovery work.
-- Request: reserve time for registry reconciliation and the recovery exercise.
+- Request: reserve time to attach the registry export and run the recovery exercise.
 
 # Next review
 

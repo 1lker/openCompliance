@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Audit sampling and limitations note
 
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 **Prepared:** 2026-11-27  
 **Owner:** External auditor  
 **Audit:** Annual change and access internal audit

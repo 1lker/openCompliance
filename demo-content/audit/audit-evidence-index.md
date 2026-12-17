@@ -5,7 +5,10 @@ author: Open Compliance
 
 # Change and access audit evidence index
 
-**Prepared:** 2026-11-20  
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
+**Prepared:** 2026-11-20; updated 2026-12-17  
 **Custodian:** ilker  
 **Use:** Index to material requested for the annual change and access audit
 
@@ -17,6 +20,6 @@ author: Open Compliance
 | AUD-26-04 | Hosting administrator review | Q4 2026 | Available; decision recorded late |
 | AUD-26-05 | Main branch ruleset and code ownership | At fieldwork | Available |
 
-This index describes availability at fieldwork, not a transfer receipt. The auditor records the version actually inspected and any missing evidence in the report. Do not substitute the repository member list for the registry export.
+Availability is recorded at the snapshot date; this index is not a transfer receipt. The auditor records the version actually inspected and any missing evidence in the report. Do not substitute the repository member list for the registry export.
 
 Synthetic example

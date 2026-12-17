@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Recovery exercise briefing
 
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 Q4 2026 · Owner: ilker
 
 # Scenario

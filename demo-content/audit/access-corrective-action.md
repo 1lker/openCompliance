@@ -5,14 +5,17 @@ author: Open Compliance
 
 # Corrective action: late access review
 
+**Status:** Synthetic example  
+**Snapshot:** 2026-12-17
+
 **Finding:** Quarterly access review completed after its scheduled date  
 **Source:** Annual change and access internal audit  
 **Owner:** ilker  
-**Status:** Open at 2026-12-10
+**Action status:** Open
 
 ## Correction and cause
 
-The repository collaborators and hosting administrator group were reviewed after the due date; no removal was required in those populations. Known registry publisher roles were retained, but the supporting list was not available. SEC-26-014 tracks that separate missing export and reconciliation.
+The repository collaborators and hosting administrator group were reviewed after the due date; no removal was required in those populations. Known registry publisher roles were retained, but the supporting list was not available. SEC-26-014 tracks the separate missing export until it is attached.
 
 The review depended on a maintainer remembering the date. There was no recurring reminder or escalation to surface a missed review.
 

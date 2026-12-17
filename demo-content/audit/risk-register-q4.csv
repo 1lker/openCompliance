@@ -1,3 +1,5 @@
+Status: Synthetic example
+Snapshot: 2026-12-17
 risk_id,scenario,likelihood,impact,owner,treatment,status
 RSK-26-01,Change reaches main without independent review,medium,high,ilker,Code owner approval and review history,Historical exception noted
 RSK-26-02,Former maintainer retains write access,low,high,ilker,Quarterly access review,SEC-26-014 open
