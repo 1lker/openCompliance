@@ -100,7 +100,9 @@ impl Pending {
 /// not run again, and the program takes what the workspace already holds as done.
 pub(crate) async fn seed(state: &AppState) -> Result<(), Box<dyn Error>> {
     let pack = demo_pack::configured()?;
-    run_with_pack(state, Pending::read(state).await?, pack).await
+    run_with_pack(state, Pending::read(state).await?, pack).await?;
+    super::organisation::seed(&state.pool).await?;
+    Ok(())
 }
 
 #[cfg(test)]

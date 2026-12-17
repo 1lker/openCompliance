@@ -21,6 +21,7 @@ mod connectors;
 pub(crate) mod content;
 mod demo_pack;
 mod evidence_readiness;
+mod organisation;
 mod privacy;
 mod program;
 mod program_content;
