@@ -55,7 +55,10 @@ pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
     + JSON_BYTES_PER_CHAR
         * (branding::FAQ_MAX * (branding::FAQ_QUESTION_MAX + branding::FAQ_ANSWER_MAX)
             + branding::COMMITMENT_MAX
-                * (branding::COMMITMENT_TITLE_MAX + branding::COMMITMENT_DESCRIPTION_MAX)
+                * (branding::COMMITMENT_TITLE_MAX
+                    + branding::COMMITMENT_DESCRIPTION_MAX
+                    + branding::COMMITMENT_GROUP_MAX
+                    + branding::COMMITMENT_LABEL_MAX)
             + NDA_TEXT_MAX
             + branding::NDA_EXEMPT_MAX * EMAIL_MAX)
     + branding::FAVICON_MAX_BYTES.div_ceil(3) * 4;

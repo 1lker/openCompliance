@@ -2,6 +2,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
+import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,14 +12,18 @@ import { ListRow, Rows } from "../../ui/layout";
 import { ConfirmDialog, FormDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
 import { Region } from "../../ui/Region";
+import { COMMITMENT_ICON_NAMES } from "../public/commitmentIcons";
 import {
   TRUST_CENTER_COMMITMENT_DESCRIPTION_MAX_CHARS,
+  TRUST_CENTER_COMMITMENT_GROUP_MAX_CHARS,
+  TRUST_CENTER_COMMITMENT_LABEL_MAX_CHARS,
   TRUST_CENTER_COMMITMENT_MAX,
   TRUST_CENTER_COMMITMENT_TITLE_MAX_CHARS,
+  type CommitmentIcon,
   type TrustCenterCommitment,
 } from "../types";
 
-type Problems = { title?: string; description?: string };
+type Problems = { title?: string; description?: string; group?: string; label?: string };
 
 /** DESIGN.md §1.6 FormDialog: one commitment the public page shows as a card. */
 function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
@@ -32,7 +37,16 @@ function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
   const { t } = useTranslation("trust-center");
   const [title, setTitle] = useState(commitment?.title ?? "");
   const [description, setDescription] = useState(commitment?.description ?? "");
+  const [group, setGroup] = useState(commitment?.group ?? "");
+  const [label, setLabel] = useState(commitment?.label ?? "");
+  const [icon, setIcon] = useState<CommitmentIcon>(commitment?.icon ?? "shield");
   const [problems, setProblems] = useState<Problems>({});
+
+  /** What is wrong with an optional one-line field, if anything. */
+  function lineProblem(value: string, max: number) {
+    if (/[\r\n]/.test(value)) return t("commitment.oneLine");
+    return [...value].length > max ? t("validation.max", { max: formatCount(max) }) : undefined;
+  }
 
   function submit() {
     if (busy) return;
@@ -48,9 +62,11 @@ function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
     else if ([...body].length > TRUST_CENTER_COMMITMENT_DESCRIPTION_MAX_CHARS) {
       next.description = t("validation.max", { max: formatCount(TRUST_CENTER_COMMITMENT_DESCRIPTION_MAX_CHARS) });
     }
+    next.group = lineProblem(group.trim(), TRUST_CENTER_COMMITMENT_GROUP_MAX_CHARS);
+    next.label = lineProblem(label.trim(), TRUST_CENTER_COMMITMENT_LABEL_MAX_CHARS);
     setProblems(next);
-    if (next.title || next.description) return;
-    onSubmit({ title: name, description: body });
+    if (next.title || next.description || next.group || next.label) return;
+    onSubmit({ title: name, description: body, group: group.trim() || null, label: label.trim() || null, icon });
   }
 
   return (
@@ -86,6 +102,37 @@ function EditCommitmentDialog({ commitment, busy, error, onClose, onSubmit }: {
           if (problems.description) setProblems((current) => ({ ...current, description: undefined }));
         }}
         status={problems.description ? { type: "error", message: problems.description } : undefined}
+      />
+      <TextInput
+        label={t("commitment.group")}
+        description={t("commitment.groupHint")}
+        isOptional
+        value={group}
+        isDisabled={busy}
+        onChange={(value) => {
+          setGroup(value);
+          if (problems.group) setProblems((current) => ({ ...current, group: undefined }));
+        }}
+        status={problems.group ? { type: "error", message: problems.group } : undefined}
+      />
+      <TextInput
+        label={t("commitment.label")}
+        description={t("commitment.labelHint")}
+        isOptional
+        value={label}
+        isDisabled={busy}
+        onChange={(value) => {
+          setLabel(value);
+          if (problems.label) setProblems((current) => ({ ...current, label: undefined }));
+        }}
+        status={problems.label ? { type: "error", message: problems.label } : undefined}
+      />
+      <Selector
+        label={t("commitment.icon")}
+        options={COMMITMENT_ICON_NAMES.map((value) => ({ value, label: t(`commitment.icons.${value}`) }))}
+        value={icon}
+        onChange={(value) => setIcon((value as CommitmentIcon | null) ?? "shield")}
+        isDisabled={busy}
       />
     </FormDialog>
   );
@@ -159,7 +206,12 @@ export function CommitmentsRegion({ commitments, busy, onSave }: {
               <ListRow
                 key={`${index}:${commitment.title}`}
                 title={<bdi>{commitment.title}</bdi>}
-                body={<Text color="secondary" maxLines={1}><bdi>{commitment.description}</bdi></Text>}
+                body={(
+                  <Text color="secondary" maxLines={1}>
+                    {commitment.group && <><bdi>{commitment.group}</bdi>{" · "}</>}
+                    <bdi>{commitment.description}</bdi>
+                  </Text>
+                )}
                 onActivate={() => open(index)}
                 activateLabel={t("commitment.editItem", { title: commitment.title })}
                 menu={(

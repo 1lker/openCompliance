@@ -542,6 +542,26 @@
     "removeAction": "Remove commitment",
     "added": "Commitment added",
     "saved": "Commitment saved",
-    "removed": "Commitment removed"
+    "removed": "Commitment removed",
+    "group": "Group",
+    "groupHint": "Cards next to each other with the same group share one heading on the public page, such as “Access control”.",
+    "label": "Label",
+    "labelHint": "A word or two over the title, such as “Encryption”.",
+    "icon": "Icon",
+    "oneLine": "Keep this to one line.",
+    "icons": {
+      "shield": "Shield",
+      "lock": "Lock",
+      "key": "Key",
+      "eye": "Eye",
+      "server": "Server",
+      "database": "Database",
+      "cloud": "Cloud",
+      "code": "Code",
+      "bug": "Bug",
+      "people": "People",
+      "document": "Document",
+      "monitoring": "Monitoring"
+    }
   }
 }

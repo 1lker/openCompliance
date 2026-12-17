@@ -267,14 +267,35 @@ export function PublicCardGrid({ "aria-label": ariaLabel, children }: { "aria-la
   return <ul className="oc-portal-cards" aria-label={ariaLabel}>{children}</ul>;
 }
 
-/** One statement the organisation makes about itself: an icon tile, a title and a few lines under it. */
-export function PublicCard({ icon, title, children }: { icon: ReactNode; title: ReactNode; children?: ReactNode }) {
+/**
+ * One statement the organisation makes about itself: an icon tile, an optional small label saying what it is about,
+ * a title and a few lines under it.
+ */
+export function PublicCard({ icon, label, title, children }: {
+  icon: ReactNode;
+  label?: ReactNode;
+  title: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <li className="oc-portal-card">
       <span className="oc-portal-row-icon" aria-hidden="true">{icon}</span>
-      <Text weight="medium">{title}</Text>
+      <span className="oc-portal-card-title">
+        {label && <Text type="supporting" color="secondary">{label}</Text>}
+        <Text weight="medium">{title}</Text>
+      </span>
       {children}
     </li>
+  );
+}
+
+/** Cards that belong together under one heading, as the reference portal groups its security commitments. */
+export function PublicCardGroup({ title, children }: { title?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="oc-portal-card-group">
+      {title && <Text as="h3" weight="medium" className="oc-portal-card-group-title">{title}</Text>}
+      {children}
+    </div>
   );
 }
 
