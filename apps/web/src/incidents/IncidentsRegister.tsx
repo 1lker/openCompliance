@@ -394,6 +394,15 @@ function IncidentsList({
   // One column of two-line rows at every width (list-row spec): the title with its status at the end of the title
   // line, over reference, owner and severity, with the breach notification clock at the end of that line, under the
   // status, and the row's actions in its "…".
+  // What the end slot says: a breach's clock, or whether a closed exercise is approved.
+  const endFact = (incident: IncidentSummary) => (isBreachKind(incident.kind)
+    ? (incident.breach ? <BreachClockFact breach={incident.breach} /> : t("notABreach"))
+    : incident.isExercise && incident.state === "closed"
+      ? (incident.exerciseApproved ? t("approvedStatus") : t("waitingForApproval"))
+      : undefined);
+
+  const hasEndFact = incidents.some((incident) => Boolean(endFact(incident)));
+
   const columns: TableColumn<IncidentSummary>[] = [{
     key: "incident",
     header: isExercises ? t("exercise") : t("incident"),
@@ -412,11 +421,17 @@ function IncidentsList({
             ]}
           />
         )}
-        date={isBreachKind(incident.kind)
-          ? (incident.breach ? <BreachClockFact breach={incident.breach} /> : t("notABreach"))
-          : incident.isExercise && incident.state === "closed"
-            ? (incident.exerciseApproved ? t("approvedStatus") : t("waitingForApproval"))
-            : undefined}
+        date={endFact(incident)}
+        columns={[
+          { key: "reference", size: "short", content: <MachineText as="span" type="supporting">{incident.reference}</MachineText> },
+          ...(isExercises
+            ? [{ key: "type", size: "text" as const, content: incident.exerciseType ? EXERCISE_TYPE_LABELS[incident.exerciseType] : undefined }]
+            : []),
+          { key: "severity", size: "short", content: <IncidentSeverityFact severity={incident.severity} settings={page?.settings} /> },
+          { key: "owner", size: "person", content: personFact(incident.owner, [], incident.ownerActive ? undefined : false) },
+          // A place for the end fact only while a row of the list has one, so the title keeps the room.
+          ...(hasEndFact ? [{ key: "end", size: "date" as const, content: endFact(incident) }] : []),
+        ]}
         menu={(
           <MoreMenu
             label={t("moreActionsForRecord", { title: incident.title })}

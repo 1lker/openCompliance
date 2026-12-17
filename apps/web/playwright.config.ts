@@ -21,7 +21,9 @@ export default defineConfig({
   // Hosted CI runners run four browsers on four cores, and several long flows finish in 15 to 25 s
   // locally but pass 30 s there. Give them room in CI; a real hang still fails.
   timeout: process.env.CI ? 60_000 : 30_000,
-  use: { baseURL: externalOrigin ?? localOrigin, trace: "retain-on-failure" },
+  // Times show in the viewer's zone (DESIGN.md, dates): the specs assert times as a viewer in UTC reads them, on any
+  // machine. A test that checks another zone sets its own `timezoneId`.
+  use: { baseURL: externalOrigin ?? localOrigin, trace: "retain-on-failure", timezoneId: "UTC" },
   // The specs assert exact network read counts. The Vite dev server runs every effect twice under
   // React Strict Mode, so serve the production build, as Compose does for the hosted checks.
   webServer: externalOrigin
