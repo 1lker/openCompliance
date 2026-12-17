@@ -190,13 +190,21 @@ fn relationship(element: &BytesStart<'_>, ids: &mut HashSet<String>) -> bool {
             let kind = kind.as_str();
             HYPERLINKS.contains(&kind)
                 || (TEMPLATES.contains(&kind) && local_drive_path(&target))
-                || (kind == PATH_MISSING
-                    && !target.contains([':', '\\'])
-                    && !target.starts_with("//"))
+                || (kind == PATH_MISSING && bare_name(&target))
         }
         None | Some("Internal") => !target.contains([':', '\\', '%']) && !target.starts_with("//"),
         _ => false,
     }
+}
+
+/// A lost link keeps only the workbook's name. Office decodes targets, so a separator or a colon
+/// counts in its encoded form too, and an encoded percent sign could hide either.
+fn bare_name(target: &str) -> bool {
+    let target = target.to_ascii_lowercase();
+    !target.contains(['/', '\\', ':'])
+        && !["%2f", "%5c", "%3a", "%25"]
+            .iter()
+            .any(|code| target.contains(code))
 }
 
 /// Word records the template a document was made from as a file on the author's own drive.

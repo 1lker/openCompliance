@@ -295,7 +295,15 @@ mod tests {
                 "</Types>",
                 &format!("<Override PartName=\"/{main}\" ContentType=\"text/xml\"/></Types>"),
             );
-            for (xml, accepted) in [(&by_extension, true), (&overridden, false)] {
+            let declared_twice = by_extension.replace(
+                "</Types>",
+                &format!("<Default Extension=\"XML\" ContentType=\"{main_type}\"/></Types>"),
+            );
+            for (xml, accepted) in [
+                (&by_extension, true),
+                (&overridden, false),
+                (&declared_twice, false),
+            ] {
                 let file = package(
                     &[("[Content_Types].xml", xml.as_bytes()), (main, b"<root/>")],
                     true,
@@ -313,10 +321,27 @@ mod tests {
                     "file:////server/share/a.dotm",
                     "TargetMode=\"External\"",
                 ),
+                relation(template, "file:///C:a.dotm", "TargetMode=\"External\""),
                 relation(
                     path_missing,
                     "https://example.invalid/a.xlsx",
                     "TargetMode=\"External\"",
+                ),
+                relation(
+                    path_missing,
+                    r"\\server\share\a.xlsx",
+                    "TargetMode=\"External\"",
+                ),
+                relation(
+                    path_missing,
+                    "%5C%5Cserver%5Cshare%5Ca.xlsx",
+                    "TargetMode=\"External\"",
+                ),
+                relation(path_missing, "%252F%252Fserver", "TargetMode=\"External\""),
+                relation(
+                    "http://schemas.microsoft.com/office/2006/relationships/vbaProject",
+                    "other.bin",
+                    "",
                 ),
                 relation(
                     template,
