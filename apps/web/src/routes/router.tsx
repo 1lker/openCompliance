@@ -37,6 +37,7 @@ import {
   isKnownLegacyViewSearch,
   isUnknownLegacyViewSearch,
   publicTrustCenterAccessPath,
+  signupPath,
   unsubscribePath,
   publicTrustCenterPath,
   viewPaths,
@@ -959,6 +960,12 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     ),
     errorComponent: PublicTrustCenterRouteError,
   });
+  const signupRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: signupPath,
+    validateSearch: searchParams(),
+    component: lazyRouteComponent(() => import("./screens/SignupScreen")),
+  });
   const unsubscribeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: unsubscribePath,
@@ -1110,6 +1117,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       legacyExternalFindingsRoute,
       publicTrustCenterRoute,
       publicTrustCenterAccessRoute,
+      signupRoute,
       unsubscribeRoute,
       unknownPathRoute,
     ]),

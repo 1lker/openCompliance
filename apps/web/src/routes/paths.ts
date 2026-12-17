@@ -521,10 +521,11 @@ export const publicTrustCenterAccessPath = "/trust/$slug/access/$token";
 
 /** Public page an email's "Turn off these emails" link opens (`/unsubscribe?token=`), outside sign-in. */
 export const unsubscribePath = "/unsubscribe";
+export const signupPath = "/signup";
 
-/** True when a pathname is a public page that renders without the workspace session: a Trust Center page or unsubscribe. */
+/** True when a pathname is a public page that renders without the workspace session: a Trust Center page, company registration or unsubscribe. */
 export function isPublicPagePath(pathname: string): boolean {
-  return isPublicTrustCenterPath(pathname) || trimTrailingSlash(pathname) === unsubscribePath;
+  return isPublicTrustCenterPath(pathname) || [unsubscribePath, signupPath].includes(trimTrailingSlash(pathname));
 }
 
 /**
