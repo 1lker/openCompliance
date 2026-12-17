@@ -64,7 +64,7 @@ impl Delivery {
     }
 }
 
-async fn retry(state: &AppState) -> Result<Option<Delivery>, AppError> {
+async fn retry(state: &AppState, workspace: &str) -> Result<Option<Delivery>, AppError> {
     let mut tx = state.pool.begin().await.map_err(db)?;
     access::require_current_sign_in(&mut tx, &state.access).await?;
     let Some((id, member, recipient, digest)) =
@@ -72,9 +72,10 @@ async fn retry(state: &AppState) -> Result<Option<Delivery>, AppError> {
             "SELECT d.workspace_id,d.member_id,d.email,d.digest
            FROM platform_invitation_deliveries d JOIN workspace_lifecycle l USING(workspace_id)
           WHERE d.retry_at<=statement_timestamp() AND d.expires_at>statement_timestamp()
-            AND l.suspended_at IS NULL ORDER BY d.retry_at LIMIT 1
+            AND l.suspended_at IS NULL AND d.workspace_id=$1
           FOR UPDATE OF d SKIP LOCKED FOR SHARE OF l SKIP LOCKED",
         )
+        .bind(workspace)
         .fetch_optional(&mut *tx)
         .await
         .map_err(db)?
@@ -144,17 +145,44 @@ pub async fn deliver_due(state: &AppState, mailer: &Mailer) {
     {
         tracing::error!("Invitation retry cleanup failed");
     }
-    for _ in 0..16 {
-        match retry(state).await {
+    // Visit each candidate at most once. Recheck eligibility under the row locks
+    // in retry, since another worker can claim or finish a delivery in between.
+    let due = sqlx::query_scalar::<_, String>(
+        "SELECT d.workspace_id FROM platform_invitation_deliveries d
+         JOIN workspace_lifecycle l USING (workspace_id)
+         WHERE d.retry_at<=statement_timestamp() AND d.expires_at>statement_timestamp()
+           AND l.suspended_at IS NULL ORDER BY d.retry_at,d.workspace_id LIMIT 16",
+    )
+    .fetch_all(&state.pool)
+    .await;
+    let Ok(workspaces) = due else {
+        tracing::error!("Invitation retries could not be read");
+        return;
+    };
+    for workspace in workspaces {
+        match retry(state, &workspace).await {
             Ok(Some(delivery)) => {
                 if delivery.send(state, mailer).await.is_err() {
                     tracing::warn!("Workspace invitation deferred");
                 }
             }
-            Ok(None) => break,
+            Ok(None) => {}
             Err(_) => {
                 tracing::error!("Invitation retry failed");
-                break;
+                // The failed transaction rolled back its claim. Give later batches
+                // room without overwriting a concurrent worker's new retry time.
+                if sqlx::query(
+                    "UPDATE platform_invitation_deliveries
+                     SET retry_at=statement_timestamp()+interval '5 minutes'
+                     WHERE workspace_id=$1 AND retry_at<=statement_timestamp()",
+                )
+                .bind(&workspace)
+                .execute(&state.pool)
+                .await
+                .is_err()
+                {
+                    tracing::error!("Invitation retry could not be deferred");
+                }
             }
         }
     }

@@ -81,5 +81,23 @@
     "portability": "Transfer my data",
     "objection": "Object to use of my data",
     "automated_decision_review": "Review an automated decision"
+  },
+  "nav": {
+    "label": "Sections",
+    "questions": "Questions"
+  },
+  "language": {
+    "title": "Language",
+    "label": "Language: {{language}}"
+  },
+  "links": {
+    "title": "Links"
+  },
+  "poweredBy": "Powered by <product>Open Compliance</product>",
+  "theme": {
+    "label": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
   }
 }

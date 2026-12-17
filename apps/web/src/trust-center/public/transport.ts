@@ -112,6 +112,7 @@ function decodeFramework(value: unknown, slug: string): PublicFramework {
     !isRecord(value)
     || typeof value.name !== "string"
     || value.name.length === 0
+    || (value.mark !== undefined && value.mark !== null && typeof value.mark !== "string")
     || (value.status !== undefined && value.status !== null
       && value.status !== "in_progress" && value.status !== "compliant")
   ) {
@@ -119,6 +120,7 @@ function decodeFramework(value: unknown, slug: string): PublicFramework {
   }
   return {
     name: value.name,
+    mark: value.mark ?? null,
     status: value.status ?? null,
     certificate: decodeCertificate(value.certificate, slug),
   };

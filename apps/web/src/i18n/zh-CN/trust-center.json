@@ -1,0 +1,105 @@
+{
+  "access": {
+    "nda": "保密协议"
+  },
+  "contact": {
+    "privacy": "隐私声明"
+  },
+  "documents": {
+    "title": "已发布的文件"
+  },
+  "download": "下载",
+  "downloadTitle": "下载 {{title}}",
+  "faq": {
+    "title": "常见问题"
+  },
+  "filter": {
+    "published": "发布于"
+  },
+  "framework": {
+    "compliant": "已声明合规",
+    "in_progress": "进行中",
+    "title": "合规框架"
+  },
+  "fullName": "姓名",
+  "grant": {
+    "accept": "接受后即可下载文件。系统会记录您的姓名和时间。",
+    "after": "接受之后",
+    "agree": "我已阅读并接受本协议",
+    "ask": "请向分享此链接的组织索取新链接。",
+    "check": "请确认已复制完整链接，或向分享此链接的组织索取新链接。",
+    "confirm": "请确认您接受本协议。",
+    "continue": "接受并继续",
+    "copy": "下载您签署的副本",
+    "disabled": "此链接已停用",
+    "ends": "访问截止时间",
+    "error": "无法记录您的接受，请重试。",
+    "expired": "此链接已过期",
+    "failed": "无法加载共享的文件",
+    "loading": "正在加载共享的文件",
+    "missing": "未找到链接",
+    "none": "没有可用的文件",
+    "open": "打开信任中心",
+    "retry": "请稍后重试。",
+    "shared": "共享给 {{name}}（{{organisation}}）的文件。",
+    "sign": "请输入您的姓名以签署。",
+    "title": "共享的文件",
+    "withdrawn": "共享给您的文件已被撤回。请向该组织索取新链接。"
+  },
+  "loadHint": "无法获取信任中心设置和已发布的文件，请重试。",
+  "loading": "正在加载信任中心",
+  "requests": {
+    "accepted": "已接受协议"
+  },
+  "role": {
+    "none": "非处理者",
+    "processor": "处理者",
+    "subprocessor": "分包处理者"
+  },
+  "status": {
+    "vendor": {
+      "approved": "已批准",
+      "ended": "已终止",
+      "in_use": "使用中",
+      "proposed": "拟用"
+    }
+  },
+  "tabs": {
+    "documents": "文件"
+  },
+  "validation": {
+    "max": "最多输入 {{max}} 个字符。"
+  },
+  "vendors": {
+    "role": "处理角色",
+    "status": "状态",
+    "title": "分包处理者",
+    "vendor": "供应商"
+  },
+  "visitor": {
+    "ask": "申请",
+    "busy": "当前等待处理的请求过多，请稍后再试。",
+    "choose": "请至少选择一个文件。",
+    "closed": "此信任中心已不可用。",
+    "company": "公司",
+    "companyHint": "请输入您的公司或组织。",
+    "email": "工作邮箱",
+    "emailHint": "请输入您的工作邮箱，例如 name@company.com。",
+    "empty": "尚未发布任何内容",
+    "failed": "无法发送您的请求，请重试。",
+    "hint": "该组织共享的安全文件将显示在这里。",
+    "name": "请输入您的姓名。",
+    "nda": "下载前需要您接受保密协议。",
+    "onRequest": "<title/>，按申请提供",
+    "purpose": "您需要这些文件的原因",
+    "request": "申请访问",
+    "requestDocument": "申请访问 {{title}}",
+    "review": "{{title}} 会审核每个请求，并向您发送专属链接。",
+    "send": "发送请求",
+    "shared": "按申请提供",
+    "standards": "该组织据以管理其控制措施的标准。",
+    "unavailable": "所选文件已不再按申请提供。请刷新页面后重试。",
+    "updated": "最近更新",
+    "vendors": "代表该组织处理数据的供应商。"
+  }
+}

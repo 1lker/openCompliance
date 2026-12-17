@@ -233,10 +233,19 @@ pub async fn carry_over_legacy(
     account_ids: &[String],
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
-        .bind(workspace)
-        .execute(&mut *tx)
-        .await?;
+    if let Err(error) =
+        sqlx::query("INSERT INTO workspaces (id) VALUES ($1) ON CONFLICT DO NOTHING")
+            .bind(workspace)
+            .execute(&mut *tx)
+            .await
+    {
+        // A stale legacy account list must neither revive a company nor block startup.
+        if error.as_database_error().and_then(|db| db.constraint()) == Some("platform_retired_id") {
+            tx.rollback().await?;
+            return Ok(false);
+        }
+        return Err(error);
+    }
     sqlx::query(
         "INSERT INTO entra_roster_state (workspace_id)
          VALUES ($1)

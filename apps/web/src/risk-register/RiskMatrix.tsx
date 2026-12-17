@@ -110,10 +110,13 @@ function Matrix({ assessment, counts, selected, onChange, isNarrow }: {
   );
 }
 
-export default function RiskMatrix({ risks, selected, onChange }: {
+export default function RiskMatrix({ risks, selected, onChange, isOpen, onOpenChange }: {
   risks: Risk[];
   selected: MatrixCell | null;
   onChange: (cell: MatrixCell | null) => void;
+  /** Kept by the register, which stays mounted while a search, tab or sort change withdraws the matrix. */
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
 }) {
   const { t } = useTranslation("policies-risks-checks");
   const counts = new Map<MatrixCell, number>();
@@ -126,8 +129,6 @@ export default function RiskMatrix({ risks, selected, onChange }: {
     if (scores.likelihood && scores.impact && !(scores.residualLikelihood && scores.residualImpact)) withoutResidual += 1;
   }
   const isNarrow = useIsNarrow();
-  // Open when the page opens, so both grids read without a click; folding it also drops a cell's filter.
-  const [isOpen, setIsOpen] = useState(true);
   const [shown, setShown] = useState<Assessment>(selected?.startsWith("residual") ? "residual" : "inherent");
   const unassessed = counts.get("unassessed") ?? 0;
   const unassessedToggle = (
@@ -145,7 +146,7 @@ export default function RiskMatrix({ risks, selected, onChange }: {
   return (
     // Drawn as a list's group header (`RowSection`): chevron first, a hairline under it, a subtle fill on hover.
     <RowSection label={t("risks.matrix")} meta={facts} isOpen={isOpen || selected !== null}
-      onOpenChange={(open) => { setIsOpen(open); if (!open && selected) onChange(null); }}>
+      onOpenChange={(open) => { onOpenChange(open); if (!open && selected) onChange(null); }}>
       <ContentStack>
         {isNarrow && (
           <InlineRow justify="between">

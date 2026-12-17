@@ -6,7 +6,7 @@
 //! - an ID the inventory has never seen appears as a new asset, unowned and in no scope entry;
 //! - a new name or new details are recorded as a change, so a renamed repository keeps its record;
 //! - an asset seen again after it went missing returns;
-//! - an asset missing from the listing becomes `not_seen`, and `removed` at the first complete
+//! - an asset missing from the listing becomes `not_seen`, and (except for AWS) `removed` at the first complete
 //!   sync that finds it still missing [`REMOVED_AFTER_DAYS`] days after it was last seen. It keeps
 //!   its history, owner and scope either way.
 //!
@@ -97,6 +97,18 @@ fn clip(name: &str) -> String {
         return trimmed.to_owned();
     }
     trimmed.chars().take(NAME_LIMIT).collect()
+}
+
+// Tags belong on the current AWS record, never in immutable event snapshots.
+fn event_details(provider: Provider, details: &Value) -> Value {
+    let mut snapshot = details.clone();
+    if provider == Provider::Aws
+        && let Some(fields) = snapshot.as_object_mut()
+    {
+        fields.remove("tags");
+        fields.remove("ownerTag");
+    }
+    snapshot
 }
 
 async fn event(
@@ -259,7 +271,7 @@ pub async fn reconcile(
                 at,
                 "appeared",
                 None,
-                Some(json!({ "name": name, "details": details })),
+                Some(json!({ "name": name, "details": event_details(source.provider, &details) })),
             )
             .await?;
             reconciled.appeared += 1;
@@ -286,8 +298,8 @@ pub async fn reconcile(
                 existing.id,
                 at,
                 "changed",
-                Some(json!({ "details": existing.details })),
-                Some(json!({ "details": details })),
+                Some(json!({ "details": event_details(source.provider, &existing.details) })),
+                Some(json!({ "details": event_details(source.provider, &details) })),
             )
             .await?;
             touched = true;
@@ -334,7 +346,12 @@ pub async fn reconcile(
         }
         let next = match existing.state.as_str() {
             "active" => "not_seen",
-            "not_seen" if existing.last_seen_at <= removal_cutoff => "removed",
+            "not_seen"
+                if source.provider != Provider::Aws && existing.last_seen_at <= removal_cutoff =>
+            {
+                "removed"
+            }
+            "removed" if source.provider == Provider::Aws => "not_seen",
             _ => continue,
         };
         event(

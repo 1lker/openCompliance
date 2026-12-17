@@ -4110,6 +4110,30 @@ mod roster_tests {
         assert_eq!(status, StatusCode::OK, "{existing_view}");
         assert_eq!(existing_view["selectedAccounts"], 1);
         assert_eq!(existing_view["roster"][0]["objectId"], MARCUS);
+
+        // The operator may still have OPEN_COMPLIANCE_ENTRA_ACCOUNTS configured
+        // after retiring a workspace. Startup must skip that workspace.
+        let mut retired = with_accounts;
+        retired.workspace = access::random_token().unwrap();
+        sqlx::query("INSERT INTO platform_deleted_workspaces (id) VALUES ($1)")
+            .bind(&retired.workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert!(
+            !roster::apply_legacy_accounts_at_startup(&pool, Some(&retired), false)
+                .await
+                .unwrap()
+        );
+        assert!(
+            !sqlx::query_scalar::<_, bool>(
+                "SELECT EXISTS (SELECT 1 FROM workspaces WHERE id = $1)"
+            )
+            .bind(&retired.workspace)
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        );
     }
 
     #[tokio::test]
