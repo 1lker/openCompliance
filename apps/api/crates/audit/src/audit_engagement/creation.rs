@@ -456,6 +456,7 @@ pub async fn create(
         team::add_reviewer(&mut tx, &member, &engagement, reviewer, true).await?;
     }
     let engagement = engagement_in_scope(&mut tx, &member, &engagement.id, false).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(engagement)))
 }

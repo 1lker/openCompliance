@@ -32,6 +32,8 @@
     "lede": "Bastano il nome e poche risposte per suggerire i framework.",
     "name": "Nome dell’azienda",
     "nameMissing": "Inserire il nome dell’azienda.",
+    "yourName": "Il suo nome",
+    "yourNameMissing": "Inserire il proprio nome.",
     "namePlaceholder": "La propria azienda",
     "addLogo": "Aggiungi logo",
     "changeLogo": "Cambia logo",

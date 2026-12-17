@@ -1090,7 +1090,7 @@ pub async fn draw_samples(
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
-    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
     let population = population_in_scope(&mut tx, &member, &engagement, &population_id).await?;
     if population.released_at.is_none() {
         return Err(not_found());
@@ -1213,6 +1213,7 @@ pub async fn draw_samples(
         .find(|draw| draw.id == draw_key)
         .ok_or_else(|| AppError::internal(ErrorCode::AccessUnavailable))?;
     let population = population_in_scope(&mut tx, &member, &engagement, &population.id).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,

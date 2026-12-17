@@ -32,6 +32,8 @@
     "lede": "Met een naam en een paar antwoorden kunnen we normenkaders voorstellen.",
     "name": "Bedrijfsnaam",
     "nameMissing": "Voer de bedrijfsnaam in.",
+    "yourName": "Uw naam",
+    "yourNameMissing": "Voer uw naam in.",
     "namePlaceholder": "Je bedrijf",
     "addLogo": "Logo toevoegen",
     "changeLogo": "Logo wijzigen",

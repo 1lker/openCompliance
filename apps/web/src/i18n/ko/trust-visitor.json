@@ -84,7 +84,8 @@
   },
   "nav": {
     "label": "섹션",
-    "questions": "질문"
+    "questions": "질문",
+    "security": "보안"
   },
   "language": {
     "title": "언어",
@@ -99,5 +100,8 @@
     "light": "라이트",
     "dark": "다크",
     "system": "시스템"
+  },
+  "commitments": {
+    "title": "보안 약속"
   }
 }

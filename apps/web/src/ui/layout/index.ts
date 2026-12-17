@@ -14,6 +14,7 @@ export {
   StackedBar, StatLines, UrgencyText,
   type HomeStat, type HomeSwatch, type HomeTone,
 } from "./HomeCards";
+export { FactAction } from "./FactAction";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { NestedWorkItemRow, type NestedWorkItemRowProps } from "./NestedWorkItemRow";
@@ -57,7 +58,7 @@ export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
 export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";
 export {
-  EntryPendingFrame, PublicDocumentRow, PublicFrameworkTile, PublicMeta, PublicMetaItem, PublicPanel, PublicRows,
+  EntryPendingFrame, PublicCard, PublicCardGrid, PublicDocumentRow, PublicFrameworkTile, PublicMeta, PublicMetaItem, PublicPanel, PublicRows,
   PublicTileGrid, PublicTrustCenterFrame, SignInFrame, type PublicNavItem,
 } from "./StandalonePage";
 export {

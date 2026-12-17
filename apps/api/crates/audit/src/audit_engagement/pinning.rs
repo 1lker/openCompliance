@@ -259,16 +259,20 @@ pub(super) async fn engagement_in_scope(
          FROM audit_engagements e
          WHERE {SCOPE} AND e.id = $4 FOR {lock} OF e"
     );
-    sqlx::query_as::<_, AuditEngagement>(sqlx::AssertSqlSafe(&query[..]))
+    let engagement = sqlx::query_as::<_, AuditEngagement>(sqlx::AssertSqlSafe(&query[..]))
         .bind(&member.workspace_id)
         .bind(member.is_operator())
         .bind(&member.member_id)
         .bind(id)
-        .fetch_optional(connection)
+        .fetch_optional(&mut *connection)
         .await
         .map_err(errors::database_unavailable)?
         .map(AuditEngagement::with_lifecycle)
-        .ok_or_else(not_found)
+        .ok_or_else(not_found)?;
+    if write {
+        super::phases::ensure_baseline(connection, &engagement).await?;
+    }
+    Ok(engagement)
 }
 
 #[derive(Clone, Copy)]
