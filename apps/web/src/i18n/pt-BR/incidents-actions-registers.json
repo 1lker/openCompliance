@@ -1595,7 +1595,7 @@
   "iso270012": "(ISO 27001:",
   "packMapping": "Mapeamento de pacotes",
   "controlCitation": "Citação do controle",
-  "inForcePolicies": "Políticas internas",
+  "inForcePolicies": "Políticas em vigor",
   "noInForcePolicyLinked": "Nenhuma política em vigor vinculada",
   "effectiveDate": "Em vigor desde <date/>",
   "requiredEvidenceItems": "Evidências necessárias",

@@ -611,7 +611,7 @@
     "retryFailed": "Não foi possível recolocar a mensagem na fila. Tente novamente.",
     "sendAgain": "Reenviar",
     "refreshMessage": "Relendo a mensagem",
-    "to": "Até",
+    "to": "Para",
     "why": "Motivo",
     "answer": "Resposta",
     "attempts": "Tentativas",
