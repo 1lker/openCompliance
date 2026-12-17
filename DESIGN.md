@@ -718,6 +718,8 @@ Every card (a `Tile`, `StatTile`, `CatalogueCard` or a record card) is built top
 
 No underlined link, no two badges and no free-floating text inside a card. Cards in one grid share their height and padding (`padding={4}`).
 
+One share and its parts are one `BreakdownTile` (the share large with its count, one bar the width of the tile, each part a small meter under a hairline), never several bar-only tiles; counts of one whole inside a card are a `StackedBar` with its `StatLegend`, never a table of labels and numbers; on a phone an odd last stat tile takes the whole row, and a page header's primary that wraps under the title takes the whole line with the header's gap above it (product owner, 17 Dec 2026).
+
 Inside a record card's body (screen-level audit, 17 Dec 2026): a heading that names a part of the card takes the label step, semibold, so it never reads larger than the card's own title; a list of plain items has no hairline between its rows, like every other list (4.3); and an open point is a `ListRow`, its state chip at the end of the title line and its reason on the meta line, never a chip in front of the title.
 
 ### Command menu

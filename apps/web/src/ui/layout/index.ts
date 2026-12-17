@@ -8,7 +8,7 @@ export { DetailPane, PaneHeader, PaneProperties, type DetailPaneProps, type Pane
 export { Facts, splitFacts, type FactItem, type FactsProps } from "./Facts";
 export { FilterBar, FilterSelector, NarrowFilters, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
 export { CatalogueCard, type CatalogueCardProps } from "./CatalogueCard";
-export { ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
+export { BreakdownTile, ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";
 export {
   HomeCard, HomeFocus, HomeGroup, HomeSummary, HomeSummaryTile, HomeNote, HomePanel, HomeStack, MeterLine, MeterList, PhaseTrack,
   StackedBar, StatLines, UrgencyText,
