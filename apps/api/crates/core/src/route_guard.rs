@@ -894,9 +894,20 @@ impl ApiRoutes {
                 let security_headers = security_headers.clone();
                 let state = state.clone();
                 async move {
-                    let origins = crate::FrameOrigins::for_page(&state,request.method(),request.uri(),request.headers()).await;
+                    let origins = crate::FrameOrigins::for_page(
+                        &state,
+                        request.method(),
+                        request.uri(),
+                        request.headers(),
+                    )
+                    .await;
                     let mut response = next.run(request).await;
-                    if let Some(origins) = origins && response.headers().get(header::CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"text/html")) {
+                    if let Some(origins) = origins
+                        && response
+                            .headers()
+                            .get(header::CONTENT_TYPE)
+                            .is_some_and(|v| v.as_bytes().starts_with(b"text/html"))
+                    {
                         response.extensions_mut().insert(origins);
                     }
                     security_headers.apply(response)

@@ -146,7 +146,11 @@ impl AccessPolicy {
     }
 
     pub fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
-        let name = if self.uses_embed_cookie(headers) { "__Host-oc_embed" } else { self.cookie_name() };
+        let name = if self.uses_embed_cookie(headers) {
+            "__Host-oc_embed"
+        } else {
+            self.cookie_name()
+        };
         digest_token(unique_cookie(headers, name)?)
     }
 

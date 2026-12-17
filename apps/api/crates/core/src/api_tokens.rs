@@ -129,9 +129,11 @@ impl Scope {
             | Self::WriteVendors
             | Self::RecordChanges
             | Self::ExportAuditHandoff => route_guard::MANAGE_PROGRAM.admits(member),
-            Self::ReadRecords | Self::RunConnectorCheck | Self::Scim | Self::EmbedSignIn | Self::RotateToken => {
-                route_guard::ADMINISTER.admits(member)
-            }
+            Self::ReadRecords
+            | Self::RunConnectorCheck
+            | Self::Scim
+            | Self::EmbedSignIn
+            | Self::RotateToken => route_guard::ADMINISTER.admits(member),
             Self::ReadStatus | Self::PushResults | Self::UploadEvidence => true,
             Self::AiAssistant | Self::AiAssistantWrite => false,
         }

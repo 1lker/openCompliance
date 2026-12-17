@@ -50,23 +50,68 @@ pub struct FrameOrigins(pub Vec<String>);
 
 impl FrameOrigins {
     pub fn valid(origin: &str) -> bool {
-        origin.len() <= 255 && origin.starts_with("https://")
+        origin.len() <= 255
+            && origin.starts_with("https://")
             && !origin.contains(['*', ';', ',', ' ', '\t', '\n', '\r'])
-            && url::Url::parse(origin).is_ok_and(|url| url.origin().ascii_serialization() == origin && url.port() != Some(0))
+            && url::Url::parse(origin).is_ok_and(|url| {
+                url.origin().ascii_serialization() == origin && url.port() != Some(0)
+            })
     }
 
-    pub(crate) async fn for_page(state: &AppState, method: &axum::http::Method, uri: &axum::http::Uri, headers: &axum::http::HeaderMap) -> Option<Self> {
+    pub(crate) async fn for_page(
+        state: &AppState,
+        method: &axum::http::Method,
+        uri: &axum::http::Uri,
+        headers: &axum::http::HeaderMap,
+    ) -> Option<Self> {
         let path = uri.path();
         if *method != axum::http::Method::GET
             || !state.access.uses_embed_cookie(headers)
             || !uri.query()?.split('&').any(|item| item == "embed=1")
-            || !matches!(path.split('/').nth(1)?, "" | "overview" | "controls" | "my-work" | "evidence" | "audits" | "vendors" | "people" | "policies" | "assigned-policies" | "frameworks" | "risk-register" | "inbox" | "incidents" | "changes" | "tests" | "governance" | "connectors" | "vulnerabilities" | "privacy" | "access-reviews" | "applicability-statements" | "corrective-actions" | "people-joins" | "iso-27001" | "trust-center")
-        { return None; }
+            || !matches!(
+                path.split('/').nth(1)?,
+                "" | "overview"
+                    | "controls"
+                    | "my-work"
+                    | "evidence"
+                    | "audits"
+                    | "vendors"
+                    | "people"
+                    | "policies"
+                    | "assigned-policies"
+                    | "frameworks"
+                    | "risk-register"
+                    | "inbox"
+                    | "incidents"
+                    | "changes"
+                    | "tests"
+                    | "governance"
+                    | "connectors"
+                    | "vulnerabilities"
+                    | "privacy"
+                    | "access-reviews"
+                    | "applicability-statements"
+                    | "corrective-actions"
+                    | "people-joins"
+                    | "iso-27001"
+                    | "trust-center"
+            )
+        {
+            return None;
+        }
         let mut conn = state.pool.acquire().await.ok()?;
-        let member = crate::access::session_member(&mut conn,&state.access,headers).await.ok()??;
+        let member = crate::access::session_member(&mut conn, &state.access, headers)
+            .await
+            .ok()??;
         let origin = member.embedded_origin?;
-        let origins:Vec<String> = sqlx::query_scalar("SELECT frame_origins FROM workspaces WHERE id=$1 AND $2=ANY(frame_origins)")
-            .bind(member.workspace_id).bind(origin).fetch_optional(&mut *conn).await.ok()??;
+        let origins: Vec<String> = sqlx::query_scalar(
+            "SELECT frame_origins FROM workspaces WHERE id=$1 AND $2=ANY(frame_origins)",
+        )
+        .bind(member.workspace_id)
+        .bind(origin)
+        .fetch_optional(&mut *conn)
+        .await
+        .ok()??;
         Some(Self(origins))
     }
 }
@@ -106,17 +151,27 @@ impl Policy {
         let origins = response.extensions_mut().remove::<FrameOrigins>();
         let success = response.status().is_success();
         let headers = response.headers_mut();
-        if success && !headers.contains_key(header::CONTENT_SECURITY_POLICY)
+        if success
+            && !headers.contains_key(header::CONTENT_SECURITY_POLICY)
             && !headers.contains_key(header::X_FRAME_OPTIONS)
             && let Some(FrameOrigins(list)) = origins
-            && !list.is_empty() && list.iter().all(|o| FrameOrigins::valid(o))
+            && !list.is_empty()
+            && list.iter().all(|o| FrameOrigins::valid(o))
             && let Ok(base) = self.content_security_policy.to_str()
-            && let Ok(csp) = HeaderValue::from_str(&base.replace("frame-ancestors 'none'", &format!("frame-ancestors {}",list.join(" "))))
+            && let Ok(csp) = HeaderValue::from_str(&base.replace(
+                "frame-ancestors 'none'",
+                &format!("frame-ancestors {}", list.join(" ")),
+            ))
         {
-            headers.insert(header::CONTENT_SECURITY_POLICY,csp);
-            headers.insert(header::CACHE_CONTROL,HeaderValue::from_static("private, no-store"));
+            headers.insert(header::CONTENT_SECURITY_POLICY, csp);
+            headers.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-store"),
+            );
         } else {
-            headers.entry(header::X_FRAME_OPTIONS).or_insert(HeaderValue::from_static(X_FRAME_OPTIONS));
+            headers
+                .entry(header::X_FRAME_OPTIONS)
+                .or_insert(HeaderValue::from_static(X_FRAME_OPTIONS));
         }
         headers
             .entry(header::X_CONTENT_TYPE_OPTIONS)

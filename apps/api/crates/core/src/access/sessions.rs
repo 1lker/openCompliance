@@ -317,8 +317,13 @@ pub async fn sign_out(
             .map_err(errors::database_unavailable)?;
     }
     let cookie = if state.access.uses_embed_cookie(&headers) {
-        [(header::SET_COOKIE, state.access.partitioned_cookie("embed", "", 0))]
-    } else { state.access.cookie("", 0) };
+        [(
+            header::SET_COOKIE,
+            state.access.partitioned_cookie("embed", "", 0),
+        )]
+    } else {
+        state.access.cookie("", 0)
+    };
     Ok((StatusCode::NO_CONTENT, cookie))
 }
 

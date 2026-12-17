@@ -6,11 +6,11 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
 use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes, OWN_CONTROLS};
 
-use crate::{embedding, scim};
 use crate::{
     ai_assistant, api_tokens, assignment_members, first_setup, language_settings, members,
     oidc_routes, saml, website_profile, workspace_brand, workspace_name,
 };
+use crate::{embedding, scim};
 
 pub fn routes() -> ApiRoutes {
     ApiRoutes::new()
