@@ -460,4 +460,52 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
     let canonical: Value = serde_json::from_slice(&canonical).unwrap();
     assert_eq!(canonical["rows"].as_array().unwrap().len(), 2);
     assert_eq!(String::from_utf8(entry(&csv_file)).unwrap(), csv);
+
+    // A sample whose row is not its own evidence becomes an evidence request in the same draw,
+    // and a person added to the register afterwards never joins the frozen population.
+    sqlx::query(
+        "INSERT INTO policy_directory_people (workspace_id, display_name, joined_on)
+         VALUES ($1, 'Late Addition', '2026-01-02')",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, _) = call(
+        &app,
+        &format!("{people_path}/release"),
+        &operator,
+        Some(operator_binding.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let mut pick = json!({"workspaceId":workspace,"memberId":"reviewer"});
+    pick["method"] = json!("manual");
+    pick["ordinals"] = json!([1]);
+    let (status, drawn) = call(&app, &format!("{people_path}/draws"), &reviewer, Some(pick)).await;
+    assert_eq!(status, StatusCode::CREATED, "{drawn}");
+    assert_eq!(drawn["population"]["rowCount"], 1);
+    assert_eq!(drawn["population"]["outstandingSamples"], 1);
+    let (_, sampled) = call(&app, &people_path, &operator, None).await;
+    assert_eq!(sampled["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(sampled["rows"][0]["evidence"], "outstanding");
+    let (status, requests) = call(&app, &format!("{root}/requests"), &operator, None).await;
+    assert_eq!(status, StatusCode::OK, "{requests}");
+    let opened: Vec<&Value> = requests["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|request| request["populationId"] == people["population"]["id"])
+        .collect();
+    assert_eq!(opened.len(), 1, "{requests}");
+    assert_eq!(opened[0]["sampleOrdinal"], 1);
+    assert_eq!(opened[0]["number"], sampled["rows"][0]["requestNumber"]);
+    // A roster of no engagement is not a source.
+    let mut no_roster = operator_binding.clone();
+    no_roster["kind"] = json!("policy_acknowledgements");
+    no_roster["rosterId"] = json!("999999999");
+    assert_eq!(
+        call(&app, &populations, &operator, Some(no_roster)).await.0,
+        StatusCode::NOT_FOUND
+    );
 }

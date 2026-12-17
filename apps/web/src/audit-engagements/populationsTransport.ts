@@ -23,7 +23,8 @@ export type PopulationSource = components["schemas"]["PopulationSource"];
 export type PopulationKind = components["schemas"]["PopulationKind"];
 
 const KINDS: ReadonlySet<unknown> = new Set<PopulationKind>([
-  "github_merged_pull_requests", "people_joined", "people_left",
+  "github_merged_pull_requests", "people_joined", "people_left", "policy_acknowledgements",
+  "check_exceptions", "remediation_tasks", "administrator_accounts",
 ]);
 const COMPLETENESS: ReadonlySet<unknown> = new Set(["complete", "incomplete", "unverified"]);
 const GAP_STATES: ReadonlySet<unknown> = new Set(["incomplete", "not_collected", "not_connected", "evidence_unavailable"]);
@@ -54,7 +55,9 @@ function isSummary(value: unknown): value is PopulationSummary {
 function isSource(value: unknown): value is PopulationSource {
   return isRecord(value) && KINDS.has(value.kind) && isNonEmptyString(value.label)
     && (value.repositoryId === undefined || isNonEmptyString(value.repositoryId))
-    && (value.kind === "github_merged_pull_requests") === (value.repositoryId !== undefined);
+    && (value.kind === "github_merged_pull_requests") === (value.repositoryId !== undefined)
+    && (value.rosterId === undefined || isNonEmptyString(value.rosterId))
+    && (value.kind === "policy_acknowledgements") === (value.rosterId !== undefined);
 }
 
 function isRow(value: unknown): value is PopulationRow {
@@ -62,7 +65,10 @@ function isRow(value: unknown): value is PopulationRow {
     && isNonEmptyString(value.label) && isTimestamp(value.occurredAt) && isRecord(value.facts)
     && isNullableString(value.drawId)
     && (value.evidence === undefined || value.evidence === "held" || value.evidence === "outstanding")
-    && (value.drawId === null) === (value.evidence === undefined);
+    && (value.drawId === null) === (value.evidence === undefined)
+    && isNullableString(value.requestId)
+    && (value.requestNumber === null || isPositiveSafeInteger(value.requestNumber))
+    && (value.requestId === null) === (value.requestNumber === null);
 }
 
 function isDraw(value: unknown): value is PopulationDraw {
@@ -126,7 +132,11 @@ export async function readPopulation(
 
 export type GenerateInput =
   | { kind: "github_merged_pull_requests"; repositoryId: string; controlId?: string }
-  | { kind: "people_joined" | "people_left"; controlId?: string };
+  | { kind: "policy_acknowledgements"; rosterId: string; controlId?: string }
+  | {
+    kind: Exclude<PopulationKind, "github_merged_pull_requests" | "policy_acknowledgements">;
+    controlId?: string;
+  };
 
 export async function generatePopulation(
   access: WorkspaceAccess,

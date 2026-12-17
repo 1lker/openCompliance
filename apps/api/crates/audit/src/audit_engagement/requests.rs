@@ -726,6 +726,45 @@ async fn require_room(
     Ok(last)
 }
 
+/// Opens one evidence request for each sampled row of a population whose rows are not their own
+/// evidence, in the draw's transaction: the sample and its request are recorded together or not
+/// at all. The request names the sample, so the operator answers it like any other.
+pub(super) async fn open_for_samples(
+    connection: &mut PgConnection,
+    member: &Member,
+    engagement: &AuditEngagement,
+    population_id: &str,
+    control_id: Option<&str>,
+    ordinals: &[i32],
+) -> Result<(), AppError> {
+    team::require_changeable(engagement)?;
+    let adding = i64::try_from(ordinals.len()).unwrap_or(i64::MAX);
+    let last = require_room(connection, member, engagement, adding).await?;
+    sqlx::query(
+        "INSERT INTO audit_engagement_requests
+             (workspace_id, engagement_id, number, title, detail, control_id, population_id,
+              sample_ordinal, requested_by_member_id, requested_by_role)
+         SELECT r.workspace_id, $2, $3 + row_number() OVER (ORDER BY r.ordinal)::integer,
+                left('Sample ' || r.ordinal || ': ' || regexp_replace(r.label, '[[:cntrl:]]', ' ', 'g'), $4), '', $5::bigint,
+                r.population_id, r.ordinal, $6, $7
+         FROM audit_engagement_population_rows r
+         WHERE r.workspace_id = $1 AND r.population_id = $8::bigint AND r.ordinal = ANY($9)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&engagement.id)
+    .bind(last)
+    .bind(i32::try_from(TITLE_MAX).unwrap_or(200))
+    .bind(control_id)
+    .bind(&member.member_id)
+    .bind(member.role)
+    .bind(population_id)
+    .bind(ordinals)
+    .execute(connection)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(())
+}
+
 #[utoipa::path(
     get, path = "/api/audit-engagements/{id}/requests", operation_id = "listAuditEngagementRequests",
     params(("id" = String, Path, description = "Audit engagement ID")),
