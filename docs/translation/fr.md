@@ -34,6 +34,7 @@ Address people as *vous*. Use the infinitive for actions and sentence case for l
 | vendor tier | niveau du fournisseur |
 | public signals | signaux publics |
 | offboarding | fin de relation (vendor), procédure de départ (person) |
+| offboarding settings | paramètres des départs |
 | overdue offboarding | procédure de départ en retard |
 | overdue / late (checklist) | en retard / terminé en retard |
 | training tool records | dossiers de l’outil de formation |
