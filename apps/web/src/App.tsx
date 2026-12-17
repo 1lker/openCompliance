@@ -178,9 +178,10 @@ function WorkspaceApp({
     onOwnPageHeader: setScreenOwnsHeader,
   };
 
-  const parent = embeddedParent(access, search);
+  const routeSearch = new URL(session.locationHref, window.location.origin).search;
+  const parent = embeddedParent(access, routeSearch);
   // A framed document must never replace an expired session with the ordinary sign-in form.
-  if (window.parent !== window && new URLSearchParams(search).get("embed") === "1" && !parent) return null;
+  if (window.parent !== window && new URLSearchParams(routeSearch).get("embed") === "1" && !access) return null;
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
     return <EntryPending view={notFound ? undefined : view} />;
   }

@@ -421,6 +421,8 @@ export function hrefForViewSearch(search: string): string {
  */
 export function viewSearchForLocation(pathname: string, search: string): string {
   const params = new URLSearchParams(search);
+  // The shell consumes this flag. Strict record parsers only receive the screen's own keys.
+  params.delete("embed");
   const path = trimTrailingSlash(pathname);
   const view = path === homePath ? undefined : canonicalOrLegacyViewForPath(path);
   if (view === undefined) {
