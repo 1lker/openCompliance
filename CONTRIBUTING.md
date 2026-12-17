@@ -20,7 +20,7 @@ Browse the [open issues](https://github.com/1lker/openCompliance/issues). Issues
 3. Sign off every commit (see [Developer Certificate of Origin](#developer-certificate-of-origin)).
 4. Open a pull request and fill in the template.
 5. The required checks run on your pull request. For a first-time contributor a maintainer starts them after a quick look at the change.
-6. A code owner ([@1lker](https://github.com/1lker) or [@canerkosem](https://github.com/canerkosem), see [CODEOWNERS](.github/CODEOWNERS)) reviews it. A pull request merges only with all required checks green and an approving review of its latest commit. A new push dismisses an earlier approval.
+6. A code owner ([@1lker](https://github.com/1lker) or [@canerkosem](https://github.com/canerkosem), see [CODEOWNERS](.github/CODEOWNERS)) reviews it. GitHub merges a pull request only with all required checks green and an approving review of its latest commit, unless a repository administrator bypasses that (see [docs/maintainers.md](docs/maintainers.md)). A new push dismisses an earlier approval.
 7. A maintainer squash-merges it. Nobody, maintainers included, pushes to `main` directly.
 
 ## AI-assisted development
@@ -29,7 +29,7 @@ Much of this codebase is written with AI coding assistants, by the maintainers a
 
 AI-assisted changes get no shortcut:
 
-- Every change, whoever or whatever wrote it, is tested and gets an independent review of its final version before it merges.
+- Our rule is the same whoever or whatever wrote a change: it is tested, and its final version gets an independent review before it merges. GitHub asks for the required checks and a code owner's approval; a repository administrator can bypass both, as [docs/maintainers.md](docs/maintainers.md) says.
 - Access rules are tested, not assumed: a route matrix calls every API route with no session and with every role, and database-backed tests cover workspace boundaries (see [AGENTS.md](AGENTS.md), "API access").
 - Secret scanning, dependency and container scans and static analysis run in CI; [docs/security-scans.md](docs/security-scans.md) lists them.
 - You are responsible for what you submit. Read and understand a change before you open the pull request, and sign it off under the DCO below.
