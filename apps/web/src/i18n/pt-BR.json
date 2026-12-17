@@ -419,8 +419,6 @@
   "awsInventory": {
     "service": "AWS {{service}}",
     "cluster": "Cluster do RDS",
-    "owner": "Tag de responsável “{{owner}}”",
-    "unassigned": "Nenhum membro designado",
     "unreadable": "Tag de responsável indisponível",
     "untagged": "Sem tag de responsável",
     "partial": "Algumas listagens da AWS estão incompletas.",

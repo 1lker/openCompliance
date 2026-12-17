@@ -14851,7 +14851,7 @@ export interface components {
         AssetSync: {
             /** Format: date-time */
             attemptedAt: string;
-            /** @description Whether the last attempt read the whole listing. An incomplete one changed no asset. */
+            /** @description Whether the last attempt read the whole listing. Optional AWS tag reads do not affect coverage. */
             complete: boolean;
             /** Format: date-time */
             completedAt?: string | null;
@@ -45003,6 +45003,8 @@ export interface operations {
     listAssets: {
         parameters: {
             query?: {
+                /** @description Filter by AWS, manual entry or other connectors. */
+                source?: "aws" | "manual" | "other";
                 kind?: components["schemas"]["AssetKind"];
                 state?: components["schemas"]["AssetState"];
                 attention?: "unowned" | "unscoped" | "review_due";
