@@ -23,6 +23,19 @@ Browse the [open issues](https://github.com/1lker/openCompliance/issues). Issues
 6. A code owner ([@1lker](https://github.com/1lker) or [@canerkosem](https://github.com/canerkosem), see [CODEOWNERS](.github/CODEOWNERS)) reviews it. A pull request merges only with all required checks green and an approving review of its latest commit. A new push dismisses an earlier approval.
 7. A maintainer squash-merges it. Nobody, maintainers included, pushes to `main` directly.
 
+## AI-assisted development
+
+Much of this codebase is written with AI coding assistants, by the maintainers and by contributors; [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) are the instructions those assistants follow. We say so plainly because this software holds compliance evidence and you should be able to judge how it is made.
+
+AI-assisted changes get no shortcut:
+
+- Every pull request, whoever or whatever wrote it, needs green required checks and an approving review of its latest commit from a code owner.
+- Access rules are tested, not assumed: a route matrix calls every API route with no session and with every role, and database-backed tests cover workspace boundaries (see [AGENTS.md](AGENTS.md), "API access").
+- Secret scanning, dependency and container scans and static analysis run in CI; [docs/security-scans.md](docs/security-scans.md) lists them.
+- You are responsible for what you submit. Read and understand a change before you open the pull request, and sign it off under the DCO below.
+
+You are welcome to use an assistant for your contribution, and equally welcome not to.
+
 ## Developer Certificate of Origin
 
 We use the [Developer Certificate of Origin](https://developercertificate.org/) (DCO) instead of a contributor licence agreement. By signing off a commit you state that you wrote the change, or otherwise have the right to submit it under the project's [Apache License 2.0](LICENSE).
