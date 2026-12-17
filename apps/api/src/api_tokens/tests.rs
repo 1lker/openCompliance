@@ -1903,6 +1903,13 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     .fetch_one(pool)
     .await
     .unwrap();
+    // The subscription alone does not authorize engagement work.
+    sqlx::query("UPDATE workspace_members SET presets=$2 WHERE workspace_id=$1 AND member_id='admin'")
+        .bind(workspace)
+        .bind(&[Preset::Administrator, Preset::ComplianceManager][..])
+        .execute(pool)
+        .await
+        .unwrap();
     let release = send(
         &app,
         Method::POST,
