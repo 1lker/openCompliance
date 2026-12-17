@@ -344,7 +344,7 @@ export function CheckFilters({
     onFiltersChange(next);
   }
 
-  function commitDiscreteFilter(patch: Partial<Pick<EvidenceFilters, "result" | "provider">>) {
+  function commitDiscreteFilter(patch: Partial<Pick<EvidenceFilters, "result" | "provider" | "latest">>) {
     const bridge = searchBridge.current;
     bridge?.cancel();
     const draft = bridge ? bridge.draft() : filters.q;
@@ -373,6 +373,15 @@ export function CheckFilters({
         value={filters.provider}
         onChange={(value) => commitDiscreteFilter({ provider: isConnectorProvider(value) ? value : null })}
       />
+      <Selector
+        label={t("evidence.runs")}
+        isLabelHidden
+        placeholder={t("evidence.runs")}
+        hasClear
+        options={[{ value: "latest", label: t("evidence.latestRuns") }]}
+        value={filters.latest ? "latest" : null}
+        onChange={(value) => commitDiscreteFilter({ latest: value === "latest" })}
+      />
     </>
   );
 
@@ -380,7 +389,7 @@ export function CheckFilters({
     <FilterBar label={t("evidence.filterChecksByResultAndConnector")}>
       {narrow ? (
         // Below 40rem the facets sit behind one "Filters" button, as the controls register's do.
-        <NarrowFilters activeCount={(filters.result ? 1 : 0) + (filters.provider ? 1 : 0)}>{facets}</NarrowFilters>
+        <NarrowFilters activeCount={(filters.result ? 1 : 0) + (filters.provider ? 1 : 0) + (filters.latest ? 1 : 0)}>{facets}</NarrowFilters>
       ) : facets}
       {hasFilters && checksCount > 0 && (
         <Button
