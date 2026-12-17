@@ -21,7 +21,7 @@
   margin-block-end: var(--spacing-3);
 }
 
-.org-controls:empty { display: none; }
+.org-filters { flex: 1 1 30rem; min-inline-size: 0; }
 
 .org-zoom {
   margin-inline-start: auto;
@@ -41,7 +41,7 @@
 .org-canvas {
   display: flex;
   overflow: auto;
-  height: clamp(31rem, calc(100dvh - 25rem), 46rem);
+  height: clamp(31rem, calc(100dvh - 27rem), 46rem);
   background: var(--color-background-body);
   border: var(--border-width) solid var(--color-border);
   border-radius: var(--radius-container);
@@ -78,7 +78,7 @@
   gap: var(--spacing-1);
   width: 100%;
   min-height: 5rem;
-  padding: var(--spacing-3) var(--spacing-3);
+  padding: var(--spacing-3);
   padding-inline-end: 2.75rem;
   background: var(--color-background-surface);
   border: var(--border-width) solid var(--color-border);
@@ -89,7 +89,7 @@
 }
 
 .org-card a { max-inline-size: 100%; }
-.org-card .oc-person-text { font-weight: var(--font-weight-semibold, 600); }
+.org-card .oc-person-text { font-weight: var(--font-weight-semibold); }
 .org-card[data-match=true] {
   outline: 2px solid var(--color-accent);
   box-shadow: 0 0 0 var(--spacing-1) var(--color-accent-muted);
@@ -220,7 +220,7 @@
 
 .org-unassigned {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
   align-items: center;
   gap: var(--spacing-3);
   padding: var(--spacing-4);

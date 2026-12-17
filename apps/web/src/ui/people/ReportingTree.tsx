@@ -10,6 +10,7 @@ import "./reporting-tree.css";
 
 type Entry = PersonRecord & { department: string | null };
 type Props<T extends Entry> = {
+  filters: ReactNode;
   leaders: T[];
   reports: Map<string, T[]>;
   unassigned: T[];
@@ -25,7 +26,7 @@ type Props<T extends Entry> = {
 
 /** Scrollable canvas with native touch and keyboard scrolling. Zoom changes actual layout
  * bounds so the first and last columns remain reachable, even when the tree is very wide. */
-function useCanvas() {
+function useCanvas(visible: boolean) {
   const canvas = useRef<HTMLDivElement>(null);
   const tree = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -39,7 +40,7 @@ function useCanvas() {
     box.scrollTo(0, 0);
   }, []);
   useEffect(() => {
-    if (!canvas.current) return;
+    if (!visible || !canvas.current) return;
     let width = 0;
     const observer = new ResizeObserver(([entry]) => {
       if (!entry || entry.contentRect.width === width) return;
@@ -48,22 +49,23 @@ function useCanvas() {
     });
     observer.observe(canvas.current);
     return () => observer.disconnect();
-  }, [fit]);
+  }, [fit, visible]);
   return { canvas, tree, drag, zoom, setZoom, fit };
 }
 
 export function ReportingTree<T extends Entry>({
-  leaders, reports, unassigned, href, menu, roleLabel, selected, search, matchCount, matchIndex, onNext,
+  filters, leaders, reports, unassigned, href, menu, roleLabel, selected, search, matchCount, matchIndex, onNext,
 }: Props<T>) {
   const { t } = useTranslation("people");
-  const { canvas, tree, drag, zoom, setZoom, fit } = useCanvas();
+  const { canvas, tree, drag, zoom, setZoom, fit } = useCanvas(leaders.length > 0);
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const active = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (selected) setClosed(new Set());
   }, [selected, search]);
   useEffect(() => {
-    active.current?.scrollIntoView({ block: "nearest", inline: "center" });
+    if (!active.current) return;
+    active.current.scrollIntoView({ block: "nearest", inline: "center" });
   }, [closed, selected, zoom]);
 
   function toggle(id: string) {
@@ -110,6 +112,7 @@ export function ReportingTree<T extends Entry>({
   return (
     <div className="org-chart">
       <div className="org-controls">
+        <div className="org-filters">{filters}</div>
         {search && <span role="status">{matchCount
           ? t("orgChart.match", { index: formatCount(matchIndex + 1), total: formatCount(matchCount) })
           : t("orgChart.noPeopleMatchYourSearch")}</span>}

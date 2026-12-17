@@ -43,9 +43,18 @@ export default function OrganisationTree({ access, route, onNavigate, onScopeErr
   const data = query.data;
   const tree = useMemo(() => reportingLines(data ?? []), [data]);
   const term = search.draft.trim().toLowerCase();
-  const matches = useMemo(() => !term ? [] : (data ?? []).filter(person =>
-    [person.displayName, person.email, person.department, person.manager?.displayName, person.manager?.email]
-      .some(field => field?.toLowerCase().includes(term))), [data, term]);
+  const matches = useMemo(() => {
+    if (!term || !data) return [];
+    // A manager's own card comes before people found through their manager.
+    const direct: TreePerson[] = [];
+    const related: TreePerson[] = [];
+    const includes = (value?: string | null) => value?.toLowerCase().includes(term);
+    for (const person of data) {
+      if (includes(person.displayName) || includes(person.email)) direct.push(person);
+      else if (includes(person.department) || includes(person.manager?.displayName) || includes(person.manager?.email)) related.push(person);
+    }
+    return direct.concat(related);
+  }, [data, term]);
   const current = index % (matches.length || 1);
   const next = () => setIndex(value => (value + 1) % matches.length);
 
@@ -57,19 +66,22 @@ export default function OrganisationTree({ access, route, onNavigate, onScopeErr
   }
 
   if (withdrawn) return null;
+  const filters = (
+    <FilterBar label={t("orgChart.filterOrganisationChart")}
+      count={data ? t("orgChart.count", { count: data.length, value: formatCount(data.length) }) : undefined}>
+      <TextInput label={t("orgChart.searchOrganisationChart")} isLabelHidden type="search"
+        placeholder={t("orgChart.searchPeople")} value={search.draft}
+        onChange={(value) => { setIndex(0); search.onChange(value); }}
+        onKeyDown={(event) => {
+          search.onKeyDown(event);
+          if (event.key === "Enter" && matches.length > 1) next();
+        }} />
+      {switcher}
+    </FilterBar>
+  );
   return (
     <ContentStack>
-      <FilterBar label={t("orgChart.filterOrganisationChart")}
-        count={data ? t("orgChart.count", { count: data.length, value: formatCount(data.length) }) : undefined}>
-        <TextInput label={t("orgChart.searchOrganisationChart")} isLabelHidden type="search"
-          placeholder={t("orgChart.search")} value={search.draft}
-          onChange={(value) => { setIndex(0); search.onChange(value); }}
-          onKeyDown={(event) => {
-            search.onKeyDown(event);
-            if (event.key === "Enter" && matches.length > 1) next();
-          }} />
-        {switcher}
-      </FilterBar>
+      {!data?.length && filters}
       {query.isError && (
         <PageFailure kind={data ? "refresh" : "load"}
           title={data ? t("orgChart.couldNotRefreshTheOrganisationChart") : t("orgChart.couldNotLoadTheOrganisationChart")}
@@ -79,7 +91,7 @@ export default function OrganisationTree({ access, route, onNavigate, onScopeErr
         : !data ? null : !data.length ? (
           <EmptyState variant="first-use">{t("orgChart.emptyDirectory")}</EmptyState>
         ) : (
-          <ReportingTree {...tree}
+          <ReportingTree {...tree} filters={filters}
             selected={matches[current]?.id}
             search={term}
             matchCount={matches.length}
