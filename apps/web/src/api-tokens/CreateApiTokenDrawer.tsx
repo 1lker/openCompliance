@@ -1,3 +1,5 @@
+import { translate } from "../i18n/activity-tokens";
+import { useTranslation } from "react-i18next";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
@@ -15,7 +17,8 @@ import { TITLE_MAX } from "../shared/limits";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { fieldStatus, useServerError, type FieldProblem, type FieldProblems } from "../ui/feedback";
-import { formatDate } from "../ui/format";
+import { formatCount } from "../ui/format";
+import { formatDate } from "../i18n/incidents-actions-registers";
 import { PageFailure } from "../ui/layout";
 import { FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -48,14 +51,14 @@ const ids = (items: SearchableItem[]) => items.map(({ id }) => id);
 function nameProblem(name: string): FieldProblem<Field> | null {
   const trimmed = name.trim();
   return !trimmed || [...trimmed].length > TITLE_MAX || /\p{Cc}/u.test(trimmed)
-    ? { field: "name", message: `Enter a name of up to ${TITLE_MAX} characters.` }
+    ? { field: "name", message: translate("nameLimit", { limit: formatCount(TITLE_MAX) }) }
     : null;
 }
 
 function expiryRange(expiry: ExpiryChoice): FieldProblem<Field> {
   return {
     field: "expiresOn",
-    message: `Choose a date from ${formatDate(expiry.earliestExpiresOn)} to ${formatDate(expiry.latestExpiresOn)}.`,
+    message: translate("expiryRange", { start: formatDate(expiry.earliestExpiresOn), end: formatDate(expiry.latestExpiresOn) }),
   };
 }
 
@@ -89,6 +92,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
   onSubmit: (input: NewApiToken) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
+  const { t } = useTranslation("activity-tokens");
   const [name, setName] = useState("");
   const [initialScopes] = useState<ApiTokenScope[]>(() => (preset ? [preset.scope] : DEFAULT_SCOPES));
   const [scopes, setScopes] = useState<ApiTokenScope[]>(initialScopes);
@@ -143,10 +147,10 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
   }, [ruleChoices, pushes, rulesOutOfScope, hasNextPage, isFetching, isFetchNextPageError, fetchNextPage, readRulesByHand]);
   // A token that pushes results names the rules it reports for: with none to choose, the footer says why it cannot be created.
   const noRuleToChoose = !pushes || ruleChoices.length > 0 ? undefined
-    : rulesOutOfScope ? "The custom rules cannot be read for this token."
-    : rules.isPending ? "Wait for the custom rules to load."
-      : !rules.data ? "Retry loading the custom rules to choose one."
-        : "A token that pushes results needs at least one custom rule.";
+    : rulesOutOfScope ? t("tokenRulesUnavailable")
+    : rules.isPending ? t("waitRules")
+      : !rules.data ? t("retryRules")
+        : t("pushRuleRequired");
   const requestTargets = useUploadTargets({
     name: "evidence-requests", access, enabled: uploads && canUploadRequests, read: listUploadEvidenceRequests,
     onWithdrawn: () => setEvidenceRequests([]), onAccessChange,
@@ -196,11 +200,11 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
     if (busy) return;
     const next = allProblems([
       nameProblem(name),
-      scopes.length ? null : { field: "scopes", message: "Choose at least one scope." },
+      scopes.length ? null : { field: "scopes", message: t("chooseAtLeastOneScope") },
       // A list with nothing to choose says so in the footer, which keeps the form from submitting.
-      !pushes || customRules.length || !ruleChoices.length ? null : { field: "customRules", message: "Choose at least one custom rule." },
+      !pushes || customRules.length || !ruleChoices.length ? null : { field: "customRules", message: t("chooseRule") },
       !uploads || evidenceRequests.length || controls.length || noUploadTarget ? null
-        : { field: "uploadTargets", message: "Choose at least one evidence request or control." },
+        : { field: "uploadTargets", message: t("chooseUploadTarget") },
       expiryProblem(expiresOn, dateRejected, expiry),
     ]);
     setProblems(next);
@@ -216,24 +220,24 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
   }
 
   return (
-    <FormDrawer title="Create API token" size={pushes || uploads ? "wide" : "default"}
-      onClose={onClose} onSubmit={submit} submitLabel="Create API token" isSubmitting={busy}
+    <FormDrawer title={t("createAPIToken")} size={pushes || uploads ? "wide" : "default"}
+      onClose={onClose} onSubmit={submit} submitLabel={t("createAPIToken")} isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.join() !== initialScopes.join() || customRules.join() !== initialRules.join()
         || evidenceRequests.length > 0 || controls.length > 0
         || expiresOn !== expiry.defaultExpiresOn || dateRejected}
       disabledReason={noRuleToChoose ?? noUploadTarget} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
-      <FormSection title="Basics" description="Its value is shown once, when it is created">
-      <TextInput label="Name" value={name} isDisabled={busy} hasAutoFocus
-        description="The script or tool that uses it. Activity records what the token does under this name."
+      <FormSection title={t("basics")} description={t("shownOnce")}>
+      <TextInput label={t("name")} value={name} isDisabled={busy} hasAutoFocus
+        description={t("nameHint")}
         onChange={(value) => { setName(value); clearProblem("name"); }}
         onBlur={() => {
           const found = name.trim() ? nameProblem(name) : null;
           if (found) setProblems((current) => (current.name ? current : { ...current, name: found.message }));
         }}
         status={fieldStatus(shown, "name")} />
-      <DateField label="Expires on (UTC)" value={expiresOn} isDisabled={busy}
+      <DateField label={t("expiresOnUTC")} value={expiresOn} isDisabled={busy}
         min={expiry.earliestExpiresOn as ISODateString} max={expiry.latestExpiresOn as ISODateString}
-        description={`The token stops working at the start of this day. ${formatDate(expiry.latestExpiresOn)} at the latest.`}
+        description={t("expiryHint", { end: formatDate(expiry.latestExpiresOn) })}
         onChange={(value) => { setExpiresOn(value); setFieldError(null); clearProblem("expiresOn"); }}
         onEntryErrorChange={(entry) => {
           setDateRejected(entry !== null);
@@ -241,8 +245,8 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
         }}
         status={fieldStatus(shown, "expiresOn") ?? (dateRejected ? fieldStatus(expiryRange(expiry), "expiresOn") : undefined)} />
       </FormSection>
-      <FormSection title="Access">
-      <CheckboxList label="Scopes" description={i18n.t("automation.scopes", { count: requestsPerMinute })}
+      <FormSection title={t("access")}>
+      <CheckboxList label={t("scopes")} description={i18n.t("automation.scopes", { count: requestsPerMinute })}
         value={scopes} isDisabled={busy} status={fieldStatus(shown, "scopes")}
         onChange={(next) => {
           setScopes(availableScopes.filter((scope) => next.includes(scope)));
@@ -260,23 +264,23 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
         <PageFailure
           kind="denied"
           announcement="status"
-          title="The custom rules cannot be read."
-          description="Reload the page to read them again."
+          title={t("rulesUnavailable")}
+          description={t("reloadHint")}
         />
       ) : rules.isPending ? (
-        <RegionSkeleton label="Loading custom rules" rows={3} />
+        <RegionSkeleton label={t("loadingCustomRules")} rows={3} />
       ) : !rules.data ? (
         <PageFailure
           kind="load"
-          title="Could not load the custom rules."
+          title={t("ruleLoadError")}
           onRetry={() => readRulesByHand(rules.refetch)}
         />
       ) : !ruleChoices.length ? (
-        <EmptyState isCompact headingLevel={3} title="No custom rules yet"
-          description="Define a custom rule on Tests, then create a token that reports for it." />
+        <EmptyState isCompact headingLevel={3} title={t("noCustomRulesYet")}
+          description={t("defineRuleHint")} />
       ) : (
         <>
-          <CheckboxList label="Custom rules" description="The token reports results for these rules only."
+          <CheckboxList label={t("customRules")} description={t("rulesHint")}
             value={customRules} isDisabled={busy} status={fieldStatus(shown, "customRules")}
             onChange={(next) => { setCustomRules(next); clearProblem("customRules"); }}>
             {ruleChoices.map((rule) => (
@@ -286,13 +290,13 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
           {rules.isFetchNextPageError && (
             <PageFailure
               kind="load"
-              title="Could not load more custom rules."
+              title={t("rulesPageError")}
               isRetrying={rules.isFetchingNextPage}
               onRetry={() => readRulesByHand(rules.fetchNextPage)}
             />
           )}
           {rules.hasNextPage && !rules.isFetchNextPageError && (
-            <Button label="Load more custom rules" variant="ghost" isLoading={rules.isFetchingNextPage}
+            <Button label={t("loadMoreCustomRules")} variant="ghost" isLoading={rules.isFetchingNextPage}
               onClick={() => readRulesByHand(rules.fetchNextPage)} />
           )}
         </>
@@ -301,38 +305,38 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
       {uploads && (
         <>
           {canUploadRequests && (
-            <UploadTargetChoices<ApiTokenEvidenceRequest> access={access} label="Evidence requests" subject="evidence requests"
+            <UploadTargetChoices<ApiTokenEvidenceRequest> access={access} label={t("evidenceRequests")} subject={t("evidenceRequestsLower")}
               targets={requestTargets} search={searchUploadEvidenceRequests} toItem={requestItem}
               words={{
-                placeholder: "Search evidence requests",
-                emptyList: "No evidence requests wait for you.",
-                noMatch: "No evidence requests match this search.",
-                moreMatch: "More evidence requests match. Type more to narrow the list.",
-                moreOnOpen: "More evidence requests wait. Type to find one.",
-                loadFailed: "Could not load evidence requests.",
+                placeholder: t("searchEvidenceRequests"),
+                emptyList: t("noAssignedRequests"),
+                noMatch: t("noRequestMatches"),
+                moreMatch: t("narrowRequests"),
+                moreOnOpen: t("moreRequests"),
+                loadFailed: t("requestsLoadError"),
               }}
-              description="The token uploads files to the requests chosen here, and to no other request."
-              emptyTitle="No evidence requests waiting"
-              emptyDescription="Use Request evidence on a control, then create a token that uploads to it."
+              description={t("requestsHint")}
+              emptyTitle={t("noWaitingRequests")}
+              emptyDescription={t("requestEvidenceHint")}
               value={evidenceRequests} isDisabled={busy}
               status={requestTargets.choices.length ? fieldStatus(shown, "uploadTargets") : undefined}
               onChange={(next) => { setEvidenceRequests(next); clearProblem("uploadTargets"); serverError.edited(); }}
               onAccessChange={onAccessChange} />
           )}
           {canUploadControls && (
-            <UploadTargetChoices<ApiTokenControl> access={access} label="Controls" subject="controls" targets={controlTargets}
+            <UploadTargetChoices<ApiTokenControl> access={access} label={t("controls")} subject={t("controlsLower")} targets={controlTargets}
               search={searchUploadControls} toItem={controlItem}
               words={{
-                placeholder: "Search controls",
-                emptyList: "No controls yet. Create a control in Controls first.",
-                noMatch: "No controls match this search.",
-                moreMatch: "More controls match. Type more of the title to narrow the list.",
-                moreOnOpen: "More controls exist. Type a title to find one.",
-                loadFailed: "Could not load controls.",
+                placeholder: t("searchControls"),
+                emptyList: t("createControlFirst"),
+                noMatch: t("noControlMatches"),
+                moreMatch: t("narrowControls"),
+                moreOnOpen: t("moreControls"),
+                loadFailed: t("couldNotLoadControls"),
               }}
-              description="The token uploads files to the controls chosen here, and to no other control."
-              emptyTitle="No controls yet"
-              emptyDescription="Create a control on Controls, then create a token that uploads to it."
+              description={t("controlsHint")}
+              emptyTitle={t("noControlsYet")}
+              emptyDescription={t("createControlHint")}
               value={controls} isDisabled={busy}
               status={canUploadRequests && requestTargets.choices.length ? undefined : fieldStatus(shown, "uploadTargets")}
               onChange={(next) => { setControls(next); clearProblem("uploadTargets"); serverError.edited(); }}

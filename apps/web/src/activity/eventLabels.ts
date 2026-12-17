@@ -1,11 +1,11 @@
+import { formatCount } from "../ui/format";
+import { translate } from "../i18n/activity-tokens";
 import { i18n } from "../i18n";
 import { isRestrictedExportClass, restrictedExportClassLabel } from "../audit-engagements/helpers";
-import { NO_INDEPENDENT_APPROVER } from "../check-exceptions/approvalMark";
 import {
   evidenceClassLabel,
   formatRetentionDays,
   SYSTEM_RETENTION_ACTOR,
-  SYSTEM_RETENTION_ACTOR_LABEL,
 } from "../evidence-retention/types";
 import { isNonNegativeSafeInteger, isPositiveSafeInteger } from "../shared/decoders";
 import { stateValueText, type SettingState } from "../test-catalog/settings";
@@ -50,7 +50,7 @@ const syncKinds = new Set([
   "slack_conflict", "slack_completed", "slack_acknowledged",
 ]);
 
-const labels = new Map<string, string | (() => string)>([
+const labels = new Map<string, () => string>([
   ...Array.from(syncKinds, (kind): [string, () => string] => [kind, () => i18n.t(`taskSync.${kind}`)]),
   ...controlEventLabels,
   ...checkExceptionEventLabels,
@@ -62,359 +62,359 @@ const labels = new Map<string, string | (() => string)>([
   ...documentEventLabels,
   ...vendorReadEventLabels,
   ...recordCommentEventLabels,
-  ["access_issued", "Access granted"],
-  ["access_revoked", "Access revoked"],
-  ["api_token_created", "API token created"],
+  ["access_issued", () => translate("events.access_issued")],
+  ["access_revoked", () => translate("events.access_revoked")],
+  ["api_token_created", () => translate("events.api_token_created")],
   ["scim_sync", () => i18n.t("scim:scim_sync")],
   ["scim_contact_changed", () => i18n.t("scim:scim_contact_changed")],
   ["scim_mapping_changed", () => i18n.t("scim:scim_mapping_changed")],
-  ["api_token_revoked", "API token revoked"],
-  ["api_token_refused", "API token refused"],
+  ["api_token_revoked", () => translate("events.api_token_revoked")],
+  ["api_token_refused", () => translate("events.api_token_refused")],
   ["api_token_records_read", () => i18n.t("automation.events.api_token_records_read")],
   ["api_token_evidence_requested", () => i18n.t("automation.events.api_token_evidence_requested")],
   ["api_token_connector_requested", () => i18n.t("automation.events.api_token_connector_requested")],
   ["api_token_handoff_requested", () => i18n.t("automation.events.api_token_handoff_requested")],
-  ["api_token_status_read", "Status read with an API token"],
-  ["ai_drafting_settings_read", "AI drafting settings viewed"],
-  ["ai_drafting_settings_saved", "AI drafting settings saved"],
-  ["ai_drafting_test_requested", "AI drafting connection test requested"],
-  ["ai_policy_draft_requested", "Policy draft requested"],
-  ["ai_answer_requested", "Security answer suggestion requested"],
-  ["ai_assistant_read", "Read by an AI assistant"],
-  ["ai_assistant_access_changed", "AI assistant access turned on or off"],
-  ["ai_assistant_write", "Changed by an AI assistant"],
-  ["ai_assistant_write_refused", "AI assistant change refused"],
-  ["api_token_result_pushed", "Self-reported result pushed with an API token"],
-  ["api_token_change_recorded", "Change record pushed with an API token"],
-  ["test_setting_changed", "Test setting changed"],
-  ["custom_rule_created", "Custom rule defined"],
-  ["custom_rule_revised", "Custom rule edited"],
-  ["custom_rule_retired", "Custom rule retired"],
-  ["aws_schedule_configured", "AWS schedule updated"],
-  ["azure_schedule_configured", "Azure schedule updated"],
-  ["entra_roster_changed", "Microsoft Entra ID roster decision recorded"],
-  ["entra_schedule_configured", "Microsoft Entra ID schedule updated"],
-  ["member_added", "Member added"],
-  ["custom_role_created", "Custom role created"],
-  ["custom_role_deleted", "Custom role deleted"],
-  ["custom_role_assigned", "Custom role assigned"],
-  ["custom_role_removed", "Custom role removed"],
-  ["member_role_changed", "Member role changed"],
+  ["api_token_status_read", () => translate("events.api_token_status_read")],
+  ["ai_drafting_settings_read", () => translate("events.ai_drafting_settings_read")],
+  ["ai_drafting_settings_saved", () => translate("events.ai_drafting_settings_saved")],
+  ["ai_drafting_test_requested", () => translate("events.ai_drafting_test_requested")],
+  ["ai_policy_draft_requested", () => translate("events.ai_policy_draft_requested")],
+  ["ai_answer_requested", () => translate("events.ai_answer_requested")],
+  ["ai_assistant_read", () => translate("events.ai_assistant_read")],
+  ["ai_assistant_access_changed", () => translate("events.ai_assistant_access_changed")],
+  ["ai_assistant_write", () => translate("events.ai_assistant_write")],
+  ["ai_assistant_write_refused", () => translate("events.ai_assistant_write_refused")],
+  ["api_token_result_pushed", () => translate("events.api_token_result_pushed")],
+  ["api_token_change_recorded", () => translate("events.api_token_change_recorded")],
+  ["test_setting_changed", () => translate("events.test_setting_changed")],
+  ["custom_rule_created", () => translate("events.custom_rule_created")],
+  ["custom_rule_revised", () => translate("events.custom_rule_revised")],
+  ["custom_rule_retired", () => translate("events.custom_rule_retired")],
+  ["aws_schedule_configured", () => translate("events.aws_schedule_configured")],
+  ["azure_schedule_configured", () => translate("events.azure_schedule_configured")],
+  ["entra_roster_changed", () => translate("events.entra_roster_changed")],
+  ["entra_schedule_configured", () => translate("events.entra_schedule_configured")],
+  ["member_added", () => translate("events.member_added")],
+  ["custom_role_created", () => translate("events.custom_role_created")],
+  ["custom_role_deleted", () => translate("events.custom_role_deleted")],
+  ["custom_role_assigned", () => translate("events.custom_role_assigned")],
+  ["custom_role_removed", () => translate("events.custom_role_removed")],
+  ["member_role_changed", () => translate("events.member_role_changed")],
   ["member_language_changed", () => i18n.t("account.changed")],
   ["workspace_language_changed", () => i18n.t("workspaceLanguage.changed")],
-  ["workspace_name_changed", "Workspace name changed"],
-  ["workspace_website_changed", "Workspace website changed"],
-  ["workspace_logo_changed", "Workspace logo changed"],
-  ["policy_audience_group_updated", "Policy audience group updated"],
-  [statementExported, "Statement exported"],
-  [auditStatementRead, "Pinned statement viewed"],
-  [scopeFirstDayCorrected, "Scope entry first day corrected"],
-  ["audit_github_window_sample_pinned", "Audit collection window pinned"],
-  ["audit_check_read", "Pinned check viewed"],
-  ["audit_engagement_created", "Audit engagement created"],
-  ["audit_engagement_assurance_set", "Audit type and scope stated"],
-  ["audit_engagement_evidence_added", "Evidence added to an audit engagement"],
-  ["audit_engagement_read", "Audit engagement viewed"],
-  ["audit_engagement_revoked", "Audit engagement revoked"],
-  ["audit_reviewer_invited", "Reviewer invited to an audit engagement"],
-  ["audit_reviewer_removed", "Reviewer removed from an audit engagement"],
-  ["audit_engagement_released", "Audit engagement released to the audit team"],
-  ["audit_access_extended", "Audit team access extended"],
-  ["audit_engagement_completed", "Audit engagement completed"],
-  ["audit_engagement_reopened", "Audit engagement reopened"],
-  ["audit_feedback_read", "Audit feedback viewed"],
-  ["audit_feedback_recorded", "Audit feedback recorded"],
-  ["audit_handoff_exported", "Audit handoff exported"],
-  ["handoff_signing_key_created", "Handoff signing key created"],
-  ["handoff_signing_key_rotated", "Handoff signing key rotated"],
-  ["audit_manual_evidence_read", "Pinned manual evidence viewed"],
-  ["audit_report_read", "Pinned external report viewed"],
-  ["iso27001_soa_draft_created", "ISO 27001 Statement of Applicability draft created"],
-  ["iso27001_soa_draft_updated", "ISO 27001 Statement of Applicability draft updated"],
-  ["iso27001_soa_approved", "ISO 27001 Statement of Applicability approved"],
-  ["iso27001_soa_exported", "ISO 27001 Statement of Applicability exported"],
-  ["risk_method_updated", "Risk assessment method updated"],
-  ["risk_treatment_item_created", "Risk treatment plan item added"],
-  ["risk_treatment_item_updated", "Risk treatment plan item updated"],
-  [riskTreatmentItemCancelled, "Risk treatment plan item cancelled"],
-  ["risk_snapshot_created", "Risk assessment snapshot frozen"],
-  ["risk_snapshot_exported", "Risk assessment snapshot exported"],
-  ["isms_objective_recorded", "ISMS objective recorded"],
-  ["governance_recorded", i18n.t("governance.saved")],
-  ["isms_register_recorded", "ISMS register recorded"],
-  ["isms_register_suggestion_dismissed", "ISMS register suggestion dismissed"],
-  ["isms_register_suggestion_restored", "ISMS register suggestion restored"],
-  ["isms_register_approved", "ISMS register approved"],
-  ["isms_register_exported", "ISMS register exported"],
-  ["hipaa_sra_assessment_created", "HIPAA security risk assessment created"],
-  ["hipaa_sra_version_completed", "HIPAA security risk assessment version completed"],
-  ["hipaa_sra_version_started", "HIPAA security risk assessment version started"],
-  ["hipaa_sra_risk_linked", "HIPAA threat linked to a risk"],
-  ["hipaa_sra_exported", "HIPAA security risk assessment exported"],
-  ["audit_iso27001_soa_selected", "ISO 27001 Statement of Applicability selected for audit"],
-  ["audit_iso27001_soa_removed", "ISO 27001 Statement of Applicability removed from audit"],
-  ["audit_iso27001_soa_read", "Selected ISO 27001 Statement of Applicability viewed"],
-  ["audit_risk_snapshot_selected", "Risk assessment snapshot selected for audit"],
-  ["audit_risk_snapshot_removed", "Risk assessment snapshot removed from audit"],
-  ["audit_risk_snapshot_read", "Selected risk assessment snapshot viewed"],
-  ["audit_population_generated", "Audit population generated"],
-  ["audit_population_released", "Audit population shared with the audit team"],
-  ["audit_population_read", "Audit population viewed"],
-  ["audit_population_exported", "Audit population exported"],
-  ["audit_population_sample_drawn", "Audit samples drawn"],
-  ["audit_request_created", "Audit request made"],
-  ["audit_requests_imported", "Audit requests imported"],
-  ["audit_request_assigned", "Audit request assigned"],
-  ["audit_request_message_posted", "Audit request message posted"],
-  ["audit_request_answer_prepared", "Audit request answer prepared"],
-  ["audit_request_answer_sent", "Audit request answer sent"],
-  ["audit_request_accepted", "Audit request answer accepted"],
-  ["audit_request_returned", "Audit request answer returned"],
-  ["audit_request_withdrawn", "Audit request withdrawn"],
-  ["audit_request_attachment_read", "Audit request attachment downloaded"],
-  ["evidence_exported", "Evidence exported"],
-  ["evidence_read", "Evidence viewed"],
-  ["external_finding_created", "External finding created"],
-  ["external_finding_updated", "External finding edited"],
-  ["external_finding_read", "External finding viewed"],
-  ["external_report_recorded", "External report recorded"],
-  [reportFileDownloaded, "External report file downloaded"],
-  ["check_draft_generated", "Follow-up draft generated"],
-  ["check_draft_edited", "Follow-up draft edited"],
-  ["check_draft_approved", "Follow-up draft approved"],
-  ["check_draft_dismissed", "Follow-up draft dismissed"],
-  ["connector_scope_changed", "Connector scope changed"],
-  ["connector_secret_rotated", "Connector credentials rotated"],
-  ["connector_disconnected", "Connector disconnected"],
-  ["connector_reconnected", "Connector reconnected"],
-  ["email_domain_added", "Email domain added"],
-  ["email_domain_updated", "Email domain updated"],
-  ["email_domain_removed", "Email domain removed"],
-  ["email_domain_schedule_changed", "Email domain schedule updated"],
-  ["github_evidence_captured", "GitHub evidence captured"],
-  ["github_remediation_assigned", "GitHub remediation assigned"],
-  ["github_remediation_verified", "GitHub remediation verified"],
-  ["github_remediation_migrated", "GitHub remediation moved to connector remediation"],
-  ["github_repository_out_of_scope", "GitHub repository marked out of scope"],
-  ["github_repository_selected", "GitHub repository selected"],
-  ["github_schedule_configured", "GitHub schedule updated"],
-  ["github_window_collected", "GitHub collection window recorded"],
-  ["google_cloud_schedule_configured", "Google Cloud schedule updated"],
-  ["google_roster_changed", "Google Workspace roster decision recorded"],
-  ["google_schedule_configured", "Google Workspace schedule updated"],
-  ["google_workspace_collected", "Google Workspace collection recorded"],
-  ["google_workspace_consented", "Google Workspace access approved"],
-  ["google_workspace_disconnected", "Google Workspace disconnected"],
-  ["jumpcloud_collected", "JumpCloud tests ran"],
-  ["jumpcloud_connected", "JumpCloud connected"],
-  ["jumpcloud_disconnected", "JumpCloud disconnected"],
-  ["jumpcloud_schedule_configured", "JumpCloud schedule updated"],
-  ["intune_collected", "Microsoft Intune check run"],
-  ["intune_schedule_configured", "Microsoft Intune schedule updated"],
-  ["jamf_pro_collected", "Jamf Pro check run"],
-  ["jamf_pro_schedule_configured", "Jamf Pro schedule updated"],
-  ["kandji_collected", "Kandji (Iru) check run"],
-  ["kandji_schedule_configured", "Kandji (Iru) schedule updated"],
-  ["crowdstrike_falcon_collected", "CrowdStrike Falcon check run"],
-  ["crowdstrike_falcon_schedule_configured", "CrowdStrike Falcon schedule updated"],
-  ["microsoft_defender_endpoint_collected", "Microsoft Defender for Endpoint check run"],
-  ["microsoft_defender_endpoint_schedule_configured", "Microsoft Defender for Endpoint schedule updated"],
-  ["datadog_collected", "Datadog check run"],
-  ["datadog_schedule_configured", "Datadog schedule updated"],
-  ["knowbe4_collected", "KnowBe4 check run"],
-  ["knowbe4_schedule_configured", "KnowBe4 schedule updated"],
-  ["onepassword_collected", "1Password check run"],
-  ["onepassword_schedule_configured", "1Password schedule updated"],
-  ["pagerduty_collected", "PagerDuty check run"],
-  ["pagerduty_schedule_configured", "PagerDuty schedule updated"],
-  ["jira_collected", "Jira Cloud check run"],
-  ["jira_schedule_configured", "Jira Cloud schedule updated"],
-  ["linear_collected", "Linear check run"],
-  ["linear_schedule_configured", "Linear schedule updated"],
-  ["snyk_collected", "Snyk check run"],
-  ["snyk_schedule_configured", "Snyk schedule updated"],
-  ["sophos_central_collected", "Sophos Central check run"],
-  ["sophos_central_schedule_configured", "Sophos Central schedule updated"],
-  ["fleet_collected", "Fleet check run"],
-  ["fleet_schedule_configured", "Fleet schedule updated"],
-  ["asset_recorded", "Asset recorded"],
-  ["asset_updated", "Asset updated"],
-  ["asset_retired", "Asset retired"],
-  ["ad_hoc_task_recorded", "Task recorded"],
-  ["work_marked_not_relevant", "Marked not relevant"],
-  ["snowflake_collected", "Snowflake check run"],
-  ["snowflake_schedule_configured", "Snowflake schedule updated"],
-  ["tenable_vm_collected", "Tenable VM check run"],
-  ["tenable_vm_schedule_configured", "Tenable VM schedule updated"],
-  ["qualys_vmdr_collected", "Qualys VMDR check run"],
-  ["qualys_vmdr_schedule_configured", "Qualys VMDR schedule updated"],
-  ["oidc_identity_linked", "Identity linked"],
-  ["oidc_policy_invalidated", "Sign-in sessions ended by identity provider policy change"],
-  ["sign_in_throttled", "Sign-in attempts throttled"],
-  ["okta_collected", "Okta check run"],
-  ["okta_roster_changed", "Okta roster decision recorded"],
-  ["okta_schedule_configured", "Okta schedule updated"],
-  ["framework_draft_saved", "Custom framework draft saved"],
-  ["framework_draft_discarded", "Custom framework draft discarded"],
-  ["framework_edition_published", "Custom framework edition published"],
-  ["prowler_framework_suggestion_decided", "Prowler framework suggestion decided"],
-  ["prowler_import_settings_updated", "Prowler import settings updated"],
-  ["prowler_scan_imported", "Prowler scan imported"],
-  ["prowler_scan_source_downloaded", "Prowler scan source downloaded"],
-  ["rippling_collected", "Rippling check run"],
-  ["rippling_schedule_configured", "Rippling schedule updated"],
-  ["bamboohr_collected", "BambooHR check run"],
-  ["bamboohr_schedule_configured", "BambooHR schedule updated"],
-  ["deel_collected", "Deel check run"],
-  ["deel_schedule_configured", "Deel schedule updated"],
-  ["people_joins_screening_imported", "Pre-employment screening import recorded"],
-  ["people_joins_training_imported", "Training completion import recorded"],
-  ["people_joins_collected", "People joins check run"],
-  ["supabase_collected", "Supabase check run"],
-  ["supabase_schedule_configured", "Supabase schedule updated"],
-  ["vercel_collected", "Vercel check run"],
-  ["vercel_schedule_configured", "Vercel schedule updated"],
-  ["cloudflare_collected", "Cloudflare check run"],
-  ["cloudflare_schedule_configured", "Cloudflare schedule updated"],
-  ["netlify_collected", "Netlify check run"],
-  ["netlify_schedule_configured", "Netlify schedule updated"],
-  ["heroku_connected", "Heroku connected"],
-  ["heroku_disconnected", "Heroku disconnected"],
-  ["heroku_collected", "Heroku check run"],
-  ["heroku_schedule_configured", "Heroku schedule updated"],
-  ["render_connected", "Render connected"],
-  ["render_disconnected", "Render disconnected"],
-  ["render_collected", "Render check run"],
-  ["render_schedule_configured", "Render schedule updated"],
-  ["digitalocean_connected", "DigitalOcean connected"],
-  ["digitalocean_disconnected", "DigitalOcean disconnected"],
-  ["digitalocean_collected", "DigitalOcean check run"],
-  ["digitalocean_schedule_configured", "DigitalOcean schedule updated"],
-  ["mongodb_atlas_connected", "MongoDB Atlas connected"],
-  ["mongodb_atlas_disconnected", "MongoDB Atlas disconnected"],
-  ["mongodb_atlas_collected", "MongoDB Atlas check run"],
-  ["mongodb_atlas_schedule_configured", "MongoDB Atlas schedule updated"],
-  ["azure_devops_connected", "Azure DevOps connected"],
-  ["azure_devops_disconnected", "Azure DevOps disconnected"],
-  ["azure_devops_collected", "Azure DevOps check run"],
-  ["azure_devops_schedule_configured", "Azure DevOps schedule updated"],
-  ["azure_devops_repository_decided", "Azure DevOps repository decision recorded"],
-  ["azure_devops_retrospective_approved", "Azure DevOps retrospective approval recorded"],
-  ["bitbucket_connected", "Bitbucket Cloud connected"],
-  ["bitbucket_disconnected", "Bitbucket Cloud disconnected"],
-  ["bitbucket_collected", "Bitbucket Cloud check run"],
-  ["bitbucket_schedule_configured", "Bitbucket Cloud schedule updated"],
-  ["bitbucket_repository_decided", "Bitbucket Cloud repository decision recorded"],
-  ["bitbucket_retrospective_approved", "Bitbucket Cloud retrospective approval recorded"],
-  ["bitbucket_manual_evidence_recorded", "Bitbucket Cloud manual evidence recorded"],
-  ["gitlab_connected", "GitLab connected"],
-  ["gitlab_disconnected", "GitLab disconnected"],
-  ["gitlab_collected", "GitLab check run"],
-  ["gitlab_schedule_configured", "GitLab schedule updated"],
-  ["gitlab_project_decided", "GitLab project decision recorded"],
-  ["gitlab_retrospective_approved", "GitLab retrospective approval recorded"],
-  ["review_disposition_recorded", "Review disposition recorded"],
-  ["review_follow_up_opened", "Review follow-up opened"],
-  ["review_follow_up_responded", "Review follow-up response recorded"],
-  ["review_follow_up_resolved", "Review follow-up resolved"],
-  ["review_read", "Check review viewed"],
-  ["retention_rule_updated", "Evidence retention rule updated"],
-  ["retention_run_completed", "Evidence retention run completed"],
-  ["legal_hold_placed", "Legal hold placed"],
-  ["legal_hold_released", "Legal hold released"],
-  ["evidence_redacted", "Redacted copy created"],
-  ["audit_export_restriction_updated", "Audit export restrictions updated"],
-  ["audit_record_withdrawn", "Shared audit record withdrawn"],
-  ["audit_record_access_denied", "Audit record access refused"],
-  ["dsr_erasure_executed", "DSR erasure executed"],
+  ["workspace_name_changed", () => translate("events.workspace_name_changed")],
+  ["workspace_website_changed", () => translate("events.workspace_website_changed")],
+  ["workspace_logo_changed", () => translate("events.workspace_logo_changed")],
+  ["policy_audience_group_updated", () => translate("events.policy_audience_group_updated")],
+  [statementExported, () => translate("events.statementExported")],
+  [auditStatementRead, () => translate("events.auditStatementRead")],
+  [scopeFirstDayCorrected, () => translate("events.scopeFirstDayCorrected")],
+  ["audit_github_window_sample_pinned", () => translate("events.audit_github_window_sample_pinned")],
+  ["audit_check_read", () => translate("events.audit_check_read")],
+  ["audit_engagement_created", () => translate("events.audit_engagement_created")],
+  ["audit_engagement_assurance_set", () => translate("events.audit_engagement_assurance_set")],
+  ["audit_engagement_evidence_added", () => translate("events.audit_engagement_evidence_added")],
+  ["audit_engagement_read", () => translate("events.audit_engagement_read")],
+  ["audit_engagement_revoked", () => translate("events.audit_engagement_revoked")],
+  ["audit_reviewer_invited", () => translate("events.audit_reviewer_invited")],
+  ["audit_reviewer_removed", () => translate("events.audit_reviewer_removed")],
+  ["audit_engagement_released", () => translate("events.audit_engagement_released")],
+  ["audit_access_extended", () => translate("events.audit_access_extended")],
+  ["audit_engagement_completed", () => translate("events.audit_engagement_completed")],
+  ["audit_engagement_reopened", () => translate("events.audit_engagement_reopened")],
+  ["audit_feedback_read", () => translate("events.audit_feedback_read")],
+  ["audit_feedback_recorded", () => translate("events.audit_feedback_recorded")],
+  ["audit_handoff_exported", () => translate("events.audit_handoff_exported")],
+  ["handoff_signing_key_created", () => translate("events.handoff_signing_key_created")],
+  ["handoff_signing_key_rotated", () => translate("events.handoff_signing_key_rotated")],
+  ["audit_manual_evidence_read", () => translate("events.audit_manual_evidence_read")],
+  ["audit_report_read", () => translate("events.audit_report_read")],
+  ["iso27001_soa_draft_created", () => translate("events.iso27001_soa_draft_created")],
+  ["iso27001_soa_draft_updated", () => translate("events.iso27001_soa_draft_updated")],
+  ["iso27001_soa_approved", () => translate("events.iso27001_soa_approved")],
+  ["iso27001_soa_exported", () => translate("events.iso27001_soa_exported")],
+  ["risk_method_updated", () => translate("events.risk_method_updated")],
+  ["risk_treatment_item_created", () => translate("events.risk_treatment_item_created")],
+  ["risk_treatment_item_updated", () => translate("events.risk_treatment_item_updated")],
+  [riskTreatmentItemCancelled, () => translate("events.riskTreatmentItemCancelled")],
+  ["risk_snapshot_created", () => translate("events.risk_snapshot_created")],
+  ["risk_snapshot_exported", () => translate("events.risk_snapshot_exported")],
+  ["isms_objective_recorded", () => translate("events.isms_objective_recorded")],
+  ["governance_recorded", () => i18n.t("governance.saved")],
+  ["isms_register_recorded", () => translate("events.isms_register_recorded")],
+  ["isms_register_suggestion_dismissed", () => translate("events.isms_register_suggestion_dismissed")],
+  ["isms_register_suggestion_restored", () => translate("events.isms_register_suggestion_restored")],
+  ["isms_register_approved", () => translate("events.isms_register_approved")],
+  ["isms_register_exported", () => translate("events.isms_register_exported")],
+  ["hipaa_sra_assessment_created", () => translate("events.hipaa_sra_assessment_created")],
+  ["hipaa_sra_version_completed", () => translate("events.hipaa_sra_version_completed")],
+  ["hipaa_sra_version_started", () => translate("events.hipaa_sra_version_started")],
+  ["hipaa_sra_risk_linked", () => translate("events.hipaa_sra_risk_linked")],
+  ["hipaa_sra_exported", () => translate("events.hipaa_sra_exported")],
+  ["audit_iso27001_soa_selected", () => translate("events.audit_iso27001_soa_selected")],
+  ["audit_iso27001_soa_removed", () => translate("events.audit_iso27001_soa_removed")],
+  ["audit_iso27001_soa_read", () => translate("events.audit_iso27001_soa_read")],
+  ["audit_risk_snapshot_selected", () => translate("events.audit_risk_snapshot_selected")],
+  ["audit_risk_snapshot_removed", () => translate("events.audit_risk_snapshot_removed")],
+  ["audit_risk_snapshot_read", () => translate("events.audit_risk_snapshot_read")],
+  ["audit_population_generated", () => translate("events.audit_population_generated")],
+  ["audit_population_released", () => translate("events.audit_population_released")],
+  ["audit_population_read", () => translate("events.audit_population_read")],
+  ["audit_population_exported", () => translate("events.audit_population_exported")],
+  ["audit_population_sample_drawn", () => translate("events.audit_population_sample_drawn")],
+  ["audit_request_created", () => translate("events.audit_request_created")],
+  ["audit_requests_imported", () => translate("events.audit_requests_imported")],
+  ["audit_request_assigned", () => translate("events.audit_request_assigned")],
+  ["audit_request_message_posted", () => translate("events.audit_request_message_posted")],
+  ["audit_request_answer_prepared", () => translate("events.audit_request_answer_prepared")],
+  ["audit_request_answer_sent", () => translate("events.audit_request_answer_sent")],
+  ["audit_request_accepted", () => translate("events.audit_request_accepted")],
+  ["audit_request_returned", () => translate("events.audit_request_returned")],
+  ["audit_request_withdrawn", () => translate("events.audit_request_withdrawn")],
+  ["audit_request_attachment_read", () => translate("events.audit_request_attachment_read")],
+  ["evidence_exported", () => translate("events.evidence_exported")],
+  ["evidence_read", () => translate("events.evidence_read")],
+  ["external_finding_created", () => translate("events.external_finding_created")],
+  ["external_finding_updated", () => translate("events.external_finding_updated")],
+  ["external_finding_read", () => translate("events.external_finding_read")],
+  ["external_report_recorded", () => translate("events.external_report_recorded")],
+  [reportFileDownloaded, () => translate("events.reportFileDownloaded")],
+  ["check_draft_generated", () => translate("events.check_draft_generated")],
+  ["check_draft_edited", () => translate("events.check_draft_edited")],
+  ["check_draft_approved", () => translate("events.check_draft_approved")],
+  ["check_draft_dismissed", () => translate("events.check_draft_dismissed")],
+  ["connector_scope_changed", () => translate("events.connector_scope_changed")],
+  ["connector_secret_rotated", () => translate("events.connector_secret_rotated")],
+  ["connector_disconnected", () => translate("events.connector_disconnected")],
+  ["connector_reconnected", () => translate("events.connector_reconnected")],
+  ["email_domain_added", () => translate("events.email_domain_added")],
+  ["email_domain_updated", () => translate("events.email_domain_updated")],
+  ["email_domain_removed", () => translate("events.email_domain_removed")],
+  ["email_domain_schedule_changed", () => translate("events.email_domain_schedule_changed")],
+  ["github_evidence_captured", () => translate("events.github_evidence_captured")],
+  ["github_remediation_assigned", () => translate("events.github_remediation_assigned")],
+  ["github_remediation_verified", () => translate("events.github_remediation_verified")],
+  ["github_remediation_migrated", () => translate("events.github_remediation_migrated")],
+  ["github_repository_out_of_scope", () => translate("events.github_repository_out_of_scope")],
+  ["github_repository_selected", () => translate("events.github_repository_selected")],
+  ["github_schedule_configured", () => translate("events.github_schedule_configured")],
+  ["github_window_collected", () => translate("events.github_window_collected")],
+  ["google_cloud_schedule_configured", () => translate("events.google_cloud_schedule_configured")],
+  ["google_roster_changed", () => translate("events.google_roster_changed")],
+  ["google_schedule_configured", () => translate("events.google_schedule_configured")],
+  ["google_workspace_collected", () => translate("events.google_workspace_collected")],
+  ["google_workspace_consented", () => translate("events.google_workspace_consented")],
+  ["google_workspace_disconnected", () => translate("events.google_workspace_disconnected")],
+  ["jumpcloud_collected", () => translate("events.jumpcloud_collected")],
+  ["jumpcloud_connected", () => translate("events.jumpcloud_connected")],
+  ["jumpcloud_disconnected", () => translate("events.jumpcloud_disconnected")],
+  ["jumpcloud_schedule_configured", () => translate("events.jumpcloud_schedule_configured")],
+  ["intune_collected", () => translate("events.intune_collected")],
+  ["intune_schedule_configured", () => translate("events.intune_schedule_configured")],
+  ["jamf_pro_collected", () => translate("events.jamf_pro_collected")],
+  ["jamf_pro_schedule_configured", () => translate("events.jamf_pro_schedule_configured")],
+  ["kandji_collected", () => translate("events.kandji_collected")],
+  ["kandji_schedule_configured", () => translate("events.kandji_schedule_configured")],
+  ["crowdstrike_falcon_collected", () => translate("events.crowdstrike_falcon_collected")],
+  ["crowdstrike_falcon_schedule_configured", () => translate("events.crowdstrike_falcon_schedule_configured")],
+  ["microsoft_defender_endpoint_collected", () => translate("events.microsoft_defender_endpoint_collected")],
+  ["microsoft_defender_endpoint_schedule_configured", () => translate("events.microsoft_defender_endpoint_schedule_configured")],
+  ["datadog_collected", () => translate("events.datadog_collected")],
+  ["datadog_schedule_configured", () => translate("events.datadog_schedule_configured")],
+  ["knowbe4_collected", () => translate("events.knowbe4_collected")],
+  ["knowbe4_schedule_configured", () => translate("events.knowbe4_schedule_configured")],
+  ["onepassword_collected", () => translate("events.onepassword_collected")],
+  ["onepassword_schedule_configured", () => translate("events.onepassword_schedule_configured")],
+  ["pagerduty_collected", () => translate("events.pagerduty_collected")],
+  ["pagerduty_schedule_configured", () => translate("events.pagerduty_schedule_configured")],
+  ["jira_collected", () => translate("events.jira_collected")],
+  ["jira_schedule_configured", () => translate("events.jira_schedule_configured")],
+  ["linear_collected", () => translate("events.linear_collected")],
+  ["linear_schedule_configured", () => translate("events.linear_schedule_configured")],
+  ["snyk_collected", () => translate("events.snyk_collected")],
+  ["snyk_schedule_configured", () => translate("events.snyk_schedule_configured")],
+  ["sophos_central_collected", () => translate("events.sophos_central_collected")],
+  ["sophos_central_schedule_configured", () => translate("events.sophos_central_schedule_configured")],
+  ["fleet_collected", () => translate("events.fleet_collected")],
+  ["fleet_schedule_configured", () => translate("events.fleet_schedule_configured")],
+  ["asset_recorded", () => translate("events.asset_recorded")],
+  ["asset_updated", () => translate("events.asset_updated")],
+  ["asset_retired", () => translate("events.asset_retired")],
+  ["ad_hoc_task_recorded", () => translate("events.ad_hoc_task_recorded")],
+  ["work_marked_not_relevant", () => translate("events.work_marked_not_relevant")],
+  ["snowflake_collected", () => translate("events.snowflake_collected")],
+  ["snowflake_schedule_configured", () => translate("events.snowflake_schedule_configured")],
+  ["tenable_vm_collected", () => translate("events.tenable_vm_collected")],
+  ["tenable_vm_schedule_configured", () => translate("events.tenable_vm_schedule_configured")],
+  ["qualys_vmdr_collected", () => translate("events.qualys_vmdr_collected")],
+  ["qualys_vmdr_schedule_configured", () => translate("events.qualys_vmdr_schedule_configured")],
+  ["oidc_identity_linked", () => translate("events.oidc_identity_linked")],
+  ["oidc_policy_invalidated", () => translate("events.oidc_policy_invalidated")],
+  ["sign_in_throttled", () => translate("events.sign_in_throttled")],
+  ["okta_collected", () => translate("events.okta_collected")],
+  ["okta_roster_changed", () => translate("events.okta_roster_changed")],
+  ["okta_schedule_configured", () => translate("events.okta_schedule_configured")],
+  ["framework_draft_saved", () => translate("events.framework_draft_saved")],
+  ["framework_draft_discarded", () => translate("events.framework_draft_discarded")],
+  ["framework_edition_published", () => translate("events.framework_edition_published")],
+  ["prowler_framework_suggestion_decided", () => translate("events.prowler_framework_suggestion_decided")],
+  ["prowler_import_settings_updated", () => translate("events.prowler_import_settings_updated")],
+  ["prowler_scan_imported", () => translate("events.prowler_scan_imported")],
+  ["prowler_scan_source_downloaded", () => translate("events.prowler_scan_source_downloaded")],
+  ["rippling_collected", () => translate("events.rippling_collected")],
+  ["rippling_schedule_configured", () => translate("events.rippling_schedule_configured")],
+  ["bamboohr_collected", () => translate("events.bamboohr_collected")],
+  ["bamboohr_schedule_configured", () => translate("events.bamboohr_schedule_configured")],
+  ["deel_collected", () => translate("events.deel_collected")],
+  ["deel_schedule_configured", () => translate("events.deel_schedule_configured")],
+  ["people_joins_screening_imported", () => translate("events.people_joins_screening_imported")],
+  ["people_joins_training_imported", () => translate("events.people_joins_training_imported")],
+  ["people_joins_collected", () => translate("events.people_joins_collected")],
+  ["supabase_collected", () => translate("events.supabase_collected")],
+  ["supabase_schedule_configured", () => translate("events.supabase_schedule_configured")],
+  ["vercel_collected", () => translate("events.vercel_collected")],
+  ["vercel_schedule_configured", () => translate("events.vercel_schedule_configured")],
+  ["cloudflare_collected", () => translate("events.cloudflare_collected")],
+  ["cloudflare_schedule_configured", () => translate("events.cloudflare_schedule_configured")],
+  ["netlify_collected", () => translate("events.netlify_collected")],
+  ["netlify_schedule_configured", () => translate("events.netlify_schedule_configured")],
+  ["heroku_connected", () => translate("events.heroku_connected")],
+  ["heroku_disconnected", () => translate("events.heroku_disconnected")],
+  ["heroku_collected", () => translate("events.heroku_collected")],
+  ["heroku_schedule_configured", () => translate("events.heroku_schedule_configured")],
+  ["render_connected", () => translate("events.render_connected")],
+  ["render_disconnected", () => translate("events.render_disconnected")],
+  ["render_collected", () => translate("events.render_collected")],
+  ["render_schedule_configured", () => translate("events.render_schedule_configured")],
+  ["digitalocean_connected", () => translate("events.digitalocean_connected")],
+  ["digitalocean_disconnected", () => translate("events.digitalocean_disconnected")],
+  ["digitalocean_collected", () => translate("events.digitalocean_collected")],
+  ["digitalocean_schedule_configured", () => translate("events.digitalocean_schedule_configured")],
+  ["mongodb_atlas_connected", () => translate("events.mongodb_atlas_connected")],
+  ["mongodb_atlas_disconnected", () => translate("events.mongodb_atlas_disconnected")],
+  ["mongodb_atlas_collected", () => translate("events.mongodb_atlas_collected")],
+  ["mongodb_atlas_schedule_configured", () => translate("events.mongodb_atlas_schedule_configured")],
+  ["azure_devops_connected", () => translate("events.azure_devops_connected")],
+  ["azure_devops_disconnected", () => translate("events.azure_devops_disconnected")],
+  ["azure_devops_collected", () => translate("events.azure_devops_collected")],
+  ["azure_devops_schedule_configured", () => translate("events.azure_devops_schedule_configured")],
+  ["azure_devops_repository_decided", () => translate("events.azure_devops_repository_decided")],
+  ["azure_devops_retrospective_approved", () => translate("events.azure_devops_retrospective_approved")],
+  ["bitbucket_connected", () => translate("events.bitbucket_connected")],
+  ["bitbucket_disconnected", () => translate("events.bitbucket_disconnected")],
+  ["bitbucket_collected", () => translate("events.bitbucket_collected")],
+  ["bitbucket_schedule_configured", () => translate("events.bitbucket_schedule_configured")],
+  ["bitbucket_repository_decided", () => translate("events.bitbucket_repository_decided")],
+  ["bitbucket_retrospective_approved", () => translate("events.bitbucket_retrospective_approved")],
+  ["bitbucket_manual_evidence_recorded", () => translate("events.bitbucket_manual_evidence_recorded")],
+  ["gitlab_connected", () => translate("events.gitlab_connected")],
+  ["gitlab_disconnected", () => translate("events.gitlab_disconnected")],
+  ["gitlab_collected", () => translate("events.gitlab_collected")],
+  ["gitlab_schedule_configured", () => translate("events.gitlab_schedule_configured")],
+  ["gitlab_project_decided", () => translate("events.gitlab_project_decided")],
+  ["gitlab_retrospective_approved", () => translate("events.gitlab_retrospective_approved")],
+  ["review_disposition_recorded", () => translate("events.review_disposition_recorded")],
+  ["review_follow_up_opened", () => translate("events.review_follow_up_opened")],
+  ["review_follow_up_responded", () => translate("events.review_follow_up_responded")],
+  ["review_follow_up_resolved", () => translate("events.review_follow_up_resolved")],
+  ["review_read", () => translate("events.review_read")],
+  ["retention_rule_updated", () => translate("events.retention_rule_updated")],
+  ["retention_run_completed", () => translate("events.retention_run_completed")],
+  ["legal_hold_placed", () => translate("events.legal_hold_placed")],
+  ["legal_hold_released", () => translate("events.legal_hold_released")],
+  ["evidence_redacted", () => translate("events.evidence_redacted")],
+  ["audit_export_restriction_updated", () => translate("events.audit_export_restriction_updated")],
+  ["audit_record_withdrawn", () => translate("events.audit_record_withdrawn")],
+  ["audit_record_access_denied", () => translate("events.audit_record_access_denied")],
+  ["dsr_erasure_executed", () => translate("events.dsr_erasure_executed")],
   ["break_glass_sign_in", () => i18n.t("saml.recoveryEvent")],
   ["saml_settings_changed", () => i18n.t("saml.settingsEvent")],
-  ["signed_in", "Signed in"],
-  ["signed_out", "Signed out"],
-  [exampleRoleSwitched, "Example role switched"],
-  ["remediation_closed_without_proof", "Remediation closed without proof"],
-  ["installation_identity_confirmed", "Installation identity confirmed"],
-  ["restore_drill_recorded", "Restore drill recorded"],
-  ["trust_center_document_published", "Trust Center document published"],
-  ["trust_center_document_updated", "Trust Center document updated"],
-  ["trust_center_document_withdrawn", "Trust Center document withdrawn"],
+  ["signed_in", () => translate("events.signed_in")],
+  ["signed_out", () => translate("events.signed_out")],
+  [exampleRoleSwitched, () => translate("events.exampleRoleSwitched")],
+  ["remediation_closed_without_proof", () => translate("events.remediation_closed_without_proof")],
+  ["installation_identity_confirmed", () => translate("events.installation_identity_confirmed")],
+  ["restore_drill_recorded", () => translate("events.restore_drill_recorded")],
+  ["trust_center_document_published", () => translate("events.trust_center_document_published")],
+  ["trust_center_document_updated", () => translate("events.trust_center_document_updated")],
+  ["trust_center_document_withdrawn", () => translate("events.trust_center_document_withdrawn")],
   ["trust_center_update_published", () => i18n.t("trust-updates:activityPublished")],
-  ["trust_center_settings_updated", "Trust Center settings updated"],
-  ["trust_center_access_approved", "Trust Center access request approved"],
-  ["trust_center_access_declined", "Trust Center access request declined"],
-  ["trust_center_access_revoked", "Trust Center access revoked"],
-  ["trust_center_access_link_reissued", "Trust Center access link reissued"],
-  ["connector_settings_saved", "Connector settings saved"],
-  ["connector_turned_off", "Connector turned off"],
-  ["connector_turned_on", "Connector turned on"],
-  ["gdpr_profile_updated", "GDPR role updated"],
-  ["program_profile_updated", "Company profile updated"],
-  ["dsr_created", "Data subject request created"],
-  ["dsr_updated", "Data subject request updated"],
-  ["dsr_identity_updated", "Data subject request identity updated"],
-  ["dsr_clock_paused", "Data subject request clock paused"],
-  ["dsr_clock_resumed", "Data subject request clock resumed"],
-  ["dsr_deadline_extended", "Data subject request deadline extended"],
-  ["dsr_closed", "Data subject request closed"],
-  ["dsr_anonymised", "Data subject request anonymised"],
-  ["dsr_retention_run", "Data subject request retention run"],
-  ["dsr_exported", "Data subject request register exported"],
-  ["dsr_settings_updated", "Data subject request settings updated"],
-  ["audit_dsr_read", "Data subject request viewed"],
-  ["incident_created", "Incident created"],
-  ["incident_updated", "Incident updated"],
-  ["incident_state_changed", "Incident status changed"],
-  ["incident_breach_updated", "Incident breach assessment updated"],
-  ["incident_timeline_recorded", "Incident timeline entry recorded"],
-  ["incident_closed", "Incident closed"],
-  ["incident_engagement_pinned", "Incident pinned to an audit engagement"],
-  ["incident_engagement_unpinned", "Incident removed from an audit engagement"],
-  ["audit_incident_read", "Incident viewed"],
-  ["change_record_created", "Change record created"],
-  ["change_record_submitted", "Change record submitted for approval"],
-  ["change_record_returned_to_draft", "Change record returned to draft"],
-  ["change_record_approved", "Change record approved"],
-  ["change_record_rejected", "Change record rejected"],
-  ["change_record_implemented", "Change record implemented"],
-  ["change_record_closed", "Change record closed"],
-  ["change_record_imported", "Change records imported"],
-  ["change_record_settings_updated", "Change management settings updated"],
-  ["processing_activity_created", "Processing activity created"],
-  ["processing_activity_revised", "Processing activity revised"],
-  ["processing_activity_reviewed", "Processing activity reviewed"],
-  ["processing_dpia_screened", "DPIA screening recorded"],
-  ["processing_dpia_recorded", "DPIA assessment recorded"],
-  ["processing_register_exported", "Processing activity register exported"],
-  ["audit_processing_export_selected", "Processing register export shared with an audit engagement"],
-  ["audit_processing_export_removed", "Processing register export removed from an audit engagement"],
-  ["audit_processing_export_read", "Processing register export viewed"],
-  ["vulnerability_created", "Vulnerability recorded"],
-  ["vulnerability_updated", "Vulnerability updated"],
-  ["vulnerability_fixed", "Vulnerability marked fixed"],
-  ["vulnerability_reopened", "Vulnerability reopened"],
-  ["vulnerability_acceptance_proposed", "Vulnerability acceptance proposed"],
-  ["vulnerability_acceptance_approved", "Vulnerability acceptance approved"],
-  ["vulnerability_acceptance_rejected", "Vulnerability acceptance rejected"],
-  ["vulnerability_false_positive_proposed", "Vulnerability false positive proposed"],
-  ["vulnerability_false_positive_confirmed", "Vulnerability false positive confirmed"],
-  ["vulnerability_false_positive_rejected", "Vulnerability false positive rejected"],
-  ["vulnerability_policy_updated", "Vulnerability policy updated"],
-  ["vulnerability_imported", "Vulnerabilities imported"],
-  ["vulnerability_reviewer_selected", "Vulnerability shared with an audit engagement"],
-  ["vulnerability_reviewer_unselected", "Vulnerability removed from an audit engagement"],
-  ["governance_cadence_updated", "Governance cadence updated"],
-  ["internal_audit_created", "Internal audit created"],
-  ["internal_audit_revised", "Internal audit revised"],
-  ["internal_audit_finding_recorded", "Internal audit finding recorded"],
-  ["audit_internal_audit_read", "Internal audit viewed"],
-  ["management_review_created", "Management review created"],
-  ["management_review_revised", "Management review revised"],
-  ["management_review_completed", "Management review completed"],
-  ["audit_management_review_read", "Management review viewed"],
-  ["nonconformity_created", "Nonconformity created"],
-  ["nonconformity_revised", "Nonconformity revised"],
-  ["nonconformity_effectiveness_reviewed", "Nonconformity effectiveness reviewed"],
-  ["audit_nonconformity_read", "Nonconformity viewed"],
+  ["trust_center_settings_updated", () => translate("events.trust_center_settings_updated")],
+  ["trust_center_access_approved", () => translate("events.trust_center_access_approved")],
+  ["trust_center_access_declined", () => translate("events.trust_center_access_declined")],
+  ["trust_center_access_revoked", () => translate("events.trust_center_access_revoked")],
+  ["trust_center_access_link_reissued", () => translate("events.trust_center_access_link_reissued")],
+  ["connector_settings_saved", () => translate("events.connector_settings_saved")],
+  ["connector_turned_off", () => translate("events.connector_turned_off")],
+  ["connector_turned_on", () => translate("events.connector_turned_on")],
+  ["gdpr_profile_updated", () => translate("events.gdpr_profile_updated")],
+  ["program_profile_updated", () => translate("events.program_profile_updated")],
+  ["dsr_created", () => translate("events.dsr_created")],
+  ["dsr_updated", () => translate("events.dsr_updated")],
+  ["dsr_identity_updated", () => translate("events.dsr_identity_updated")],
+  ["dsr_clock_paused", () => translate("events.dsr_clock_paused")],
+  ["dsr_clock_resumed", () => translate("events.dsr_clock_resumed")],
+  ["dsr_deadline_extended", () => translate("events.dsr_deadline_extended")],
+  ["dsr_closed", () => translate("events.dsr_closed")],
+  ["dsr_anonymised", () => translate("events.dsr_anonymised")],
+  ["dsr_retention_run", () => translate("events.dsr_retention_run")],
+  ["dsr_exported", () => translate("events.dsr_exported")],
+  ["dsr_settings_updated", () => translate("events.dsr_settings_updated")],
+  ["audit_dsr_read", () => translate("events.audit_dsr_read")],
+  ["incident_created", () => translate("events.incident_created")],
+  ["incident_updated", () => translate("events.incident_updated")],
+  ["incident_state_changed", () => translate("events.incident_state_changed")],
+  ["incident_breach_updated", () => translate("events.incident_breach_updated")],
+  ["incident_timeline_recorded", () => translate("events.incident_timeline_recorded")],
+  ["incident_closed", () => translate("events.incident_closed")],
+  ["incident_engagement_pinned", () => translate("events.incident_engagement_pinned")],
+  ["incident_engagement_unpinned", () => translate("events.incident_engagement_unpinned")],
+  ["audit_incident_read", () => translate("events.audit_incident_read")],
+  ["change_record_created", () => translate("events.change_record_created")],
+  ["change_record_submitted", () => translate("events.change_record_submitted")],
+  ["change_record_returned_to_draft", () => translate("events.change_record_returned_to_draft")],
+  ["change_record_approved", () => translate("events.change_record_approved")],
+  ["change_record_rejected", () => translate("events.change_record_rejected")],
+  ["change_record_implemented", () => translate("events.change_record_implemented")],
+  ["change_record_closed", () => translate("events.change_record_closed")],
+  ["change_record_imported", () => translate("events.change_record_imported")],
+  ["change_record_settings_updated", () => translate("events.change_record_settings_updated")],
+  ["processing_activity_created", () => translate("events.processing_activity_created")],
+  ["processing_activity_revised", () => translate("events.processing_activity_revised")],
+  ["processing_activity_reviewed", () => translate("events.processing_activity_reviewed")],
+  ["processing_dpia_screened", () => translate("events.processing_dpia_screened")],
+  ["processing_dpia_recorded", () => translate("events.processing_dpia_recorded")],
+  ["processing_register_exported", () => translate("events.processing_register_exported")],
+  ["audit_processing_export_selected", () => translate("events.audit_processing_export_selected")],
+  ["audit_processing_export_removed", () => translate("events.audit_processing_export_removed")],
+  ["audit_processing_export_read", () => translate("events.audit_processing_export_read")],
+  ["vulnerability_created", () => translate("events.vulnerability_created")],
+  ["vulnerability_updated", () => translate("events.vulnerability_updated")],
+  ["vulnerability_fixed", () => translate("events.vulnerability_fixed")],
+  ["vulnerability_reopened", () => translate("events.vulnerability_reopened")],
+  ["vulnerability_acceptance_proposed", () => translate("events.vulnerability_acceptance_proposed")],
+  ["vulnerability_acceptance_approved", () => translate("events.vulnerability_acceptance_approved")],
+  ["vulnerability_acceptance_rejected", () => translate("events.vulnerability_acceptance_rejected")],
+  ["vulnerability_false_positive_proposed", () => translate("events.vulnerability_false_positive_proposed")],
+  ["vulnerability_false_positive_confirmed", () => translate("events.vulnerability_false_positive_confirmed")],
+  ["vulnerability_false_positive_rejected", () => translate("events.vulnerability_false_positive_rejected")],
+  ["vulnerability_policy_updated", () => translate("events.vulnerability_policy_updated")],
+  ["vulnerability_imported", () => translate("events.vulnerability_imported")],
+  ["vulnerability_reviewer_selected", () => translate("events.vulnerability_reviewer_selected")],
+  ["vulnerability_reviewer_unselected", () => translate("events.vulnerability_reviewer_unselected")],
+  ["governance_cadence_updated", () => translate("events.governance_cadence_updated")],
+  ["internal_audit_created", () => translate("events.internal_audit_created")],
+  ["internal_audit_revised", () => translate("events.internal_audit_revised")],
+  ["internal_audit_finding_recorded", () => translate("events.internal_audit_finding_recorded")],
+  ["audit_internal_audit_read", () => translate("events.audit_internal_audit_read")],
+  ["management_review_created", () => translate("events.management_review_created")],
+  ["management_review_revised", () => translate("events.management_review_revised")],
+  ["management_review_completed", () => translate("events.management_review_completed")],
+  ["audit_management_review_read", () => translate("events.audit_management_review_read")],
+  ["nonconformity_created", () => translate("events.nonconformity_created")],
+  ["nonconformity_revised", () => translate("events.nonconformity_revised")],
+  ["nonconformity_effectiveness_reviewed", () => translate("events.nonconformity_effectiveness_reviewed")],
+  ["audit_nonconformity_read", () => translate("events.audit_nonconformity_read")],
 ]);
 
 /** Every known `access_events.kind` value supported by the Activity screen and filter bar. */
@@ -464,23 +464,23 @@ export function activityEventTypeOptions(locale: string) {
 }
 
 const targets = [
-  ["Check", "checkId", true],
-  ["External finding", "externalFindingId", true],
-  ["Audit engagement", "auditEngagementId", true],
-  ["Audit item", "auditItemId", false],
-  ["Control", "controlId", true],
-  ["Revision", "controlRevision", false],
-  ["Statement", "applicabilityStatementId", true],
-  ["Scope entry", "scopeEntryId", true],
-  ["Policy", "policyId", true],
-  ["Revision", "policyRevision", false],
-  ["Document", "documentId", true],
-  ["Version", "documentVersion", false],
-  ["Report file", "reportFileId", false],
-  ["Incident", "incidentId", true],
-  ["Change record", "changeRecordId", true],
-  ["Vulnerability", "vulnerabilityId", true],
-  ["Custom rule", "customRuleId", true],
+  ["check", "checkId", true],
+  ["externalFinding", "externalFindingId", true],
+  ["auditEngagement", "auditEngagementId", true],
+  ["auditItem", "auditItemId", false],
+  ["control", "controlId", true],
+  ["revision", "controlRevision", false],
+  ["statement", "applicabilityStatementId", true],
+  ["scopeEntry", "scopeEntryId", true],
+  ["policy", "policyId", true],
+  ["revision", "policyRevision", false],
+  ["document", "documentId", true],
+  ["version", "documentVersion", false],
+  ["reportFile", "reportFileId", false],
+  ["incident", "incidentId", true],
+  ["changeRecord", "changeRecordId", true],
+  ["vulnerability", "vulnerabilityId", true],
+  ["customRule", "customRuleId", true],
 ] as const;
 
 /** Revision and version numbers are read as numbers, not copied as identifiers. */
@@ -498,16 +498,16 @@ export const oktaRosterDecisionKind = "okta_roster_changed";
 export const entraRosterDecisionKind = "entra_roster_changed";
 
 const rosterDecisionLabels: Record<GoogleRosterDecisionRecord, string> = {
-  added: "Added to the roster",
-  removed: "Removed from the roster",
-  excluded: "Excluded from the checked population",
-  returned: "Returned to the roster",
+  get added() { return translate("addedToTheRoster"); },
+  get removed() { return translate("removedFromTheRoster"); },
+  get excluded() { return translate("excludedFromPopulation"); },
+  get returned() { return translate("returnedToTheRoster"); },
 };
 
 const apiTokenRefusalLabels: Record<ApiTokenRefusal, string> = {
-  expired: "The token had expired",
-  revoked: "The token had been revoked",
-  out_of_scope: "The route is outside the token's scopes",
+  get expired() { return translate("theTokenHadExpired"); },
+  get revoked() { return translate("tokenRevoked"); },
+  get out_of_scope() { return translate("outOfScope"); },
 };
 
 /** The ID of a pinned check revision: the check is named, and the revision fingerprint is not shown in the body. */
@@ -515,13 +515,13 @@ const REVISION_FINGERPRINT = /^sha256:[0-9a-f]{64}$/;
 
 export function actionLabel(event: ActivityEvent): string {
   if (event.kind === exampleRoleSwitched && event.previousMemberId === null) {
-    return "Signed in";
+    return translate("signedIn");
   }
   if (syncKinds.has(event.kind)) {
     const [type = "", id] = (event.syncRecord ?? "").split(" ");
     const label = eventKindLabel(event.kind);
     if (!["task", "action", "policy", "identity"].includes(type)) return label;
-    return [label, [i18n.t(`taskSync.${type}`), id].filter(Boolean).join(" ")].join(" · ");
+    return translate(id ? "syncRecord" : "syncType", { label, type: i18n.t(`taskSync.${type}`), id });
   }
   return eventKindLabel(event.kind);
 }
@@ -529,12 +529,12 @@ export function actionLabel(event: ActivityEvent): string {
 export function eventKindLabel(kind: string): string {
   if (kind === "cookie_banner_published") return i18n.t("cookies.publicationEvent");
   const label = labels.get(kind);
-  return typeof label === "function" ? label() : label ?? "Recorded activity";
+  return label?.() ?? translate("recordedActivity");
 }
 
 /** "Access control policy, revision 3" */
 export function withNumber(title: string, word: string, number: number | null): string {
-  return number === null ? title : `${title}, ${word} ${number}`;
+  return number === null ? title : translate("numberedTitle", { title, word, number: formatCount(number) });
 }
 
 /** The person an event names: by name when the server sent one, else its member ID, which `people` reads as "Unknown member". */
@@ -542,12 +542,12 @@ export function eventPerson(person: ActivityEvent["member"], memberId: string) {
   return person ?? memberId;
 }
 
-export { SYSTEM_RETENTION_ACTOR, SYSTEM_RETENTION_ACTOR_LABEL };
+export { SYSTEM_RETENTION_ACTOR };
 
 /** Human-readable label for built-in non-member system actor IDs. */
 export function systemActorLabel(id: string): string | null {
-  if (id === "system") return "System";
-  if (id === SYSTEM_RETENTION_ACTOR) return SYSTEM_RETENTION_ACTOR_LABEL;
+  if (id === "system") return translate("system");
+  if (id === SYSTEM_RETENTION_ACTOR) return i18n.t("workspace-admin:retention.scheduler");
   if (id === TRUST_CENTER_ACTOR) return trustCenterActor().displayName;
   return null;
 }
@@ -556,13 +556,13 @@ export function systemActorLabel(id: string): string | null {
 export function eventActor(event: ActivityEvent) {
   if (event.actorMemberId !== null) {
     if (event.actorMemberId === SYSTEM_RETENTION_ACTOR) {
-      return { id: SYSTEM_RETENTION_ACTOR, displayName: SYSTEM_RETENTION_ACTOR_LABEL };
+      return { id: SYSTEM_RETENTION_ACTOR, displayName: i18n.t("workspace-admin:retention.scheduler") };
     }
     return eventPerson(event.actor, event.actorMemberId);
   }
   if (event.memberId === TRUST_CENTER_ACTOR) return trustCenterActor();
   if (event.memberId === SYSTEM_RETENTION_ACTOR) {
-    return { id: SYSTEM_RETENTION_ACTOR, displayName: SYSTEM_RETENTION_ACTOR_LABEL };
+    return { id: SYSTEM_RETENTION_ACTOR, displayName: i18n.t("workspace-admin:retention.scheduler") };
   }
   return eventPerson(event.member, event.memberId);
 }
@@ -575,60 +575,60 @@ export function isSystemActor(actor: ReturnType<typeof eventActor>): boolean {
 
 /** A test setting's state as a change names it: the value, marked when it is the published default. */
 export function settingStateText(state: SettingState): string {
-  return state.state === "default" ? `${stateValueText(state)} (default)` : stateValueText(state);
+  return state.state === "default" ? translate("defaultValue", { value: stateValueText(state) }) : stateValueText(state);
 }
 
 /** The rule that let the member decide a check exception. */
 export function exceptionDecisionRule({ decidedAs, singleOperator }: ExceptionDecisionDetail): string {
-  if (singleOperator) return NO_INDEPENDENT_APPROVER;
-  return decidedAs === "reviewer" ? "External reviewer" : "Independent approver";
+  if (singleOperator) return i18n.t("policies-risks-checks:exceptions.noIndependentApprover");
+  return decidedAs === "reviewer" ? translate("externalReviewer") : translate("independentApprover");
 }
 
 /** The rule an approver's decision on a risk acceptance was made under. */
 export function riskDecisionRule(kind: string, singleOperator: boolean): string {
-  return kind === "risk_acceptance_approved" && singleOperator ? NO_INDEPENDENT_APPROVER : "Independent approver";
+  return kind === "risk_acceptance_approved" && singleOperator ? i18n.t("policies-risks-checks:exceptions.noIndependentApprover") : translate("independentApprover");
 }
 
 /** Formats a throttling window in plain words (`900` → `"15 minutes"`). */
 export function formatThrottleWindow(seconds: number): string {
   if (seconds >= 3600 && seconds % 3600 === 0) {
     const hours = seconds / 3600;
-    return hours === 1 ? "1 hour" : `${hours} hours`;
+    return translate("hours", { count: hours, total: formatCount(hours) });
   }
   if (seconds >= 60 && seconds % 60 === 0) {
     const minutes = seconds / 60;
-    return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+    return translate("minutes", { count: minutes, total: formatCount(minutes) });
   }
-  return seconds === 1 ? "1 second" : `${seconds} seconds`;
+  return translate("seconds", { count: seconds, total: formatCount(seconds) });
 }
 
 /** One-line summary for `sign_in_throttled` naming attempts, window, and source (never an access code). */
 export function signInThrottleSummary(event: ActivityEvent): string | null {
   if (event.kind !== "sign_in_throttled") return null;
-  if (!event.signInThrottle) return "Repeated failed sign-in attempts throttled";
+  if (!event.signInThrottle) return translate("attemptsThrottled");
   const { scope, attempts, windowSeconds, source } = event.signInThrottle;
-  const attemptText = attempts === 1 ? "1 failed attempt" : `${attempts} failed attempts`;
+  const attemptText = translate("attempts", { count: attempts, total: formatCount(attempts) });
   const windowText = formatThrottleWindow(windowSeconds);
   if (source) {
     return scope === "member"
-      ? `${attemptText} in ${windowText} (for this member, from ${source})`
-      : `${attemptText} in ${windowText} from ${source}`;
+      ? translate("throttleMemberSource", { attemptText, windowText, source })
+      : translate("throttleSource", { attemptText, windowText, source });
   }
   return scope === "member"
-    ? `${attemptText} in ${windowText} (for this member)`
-    : `${attemptText} in ${windowText} (from one source)`;
+    ? translate("throttleMember", { attemptText, windowText })
+    : translate("throttleSingle", { attemptText, windowText });
 }
 
 /** One-line summary for `oidc_policy_invalidated`. */
 export function oidcPolicySummary(event: ActivityEvent): string | null {
   if (event.kind !== "oidc_policy_invalidated") return null;
-  return "Existing sign-in sessions and access codes ended";
+  return translate("sessionsEnded");
 }
 
 export function restoreDrillSummary(event: ActivityEvent): string | null {
   if (!event.restoreDrill) return null;
-  const outcome = event.restoreDrill.verifyRecoveryPassed ? "Recovery verified" : "Recovery check failed";
-  return `${outcome} · ${event.restoreDrill.durationSeconds}s`;
+  const outcome = event.restoreDrill.verifyRecoveryPassed ? translate("recoveryVerified") : translate("recoveryCheckFailed");
+  return translate("drillSummary", { outcome, duration: formatCount(event.restoreDrill.durationSeconds) });
 }
 
 export type NamedTarget = {
@@ -640,9 +640,9 @@ export type NamedTarget = {
 };
 
 const trustCenterChangedFieldLabels = {
-  title: "public title",
-  summary: "public summary",
-  version: "version",
+  get title() { return translate("publicTitle"); },
+  get summary() { return translate("publicSummary"); },
+  get version() { return translate("versionLower"); },
 } as const;
 
 /** The records an event is about, by the title or name the server sent, paired with workspace links. */
@@ -652,130 +652,130 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
   if (event.recordComment !== null) {
     const noun = recordCommentNoun(event.recordComment.recordKind);
     named.push({
-      label: noun.charAt(0).toUpperCase() + noun.slice(1),
-      value: event.recordComment.recordTitle ?? `Removed ${noun}`,
+      label: noun.charAt(0).toLocaleUpperCase(i18n.language) + noun.slice(1),
+      value: event.recordComment.recordTitle ?? translate("removedRecord", { record: noun }),
       link: recordCommentLink(event.recordComment),
     });
   }
   if (event.auditEngagementId !== null && event.auditEngagementTitle !== null) {
     named.push({
-      label: "Audit engagement",
+      label: translate("auditEngagement"),
       value: event.auditEngagementTitle,
       link: recordLinkFor("engagement", event.auditEngagementId, event),
     });
   }
   if (vendorReadEventLabels.has(event.kind) && event.vendorName !== null) {
     named.push({
-      label: "Vendor",
+      label: translate("vendor"),
       value: event.vendorName,
       link: recordLinkFor("vendor", event.auditItemId, event),
     });
   }
   if (event.kind === rosterDecisionKind && event.googleAdministrator !== null) {
-    named.push({ label: "Administrator", value: event.googleAdministrator });
+    named.push({ label: translate("administrator"), value: event.googleAdministrator });
   }
   if (event.kind === rosterDecisionKind && event.googleRosterDecision !== null) {
-    named.push({ label: "Decision", value: rosterDecisionLabels[event.googleRosterDecision], supporting: true });
+    named.push({ label: translate("decision"), value: rosterDecisionLabels[event.googleRosterDecision], supporting: true });
   }
   if (event.kind === rosterDecisionKind && event.googleRosterReason !== null) {
-    named.push({ label: "Reason", value: event.googleRosterReason, supporting: true });
+    named.push({ label: translate("reason"), value: event.googleRosterReason, supporting: true });
   }
   // A pushed result's check carries its rule's title, so the rule names it once.
   if (event.checkTitle !== null && event.customRuleTitle === null) {
     named.push({
-      label: "Check",
+      label: translate("check"),
       value: event.checkTitle,
       link: recordLinkFor("check", event.checkId, event),
     });
   }
   if (event.externalFindingTitle !== null) {
     named.push({
-      label: "External finding",
+      label: translate("externalFinding"),
       value: event.externalFindingTitle,
       link: recordLinkFor("finding", event.externalFindingId, event),
     });
   }
   if (event.riskTitle !== null) {
     named.push({
-      label: "Risk",
+      label: translate("risk"),
       value: event.riskTitle,
       link: recordLinkFor("risk", event.riskId, event),
     });
   }
   if (event.incidentTitle !== null) {
     named.push({
-      label: "Incident",
+      label: translate("incident"),
       value: event.incidentTitle,
       link: recordLinkFor("incident", event.incidentId, event),
     });
   }
   if (event.changeRecordTitle !== null) {
     named.push({
-      label: "Change record",
+      label: translate("changeRecord"),
       value: event.changeRecordTitle,
       link: recordLinkFor("change", event.changeRecordId, event),
     });
   }
   if (event.vulnerabilityTitle !== null) {
     named.push({
-      label: "Vulnerability",
+      label: translate("vulnerability"),
       value: event.vulnerabilityTitle,
       link: recordLinkFor("vulnerability", event.vulnerabilityId, event),
     });
   }
   if (event.dsrRef !== null) {
     named.push({
-      label: "Data subject request",
+      label: translate("dataSubjectRequest"),
       value: event.dsrRef,
       link: recordLinkFor("dsr", event.auditItemId, event),
     });
   }
   if (event.internalAuditTitle !== null) {
     named.push({
-      label: "Internal audit",
+      label: translate("internalAudit"),
       value: event.internalAuditTitle,
       link: recordLinkFor("internal_audit", event.auditItemId, event),
     });
   }
   if (event.managementReviewTitle !== null) {
     named.push({
-      label: "Management review",
+      label: translate("managementReview"),
       value: event.managementReviewTitle,
       link: recordLinkFor("management_review", event.auditItemId, event),
     });
   }
   if (event.nonconformityTitle !== null) {
     named.push({
-      label: "Nonconformity",
+      label: translate("nonconformity"),
       value: event.nonconformityTitle,
       link: recordLinkFor("nonconformity", event.auditItemId, event),
     });
   }
-  if (event.evidenceRequestPrompt !== null) named.push({ label: "Evidence request", value: event.evidenceRequestPrompt });
+  if (event.evidenceRequestPrompt !== null) named.push({ label: translate("evidenceRequest"), value: event.evidenceRequestPrompt });
   if (event.controlTitle !== null) {
     named.push({
-      label: "Control",
-      value: withNumber(event.controlTitle, "revision", event.controlRevision),
+      label: translate("control"),
+      value: withNumber(event.controlTitle, translate("revisionLower"), event.controlRevision),
       link: recordLinkFor("control", event.controlId, event),
     });
   }
   if (event.policyTitle !== null) {
     named.push({
-      label: "Policy",
-      value: withNumber(event.policyTitle, "revision", event.policyRevision),
+      label: translate("policy"),
+      value: withNumber(event.policyTitle, translate("revisionLower"), event.policyRevision),
       link: recordLinkFor("policy", event.policyId, event),
     });
   }
   if (event.documentTitle !== null) {
     named.push({
-      label: "Document",
-      value: withNumber(event.documentTitle, "version", event.documentVersion),
+      label: translate("document"),
+      value: withNumber(event.documentTitle, translate("versionLower"), event.documentVersion),
       link: recordLinkFor("document", event.documentId, event),
     });
   } else if (event.kind.startsWith("trust_center_")) {
     named.push({
-      label: "Trust Center",
-      value: "Trust Center",
+      label: translate("trustCenter"),
+      value: translate("trustCenter"),
       link: recordLinkFor("trust_center", null, event),
     });
   }
@@ -783,53 +783,53 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
     const { changedFields, previousDocumentVersion } = event.trustCenterDocumentUpdate;
     const changed = changedFields.map((field) => trustCenterChangedFieldLabels[field]).join(", ");
     named.push({
-      label: "Updated",
+      label: translate("updated"),
       value: previousDocumentVersion !== null
-        ? `${changed} (from version ${previousDocumentVersion})`
+        ? translate("previousVersion", { changed, version: formatCount(previousDocumentVersion) })
         : changed,
       supporting: true,
     });
   }
   if (event.statementTitle !== null) {
     named.push({
-      label: "Statement",
+      label: translate("statement"),
       value: event.statementTitle,
       link: recordLinkFor("statement", event.applicabilityStatementId, event),
     });
   }
   if (event.scopeEntryName !== null) {
     named.push({
-      label: "Scope entry",
+      label: translate("scopeEntry"),
       value: event.scopeEntryName,
       link: recordLinkFor("scope_entry", event.scopeEntryId, event),
     });
   }
   if (event.customRuleTitle !== null) {
     named.push({
-      label: "Custom rule",
+      label: translate("customRule"),
       value: event.customRuleTitle,
       link: recordLinkFor("custom_rule", event.customRuleId, event),
     });
   }
-  if (event.iso27001SoaTitle !== null) named.push({ label: "ISO 27001 SoA", value: event.iso27001SoaTitle });
-  if (event.riskSnapshotTitle !== null) named.push({ label: "Risk snapshot", value: event.riskSnapshotTitle });
+  if (event.iso27001SoaTitle !== null) named.push({ label: translate("iso27001SoA"), value: event.iso27001SoaTitle });
+  if (event.riskSnapshotTitle !== null) named.push({ label: translate("riskSnapshot"), value: event.riskSnapshotTitle });
   if (event.riskTreatmentItemTitle !== null) {
-    named.push({ label: "Treatment plan item", value: event.riskTreatmentItemTitle });
+    named.push({ label: translate("treatmentPlanItem"), value: event.riskTreatmentItemTitle });
   }
-  if (event.ismsObjectiveTitle !== null) named.push({ label: "ISMS objective", value: event.ismsObjectiveTitle });
+  if (event.ismsObjectiveTitle !== null) named.push({ label: translate("ismsObjective"), value: event.ismsObjectiveTitle });
   if (event.apiTokenName !== null) {
     named.push({
-      label: "API token",
+      label: translate("apiToken"),
       value: event.apiTokenName,
       supporting: named.length > 0,
       link: recordLinkFor("api_token", null, event),
     });
   }
   if (event.apiTokenRefusal !== null) {
-    named.push({ label: "Reason", value: apiTokenRefusalLabels[event.apiTokenRefusal], supporting: true });
+    named.push({ label: translate("reason"), value: apiTokenRefusalLabels[event.apiTokenRefusal], supporting: true });
   }
   if (event.aiAssistantTool !== null) {
-    named.push({ label: "Tool", value: event.aiAssistantTool, supporting: true });
+    named.push({ label: translate("tool"), value: event.aiAssistantTool, supporting: true });
   }
   if (event.lifecycleEvent !== null) {
     named.push(...lifecycleTargets(event));
@@ -838,14 +838,14 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
 }
 
 const DENIAL_REASON_LABELS: Record<string, string> = {
-  withdrawn: "Record was withdrawn from the engagement",
-  unredacted_export_restricted: "Engagement is restricted to redacted copies",
+  get withdrawn() { return translate("withdrawnRecord"); },
+  get unredacted_export_restricted() { return translate("redactedOnly"); },
 };
 
 const LIFECYCLE_TARGET_KIND_LABELS: Record<string, string> = {
-  document_version: "Document version",
-  check_receipt: "Check receipt",
-  external_report: "External report",
+  get document_version() { return translate("documentVersion"); },
+  get check_receipt() { return translate("checkReceipt"); },
+  get external_report() { return translate("externalReport"); },
 };
 
 function nonEmptyMetadataText(metadata: Record<string, unknown>, key: string): string | null {
@@ -865,7 +865,7 @@ function lifecycleHumanTitle(
   if (fromMetadata) return fromMetadata;
   if (targetKind === "check_receipt" && event.checkTitle) return event.checkTitle;
   if (targetKind === "document_version" && event.documentTitle) {
-    return withNumber(event.documentTitle, "version", event.documentVersion);
+    return withNumber(event.documentTitle, translate("versionLower"), event.documentVersion);
   }
   if (targetKind === "external_report" && event.externalFindingTitle) return event.externalFindingTitle;
   return null;
@@ -880,7 +880,7 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
 
   if (detail.evidenceClass) {
     const classTarget: NamedTarget = {
-      label: "Evidence class",
+      label: translate("evidenceClass"),
       value: evidenceClassLabel(detail.evidenceClass),
       supporting: event.kind !== "retention_rule_updated",
     };
@@ -894,8 +894,8 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
   if (event.kind === "retention_rule_updated") {
     const days = metadata.retentionDays;
     supporting.push({
-      label: "Retention period",
-      value: isPositiveSafeInteger(days) ? formatRetentionDays(days) : "Not set",
+      label: translate("retentionPeriod"),
+      value: isPositiveSafeInteger(days) ? formatRetentionDays(days) : translate("notSet"),
       supporting: true,
     });
   } else if (event.kind === "retention_run_completed") {
@@ -903,28 +903,28 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     const held = isNonNegativeSafeInteger(metadata.heldCount) ? metadata.heldCount : null;
     if (deleted !== null && held !== null) {
       supporting.push({
-        label: "Result",
-        value: `${deleted.toLocaleString()} deleted to tombstones, ${held.toLocaleString()} held`,
+        label: translate("result"),
+        value: translate("retentionResult", { deleted: formatCount(deleted), held: formatCount(held) }),
         supporting: true,
       });
     }
   } else if (event.kind === "legal_hold_placed" || event.kind === "legal_hold_released") {
     const holdTitle = nonEmptyMetadataText(metadata, "title");
     if (holdTitle) {
-      primary.push({ label: "Hold", value: holdTitle });
+      primary.push({ label: translate("hold"), value: holdTitle });
     }
     const recordTitle = nonEmptyMetadataText(metadata, "recordTitle");
     const recordId = nonEmptyMetadataText(metadata, "recordId");
     if (recordTitle) {
-      supporting.push({ label: "Record", value: recordTitle, supporting: true });
+      supporting.push({ label: translate("record"), value: recordTitle, supporting: true });
     } else if (recordId) {
-      supporting.push({ label: "Record", value: recordId, supporting: true, machine: true });
+      supporting.push({ label: translate("record"), value: recordId, supporting: true, machine: true });
     } else if (metadata.scope === "class") {
-      supporting.push({ label: "Scope", value: "Entire evidence class", supporting: true });
+      supporting.push({ label: translate("scope"), value: translate("entireEvidenceClass"), supporting: true });
     }
   } else if (event.kind === "evidence_redacted") {
     if (detail.targetRef) {
-      const kindLabel = (detail.targetKind && LIFECYCLE_TARGET_KIND_LABELS[detail.targetKind]) ?? "Record";
+      const kindLabel = (detail.targetKind && LIFECYCLE_TARGET_KIND_LABELS[detail.targetKind]) ?? translate("record");
       const humanTitle = lifecycleHumanTitle(event, metadata, detail.targetKind);
       primary.push(
         humanTitle
@@ -935,7 +935,7 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     if (Array.isArray(metadata.redactedFields)) {
       const fields = metadata.redactedFields.filter((f): f is string => typeof f === "string" && f.trim().length > 0);
       if (fields.length > 0) {
-        supporting.push({ label: "Redacted fields", value: fields.join(", "), supporting: true });
+        supporting.push({ label: translate("redactedFields"), value: fields.join(", "), supporting: true });
       }
     }
   } else if (event.kind === "audit_export_restriction_updated") {
@@ -944,14 +944,14 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
         .filter((entry): entry is string => typeof entry === "string")
         .map((entry) => (isRestrictedExportClass(entry) ? restrictedExportClassLabel(entry) : entry));
       supporting.push({
-        label: "Restricted exports",
-        value: classes.length > 0 ? classes.join(", ") : "None",
+        label: translate("restrictedExports"),
+        value: classes.length > 0 ? classes.join(", ") : translate("none"),
         supporting: true,
       });
     }
   } else if (event.kind === "audit_record_withdrawn" || event.kind === "audit_record_access_denied") {
     if (detail.targetRef) {
-      const kindLabel = (detail.targetKind && LIFECYCLE_TARGET_KIND_LABELS[detail.targetKind]) ?? "Record";
+      const kindLabel = (detail.targetKind && LIFECYCLE_TARGET_KIND_LABELS[detail.targetKind]) ?? translate("record");
       const humanTitle = lifecycleHumanTitle(event, metadata, detail.targetKind);
       primary.push(
         humanTitle
@@ -961,14 +961,14 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     }
   } else if (event.kind === "dsr_erasure_executed") {
     if (detail.targetRef) {
-      primary.push({ label: "DSR", value: `#${detail.targetRef}` });
+      primary.push({ label: translate("dsr"), value: `#${detail.targetRef}` });
     }
     const tombstoned = isNonNegativeSafeInteger(metadata.tombstonedCount) ? metadata.tombstonedCount : null;
     const retained = isNonNegativeSafeInteger(metadata.retainedCount) ? metadata.retainedCount : null;
     if (tombstoned !== null && retained !== null) {
       supporting.push({
-        label: "Result",
-        value: `${tombstoned.toLocaleString()} deleted to tombstones, ${retained.toLocaleString()} retained with legal basis`,
+        label: translate("result"),
+        value: translate("erasureResult", { deleted: formatCount(tombstoned), retained: formatCount(retained) }),
         supporting: true,
       });
     }
@@ -978,7 +978,7 @@ function lifecycleTargets(event: ActivityEvent): NamedTarget[] {
     const formattedReason = event.kind === "audit_record_access_denied"
       ? (DENIAL_REASON_LABELS[detail.reason] ?? detail.reason)
       : detail.reason;
-    supporting.push({ label: "Reason", value: formattedReason, supporting: true });
+    supporting.push({ label: translate("reason"), value: formattedReason, supporting: true });
   }
 
   return [...primary, ...supporting];
@@ -1032,22 +1032,22 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
       if (checkExceptionEventLabels.has(event.kind)) return [];
       if (REVISION_FINGERPRINT.test(String(value))) return [];
       if (vendorReadEventLabels.has(event.kind)) {
-        return [{ field, label: "Vendor", value: String(value), missingRecord: true }];
+        return [{ field, label: translate("vendor"), value: String(value), missingRecord: true }];
       }
       if (isDsrEventKind(event.kind)) {
-        return [{ field, label: "Data subject request", value: String(value), missingRecord: true }];
+        return [{ field, label: translate("dataSubjectRequest"), value: String(value), missingRecord: true }];
       }
       if (isInternalAuditEventKind(event.kind)) {
-        return [{ field, label: "Internal audit", value: String(value), missingRecord: true }];
+        return [{ field, label: translate("internalAudit"), value: String(value), missingRecord: true }];
       }
       if (isManagementReviewEventKind(event.kind)) {
-        return [{ field, label: "Management review", value: String(value), missingRecord: true }];
+        return [{ field, label: translate("managementReview"), value: String(value), missingRecord: true }];
       }
       if (isNonconformityEventKind(event.kind)) {
-        return [{ field, label: "Nonconformity", value: String(value), missingRecord: true }];
+        return [{ field, label: translate("nonconformity"), value: String(value), missingRecord: true }];
       }
       if (isProcessingEventKind(event.kind)) return [];
     }
-    return [{ field, label, value: String(value), missingRecord: isPrimaryRecord }];
+    return [{ field, label: translate(label), value: String(value), missingRecord: isPrimaryRecord }];
   });
 }

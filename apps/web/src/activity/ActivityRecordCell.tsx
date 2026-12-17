@@ -1,14 +1,16 @@
+import { formatCount } from "../ui/format";
+import { translate } from "../i18n/activity-tokens";
+import { Trans, useTranslation } from "react-i18next";
 import { Text } from "@astryxdesign/core/Text";
 import { createContext, Fragment, useContext, type ReactNode } from "react";
-import { SIGNED_IN_PERSON_LABEL } from "../people/useMemberPeople";
 import { personInSentence } from "../program-scope/ScopeRecords";
 import { riskAcceptanceReasons } from "../risk-register/acceptance";
 import { BreakAtSeparators } from "../ui/BreakAtSeparators";
 import { DateText } from "../ui/DateText";
-import { isOpenEnded, NO_END_DATE } from "../ui/format";
+import { isOpenEnded } from "../ui/format";
 import { Identifier } from "../ui/Identifier";
 import { FoldedRows, InlineFacts, InlineRow, MachineText, TightStack } from "../ui/layout";
-import { personName, personStatus, UNKNOWN_MEMBER_LABEL, type PersonRecord } from "../ui/Person";
+import type { PersonRecord } from "../ui/Person";
 import { truncateMiddle } from "../ui/truncate";
 import { WrittenText } from "../ui/WrittenText";
 import { dueDateChanged } from "./controlEventLabels";
@@ -63,27 +65,27 @@ function pushTimedRosterCompactFacts(
   if (fields.administrator !== null) {
     facts.push({
       key: `${prefix}-admin`,
-      content: <>Administrator: <bdi>{fields.administrator}</bdi></>,
+      content: <>{translate("administratorPrefix")} <bdi>{fields.administrator}</bdi></>,
     });
   }
   if (fields.decision !== null) {
     facts.push({
       key: `${prefix}-decision`,
-      content: <>Decision: <bdi>{timedRosterDecisionLabels[fields.decision]}</bdi></>,
+      content: <>{translate("decisionPrefix")} <bdi>{timedRosterDecisionLabels[fields.decision]}</bdi></>,
       supporting: true,
     });
   }
   if (fields.expiresOn !== null) {
     facts.push({
       key: `${prefix}-expiry`,
-      content: <>Excluded until <DateText value={fields.expiresOn} /></>,
+      content: <>{translate("excludedUntil")} <DateText value={fields.expiresOn} /></>,
       supporting: true,
     });
   }
   if (fields.reason !== null) {
     facts.push({
       key: `${prefix}-reason`,
-      content: <>Reason: <bdi>{fields.reason}</bdi></>,
+      content: <>{translate("reasonPrefix")} <bdi>{fields.reason}</bdi></>,
       supporting: true,
     });
   }
@@ -93,28 +95,27 @@ function TimedRosterDetails({ fields }: { fields: TimedRosterFields }) {
   return (
     <>
       {fields.administrator !== null && (
-        <ActivityText label="Administrator" value={fields.administrator} />
+        <ActivityText label={translate("administrator")} value={fields.administrator} />
       )}
       {(fields.decision !== null || fields.expiresOn !== null) && (
         <InlineFacts
           items={[
             fields.decision !== null && (
-              <>Decision: <bdi>{timedRosterDecisionLabels[fields.decision]}</bdi></>
+              <>{translate("decisionPrefix")} <bdi>{timedRosterDecisionLabels[fields.decision]}</bdi></>
             ),
             fields.expiresOn !== null && (
-              <>Excluded until <DateText value={fields.expiresOn} /></>
+              <>{translate("excludedUntil")} <DateText value={fields.expiresOn} /></>
             ),
           ]}
         />
       )}
       {fields.reason !== null && (
-        <ActivityText label="Reason" value={fields.reason} supporting />
+        <ActivityText label={translate("reason")} value={fields.reason} supporting />
       )}
     </>
   );
 }
 
-const MISSING_RECORD_TEXT = "No longer exists";
 
 /**
  * Revision, version and sequential numeric audit item references read as numbers rather than
@@ -131,19 +132,19 @@ function numberedIdContent(
   missingRecord = false,
 ): ReactNode {
   const base = numberedTargets.has(field)
-    ? <>{label}: <bdi>{value}</bdi></>
+    ? <>{label}: <bdi>{formatCount(Number(value))}</bdi></>
     : <>{label} <bdi>{value}</bdi></>;
-  return missingRecord ? <>{base}{` · ${MISSING_RECORD_TEXT}`}</> : base;
+  return missingRecord ? <>{base}{" · "}{translate("noLongerExists")}</> : base;
 }
 
 function registerFallbackLink(event: ActivityEvent): { href: string; label: string } | null {
   if (isChangeEventKind(event.kind)) {
     const link = recordLinkFor("change", null, event);
-    return link ? { href: link.href, label: "Change records" } : null;
+    return link ? { href: link.href, label: translate("changeRecords") } : null;
   }
   if (isProcessingEventKind(event.kind)) {
     const link = recordLinkFor("processing", null, event);
-    return link ? { href: link.href, label: "Processing activities" } : null;
+    return link ? { href: link.href, label: translate("processingActivities") } : null;
   }
   return null;
 }
@@ -175,11 +176,11 @@ function InlinePersonSummary({
   selfMemberId?: string;
 }) {
   if (typeof member === "string") {
-    const supporting = [relationship, member === selfMemberId ? SIGNED_IN_PERSON_LABEL : undefined]
+    const supporting = [relationship, member === selfMemberId ? translate("you") : undefined]
       .filter(Boolean);
     return (
       <>
-        <bdi>{UNKNOWN_MEMBER_LABEL}</bdi>
+        <bdi>{translate("unknownMember")}</bdi>
         {supporting.length > 0 && (
           <Text type="supporting" color="secondary">{" · "}{supporting.join(" · ")}</Text>
         )}
@@ -189,13 +190,13 @@ function InlinePersonSummary({
   const displayName = member.displayName.trim();
   const supporting = [
     relationship,
-    member.id === selfMemberId ? SIGNED_IN_PERSON_LABEL : undefined,
-    personStatus(member),
+    member.id === selfMemberId ? translate("you") : undefined,
+    member.active === false ? translate("inactive") : null,
     !displayName ? member.id : null,
   ].filter(Boolean);
   return (
     <>
-      <bdi>{personName(member)}</bdi>
+      <bdi>{displayName || translate("unnamed")}</bdi>
       {supporting.length > 0 && (
         <Text type="supporting" color="secondary">{" · "}{supporting.join(" · ")}</Text>
       )}
@@ -218,7 +219,7 @@ function ActivityId({ label, value, missingRecord = false }: { label: string; va
         ? <Identifier value={value} label={label.toLowerCase()} />
         : <MachineText type="supporting" title={value}>{truncateMiddle(value)}</MachineText>}
       {missingRecord && (
-        <Text type="supporting" color="secondary">{"· "}{MISSING_RECORD_TEXT}</Text>
+        <Text type="supporting" color="secondary">{"· "}{translate("noLongerExists")}</Text>
       )}
     </InlineRow>
   );
@@ -271,8 +272,8 @@ function LifecycleNamedTargets({
   omitLinkHref?: string | null;
 }) {
   const primaryTargets = named.filter((target) => !target.supporting);
-  const supportingTargets = named.filter((target) => target.supporting && target.label !== "Reason");
-  const reasonTargets = named.filter((target) => target.supporting && target.label === "Reason");
+  const supportingTargets = named.filter((target) => target.supporting && target.label !== translate("reason"));
+  const reasonTargets = named.filter((target) => target.supporting && target.label === translate("reason"));
   const supportingItems: ReactNode[] = supportingTargets.map((target, index) => (
     <Fragment key={`sup-${index}`}>
       {target.label}: {renderNamedTargetValue(target, omitLinkHref)}
@@ -281,7 +282,7 @@ function LifecycleNamedTargets({
   if (retentionDueAt !== null) {
     supportingItems.push(
       <Fragment key="retention-due">
-        Retention due <DateText value={retentionDueAt} />
+        {translate("retentionDue")} <DateText value={retentionDueAt} />
       </Fragment>,
     );
   }
@@ -323,7 +324,7 @@ function settingParts(event: ActivityEvent): string[] | null {
   return [
     event.testTitle,
     event.testSettingLabel,
-    `${settingStateText(event.testSettingBefore)} → ${settingStateText(event.testSettingAfter)}`,
+    translate("settingChange", { before: settingStateText(event.testSettingBefore), after: settingStateText(event.testSettingAfter) }),
   ].filter((part): part is string => part !== null);
 }
 
@@ -349,22 +350,22 @@ function SettingChange({ event, omitLinkHref }: { event: ActivityEvent; omitLink
 function ExpandableEventDetails({ event }: { event: ActivityEvent }) {
   const lines: Array<{ key: string; label: string; value: ReactNode }> = [];
   if (event.testSettingBefore !== null && event.testSettingAfter !== null) {
-    if (event.testSettingLabel) lines.push({ key: "setting", label: "Setting", value: event.testSettingLabel });
-    lines.push({ key: "before", label: "Previous value", value: settingStateText(event.testSettingBefore) });
-    lines.push({ key: "after", label: "New value", value: settingStateText(event.testSettingAfter) });
+    if (event.testSettingLabel) lines.push({ key: "setting", label: translate("setting"), value: event.testSettingLabel });
+    lines.push({ key: "before", label: translate("previousValue"), value: settingStateText(event.testSettingBefore) });
+    lines.push({ key: "after", label: translate("newValue"), value: settingStateText(event.testSettingAfter) });
   }
   if (event.signInThrottle !== null) {
     lines.push({
       key: "scope",
-      label: "Scope",
-      value: event.signInThrottle.scope === "member" ? "Member" : "Source",
+      label: translate("scope"),
+      value: event.signInThrottle.scope === "member" ? translate("member") : translate("source"),
     });
-    lines.push({ key: "attempts", label: "Failed attempts", value: String(event.signInThrottle.attempts) });
-    lines.push({ key: "window", label: "Window", value: formatThrottleWindow(event.signInThrottle.windowSeconds) });
+    lines.push({ key: "attempts", label: translate("failedAttempts"), value: formatCount(event.signInThrottle.attempts) });
+    lines.push({ key: "window", label: translate("window"), value: formatThrottleWindow(event.signInThrottle.windowSeconds) });
     if (event.signInThrottle.source) {
       lines.push({
         key: "source",
-        label: "Source",
+        label: translate("source"),
         value: <MachineText as="span" type="supporting" color="secondary">{event.signInThrottle.source}</MachineText>,
       });
     }
@@ -372,27 +373,27 @@ function ExpandableEventDetails({ event }: { event: ActivityEvent }) {
   if (event.restoreDrill !== null) {
     lines.push({
       key: "drill-verified",
-      label: "Verification",
-      value: event.restoreDrill.verifyRecoveryPassed ? "Passed" : "Failed",
+      label: translate("verification"),
+      value: event.restoreDrill.verifyRecoveryPassed ? translate("passed") : translate("failed"),
     });
     const duration = event.restoreDrill.durationSeconds;
     lines.push({
       key: "drill-duration",
-      label: "Duration",
-      value: `${duration} ${duration === 1 ? "second" : "seconds"}`,
+      label: translate("duration"),
+      value: translate("seconds", { count: duration, total: formatCount(duration) }),
     });
     lines.push({
       key: "drill-digest",
-      label: "Backup digest",
-      value: <Identifier value={event.restoreDrill.sourceBackupDigest} label="backup digest" />,
+      label: translate("backupDigest"),
+      value: <Identifier value={event.restoreDrill.sourceBackupDigest} label={translate("backupDigestLower")} />,
     });
     if (event.restoreDrill.notes) {
-      lines.push({ key: "drill-notes", label: "Notes", value: event.restoreDrill.notes });
+      lines.push({ key: "drill-notes", label: translate("notes"), value: event.restoreDrill.notes });
     }
   }
   if (lines.length === 0) return null;
   return (
-    <FoldedRows label="Details">
+    <FoldedRows label={translate("details")}>
       <TightStack>
         {lines.map(({ key, label, value }) => (
           <WrittenText key={key} color="secondary">
@@ -429,7 +430,7 @@ function DueDateChangeDetails({
     return <>{empty}</>;
   }
   const controlLabel = hasControl
-    ? withNumber(event.controlTitle!, "revision", event.controlRevision)
+    ? withNumber(event.controlTitle!, translate("revisionLower"), event.controlRevision)
     : null;
   const showControlLink = controlLink !== null && controlLink.href !== omitLinkHref;
   const controlNode = controlLabel ? (
@@ -446,7 +447,10 @@ function DueDateChangeDetails({
     if (hasDates) {
       preFacts.push({
         key: "dates",
-        content: <>Due <DateText value={event.previousDueOn!} />, now <DateText value={event.dueOn!} /></>,
+        content: <Trans ns="activity-tokens" i18nKey="dueChanged" components={{
+              previous: <DateText value={event.previousDueOn!} />,
+              current: <DateText value={event.dueOn!} />,
+            }} />,
         supporting: true,
       });
     }
@@ -457,7 +461,7 @@ function DueDateChangeDetails({
     if (missingControlId !== null && event.controlRevision !== null) {
       postFacts.push({
         key: "control-revision",
-        content: numberedIdContent("controlRevision", "Revision", String(event.controlRevision)),
+        content: numberedIdContent("controlRevision", translate("revision"), String(event.controlRevision)),
         supporting: true,
       });
     }
@@ -470,7 +474,7 @@ function DueDateChangeDetails({
     return (
       <InlineRow>
         {preFacts.length > 0 && <CompactFacts facts={preFacts} />}
-        <ActivityId label="Control" value={missingControlId} missingRecord />
+        <ActivityId label={translate("control")} value={missingControlId} missingRecord />
         {postFacts.length > 0 && <CompactFacts facts={postFacts} />}
       </InlineRow>
     );
@@ -483,17 +487,20 @@ function DueDateChangeDetails({
       {(hasDates || controlNode) && (
         <InlineFacts
           items={[
-            hasDates && <>Due <DateText value={event.previousDueOn!} />, now <DateText value={event.dueOn!} /></>,
+            hasDates && <Trans ns="activity-tokens" i18nKey="dueChanged" components={{
+              previous: <DateText value={event.previousDueOn!} />,
+              current: <DateText value={event.dueOn!} />,
+            }} />,
             controlNode,
           ]}
         />
       )}
       {missingControlId !== null && (
         <InlineRow>
-          <ActivityId label="Control" value={missingControlId} missingRecord />
+          <ActivityId label={translate("control")} value={missingControlId} missingRecord />
           {event.controlRevision !== null && (
             <WrittenText color="secondary">
-              {numberedIdContent("controlRevision", "Revision", String(event.controlRevision))}
+              {numberedIdContent("controlRevision", translate("revision"), String(event.controlRevision))}
             </WrittenText>
           )}
         </InlineRow>
@@ -533,15 +540,17 @@ function ScopeFirstDayChangeDetails({
   if (compact) {
     const preFacts: CompactFact[] = [];
     if (entryNode) {
-      preFacts.push({ key: "entry", content: <>Scope entry: {entryNode}</> });
+      preFacts.push({ key: "entry", content: <>{translate("scopeEntryPrefix")} {entryNode}</> });
     }
     if (hasDates) {
       preFacts.push({
         key: "dates",
         content: (
           <>
-            In scope from <DateText value={event.previousInScopeFrom!} />, now{" "}
-            <DateText value={event.inScopeFrom!} />
+            <Trans ns="activity-tokens" i18nKey="scopeChanged" components={{
+              previous: <DateText value={event.previousInScopeFrom!} />,
+              current: <DateText value={event.inScopeFrom!} />,
+            }} />
           </>
         ),
         supporting: true,
@@ -557,25 +566,27 @@ function ScopeFirstDayChangeDetails({
     return (
       <InlineRow>
         {preFacts.length > 0 && <CompactFacts facts={preFacts} />}
-        <ActivityId label="Scope entry" value={missingEntryId} missingRecord />
+        <ActivityId label={translate("scopeEntry")} value={missingEntryId} missingRecord />
         {postFacts.length > 0 && <CompactFacts facts={postFacts} />}
       </InlineRow>
     );
   }
   return (
     <TightStack>
-      {entryNode && <WrittenText>Scope entry: {entryNode}</WrittenText>}
+      {entryNode && <WrittenText>{translate("scopeEntryPrefix")} {entryNode}</WrittenText>}
       {missingEntryId !== null && (
-        <ActivityId label="Scope entry" value={missingEntryId} missingRecord />
+        <ActivityId label={translate("scopeEntry")} value={missingEntryId} missingRecord />
       )}
       {hasDates && (
         <WrittenText color="secondary">
-          In scope from <DateText value={event.previousInScopeFrom!} />, now{" "}
-          <DateText value={event.inScopeFrom!} />
+          <Trans ns="activity-tokens" i18nKey="scopeChanged" components={{
+              previous: <DateText value={event.previousInScopeFrom!} />,
+              current: <DateText value={event.inScopeFrom!} />,
+            }} />
         </WrittenText>
       )}
       {event.scopeFirstDayReason !== null && (
-        <ActivityText label="Reason" value={event.scopeFirstDayReason} supporting />
+        <ActivityText label={translate("reason")} value={event.scopeFirstDayReason} supporting />
       )}
     </TightStack>
   );
@@ -605,6 +616,7 @@ export function ActivityRecordDetails({
   /** Suppresses inline links to this URL when an enclosing peek already provides the same link in its footer. */
   omitLinkHref?: string | null;
 }) {
+  const { t } = useTranslation("activity-tokens");
   if (event.kind === dueDateChanged) {
     return <DueDateChangeDetails event={event} empty={empty} compact={compact} omitLinkHref={omitLinkHref} />;
   }
@@ -706,8 +718,8 @@ export function ActivityRecordDetails({
     const orderedNamed = event.lifecycleEvent !== null
       ? [
           ...named.filter((target) => !target.supporting),
-          ...named.filter((target) => target.supporting && target.label !== "Reason"),
-          ...named.filter((target) => target.supporting && target.label === "Reason"),
+          ...named.filter((target) => target.supporting && target.label !== t("reason")),
+          ...named.filter((target) => target.supporting && target.label === t("reason")),
         ]
       : [
           ...named.filter((target) => !target.supporting),
@@ -735,7 +747,7 @@ export function ActivityRecordDetails({
         key: "repo",
         content: (
           <>
-            Repository:{" "}
+            {t("repositoryPrefix")}{" "}
             <MachineText as="span">
               <bdi><BreakAtSeparators value={event.githubRepositoryName} /></bdi>
             </MachineText>
@@ -746,27 +758,27 @@ export function ActivityRecordDetails({
 
     const peopleTargets: Array<{ key: string; member: PersonRecord | string; relationship: string }> = [];
     if (event.actorMemberId !== null) {
-      peopleTargets.push({ key: "member", member: eventPerson(event.member, event.memberId), relationship: "Member" });
+      peopleTargets.push({ key: "member", member: eventPerson(event.member, event.memberId), relationship: t("member") });
     }
     if (event.previousMemberId !== null) {
       peopleTargets.push({
         key: "previous",
         member: eventPerson(event.previousMember, event.previousMemberId),
-        relationship: "Switched from",
+        relationship: t("switchedFrom"),
       });
     }
     if (hasReviewer) {
       peopleTargets.push({
         key: "reviewer",
         member: eventPerson(event.reviewer, event.auditItemId!),
-        relationship: "Reviewer",
+        relationship: t("reviewer"),
       });
     }
 
     if (event.exceptionDecision !== null) {
       primaryFacts.push({
         key: "exc-proposer",
-        content: <>Proposed by <bdi>{personInSentence(event.exceptionDecision.proposedBy)}</bdi></>,
+        content: <>{t("proposedBy")} <bdi>{personInSentence(event.exceptionDecision.proposedBy)}</bdi></>,
         supporting: true,
       });
       primaryFacts.push({
@@ -778,7 +790,7 @@ export function ActivityRecordDetails({
     if (event.exceptionReasonCode !== null) {
       primaryFacts.push({
         key: "exc-reason-code",
-        content: <>Reason: <bdi>{riskAcceptanceReasons[event.exceptionReasonCode].label}</bdi></>,
+        content: <>{t("reasonPrefix")} <bdi>{riskAcceptanceReasons[event.exceptionReasonCode].label}</bdi></>,
         supporting: true,
       });
     }
@@ -787,7 +799,7 @@ export function ActivityRecordDetails({
         key: "exc-reason",
         content: event.exceptionReasonCode !== null
           ? <bdi>{event.exceptionReason}</bdi>
-          : <>Reason: <bdi>{event.exceptionReason}</bdi></>,
+          : <>{t("reasonPrefix")} <bdi>{event.exceptionReason}</bdi></>,
         supporting: true,
       });
     }
@@ -795,20 +807,20 @@ export function ActivityRecordDetails({
       if (event.kind === "risk_acceptance_proposed" || event.kind === "risk_acceptance_withdrawn") {
         primaryFacts.push({
           key: "risk-reason",
-          content: <>Reason: <bdi>{riskAcceptanceReasons[event.riskAcceptance.reasonCode].label}</bdi></>,
+          content: <>{t("reasonPrefix")} <bdi>{riskAcceptanceReasons[event.riskAcceptance.reasonCode].label}</bdi></>,
           supporting: true,
         });
         if (event.kind === "risk_acceptance_proposed") {
           primaryFacts.push({
             key: "risk-review",
-            content: <>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>,
+            content: <>{t("requestedReviewOn")} <DateText value={event.riskAcceptance.reviewOn} /></>,
             supporting: true,
           });
         }
       } else {
         primaryFacts.push({
           key: "risk-proposer",
-          content: <>Proposed by <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi></>,
+          content: <>{t("proposedBy")} <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi></>,
           supporting: true,
         });
         primaryFacts.push({
@@ -819,7 +831,7 @@ export function ActivityRecordDetails({
         if (event.kind === "risk_acceptance_approved") {
           primaryFacts.push({
             key: "risk-review",
-            content: <>Review on <DateText value={event.riskAcceptance.reviewOn} /></>,
+            content: <>{t("reviewOn")} <DateText value={event.riskAcceptance.reviewOn} /></>,
             supporting: true,
           });
         }
@@ -845,29 +857,29 @@ export function ActivityRecordDetails({
       trailingFacts.push({
         key: "access-ends",
         content: isOpenEnded(event.accessEndsOn)
-          ? NO_END_DATE
-          : <>Access until <DateText value={event.accessEndsOn} /></>,
+          ? t("noEnd")
+          : <>{t("accessUntil")} <DateText value={event.accessEndsOn} /></>,
         supporting: true,
       });
     }
     if (event.riskLifecycleReason !== null) {
       trailingFacts.push({
         key: "risk-lifecycle-reason",
-        content: <>Reason: <bdi>{event.riskLifecycleReason}</bdi></>,
+        content: <>{t("reasonPrefix")} <bdi>{event.riskLifecycleReason}</bdi></>,
         supporting: true,
       });
     }
     if (event.accessChangeReason !== null) {
       trailingFacts.push({
         key: "access-reason",
-        content: <>Reason: <bdi>{event.accessChangeReason}</bdi></>,
+        content: <>{t("reasonPrefix")} <bdi>{event.accessChangeReason}</bdi></>,
         supporting: true,
       });
     }
     if (event.retentionDueAt !== null) {
       trailingFacts.push({
         key: "retention-due",
-        content: <>Retention due <DateText value={event.retentionDueAt} /></>,
+        content: <>{t("retentionDue")} <DateText value={event.retentionDueAt} /></>,
         supporting: true,
       });
     }
@@ -932,43 +944,43 @@ export function ActivityRecordDetails({
       <TimedRosterDetails fields={entraRoster} />
       {event.githubRepositoryName !== null && (
         <Text>
-          Repository:{" "}
+          {t("repositoryPrefix")}{" "}
           <MachineText as="span">
             <bdi><BreakAtSeparators value={event.githubRepositoryName} /></bdi>
           </MachineText>
         </Text>
       )}
-      {event.actorMemberId !== null && renderPerson(eventPerson(event.member, event.memberId), "Member")}
-      {event.previousMemberId !== null && renderPerson(eventPerson(event.previousMember, event.previousMemberId), "Switched from")}
-      {hasReviewer && renderPerson(eventPerson(event.reviewer, event.auditItemId!), "Reviewer")}
+      {event.actorMemberId !== null && renderPerson(eventPerson(event.member, event.memberId), t("member"))}
+      {event.previousMemberId !== null && renderPerson(eventPerson(event.previousMember, event.previousMemberId), t("switchedFrom"))}
+      {hasReviewer && renderPerson(eventPerson(event.reviewer, event.auditItemId!), t("reviewer"))}
       {event.exceptionDecision !== null && (
         <InlineFacts
           items={[
-            <>Proposed by <bdi>{personInSentence(event.exceptionDecision.proposedBy)}</bdi></>,
+            <>{t("proposedBy")} <bdi>{personInSentence(event.exceptionDecision.proposedBy)}</bdi></>,
             exceptionDecisionRule(event.exceptionDecision),
           ]}
         />
       )}
       {event.exceptionReasonCode !== null && (
         <WrittenText color="secondary">
-          Reason: <bdi>{riskAcceptanceReasons[event.exceptionReasonCode].label}</bdi>
+          {t("reasonPrefix")} <bdi>{riskAcceptanceReasons[event.exceptionReasonCode].label}</bdi>
           {event.exceptionReason !== null && (
             <>{" · "}<bdi>{event.exceptionReason}</bdi></>
           )}
         </WrittenText>
       )}
       {event.exceptionReasonCode === null && event.exceptionReason !== null && (
-        <ActivityText label="Reason" value={event.exceptionReason} supporting />
+        <ActivityText label={t("reason")} value={event.exceptionReason} supporting />
       )}
       {event.riskAcceptance !== null && (
         <InlineFacts
           items={event.kind === "risk_acceptance_proposed" || event.kind === "risk_acceptance_withdrawn" ? [
-            <>Reason: <bdi>{riskAcceptanceReasons[event.riskAcceptance.reasonCode].label}</bdi></>,
-            event.kind === "risk_acceptance_proposed" && <>Requested review on <DateText value={event.riskAcceptance.reviewOn} /></>,
+            <>{t("reasonPrefix")} <bdi>{riskAcceptanceReasons[event.riskAcceptance.reasonCode].label}</bdi></>,
+            event.kind === "risk_acceptance_proposed" && <>{t("requestedReviewOn")} <DateText value={event.riskAcceptance.reviewOn} /></>,
           ] : [
-            <>Proposed by <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi></>,
+            <>{t("proposedBy")} <bdi>{personInSentence(event.riskAcceptance.proposedBy)}</bdi></>,
             riskDecisionRule(event.kind, event.riskAcceptance.singleOperator),
-            event.kind === "risk_acceptance_approved" && <>Review on <DateText value={event.riskAcceptance.reviewOn} /></>,
+            event.kind === "risk_acceptance_approved" && <>{t("reviewOn")} <DateText value={event.riskAcceptance.reviewOn} /></>,
           ]}
         />
       )}
@@ -985,18 +997,18 @@ export function ActivityRecordDetails({
       )}
       {event.accessEndsOn !== null && (
         <Text type="supporting" color="secondary">
-          {isOpenEnded(event.accessEndsOn) ? NO_END_DATE : <>Access until <DateText value={event.accessEndsOn} /></>}
+          {isOpenEnded(event.accessEndsOn) ? t("noEnd") : <>{t("accessUntil")} <DateText value={event.accessEndsOn} /></>}
         </Text>
       )}
       {event.riskLifecycleReason !== null && (
-        <ActivityText label="Reason" value={event.riskLifecycleReason} supporting />
+        <ActivityText label={t("reason")} value={event.riskLifecycleReason} supporting />
       )}
       {event.accessChangeReason !== null && (
-        <ActivityText label="Reason" value={event.accessChangeReason} supporting />
+        <ActivityText label={t("reason")} value={event.accessChangeReason} supporting />
       )}
       {event.lifecycleEvent === null && event.retentionDueAt !== null && (
         <Text type="supporting" color="secondary" hasTabularNumbers>
-          Retention due <DateText value={event.retentionDueAt} />
+          {t("retentionDue")} <DateText value={event.retentionDueAt} />
         </Text>
       )}
       {showExpandableDetails && <ExpandableEventDetails event={event} />}

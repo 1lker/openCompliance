@@ -1,3 +1,4 @@
+import { translate } from "../i18n/activity-tokens";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
 import { isControlDate } from "../controls/transport";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
@@ -85,7 +86,7 @@ export type DisclosureAcknowledgementDetail = {
   classification: Classification;
 };
 
-export type TrustCenterDocumentChangedField = "title" | "summary" | "version";
+export type TrustCenterDocumentChangedField = "title" | "summary" | translate("versionLower");
 
 export type TrustCenterDocumentUpdateDetail = {
   changedFields: TrustCenterDocumentChangedField[];
@@ -293,82 +294,82 @@ export type OktaRosterDecisionRecord = TimedRosterDecisionRecord;
 export type EntraRosterDecisionRecord = TimedRosterDecisionRecord;
 const timedRosterDecisions: ReadonlySet<string> = new Set(["expected", "excluded", "removed"]);
 export const timedRosterDecisionLabels: Record<TimedRosterDecisionRecord, string> = {
-  expected: "Added to the roster",
-  excluded: "Excluded from the check",
-  removed: "Removed from the roster",
+  get expected() { return translate("addedToTheRoster"); },
+  get excluded() { return translate("excludedFromTheCheck"); },
+  get removed() { return translate("removedFromTheRoster"); },
 };
 export const oktaRosterDecisionLabels = timedRosterDecisionLabels;
 export const statementExported = "applicability_statement_exported";
 export const auditStatementRead = "audit_applicability_statement_read";
 export const checkExceptionEventLabels = new Map([
-  ["check_exception_proposed", "Check exception proposed"],
-  ["check_exception_approved", "Check exception approved"],
-  ["check_exception_rejected", "Check exception rejected"],
-  ["check_exception_withdrawn", "Check exception withdrawn"],
-  ["check_exception_retest_linked", "Verified exception retest linked"],
+  ["check_exception_proposed", () => translate("events.check_exception_proposed")],
+  ["check_exception_approved", () => translate("events.check_exception_approved")],
+  ["check_exception_rejected", () => translate("events.check_exception_rejected")],
+  ["check_exception_withdrawn", () => translate("events.check_exception_withdrawn")],
+  ["check_exception_retest_linked", () => translate("events.check_exception_retest_linked")],
 ]);
 export const riskAcceptanceEventLabels = new Map([
-  ["risk_acceptance_proposed", "Risk acceptance proposed"],
-  ["risk_acceptance_approved", "Risk acceptance approved"],
-  ["risk_acceptance_rejected", "Risk acceptance rejected"],
-  ["risk_acceptance_withdrawn", "Risk acceptance withdrawn"],
+  ["risk_acceptance_proposed", () => translate("events.risk_acceptance_proposed")],
+  ["risk_acceptance_approved", () => translate("events.risk_acceptance_approved")],
+  ["risk_acceptance_rejected", () => translate("events.risk_acceptance_rejected")],
+  ["risk_acceptance_withdrawn", () => translate("events.risk_acceptance_withdrawn")],
 ]);
 /** Risk events that name the risk but no acceptance. */
 export const riskRevisionEventLabels = new Map([
-  ["risk_revised", "Risk revised"],
+  ["risk_revised", () => translate("events.risk_revised")],
 ]);
 /** Risk close and reopen events carrying the risk and the recorded reason. */
 export const riskLifecycleEventLabels = new Map([
-  ["risk_closed", "Risk closed"],
-  ["risk_reopened", "Risk reopened"],
+  ["risk_closed", () => translate("events.risk_closed")],
+  ["risk_reopened", () => translate("events.risk_reopened")],
 ]);
 /** Comment events, which name the record the comment is on. */
 export const recordCommentEventLabels = new Map([
-  ["record_comment_added", "Comment added"],
-  ["record_comment_edited", "Comment edited"],
-  ["record_comment_deleted", "Comment deleted"],
-  ["record_comment_thread_resolved", "Comment thread resolved"],
-  ["record_comment_thread_reopened", "Comment thread reopened"],
+  ["record_comment_added", () => translate("events.record_comment_added")],
+  ["record_comment_edited", () => translate("events.record_comment_edited")],
+  ["record_comment_deleted", () => translate("events.record_comment_deleted")],
+  ["record_comment_thread_resolved", () => translate("events.record_comment_thread_resolved")],
+  ["record_comment_thread_reopened", () => translate("events.record_comment_thread_reopened")],
 ]);
 const recordCommentKinds: ReadonlySet<string> = new Set<RecordKind>([
   "control", "policy", "risk", "evidence_request", "vendor", "test",
 ]);
 export const riskTreatmentItemCancelled = "risk_treatment_item_cancelled";
 export const policyEventLabels = new Map([
-  ["policy_revision_recorded", "Policy revision recorded"],
-  ["policy_approver_added", "Policy approver added"],
-  ["policy_approver_removed", "Policy approver removed"],
-  ["policy_signatory_added", "Policy signatory added"],
-  ["policy_signatory_removed", "Policy signatory removed"],
-  ["policy_approval_recorded", "Policy approval recorded"],
-  ["policy_signature_viewed", "Policy viewed for signing"],
-  ["policy_revision_signed", "Policy revision signed"],
-  ["policy_revision_reviewed", "Policy revision reviewed"],
-  ["policy_revision_published", "Policy revision published"],
-  ["policy_acknowledgement_assigned", "Policy acknowledgement assigned"],
-  ["policy_acknowledged", "Policy acknowledged"],
-  ["policy_distribution_settings_updated", "Policy distribution settings updated"],
-  ["policy_distribution_round_created", "Policy distribution round created"],
-  ["policy_acknowledgement_reassigned", "Policy acknowledgement reassigned"],
-  ["policy_acknowledgement_reminded", "Policy acknowledgement reminder sent"],
-  ["policy_directory_exclusion_recorded", "Policy directory exclusion recorded"],
-  ["policy_control_linked", "Policy linked to a control"],
-  ["policy_control_unlinked", "Policy unlinked from a control"],
-  ["policy_control_link_restored", "Policy link to a control restored"],
-  ["policy_owner_changed", "Policy owner changed"],
+  ["policy_revision_recorded", () => translate("events.policy_revision_recorded")],
+  ["policy_approver_added", () => translate("events.policy_approver_added")],
+  ["policy_approver_removed", () => translate("events.policy_approver_removed")],
+  ["policy_signatory_added", () => translate("events.policy_signatory_added")],
+  ["policy_signatory_removed", () => translate("events.policy_signatory_removed")],
+  ["policy_approval_recorded", () => translate("events.policy_approval_recorded")],
+  ["policy_signature_viewed", () => translate("events.policy_signature_viewed")],
+  ["policy_revision_signed", () => translate("events.policy_revision_signed")],
+  ["policy_revision_reviewed", () => translate("events.policy_revision_reviewed")],
+  ["policy_revision_published", () => translate("events.policy_revision_published")],
+  ["policy_acknowledgement_assigned", () => translate("events.policy_acknowledgement_assigned")],
+  ["policy_acknowledged", () => translate("events.policy_acknowledged")],
+  ["policy_distribution_settings_updated", () => translate("events.policy_distribution_settings_updated")],
+  ["policy_distribution_round_created", () => translate("events.policy_distribution_round_created")],
+  ["policy_acknowledgement_reassigned", () => translate("events.policy_acknowledgement_reassigned")],
+  ["policy_acknowledgement_reminded", () => translate("events.policy_acknowledgement_reminded")],
+  ["policy_directory_exclusion_recorded", () => translate("events.policy_directory_exclusion_recorded")],
+  ["policy_control_linked", () => translate("events.policy_control_linked")],
+  ["policy_control_unlinked", () => translate("events.policy_control_unlinked")],
+  ["policy_control_link_restored", () => translate("events.policy_control_link_restored")],
+  ["policy_owner_changed", () => translate("events.policy_owner_changed")],
 ]);
 
 /** Audit engagement events about pinned policy versions and dated rosters. */
 export const auditPolicyEventLabels = new Map([
-  ["audit_policy_read", "Pinned policy viewed"],
-  ["audit_policy_roster_read", "Pinned policy roster viewed"],
-  ["audit_policy_access_denied", "Audit policy access refused"],
+  ["audit_policy_read", () => translate("events.audit_policy_read")],
+  ["audit_policy_roster_read", () => translate("events.audit_policy_roster_read")],
+  ["audit_policy_access_denied", () => translate("events.audit_policy_access_denied")],
 ]);
 
 export const documentEventLabels = new Map([
-  ["document_uploaded", "Document uploaded"],
-  ["document_downloaded", "Document downloaded"],
-  ["document_access_denied", "Document access refused"],
+  ["document_uploaded", () => translate("events.document_uploaded")],
+  ["document_downloaded", () => translate("events.document_downloaded")],
+  ["document_access_denied", () => translate("events.document_access_denied")],
 ]);
 
 export const trustCenterDocumentEventKinds: ReadonlySet<string> = new Set([
@@ -610,7 +611,7 @@ function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreD
   };
 }
 
-const trustCenterChangedFields: ReadonlySet<string> = new Set(["title", "summary", "version"]);
+const trustCenterChangedFields: ReadonlySet<string> = new Set(["title", "summary", translate("versionLower")]);
 
 function decodeDisclosureAcknowledgement(
   kind: string,
