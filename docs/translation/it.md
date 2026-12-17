@@ -37,6 +37,7 @@ check. Reserve judgments about conformity and certification for the auditor.
 | risk assessment | valutazione del rischio |
 | risk treatment | trattamento del rischio |
 | residual risk | rischio residuo |
+| without residual (risk matrix) | rischio residuo non valutato |
 | finding | rilievo |
 | nonconformity | non conformità |
 | policy | politica |
@@ -88,7 +89,33 @@ check. Reserve judgments about conformity and certification for the auditor.
 | participant | partecipante |
 | member | membro |
 | workspace | area di lavoro |
-| record | record |
+| record | record (noun), registra (action) |
+| roster | elenco |
+| HR roster | elenco del personale |
+| policy roster | elenco delle conferme di presa visione |
+| exception noted | eccezione segnalata |
+| override | deroga (test settings), valore alternativo (configuration value) |
+| offboarding | uscita (person), cessazione del rapporto (vendor) |
+| work email | email di lavoro |
+| training | corso (individual course), formazione (general) |
+| training records | record di formazione |
+| training tool records | record degli strumenti di formazione |
+| completion | completamento |
+| proof | prova |
+| completed / not completed / cancelled / unknown (course) | completato / non completato / annullato / sconosciuto |
+| open / done (task) | aperta / completata |
+| open / done (buttons) | apri / fine |
+| overdue / past due | in ritardo |
+| late (completed checklist) | completata in ritardo |
+| past deadline | termine superato, oltre il termine (in counts) |
+| expired | scaduto |
+| reject / rejected / rejection (review decision) | respingi / respinto / rigetto |
+| decline / declined (access request) | rifiuta / rifiutata |
+| send back / sent back (fix) | restituisci / restituita |
+| muted in scanner | silenziato nello scanner |
+| encrypted / not encrypted (device) | cifrato / non cifrato |
+| restore drill | prova di ripristino |
+| passed / failed (check) | superata / non superata |
 | connector | connettore |
 | connection | connessione |
 | permission | autorizzazione |
@@ -109,6 +136,7 @@ check. Reserve judgments about conformity and certification for the auditor.
 | Trust Center update | aggiornamento del Trust Center |
 | subscription | iscrizione |
 | subscriber | iscritto |
+| subscribe (action) | iscriviti |
 | unsubscribe | annullare l’iscrizione |
 
 Use *policy* for named technical policies such as IAM policies. Distinguish

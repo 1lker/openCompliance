@@ -18,7 +18,40 @@
 | finding | 指摘事項 |
 | nonconformity | 不適合 |
 | policy | 方針（システムの設定は「ポリシー」） |
-| acknowledgement roster | 確認者一覧 |
+| acknowledgement roster | 確認対象者名簿 |
+| acknowledgement | 確認 |
+| roster | 名簿（デバイスはデバイス一覧） |
+| override | 上書き（期限の場合は期限変更） |
+| readiness | 準備状況 |
+| open (action / state) | 開く / 未完了（進行中の案件は進行中） |
+| close / closed | 終了 / 終了済み（画面やダイアログは閉じる） |
+| complete / completed | 完了 / 完了済み（研修は修了） |
+| passed / failed (check) | 合格 / 不合格（操作や実施の失敗は失敗） |
+| revoke / revoked | 取り消し / 取り消し済み（APIトークンは失効させる / 失効済み） |
+| cancel / cancelled | キャンセル / キャンセル済み |
+| delete / deleted | 削除 / 削除済み |
+| remove | 外す（アクセス権や割り当ては解除） |
+| withdraw / withdrawn | 撤回 / 撤回済み（文書の公開は取り下げる） |
+| dismiss / dismissed | 見送る / 見送り済み |
+| reject / rejected | 却下 / 却下済み |
+| decline / declined (access request) | 不承認にする / 不承認 |
+| restore / reopen | 復元 / 再開 |
+| expired | 期限切れ |
+| archive (action) | アーカイブ |
+| retire / retired (policy, rule, scope) | 廃止 / 廃止済み |
+| exercise record | 演習記録 |
+| training tool records | 研修ツールの記録 |
+| training completion | 研修修了 |
+| proof (training) | 証明書類 |
+| past due / not completed (training) | 期限超過 / 未修了 |
+| API-only user | API専用ユーザー |
+| read-only | 読み取り専用 |
+| last approved | 直近の承認 |
+| vendor offboarding | 利用終了 |
+| offboarding | 退職手続き |
+| insufficient evidence | 証拠不足 |
+| deny / denied | 拒否 / 拒否済み |
+| risk acceptance | リスク受容 |
 | public breach notices | 公表されたデータ漏えい情報 |
 | audit | 監査 |
 | audit engagement | 監査案件 |

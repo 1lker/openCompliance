@@ -411,7 +411,13 @@
     "inProgress": "Devam ediyor",
     "ready": "%{{percent}} hazır · Karşılanan gereklilik sayısı: {{met}}/{{total}}",
     "readyDue": "%{{percent}} hazır · Karşılanan gereklilik sayısı: {{met}}/{{total}} · {{due}} gerekliliğin süresi yaklaşıyor",
-    "logoHelp": "Logo, kenar çubuğunda ve herkese açık Güven Merkezi’nde görünür. Logo eklemek isteğe bağlıdır."
+    "logoHelp": "Logo, kenar çubuğunda ve herkese açık Güven Merkezi’nde görünür. Logo eklemek isteğe bağlıdır.",
+    "daysLate_one": "gün gecikti",
+    "daysLate_other": "gün gecikti",
+    "phaseEnds": "{{phase}} bitişi {{date}}",
+    "phaseStarts": "{{phase}} başlangıcı {{date}}",
+    "phaseWasDue": "{{phase}} bitiş tarihi {{date}} idi",
+    "nextPhase": "Sırada: {{phase}}, {{date}} tarihinden itibaren"
   },
   "notifications": {
     "digest": "Özet",
@@ -1601,7 +1607,10 @@
     "accessEndsTitle": "{{title}} denetim erişiminin sonu {{date}}",
     "accessEnds": "Denetim erişiminin sonu {{date}}",
     "next": "Sonraki denetim aşaması: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}"
+    "workspace": "{{workspace}} · {{description}}",
+    "phase": "Aşama",
+    "phaseEnds": "{{phase}} bitişi {{date}}",
+    "phaseEndsTitle": "{{title}}: {{phase}} bitişi {{date}}"
   },
   "roles": {
     "administrator": "Yönetici",

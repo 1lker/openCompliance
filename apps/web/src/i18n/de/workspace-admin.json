@@ -424,8 +424,8 @@
         "requirement_assessment": "Anforderungsbewertung",
         "compliance_assessment": "Compliance-Bewertung",
         "framework": "Regelwerk",
-        "framework_readiness": "Stand des Regelwerks",
-        "control_readiness": "Stand der Maßnahme",
+        "framework_readiness": "Vorbereitungsstand des Regelwerks",
+        "control_readiness": "Vorbereitungsstand der Maßnahme",
         "monitoring_test": "Überwachungstest",
         "audit": "Audit",
         "audit_request": "Auditanfrage",
@@ -673,7 +673,7 @@
     "encryptionLatest": "Festplattenverschlüsselung im letzten Lauf",
     "encrypted": "Verschlüsselt",
     "notEncrypted": "Nicht verschlüsselt",
-    "undecided": "Unentschieden",
+    "undecided": "Nicht entschieden",
     "noComputers": "Im letzten Lauf waren keine Computer im Geltungsbereich.",
     "fleetRule": "Festplattenverschlüsselung auf Computern in Fleet aktiviert",
     "server": "Server",
@@ -1353,7 +1353,7 @@
       "selectAll": "Alle auswählen ({{value}} ausgewählt)"
     },
     "row": {
-      "open": "Offen",
+      "open": "Öffnen",
       "unselect": "Abwählen",
       "selectBulk": "Für Sammelbearbeitung auswählen",
       "detail": "{{title}} · {{detail}}",
@@ -1589,7 +1589,7 @@
         "description": "Nur zugewiesene Nachweisanfragen und Aufgaben."
       },
       "approver": {
-        "label": "Genehmigt von",
+        "label": "Genehmigende Person",
         "description": "Genehmigt Richtlinien, Anbieter, Prüfausnahmen und Risikoakzeptanzen."
       }
     },
@@ -1755,7 +1755,7 @@
       "title": "Arbeit von {{name}} übergeben",
       "active": "{{name}} ist weiterhin aktiv.",
       "keptRole": "{{name}} behält die aktuelle Rolle.",
-      "useGroupFor": "Gruppenverantwortung für {{title}} übernehmen",
+      "useGroupFor": "Für {{title}} die für die Gruppe verantwortliche Person verwenden",
       "chooseFor": "Verantwortliche Person für {{title}} auswählen",
       "newOwner": "Neu verantwortlich für {{title}}",
       "more": "{{items}} weitere",
@@ -1772,7 +1772,7 @@
       "beforeDeactivate": "Vor der Deaktivierung",
       "beforeChange": "Vor dem Rollenwechsel",
       "empty": "Es ist nichts mehr zu übergeben.",
-      "useGroup": "Gruppenverantwortung übernehmen",
+      "useGroup": "Gruppenzuweisung verwenden",
       "choose": "Verantwortliche Person auswählen",
       "reason": "Begründung"
     },
