@@ -11261,6 +11261,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/service-accounts/{account_id}/grants/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeServiceGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/service-accounts/{account_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["revokeServiceAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/session": {
         parameters: {
             query?: never;
@@ -11947,6 +11979,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["patch_user"];
+        trace?: never;
+    };
+    "/api/v1/service-account/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rotateServiceToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/status": {
@@ -13352,10 +13400,7 @@ export interface components {
             actorMemberId?: string | null;
             /** @description The MCP tool an AI assistant called, such as list_controls. */
             aiAssistantTool?: string | null;
-            /**
-             * @description Name of the API token the event is about. A token's use is recorded under the member who
-             *     created it.
-             */
+            /** @description Name of the personal token or service account. */
             apiTokenName?: string | null;
             /** @description Why a request with the API token was refused: expired, revoked or out_of_scope. */
             apiTokenRefusal?: string | null;
@@ -13521,6 +13566,8 @@ export interface components {
             scopeEntryName?: string | null;
             /** @description The written reason recorded with a scope entry first-day correction. */
             scopeFirstDayReason?: string | null;
+            /** @description A grant's target type and identifier, retained after revocation. */
+            serviceGrant?: string | null;
             signInThrottle?: components["schemas"]["ActivitySignInThrottle"] | null;
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
@@ -14069,7 +14116,10 @@ export interface components {
              *     without it.
              */
             controls: components["schemas"]["ApiTokenControl"][];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Original issue time, preserved when a service account rotates.
+             */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
             /**
@@ -14090,6 +14140,8 @@ export interface components {
             /** @description The start of the token's value, which may be shown: `oct_` and its public part. */
             hint: string;
             id: string;
+            /** Format: date-time */
+            lastRotatedAt?: string | null;
             /**
              * Format: date-time
              * @description The latest request the token proved itself on while it was current; null before the first.
@@ -14101,13 +14153,14 @@ export interface components {
             revokedBy: components["schemas"]["PersonRef"] | null;
             /** @description What the token may do, least first. */
             scopes: components["schemas"]["ApiTokenScope"][];
+            serviceAccountId?: string | null;
             state: components["schemas"]["ApiTokenState"];
         };
         /**
          * @description What a token may do. Each token route requires one; a token holds one or more.
          * @enum {string}
          */
-        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim";
+        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token";
         /**
          * @description Whether a token still works, as the server's clock decides it.
          * @enum {string}
@@ -16631,6 +16684,8 @@ export interface components {
             implementedWithoutApproval: boolean;
             /** Format: date-time */
             importedAt: string | null;
+            /** @description Whether at least one eligible member could independently approve this request. */
+            independentApproverAvailable?: boolean | null;
             linkedTicketRef: string | null;
             outcome: components["schemas"]["ChangeOutcome"] | null;
             /** Format: date-time */
@@ -16656,6 +16711,8 @@ export interface components {
             title: string;
             /** Format: date-time */
             updatedAt: string;
+            /** @description Workspace view only. A service account's creator is not independent. */
+            viewerIsIndependent?: boolean | null;
         };
         ChangeRecordDetailResponse: {
             access: components["schemas"]["Member"];
@@ -18480,6 +18537,8 @@ export interface components {
             requestId: string;
             /** @description At least one. */
             scopes: components["schemas"]["ApiTokenScope"][];
+            /** @description Create a workspace service account. Its credential is never reissued on replay. */
+            serviceAccount?: boolean;
         };
         CreateApplicabilityStatement: {
             /** @description Explicit selection of one revision per control. */
@@ -19146,7 +19205,7 @@ export interface components {
             token: components["schemas"]["ApiTokenRow"];
             /**
              * @description The token's value, present once. Repeating the request ID with the same request replaces it
-             *     with a new value while the token has never been used and is not revoked; after that, it is
+             *     with a new value only for unused, unrevoked personal tokens. Otherwise it is
              *     null and the value cannot be shown again.
              */
             value: string | null;
@@ -36759,6 +36818,10 @@ export interface components {
             nextBefore: string | null;
             revisions: components["schemas"]["ControlRevision"][];
         };
+        RevokeServiceGrant: {
+            id: string;
+            kind: components["schemas"]["ServiceGrantKind"];
+        };
         RevokedAiAssistantToken: {
             access: components["schemas"]["Member"];
             token: components["schemas"]["ApiTokenRow"];
@@ -37206,6 +37269,15 @@ export interface components {
             displayName: string;
             memberId: string;
             role: components["schemas"]["Role"];
+        };
+        RotateServiceToken: {
+            /** Format: date */
+            expiresOn: string;
+            /**
+             * @description Optional random UUID v4 or 32 lowercase hex digits. Reuse with the
+             *     original bearer and expiry within five minutes to recover a lost response.
+             */
+            requestId?: string | null;
         };
         RotatedNotificationDestinationSecret: {
             access: components["schemas"]["Member"];
@@ -38158,6 +38230,13 @@ export interface components {
             /** @description The one-time code of the invitation or sign-in link just issued. */
             code: string;
         };
+        ServiceCredential: {
+            /** Format: date */
+            expiresOn: string;
+            value: string;
+        };
+        /** @enum {string} */
+        ServiceGrantKind: "control" | "request" | "rule";
         SetActivation: components["schemas"]["WriteBinding"] & {
             active: boolean;
         };
@@ -44018,7 +44097,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned */
+            /** @description Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; only an unused, unrevoked personal token can receive a new value on replay */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -101878,6 +101957,135 @@ export interface operations {
             };
         };
     };
+    revokeServiceGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevokeServiceGrant"];
+            };
+        };
+        responses: {
+            /** @description Remaining grants */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokedApiToken"];
+                };
+            };
+            /** @description Invalid grant */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Account or grant not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revocation unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    revokeServiceAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                account_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All credentials revoked */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokedApiToken"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Account not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revocation unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     current_session: {
         parameters: {
             query?: never;
@@ -106007,6 +106215,93 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    rotateServiceToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RotateServiceToken"];
+            };
+        };
+        responses: {
+            /** @description Old token revoked. Store this replacement immediately. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceCredential"];
+                };
+            };
+            /** @description Invalid expiry or request ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Invalid or expired credential; or a current api token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Requires rotate_token; or the token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Expiry exceeds deployment limit */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Token rate limit exceeded; or the token made more requests this minute than the server allows; retry-after says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Token rotation unavailable */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
             };
         };
     };

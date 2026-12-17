@@ -1618,7 +1618,7 @@
         },
         "responses": {
           "200": {
-            "description": "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned",
+            "description": "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; only an unused, unrevoked personal token can receive a new value on replay",
             "content": {
               "application/json": {
                 "schema": {
@@ -74276,6 +74276,168 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/service-accounts/{account_id}/grants/revoke": {
+      "post": {
+        "tags": [
+          "api_tokens::service"
+        ],
+        "operationId": "revokeServiceGrant",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeServiceGrant"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Remaining grants",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokedApiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid grant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account or grant not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revocation unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
+    "/api/service-accounts/{account_id}/revoke": {
+      "post": {
+        "tags": [
+          "api_tokens::service"
+        ],
+        "operationId": "revokeServiceAccount",
+        "parameters": [
+          {
+            "name": "account_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "All credentials revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokedApiToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revocation unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/session": {
       "get": {
         "tags": [
@@ -79040,6 +79202,112 @@
           }
         ],
         "x-required-capability": "api_token:scim"
+      }
+    },
+    "/api/v1/service-account/tokens": {
+      "post": {
+        "tags": [
+          "api_tokens::service"
+        ],
+        "operationId": "rotateServiceToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RotateServiceToken"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Old token revoked. Store this replacement immediately.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid expiry or request ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid or expired credential; or a current api token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requires rotate_token; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Expiry exceeds deployment limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Token rate limit exceeded; or the token made more requests this minute than the server allows; retry-after says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Token rotation unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:rotate_token"
       }
     },
     "/api/v1/status": {
@@ -88718,7 +88986,7 @@
               "string",
               "null"
             ],
-            "description": "Name of the API token the event is about. A token's use is recorded under the member who\ncreated it."
+            "description": "Name of the personal token or service account."
           },
           "apiTokenRefusal": {
             "type": [
@@ -89298,6 +89566,13 @@
               "null"
             ],
             "description": "The written reason recorded with a scope entry first-day correction."
+          },
+          "serviceGrant": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A grant's target type and identifier, retained after revocation."
           },
           "signInThrottle": {
             "oneOf": [
@@ -90904,7 +91179,8 @@
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Original issue time, preserved when a service account rotates."
           },
           "createdBy": {
             "$ref": "#/components/schemas/PersonRef"
@@ -90934,6 +91210,13 @@
           },
           "id": {
             "type": "string"
+          },
+          "lastRotatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "lastUsedAt": {
             "type": [
@@ -90970,6 +91253,12 @@
             },
             "description": "What the token may do, least first."
           },
+          "serviceAccountId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "state": {
             "$ref": "#/components/schemas/ApiTokenState"
           }
@@ -90988,7 +91277,8 @@
           "run_connector_check",
           "export_audit_handoff",
           "ai_assistant",
-          "scim"
+          "scim",
+          "rotate_token"
         ]
       },
       "ApiTokenState": {
@@ -99819,6 +100109,13 @@
             ],
             "format": "date-time"
           },
+          "independentApproverAvailable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether at least one eligible member could independently approve this request."
+          },
           "linkedTicketRef": {
             "type": [
               "string",
@@ -99937,6 +100234,13 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "viewerIsIndependent": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Workspace view only. A service account's creator is not independent."
           }
         }
       },
@@ -105559,6 +105863,10 @@
               "$ref": "#/components/schemas/ApiTokenScope"
             },
             "description": "At least one."
+          },
+          "serviceAccount": {
+            "type": "boolean",
+            "description": "Create a workspace service account. Its credential is never reissued on replay."
           }
         },
         "additionalProperties": false
@@ -108089,7 +108397,7 @@
               "string",
               "null"
             ],
-            "description": "The token's value, present once. Repeating the request ID with the same request replaces it\nwith a new value while the token has never been used and is not revoked; after that, it is\nnull and the value cannot be shown again."
+            "description": "The token's value, present once. Repeating the request ID with the same request replaces it\nwith a new value only for unused, unrevoked personal tokens. Otherwise it is\nnull and the value cannot be shown again."
           }
         }
       },
@@ -170997,6 +171305,22 @@
           }
         }
       },
+      "RevokeServiceGrant": {
+        "type": "object",
+        "required": [
+          "kind",
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ServiceGrantKind"
+          }
+        },
+        "additionalProperties": false
+      },
       "RevokedAiAssistantToken": {
         "type": "object",
         "required": [
@@ -172501,6 +172825,26 @@
             "$ref": "#/components/schemas/Role"
           }
         }
+      },
+      "RotateServiceToken": {
+        "type": "object",
+        "required": [
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional random UUID v4 or 32 lowercase hex digits. Reuse with the\noriginal bearer and expiry within five minutes to recover a lost response."
+          }
+        },
+        "additionalProperties": false
       },
       "RotatedNotificationDestinationSecret": {
         "type": "object",
@@ -175798,6 +176142,30 @@
           }
         },
         "additionalProperties": false
+      },
+      "ServiceCredential": {
+        "type": "object",
+        "required": [
+          "value",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "ServiceGrantKind": {
+        "type": "string",
+        "enum": [
+          "control",
+          "request",
+          "rule"
+        ]
       },
       "SetActivation": {
         "allOf": [

@@ -78,10 +78,12 @@ pub enum Scope {
     #[serde(skip)]
     AiAssistantWrite,
     Scim,
+    /// Replace only this service account’s credential.
+    RotateToken,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 11] = [
+pub const SCOPES: [Scope; 12] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
@@ -93,6 +95,7 @@ pub const SCOPES: [Scope; 11] = [
     Scope::AiAssistant,
     Scope::AiAssistantWrite,
     Scope::Scim,
+    Scope::RotateToken,
 ];
 
 impl Scope {
@@ -104,7 +107,7 @@ impl Scope {
             Self::RecordChanges | Self::ExportAuditHandoff => {
                 route_guard::MANAGE_PROGRAM.admits(member)
             }
-            Self::ReadRecords | Self::RunConnectorCheck | Self::Scim => {
+            Self::ReadRecords | Self::RunConnectorCheck | Self::Scim | Self::RotateToken => {
                 route_guard::ADMINISTER.admits(member)
             }
             Self::ReadStatus | Self::PushResults | Self::UploadEvidence => true,
@@ -115,6 +118,7 @@ impl Scope {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Scim => "scim",
+            Self::RotateToken => "rotate_token",
             Self::ReadStatus => "read_status",
             Self::PushResults => "push_results",
             Self::UploadEvidence => "upload_evidence",
@@ -202,6 +206,7 @@ impl Default for Settings {
 
 /// The token settings from the environment. An invalid value stops the server at startup.
 pub fn configure() -> io::Result<Settings> {
+    rotation_key()?;
     configure_from(&setting)
 }
 
@@ -389,13 +394,21 @@ pub struct ApiToken {
     pub workspace_id: String,
     pub id: i64,
     pub name: String,
-    /// The administrator who created the token, who answers for what it does.
-    pub created_by_member_id: String,
-    /// The creator's current membership and presets, read alongside the token.
+    pub service_account_id: Option<i64>,
+    /// The acting principal, distinct from the administrator recorded on a service account.
+    pub actor_id: String,
+    /// The live personal creator or a service principal with its original reach.
     pub creator: Member,
     pub scopes: Vec<Scope>,
     /// Explicit MCP record consent, separate from the legacy comment and task grant.
     pub allows_record_changes: bool,
+}
+
+impl ApiToken {
+    /// Stable owner of object grants, idempotency keys and Activity history.
+    pub fn principal_id(&self) -> i64 {
+        self.service_account_id.unwrap_or(self.id)
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -404,6 +417,7 @@ struct Stored {
     id: i64,
     name: String,
     created_by_member_id: String,
+    service_account_id: Option<i64>,
     scopes: Vec<String>,
     secret_digest: Vec<u8>,
     revoked: bool,
@@ -435,7 +449,8 @@ impl Stored {
             workspace_id: self.workspace_id,
             id: self.id,
             name: self.name,
-            created_by_member_id: self.created_by_member_id,
+            service_account_id: self.service_account_id,
+            actor_id: creator.member_id.clone(),
             creator,
             allows_record_changes: self.allows_record_changes,
         }
@@ -483,7 +498,7 @@ async fn found(
     presented: &Presented<'_>,
     lock: bool,
 ) -> Result<(Stored, Member), AppError> {
-    let read_token = "SELECT workspace_id, id, name, created_by_member_id, scopes, secret_digest,
+    let read_token = "SELECT workspace_id, id, name, created_by_member_id, service_account_id, scopes, secret_digest,
                              allows_record_changes,
                              revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired,
                              COALESCE(secret_expires_at <= statement_timestamp(), false) AS secret_lapsed
@@ -513,6 +528,50 @@ async fn found(
             return Err(invalid_token());
         }
     };
+    if let Some(account) = stored.service_account_id {
+        // Rotation and administrative changes take the workspace lock first.
+        if lock
+            && ADMISSION
+                .try_with(|a| a.scope == Scope::RotateToken)
+                .unwrap_or(false)
+        {
+            crate::access::lock_workspace(connection, &stored.workspace_id)
+                .await
+                .map_err(token_unavailable)?;
+        }
+        let stored = if lock {
+            sqlx::query_as::<_, Stored>(sqlx::AssertSqlSafe(format!("{read_token} FOR SHARE")))
+                .bind(presented.public_id)
+                .fetch_optional(&mut *connection)
+                .await
+                .map_err(token_unavailable)?
+                .filter(|current| {
+                    current.id == stored.id
+                        && current.service_account_id == Some(account)
+                        && current.proves(presented)
+                })
+                .ok_or_else(invalid_token)?
+        } else {
+            stored
+        };
+        if stored.allows_record_changes
+            || stored.scopes.iter().any(|s| {
+                matches!(
+                    Scope::parse(s),
+                    None | Some(Scope::AiAssistant | Scope::AiAssistantWrite | Scope::Scim)
+                )
+            })
+        {
+            return Err(invalid_token());
+        }
+        let actor = sqlx::query_as::<_, Member>(
+            "SELECT workspace_id, 'service:' || id AS member_id, 'operator'::workspace_role AS role,
+                    ARRAY[]::member_preset[] AS presets, NULL::text AS custom_role_name,
+                    capabilities AS custom_grants, name AS display_name
+             FROM service_accounts WHERE workspace_id=$1 AND id=$2")
+            .bind(&stored.workspace_id).bind(account).fetch_one(connection).await.map_err(token_unavailable)?;
+        return Ok((stored, actor));
+    }
     if lock && stored.scopes.iter().any(|s| s == Scope::Scim.as_str()) {
         // Membership administration takes the workspace lock before the creator row.
         crate::access::lock_workspace(connection, &stored.workspace_id)
@@ -561,7 +620,7 @@ async fn found(
         .iter()
         .filter_map(|scope| Scope::parse(scope))
         .collect();
-    if !creator_holds_rights(&creator, &scopes) {
+    if scopes.contains(&Scope::RotateToken) || !creator_holds_rights(&creator, &scopes) {
         tracing::warn!(
             workspace = %stored.workspace_id,
             token = stored.id,
@@ -639,6 +698,7 @@ tokio::task_local! {
 /// What counting a request in the token's current minute found.
 #[derive(sqlx::FromRow)]
 struct Counted {
+    replaced: bool,
     requests: i32,
     /// Seconds until the current minute ends.
     retry_after: i32,
@@ -663,7 +723,7 @@ async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted
              last_used_at = CASE WHEN revoked_at IS NULL AND expires_at > statement_timestamp()
                                  THEN statement_timestamp() ELSE last_used_at END
          WHERE workspace_id = $1 AND id = $2
-         RETURNING window_requests AS requests,
+         RETURNING replaced, window_requests AS requests,
                    GREATEST(1, CEIL(EXTRACT(EPOCH FROM
                        window_started_at + interval '1 minute' - statement_timestamp())))::integer
                        AS retry_after,
@@ -681,7 +741,7 @@ async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted
 async fn record_refusal(connection: &mut PgConnection, token: &ApiToken, lapse: Lapse) {
     tracing::warn!(
         workspace = %token.workspace_id,
-        token = token.id,
+        token = token.principal_id(),
         reason = lapse.recorded(),
         "An API token was refused"
     );
@@ -690,8 +750,8 @@ async fn record_refusal(connection: &mut PgConnection, token: &ApiToken, lapse: 
          VALUES ($1, $2, 'api_token_refused', $3, $4)",
     )
     .bind(&token.workspace_id)
-    .bind(&token.created_by_member_id)
-    .bind(token.id)
+    .bind(&token.actor_id)
+    .bind(token.principal_id())
     .bind(lapse.recorded())
     .execute(connection)
     .await;
@@ -710,7 +770,7 @@ pub(crate) async fn admit(
     headers: &HeaderMap,
     scope: Scope,
     settings: Settings,
-) -> Result<(), AppError> {
+) -> Result<ApiToken, AppError> {
     state.access.require_private_mode()?;
     let presented = presented(headers)?;
     let mut connection = state.pool.acquire().await.map_err(token_unavailable)?;
@@ -724,11 +784,20 @@ pub(crate) async fn admit(
         settings.requests_per_minute
     };
     let within_limit = counted.requests <= limit;
-    if let Some(lapse) = lapse(counted.revoked, counted.expired) {
+    // Only the rotation handler can prove an exact retry from the body.
+    // Ordinary guard() still rejects every revoked credential.
+    let possible_retry = scope == Scope::RotateToken && counted.replaced && !counted.expired;
+    if !possible_retry && let Some(lapse) = lapse(counted.revoked, counted.expired) {
         if within_limit {
             record_refusal(&mut connection, &token, lapse).await;
         }
         return Err(lapse.refusal());
+    }
+    if token.service_account_id.is_some() && counted.requests == limit.saturating_add(1) {
+        // Bound Activity amplification to one rate-limit event per window.
+        event(&mut connection, &token, "service_token_limited")
+            .await
+            .map_err(token_unavailable)?;
     }
     if !within_limit {
         return Err(token_rate_limited(counted.retry_after));
@@ -737,7 +806,7 @@ pub(crate) async fn admit(
         record_refusal(&mut connection, &token, Lapse::OutOfScope).await;
         return Err(Lapse::OutOfScope.refusal());
     }
-    Ok(())
+    Ok(token)
 }
 
 fn undeclared() -> AppError {
@@ -755,6 +824,39 @@ pub async fn guard(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, ApiToken), AppError> {
+    match guarded(state, headers, None).await? {
+        Guarded::Current(tx, token) => Ok((tx, *token)),
+        Guarded::Recovered(_) => Err(undeclared()),
+    }
+}
+
+/// A recovered response never authorizes another write.
+pub enum Guarded {
+    Current(Transaction<'static, Postgres>, Box<ApiToken>),
+    Recovered(String),
+}
+
+/// Rotation alone can replay a committed response. The normal guard and
+/// delegated routes never receive the retired token as a current principal.
+pub async fn guard_rotation(
+    state: &AppState,
+    headers: &HeaderMap,
+    retry: Option<(&str, NaiveDate)>,
+) -> Result<Guarded, AppError> {
+    if !ADMISSION
+        .try_with(|a| a.scope == Scope::RotateToken && a.write)
+        .unwrap_or(false)
+    {
+        return Err(undeclared());
+    }
+    guarded(state, headers, retry).await
+}
+
+async fn guarded(
+    state: &AppState,
+    headers: &HeaderMap,
+    retry: Option<(&str, NaiveDate)>,
+) -> Result<Guarded, AppError> {
     let admission = ADMISSION
         .try_with(|admission| *admission)
         .map_err(|_| undeclared())?;
@@ -763,7 +865,22 @@ pub async fn guard(
     let mut tx = state.pool.begin().await.map_err(token_unavailable)?;
     let (stored, creator) = found(&mut tx, &presented, admission.write).await?;
     let lapse = stored.lapse();
+    let expired = stored.expired;
     let token = stored.token(creator);
+    if let Some((request_id, expires_on)) = retry
+        && lapse == Some(Lapse::Revoked)
+        && !expired
+        && token.scopes.contains(&Scope::RotateToken)
+        && let Some(account) = token.service_account_id
+        && let Some(value) =
+            recover_rotation(&mut tx, &presented, &token, account, request_id, expires_on).await?
+    {
+        event(&mut tx, &token, "service_rotation_replayed")
+            .await
+            .map_err(token_unavailable)?;
+        tx.commit().await.map_err(token_unavailable)?;
+        return Ok(Guarded::Recovered(value));
+    }
     let lapse =
         lapse.or_else(|| (!token.scopes.contains(&admission.scope)).then_some(Lapse::OutOfScope));
     if let Some(lapse) = lapse {
@@ -773,7 +890,102 @@ pub async fn guard(
         }
         return Err(lapse.refusal());
     }
-    Ok((tx, token))
+    Ok(Guarded::Current(tx, Box::new(token)))
+}
+
+// Replicas sharing the encryption secret can recover across restarts. Without
+// a configured secret a retry must reach the same running process.
+fn rotation_key() -> io::Result<&'static hmac::Key> {
+    static KEY: std::sync::OnceLock<io::Result<hmac::Key>> = std::sync::OnceLock::new();
+    KEY.get_or_init(|| {
+        if let Some(secret) = crate::server_secret::configure()? {
+            return Ok(secret.hmac_key(crate::server_secret::HmacPurpose::ServiceRotation));
+        }
+        let mut bytes = [0u8; SECRET_BYTES];
+        getrandom::fill(&mut bytes)
+            .map_err(|_| io::Error::other("Could not initialize rotation recovery"))?;
+        let key = hmac::Key::new(hmac::HMAC_SHA256, &bytes);
+        crate::secret_wipe::wipe_bytes(&mut bytes);
+        Ok(key)
+    })
+    .as_ref()
+    .map_err(|err| io::Error::new(err.kind(), err.to_string()))
+}
+
+// The issuer retains only a random salt and the usual verifier. The caller
+// supplies both the original bearer secret and an independent random nonce.
+// The salt is never returned, even in the administrator's register.
+fn replacement_secret(
+    old: &Presented<'_>,
+    request_id: &str,
+    salt: &str,
+    expires_on: NaiveDate,
+) -> Result<String, AppError> {
+    let server = rotation_key().map_err(|_| AppError::internal(ErrorCode::TokenUnavailable))?;
+    let binding = hmac::sign(server, old.secret.as_bytes());
+    let key = hmac::Key::new(hmac::HMAC_SHA256, binding.as_ref());
+    let message = format!(
+        "open-compliance/service-rotation/v1/{}/{request_id}/{salt}/{expires_on}",
+        old.public_id
+    );
+    Ok(crate::canonical_json::hex_lower(hmac::sign(
+        &key,
+        message.as_bytes(),
+    )))
+}
+
+pub fn mint_recoverable(
+    headers: &HeaderMap,
+    request_id: &str,
+    expires_on: NaiveDate,
+) -> Result<(Minted, String), AppError> {
+    let old = presented(headers)?;
+    let Drawn {
+        public_id,
+        secret: salt,
+        ..
+    } = draw()?;
+    let secret = replacement_secret(&old, request_id, &salt, expires_on)?;
+    Ok((
+        Minted {
+            value: format!("{VALUE_PREFIX}{public_id}_{secret}"),
+            secret_digest: secret_digest(&secret),
+            public_id,
+        },
+        salt,
+    ))
+}
+
+async fn recover_rotation(
+    conn: &mut PgConnection,
+    old: &Presented<'_>,
+    token: &ApiToken,
+    account: i64,
+    request_id: &str,
+    expires_on: NaiveDate,
+) -> Result<Option<String>, AppError> {
+    // found() holds the workspace lock shared by revocation and rotation.
+    let next = sqlx::query_as::<_, (String, Vec<u8>, String)>(
+        "SELECT public_id, secret_digest, rotation_salt FROM api_tokens
+         WHERE workspace_id=$1 AND service_account_id=$2 AND request_id='rotation:' || $3::bigint
+           AND rotation_salt IS NOT NULL AND NOT replaced AND revoked_at IS NULL
+           AND expires_at=($4::date)::timestamp AT TIME ZONE 'UTC'
+           AND expires_at > statement_timestamp()
+           AND created_at > statement_timestamp() - interval '5 minutes'
+         FOR SHARE",
+    )
+    .bind(&token.workspace_id)
+    .bind(account)
+    .bind(token.id)
+    .bind(expires_on)
+    .fetch_optional(conn)
+    .await
+    .map_err(token_unavailable)?;
+    let Some((public_id, verifier, salt)) = next else {
+        return Ok(None);
+    };
+    let secret = replacement_secret(old, request_id, &salt, expires_on)?;
+    Ok(proves(&secret, &verifier).then(|| format!("{VALUE_PREFIX}{public_id}_{secret}")))
 }
 
 /// Refuses a token that holds the route's scope for a record the scope does not name, such as a
@@ -801,9 +1013,9 @@ pub async fn event(
          VALUES ($1, $2, $3, $4)",
     )
     .bind(&token.workspace_id)
-    .bind(&token.created_by_member_id)
+    .bind(&token.actor_id)
     .bind(kind)
-    .bind(token.id)
+    .bind(token.principal_id())
     .execute(connection)
     .await?;
     Ok(())
@@ -851,6 +1063,7 @@ mod tests {
             id: 1,
             name: "n".to_owned(),
             created_by_member_id: "m".to_owned(),
+            service_account_id: None,
             scopes: vec!["read_status".to_owned()],
             secret_digest: digest,
             revoked: false,
