@@ -385,9 +385,9 @@
         "drata": ".tar.gz または .json",
         "ciso_assistant": ".tar.gz"
       },
-      "fileHint": "対応形式：{{extensions}}。PDF、PNG、JPEG、TXT、CSVの証拠ファイルを移行します。",
-      "fileLimit": "対応形式：{{extensions}}。{{fileLimit}}以下のPDF、PNG、JPEG、TXT、CSVの証拠ファイルを移行します。",
-      "archiveLimit": "対応形式：{{extensions}}、上限{{archiveLimit}}。{{fileLimit}}以下のPDF、PNG、JPEG、TXT、CSVの証拠ファイルを移行します。",
+      "fileHint": "対応形式：{{extensions}}。ドキュメント設定で許可された証拠ファイルを移行します。",
+      "fileLimit": "対応形式：{{extensions}}。ドキュメント設定で許可された{{fileLimit}}以下の証拠ファイルを移行します。",
+      "archiveLimit": "対応形式：{{extensions}}、上限{{archiveLimit}}。ドキュメント設定で許可された{{fileLimit}}以下の証拠ファイルを移行します。",
       "period": {
         "all": "全期間",
         "asOf": "{{date}}以前",
@@ -486,7 +486,7 @@
         "evidence_without_revision": "証拠の記録にインポートするファイルの版がありません",
         "evidence_not_imported_for_link": "証拠をインポートできなかったため管理策へのリンクをスキップしました",
         "duplicate_source_record": "アーカイブ内で元の記録が重複しているため先頭の項目を保持しました",
-        "unsupported_file_type": "証拠に使用できない形式です（対応形式：PDF、PNG、JPEG、TXT、CSV）",
+        "unsupported_file_type": "ドキュメント設定で許可されていないファイル形式です",
         "file_too_large": "証拠ファイルのサイズ上限を超えています",
         "empty_file": "ファイルが空です（0バイト）",
         "unsafe_file_name": "ファイル名に使用できない文字が含まれているか、拡張子が一致しません",

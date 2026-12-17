@@ -390,9 +390,9 @@
         "drata": ".tar.gz o .json",
         "ciso_assistant": ".tar.gz"
       },
-      "fileHint": "Se admite {{extensions}}. Se transfieren los archivos de evidencia en PDF, PNG, JPEG, TXT o CSV.",
-      "fileLimit": "Se admite {{extensions}}. Se transfieren los archivos de evidencia de hasta {{fileLimit}} en PDF, PNG, JPEG, TXT o CSV.",
-      "archiveLimit": "Se admite {{extensions}} hasta {{archiveLimit}}. Se transfieren los archivos de evidencia de hasta {{fileLimit}} en PDF, PNG, JPEG, TXT o CSV.",
+      "fileHint": "Formatos aceptados: {{extensions}}. Se transfieren los archivos de evidencia permitidos por la configuración de documentos.",
+      "fileLimit": "Formatos aceptados: {{extensions}}. Se transfieren los archivos de evidencia permitidos de hasta {{fileLimit}}.",
+      "archiveLimit": "Formatos aceptados: {{extensions}} hasta {{archiveLimit}}. Se transfieren los archivos de evidencia permitidos de hasta {{fileLimit}}.",
       "period": {
         "all": "Todas las fechas",
         "asOf": "Hasta el {{date}} inclusive",
@@ -494,7 +494,7 @@
         "evidence_without_revision": "El registro de evidencia no tiene ninguna revisión de archivo que importar",
         "evidence_not_imported_for_link": "No se pudo importar la evidencia y se omitió su enlace al control",
         "duplicate_source_record": "Registro de origen duplicado en el archivo. Se conservó la primera entrada",
-        "unsupported_file_type": "El formato del archivo de evidencia no está permitido (PDF, PNG, JPEG, TXT, CSV)",
+        "unsupported_file_type": "El tipo de archivo no está permitido por la configuración de documentos",
         "file_too_large": "El archivo supera el límite de tamaño de las evidencias",
         "empty_file": "El archivo está vacío (0 bytes)",
         "unsafe_file_name": "El nombre del archivo contiene caracteres no permitidos o la extensión no coincide",

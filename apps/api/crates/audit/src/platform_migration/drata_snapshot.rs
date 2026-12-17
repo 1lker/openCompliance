@@ -1107,7 +1107,7 @@ pub mod test_support {
     ///   unresolved owner email fallback, and unsupported control fields (`customFields`, `topics`).
     /// - Valid `S3_FILE` PDF with backdated `filedAt` governing over `createdAt`, outside-period
     ///   evidence (before `periodFrom` and at half-open `periodUntil`), non-`S3_FILE` (`URL`)
-    ///   artifact, disallowed `.xlsx` file, missing bundled file, and oversized (> 8 MiB) PDF.
+    ///   artifact, invalid `.xlsx` file, missing bundled file, and oversized (> 8 MiB) PDF.
     /// - `BUILDER` policy converted from HTML to plain-text draft + `policy_control_link`, and
     ///   unsupported `UPLOADED` binary-only policy with skipped link.
     /// - `PASSED` and `FAILED` Drata monitoring tests + `isReady: true` flags + `ACTIVE` audit

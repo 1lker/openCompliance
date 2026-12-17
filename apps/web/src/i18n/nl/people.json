@@ -174,7 +174,7 @@
     "proof": "Bewijs",
     "proofHint": "Een schermafbeelding of export uit de beheerconsole van het systeem, maximaal {{size}}. Het bestand wordt opgeslagen als vertrouwelijk bewijsdocument.",
     "proofOptional": "Bewijs (optioneel)",
-    "proofRefused": "Het bestand is geweigerd. Kies een pdf-, afbeeldings-, tekst- of CSV-bestand binnen de groottelimiet.",
+    "proofRefused": "Dit bestandstype of deze bestandsgrootte wordt niet geaccepteerd. Kies een ander bestand.",
     "proofTitle": "Bewijs van uitdiensttreding: {{person}}, {{item}}",
     "proofTooLarge": "Het bestand is groter dan {{size}}."
   },

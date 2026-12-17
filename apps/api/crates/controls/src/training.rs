@@ -1785,7 +1785,7 @@ fn replay_material(
         ("requestId" = String, Query, description = "Idempotency key for this upload"),
         ("fileName" = String, Query, description = "Original file name")
     ),
-    request_body(content = Vec<u8>, description = "The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and leading bytes must match the Content-Type. The server computes the SHA-256.", content_type = "application/octet-stream"),
+    request_body(content = Vec<u8>, description = "The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and contents must match the Content-Type. The server computes the SHA-256.", content_type = "application/octet-stream"),
     responses(
         (status = 200, description = "Original upload for the exact request", body = TrainingMaterialFile),
         (status = 201, description = "File stored; name it as materialFileId when creating or editing a training", body = TrainingMaterialFile),
@@ -1795,7 +1795,7 @@ fn replay_material(
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
         (status = 409, description = "Request ID already belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the document size limit", body = ApiError),
-        (status = 415, description = "File type is not one training material may be, or the file name or leading bytes do not match it", body = ApiError),
+        (status = 415, description = "File type is not one training material may be, or the file name or contents do not match it", body = ApiError),
         (status = 500, description = "File could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )

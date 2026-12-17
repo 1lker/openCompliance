@@ -1620,7 +1620,7 @@ pub(crate) fn plan_with_snapshot(
                 let detail = file_extension(&display_file_name)
                     .map(|ext| format!(".{ext} files are not supported."))
                     .unwrap_or_else(|| {
-                        "File type is outside the allowed evidence formats (PDF, PNG, JPEG, TXT, CSV)".to_owned()
+                        "File type is not allowed by the document settings".to_owned()
                     });
                 push_finding(
                     &mut unsupported_items,
