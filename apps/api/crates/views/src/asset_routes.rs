@@ -714,7 +714,6 @@ pub async fn record(
     headers: HeaderMap,
     payload: Result<Json<RecordRequest>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Detail>), AppError> {
-    state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
     if !valid_id(&payload.request_id) {
@@ -815,7 +814,6 @@ pub async fn update(
     headers: HeaderMap,
     payload: Result<Json<UpdateRequest>, JsonRejection>,
 ) -> Result<Json<Detail>, AppError> {
-    state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let id = asset_id(&id)?;
     let Json(payload) = payload.map_err(|_| errors::invalid())?;
