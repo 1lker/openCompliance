@@ -144,8 +144,16 @@ pub struct ConnectorTraining {
     pub completed_on: Option<NaiveDate>,
 }
 
-/// The most connector training records one person lists.
-const MAX_CONNECTOR_TRAININGS: usize = 20;
+/// Where a training tool's record stands in a person's list: what needs attention comes first.
+const fn attention(status: TrainingStatus) -> u8 {
+    match status {
+        TrainingStatus::PastDue => 0,
+        TrainingStatus::Incomplete => 1,
+        TrainingStatus::Unknown => 2,
+        TrainingStatus::Completed => 3,
+        TrainingStatus::Cancelled => 4,
+    }
+}
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -184,7 +192,9 @@ pub struct RegisterPerson {
     pub excluded_reason: Option<String>,
     pub policies: PersonTaskCounts,
     pub trainings: PersonTaskCounts,
-    /// What connected training tools recorded for them: completed first, then newest, up to 20.
+    /// What connected training tools recorded for them: past due first, then what is not completed,
+    /// then completions, newest first. Empty when another person of the register has the same email,
+    /// because the records could be either person's.
     pub connector_trainings: Vec<ConnectorTraining>,
     pub screening: ScreeningState,
     #[schema(required = true)]
@@ -453,7 +463,11 @@ pub async fn list(
     // Training tools' latest complete collections, by lower-case work email. An incomplete
     // collection holds no records, so it shows nothing rather than a stale completion.
     let mut collected: BTreeMap<String, Vec<ConnectorTraining>> = BTreeMap::new();
-    if rows.iter().any(|row| row.email.is_some()) {
+    let emails: Vec<String> = rows
+        .iter()
+        .filter_map(|row| row.email.as_deref().map(str::to_lowercase))
+        .collect();
+    if !emails.is_empty() {
         let snapshots = training_roster::latest(&mut tx, &member.workspace_id)
             .await
             .map_err(errors::database_unavailable)?;
@@ -471,16 +485,31 @@ pub async fn list(
             }
         }
     }
+    if !collected.is_empty() {
+        let shared: Vec<String> = sqlx::query_scalar(
+            "SELECT lower(email) FROM policy_directory_people
+             WHERE workspace_id = $1 AND lower(email) = ANY($2)
+             GROUP BY lower(email) HAVING count(*) > 1",
+        )
+        .bind(&member.workspace_id)
+        .bind(&emails)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        for email in shared {
+            collected.remove(&email);
+        }
+    }
     let mut connector_trainings = |email: Option<&str>| {
         let mut records = email
             .and_then(|email| collected.remove(&email.to_lowercase()))
             .unwrap_or_default();
         records.sort_by(|a, b| {
-            (b.status == TrainingStatus::Completed, b.completed_on)
-                .cmp(&(a.status == TrainingStatus::Completed, a.completed_on))
+            attention(a.status)
+                .cmp(&attention(b.status))
+                .then_with(|| b.completed_on.cmp(&a.completed_on))
                 .then_with(|| a.content_name.cmp(&b.content_name))
         });
-        records.truncate(MAX_CONNECTOR_TRAININGS);
         records
     };
 
