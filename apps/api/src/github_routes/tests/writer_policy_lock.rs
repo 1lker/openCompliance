@@ -3912,15 +3912,16 @@ async fn start_holding_tls_gitlab(
     let leaf_key = rcgen::KeyPair::generate().unwrap();
     let leaf_cert = leaf_params.signed_by(&leaf_key, &ca_cert, &ca_key).unwrap();
 
-    // rustls 0.23.48 deprecated ServerConfig::builder(); this test keeps the default provider.
-    #[allow(deprecated)]
-    let server_config = rustls::ServerConfig::builder()
-        .with_no_client_auth()
-        .with_single_cert(
-            vec![leaf_cert.der().clone()],
-            rustls::pki_types::PrivateKeyDer::try_from(leaf_key.serialize_der()).unwrap(),
-        )
-        .unwrap();
+    let server_config =
+        rustls::ServerConfig::builder_with_provider(open_compliance_core::tls_provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![leaf_cert.der().clone()],
+                rustls::pki_types::PrivateKeyDer::try_from(leaf_key.serialize_der()).unwrap(),
+            )
+            .unwrap();
     let acceptor = tokio_rustls::TlsAcceptor::from(std::sync::Arc::new(server_config));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

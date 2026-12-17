@@ -3529,7 +3529,9 @@ mod fake_google {
             .unwrap()
             .signed_by(&key, &authority, &authority_key)
             .unwrap();
-        let config = ServerConfig::builder()
+        let config = ServerConfig::builder_with_provider(open_compliance_core::tls_provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
             .with_no_client_auth()
             .with_single_cert(
                 vec![leaf.der().clone()],

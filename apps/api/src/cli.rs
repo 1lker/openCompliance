@@ -25,7 +25,7 @@ use crate::{
 
 /// Runs the command the arguments name, or the server when they name none.
 pub fn run() -> Result<(), Box<dyn Error>> {
-    open_compliance_core::install_tls_provider();
+    open_compliance_core::tls_provider();
     let arguments: Vec<String> = env::args().skip(1).collect();
     // A stamp runs before the async runtime starts, so its process is one thread that holds no
     // more than the program itself when it sets its limits.

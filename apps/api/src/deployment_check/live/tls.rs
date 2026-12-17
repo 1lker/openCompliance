@@ -77,7 +77,11 @@ pub(super) async fn certificate_trusting(
             "APP_ORIGIN is not a valid URL. Set it to the HTTPS address users open.",
         );
     };
-    let config = ClientConfig::builder();
+    let Ok(config) = ClientConfig::builder_with_provider(open_compliance_core::tls_provider())
+        .with_safe_default_protocol_versions()
+    else {
+        return Probe::failed(ProbeId::TlsCertificate, "tls_unavailable", UNREACHABLE);
+    };
     let connector = TlsConnector::from(Arc::new(
         config.with_root_certificates(roots).with_no_client_auth(),
     ));

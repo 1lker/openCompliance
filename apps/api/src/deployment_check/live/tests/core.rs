@@ -242,7 +242,9 @@ async fn tls_endpoint(authority: &Authority, expires_in_days: i64) -> (Server, S
     let leaf = params
         .signed_by(&key, &authority.certificate, &authority.key)
         .unwrap();
-    let config = ServerConfig::builder()
+    let config = ServerConfig::builder_with_provider(open_compliance_core::tls_provider())
+        .with_safe_default_protocol_versions()
+        .unwrap()
         .with_no_client_auth()
         .with_single_cert(
             vec![leaf.der().clone()],
