@@ -1,0 +1,31 @@
+{
+  "title": "Suggestions du site web",
+  "check": "Vérifier le site",
+  "refresh": "Vérifier à nouveau",
+  "start": "Recherchez des informations de sécurité sur {{domain}}. Confirmez chaque réponse avant de l’ajouter au brouillon.",
+  "list": "La vérification de {{domain}} ajoute ce domaine aux signaux publics. Confirmez chaque réponse avant de l’ajouter au brouillon.",
+  "limit": "Retirez un domaine des signaux publics avant d’ajouter {{domain}}.",
+  "failed": "Impossible de vérifier le site. Réessayez plus tard.",
+  "load": "Impossible de charger les suggestions du site.",
+  "none": "Aucun lien ni aucune mention de certification correspondants.",
+  "unavailable": "Aucun résultat disponible pour le site.",
+  "review": "Vérifiez la source, le périmètre du service et la validité avant de confirmer. Les réponses existantes sont conservées.",
+  "confirm": "Confirmer",
+  "confirmAnswer": "Confirmer {{answer}}",
+  "used": "Dans le brouillon",
+  "answered": "Réponse déjà fournie",
+  "source": "Source",
+  "references": "Références du site web",
+  "domainHelp": "Nous recherchons également des informations de sécurité sur le site pour suggérer des réponses au questionnaire.",
+  "kinds": {
+    "security": "Aperçu de la sécurité",
+    "dpa": "Accord de traitement des données",
+    "subprocessors": "Liste des sous-traitants ultérieurs",
+    "iso27001": "ISO/IEC 27001",
+    "iso27701": "ISO/IEC 27701",
+    "iso42001": "ISO/IEC 42001",
+    "soc2_type1": "SOC 2 Type I",
+    "soc2_type2": "SOC 2 Type II",
+    "pci_dss": "PCI DSS"
+  }
+}

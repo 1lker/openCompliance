@@ -30,14 +30,30 @@
     "revision": "Fiche fournisseur, révision {{number}}",
     "loading": "Chargement des analyses des transferts",
     "missing": "Non renseigné dans cette version",
-    "signHint": "Votre nom et la date seront enregistrés avec cette décision."
+    "signHint": "Votre nom et la date seront enregistrés avec cette décision.",
+    "sectionTransfer": "Transfert",
+    "sectionAssessment": "Évaluation",
+    "sectionDecision": "Décision"
   },
   "account": {
     "language": "Langue de l’interface",
     "local": "Ce choix s’applique uniquement à ce navigateur.",
     "temporary": "Ce navigateur n’a pas pu enregistrer votre choix. Il s’applique jusqu’au rechargement de la page.",
     "auto": "Navigateur ({{language}})",
-    "preview": "Format des dates et des nombres"
+    "preview": "Format des dates et des nombres",
+    "scope": "Votre choix s’applique à tous vos appareils.",
+    "automatic": "Auto",
+    "unavailable": "Langue indisponible",
+    "follow": "Utiliser la langue du navigateur",
+    "browser": "Langue du navigateur · {{language}}",
+    "workspace": "Langue par défaut de l’espace de travail · {{language}}",
+    "loading": "Chargement de votre langue",
+    "loadError": "Impossible de charger votre langue",
+    "refreshError": "Impossible d’actualiser votre langue",
+    "retry": "Réessayer",
+    "saved": "Langue enregistrée dans votre compte",
+    "saveError": "Impossible d’enregistrer votre langue. Réessayez.",
+    "changed": "Langue du compte modifiée"
   },
   "scopeReturn": {
     "action": "Réintégrer au périmètre",
@@ -48,7 +64,8 @@
     "reasonHint": "Expliquez pourquoi cette entrée réintègre le périmètre.",
     "reasonError": "Indiquez un motif.",
     "length": "Limitez-vous à {{limit}} caractères.",
-    "saved": "Nouvelle période enregistrée pour {{name}}."
+    "saved": "Nouvelle période enregistrée pour {{name}}.",
+    "descriptionTitle": "Description"
   },
   "setupCheck": {
     "result": "Vérifications du serveur et des connecteurs",
@@ -61,7 +78,7 @@
     "engagements": "Connectez-vous pour consulter les missions d’audit",
     "findings": "Connectez-vous pour consulter les constats externes",
     "internal-audits": "Connectez-vous pour consulter les audits internes",
-    "access-reviews": "Connectez-vous pour consulter les examens des accès",
+    "access-reviews": "Connectez-vous pour consulter les revues des accès",
     "questionnaires": "Connectez-vous pour consulter les questionnaires de sécurité",
     "controls": "Connectez-vous pour voir les mesures",
     "program-scope": "Connectez-vous pour consulter le périmètre du programme",
@@ -76,7 +93,7 @@
     "policies": "Connectez-vous pour consulter les politiques",
     "assigned-policies": "Connectez-vous pour consulter les politiques qui vous sont attribuées",
     "members": "Connectez-vous pour gérer les membres",
-    "api-tokens": "Connectez-vous pour gérer les jetons d’API",
+    "api-tokens": "Connectez-vous pour gérer les jetons API",
     "ai-assistants": "Connectez-vous pour connecter un assistant IA",
     "my-work": "Connectez-vous pour voir votre travail",
     "inbox": "Connectez-vous pour consulter votre boîte de réception",
@@ -136,13 +153,14 @@
     "trust-center": "Connectez-vous pour gérer le Trust Center",
     "github": "Connectez-vous pour voir la connexion GitHub",
     "processing-activities": "Connectez-vous pour consulter les activités de traitement",
-    "data-subject-requests": "Connectez-vous pour consulter les demandes des personnes concernées",
+    "data-subject-requests": "Connectez-vous pour consulter les demandes d’exercice des droits",
     "vulnerabilities": "Connectez-vous pour consulter les vulnérabilités",
     "settings": "Connectez-vous pour gérer les paramètres",
-    "privacy": "Connectez-vous pour consulter la rubrique Confidentialité",
+    "privacy": "Connectez-vous pour consulter la rubrique Vie privée",
     "audits": "Connectez-vous pour consulter les audits",
     "governance": "Connectez-vous pour gérer les fiches de gouvernance",
-    "cookie-banner": "Connectez-vous pour gérer les cookies"
+    "cookie-banner": "Connectez-vous pour gérer les cookies",
+    "scim": "Connectez-vous pour gérer le provisionnement SCIM"
   },
   "signIn": {
     "loading": "Chargement des options de connexion",
@@ -177,7 +195,11 @@
     "hour_many": "{{value}} heures",
     "day_one": "{{value}} jour",
     "day_other": "{{value}} jours",
-    "day_many": "{{value}} jours"
+    "day_many": "{{value}} jours",
+    "workAccount": "Compte professionnel",
+    "continueSaml": "Continuer avec SAML",
+    "samlFailed": "Impossible de lancer l’authentification SAML.",
+    "samlRetry": "Vérifiez votre espace de travail auprès d’un administrateur et réessayez."
   },
   "example": {
     "title": "Espace de démonstration",
@@ -189,7 +211,7 @@
       "operator": "Gère le programme de conformité, les approbations, les membres et les paramètres de l’espace de travail.",
       "reviewer": "Examine les preuves dans le cadre d’une mission d’audit et en assure le suivi.",
       "tester": "Consigne les constats d’un test externe.",
-      "participant": "Lit une politique qui lui est attribuée et en accuse réception."
+      "participant": "Lit une politique qui lui est attribuée et en confirme la lecture."
     },
     "role": {
       "operator": "Opérateur",
@@ -256,12 +278,13 @@
       "audits": "Audits",
       "notifications": "Notifications",
       "evidence-retention": "Conservation des preuves",
-      "api-tokens": "Jetons d’API",
+      "api-tokens": "Jetons API",
       "ai-assistants": "Assistants IA",
       "company-profile": "Profil de l’entreprise",
       "account": "Compte",
       "import": "Importation",
-      "activity": "Journal d’activité"
+      "activity": "Journal d’activité",
+      "scim": "Provisionnement SCIM"
     }
   },
   "awsInventory": {
@@ -349,7 +372,9 @@
     "emptyList": "Ajoutez d’abord un risque dans la rubrique Risques.",
     "noMatch": "Aucun risque correspondant.",
     "moreMatch": "Précisez le titre du risque pour affiner la recherche.",
-    "loadFailed": "Impossible de charger les risques."
+    "loadFailed": "Impossible de charger les risques.",
+    "basics": "Informations générales",
+    "ownershipAndLinks": "Responsable et liens"
   },
   "cookies": {
     "publicationEvent": "Bandeau de cookies publié",
@@ -441,5 +466,134 @@
     "choicesError": "Impossible de charger les missions.",
     "period": "Période d’audit",
     "status": "Statut"
+  },
+  "taskSync": {
+    "linear_sync": "Mise à jour depuis Linear",
+    "asana_sync": "Mise à jour depuis Asana",
+    "linear_conflict": "Conflit de synchronisation avec Linear",
+    "asana_conflict": "Conflit de synchronisation avec Asana",
+    "slack_conflict": "Conflit de synchronisation avec Slack",
+    "slack_completed": "Tâche terminée dans Slack",
+    "slack_acknowledged": "Lecture de la politique confirmée dans Slack",
+    "task": "Tâche",
+    "action": "Action corrective",
+    "policy": "Attribution de politique",
+    "identity": "Association de comptes"
+  },
+  "myWork": {
+    "vendorAgreementRenewal": "Renouvellement du contrat fournisseur"
+  },
+  "automation": {
+    "scopes": "Sélectionnez uniquement les accès nécessaires au script. Jusqu’à {{count}} requêtes par minute. Le jeton ne s’affiche qu’une fois.",
+    "read_records": {
+      "label": "Lire les fiches",
+      "description": "Lister et ouvrir les fiches accessibles, y compris les preuves des résultats de vérification."
+    },
+    "create_evidence": {
+      "label": "Créer des preuves",
+      "description": "Ajouter des références documentaires aux mesures que vous pouvez modifier."
+    },
+    "run_connector_check": {
+      "label": "Lancer les vérifications des connecteurs",
+      "description": "Lancer les vérifications sur les connexions configurées. La lecture des résultats nécessite un droit distinct."
+    },
+    "export_audit_handoff": {
+      "label": "Exporter les dossiers d’audit",
+      "description": "Télécharger les archives signées contenant les preuves et documents sélectionnés."
+    },
+    "events": {
+      "api_token_records_read": "Fiches demandées avec un jeton API",
+      "api_token_evidence_requested": "Dépôt de preuve demandé avec un jeton API",
+      "api_token_connector_requested": "Exécution de connecteur demandée avec un jeton API",
+      "api_token_handoff_requested": "Dossier d’audit demandé avec un jeton API"
+    }
+  },
+  "trustCenter": {
+    "publishChanged": "Une nouvelle version a été ajoutée pendant la vérification du PDF. Examinez-la et réessayez.",
+    "publishMemory": "La mémoire du serveur est insuffisante pour ajouter un filigrane à ce PDF. Réessayez plus tard."
+  },
+  "workspaceLanguage": {
+    "label": "Langue par défaut",
+    "hint": "Utilisée en mode Auto si la langue du navigateur est indisponible.",
+    "part": "langue par défaut",
+    "loading": "Chargement de la langue par défaut",
+    "unavailable": "Indisponible",
+    "loadError": "Impossible de charger la langue par défaut",
+    "refreshError": "Impossible d’actualiser la langue par défaut",
+    "saved": "Langue par défaut enregistrée",
+    "saveError": "Impossible d’enregistrer la langue par défaut. Réessayez.",
+    "changed": "Langue de l’espace de travail modifiée"
+  },
+  "saml": {
+    "urlPlaceholder": "https://idp.example.com/metadata",
+    "domainsPlaceholder": "example.com, example.org",
+    "title": "Authentification unique SAML",
+    "connect": "Connectez votre fournisseur d’identité et imposez le SSO pour certains domaines de messagerie.",
+    "testRequired": "Testez la connexion pour activer l’authentification SAML.",
+    "requiredFor": "Obligatoire pour {{domains}}",
+    "availableFor": "Disponible pour {{domains}}",
+    "loading": "Chargement de SAML",
+    "retry": "Réessayer avec SAML",
+    "manage": "Gérer SAML",
+    "setup": "Configurer SAML",
+    "actions": "Actions SAML",
+    "test": "Tester la connexion",
+    "testFailed": "Impossible de lancer le test",
+    "testRetry": "Vérifiez les paramètres du fournisseur d’identité et réessayez.",
+    "delete": "Supprimer la connexion",
+    "deleteTitle": "Supprimer la connexion SAML ?",
+    "deleteWarning": "Cette action ferme toutes les sessions SAML, annule les connexions en attente et lève l’obligation d’utiliser SAML pour les domaines concernés. Les membres peuvent utiliser la méthode de connexion existante du serveur.",
+    "deleteFailed": "Impossible de supprimer la connexion. Rechargez les paramètres et réessayez.",
+    "deleted": "Connexion SAML supprimée",
+    "fileTooLarge": "Choisissez un fichier XML de moins de 192 Ko.",
+    "httpsRequired": "Utilisez une URL HTTPS pour les métadonnées.",
+    "metadataRequired": "Saisissez une URL de métadonnées ou choisissez un fichier XML.",
+    "distinctAttributes": "Saisissez deux noms d’attributs distincts.",
+    "invalidDomains": "Saisissez des domaines de messagerie tels que example.com.",
+    "chooseAdmin": "Choisissez un administrateur.",
+    "optionalFirst": "Rendez la connexion SAML facultative pour enregistrer et tester cette configuration.",
+    "enforcementSaved": "SAML obligatoire pour les domaines sélectionnés",
+    "saved": "Connexion SAML enregistrée",
+    "connection": "Connexion SAML",
+    "identityAccess": "Identité et accès",
+    "continue": "Continuer",
+    "save": "Enregistrer les paramètres",
+    "cancel": "Annuler",
+    "saveFailed": "Impossible d’enregistrer la configuration SAML. Vérifiez les métadonnées, les domaines et les droits de connexion de l’administrateur, puis réessayez.",
+    "serviceProvider": "Fournisseur de services",
+    "entityId": "ID d’entité",
+    "copyEntity": "ID d’entité",
+    "acs": "URL du service de consommation d’assertions (ACS)",
+    "copyAcs": "URL ACS",
+    "providerHint": "Utilisez ces valeurs chez votre fournisseur d’identité. Exigez des assertions signées et la liaison HTTP POST.",
+    "provider": "Fournisseur d’identité",
+    "issuer": "Émetteur actuel",
+    "copyIssuer": "émetteur",
+    "source": "Source des métadonnées",
+    "url": "URL des métadonnées",
+    "upload": "Importer un fichier XML",
+    "replacement": "Nouvelle URL des métadonnées",
+    "importOnce": "Import unique à l’enregistrement.",
+    "xml": "Métadonnées XML",
+    "xmlHint": "Un fournisseur d’identité, 192 Ko maximum.",
+    "mapping": "Correspondance des attributs",
+    "email": "Attribut d’adresse e-mail",
+    "name": "Attribut de nom",
+    "matching": "L’adresse e-mail doit correspondre à un seul membre actif de l’espace de travail. La connexion ne crée jamais de compte.",
+    "policy": "Politique de connexion",
+    "domains": "Domaines de messagerie",
+    "domainsHint": "Séparez les domaines exacts par des virgules.",
+    "recoveryAdmin": "Administrateur de secours",
+    "unnamed": "Administrateur sans nom",
+    "recoveryHint": "Si cet administrateur se connecte sans passer par SAML alors que ce mode est obligatoire, le journal d’activité consigne l’événement et les autres administrateurs reçoivent une alerte dans leur boîte de réception.",
+    "allowLaunch": "Autoriser la connexion depuis le fournisseur d’identité",
+    "launchHint": "Les membres peuvent ouvrir cet espace de travail depuis leur fournisseur et confirmer leur compte ici.",
+    "signIn": "Authentification SAML",
+    "optional": "Facultative",
+    "required": "Obligatoire",
+    "testFirst": "Enregistrez puis testez avec votre compte avant d’imposer SAML.",
+    "enforcedWarning": "Les membres de ces domaines doivent utiliser SAML. Sans adresse e-mail de contact, seuls les membres désignés pour la récupération peuvent se connecter.",
+    "recoveryEvent": "Connexion via l’accès de secours",
+    "settingsEvent": "Paramètres SAML modifiés"
   }
 }
