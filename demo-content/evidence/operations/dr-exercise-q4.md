@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Disaster recovery tabletop Q4 2026
 
+**Status:** Synthetic example\
+**Snapshot:** 2026-12-17
+
 **Exercise:** DR-26-02\
 **Date:** 2026-12-03\
 **Facilitator:** ilker\
@@ -25,6 +28,6 @@ The public example host is unavailable. The team must identify the latest synthe
 
 ## Actions
 
-OPS-26-008 remains open. A later combined restore test is needed to measure recovery time and verify the full sequence.
+OPS-26-008 remains open and is due 2026-12-22. A combined restore test is scheduled for 2027-01-15 to measure recovery time and verify the full sequence.
 
 Synthetic example

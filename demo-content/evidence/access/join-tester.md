@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Penetration tester access checklist
 
+**Status:** Synthetic example\
+**Snapshot:** 2026-12-17
+
 **Record:** ACC-26-012\
 **Owner:** ilker\
 **Recorded:** 2026-10-15
@@ -20,6 +23,6 @@ author: Open Compliance
 
 ## Follow-up
 
-Caner checks the shared material before it is made available. This checklist concerns engagement access; it does not change the example workspace roster.
+The assessment-specific grant was closed on 2026-11-12; see the tester engagement closeout.
 
 Synthetic example

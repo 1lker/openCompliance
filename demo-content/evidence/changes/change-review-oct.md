@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Change record October release review
 
+**Status:** Synthetic example\
+**Snapshot:** 2026-12-17
+
 **Change:** CHG-26-031\
 **Recorded:** 2026-10-16\
 **Requested by:** Caner\
@@ -16,10 +19,10 @@ Updated the release image dependency set.
 
 ## Review and verification
 
-Independent review recorded before merge; image scan follow-up SEC-26-021 remains open.
+Independent review was recorded before merge. The image scan was scheduled as a separate post-release check.
 
 ## Backout
 
-If verification fails, restore the previous reviewed configuration or revision and record the outcome with the change.
+If the image fails verification, redeploy the previous reviewed image and record the result.
 
 Synthetic example

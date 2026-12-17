@@ -1,3 +1,5 @@
+Status: Synthetic example
+Snapshot: 2026-12-17
 service,account,access,decision,reviewed_on,reviewer,basis
 Repository,ilker,maintainer,retain,2026-07-08,ilker,Release and project maintenance
 Repository,Caner,contributor,retain,2026-07-08,ilker,Code contribution and review

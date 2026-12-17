@@ -160,7 +160,7 @@
     },
     {
       "key": "access-registry-q4-status",
-      "title": "Package registry Q4 review status",
+      "title": "Package registry Q4 supporting evidence tracker",
       "source": "evidence/access/access-registry-q4-status.csv",
       "output": "access-registry-q4-status.xlsx",
       "render": "xlsx",

@@ -5,6 +5,9 @@ author: Open Compliance
 
 # External auditor evidence access checklist
 
+**Status:** Synthetic example\
+**Snapshot:** 2026-12-17
+
 **Record:** ACC-26-011\
 **Owner:** ilker\
 **Recorded:** 2026-10-12
@@ -20,6 +23,6 @@ author: Open Compliance
 
 ## Follow-up
 
-Caner checks the shared material before it is made available. This checklist concerns engagement access; it does not change the example workspace roster.
+The evidence-sharing grant was closed on 2026-11-06; see the auditor engagement closeout.
 
 Synthetic example

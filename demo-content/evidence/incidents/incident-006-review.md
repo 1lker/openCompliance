@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Incident INC-26-006 post-incident review
 
+**Status:** Synthetic example\
+**Snapshot:** 2026-12-17
+
 **Incident:** INC-26-006\
 **Date:** 2026-11-30\
 **Owner:** ilker\

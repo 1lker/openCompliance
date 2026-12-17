@@ -5,6 +5,9 @@ author: Open Compliance
 
 # November evidence volume restore test
 
+**Status:** Synthetic example\
+**Snapshot:** 2026-12-17
+
 **Record:** REST-26-05\
 **Date:** 2026-11-19\
 **Owner:** ilker\
@@ -12,7 +15,7 @@ author: Open Compliance
 
 ## Scope and method
 
-Evidence volume to an isolated test copy. The team selected a dated synthetic backup, restored it separately and compared the restored sample with the source inventory.
+The team copied a dated evidence-volume backup to an isolated test environment and compared sample file digests with the source inventory.
 
 ## Result
 
@@ -20,6 +23,6 @@ Sample file digests matched; test copy removed after review. This result covers 
 
 | Follow-up | Owner | Status |
 |---|---|---|
-| The recovery sequence still needs the OPS-26-008 runbook update. | ilker | Open |
+| The recovery sequence needs the OPS-26-008 runbook update and exercise, due 2026-12-22. | ilker | Open |
 
 Synthetic example

@@ -5,6 +5,9 @@ author: Open Compliance
 
 # External auditor engagement closeout
 
+**Status:** Synthetic example\
+**Snapshot:** 2026-12-17
+
 **Owner:** ilker\
 **Recorded:** 2026-11-06
 
@@ -17,6 +20,6 @@ author: Open Compliance
 | Cloud or repository access | No grant had been issued for the engagement |
 | Retained material | ilker requested deletion of local working copies |
 
-The example role remains in the workspace roster for demonstration. This record closes the engagement-specific sharing only.
+The auditor remains available in the example role switch; this closeout applies to the engagement grant.
 
 Synthetic example

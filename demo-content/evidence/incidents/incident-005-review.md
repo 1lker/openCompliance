@@ -5,6 +5,9 @@ author: Open Compliance
 
 # Incident INC-26-005 post-incident review
 
+**Status:** Synthetic example\
+**Snapshot:** 2026-12-17
+
 **Incident:** INC-26-005\
 **Date:** 2026-11-03\
 **Owner:** ilker\
@@ -24,6 +27,6 @@ An image update was delayed when a dependency scan needed manual triage. The pre
 
 ## Follow-up
 
-Caner will document the scan-triage handoff under SEC-26-023 by 2026-12-11. The action remains open in this record. No conclusion is drawn about systems outside the example.
+SEC-26-023: Caner was to document the scan-triage handoff by 2026-12-11. The action is overdue as of the snapshot. The review covers only the example service.
 
 Synthetic example

@@ -1,4 +1,6 @@
+Status: Synthetic example
+Snapshot: 2026-12-17
 scope,population,decision,reviewed_on,reviewer,follow_up,status
-Package registry,Membership export,pending,,ilker,SEC-26-014: Caner to provide export,Open
-Package registry,Publisher grants,not assessed,,ilker,Decisions depend on membership export,Open
+Package registry,Known maintainers,retain publisher,2026-10-06,ilker,SEC-26-014: ilker to attach export supplied by Caner by 2026-12-18,Open
+Package registry,Membership export,not yet attached,2026-10-06,ilker,Reconcile any additional grants when the export arrives,Open
 Synthetic example
