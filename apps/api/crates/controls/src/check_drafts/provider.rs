@@ -10,6 +10,9 @@ const MODEL_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL";
 const TOKEN_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL_TOKEN";
 const TIMEOUT_VARIABLE: &str = "OPEN_COMPLIANCE_DRAFT_MODEL_TIMEOUT_SECONDS";
 
+// The bundled HTTPS proxy waits 60 seconds for a check draft response.
+const MAX_TIMEOUT_SECONDS: u64 = 60;
+
 /// Answers a prompt in tests without a network.
 #[cfg(any(test, feature = "test-support"))]
 pub(crate) type FakeResponder =
@@ -136,12 +139,17 @@ fn request_timeout(value: Option<&str>) -> Result<Duration, ConfigurationError> 
     let Some(value) = value else {
         return Ok(REQUEST_TIMEOUT);
     };
-    value
+    let seconds = value
         .parse::<u64>()
         .ok()
         .filter(|seconds| *seconds > 0)
-        .map(Duration::from_secs)
-        .ok_or(ConfigurationError)
+        .ok_or(ConfigurationError)?;
+    if seconds > MAX_TIMEOUT_SECONDS {
+        tracing::warn!(
+            "Capping {TIMEOUT_VARIABLE} at {MAX_TIMEOUT_SECONDS} seconds for the HTTPS proxy"
+        );
+    }
+    Ok(Duration::from_secs(seconds.min(MAX_TIMEOUT_SECONDS)))
 }
 
 impl HttpProvider {
@@ -316,6 +324,12 @@ mod tests {
             request_timeout(Some("45")).unwrap(),
             Duration::from_secs(45)
         );
+        for value in ["60", "61", "180"] {
+            assert_eq!(
+                request_timeout(Some(value)).unwrap(),
+                Duration::from_secs(60)
+            );
+        }
         for value in ["", "0", "-5", "1.5", "ten", " 30"] {
             assert!(request_timeout(Some(value)).is_err(), "{value:?}");
         }
