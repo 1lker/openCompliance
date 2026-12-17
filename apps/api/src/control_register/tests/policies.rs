@@ -663,6 +663,59 @@ async fn named_policy_votes_and_signatures_gate_publication() {
         let mut last = sign;
         last["memberId"] = json!("b");
         last["fullName"] = json!("Bob");
+        let request_id: i64 = request.as_str().unwrap().parse().unwrap();
+        let lock_request =
+            "SELECT id FROM signing_requests WHERE workspace_id=$1 AND id=$2 FOR UPDATE NOWAIT";
+        // While the renderer is busy neither pass holds its row lock. A timed-out
+        // final signature can be retried without leaving a partial confirmation.
+        let slots = open_compliance_controls::pdf_process::hold_every_stamp_slot().await;
+        let signing = tokio::spawn({
+            let (app, path, cookie, input) = (app.clone(), path.clone(), b.clone(), last.clone());
+            async move { call(&app, &path, Some(&cookie), Some(input)).await }
+        });
+        let creating = tokio::spawn({
+            let (app, cookie, input) = (app.clone(), writer.clone(), new.clone());
+            async move {
+                call(
+                    &app,
+                    "/api/signature-requests/new",
+                    Some(&cookie),
+                    Some(input),
+                )
+                .await
+            }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        assert!(!signing.is_finished() && !creating.is_finished());
+        sqlx::query(lock_request)
+            .bind(&ws)
+            .bind(request_id)
+            .fetch_one(&pool)
+            .await
+            .expect("request unlocked during sealing");
+        sqlx::query(
+            "SELECT id FROM program_policies WHERE workspace_id=$1 AND id=$2 FOR UPDATE NOWAIT",
+        )
+        .bind(&ws)
+        .bind(id.parse::<i64>().unwrap())
+        .fetch_one(&pool)
+        .await
+        .expect("policy unlocked during source check");
+        assert_eq!(signing.await.unwrap().0, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(creating.await.unwrap().0, StatusCode::SERVICE_UNAVAILABLE);
+        drop(slots);
+        assert_eq!(
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM signing_confirmations WHERE workspace_id=$1 AND request_id=$2"
+            )
+            .bind(&ws)
+            .bind(request_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap(),
+            1
+        );
+
         assert_eq!(
             call(&app, &path, Some(&b), Some(last)).await,
             (StatusCode::OK, json!("completed"))
@@ -672,9 +725,43 @@ async fn named_policy_votes_and_signatures_gate_publication() {
             .execute(&pool)
             .await
             .unwrap();
+        // A completed download must finish even with every PDF worker occupied.
+        let slots = open_compliance_controls::pdf_process::hold_every_stamp_slot().await;
+        let waiting = tokio::spawn({
+            let (app, url, cookie) = (app.clone(), format!("{path}/signed"), signer.clone());
+            async move {
+                app.oneshot(
+                    Request::get(url)
+                        .header(header::COOKIE, cookie)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+            }
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        sqlx::query(lock_request)
+            .bind(&ws)
+            .bind(request_id)
+            .fetch_one(&pool)
+            .await
+            .expect("no request lock during download");
+        let download =
+            tokio::time::timeout(open_compliance_controls::pdf_process::STAMP_TIME, waiting)
+                .await
+                .expect("signed download must not wait for a slot")
+                .unwrap();
+        assert_eq!(download.status(), StatusCode::OK);
+        let downloaded = to_bytes(download.into_body(), usize::MAX).await.unwrap();
         let proof = format!("{path}/proof");
         let (status, receipt) = call(&app, &proof, Some(&signer), None).await;
         assert_eq!(status, StatusCode::OK);
+        drop(slots);
+        assert_eq!(
+            receipt["sha256"],
+            crate::evidence_store::sha256(&downloaded)
+        );
         // Deleting an unrelated attachment with identical content must preserve
         // both immutable references, even after the signing key is retired.
         for digest in [hash.as_str().unwrap(), receipt["sha256"].as_str().unwrap()] {

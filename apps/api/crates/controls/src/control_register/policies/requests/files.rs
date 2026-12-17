@@ -157,15 +157,7 @@ pub const PDF_COMMAND: &str = "signature-pdf";
 enum Job {
     Prepare,
     CheckSource,
-    Seal {
-        certificate: String,
-    },
-    Verify {
-        file_hash: String,
-        key_id: String,
-        public_key: Vec<u8>,
-        signature: Vec<u8>,
-    },
+    Seal { certificate: String },
 }
 
 /// CLI entry only. The shared command installs limits before reading any input.
@@ -184,13 +176,6 @@ fn process(pdf: &[u8], metadata: &str) -> Result<Vec<u8>, Unstampable> {
                 .map_err(|_| Unstampable::Unreadable)?;
             append(pdf, &cert)
         }
-        Job::Verify {
-            file_hash,
-            key_id,
-            public_key,
-            signature,
-        } => super::seal::verify(pdf, &file_hash, &key_id, &public_key, &signature)
-            .map(|()| pdf.to_vec()),
     }
     .map_err(|_| Unstampable::Unreadable)?;
     if result.len() > open_compliance_core::evidence_store::MAX_OBJECT_BYTES {
@@ -199,39 +184,45 @@ fn process(pdf: &[u8], metadata: &str) -> Result<Vec<u8>, Unstampable> {
     Ok(result)
 }
 
-async fn run(job: Job, bytes: Vec<u8>) -> Result<Vec<u8>, Unstampable> {
-    let metadata = serde_json::to_string(&job).map_err(|_| Unstampable::Unreadable)?;
+async fn run(job: Job, bytes: Vec<u8>) -> Result<Vec<u8>, AppError> {
+    let metadata = serde_json::to_string(&job).map_err(|_| unavailable())?;
     if metadata.len() > open_compliance_core::evidence_store::MAX_OBJECT_BYTES {
-        return Err(Unstampable::TooLarge);
+        return Err(unavailable());
     }
-    let permit = pdf_process::reserve().await;
+    // Use the same time budget for admission as for the command itself.
+    let permit = tokio::time::timeout(pdf_process::STAMP_TIME, pdf_process::reserve())
+        .await
+        .map_err(|_| unavailable())?;
     // Keep the slot through child exit, even if the request has gone away.
     let result = tokio::spawn(async move {
         let _slot = permit;
         pdf_process::run(PDF_COMMAND, &metadata, &bytes).await
     })
     .await
-    .map_err(|_| Unstampable::Unreadable)??;
+    .map_err(|_| unavailable())?
+    .map_err(|error| match (job, error) {
+        (
+            Job::Prepare,
+            Unstampable::Unreadable | Unstampable::TooLarge | Unstampable::Encrypted,
+        ) => invalid(),
+        _ => unavailable(),
+    })?;
     pdf_guard::check_header(
         &result,
         open_compliance_core::evidence_store::MAX_OBJECT_BYTES,
-    )?;
+    )
+    .map_err(|_| unavailable())?;
     Ok(result)
 }
 
 pub(super) async fn prepare(bytes: Vec<u8>) -> Result<Vec<u8>, AppError> {
     pdf_guard::check_static(&bytes, MAX_SOURCE).map_err(|_| invalid())?;
-    run(Job::Prepare, bytes).await.map_err(|error| match error {
-        Unstampable::InsufficientMemory => unavailable(),
-        _ => invalid(),
-    })
+    run(Job::Prepare, bytes).await
 }
 
 pub(super) async fn check_source(bytes: Vec<u8>) -> Result<Vec<u8>, AppError> {
     pdf_guard::check_static(&bytes, MAX_SOURCE).map_err(|_| invalid())?;
-    run(Job::CheckSource, bytes)
-        .await
-        .map_err(|_| unavailable())
+    run(Job::CheckSource, bytes).await
 }
 
 pub(super) async fn seal(source: Vec<u8>, certificate: pdf::Document) -> Result<Vec<u8>, AppError> {
@@ -249,19 +240,4 @@ pub(super) async fn seal(source: Vec<u8>, certificate: pdf::Document) -> Result<
         source,
     )
     .await
-    .map_err(|_| unavailable())
-}
-
-pub(super) async fn verify(bytes: Vec<u8>, seal: &super::Seal) -> Result<Vec<u8>, AppError> {
-    let job = Job::Verify {
-        file_hash: seal.file_hash.clone(),
-        key_id: seal.key_id.clone(),
-        public_key: seal.public_key.clone(),
-        signature: seal.signature.clone(),
-    };
-    let verified = run(job, bytes).await.map_err(|_| unavailable())?;
-    if open_compliance_core::canonical_json::sha256_hex(&verified) != seal.file_hash {
-        return Err(unavailable());
-    }
-    Ok(verified)
 }

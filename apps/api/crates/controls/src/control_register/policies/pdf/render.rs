@@ -71,6 +71,7 @@ const HEADER_FILL_GRAY: f32 = 0.93;
 
 /// One policy as printed: its title, the facts of its revision, its Markdown text, and the line
 /// each of its pages carries at the foot.
+#[derive(PartialEq, Eq)]
 pub(in crate::control_register::policies) struct Document {
     pub(in crate::control_register::policies) title: String,
     pub(in crate::control_register::policies) facts: Vec<(&'static str, String)>,
