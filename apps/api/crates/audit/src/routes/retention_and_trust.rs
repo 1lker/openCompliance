@@ -2,7 +2,9 @@
 
 use axum::extract::DefaultBodyLimit;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, MembersRecordingRefusals, Public};
+use open_compliance_core::route_guard::Requirement::{
+    DirectMembers, Members, MembersRecordingRefusals, Public,
+};
 use open_compliance_core::route_guard::{
     self, ApiRoutes, LEGAL_HOLD, MANAGE_PROGRAM, OWN_CONTROLS, PRIVACY, READ_RETENTION,
 };

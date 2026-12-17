@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/linear/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), linear::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                linear::routes::configure_schedule,
+            ),
         )
 }

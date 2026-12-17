@@ -35,13 +35,19 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/github/repositories/verify",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), github_repositories::routes::verify)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                github_repositories::routes::verify,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/github/repositories/decisions",
-            route_guard::post(DirectMembers(ADMINISTER), github_repositories::routes::decisions)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                github_repositories::routes::decisions,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/connectors/github/tests",
@@ -58,8 +64,11 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/github/app-manifest/conversions",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), github_tests::manifest::convert)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                github_tests::manifest::convert,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/connectors/github/capture",

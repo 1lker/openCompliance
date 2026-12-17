@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/knowbe4/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), knowbe4::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                knowbe4::routes::configure_schedule,
+            ),
         )
 }

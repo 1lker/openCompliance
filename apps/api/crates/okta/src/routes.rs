@@ -13,7 +13,10 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/okta/runs",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), okta_connector::routes::run_now),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                okta_connector::routes::run_now,
+            ),
         )
         .route(
             "/connectors/okta/schedule",

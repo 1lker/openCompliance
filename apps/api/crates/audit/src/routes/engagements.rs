@@ -120,8 +120,11 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/audit-engagements/{id}/reviewers",
-            route_guard::post(DirectMembers(MANAGE_PROGRAM), audit_engagement::team::invite)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+            route_guard::post(
+                DirectMembers(MANAGE_PROGRAM),
+                audit_engagement::team::invite,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/audit-engagements/{id}/reviewers/{memberId}/remove",

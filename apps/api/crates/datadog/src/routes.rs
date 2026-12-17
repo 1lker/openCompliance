@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/datadog/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), datadog::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                datadog::routes::configure_schedule,
+            ),
         )
 }

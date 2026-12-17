@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/intune/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), intune::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                intune::routes::configure_schedule,
+            ),
         )
 }

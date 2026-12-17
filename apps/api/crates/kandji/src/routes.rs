@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/kandji/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), kandji::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                kandji::routes::configure_schedule,
+            ),
         )
 }

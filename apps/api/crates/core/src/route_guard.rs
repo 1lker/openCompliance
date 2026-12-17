@@ -1996,8 +1996,12 @@ mod tests {
             }),
         );
         assert_eq!(routes.declared().len(), 2);
-        assert!(routes.declared().iter().all(|route|
-            route.requirement == Requirement::DirectMembers(ADMINISTER)));
+        assert!(
+            routes
+                .declared()
+                .iter()
+                .all(|route| route.requirement == Requirement::DirectMembers(ADMINISTER))
+        );
         assert_eq!(routes.declared()[0].method, Method::PATCH);
         assert_eq!(routes.declared()[1].method, Method::DELETE);
 

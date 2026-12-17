@@ -13,15 +13,24 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/heroku/connect",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), heroku_connector::routes::connect),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                heroku_connector::routes::connect,
+            ),
         )
         .route(
             "/connectors/heroku/verify",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), heroku_connector::routes::verify),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                heroku_connector::routes::verify,
+            ),
         )
         .route(
             "/connectors/heroku/runs",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), heroku_connector::routes::run_now),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                heroku_connector::routes::run_now,
+            ),
         )
         .route(
             "/connectors/heroku/schedule",
@@ -32,6 +41,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/heroku/disconnect",
-            route_guard::post(DirectMembers(ADMINISTER), heroku_connector::routes::disconnect),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                heroku_connector::routes::disconnect,
+            ),
         )
 }

@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/tenable-vm/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), tenable_vm::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                tenable_vm::routes::configure_schedule,
+            ),
         )
 }

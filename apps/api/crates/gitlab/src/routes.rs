@@ -25,7 +25,10 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/gitlab/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), gitlab::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                gitlab::routes::configure_schedule,
+            ),
         )
         .route(
             "/connectors/gitlab/projects/{projectId}",

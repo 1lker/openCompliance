@@ -17,9 +17,15 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/email-domains/schedule",
-            route_guard::put(DirectMembers(ADMINISTER), email_domain::routes::set_schedule)
-                .delete(DirectMembers(ADMINISTER), email_domain::routes::clear_schedule)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+            route_guard::put(
+                DirectMembers(ADMINISTER),
+                email_domain::routes::set_schedule,
+            )
+            .delete(
+                DirectMembers(ADMINISTER),
+                email_domain::routes::clear_schedule,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/email-domains/run",
@@ -28,8 +34,14 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/email-domains/{name}",
-            route_guard::put(DirectMembers(ADMINISTER), email_domain::routes::update_domain)
-                .delete(DirectMembers(ADMINISTER), email_domain::routes::remove_domain)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+            route_guard::put(
+                DirectMembers(ADMINISTER),
+                email_domain::routes::update_domain,
+            )
+            .delete(
+                DirectMembers(ADMINISTER),
+                email_domain::routes::remove_domain,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
 }

@@ -13,15 +13,24 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/render/connect",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), render_connector::routes::connect),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                render_connector::routes::connect,
+            ),
         )
         .route(
             "/connectors/render/verify",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), render_connector::routes::verify),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                render_connector::routes::verify,
+            ),
         )
         .route(
             "/connectors/render/runs",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), render_connector::routes::run_now),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                render_connector::routes::run_now,
+            ),
         )
         .route(
             "/connectors/render/schedule",
@@ -32,6 +41,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/render/disconnect",
-            route_guard::post(DirectMembers(ADMINISTER), render_connector::routes::disconnect),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                render_connector::routes::disconnect,
+            ),
         )
 }

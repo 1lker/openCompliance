@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/cloudflare/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), cloudflare::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                cloudflare::routes::configure_schedule,
+            ),
         )
 }

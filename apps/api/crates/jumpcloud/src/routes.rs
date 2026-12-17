@@ -13,15 +13,24 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/jumpcloud/connect",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), jumpcloud_connector::routes::connect),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                jumpcloud_connector::routes::connect,
+            ),
         )
         .route(
             "/connectors/jumpcloud/verify",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), jumpcloud_connector::routes::verify),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                jumpcloud_connector::routes::verify,
+            ),
         )
         .route(
             "/connectors/jumpcloud/runs",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), jumpcloud_connector::routes::run_now),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                jumpcloud_connector::routes::run_now,
+            ),
         )
         .route(
             "/connectors/jumpcloud/schedule",

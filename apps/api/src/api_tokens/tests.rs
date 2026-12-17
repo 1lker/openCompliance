@@ -2086,9 +2086,16 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
         StatusCode::OK
     );
     let manager = "program-manager";
-    crate::members::codes::issue_code(pool,w,manager,Role::Operator,None).await.unwrap();
+    crate::members::codes::issue_code(pool, w, manager, Role::Operator, None)
+        .await
+        .unwrap();
     sqlx::query("UPDATE workspace_members SET presets=$3 WHERE workspace_id=$1 AND member_id=$2")
-        .bind(w).bind(manager).bind(&[Preset::ComplianceManager][..]).execute(pool).await.unwrap();
+        .bind(w)
+        .bind(manager)
+        .bind(&[Preset::ComplianceManager][..])
+        .execute(pool)
+        .await
+        .unwrap();
     for case in [
         "expired",
         "suspended",
@@ -2202,7 +2209,14 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
                 // A delegated manager may create a record, but cannot issue a reviewer code
                 // or grant access to documents, even before the request id is looked up.
                 let user = Credentials::Session(session);
-                let review = send(app,Method::GET,"/api/checks/check-passed/review",user,None).await;
+                let review = send(
+                    app,
+                    Method::GET,
+                    "/api/checks/check-passed/review",
+                    user,
+                    None,
+                )
+                .await;
                 assert_eq!(review.status, StatusCode::OK);
                 let engagement = send(app,Method::POST,"/api/audit-engagements",user,Some(json!({
                     "workspaceId":w, "memberId":manager, "requestId":"embedded-audit", "title":"January sample",
@@ -2210,21 +2224,35 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
                     "accessStartsOn":"2026-01-01", "accessEndsOn":"2999-12-31",
                     "selections":[{"kind":"check","checkId":"check-passed","evidenceRevisionDigest":review.body["evidenceRevisionDigest"]}]
                 }))).await;
-                assert_eq!(engagement.status,StatusCode::CREATED,"{}",engagement.text);
-                let id=engagement.body["id"].as_str().unwrap();
-                let request=&access::random_token().unwrap()[..32];
-                let actor=json!({"workspaceId":w,"memberId":manager});
-                for (path,body) in [
-                    (format!("/api/audit-engagements/{id}/reviewers"),json!({
-                        "workspaceId":w,"memberId":manager,"requestId":"embedded-invite","lead":false,
-                        "person":{"kind":"new","newMemberId":"outside-reviewer","displayName":"Outside"}
-                    })),
-                    (format!("/api/trust-center/access-requests/{request}/approve"),actor.clone()),
-                    (format!("/api/trust-center/access-requests/{request}/link"),actor),
+                assert_eq!(
+                    engagement.status,
+                    StatusCode::CREATED,
+                    "{}",
+                    engagement.text
+                );
+                let id = engagement.body["id"].as_str().unwrap();
+                let request = &access::random_token().unwrap()[..32];
+                let actor = json!({"workspaceId":w,"memberId":manager});
+                for (path, body) in [
+                    (
+                        format!("/api/audit-engagements/{id}/reviewers"),
+                        json!({
+                            "workspaceId":w,"memberId":manager,"requestId":"embedded-invite","lead":false,
+                            "person":{"kind":"new","newMemberId":"outside-reviewer","displayName":"Outside"}
+                        }),
+                    ),
+                    (
+                        format!("/api/trust-center/access-requests/{request}/approve"),
+                        actor.clone(),
+                    ),
+                    (
+                        format!("/api/trust-center/access-requests/{request}/link"),
+                        actor,
+                    ),
                 ] {
-                    let denied=send(app,Method::POST,&path,user,Some(body)).await;
-                    assert_eq!(denied.status,crate::route_guard::WRONG_ROLE,"{path}");
-                    assert_eq!(denied.error(),"role_not_allowed");
+                    let denied = send(app, Method::POST, &path, user, Some(body)).await;
+                    assert_eq!(denied.status, crate::route_guard::WRONG_ROLE, "{path}");
+                    assert_eq!(denied.error(), "role_not_allowed");
                 }
                 assert!(!sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT FROM workspace_members WHERE workspace_id=$1 AND member_id='outside-reviewer')")
                     .bind(w).fetch_one(pool).await.unwrap());
@@ -2234,36 +2262,71 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
                 let hooks = webhook_app(pool);
                 let destinations = "/api/notifications/destinations";
                 let webhook = json!({"kind":"webhook","name":"Alerts","url":"https://hooks.example.org/alerts","events":["connector_health"]});
-                let original=send(&hooks,Method::POST,destinations,Credentials::Session(admin),Some(webhook.clone())).await;
-                assert_eq!(original.status,StatusCode::CREATED);
-                let id=original.body["destination"]["id"].as_str().unwrap();
-                let destination=format!("{destinations}/{id}");
-                for (method,path,body) in [
-                    (Method::POST,destinations.to_owned(),Some(webhook)),
-                    (Method::PATCH,destination.clone(),Some(json!({"url":"https://hooks.example.org/changed"}))),
-                    (Method::POST,format!("{destination}/rotate-secret"),Some(json!({}))),
-                    (Method::DELETE,destination,None),
+                let original = send(
+                    &hooks,
+                    Method::POST,
+                    destinations,
+                    Credentials::Session(admin),
+                    Some(webhook.clone()),
+                )
+                .await;
+                assert_eq!(original.status, StatusCode::CREATED);
+                let id = original.body["destination"]["id"].as_str().unwrap();
+                let destination = format!("{destinations}/{id}");
+                for (method, path, body) in [
+                    (Method::POST, destinations.to_owned(), Some(webhook)),
+                    (
+                        Method::PATCH,
+                        destination.clone(),
+                        Some(json!({"url":"https://hooks.example.org/changed"})),
+                    ),
+                    (
+                        Method::POST,
+                        format!("{destination}/rotate-secret"),
+                        Some(json!({})),
+                    ),
+                    (Method::DELETE, destination, None),
                 ] {
-                    let denied=send(&hooks,method,&path,Credentials::Session(session),body).await;
-                    assert_eq!(denied.status,crate::route_guard::WRONG_ROLE,"{path}");
-                    assert_eq!(denied.error(),"role_not_allowed");
+                    let denied =
+                        send(&hooks, method, &path, Credentials::Session(session), body).await;
+                    assert_eq!(denied.status, crate::route_guard::WRONG_ROLE, "{path}");
+                    assert_eq!(denied.error(), "role_not_allowed");
                 }
                 // Pin all administrator writes, including connector settings and collection,
                 // even if a future registration inadvertently drops the direct-only flag.
-                let routes=crate::api_routes(&state(pool,false).access);
-                for route in routes.declared().iter().filter(|route| crate::route_guard::writes(&route.method)
-                    && route.requirement.admits()==Some(crate::route_guard::ADMINISTER)) {
-                    assert_eq!(route.requirement,Requirement::DirectMembers(crate::route_guard::ADMINISTER),"{}",route.path);
-                    let path=format!("/api{}",with_parameters(&route.path,"1"));
-                    let denied=send(app,route.method.clone(),&path,Credentials::Session(session),Some(json!({}))).await;
+                let routes = crate::api_routes(&state(pool, false).access);
+                for route in routes.declared().iter().filter(|route| {
+                    crate::route_guard::writes(&route.method)
+                        && route.requirement.admits() == Some(crate::route_guard::ADMINISTER)
+                }) {
+                    assert_eq!(
+                        route.requirement,
+                        Requirement::DirectMembers(crate::route_guard::ADMINISTER),
+                        "{}",
+                        route.path
+                    );
+                    let path = format!("/api{}", with_parameters(&route.path, "1"));
+                    let denied = send(
+                        app,
+                        route.method.clone(),
+                        &path,
+                        Credentials::Session(session),
+                        Some(json!({})),
+                    )
+                    .await;
                     match route.refusal_answer {
                         crate::route_guard::RefusalAnswer::Json => {
-                            assert_eq!(denied.status,crate::route_guard::WRONG_ROLE,"{path}");
-                            assert_eq!(denied.error(),"role_not_allowed","{path}");
+                            assert_eq!(denied.status, crate::route_guard::WRONG_ROLE, "{path}");
+                            assert_eq!(denied.error(), "role_not_allowed", "{path}");
                         }
                         crate::route_guard::RefusalAnswer::Page => {
-                            assert_eq!(denied.status,StatusCode::SEE_OTHER,"{path}");
-                            assert!(denied.headers[header::LOCATION].to_str().unwrap().ends_with("role_not_allowed"));
+                            assert_eq!(denied.status, StatusCode::SEE_OTHER, "{path}");
+                            assert!(
+                                denied.headers[header::LOCATION]
+                                    .to_str()
+                                    .unwrap()
+                                    .ends_with("role_not_allowed")
+                            );
                         }
                     }
                 }

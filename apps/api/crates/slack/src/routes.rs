@@ -26,24 +26,39 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/slack/complete",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), slack_connector::routes::complete)
-                .presenting_refusals(slack_connector::routes::install_not_allowed)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                slack_connector::routes::complete,
+            )
+            .presenting_refusals(slack_connector::routes::install_not_allowed)
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/connectors/slack/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), slack_connector::routes::reschedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                slack_connector::routes::reschedule,
+            ),
         )
         .route(
             "/connectors/slack/verify",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), slack_connector::routes::verify),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                slack_connector::routes::verify,
+            ),
         )
         .route(
             "/connectors/slack/run",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), slack_connector::routes::run_now),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                slack_connector::routes::run_now,
+            ),
         )
         .route(
             "/connectors/slack/disconnect",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), slack_connector::routes::disconnect),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                slack_connector::routes::disconnect,
+            ),
         )
 }

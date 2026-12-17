@@ -13,7 +13,10 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/sophos-central/runs",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), sophos_central::routes::run_now),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                sophos_central::routes::run_now,
+            ),
         )
         .route(
             "/connectors/sophos-central/schedule",

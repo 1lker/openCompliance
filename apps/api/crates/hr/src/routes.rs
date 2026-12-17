@@ -23,7 +23,10 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/rippling/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), rippling::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                rippling::routes::configure_schedule,
+            ),
         )
         .route(
             "/connectors/bamboohr",
@@ -39,7 +42,10 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/bamboohr/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), bamboohr::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                bamboohr::routes::configure_schedule,
+            ),
         )
         .route(
             "/connectors/deel",
@@ -63,13 +69,19 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/people-joins/screening-imports",
-            route_guard::post(DirectMembers(ADMINISTER), people_joins::routes::import_screening)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                people_joins::routes::import_screening,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
         )
         .route(
             "/people-joins/training-imports",
-            route_guard::post(DirectMembers(ADMINISTER), people_joins::routes::import_training)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                people_joins::routes::import_training,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_3M)),
         )
         .route(
             "/people-joins/runs",

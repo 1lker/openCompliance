@@ -51,6 +51,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/google-workspace/disconnect",
-            route_guard::post_collecting(DirectMembers(ADMINISTER), google_routes::screen::disconnect),
+            route_guard::post_collecting(
+                DirectMembers(ADMINISTER),
+                google_routes::screen::disconnect,
+            ),
         )
 }

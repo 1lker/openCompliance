@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/qualys-vmdr/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), qualys_vmdr::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                qualys_vmdr::routes::configure_schedule,
+            ),
         )
 }

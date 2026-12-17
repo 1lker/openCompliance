@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/jamf-pro/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), jamf_pro::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                jamf_pro::routes::configure_schedule,
+            ),
         )
 }

@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/netlify/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), netlify::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                netlify::routes::configure_schedule,
+            ),
         )
 }

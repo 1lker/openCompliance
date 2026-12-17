@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/vercel/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), vercel::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                vercel::routes::configure_schedule,
+            ),
         )
 }

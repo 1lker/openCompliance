@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/supabase/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), supabase::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                supabase::routes::configure_schedule,
+            ),
         )
 }

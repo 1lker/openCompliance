@@ -25,11 +25,17 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/bitbucket/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), bitbucket::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                bitbucket::routes::configure_schedule,
+            ),
         )
         .route(
             "/connectors/bitbucket/repositories/{repositoryUuid}",
-            route_guard::post(DirectMembers(ADMINISTER), bitbucket::routes::decide_repository),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                bitbucket::routes::decide_repository,
+            ),
         )
         .route(
             "/connectors/bitbucket/retrospective-approvals",

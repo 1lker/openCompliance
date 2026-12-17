@@ -17,6 +17,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/snowflake/schedule",
-            route_guard::post(DirectMembers(ADMINISTER), snowflake::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                snowflake::routes::configure_schedule,
+            ),
         )
 }

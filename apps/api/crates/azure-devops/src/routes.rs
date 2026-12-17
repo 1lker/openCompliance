@@ -32,7 +32,10 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/azure-devops/repositories/{repositoryId}",
-            route_guard::post(DirectMembers(ADMINISTER), azure_devops::routes::decide_repository),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                azure_devops::routes::decide_repository,
+            ),
         )
         .route(
             "/connectors/azure-devops/retrospective-approvals",
