@@ -44,6 +44,11 @@ impl Call {
             | Scope::AiAssistant
             | Scope::AiAssistantWrite
             | Scope::RotateToken
+            | Scope::WriteControls
+            | Scope::WriteRisks
+            | Scope::WritePolicies
+            | Scope::WriteVendors
+            | Scope::WriteTasks
             | Scope::Scim => return Err(errors::invalid()),
         };
         if !token.scopes.contains(&scope) {

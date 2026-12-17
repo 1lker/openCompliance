@@ -1075,6 +1075,8 @@ pub async fn create(
         std::slice::from_mut(&mut risk),
     )
     .await?;
+    open_compliance_core::route_guard::record_writes::finish(&mut tx, &risk.id, risk.revision)
+        .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,

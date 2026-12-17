@@ -4,7 +4,7 @@ import type { components, paths } from "../generated/schema";
 import { isPersonOf, type OptionalPeople } from "../people/personRecord";
 import { sameMemberScope } from "../shared/access";
 import { ApiError, errorCodeFromPayload } from "../shared/apiError";
-import { isHandoverNote, isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
+import { isHandoverNote, isNonNegativeSafeInteger, isPositiveSafeInteger, isRecord, isRecordActorId, isTimestamp } from "../shared/decoders";
 import type { PersonRecord } from "../ui/Person";
 import type { CheckResult } from "../ui/status/CheckResultBadge";
 import type { FreshnessState } from "../ui/status/FreshnessText";
@@ -182,7 +182,7 @@ function isControlHealth(value: unknown): value is ControlHealth {
 function isControlRetirement(value: unknown): value is ControlRetirement {
   return isRecord(value)
     && isTimestamp(value.retiredAt)
-    && isValidMemberId(value.retiredByMemberId)
+    && isRecordActorId(value.retiredByMemberId)
     && isPersonOf(value.retiredBy, value.retiredByMemberId)
     && (value.reason === null || typeof value.reason === "string");
 }
@@ -257,11 +257,11 @@ function isControl(value: unknown): value is Control {
     && isValidMemberId(value.ownerMemberId) && typeof value.ownerActive === "boolean"
     && isApplicability(value.applicability)
     && (value.applicabilityRationale == null || typeof value.applicabilityRationale === "string")
-    && isControlDate(value.nextReviewOn) && isValidMemberId(value.createdByMemberId)
+    && isControlDate(value.nextReviewOn) && isRecordActorId(value.createdByMemberId)
     && isTimestamp(value.createdAt)
     && isPositiveSafeInteger(value.revision)
     && isTimestamp(value.revisedAt)
-    && isValidMemberId(value.revisedByMemberId)
+    && isRecordActorId(value.revisedByMemberId)
     && (value.revisedBy === undefined || isPersonOf(value.revisedBy, value.revisedByMemberId))
     && (value.evidenceAssignee == null
       || isPersonOf(value.evidenceAssignee, typeof value.evidenceAssigneeMemberId === "string" ? value.evidenceAssigneeMemberId : null))

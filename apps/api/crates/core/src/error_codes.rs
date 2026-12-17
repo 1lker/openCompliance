@@ -401,6 +401,7 @@ define_error_codes! {
     InvalidProwlerReport => "invalid_prowler_report",
     InvalidPullRequest => "invalid_pull_request",
     InvalidReason => "invalid_reason",
+    InvalidPolicyOwner => "invalid_policy_owner",
     InvalidRemediationOwner => "invalid_remediation_owner",
     InvalidRemediationProof => "invalid_remediation_proof",
     InvalidRequest => "invalid_request",

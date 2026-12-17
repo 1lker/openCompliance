@@ -64,8 +64,15 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 239] {
+fn writers() -> [Writer; 240] {
     [
+        Writer {
+            name: "delegated record write",
+            method: Method::POST,
+            path: "/api/v1/policies",
+            body: |_, _| json!({"title":"Access","content":"Review access yearly."}),
+            event: Some("api_token_record_written"),
+        },
         Writer {
             name: "api-tokens",
             method: Method::POST,
@@ -2647,6 +2654,17 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             )
         };
 
+        let credential = if writer.path == "/api/v1/policies" {
+            let token = open_compliance_core::api_tokens::mint().unwrap();
+            sqlx::query("INSERT INTO api_tokens(workspace_id,public_id,secret_digest,name,scopes,
+                created_by_member_id,expires_at,request_id)
+                VALUES($1,$2,$3,'Policy writer',ARRAY['write_policies'],$4,now()+interval '1 day','policy-lock')")
+                .bind(&workspace).bind(&token.public_id).bind(&token.secret_digest).bind(&member)
+                .execute(&pool).await.unwrap();
+            Some(token.value)
+        } else {
+            None
+        };
         // Model the sign-in mode change: it locks the policy row before it changes it.
         let mut change = pool.begin().await.unwrap();
         let change_pid: i32 = sqlx::query_scalar("SELECT pg_backend_pid()")
@@ -2665,7 +2683,23 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
                 (writer.body)(&workspace, &member),
                 writer.method.clone(),
             );
-            async move { request_fixture(&app, &cookie, method, writer.path, body).await }
+            async move {
+                if let Some(value) = credential {
+                    use crate::api_tokens::tests::{Credentials, send_with_key};
+                    let answer = send_with_key(
+                        &app,
+                        method,
+                        writer.path,
+                        Credentials::Token(&value),
+                        Some(body),
+                        Some("policy-lock"),
+                    )
+                    .await;
+                    (answer.status, answer.body)
+                } else {
+                    request_fixture(&app, &cookie, method, writer.path, body).await
+                }
+            }
         });
         let waiting = tokio::time::timeout(Duration::from_secs(5), async {
             loop {

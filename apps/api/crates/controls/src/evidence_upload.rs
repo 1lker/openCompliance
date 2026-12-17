@@ -33,13 +33,12 @@ use crate::{
         retirement::require_not_retired,
         revisions::{current_revision, require_control},
     },
-    custom_rules::IDEMPOTENCY_KEY_HEADER,
-    errors::{self, conflict, database_unavailable, invalid},
+    errors::{conflict, database_unavailable, invalid},
     evidence_documents::{
         self, Classification, NewDocumentFields, OwnerCheck, Staged, TITLE_LIMIT, Upload,
         settings::DocumentLimits,
     },
-    route_guard, valid_id,
+    route_guard,
     validation::{parse_positive_id, positive_id, text},
 };
 
@@ -293,17 +292,6 @@ impl UploadedEvidence {
             evidence_request_id: evidence_request_id.map(|id| id.to_string()),
         }
     }
-}
-
-/// The request's one idempotency key.
-fn idempotency_key(headers: &HeaderMap) -> Result<String, AppError> {
-    let mut keys = headers.get_all(IDEMPOTENCY_KEY_HEADER).iter();
-    keys.next()
-        .filter(|_| keys.next().is_none())
-        .and_then(|value| value.to_str().ok())
-        .filter(|key| valid_id(key))
-        .map(str::to_owned)
-        .ok_or_else(|| errors::invalid_code(ErrorCode::IdempotencyKeyRequired))
 }
 
 fn key_reused() -> AppError {
@@ -593,7 +581,7 @@ async fn upload(
     let Some(target) = target else {
         return Err(database_unavailable(sqlx::Error::RowNotFound));
     };
-    let key = idempotency_key(headers)?;
+    let key = open_compliance_core::api_tokens::idempotency_key(headers)?;
     let Query(input) = query.map_err(|_| invalid())?;
     let input = input.validate(target)?;
     evidence_documents::storage(state)?;

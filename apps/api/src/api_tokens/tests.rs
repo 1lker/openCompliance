@@ -116,7 +116,21 @@ pub(crate) async fn send(
     credentials: Credentials<'_>,
     body: Option<Value>,
 ) -> Answer {
+    send_with_key(app, method, path, credentials, body, None).await
+}
+
+pub(crate) async fn send_with_key(
+    app: &Router,
+    method: Method,
+    path: &str,
+    credentials: Credentials<'_>,
+    body: Option<Value>,
+    key: Option<&str>,
+) -> Answer {
     let mut request = Request::builder().method(method).uri(path);
+    if let Some(key) = key {
+        request = request.header("Idempotency-Key", key);
+    }
     match credentials {
         Credentials::None => request = request.header(header::ORIGIN, ORIGIN),
         Credentials::Session(cookie) => {
@@ -1438,6 +1452,11 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
         ),
         ("read_status", Method::GET, STATUS),
         ("scim", Method::GET, directory.as_str()),
+        ("write_controls", Method::POST, "/api/v1/controls"),
+        ("write_risks", Method::POST, "/api/v1/risks"),
+        ("write_policies", Method::POST, "/api/v1/policies"),
+        ("write_vendors", Method::POST, "/api/v1/vendors"),
+        ("write_tasks", Method::POST, "/api/v1/tasks"),
     ];
     let mut values = Vec::new();
     for (scope, _, _) in &routes {
@@ -1557,6 +1576,17 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     )
     .await;
     assert_eq!(sibling.status, StatusCode::BAD_REQUEST);
+    let _ = sign_in(&pool, &app, &other, "foreign-owner").await;
+    record_writes::exercise(
+        &pool,
+        &app,
+        &workspace,
+        &cookie,
+        &other_cookie,
+        &values[6..],
+        &expiry,
+    )
+    .await;
     // Keep administration but remove program management. Exports must stop immediately.
     sqlx::query(
         "WITH added AS (
@@ -1564,7 +1594,7 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
             VALUES ($1, 'Administration only', $2) RETURNING id
          )
          UPDATE workspace_members SET custom_role_id=(SELECT id FROM added),
-            presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1",
+            presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1 AND member_id='admin'",
     )
     .bind(&workspace)
     .bind(json!([{"capability":"workspace_administration","reach":"workspace"}]))
@@ -1580,6 +1610,30 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     )
     .await;
     assert_eq!(denied.status, StatusCode::UNAUTHORIZED);
+    for ((scope, method, path), token) in routes[6..].iter().zip(&values[6..]) {
+        for service in [true, false] {
+            let input = json!({
+                "name":scope, "serviceAccount":service, "requestId":format!("{scope}-{service}"),
+                "expiresOn":expiry, "scopes":[scope]
+            });
+            let denied = send(
+                &app,
+                Method::POST,
+                TOKENS,
+                Credentials::Session(&cookie),
+                Some(input),
+            )
+            .await;
+            assert_eq!(
+                denied.status,
+                StatusCode::FORBIDDEN,
+                "{scope}: {}",
+                denied.text
+            );
+        }
+        let denied = send(&app, method.clone(), path, Credentials::Token(token), None).await;
+        assert_eq!(denied.status, StatusCode::UNAUTHORIZED);
+    }
     let status = send(
         &app,
         Method::GET,
@@ -1589,7 +1643,7 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     )
     .await;
     assert_eq!(status.status, StatusCode::OK);
-    sqlx::query("UPDATE workspace_members SET custom_role_id=NULL, presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1")
+    sqlx::query("UPDATE workspace_members SET custom_role_id=NULL, presets=ARRAY['contributor']::member_preset[] WHERE workspace_id=$1 AND member_id='admin'")
         .bind(&workspace)
         .execute(&pool)
         .await
@@ -1600,4 +1654,5 @@ async fn automation_scopes_are_independent_and_follow_current_permissions() {
     }
 }
 
+mod record_writes;
 mod scim;

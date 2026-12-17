@@ -13,7 +13,7 @@ import {
   isNonNegativeSafeInteger,
   isOneOf,
   isPositiveSafeInteger,
-  isRecord,
+  isRecord, isRecordActorId,
   isTimestamp,
   isTrimmedText,
   trimProgramText,
@@ -456,7 +456,7 @@ function decodeClosure(value: unknown): RiskClosure | null {
   if (value === undefined || value === null) return null;
   const raw = record(value);
   const { closedAt, closedByMemberId, reason } = raw;
-  if (!isTimestamp(closedAt) || !isValidMemberId(closedByMemberId) || !isTrimmedText(reason, TEXT_MAX)) {
+  if (!isTimestamp(closedAt) || !isRecordActorId(closedByMemberId) || !isTrimmedText(reason, TEXT_MAX)) {
     throw new ControlScopeError();
   }
   const closedBy = personOf(raw.closedBy, closedByMemberId);
@@ -482,7 +482,7 @@ function decodeLifecycleEvent(value: unknown): RiskLifecycleEvent {
     || (kind !== "closed" && kind !== "reopened")
     || !isTrimmedText(reason, TEXT_MAX)
     || !isTimestamp(recordedAt)
-    || !isValidMemberId(recordedByMemberId)
+    || !isRecordActorId(recordedByMemberId)
   ) {
     throw new ControlScopeError();
   }
@@ -525,10 +525,10 @@ function decodeRisk(value: unknown): Risk {
   const people = peopleOf(raw, { owner: "ownerMemberId", createdBy: "createdByMemberId", revisedBy: "revisedByMemberId" });
   if (!people) throw new ControlScopeError();
   if (!isProgramRecordId(id) || !isTrimmedText(title, TITLE_MAX) || !isTrimmedText(riskStatement, TEXT_MAX)
-    || !isValidMemberId(ownerMemberId) || typeof ownerActive !== "boolean" || !isValidMemberId(createdByMemberId)
+    || !isValidMemberId(ownerMemberId) || typeof ownerActive !== "boolean" || !isRecordActorId(createdByMemberId)
     || !isTimestamp(createdAt)
     || typeof revision !== "number" || !Number.isInteger(revision) || revision < 1 || revision > 2147483647
-    || !isTimestamp(revisedAt) || !isValidMemberId(revisedByMemberId)
+    || !isTimestamp(revisedAt) || !isRecordActorId(revisedByMemberId)
     || (revision === 1 && (revisedAt !== createdAt || revisedByMemberId !== createdByMemberId))
     || !riskLevel(likelihood) || !riskLevel(impact)
     || !riskLevel(residualLikelihood) || !riskLevel(residualImpact)

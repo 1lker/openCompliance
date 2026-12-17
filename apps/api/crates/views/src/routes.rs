@@ -6,7 +6,7 @@ use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
 use open_compliance_core::route_guard::{
     self, ADMINISTER, ADMINISTER_OR_MANAGE_PROGRAM, ANY_MEMBER, ApiRoutes, MANAGE_PROGRAM,
-    READ_TESTS, SET_TEST_SETTINGS, automation,
+    READ_TESTS, SET_TEST_SETTINGS, automation, record_writes,
 };
 
 use crate::{
@@ -109,6 +109,101 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/setup-checklist",
             route_guard::get(Members(MANAGE_PROGRAM), setup_checklist::read),
+        )
+        .route(
+            "/v1/controls",
+            route_guard::post(Token(Scope::WriteControls), record_writes::create_control)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/v1/controls/{id}",
+            route_guard::put(Token(Scope::WriteControls), record_writes::update_control)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/v1/controls/{id}/retire",
+            route_guard::post(Token(Scope::WriteControls), record_writes::retire_control)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/v1/risks",
+            route_guard::post(Token(Scope::WriteRisks), record_writes::create_risk)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/v1/risks/{id}",
+            route_guard::put(Token(Scope::WriteRisks), record_writes::update_risk)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_64K)),
+        )
+        .route(
+            "/v1/risks/{id}/close",
+            route_guard::post(Token(Scope::WriteRisks), record_writes::close_risk)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/v1/risks/{id}/reopen",
+            route_guard::post(Token(Scope::WriteRisks), record_writes::reopen_risk)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/v1/policies",
+            route_guard::post(Token(Scope::WritePolicies), record_writes::create_policy)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/v1/policies/{id}",
+            route_guard::put(Token(Scope::WritePolicies), record_writes::update_policy)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/v1/policies/{id}/submit",
+            route_guard::post(Token(Scope::WritePolicies), record_writes::submit_policy)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/v1/policies/{id}/retire",
+            route_guard::post(Token(Scope::WritePolicies), record_writes::retire_policy)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/v1/vendors",
+            route_guard::post(Token(Scope::WriteVendors), record_writes::create_vendor)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/v1/vendors/{id}",
+            route_guard::put(Token(Scope::WriteVendors), record_writes::update_vendor)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
+        )
+        .route(
+            "/v1/vendors/{id}/use",
+            route_guard::post(Token(Scope::WriteVendors), record_writes::use_vendor)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/v1/vendors/{id}/offboarding",
+            route_guard::post(Token(Scope::WriteVendors), record_writes::offboarding_vendor)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/v1/vendors/{id}/reopen",
+            route_guard::post(Token(Scope::WriteVendors), record_writes::reopen_vendor)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/v1/tasks",
+            route_guard::post(Token(Scope::WriteTasks), record_writes::create_task)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/v1/tasks/{id}",
+            route_guard::put(Token(Scope::WriteTasks), record_writes::update_task)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
+            "/v1/tasks/{id}/complete",
+            route_guard::post(Token(Scope::WriteTasks), record_writes::complete_task)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
         )
         .route(
             "/v1/records",

@@ -124,3 +124,8 @@ export function isTrimmedText(value: unknown, maxCodePoints: number): value is s
 export function isValidId(value: unknown): value is string {
   return typeof value === "string" && VALID_ID_PATTERN.test(value);
 }
+
+/** Record authors can be service accounts. Owners and assignees must remain members. */
+export function isRecordActorId(value: unknown): value is string {
+  return isValidId(value) || (typeof value === "string" && /^service:[1-9][0-9]{0,18}$/.test(value));
+}

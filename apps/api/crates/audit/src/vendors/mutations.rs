@@ -74,6 +74,12 @@ pub async fn create(
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         let vendor = at_revision(&mut tx, &member, id, Some(1), due).await?;
+        open_compliance_core::route_guard::record_writes::finish(
+            &mut tx,
+            &vendor.id,
+            vendor.revision,
+        )
+        .await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
@@ -107,6 +113,8 @@ pub async fn create(
     )
     .await?;
     let vendor = at_revision(&mut tx, &member, id, Some(1), due).await?;
+    open_compliance_core::route_guard::record_writes::finish(&mut tx, &vendor.id, vendor.revision)
+        .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
