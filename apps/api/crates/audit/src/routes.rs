@@ -13,9 +13,10 @@ pub fn trust_center_site_routes() -> ApiRoutes {
     retention_and_trust::public_trust_center()
 }
 
-pub fn routes() -> ApiRoutes {
+pub fn routes<I: open_compliance_connectors::connector_inventory::accounts::Inventory>() -> ApiRoutes
+{
     ApiRoutes::new()
-        .merge(access_reviews::routes())
+        .merge(access_reviews::routes::<I>())
         .merge(engagements::routes())
         .merge(governance::routes())
         .merge(privacy::routes())

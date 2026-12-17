@@ -268,3 +268,61 @@ pub async fn run(pool: PgPool, config: Arc<Config>) {
         }
     }
 }
+
+/// Use only users.list and the same workspace binding as the scheduled read.
+pub async fn review_accounts(
+    config: &Config,
+    pool: &PgPool,
+) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
+    use open_compliance_connectors::ReviewIdentity;
+    let workspace = config.workspace();
+    let stored = {
+        let mut db = pool.acquire().await.ok()?;
+        store::connection(&mut db, workspace, false).await.ok()??
+    };
+    let token = config
+        .seal
+        .open(workspace, &stored.team_id, &stored.sealed_token)?;
+    let identity = config.slack.identify(&token).await.ok()?;
+    if !identity.belongs_to(&stored.team_id) || identity.team_id != stored.read_team_id {
+        return None;
+    }
+    let team = (identity.enterprise_id.as_deref() != Some(identity.team_id.as_str()))
+        .then_some(identity.team_id.as_str());
+    let listing = config
+        .slack
+        .members(&token, team, Instant::now() + budget())
+        .await;
+    if listing.error.is_some() {
+        return None;
+    }
+    Some(
+        listing
+            .members
+            .into_iter()
+            .filter(|m| m.active_person())
+            .map(|m| ReviewIdentity {
+                account: if m.name.is_empty() {
+                    m.id.clone()
+                } else {
+                    m.name.clone()
+                },
+                display_name: Some(m.display_name().to_owned()),
+                email: m.email().map(str::to_owned),
+                mfa: m.has_2fa,
+                subject: Some(m.id),
+                roles: vec![
+                    if m.is_owner {
+                        "Owner"
+                    } else if m.is_admin {
+                        "Admin"
+                    } else {
+                        "Member"
+                    }
+                    .to_owned(),
+                ],
+                ..Default::default()
+            })
+            .collect(),
+    )
+}

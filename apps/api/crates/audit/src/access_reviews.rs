@@ -737,7 +737,8 @@ pub struct AccessReviewSystems {
         (status = 500, description = "Sources could not be read", body = ApiError)
     )
 )]
-pub async fn sources(
+pub async fn sources<I: accounts::Inventory>(
+    inventory: I,
     State(state): State<AppState>,
     headers: HeaderMap,
     google: Option<Extension<Arc<open_compliance_google::google_routes::Config>>>,
@@ -747,6 +748,7 @@ pub async fn sources(
 ) -> Result<Json<AccessReviewSystems>, AppError> {
     let (mut tx, access) = access::guard(&state, &headers).await?;
     let connections = live::Connections {
+        inventory,
         google,
         aws,
         okta,
@@ -883,7 +885,8 @@ async fn replay_start(
         (status = 500, description = "Access review could not be stored", body = ApiError)
     )
 )]
-pub async fn start(
+pub async fn start<I: accounts::Inventory>(
+    inventory: I,
     State(state): State<AppState>,
     headers: HeaderMap,
     google: Option<Extension<Arc<open_compliance_google::google_routes::Config>>>,
@@ -905,6 +908,7 @@ pub async fn start(
         require_collection(&mut tx).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         let connections = live::Connections {
+            inventory,
             google,
             aws,
             okta,

@@ -7,12 +7,47 @@ use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
+mod receipt;
+
+/// The API assembles the enabled provider clients. A target is only returned
+/// for a configuration belonging to this workspace.
+pub trait Inventory:
+    axum::extract::FromRequestParts<crate::AppState> + Send + Sync + 'static
+{
+    fn target(&self, workspace: &str, provider: Provider) -> Option<String>;
+    fn read(
+        &self,
+        pool: &sqlx::PgPool,
+        workspace: &str,
+        provider: Provider,
+    ) -> impl Future<Output = Option<Vec<ReviewIdentity>>> + Send;
+}
+
 pub const READERS: &[Provider] = &[
     Provider::GoogleWorkspace,
     Provider::Okta,
     Provider::Entra,
     Provider::Github,
     Provider::Aws,
+    Provider::Onepassword,
+    Provider::AzureDevops,
+    Provider::Bamboohr,
+    Provider::Bitbucket,
+    Provider::Cloudflare,
+    Provider::Deel,
+    Provider::Gitlab,
+    Provider::Heroku,
+    Provider::Jumpcloud,
+    Provider::Knowbe4,
+    Provider::MongodbAtlas,
+    Provider::Netlify,
+    Provider::Pagerduty,
+    Provider::Render,
+    Provider::Rippling,
+    Provider::Slack,
+    Provider::Snowflake,
+    Provider::Supabase,
+    Provider::Vercel,
 ];
 
 pub fn provider(key: &str) -> Option<Provider> {
@@ -30,7 +65,9 @@ pub struct AccountSource {
 
 pub struct Reader {
     pub source: AccountSource,
-    pub fence: Option<DateTime<Utc>>,
+    fence: Option<DateTime<Utc>>,
+    binding: Option<Binding>,
+    target: Option<String>,
     pub example: bool,
 }
 
@@ -52,12 +89,27 @@ impl Reader {
         else {
             return Ok(None);
         };
+        let mut resources = configured.unwrap_or_default();
+        let binding = if example {
+            None
+        } else {
+            match binding(db, workspace, provider, false).await? {
+                Some(None) => return Ok(None),
+                Some(Some(binding)) => {
+                    if provider == Provider::Slack && resources.first() != Some(&binding.target) {
+                        return Ok(None);
+                    }
+                    resources = vec![binding.target.clone()];
+                    Some(binding)
+                }
+                None => None,
+            }
+        };
         let (health, coverage) = if example {
             let item = example::connector(db, workspace, provider).await?;
             (item.health, item.last_run_coverage)
         } else {
-            let times =
-                store::run_times(db, workspace, provider, &configured.unwrap_or_default()).await?;
+            let times = store::run_times(db, workspace, provider, &resources).await?;
             let health =
                 Health::from_recorded(health::latest(db, workspace, provider).await?.state);
             (
@@ -78,6 +130,8 @@ impl Reader {
                 coverage,
             },
             fence,
+            binding,
+            target: resources.into_iter().next(),
             example,
         }))
     }
@@ -105,4 +159,108 @@ impl Reader {
             .collect(),
         )
     }
+}
+
+impl Reader {
+    pub fn recorded(&self) -> bool {
+        !self.example && receipt::supported(self.source.provider)
+    }
+
+    pub async fn receipt(
+        &self,
+        db: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Option<receipt::Receipt>, sqlx::Error> {
+        if self.source.coverage != Some(RunCoverage::Complete)
+            || matches!(self.source.health, Health::Failing | Health::Degraded)
+        {
+            return Ok(None);
+        }
+        let since = self
+            .fence
+            .max(self.binding.as_ref().map(|b| b.connected_at));
+        receipt::latest(
+            db,
+            workspace,
+            self.source.provider,
+            self.target.as_deref(),
+            since,
+        )
+        .await
+    }
+
+    pub async fn current(
+        &self,
+        db: &mut PgConnection,
+        workspace: &str,
+        at: DateTime<Utc>,
+    ) -> Result<bool, sqlx::Error> {
+        let provider = self.source.provider;
+        if !super::connected_since(db, workspace, provider, self.fence).await? {
+            return Ok(false);
+        }
+        if let Some(expected) = &self.binding
+            && binding(db, workspace, provider, true)
+                .await?
+                .flatten()
+                .as_ref()
+                != Some(expected)
+        {
+            return Ok(false);
+        }
+        if self.recorded() {
+            return Ok(self
+                .receipt(db, workspace)
+                .await?
+                .is_some_and(|r| r.fetched_at == at));
+        }
+        Ok(true)
+    }
+}
+
+#[derive(PartialEq, sqlx::FromRow)]
+struct Binding {
+    target: String,
+    connected_at: DateTime<Utc>,
+    selection: Vec<i64>,
+}
+
+// None means deployment-managed. Some(None) means no active stored connection.
+async fn binding(
+    db: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    lock: bool,
+) -> Result<Option<Option<Binding>>, sqlx::Error> {
+    use Provider::*;
+    let column = match provider {
+        Slack => "team_id",
+        Jumpcloud => "org_id",
+        Render | Heroku | MongodbAtlas => "target_id",
+        AzureDevops => "organization",
+        Gitlab => "base_url",
+        Bitbucket => "bb_workspace",
+        _ => return Ok(None),
+    };
+    let active = if matches!(provider, AzureDevops | Gitlab | Bitbucket) {
+        "AND disconnected_at IS NULL"
+    } else {
+        ""
+    };
+    let selection = if provider == Gitlab {
+        "ARRAY(SELECT project_id FROM gitlab_projects WHERE workspace_id = $1 AND decision = 'selected' ORDER BY project_id)"
+    } else {
+        "ARRAY[]::bigint[]"
+    };
+    let lock = if lock { "FOR SHARE" } else { "" };
+    let sql = format!(
+        "SELECT {column} AS target, connected_at, {selection} AS selection FROM {}_connections WHERE workspace_id = $1 {active} {lock}",
+        provider.as_str()
+    );
+    Ok(Some(
+        sqlx::query_as::<_, Binding>(sqlx::AssertSqlSafe(sql))
+            .bind(workspace)
+            .fetch_optional(db)
+            .await?,
+    ))
 }

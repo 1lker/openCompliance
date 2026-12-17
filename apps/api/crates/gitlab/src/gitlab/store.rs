@@ -3318,3 +3318,55 @@ pub(crate) async fn run_due_schedules(
     .await;
     Ok(1)
 }
+
+/// The selected projects only. One person with access to two projects has one account.
+pub async fn review_accounts(
+    config: &Config,
+    pool: &PgPool,
+) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
+    use open_compliance_connectors::ReviewIdentity;
+    let workspace = config.workspace();
+    let (stored, projects) = {
+        let mut db = pool.acquire().await.ok()?;
+        (
+            connection(&mut db, workspace, false).await.ok()??,
+            selected_projects(&mut db, workspace).await.ok()?,
+        )
+    };
+    if stored.disconnected_at.is_some() {
+        return None;
+    }
+    let token = config
+        .seal()
+        .open(workspace, &stored.base_url, stored.sealed_token.as_deref()?)?;
+    let client = GitLabClient::connect_validated(
+        &stored.base_url,
+        stored.ca_cert_pem.as_deref(),
+        config.secure(),
+    )
+    .await
+    .ok()?;
+    let deadline = Instant::now() + Duration::from_secs(45);
+    let mut users = BTreeMap::new();
+    for project in projects {
+        let listing = client
+            .list_project_members(&token, project.project_id, Some(deadline))
+            .await;
+        if listing.error.is_some() {
+            return None;
+        }
+        for actor in listing.items {
+            let row = users.entry(actor.id).or_insert_with(|| ReviewIdentity {
+                subject: Some(actor.id.to_string()),
+                account: actor.username.clone(),
+                display_name: (!actor.name.is_empty()).then_some(actor.name),
+                ..Default::default()
+            });
+            if row.account != actor.username {
+                return None;
+            }
+            row.roles.push(project.path_with_namespace.clone());
+        }
+    }
+    Some(users.into_values().collect())
+}

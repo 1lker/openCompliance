@@ -14,7 +14,8 @@ use open_compliance_google::google_routes;
 use open_compliance_okta::okta_connector;
 use std::{sync::Arc, time::Duration};
 
-pub(super) struct Connections {
+pub(super) struct Connections<I> {
+    pub(super) inventory: I,
     pub(super) google: Option<Extension<Arc<google_routes::Config>>>,
     pub(super) aws: Option<Extension<Arc<aws_connector::Config>>>,
     pub(super) okta: Option<Extension<Arc<okta_connector::Config>>>,
@@ -58,12 +59,12 @@ async fn github(state: &AppState, workspace: &str) -> Option<Vec<ReviewIdentity>
 
 pub(super) struct Snapshot {
     provider: Provider,
-    fence: Option<DateTime<Utc>>,
+    reader: accounts::Reader,
     fetched_at: DateTime<Utc>,
     rows: Vec<ReviewIdentity>,
 }
 
-impl Connections {
+impl<I: accounts::Inventory> Connections<I> {
     pub(super) async fn open(
         &self,
         db: &mut PgConnection,
@@ -104,7 +105,10 @@ impl Connections {
                 .await?
                 .then(Vec::new)
             }
-            _ => None,
+            _ => self
+                .inventory
+                .target(workspace, provider)
+                .map(|target| vec![target]),
         };
         accounts::Reader::open(
             db,
@@ -121,7 +125,7 @@ impl Connections {
             let mut db = state.pool.acquire().await.ok()?;
             self.open(&mut db, state, workspace, source).await.ok()??
         };
-        let fence = reader.fence;
+        let mut fetched_at = None;
         let rows = if reader.example {
             reader.example_accounts()?
         } else {
@@ -154,7 +158,13 @@ impl Connections {
                     )
                     .await?
                 }
-                _ => return None,
+                _ if reader.recorded() => {
+                    let mut db = state.pool.acquire().await.ok()?;
+                    let stored = reader.receipt(&mut db, workspace).await.ok()??;
+                    fetched_at = Some(stored.fetched_at);
+                    stored.rows
+                }
+                _ => self.inventory.read(&state.pool, workspace, source).await?,
             }
         };
         let mut seen = BTreeSet::new();
@@ -176,8 +186,8 @@ impl Connections {
         }
         Some(Snapshot {
             provider: source,
-            fence,
-            fetched_at: Utc::now(),
+            reader,
+            fetched_at: fetched_at.unwrap_or_else(Utc::now),
             rows,
         })
     }
@@ -220,7 +230,9 @@ impl Snapshot {
         connector_inventory::lock_provider(db, workspace, self.provider)
             .await
             .map_err(errors::database_unavailable)?;
-        if !connector_inventory::connected_since(db, workspace, self.provider, self.fence)
+        if !self
+            .reader
+            .current(db, workspace, self.fetched_at)
             .await
             .map_err(errors::database_unavailable)?
         {

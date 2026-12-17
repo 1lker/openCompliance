@@ -7,17 +7,18 @@ use open_compliance_core::route_guard::{self, ANY_INTERNAL_MEMBER, ApiRoutes, MA
 
 use crate::access_reviews;
 
-pub(super) fn routes() -> ApiRoutes {
+pub(super) fn routes<I: open_compliance_connectors::connector_inventory::accounts::Inventory>()
+-> ApiRoutes {
     ApiRoutes::new()
         .route(
             "/access-reviews",
             route_guard::get(Members(ANY_INTERNAL_MEMBER), access_reviews::list)
-                .post(Members(MANAGE_PROGRAM), access_reviews::start)
+                .post(Members(MANAGE_PROGRAM), access_reviews::start::<I>)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/access-reviews/sources",
-            route_guard::get(Members(MANAGE_PROGRAM), access_reviews::sources),
+            route_guard::get(Members(MANAGE_PROGRAM), access_reviews::sources::<I>),
         )
         .route(
             "/access-reviews/{id}",

@@ -97,7 +97,7 @@ function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
 type System = components["schemas"]["AccountSource"];
 
 function isSystem(value: unknown): value is System {
-  return isRecord(value) && isOneOf(INVENTORY_PROVIDERS, value.provider)
+  return isRecord(value) && (value.provider === "slack" || isOneOf(INVENTORY_PROVIDERS, value.provider))
     && isOneOf(["healthy", "unchecked", "degraded", "failing"], value.health)
     && (value.coverage === null || value.coverage === "complete" || value.coverage === "incomplete");
 }
