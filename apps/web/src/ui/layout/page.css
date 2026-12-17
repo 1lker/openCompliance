@@ -1379,6 +1379,22 @@ button.oc-list-row-trigger {
     flex: 1 1 10rem;
   }
 
+  /* On the search's line the "Filters" button is 12 px tighter (its sides and the gap before its chevron), which is
+   * what a 360 px phone needs to show the search's hint whole. */
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) {
+    padding-inline: var(--spacing-2);
+  }
+
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) > span:first-child {
+    gap: var(--spacing-1);
+  }
+
+  /* A button that names its filter leaves the search its whole line, so the search's hint (`Search incidents`) is
+   * never cut to make room for the name: the button starts the next line, beside the sort. */
+  .oc-filter-bar[data-narrow-row="true"]:has(.oc-filter-overflow-trigger[data-named="true"]) > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) {
+    flex-basis: 100%;
+  }
+
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) > * {
     inline-size: 100%;
   }
