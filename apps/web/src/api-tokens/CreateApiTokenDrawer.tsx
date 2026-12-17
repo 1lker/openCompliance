@@ -220,7 +220,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
   }
 
   return (
-    <FormDrawer title={t("createAPIToken")} size={pushes || uploads ? "wide" : "default"}
+    <FormDrawer cancelLabel={t("cancel")} title={t("createAPIToken")} size={pushes || uploads ? "wide" : "default"}
       onClose={onClose} onSubmit={submit} submitLabel={t("createAPIToken")} isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.join() !== initialScopes.join() || customRules.join() !== initialRules.join()
         || evidenceRequests.length > 0 || controls.length > 0

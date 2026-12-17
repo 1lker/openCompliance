@@ -25,6 +25,7 @@
   "backupDigestLower": "backup digest",
   "basics": "Basics",
   "before": "Before",
+  "cancel": "Cancel",
   "cannotRead": "The {{subject}} cannot be read.",
   "changeRecord": "Change record",
   "changeRecords": "Change records",

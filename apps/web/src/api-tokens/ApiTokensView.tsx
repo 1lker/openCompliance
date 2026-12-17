@@ -433,6 +433,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
       <OverlayPresence value={revokeTask}>
         {(active) => (
           <ConfirmDialog
+            cancelLabel={t("cancel")}
             onClose={() => closeTask({ kind: "menu", id: active.token.id })}
             title={t("revokeTitle", { name: active.token.name })}
             description={t("revokeHint")}
