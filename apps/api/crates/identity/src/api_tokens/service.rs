@@ -38,7 +38,12 @@ pub(super) async fn register(
                         || has(Scope::ExportAuditHandoff)
                         || has(Scope::CreateEvidence)
                 }
-                Capability::WorkspaceAdministration | Capability::TestSettings => {
+                Capability::WorkspaceAdministration => {
+                    has(Scope::ManageWebhooks)
+                        || has(Scope::RunConnectorCheck)
+                        || has(Scope::ReadRecords)
+                }
+                Capability::TestSettings => {
                     has(Scope::RunConnectorCheck) || has(Scope::ReadRecords)
                 }
                 Capability::Approval => has(Scope::ReadRecords),

@@ -1675,6 +1675,17 @@
     "record": "{{author}} mentioned you in a comment on the record {{title}}."
   },
   "destinations": {
+    "recordEvents": "Record events",
+    "recordHint": "Send the workspace ID, record type, ID, version and link without record contents.",
+    "evidence_submitted": "Evidence submitted",
+    "evidence_decided": "Evidence reviewed",
+    "control_created": "Control created",
+    "control_updated": "Control updated",
+    "risk_updated": "Risk updated",
+    "policy_published": "Policy published",
+    "vendor_updated": "Vendor updated",
+    "task_completed": "Task completed",
+    "connector_health_changed": "Connector health changed",
     "signature": "Your endpoint checks each request's <signatureHeader>{{headerName}}</signatureHeader> header: an HMAC-SHA256 of the timestamp header, a dot and the request body, made with this secret.",
     "more_one": "{{labels}} and {{value}} more",
     "more_other": "{{labels}} and {{value}} more",
