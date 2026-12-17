@@ -687,13 +687,21 @@ async fn named_policy_votes_and_signatures_gate_publication() {
     }
 
     use base64::{Engine, engine::general_purpose::STANDARD};
+    // The writer omits ObjStm objects. Save a same-length placeholder, then
+    // restore the PDF name without changing the cross-reference offsets.
     let mut compressed = lopdf::Document::load_mem(&pdf).unwrap();
     compressed.add_object(lopdf::Stream::new(
-        lopdf::dictionary! {"Type"=>"ObjStm","N"=>1,"First"=>4},
+        lopdf::dictionary! {"Type"=>"ObjTmp","N"=>1,"First"=>4},
         b"9 0 null".to_vec(),
     ));
     let mut object_stream = Vec::new();
     compressed.save_to(&mut object_stream).unwrap();
+    let marker = object_stream
+        .windows(7)
+        .position(|w| w == b"/ObjTmp")
+        .unwrap();
+    object_stream[marker..marker + 7].copy_from_slice(b"/ObjStm");
+    assert!(object_stream.windows(7).any(|w| w == b"/ObjStm"));
     let mut active = lopdf::Document::load_mem(&pdf).unwrap();
     active.catalog_mut().unwrap().set(
         "OpenAction",
@@ -712,7 +720,9 @@ async fn named_policy_votes_and_signatures_gate_publication() {
             call(&app, &format!("{requests}/new"), Some(&writer), Some(input))
                 .await
                 .0,
-            expected
+            expected,
+            "PDF length {}",
+            bytes.len()
         );
     }
 
