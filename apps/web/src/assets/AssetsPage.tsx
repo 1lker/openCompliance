@@ -256,11 +256,11 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       return (
         <RowSummary
           columns={[
-            { key: "source", size: "text", content: source },
+            { key: "source", size: "date", content: source },
             { key: "region", size: "person", content: region },
             ...(hasAws ? [{ key: "tag", size: "time" as const, content: tag }] : []),
-            { key: "owner", size: "person", content: asset.provider === "aws" && !asset.owner ? t("noOwner") : owner },
-            { key: "scope", size: "person", content: scope },
+            { key: "owner", size: "short", content: asset.provider === "aws" && !asset.owner ? t("noOwner") : owner },
+            { key: "scope", size: "text", content: scope },
             { key: "date", size: "date", content: <RowDate asset={asset} /> },
           ]}
           title={asset.provider === "aws" ? <Mark inline kind="connector" id="aws">{title}</Mark> : title}
