@@ -744,6 +744,7 @@ mod tests {
             }],
             frameworks: vec![PublicFramework {
                 name: "SOC 2".to_owned(),
+                mark: None,
                 status: None,
                 certificate: None,
             }],

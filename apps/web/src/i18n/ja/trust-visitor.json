@@ -64,5 +64,40 @@
     "portability": "データの移転",
     "objection": "データの利用に対する異議申立て",
     "automated_decision_review": "自動化された決定の再審査"
+  },
+  "upload": {
+    "title": "質問票を送信",
+    "contact": "連絡先",
+    "name": "氏名",
+    "emailHint": "チームは、返信のためにお名前とメールアドレスを、削除するか質問票をお断りするまで保管します。",
+    "file": "セキュリティ質問票",
+    "format": "CSV または XLSX、{{size}} MB まで",
+    "hint": "「Question」という見出しの列を使うか、1 行に 1 つの質問を記載してください。質問は {{limit}} 件までです。",
+    "submit": "質問票を送信",
+    "sent": "質問票をチームに送信しました。",
+    "invalidName": "お名前は 160 文字以内で入力してください。",
+    "invalidFile": "ファイル名が 160 文字以内で、空でない CSV または XLSX ファイルを選択してください。",
+    "large": "{{size}} MB 以下のファイルを選択してください。",
+    "unavailable": "このトラストセンターは質問票の受付を終了しました。",
+    "invalid": "連絡先とファイルを確認してください。質問の列を使うか、1 行に 1 つの質問を記載してください。",
+    "failure": "質問票を送信できませんでした。もう一度お試しください。"
+  },
+  "nav": {
+    "label": "セクション",
+    "questions": "質問"
+  },
+  "language": {
+    "title": "言語",
+    "label": "言語: {{language}}"
+  },
+  "links": {
+    "title": "リンク"
+  },
+  "poweredBy": "<product>Open Compliance</product> で運用",
+  "theme": {
+    "label": "テーマ",
+    "light": "ライト",
+    "dark": "ダーク",
+    "system": "システム"
   }
 }

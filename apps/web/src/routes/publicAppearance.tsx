@@ -1,4 +1,5 @@
 import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { PublicThemeMenu, setPublicRouteActive, usePublicTheme } from "../appearance";
 
 const PublicAppearanceContext = createContext<ReactNode>(null);
@@ -18,9 +19,16 @@ export function PublicAppearanceProvider({ menu: _menu, children }: { menu: Reac
     };
   }, []);
 
+  const { t } = useTranslation("trust-visitor");
   const publicThemeMenu = useMemo(
-    () => <PublicThemeMenu mode={mode} onChange={setMode} />,
-    [mode, setMode],
+    () => (
+      <PublicThemeMenu
+        mode={mode}
+        onChange={setMode}
+        labels={{ title: t("theme.label"), light: t("theme.light"), dark: t("theme.dark"), system: t("theme.system") }}
+      />
+    ),
+    [mode, setMode, t],
   );
 
   return <PublicAppearanceContext.Provider value={publicThemeMenu}>{children}</PublicAppearanceContext.Provider>;

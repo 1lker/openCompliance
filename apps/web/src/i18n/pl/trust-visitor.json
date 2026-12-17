@@ -1,0 +1,103 @@
+{
+  "upload": {
+    "title": "Wyślij kwestionariusz",
+    "contact": "Dane kontaktowe",
+    "name": "Imię i nazwisko",
+    "emailHint": "Zespół przechowuje Twoje imię, nazwisko i adres e-mail, aby odpowiedzieć, do czasu ich usunięcia lub odrzucenia kwestionariusza.",
+    "file": "Kwestionariusz bezpieczeństwa",
+    "format": "CSV lub XLSX, do {{size}} MB",
+    "hint": "Użyj kolumny z nagłówkiem „Question” albo wpisz jedno pytanie w każdym wierszu. Maksymalnie {{limit}} pytań.",
+    "submit": "Wyślij kwestionariusz",
+    "sent": "Kwestionariusz wysłano do zespołu.",
+    "invalidName": "Wpisz imię i nazwisko, maksymalnie 160 znaków.",
+    "invalidFile": "Wybierz niepusty plik CSV lub XLSX o nazwie do 160 znaków.",
+    "large": "Wybierz plik nie większy niż {{size}} MB.",
+    "unavailable": "To Centrum zaufania nie przyjmuje już kwestionariuszy.",
+    "invalid": "Sprawdź dane kontaktowe i plik. Użyj kolumny z pytaniami albo jednego pytania w wierszu.",
+    "failure": "Nie udało się wysłać kwestionariusza. Spróbuj ponownie."
+  },
+  "trustCenter": "Centrum zaufania",
+  "notFound": "Nie znaleziono Centrum zaufania",
+  "notFoundHint": "Sprawdź link u organizacji, która go udostępniła.",
+  "loadError": "Nie udało się wczytać Centrum zaufania",
+  "loadHint": "Nie udało się pobrać Centrum zaufania. Spróbuj ponownie.",
+  "refreshError": "Nie udało się odświeżyć Centrum zaufania",
+  "refreshHint": "Wyświetlane są ostatnio wczytane wyniki.",
+  "requestSent": "Prośba wysłana",
+  "updates": {
+    "title": "Aktualizacje",
+    "subscribe": "Subskrybuj",
+    "empty": "Brak aktualizacji.",
+    "read": "Przeczytaj aktualizację"
+  },
+  "email": "Adres e-mail",
+  "cancel": "Anuluj",
+  "close": "Zamknij",
+  "invalidEmail": "Wpisz poprawny adres e-mail.",
+  "invalidInput": "Sprawdź wpisane dane i spróbuj ponownie.",
+  "rateLimited": "Zbyt wiele żądań. Spróbuj później.",
+  "invalidLink": "Ten link już nie działa",
+  "linkFailure": "Nie udało się zmienić subskrypcji. Spróbuj ponownie.",
+  "subscribe": {
+    "title": "Subskrybuj aktualizacje",
+    "emailHint": "Wyślemy link do potwierdzenia adresu. Z subskrypcji można zrezygnować w każdej wiadomości.",
+    "submit": "Wyślij potwierdzenie",
+    "sent": "Sprawdź skrzynkę, aby potwierdzić subskrypcję.",
+    "unavailable": "Subskrypcje e-mail są teraz niedostępne.",
+    "failure": "Nie udało się wysłać wiadomości z potwierdzeniem. Spróbuj ponownie."
+  },
+  "confirm": {
+    "title": "Potwierdź subskrypcję",
+    "description": "Otrzymasz e-mail za każdym razem, gdy to Centrum zaufania opublikuje aktualizację.",
+    "submit": "Potwierdź subskrypcję",
+    "done": "Subskrybujesz aktualizacje.",
+    "invalid": "Zasubskrybuj ponownie, aby otrzymać nowy link potwierdzający."
+  },
+  "unsubscribe": {
+    "title": "Zrezygnuj z aktualizacji",
+    "description": "Przestaniesz otrzymywać e-maile o aktualizacjach tego Centrum zaufania.",
+    "submit": "Zrezygnuj z subskrypcji",
+    "done": "Zrezygnowano z aktualizacji.",
+    "invalid": "Użyj linku rezygnacji z ostatniej wiadomości z aktualizacją."
+  },
+  "privacy": {
+    "title": "Wniosek dotyczący prywatności",
+    "emailHint": "Zespół ds. prywatności odpowie na ten adres i może poprosić o potwierdzenie tożsamości.",
+    "type": "Rodzaj wniosku",
+    "chooseType": "Wybierz rodzaj wniosku",
+    "details": "Szczegóły",
+    "detailsHint": "Opisz, co zespół ma zrobić. Nie podawaj haseł ani numerów dokumentów.",
+    "missingDetails": "Opisz swój wniosek.",
+    "submit": "Wyślij wniosek",
+    "sent": "Wniosek trafił do zespołu ds. prywatności.",
+    "unavailable": "To Centrum zaufania nie może teraz przyjmować wniosków dotyczących prywatności.",
+    "failure": "Nie udało się wysłać wniosku. Spróbuj ponownie."
+  },
+  "rights": {
+    "access": "Dostęp do moich danych",
+    "rectification": "Sprostowanie moich danych",
+    "erasure": "Usunięcie moich danych",
+    "restriction": "Ograniczenie przetwarzania moich danych",
+    "portability": "Przeniesienie moich danych",
+    "objection": "Sprzeciw wobec przetwarzania moich danych",
+    "automated_decision_review": "Weryfikacja zautomatyzowanej decyzji"
+  },
+  "nav": {
+    "label": "Sekcje",
+    "questions": "Pytania"
+  },
+  "language": {
+    "title": "Język",
+    "label": "Język: {{language}}"
+  },
+  "links": {
+    "title": "Linki"
+  },
+  "poweredBy": "Działa dzięki <product>Open Compliance</product>",
+  "theme": {
+    "label": "Motyw",
+    "light": "Jasny",
+    "dark": "Ciemny",
+    "system": "Systemowy"
+  }
+}

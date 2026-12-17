@@ -2,81 +2,76 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import GithubSlugger from "github-slugger";
 import MarkdownIt from "markdown-it";
+import { basePath, mount, outputFile, route } from "./paths.mjs";
 import { site } from "../site.config.mjs";
 import { icon, logo, markup, raw } from "./html.mjs";
 
+const language = process.env.OC_DOCS_LANG === "tr" ? "tr" : "en";
+const messages = JSON.parse(readFileSync(new URL(`../../apps/web/src/i18n/${language}/docs.json`, import.meta.url)));
+const t = (key) => messages[key];
+
+// Only public guides belong here. This order also drives previous and next.
 const groups = {
-  "Get started": {
-    README: "Overview",
-    install: "Install",
-    "first-framework": "First framework",
-    "first-connector": "First connector",
-    "first-audit": "First audit",
-  },
-  Use: {
-    controls: "Scope and controls",
-    "framework-packs": "Frameworks",
-    risks: "Risks",
-    "access-reviews": "People and access reviews",
-    response: "Incidents, exercises and findings",
-    privacy: "Privacy",
-    "trust-center": "Trust Center",
-    policies: "Policies",
-    "vendor-register": "Vendors",
-    "connector-setup": "Connectors and tests",
-    "evidence-documents": "Evidence documents",
-    "offline-verification": "Audit handoff",
-    "sign-in-and-access": "Members and sign-in",
-    saml: "SAML sign-in",
-    permissions: "Permissions",
-    notifications: "Notifications",
-    migrations: "Import data",
-    api: "API tokens",
-    cli: "Command-line client",
-    "task-sync": "Task sync",
-    languages: "Languages",
-  },
-  Learn: { concepts: "Concepts", glossary: "Glossary", "approval-example": "Approval example" },
-  "Connector guides": {
-    "jamf-pro-setup": "Jamf Pro",
-    "kandji-setup": "Kandji",
-    "microsoft-intune-setup": "Microsoft Intune",
-    "qualys-vmdr-setup": "Qualys VMDR",
-    "snowflake-setup": "Snowflake",
-    "snyk-setup": "Snyk",
-    "tenable-vm-setup": "Tenable VM",
-  },
-  Operate: {
-    "self-hosting": "Self-hosting",
-    helm: "Kubernetes with Helm",
-    operations: "Operations",
-    "workspace-recovery": "Backup and restore",
-    "recovery-drill": "Recovery drill",
-    "security-scans": "Security scans",
-  },
-  Contribute: {
-    development: "Development",
-    maintainers: "Maintainers",
-    "connector-and-check-plan": "Check design",
-    "astryx-workflow-and-theme-audit": "Interface review",
-    "decisions/0001-runtime": "Runtime",
-    "decisions/0002-authentication": "Authentication",
-    "decisions/0003-cloud-install": "Cloud installs",
-  },
+  start: [
+    "README", "install", "self-hosting", "helm",
+    "concepts", "glossary", "languages", "migrations",
+  ],
+  connectors: [
+    "first-connector", "connector-setup", "jamf-pro-setup", "kandji-setup",
+    "microsoft-intune-setup", "qualys-vmdr-setup", "snowflake-setup",
+    "snyk-setup", "tenable-vm-setup", "task-sync",
+  ],
+  frameworks: [
+    "first-framework", "framework-packs", "controls", "risks",
+    "policies", "vendor-register", "privacy",
+    "access-reviews", "response",
+  ],
+  evidence: [
+    "first-audit", "approval-example", "evidence-documents", "offline-verification",
+    "trust-center",
+  ],
+  integration: ["api", "embedding", "cli"],
+  operate: [
+    "operations", "sign-in-and-access", "saml", "permissions",
+    "notifications", "workspace-recovery", "recovery-drill",
+    "cryptography", "security-scans",
+  ],
 };
 
-const pages = Object.entries(groups).flatMap(([group, entries]) =>
-  Object.entries(entries).map(([id, label]) => ({
-    group, label, file: `docs/${id}.md`, path: id === "README" ? "/docs" : `/docs/${id}`,
+const pages = Object.entries(groups).flatMap(([topic, ids]) =>
+  ids.map((id) => ({
+    group: t(topic), label: t(id), file: `docs/${id}.md`, path: id === "README" ? "/docs" : `/docs/${id}`,
   })),
 );
 
-function resolveLink(file, href) {
+function resolveLink(file, href, dist) {
   if (/^(?:[a-z]+:|\/|#)/i.test(href)) return href;
   const [relative, suffix] = href.split(/([?#].*)/);
   const target = posix.join(posix.dirname(file), relative);
+  if (/^docs\/images\/[\w.-]+\.(png|gif)$/i.test(target)) {
+    const asset = join(dist, "assets", target);
+    mkdirSync(dirname(asset), { recursive: true });
+    copyFileSync(join(dist, "../..", target), asset);
+    return `/assets/${target}` + (suffix ?? "");
+  }
   const path = pages.find((page) => page.file === target)?.path;
   return (path ?? `${site.repo}/blob/main/${target}`) + (suffix ?? "");
+}
+
+// The guide screenshot directory contains PNG and GIF files. Read intrinsic
+// dimensions so the browser can reserve their space before they load.
+function publishImage(dist, file, token) {
+  const src = resolveLink(file, token.attrGet("src"), dist);
+  const asset = src.split(/[?#]/)[0];
+  if (!/^\/assets\/docs\/images\/[\w.-]+\.(png|gif)$/i.test(asset)) {
+    throw new Error(`${file}: use a local PNG or GIF from docs/images for ${src}`);
+  }
+  const data = readFileSync(join(dist, asset));
+  const gif = asset.toLowerCase().endsWith(".gif");
+  token.attrSet("src", src);
+  token.attrSet("width", String(gif ? data.readUInt16LE(6) : data.readUInt32BE(16)));
+  token.attrSet("height", String(gif ? data.readUInt16LE(8) : data.readUInt32BE(20)));
+  token.attrSet("loading", "lazy");
 }
 
 const steps = {
@@ -96,25 +91,30 @@ markdown.renderer.rules.link_open = (tokens, i, options, env, renderer) => {
 markdown.renderer.rules.table_open = () => '<div class="table-scroll" tabindex="0"><table>';
 markdown.renderer.rules.table_close = () => "</table></div>";
 
-function render(page, source, index) {
+function render(page, source, index, dist) {
   const slugger = new GithubSlugger();
   const tokens = markdown.parse(source, {});
   const outline = [];
   let section;
   let title;
   for (const [i, token] of tokens.entries()) {
+    if (token.type === "fence" || token.type === "code_block") {
+      section.text += ` ${token.content.trim()}`;
+      continue;
+    }
     if (token.type !== "inline") continue;
     for (const child of token.children) {
-      if (child.type === "link_open") child.attrSet("href", resolveLink(page.file, child.attrGet("href")));
+      if (child.type === "image") publishImage(dist, page.file, child);
+      if (child.type === "link_open") child.attrSet("href", resolveLink(page.file, child.attrGet("href"), dist));
     }
-    const text = token.children.map((child) => child.content).join("").trim();
+    const text = token.children.map((child) => child.type.endsWith("break") ? " " : child.content).join("").trim();
     const previous = tokens[i - 1];
     if (previous.type === "heading_open") {
       const id = slugger.slug(text);
       previous.attrSet("id", id);
       if (previous.tag === "h1") title = text;
       if (previous.tag === "h2") outline.push({ id, text });
-      section = { title, heading: text, url: page.path + (text === title ? "" : `#${id}`), text: "" };
+      section = { title, heading: text, url: basePath + route(page.path) + (text === title ? "" : `#${id}`), text: "" };
       index.push(section);
     } else {
       section.text += ` ${text}`;
@@ -124,45 +124,48 @@ function render(page, source, index) {
 }
 
 function sidebar(page) {
-  return Object.keys(groups).map((group) => markup`<section><h2>${group}</h2>
+  return Object.keys(groups).map(t).map((group) => markup`<section><h2>${group}</h2>
     ${pages.filter((p) => p.group === group).map((p) =>
       markup`<a href="${p.path}"${page === p && raw(' aria-current="page"')}>${p.label}</a>`)}
   </section>`);
 }
 
-const docsScript = markup`<script defer src="/assets/docs.js"></script>`;
+const clientMessages = Object.fromEntries(
+  ["copy", "copied", "open", "prompt", "loading", "empty", "hint", "retry"].map((key) => [key, t(key)]),
+);
 
-function layout(page, { title, outline, body }, previous, next) {
-  const description = `${page.label} in Open Compliance. Browse ${page.group.toLowerCase()} documentation, related guides and step-by-step instructions for your workspace.`;
+function layout(page, { title, outline, body }, previous, next, assets) {
+  const description = t("description").replace("{label}", page.label).replace("{topic}", page.group.toLocaleLowerCase(language));
   const toc = outline.map(({ id, text }) => markup`<a href="#${id}">${text}</a>`);
   return markup`<!doctype html>
-<html lang="en">
+<html lang="${language}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Open Compliance</title>
 <meta name="description" content="${description}">
-<link rel="canonical" href="${site.url}${page.path}">
+<link rel="canonical" href="${site.url}${route(page.path)}">
 <meta property="og:image" content="${site.url}/og.png">
 <link rel="icon" href="/favicon.svg">
-<link rel="stylesheet" href="/assets/docs.css">
-${docsScript}
+<link rel="stylesheet" href="${assets.css}">
+<script defer src="${assets.js}"></script>
 </head>
 <body>
-<a class="skip" href="#article">Skip to content</a>
+<a class="skip" href="#article">${t("skip")}</a>
 <header><div class="bar">
   <a href="/" class="brand">${logo} Open Compliance</a>
-  <a href="/docs" class="home">Docs</a>
-  <button id="search" aria-label="Search documentation">${icon("search")}<span>Search docs</span><kbd>⌘ K</kbd></button>
+  <a href="/docs" class="home">${t("docs")}</a>
+  <button id="search" aria-label="${t("search")}">${icon("search")}<span>${t("search")}</span><kbd>⌘ K</kbd></button>
   <a class="repo" href="${site.repo}">${icon("github")} GitHub</a>
-  <button id="menu" aria-label="Navigation" aria-expanded="false" aria-controls="navigation">${icon("menu")}</button>
+  <button id="menu" aria-label="${t("menu")}" aria-expanded="false" aria-controls="navigation">${icon("menu")}</button>
 </div></header>
 <div class="frame">
-  <nav id="navigation" aria-label="Documentation">${sidebar(page)}</nav>
+  <noscript><a href="#navigation" class="browse">${t("menu")} ↓</a></noscript>
+  <nav id="navigation" tabindex="-1" aria-label="${t("navigation")}">${sidebar(page)}</nav>
   <main id="article" tabindex="-1">
     <div class="crumb">${page.group} <span>/</span> ${page.label}</div>
-    ${toc.length > 0 && markup`<details><summary>On this page</summary>${toc}</details>`}
-    <article class="${page.path === "/docs" ? "overview" : ""}">${raw(body)}</article>
+    ${toc.length > 0 && markup`<details><summary>${t("contents")}</summary>${toc}</details>`}
+    <article lang="en" class="${page.path === "/docs" ? "overview" : ""}">${raw(body)}</article>
     <footer>
       ${previous && markup`<a href="${previous.path}">← ${previous.label}</a>`}
       ${next && markup`<a href="${next.path}">${next.label} →</a>`}
@@ -170,35 +173,33 @@ ${docsScript}
   </main>
   <aside>
     <div class="actions">
-      <button id="copy" data-source="/assets/${page.file}">${icon("copy", { size: 16 })}<span aria-live="polite">Copy as Markdown</span></button>
-      <a href="${site.repo}/edit/main/${page.file}">${icon("github", { size: 16 })}Edit on GitHub</a>
+      <button id="copy" data-source="/assets/${page.file}">${icon("copy", { size: 16 })}<span aria-live="polite">${t("copy")}</span></button>
+      <a href="${site.repo}/edit/main/${page.file}">${icon("github", { size: 16 })}${t("edit")}</a>
     </div>
-    ${toc.length > 0 && markup`<nav aria-label="On this page"><h2>On this page</h2>${toc}</nav>`}
+    ${toc.length > 0 && markup`<nav aria-label="${t("contents")}"><h2>${t("contents")}</h2>${toc}</nav>`}
   </aside>
 </div>
-<dialog aria-label="Search documentation">
-  <div class="query"><input type="search" aria-label="Search docs" placeholder="Search docs…" autofocus><button id="close" aria-label="Close search">Esc</button></div>
+<dialog data-messages="${JSON.stringify(clientMessages)}" aria-label="${t("search")}">
+  <div class="query">${icon("search")}<input type="search" aria-label="${t("search")}" placeholder="${t("search")}…" autofocus><button id="close" aria-label="${t("close")}">Esc</button></div>
   <div id="results" aria-live="polite"></div>
 </dialog>
 </body>
 </html>`;
 }
 
-export function buildDocs(root, dist) {
+export function buildDocs(root, dist, assets) {
   const index = [];
-  for (const name of ["docs.css", "docs.js"]) {
-    copyFileSync(join(root, "assets", name), join(dist, "assets", name));
-  }
   for (const [i, page] of pages.entries()) {
     const source = join(root, "..", page.file);
     const download = join(dist, "assets", page.file);
-    const output = join(dist, page.path + ".html");
+    const output = join(dist, outputFile(page.path));
     mkdirSync(dirname(download), { recursive: true });
     mkdirSync(dirname(output), { recursive: true });
     copyFileSync(source, download);
-    const content = render(page, readFileSync(source, "utf8"), index);
-    writeFileSync(output, String(layout(page, content, pages[i - 1], pages[i + 1])));
+    const content = render(page, readFileSync(source, "utf8"), index, dist);
+    writeFileSync(output, mount(layout(page, content, pages[i - 1], pages[i + 1], assets)));
   }
+  for (const section of index) section.text = section.text.replace(/\s+/g, " ").trim();
   writeFileSync(join(dist, "assets", "search.json"), JSON.stringify(index));
   return pages;
 }
