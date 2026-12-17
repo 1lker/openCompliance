@@ -89,6 +89,15 @@ pub(crate) fn favicon_path(slug: &str, bytes: &[u8]) -> String {
     format!("/api/public/trust-center/{slug}/favicon?v={version}")
 }
 
+/// Where the page loads the icon made from the workspace's logo, while no favicon is set. The
+/// query names the logo's upload time, so a replaced logo is a new address.
+pub(crate) fn logo_favicon_path(slug: &str, updated_at: chrono::DateTime<chrono::Utc>) -> String {
+    format!(
+        "/api/public/trust-center/{slug}/favicon?v=logo-{}",
+        updated_at.timestamp_millis()
+    )
+}
+
 /// Where the page loads the workspace's logo from. The query names the upload time, so a
 /// replaced logo is a new address.
 pub(crate) fn logo_path(slug: &str, updated_at: chrono::DateTime<chrono::Utc>) -> String {
