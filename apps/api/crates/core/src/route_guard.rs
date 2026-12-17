@@ -347,6 +347,8 @@ pub enum Requirement {
     Public(&'static str),
     /// A signed-in member of a private workspace whom `Admits` admits.
     Members(Admits),
+    /// The member must have signed in directly. Delegation cannot mint further access.
+    DirectMembers(Admits),
     /// `Members`, and in public demo mode anyone, who reads the demo workspace.
     MembersOrPublicDemo(Admits),
     /// `Members`, where the handler records a refused member's attempt before refusing it with
@@ -365,9 +367,20 @@ impl Requirement {
         match self {
             Self::Public(_) | Self::Token(_) | Self::Platform(_) => None,
             Self::Members(admits)
+            | Self::DirectMembers(admits)
             | Self::MembersOrPublicDemo(admits)
             | Self::MembersRecordingRefusals(admits) => Some(admits),
         }
+    }
+
+    /// The same session requirements apply before dispatch and inside the transaction.
+    pub fn admission(self, method: &Method) -> Option<Admission> {
+        Some(Admission {
+            admits: self.admits()?,
+            direct_only: matches!(self, Self::DirectMembers(_)),
+            write: writes(method),
+            record_refusal: matches!(self, Self::MembersRecordingRefusals(_)),
+        })
     }
 
     /// What the contract publishes as the route's required capability.
@@ -440,6 +453,7 @@ fn snake(name: &str) -> String {
 #[derive(Clone, Copy)]
 pub struct Admission {
     pub admits: Admits,
+    pub direct_only: bool,
     /// The method changes state: the guard holds the sign-in policy row in the transaction.
     pub write: bool,
     pub record_refusal: bool,
@@ -508,7 +522,7 @@ async fn enforce(
     if let Requirement::Token(scope) = requirement {
         return enforce_token(scope, request, next).await;
     }
-    let Some(admits) = requirement.admits() else {
+    let Some(admission) = requirement.admission(request.method()) else {
         return next.run(request).await;
     };
     let Some(state) = request.extensions().get::<AppState>().cloned() else {
@@ -518,11 +532,6 @@ async fn enforce(
     if matches!(requirement, Requirement::MembersOrPublicDemo(_)) && state.access.public_demo {
         return next.run(request).await;
     }
-    let admission = Admission {
-        admits,
-        write: writes(request.method()),
-        record_refusal: matches!(requirement, Requirement::MembersRecordingRefusals(_)),
-    };
     match access::admit(&state, request.headers(), admission).await {
         Ok(()) => {
             if require_active_collection {
@@ -663,6 +672,13 @@ where
     H: Handler<T, AppState>,
     T: 'static,
 {
+    // Apply the direct-session floor even to administrator writes registered by
+    // other feature crates. Dispatch and the declared route matrix must agree.
+    let requirement = if writes(&method) && requirement == Requirement::Members(ADMINISTER) {
+        Requirement::DirectMembers(ADMINISTER)
+    } else {
+        requirement
+    };
     let filter = routing::MethodFilter::try_from(method.clone())
         .expect("Guarded routes use standard methods");
     let handler_name = std::any::type_name::<H>();
@@ -895,7 +911,7 @@ impl ApiRoutes {
     ) -> Router {
         let security_headers = crate::security_headers::Policy::for_state(&state);
         let page = page_service(state.clone(), web_dist, Surface::App, pages);
-        let api = self.api_router(state);
+        let api = self.api_router(state.clone());
         let well_known = well_known_service(api.clone());
 
         Router::new()
@@ -906,7 +922,26 @@ impl ApiRoutes {
             .layer(middleware::from_fn(app_robots))
             .layer(middleware::from_fn(move |request: Request, next: Next| {
                 let security_headers = security_headers.clone();
-                async move { security_headers.apply(next.run(request).await) }
+                let state = state.clone();
+                async move {
+                    let origins = crate::FrameOrigins::for_page(
+                        &state,
+                        request.method(),
+                        request.uri(),
+                        request.headers(),
+                    )
+                    .await;
+                    let mut response = next.run(request).await;
+                    if let Some(origins) = origins
+                        && response
+                            .headers()
+                            .get(header::CONTENT_TYPE)
+                            .is_some_and(|v| v.as_bytes().starts_with(b"text/html"))
+                    {
+                        response.extensions_mut().insert(origins);
+                    }
+                    security_headers.apply(response)
+                }
             }))
             .layer(middleware::from_fn(crate::request_id::middleware))
     }
@@ -2025,6 +2060,12 @@ mod tests {
             }),
         );
         assert_eq!(routes.declared().len(), 2);
+        assert!(
+            routes
+                .declared()
+                .iter()
+                .all(|route| route.requirement == Requirement::DirectMembers(ADMINISTER))
+        );
         assert_eq!(routes.declared()[0].method, Method::PATCH);
         assert_eq!(routes.declared()[1].method, Method::DELETE);
 

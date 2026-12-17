@@ -407,7 +407,7 @@ pub async fn start(
     let browser_secret =
         access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
     let browser_digest = access::digest_token(&browser_secret).expect("Generated token is valid");
-    let previous = state.access.session_digest(&headers);
+    let previous = state.access.normal_digest(&headers);
     let cookie = flow_cookie(&state.access, &browser_secret, 5 * 60)?;
     oidc_store::start(
         &state.pool,
@@ -580,15 +580,7 @@ pub async fn callback(
             .await
             .map_err(errors::database_unavailable)?;
     }
-    if let Some(current) = state
-        .access
-        .session_digest(&headers)
-        .filter(|digest| Some(*digest) != previous)
-    {
-        access::end_session(&mut tx, &current)
-            .await
-            .map_err(errors::database_unavailable)?;
-    }
+    access::end_browser_sessions(&mut tx, &state.access, &headers).await?;
     oidc_store::sync_sign_in_profile(
         &mut tx,
         &member.workspace_id,
@@ -625,6 +617,10 @@ pub async fn callback(
     let mut response = Redirect::to(&target).into_response();
     let [(name, value)] = state.access.cookie(&token, 8 * 60 * 60);
     response.headers_mut().append(name, value);
+    response.headers_mut().append(
+        header::SET_COOKIE,
+        state.access.partitioned_cookie("embed", "", 0),
+    );
     response
         .headers_mut()
         .append(header::SET_COOKIE, flow_cookie(&state.access, "", 0)?);

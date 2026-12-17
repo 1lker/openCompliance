@@ -1,4 +1,18 @@
 {
+  "frames": {
+    "title": "Gömülü erişim",
+    "off": "Hiçbir site bu çalışma alanını çerçeve içinde gösteremez.",
+    "enabled": "Bu çalışma alanını yalnızca izin verilen siteler gösterebilir.",
+    "edit": "Siteleri yönet",
+    "loading": "İzin verilen siteler yükleniyor",
+    "save": "Siteleri kaydet",
+    "saved": "İzin verilen siteler kaydedildi",
+    "failed": "İzin verilen siteler yüklenemedi.",
+    "saveFailed": "Siteler kaydedilemedi. Tekrar deneyin.",
+    "origins": "İzin verilen HTTPS adresleri",
+    "hint": "Her satıra https://portal.example.org biçiminde bir adres yazın. En fazla 16 adres ekleyebilirsiniz. Bir siteyi kaldırdığınızda o sitedeki gömülü oturumlar sona erer. Tüm siteleri engellemek için boş bırakın.",
+    "invalid": "https:// ile başlayan sunucu adresini ve gerekiyorsa port numarasını girin. Dosya yollarını, sondaki eğik çizgileri ve joker karakterleri kaldırın."
+  },
   "cancel": "İptal",
   "settings": {
     "drafting": "Yapay zekâ ile taslak oluşturma",

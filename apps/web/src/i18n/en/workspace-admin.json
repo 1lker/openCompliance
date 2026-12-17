@@ -1,4 +1,18 @@
 {
+  "frames": {
+    "title": "Embedded access",
+    "off": "No sites can display this workspace in a frame.",
+    "enabled": "Only sites on the allowed list can display this workspace.",
+    "edit": "Manage sites",
+    "loading": "Loading allowed sites",
+    "save": "Save sites",
+    "saved": "Allowed sites saved",
+    "failed": "Could not load allowed sites.",
+    "saveFailed": "Could not save the sites. Try again.",
+    "origins": "Allowed HTTPS origins",
+    "hint": "Enter up to 16 origins, one per line, such as https://portal.example.org. Removing a site ends its embedded sessions. Leave blank to block all sites.",
+    "invalid": "Use only https:// followed by the host and an optional port. Remove paths, trailing slashes and wildcards."
+  },
   "cancel": "Cancel",
   "settings": {
     "drafting": "AI drafting",

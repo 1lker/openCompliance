@@ -5,6 +5,7 @@
 pub mod ai_assistant;
 pub mod api_tokens;
 pub mod assignment_members;
+pub mod embedding;
 pub mod first_setup;
 pub mod language_settings;
 pub mod members;
