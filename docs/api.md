@@ -173,3 +173,23 @@ Send JSON when creating a workspace. Choose a unique lowercase ID using letters,
 Deliver `invitationLink` privately to the named administrator. The fragment is a one-time credential. A duplicate ID returns 409 and never reissues a link. The platform key cannot read workspace records, evidence, member lists or Activity, or establish a member session.
 
 **Deletion is irreversible.** The deletion procedure removes signed documents and append-only history for that company. Ordinary edits and deletes remain forbidden on those records. Evidence objects shared with other workspaces are retained. There is no workspace export endpoint or pre-deletion export. [Workspace-scoped recovery is tracked separately in #1401](https://github.com/1lker/openCompliance/issues/1401). Installation backups contain all companies and must never be handed to a customer.
+
+## Company sign-up
+
+In a shared deployment, set `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` to `approval` or `open` and configure SMTP. Link to `/signup` on the app origin. In single mode or with the default `invite` policy, the page and its API paths return 404. No platform key goes to the browser.
+
+| Request | Behavior |
+| --- | --- |
+| `GET /api/signup` | Returns `approvalRequired` for the public form. |
+| `POST /api/signup` | Accepts JSON fields `company`, `name` and `email`. Sends a verification link and returns 202. |
+| `POST /api/signup/confirm` | Accepts the single-use `token` from the link fragment. Returns 202 for a valid confirmation and 400 for an invalid, expired or previously consumed link. |
+
+The two POST requests require the exact app Origin and a JSON body. Company and person names are limited to 160 characters. Control characters and bidirectional formatting marks are refused. Enter a single work address using an ASCII mailbox and domain. The server generates the workspace ID. It ignores the request host when building links and accepts no redirect destination.
+
+Verification links expire in 15 minutes. Only a digest is stored, and opening the page does not consume the link. The recipient must explicitly confirm. New and known values follow the same public path and receive the same responses. A background worker checks for existing companies and contacts after verification. A duplicate cannot create another membership. A 202 response never guarantees a workspace or invitation.
+
+- In `approval`, a verified application waits up to seven days for the operator. Use the [platform API](#platform-api) to approve or reject it. Only approval creates a workspace, adds the administrator and sends the invitation.
+- In `open`, the server provisions the company and emails the invitation after verification. A failed invitation rolls back provisioning. The worker retries after five minutes for up to 24 hours.
+- Rejection removes the request. The worker clears expired requests, including unverified ones. A policy change cannot convert an approval request to automatic creation.
+
+Limits apply per server process. An address can read the policy 60 times per minute. In 15 minutes, a source IP can submit eight applications and try 20 confirmations. A mailbox can receive three verification emails. A domain can receive 20 requests and 20 confirmations in separate windows. A 429 response includes Retry-After. When using a reverse proxy, configure the trusted proxy addresses and enforce an aggregate limit at the edge for deployments with multiple API processes.

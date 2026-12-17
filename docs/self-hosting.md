@@ -49,7 +49,7 @@ For a shared installation set `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`. Generate 
 
 Shared installations disable demo and example data, the first setup link and implicit workspace creation by access commands. A separate Trust Center site requires an explicit `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE`. Sign-in links identify the workspace. For identity sign-in without an invitation, give members their workspace ID.
 
-In `multi`, `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` defaults to `invite`. The `approval` and `open` settings both require [outgoing email](notifications.md). Use the [platform API](api.md#platform-api) to provision companies. Public registration is still in development. Run `check-deployment` before starting. It reports `deploymentMode`, `workspaceSignup` and `deploymentValid`. An invalid setting, missing or invalid required key, or missing required SMTP configuration fails the check and stops startup.
+In `multi`, `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` defaults to `invite`. The `approval` and `open` settings both require [outgoing email](notifications.md). Use the [platform API](api.md#platform-api) to provision companies. For public [company sign-up](api.md#company-sign-up), link to `/signup` on the app origin. Choose `approval` for operator review or `open` for automatic creation after email verification. Run `check-deployment` before starting. It reports `deploymentMode`, `workspaceSignup` and `deploymentValid`. An invalid setting, missing or invalid required key, or missing required SMTP configuration fails the check and stops startup.
 
 ## Check deployment settings and migrations
 

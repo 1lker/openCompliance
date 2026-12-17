@@ -4,7 +4,7 @@
 
 Leave `OPEN_COMPLIANCE_DEPLOYMENT_MODE` unset or set it to `single` for one company. The first administrator uses the one-time setup link. Leave `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` unset.
 
-In `multi` mode the server requires a mounted platform key and disables first setup. See [deployment settings](self-hosting.md#deployment-mode). Use the [platform API](api.md#platform-api) from a trusted backend to provision, suspend, resume and delete companies. Public registration is still in development.
+In `multi` mode the server requires a mounted platform key and disables first setup. See [deployment settings](self-hosting.md#deployment-mode). Use the [platform API](api.md#platform-api) from a trusted backend to provision, suspend, resume and delete companies. For public [company sign-up](api.md#company-sign-up), link to `/signup` on the app origin. Choose `approval` for operator review or `open` for automatic creation after email verification.
 
 ## Connect a backend
 
