@@ -452,6 +452,8 @@ export type CheckPageRequest = {
   results?: readonly CheckSummary["status"][];
   providers?: readonly CheckSource["provider"][];
   repository?: string;
+  /** Only current checks: the latest run of each rule on each target and every self-reported check. */
+  current?: boolean;
 };
 
 /** One page of check summaries, newest first, from the cursor of the page before it. */
@@ -461,6 +463,7 @@ export async function loadCheckPage(request: CheckPageRequest, signal?: AbortSig
   if (request.results?.length) params.set("result", request.results.join(","));
   if (request.providers?.length) params.set("provider", request.providers.join(","));
   if (request.repository) params.set("repository", request.repository);
+  if (request.current) params.set("current", "true");
   if (request.cursor) {
     params.set("afterCheckedAt", request.cursor.checkedAt);
     params.set("afterId", request.cursor.id);

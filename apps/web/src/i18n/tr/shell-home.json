@@ -311,7 +311,6 @@
     "nothingOverdue": "Geciken iş yok",
     "dueTodayCount": "{{value}} iş bugün bitiyor",
     "ofTotal": "/ {{total}}",
-    "ofRecordedResults": "/ {{total}} kayıtlı sonuç",
     "waitingUnit": "bekliyor",
     "loadingYourWork": "İşleriniz yükleniyor",
     "connections": "Bağlantılar",
