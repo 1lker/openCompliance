@@ -4,7 +4,7 @@
 
 **Single tenant (`single`) is the default and the only option today.** If your company runs Open Compliance for itself, stay on `single`. Use the one-time setup link to create the workspace. If your platform serves several customers, run a separate installation for each. Leave `OPEN_COMPLIANCE_DEPLOYMENT_MODE` unset. The server does not yet read this setting.
 
-**Multi-tenant hosting (`multi`) is planned** for commercial or shared services that need several companies on one installation. Each company would have its own workspace. Once available, operators will need to opt in with `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`. Leaving it unset will keep the installation in `single` mode.
+**Multi-tenant hosting (`multi`) is planned** ([#1337](https://github.com/1lker/openCompliance/issues/1337)) for commercial or shared services that need several companies on one installation. Each company would have its own workspace. Once available, operators will need to opt in with `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`. Leaving it unset will keep the installation in `single` mode.
 
 ## Connect a backend
 
@@ -41,15 +41,17 @@ echo
 export OPEN_COMPLIANCE_API_TOKEN
 
 oc_api() {
-  curl -fsS -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" \
-    "$OPEN_COMPLIANCE_URL/api/v1/$1" "${@:2}"
+  local path=$1
+  shift
+  printf 'header = "Authorization: Bearer %s"\n' "$OPEN_COMPLIANCE_API_TOKEN" |
+    curl -fsS --config - "$OPEN_COMPLIANCE_URL/api/v1/$path" "$@"
 }
 
 oc_api status
 oc_api 'records?kind=controls'
 ```
 
-Expect HTTP 200 and a JSON object with `checks` from the first call. The second returns one page of controls. An empty register is fine. A `401` means the token is missing or invalid. For `403 scope_not_granted`, check the scope and target. For `429`, wait the number of seconds in `Retry-After`.
+The helper passes the token to curl through a pipe, so that other users of the host cannot read it in the process list. Expect HTTP 200 and a JSON object with `checks` from the first call. The second returns one page of controls. An empty register is fine. A `401` means the token is missing or invalid. For `403 scope_not_granted`, check the scope and target. For `429`, wait the number of seconds in `Retry-After`.
 
 ## Run jobs
 
@@ -114,7 +116,7 @@ oc --json export "$engagement_uuid" handoff.zip
 
 An administrator can grant only access they have when creating the account. Changing the creator's role or removing them does not withdraw that access. Explicit upload grants survive reassignment. Use **Manage access** to revoke individual grants or revoke the account to stop all its tokens. Service accounts cannot use SCIM or AI assistant scopes.
 
-**Four-eyes review.** Activity names the service account. Its creator still counts as the submitter or requester after rotation. They cannot independently review its evidence, approve its changes or reject its implemented emergency changes. The single-reviewer evidence exception records a non-independent review. If no independent approver exists, a program manager can close an implemented emergency change without approval. The server checks again at closure and records that no approval was given.
+**Four-eyes review.** Activity names the service account. Its creator still counts as the submitter or requester after rotation. They cannot independently review its evidence, approve its changes or reject them. The single-reviewer evidence exception records a non-independent review. If no independent approver exists, a program manager can close an implemented emergency change without approval. The server checks again at closure and records that no approval was given.
 
 **Rotation.** Tokens expire at the start of the expiry date in UTC. Grant `rotate_token` only if the job needs self-renewal. Anyone with that token can renew indefinitely. Before expiry, send the current bearer token to `POST /api/v1/service-account/tokens`. Send JSON with a future `expiresOn` (`YYYY-MM-DD`) and a fresh private `requestId` from `openssl rand -hex 16`. Save the returned `value` directly in your secret store. The old token stops working immediately. Scopes, grants and rate limits carry over.
 
@@ -122,7 +124,7 @@ If the response is lost, retry with the original token, request ID and expiry wi
 
 ## Receive signed notifications
 
-Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` on the server. In **Notifications**, add a custom HTTPS webhook, choose events and save the one-time `whsec_` secret in your receiver. Send a test delivery. These [notifications](notifications.md) include failed checks and connector alerts.
+Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` on the server. In **Notifications**, add a **Signed webhook** with a public HTTPS address, choose events and save the one-time `whsec_` secret in your receiver. Send a test delivery. These [notifications](notifications.md) include failed checks and connector alerts.
 
 1. Read `X-Open-Compliance-Timestamp` as Unix seconds. Reject stale and far-future values using your chosen tolerance.
 2. Use the entire signing secret as the HMAC-SHA256 key. Sign the original timestamp text, a literal dot and the raw request bytes, before parsing JSON. Compare `v1=` plus the lowercase hex digest with `X-Open-Compliance-Signature` in constant time.
