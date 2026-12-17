@@ -44,7 +44,10 @@ pub const CONTENT_MAX: usize = 16_000;
 /// Maximum number of target identifiers accepted in one batch audience or reminder request.
 pub const MAX_BATCH_IDS: usize = 500;
 
-const REVISION_SELECT_BODY: &str = concat!("draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
+fn revision_select_body() -> String {
+    let independent =
+        crate::independence::predicate("draft.workspace_id", "writers.actor", "$4::text");
+    format!(concat!("draft.policy_id::text AS policy_id,draft.revision,draft.title,draft.content,
     draft.created_at,draft.created_by_member_id,lifecycle.state,",
     person_sql!("draft.workspace_id", "draft.created_by_member_id"), " AS created_by,
     COALESCE((
@@ -55,10 +58,13 @@ const REVISION_SELECT_BODY: &str = concat!("draft.policy_id::text AS policy_id,d
         SELECT jsonb_agg(actor ORDER BY actor) FROM (
             SELECT actor FROM editors
             UNION
-            SELECT token.created_by_member_id FROM api_tokens token
-            WHERE token.workspace_id=draft.workspace_id AND token.service_account_id=token.id AND token.created_by_member_id=$4
-              AND ('service:' || token.id = draft.created_by_member_id
-                   OR 'service:' || token.id IN (SELECT actor FROM editors))
+            SELECT $4::text WHERE EXISTS (
+                SELECT 1 FROM (
+                    SELECT draft.created_by_member_id AS actor
+                    UNION ALL SELECT actor FROM editors
+                ) writers
+                WHERE writers.actor LIKE 'service:%' AND NOT {independent}
+            )
         ) responsible
     ), '[]'::jsonb) AS edited_by_member_ids,
     COALESCE((
@@ -125,7 +131,8 @@ const REVISION_SELECT_BODY: &str = concat!("draft.policy_id::text AS policy_id,d
         WHERE (periodic.workspace_id,periodic.policy_id,periodic.revision)=(draft.workspace_id,draft.policy_id,draft.revision)
         ORDER BY periodic.id DESC LIMIT 1
     ) latest_periodic ON TRUE
-    WHERE draft.workspace_id=$1 AND draft.policy_id=$2");
+    WHERE draft.workspace_id=$1 AND draft.policy_id=$2"), independent=independent)
+}
 const SUMMARY_SELECT: &str = concat!("SELECT policy.id::text AS id,head.title,head.revision AS current_revision,
     head_state.state AS current_state,
     publication.revision AS latest_published_revision,publication.published_at AS last_published_at,
@@ -721,7 +728,7 @@ pub async fn history(
     let before = query.before.as_deref().map(revision_number).transpose()?;
     require_policy(&mut tx, &member, id, false).await?;
     let mut revisions = sqlx::query_as::<_, PolicyRevision>(sqlx::AssertSqlSafe(format!(
-        "SELECT {REVISION_SELECT_BODY} AND ($3::integer IS NULL OR draft.revision<$3) ORDER BY draft.revision DESC LIMIT $5"
+        "SELECT {} AND ($3::integer IS NULL OR draft.revision<$3) ORDER BY draft.revision DESC LIMIT $5", revision_select_body()
     )))
     .bind(&member.workspace_id)
     .bind(id)
@@ -1352,7 +1359,8 @@ async fn revision(
     number: i32,
 ) -> Result<PolicyRevision, AppError> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {REVISION_SELECT_BODY} AND draft.revision=$3"
+        "SELECT {} AND draft.revision=$3",
+        revision_select_body()
     )))
     .bind(&member.workspace_id)
     .bind(id)
@@ -1371,7 +1379,8 @@ async fn revision_with_creation_digest(
     number: i32,
 ) -> Result<(PolicyRevision, Option<Vec<u8>>), AppError> {
     let row: PolicyRevisionWithCreationDigest = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT draft.creation_digest,{REVISION_SELECT_BODY} AND draft.revision=$3"
+        "SELECT draft.creation_digest,{} AND draft.revision=$3",
+        revision_select_body()
     )))
     .bind(&member.workspace_id)
     .bind(id)
