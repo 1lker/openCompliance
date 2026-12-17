@@ -66,6 +66,9 @@ async fn risk_closure_reopen_blocks_mutations_and_records_history() {
         Path::new("unused"),
     );
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let (status, _) = call(&crate::api_tokens::tests::webhook_app(&pool), "/api/notifications/destinations", Some(&operator),
+        Some(json!({"name":"Lifecycle","kind":"webhook","url":"https://hooks.example/changes","events":[],"recordEvents":["risk.updated"]}))).await;
+    assert_eq!(status, StatusCode::CREATED);
     let owner = sign_in(&pool, &app, &workspace, "owner", Role::Operator).await;
     let approver = sign_in(&pool, &app, &workspace, "approver", Role::Operator).await;
     let reviewer = sign_in(&pool, &app, &workspace, "reviewer", Role::Reviewer).await;
@@ -588,6 +591,17 @@ async fn risk_closure_reopen_blocks_mutations_and_records_history() {
     .await;
     assert_eq!(status, StatusCode::CREATED, "{rev2}");
     assert_eq!(rev2["risk"]["revision"], 2);
+
+    let versions: Vec<i64> = sqlx::query_scalar(
+        "SELECT (message->>'version')::bigint FROM notification_deliveries
+         WHERE workspace_id=$1 AND event='risk.updated' AND message->>'id'=$2 ORDER BY id",
+    )
+    .bind(&workspace)
+    .bind(risk_id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(versions, [2, 3, 4]);
 
     // History returns both lifecycle events newest-first.
     let (status, history) = call(

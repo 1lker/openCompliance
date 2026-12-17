@@ -51,6 +51,7 @@ import {
   type NotificationSettings, type WorkspaceReminderSettings,
   readDelivery, retryDelivery, saveReminderSettings,
 } from "./transport";
+import { recordLabels } from "./recordLabels";
 import { Destinations } from "./Destinations";
 import { ReminderDrawer, weekdayLabel } from "./ReminderDrawer";
 import type { ChoiceSource, NotificationChoice } from "./choicesTransport";
@@ -62,7 +63,7 @@ import { PageUnavailable } from "../routes/ViewUnavailable";
 const t = i18n.getFixedT(null, "shell-home");
 
 
-const eventLabels: Record<DeliveryEvent, string> = {
+const eventLabels: Record<Exclude<DeliveryEvent, keyof typeof recordLabels>, string> = {
   get work_digest() { return t("notifications.digest"); },
   get collection_incomplete() { return t("notifications.scheduledCollectionIncomplete"); },
   get policy_acknowledgement_reminder() { return t("notifications.policyAcknowledgementReminder"); },
@@ -83,7 +84,8 @@ const eventLabels: Record<DeliveryEvent, string> = {
 
 
 function deliveryEventLabel(event: string): string {
-  return Object.hasOwn(eventLabels, event) ? eventLabels[event as DeliveryEvent] : t("notifications.notification");
+  if (Object.hasOwn(recordLabels, event)) return recordLabels[event as keyof typeof recordLabels];
+  return Object.hasOwn(eventLabels, event) ? eventLabels[event as keyof typeof eventLabels] : t("notifications.notification");
 }
 
 const channelLabels: Record<LogChannel, string> = {

@@ -1115,6 +1115,41 @@ async fn workspace_alert_delivers_once_per_destination_never_once_per_member() {
             6,
             "envless runtime config must still deliver once to each of the 3 subscribed workspace destinations"
         );
+
+        // The original connector_health webhook must not inherit record subscriptions.
+        let (status, created) = call_method(
+            &app, Method::POST, DESTINATIONS, Some(&ada_cookie),
+            Some(json!({"name":"Record feed", "kind":"webhook", "url":CUSTOM_WEBHOOK_URL,
+                "events":[], "recordEvents":["connector.health_changed"]})),
+        ).await;
+        assert_eq!(status, StatusCode::CREATED);
+        let secret = created["signingSecret"].as_str().unwrap();
+        for state in ["configured", "configured", "verified"] {
+            sqlx::query("INSERT INTO connector_health_events (workspace_id,provider,state) VALUES ($1,'github',$2)")
+                .bind(&workspace).bind(state).execute(&pool).await.unwrap();
+        }
+        let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM notification_deliveries
+                WHERE workspace_id=$1 AND record_key IS NOT NULL ORDER BY id")
+            .bind(&workspace).fetch_all(&pool).await.unwrap();
+        assert_eq!(ids.len(), 2);
+        sqlx::query("UPDATE notification_deliveries SET next_attempt_at=now()+interval '1 hour'
+                    WHERE workspace_id=$1 AND id=$2")
+            .bind(&workspace).bind(ids[0]).execute(&pool).await.unwrap();
+        assert_eq!(worker::deliver_due_with_hooks(&pool,&envless_cfg,Some(&seal),Some(&workspace),Some(&hooks)).await.unwrap(),0);
+        sqlx::query("UPDATE notification_deliveries SET next_attempt_at=now()
+                    WHERE workspace_id=$1 AND id=$2")
+            .bind(&workspace).bind(ids[0]).execute(&pool).await.unwrap();
+        assert_eq!(worker::deliver_due_with_hooks(&pool,&envless_cfg,Some(&seal),Some(&workspace),Some(&hooks)).await.unwrap(),2);
+        let requests = dest_captured.lock().unwrap();
+        assert_eq!(requests.len(),8);
+        for (request,id) in requests[6..].iter().zip(ids) {
+            let body: Value = serde_json::from_slice(&request.body).unwrap();
+            assert_eq!(body["deliveryId"],id);
+            assert_eq!(body["event"],"connector.health_changed");
+            assert_eq!(body["id"],"github");
+            let ts=request.headers[TIMESTAMP_HEADER].to_str().unwrap().parse().unwrap();
+            assert!(verify(secret.as_bytes(),ts,&request.body,request.headers[SIGNATURE_HEADER].to_str().unwrap()));
+        }
     })
     .await;
 }

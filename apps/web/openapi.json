@@ -81935,6 +81935,292 @@
         "x-required-capability": "api_token:write_vendors"
       }
     },
+    "/api/v1/webhooks": {
+      "get": {
+        "tags": [
+          "notifications::webhooks"
+        ],
+        "operationId": "listWebhooks",
+        "responses": {
+          "200": {
+            "description": "Masked custom webhooks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotificationDestination"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requires manage_webhooks; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:manage_webhooks"
+      },
+      "post": {
+        "tags": [
+          "notifications::webhooks"
+        ],
+        "operationId": "createWebhook",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateWebhook"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Webhook and one-time secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedWebhook"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid subscription or URL",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requires manage_webhooks; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:manage_webhooks"
+      }
+    },
+    "/api/v1/webhooks/{id}": {
+      "put": {
+        "tags": [
+          "notifications::webhooks"
+        ],
+        "operationId": "updateWebhook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationDestinationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Masked webhook",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationDestination"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requires manage_webhooks; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:manage_webhooks"
+      },
+      "delete": {
+        "tags": [
+          "notifications::webhooks"
+        ],
+        "operationId": "deleteWebhook",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Webhook removed"
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requires manage_webhooks; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Webhook not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:manage_webhooks"
+      }
+    },
     "/api/vendors": {
       "get": {
         "tags": [
@@ -93866,7 +94152,8 @@
           "write_risks",
           "write_policies",
           "write_vendors",
-          "write_tasks"
+          "write_tasks",
+          "manage_webhooks"
         ]
       },
       "ApiTokenState": {
@@ -109850,6 +110137,12 @@
           "name": {
             "type": "string"
           },
+          "recordEvents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "url": {
             "type": "string"
           }
@@ -110943,6 +111236,34 @@
         },
         "additionalProperties": false
       },
+      "CreateWebhook": {
+        "type": "object",
+        "required": [
+          "name",
+          "url"
+        ],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationCategory"
+            }
+          },
+          "name": {
+            "type": "string"
+          },
+          "recordEvents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CreatedAiAssistantToken": {
         "type": "object",
         "required": [
@@ -111060,6 +111381,21 @@
               "null"
             ],
             "description": "One-time `whsec_`-prefixed HMAC-SHA256 signing secret for custom `webhook` destinations\n(`null` for Slack and Microsoft Teams). Returned once on creation and never again.\nReceivers verify `X-Open-Compliance-Signature: v1=<hex>` (HMAC-SHA256 over\n`<X-Open-Compliance-Timestamp>.<raw body>`) in constant time, reject timestamps outside a\nreceiver-chosen replay window, and deduplicate by `X-Open-Compliance-Delivery` (paired with\n`X-Open-Compliance-Event`)."
+          }
+        }
+      },
+      "CreatedWebhook": {
+        "type": "object",
+        "required": [
+          "destination",
+          "signingSecret"
+        ],
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/NotificationDestination"
+          },
+          "signingSecret": {
+            "type": "string"
           }
         }
       },
@@ -150574,6 +150910,7 @@
           "targetHint",
           "hasSigningSecret",
           "events",
+          "recordEvents",
           "enabled",
           "health",
           "lastStatus",
@@ -150632,6 +150969,12 @@
           },
           "name": {
             "type": "string"
+          },
+          "recordEvents": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "targetHint": {
             "type": "string",
@@ -189878,6 +190221,15 @@
               "string",
               "null"
             ]
+          },
+          "recordEvents": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
           },
           "url": {
             "type": [
