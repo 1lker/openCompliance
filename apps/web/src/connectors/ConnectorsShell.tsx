@@ -105,13 +105,13 @@ export default function ConnectorsShell({
         return [
           { label: t("connectors.evidence") },
           { label: t("connectors.connectors"), href: connectorsParentHref },
-          { label: t("connectors.prowlerScans"), href: workspaceHref("prowler-scans") },
+          { label: t("connectors.prowler"), href: workspaceHref("prowler-scans") },
         ];
       }
       return [
         { label: t("connectors.evidence") },
         { label: t("connectors.connectors"), href: connectorsParentHref },
-        { label: t("connectors.prowlerScans") },
+        { label: t("connectors.prowler") },
       ];
     }
     const provider = VIEW_TO_PROVIDER.get(view);
