@@ -211,10 +211,6 @@ function facetValue(facet: string) {
 
 function enhanceToolbarControl(child: ReactNode): ReactNode {
   if (!isValidElement(child)) return child;
-  if (isDateRange(child)) {
-    const isActive = countActiveValues(child) > 0;
-    return cloneElement(child, { controlClassName: `oc-filter-date-chip${isActive ? " oc-filter-date-chip-active" : ""}` });
-  }
   if (child.type === Fragment) {
     const fragmentProps = child.props as { children?: ReactNode };
     return cloneElement(child, undefined, Children.map(fragmentProps.children, enhanceToolbarControl));
