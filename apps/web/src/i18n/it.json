@@ -525,6 +525,8 @@
     "changed": "Lingua dell’area di lavoro modificata"
   },
   "saml": {
+    "urlPlaceholder": "https://idp.example.com/metadata",
+    "domainsPlaceholder": "example.com, example.org",
     "title": "Single Sign-On SAML",
     "connect": "Collegare il provider di identità e rendere obbligatorio il SSO per i domini email selezionati.",
     "testRequired": "Verificare la connessione per abilitare l’accesso SAML.",

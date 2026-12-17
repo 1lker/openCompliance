@@ -1,0 +1,82 @@
+{
+  "loading": "Chargement du provisionnement SCIM",
+  "scope": "Gérez les utilisateurs provisionnés et l’appartenance aux groupes via SCIM 2.0.",
+  "scim_sync": "Modification de l’annuaire SCIM",
+  "scim_contact_changed": "Adresse e-mail de contact SCIM modifiée",
+  "scim_mapping_changed": "Correspondance de groupe SCIM modifiée",
+  "events": {
+    "User created": "Utilisateur créé",
+    "User updated": "Utilisateur mis à jour",
+    "User deleted": "Utilisateur supprimé",
+    "User deactivated": "Utilisateur désactivé",
+    "User reactivated": "Utilisateur réactivé",
+    "Group created": "Groupe créé",
+    "Group updated": "Groupe mis à jour",
+    "Group deleted": "Groupe supprimé",
+    "Group mapping changed": "Correspondance de groupe modifiée",
+    "Contact email changed": "Adresse e-mail de contact modifiée",
+    "Member access changed": "Accès du membre modifié"
+  },
+  "presets": {
+    "compliance_manager": {
+      "label": "Responsable de la conformité",
+      "description": "Référentiels, mesures, politiques, fournisseurs, audits et approbations."
+    },
+    "control_owner": {
+      "label": "Responsable de mesure",
+      "description": "Travaille sur les mesures dont il est responsable et consulte les autres."
+    },
+    "contributor": {
+      "label": "Contributeur",
+      "description": "Uniquement les demandes de preuve et les tâches qui lui sont attribuées."
+    },
+    "approver": {
+      "label": "Approbateur",
+      "description": "Approuve les politiques, les fournisseurs, les dérogations aux vérifications et les acceptations de risques."
+    }
+  },
+  "groupAccess": "Accès du groupe",
+  "save": "Enregistrer la correspondance",
+  "mapError": "Impossible de modifier l’accès. Actualisez la liste des groupes et réessayez.",
+  "permissions": "Autorisations de l’espace de travail",
+  "none": "Aucun accès supplémentaire",
+  "noneHint": "Ce groupe n’accorde aucune autorisation.",
+  "applies": "S’applique aux membres actuels et futurs du groupe. Toute modification des accès déconnecte les membres concernés.",
+  "participant": "Participant",
+  "byYou": "Modifié par vous",
+  "saveError": "Impossible d’enregistrer la modification. Actualisez la liste des jetons et réessayez.",
+  "loadError": "Impossible de charger le provisionnement",
+  "nameRequired": "Saisissez un nom de jeton.",
+  "dateRequired": "Choisissez une date d’expiration dans la plage autorisée.",
+  "createTitle": "Créer un jeton SCIM",
+  "create": "Créer un jeton",
+  "name": "Nom du jeton",
+  "provider": "Fournisseur d’identité",
+  "expiry": "Expire le",
+  "tokenHint": "Ce jeton permet de provisionner et de désactiver des utilisateurs et de synchroniser leur appartenance aux groupes. Seuls les administrateurs de l’espace de travail peuvent associer des groupes à des autorisations.",
+  "revokeHint": "Le provisionnement via ce jeton cesse immédiatement. Les utilisateurs existants conservent leurs accès.",
+  "revokeToken": "Révoquer le jeton",
+  "url": "URL de base SCIM 2.0",
+  "copy": "Copier l’URL de base",
+  "copied": "URL de base copiée",
+  "copyFailed": "Sélectionnez l’URL et copiez-la manuellement.",
+  "tokens": "Jetons Bearer",
+  "unused": "Jamais utilisé",
+  "revoke": "Révoquer",
+  "emptyTokens": "Créez un jeton pour connecter votre fournisseur d’identité.",
+  "groupHint": "Les nouveaux utilisateurs ont le rôle de participant. Les groupes associés ajoutent des autorisations. Les rôles attribués manuellement sont prioritaires.",
+  "edit": "Modifier la correspondance",
+  "map": "Associer le groupe",
+  "emptyGroups": "Synchronisez les groupes depuis votre fournisseur d’identité pour attribuer des accès.",
+  "recent": "Modifications récentes",
+  "refresh": "Actualiser",
+  "activity": "Activité de provisionnement",
+  "emptyEvents": "Aucune modification du provisionnement.",
+  "cancel": "Annuler",
+  "token": "Jeton <name/>",
+  "by": "Modifié par <actor/>",
+  "expires": "Expiration",
+  "lastUsed": "Dernière utilisation",
+  "revokeTitle": "Révoquer {{name}} ?",
+  "actions": "Actions pour {{name}}"
+}

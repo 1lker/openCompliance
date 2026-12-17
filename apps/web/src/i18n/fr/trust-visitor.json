@@ -1,0 +1,68 @@
+{
+  "trustCenter": "Trust Center",
+  "notFound": "Trust Center introuvable",
+  "notFoundHint": "Vérifiez le lien auprès de l’organisation qui l’a partagé.",
+  "loadError": "Impossible de charger le Trust Center",
+  "loadHint": "Impossible de récupérer le Trust Center. Réessayez.",
+  "refreshError": "Impossible d’actualiser le Trust Center",
+  "refreshHint": "Derniers résultats chargés affichés.",
+  "requestSent": "Demande envoyée",
+  "updates": {
+    "title": "Actualités",
+    "subscribe": "S’abonner",
+    "empty": "Aucune actualité pour le moment.",
+    "read": "Lire l’actualité"
+  },
+  "email": "Adresse e-mail",
+  "cancel": "Annuler",
+  "close": "Fermer",
+  "invalidEmail": "Saisissez une adresse e-mail valide.",
+  "invalidInput": "Vérifiez les informations saisies et réessayez.",
+  "rateLimited": "Trop de demandes. Réessayez plus tard.",
+  "invalidLink": "Ce lien ne fonctionne plus",
+  "linkFailure": "Impossible de modifier votre abonnement. Réessayez.",
+  "subscribe": {
+    "title": "S’abonner aux actualités",
+    "emailHint": "Vous recevrez un lien pour confirmer votre adresse. Chaque actualité comporte un lien de désabonnement.",
+    "submit": "Envoyer la confirmation",
+    "sent": "Consultez votre boîte de réception pour confirmer votre abonnement.",
+    "unavailable": "Les abonnements par e-mail sont momentanément indisponibles.",
+    "failure": "Impossible d’envoyer l’e-mail de confirmation. Réessayez."
+  },
+  "confirm": {
+    "title": "Confirmer l’abonnement",
+    "description": "Vous recevrez un e-mail à chaque publication d’une actualité dans ce Trust Center.",
+    "submit": "Confirmer l’abonnement",
+    "done": "Votre abonnement aux actualités est actif.",
+    "invalid": "Abonnez-vous à nouveau pour recevoir un autre lien de confirmation."
+  },
+  "unsubscribe": {
+    "title": "Se désabonner des actualités",
+    "description": "Vous ne recevrez plus les actualités de ce Trust Center par e-mail.",
+    "submit": "Se désabonner",
+    "done": "Votre désabonnement aux actualités est confirmé.",
+    "invalid": "Utilisez le lien de désabonnement du dernier e-mail d’actualité reçu."
+  },
+  "privacy": {
+    "title": "Demande d’exercice des droits",
+    "emailHint": "L’équipe chargée de la protection des données vous répondra à cette adresse et pourra vous demander de vérifier votre identité.",
+    "type": "Type de demande",
+    "chooseType": "Choisissez un type de demande",
+    "details": "Détails",
+    "detailsHint": "Précisez ce que vous attendez de l’équipe. N’indiquez aucun mot de passe ni numéro de pièce d’identité.",
+    "missingDetails": "Décrivez votre demande.",
+    "submit": "Envoyer la demande",
+    "sent": "Votre demande a été transmise à l’équipe chargée de la protection des données.",
+    "unavailable": "Ce Trust Center ne peut pas recevoir de demandes d’exercice des droits pour le moment.",
+    "failure": "Impossible d’envoyer votre demande d’exercice des droits. Réessayez."
+  },
+  "rights": {
+    "access": "Accéder à mes données",
+    "rectification": "Rectifier mes données",
+    "erasure": "Effacer mes données",
+    "restriction": "Limiter le traitement de mes données",
+    "portability": "Obtenir la portabilité de mes données",
+    "objection": "M’opposer au traitement de mes données",
+    "automated_decision_review": "Demander le réexamen d’une décision automatisée"
+  }
+}
