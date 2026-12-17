@@ -448,9 +448,9 @@ function DueDateChangeDetails({
       preFacts.push({
         key: "dates",
         content: <Trans ns="activity-tokens" i18nKey="dueChanged" components={{
-              previous: <DateText value={event.previousDueOn!} />,
-              current: <DateText value={event.dueOn!} />,
-            }} />,
+          previous: <DateText value={event.previousDueOn!} />,
+          current: <DateText value={event.dueOn!} />,
+        }} />,
         supporting: true,
       });
     }
@@ -545,14 +545,10 @@ function ScopeFirstDayChangeDetails({
     if (hasDates) {
       preFacts.push({
         key: "dates",
-        content: (
-          <>
-            <Trans ns="activity-tokens" i18nKey="scopeChanged" components={{
-              previous: <DateText value={event.previousInScopeFrom!} />,
-              current: <DateText value={event.inScopeFrom!} />,
-            }} />
-          </>
-        ),
+        content: <Trans ns="activity-tokens" i18nKey="scopeChanged" components={{
+          previous: <DateText value={event.previousInScopeFrom!} />,
+          current: <DateText value={event.inScopeFrom!} />,
+        }} />,
         supporting: true,
       });
     }

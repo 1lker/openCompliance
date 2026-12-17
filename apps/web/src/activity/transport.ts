@@ -335,7 +335,7 @@ const recordCommentKinds: ReadonlySet<string> = new Set<RecordKind>([
   "control", "policy", "risk", "evidence_request", "vendor", "test",
 ]);
 export const riskTreatmentItemCancelled = "risk_treatment_item_cancelled";
-export const policyEventLabels = new Map([
+export const policyEventLabelResolvers = new Map([
   ["policy_revision_recorded", () => translate("events.policy_revision_recorded")],
   ["policy_approver_added", () => translate("events.policy_approver_added")],
   ["policy_approver_removed", () => translate("events.policy_approver_removed")],
@@ -358,6 +358,11 @@ export const policyEventLabels = new Map([
   ["policy_control_link_restored", () => translate("events.policy_control_link_restored")],
   ["policy_owner_changed", () => translate("events.policy_owner_changed")],
 ]);
+
+/** The control activity table reads one policy label at render time. */
+export const policyEventLabels = {
+  get(kind: string) { return policyEventLabelResolvers.get(kind)?.(); },
+};
 
 /** Audit engagement events about pinned policy versions and dated rosters. */
 export const auditPolicyEventLabels = new Map([
@@ -450,7 +455,7 @@ function decodePolicyTarget(kind: string, { policyId, policyRevision }: Record<s
     if (isPositiveId(id) && isRevision(revision)) {
       return { policyId: id, policyRevision: revision };
     }
-  } else if (!policyEventLabels.has(kind)) {
+  } else if (!policyEventLabelResolvers.has(kind)) {
     if (id === null && revision === null) {
       return { policyId: null, policyRevision: null };
     }
