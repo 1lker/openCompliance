@@ -153,6 +153,7 @@ def archive(version):
         length = path.stat().st_size
         if not length or length > MAX_PACK_FILE:
             fail(f'output exceeds size limits: {path.name}')
+        print(f'{path.name}: sha256 {hashlib.sha256(path.read_bytes()).hexdigest()}')
         size += length
     if size > MAX_PACK:
         fail('rendered pack exceeds 60 MiB')
