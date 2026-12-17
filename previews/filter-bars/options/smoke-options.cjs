@@ -7,7 +7,7 @@ require("fs").mkdirSync(OUT, { recursive: true });
 (async () => {
   const b = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   for (const v of (process.argv[4] || "a,b,c,d").split(",")) for (const [w, h] of [[1440, 900], [360, 800]]) {
-    const ctx = await b.newContext({ viewport: { width: w, height: h } });
+    const ctx = await b.newContext({ viewport: { width: w, height: h }, ...(w < 600 ? { hasTouch: true, isMobile: true } : {}) });
     await ctx.addInitScript((x) => localStorage.setItem("oc-fbar", x), v);
     const page = await ctx.newPage();
     const steps = [];
@@ -17,7 +17,7 @@ require("fs").mkdirSync(OUT, { recursive: true });
       await page.goto(B + "/vulnerabilities"); await page.waitForLoadState("networkidle"); await page.waitForTimeout(900);
       const t = { timeout: 5000 };
       if (v === "d") {
-        await page.locator(".oc-filter-token-field input:visible").first().click(t); await page.waitForTimeout(500);
+        await page.locator('.oc-filter-token-field input:visible, .oc-filter-token-field button[aria-haspopup="dialog"]:visible').first().click(t); await page.waitForTimeout(600);
         steps.push("menu: " + (await page.locator('[role="option"]:visible, [role="menuitem"]:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, " ").trim()).slice(0, 10).join(" | "));
         await page.screenshot({ path: `${OUT}/smoke-d-${w}-1-menu.png` });
         await page.locator('[role="option"]:visible, [role="menuitem"]:visible').filter({ hasText: /^Severity/ }).first().click(t); await page.waitForTimeout(500);

@@ -1,6 +1,6 @@
 // Screenshots of the four filter bar directions (prototype) next to main, in three states.
 // Usage: node shoot-options.cjs <PROTO_URL> <MAIN_URL> <OUT_DIR> [variants, e.g. a,main]
-// Files: <page>-<variant>-<width>-<rest|applied|open>.png, plus checks.json (what each shot measured and logged).
+// Files: <page>-<variant>-<width>-<rest|applied|open|date>.png, plus checks.json (what each shot measured and logged).
 // The prototype reads localStorage "oc-fbar" (a|b|c|d) once at page load.
 // Filters are applied through the UI once (variant a, 1440); every other shot opens the resulting URL query.
 const { createRequire } = require("module");
@@ -14,15 +14,16 @@ if (!PROTO || !MAIN || !OUT) { console.error("usage: node shoot-options.cjs <PRO
 fs.mkdirSync(OUT, { recursive: true });
 const SIZES = [[1440, 900], [360, 800]];
 const VARIANTS = (ONLY ? ONLY.split(",") : ["a", "b", "c", "d", "main"]);
-// facets: filter labels to pick a value in (null value = the first option). date: [chip label, preset].
+// facets: filter labels to pick a value in (null value = the first option). date: [chip label, presets to apply].
+// hasDate without date: the page has a date range chip but no preset is applied (every preset empties /changes).
 const PAGES = [
-  { slug: "vulnerabilities", path: "/vulnerabilities", facets: [["Severity", "High"]], date: ["Found", "Last 30 days", "This year"] },
+  { slug: "vulnerabilities", path: "/vulnerabilities", facets: [["Severity", "High"]], date: ["Found", "Last 30 days", "This year"], hasDate: true },
   { slug: "controls", path: "/controls", facets: [[0, null], [1, null]] },
-  { slug: "changes", path: "/changes", facets: [[0, null]], date: ["Period", "Last 90 days"] },
+  { slug: "changes", path: "/changes", facets: [[0, null]], hasDate: true },
   { slug: "risk-register", path: "/risk-register", facets: [[0, null], [1, null]] },
-  { slug: "settings-activity", path: "/settings/activity", facets: [["Record type", null]], date: ["Date", "Last 90 days"] },
+  { slug: "settings-activity", path: "/settings/activity", facets: [["Record type", null]], date: ["Date", "Last 90 days"], hasDate: true },
 ];
-const DATE_CHIP = '.oc-filter-date-chip:visible, button[aria-label="Open calendar"] + button:visible, .astryx-date-range-input:visible';
+const DATE_CHIP = '.oc-filter-date-trigger:visible';
 
 const checks = [];
 const queries = {};
@@ -30,7 +31,8 @@ const queries = {};
 (async () => {
   const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
   const session = async (base, variant, w, h) => {
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
+    // 360 is a phone: touch and mobile, so adaptive popovers behave as on one.
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, ...(w < 600 ? { hasTouch: true, isMobile: true } : {}) });
     await ctx.addInitScript((v) => {
       localStorage.setItem("open-compliance.appearance", JSON.stringify({ mode: "light", accent: "monochrome" }));
       if (v !== "main") localStorage.setItem("oc-fbar", v);
@@ -43,6 +45,8 @@ const queries = {};
     await page.getByText("Operator").first().click();
     await page.getByRole("heading", { name: "Home", level: 1 }).waitFor({ timeout: 20000 });
     const open = async (p) => {
+      // Park the pointer in the corner: left where the last click was, it shows a hover state or a tooltip in the next shot.
+      await page.mouse.move(1, 1);
       await page.goto(base + p);
       await page.waitForLoadState("networkidle").catch(() => {});
       await page.getByRole("heading", { level: 1 }).first().waitFor({ timeout: 15000 });
@@ -122,7 +126,7 @@ const queries = {};
             }
             await chip.click();
             await s.page.waitForTimeout(500);
-            await s.page.getByText(preset, { exact: true }).locator("visible=true").first().click();
+            await s.page.locator(".oc-filter-date-presets").getByRole("button", { name: preset, exact: true }).click();
             await s.page.waitForTimeout(900);
             await closeOverlays(s.page);
             log.push(`date = ${preset}`);
@@ -168,22 +172,41 @@ const queries = {};
           const dateChip = s.page.locator(".oc-filter-bar").locator(DATE_CHIP).first();
           const firstFacet = s.page.locator('.oc-filter-bar [role="combobox"]:visible').first();
           if (variant === "d") {
-            await s.page.locator(".oc-filter-token-search input:visible, .oc-filter-token-field input:visible").first().click();
-            note = "search field focused";
+            // On a phone the field is a button that opens the search as a dialog.
+            const asDialog = s.page.locator('.oc-filter-token-field button[aria-haspopup="dialog"]:visible').first();
+            if (await asDialog.count()) { await asDialog.click(); note = "search opened as a dialog (phone)"; }
+            else { await s.page.locator(".oc-filter-token-field input:visible").first().click(); note = "search field focused"; }
           } else if (variant === "b" || variant === "main" || (variant === "a" && w === 360)) {
             if (await trigger.count()) { await trigger.click(); note = "Filters popover"; }
             else if (await firstFacet.count()) { await firstFacet.click(); note = "no Filters button: first filter's menu"; }
             else note = "no Filters button and no filter to open";
           } else {
-            if (pg.date && !(await dateChip.isVisible().catch(() => false)) && (await trigger.count())) { await trigger.click(); await s.page.waitForTimeout(400); note = "date chip is in the Filters popover; "; }
+            if (pg.hasDate && !(await dateChip.isVisible().catch(() => false)) && (await trigger.count())) { await trigger.click(); await s.page.waitForTimeout(400); note = "date chip is in the Filters popover; "; }
             const chip = s.page.locator(DATE_CHIP).first();
-            if (pg.date && (await chip.isVisible().catch(() => false))) { await chip.click(); note += "date range popover"; }
-            else if (await firstFacet.count()) { await firstFacet.click(); note += pg.date ? "date chip not found: first filter's menu" : "no date filter on this page: first filter's menu"; }
+            if (pg.hasDate && (await chip.isVisible().catch(() => false))) { await chip.click(); note += "date range popover"; }
+            else if (await firstFacet.count()) { await firstFacet.click(); note += pg.hasDate ? "date chip not found: first filter's menu" : "no date filter on this page: first filter's menu"; }
             else note += "nothing to open";
           }
           await s.page.waitForTimeout(700);
           await shoot(s, `${stem}-open.png`, { page: pg.slug, variant, width: w, state: "open", note });
           await closeOverlays(s.page);
+          // The date range popover open with nothing chosen (a, b, c; pages with a date range).
+          if (pg.hasDate && ["a", "b", "c"].includes(variant)) {
+            await s.open(pg.path);
+            let where = "in the bar";
+            let chip = s.page.locator(".oc-filter-bar").locator(DATE_CHIP).first();
+            if (!(await chip.isVisible().catch(() => false))) {
+              await s.page.locator(".oc-filter-overflow-trigger:visible").first().click();
+              await s.page.waitForTimeout(400);
+              chip = s.page.locator(DATE_CHIP).first();
+              where = "inside the Filters popover";
+            }
+            await chip.click();
+            await s.page.waitForTimeout(700);
+            const panel = await s.page.evaluate(() => { const el = document.querySelector(".oc-filter-date-panel"); if (!el) return null; const r = el.getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), top: Math.round(r.top), bottom: Math.round(r.bottom), viewport: [window.innerWidth, window.innerHeight] }; });
+            await shoot(s, `${stem}-date.png`, { page: pg.slug, variant, width: w, state: "date", note: `date chip ${where}`, datePanel: panel });
+            await closeOverlays(s.page);
+          }
         } catch (e) {
           checks.push({ file: null, page: pg.slug, variant, width: w, failed: e.message.split("\n")[0], consoleErrors: s.errors.splice(0) });
           console.log("FAIL", stem, e.message.split("\n")[0]);
@@ -194,6 +217,12 @@ const queries = {};
     }
   }
   await browser.close();
+  // A run of only some variants keeps the other variants' entries of an earlier run.
+  const before = path.join(OUT, "checks.json");
+  if (ONLY && fs.existsSync(before)) {
+    const old = JSON.parse(fs.readFileSync(before, "utf8"));
+    checks.unshift(...old.checks.filter((c) => !c.step && !VARIANTS.includes(c.variant)));
+  }
   fs.writeFileSync(path.join(OUT, "checks.json"), JSON.stringify({ proto: PROTO, main: MAIN, shotAt: new Date().toISOString(), queries, checks }, null, 2) + "\n");
   console.log("done", checks.filter((c) => c.file).length, "shots");
 })().catch((e) => { console.error(e); process.exit(1); });

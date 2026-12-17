@@ -1,11 +1,11 @@
 {
   "proto": "http://127.0.0.1:4912",
   "main": "http://127.0.0.1:4911",
-  "shotAt": "2026-12-17T22:49:52.265Z",
+  "shotAt": "2026-12-17T23:23:26.207Z",
   "queries": {
     "vulnerabilities": "?severity=high&foundFrom=2026-11-18&foundTo=2026-12-17",
     "controls": "?framework=3&owner=example-operator",
-    "changes": "?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+    "changes": "?state=draft",
     "risk-register": "?owner=example-operator&treatment=mitigate",
     "settings-activity": "?recordType=control&from=2026-09-19&to=2026-12-17"
   },
@@ -40,12 +40,9 @@
       "page": "changes",
       "variant": "a",
       "width": 1440,
-      "query": "?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "query": "?state=draft",
       "log": [
-        "attempt 5",
-        "facet 0 = Implemented without approval",
-        "date = Last 90 days",
-        "list empty with Last 90 days (0 changes Needs action first)"
+        "facet 0 = Draft"
       ],
       "consoleErrors": []
     },
@@ -124,6 +121,33 @@
       "consoleErrors": []
     },
     {
+      "file": "vulnerabilities-a-1440-date.png",
+      "url": "/vulnerabilities",
+      "bar": true,
+      "variant": "a",
+      "height": 32,
+      "width": 1440,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [],
+      "endText": "3 vulnerabilities 1 open past due Most urgent",
+      "page": "vulnerabilities",
+      "state": "date",
+      "note": "date chip in the bar",
+      "datePanel": {
+        "left": 907,
+        "right": 1324,
+        "top": 177,
+        "bottom": 505,
+        "viewport": [
+          1440,
+          900
+        ]
+      },
+      "consoleErrors": []
+    },
+    {
       "file": "controls-a-1440-rest.png",
       "url": "/controls",
       "bar": true,
@@ -190,7 +214,7 @@
     },
     {
       "file": "changes-a-1440-applied.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "a",
       "height": 32,
@@ -199,14 +223,14 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [],
-      "endText": "0 changes Needs action first",
+      "endText": "1 change Clear filters Needs action first",
       "page": "changes",
       "state": "applied",
       "consoleErrors": []
     },
     {
       "file": "changes-a-1440-open.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "a",
       "height": 32,
@@ -215,10 +239,37 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [],
-      "endText": "0 changes Needs action first",
+      "endText": "1 change Clear filters Needs action first",
       "page": "changes",
       "state": "open",
-      "note": "date chip is in the Filters popover; date range popover",
+      "note": "date range popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "changes-a-1440-date.png",
+      "url": "/changes",
+      "bar": true,
+      "variant": "a",
+      "height": 32,
+      "width": 1440,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [],
+      "endText": "2 changes Needs action first",
+      "page": "changes",
+      "state": "date",
+      "note": "date chip in the bar",
+      "datePanel": {
+        "left": 867,
+        "right": 1284,
+        "top": 171,
+        "bottom": 499,
+        "viewport": [
+          1440,
+          900
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -326,6 +377,33 @@
       "consoleErrors": []
     },
     {
+      "file": "settings-activity-a-1440-date.png",
+      "url": "/settings/activity",
+      "bar": true,
+      "variant": "a",
+      "height": 32,
+      "width": 1440,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [],
+      "endText": "30 events · newest first",
+      "page": "settings-activity",
+      "state": "date",
+      "note": "date chip inside the Filters popover",
+      "datePanel": {
+        "left": 797,
+        "right": 1213,
+        "top": 360,
+        "bottom": 688,
+        "viewport": [
+          1440,
+          900
+        ]
+      },
+      "consoleErrors": []
+    },
+    {
       "file": "vulnerabilities-a-360-rest.png",
       "url": "/vulnerabilities",
       "bar": true,
@@ -379,6 +457,36 @@
       "page": "vulnerabilities",
       "state": "open",
       "note": "Filters popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "vulnerabilities-a-360-date.png",
+      "url": "/vulnerabilities",
+      "bar": true,
+      "variant": "a",
+      "height": 44,
+      "width": 360,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [
+        "Close popover",
+        "3 vulnerabilities"
+      ],
+      "endText": "3 vulnerabilities",
+      "page": "vulnerabilities",
+      "state": "date",
+      "note": "date chip inside the Filters popover",
+      "datePanel": {
+        "left": 13,
+        "right": 347,
+        "top": 89,
+        "bottom": 509,
+        "viewport": [
+          360,
+          800
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -457,7 +565,7 @@
     },
     {
       "file": "changes-a-360-applied.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "a",
       "height": 96,
@@ -466,16 +574,16 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [
-        "0 changes"
+        "1 change"
       ],
-      "endText": "0 changes",
+      "endText": "1 change Clear filters",
       "page": "changes",
       "state": "applied",
       "consoleErrors": []
     },
     {
       "file": "changes-a-360-open.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "a",
       "height": 96,
@@ -484,14 +592,43 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [
-        "Implemented without approval",
         "Close popover",
-        "0 changes"
+        "1 change"
       ],
-      "endText": "0 changes",
+      "endText": "1 change Clear filters",
       "page": "changes",
       "state": "open",
       "note": "Filters popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "changes-a-360-date.png",
+      "url": "/changes",
+      "bar": true,
+      "variant": "a",
+      "height": 44,
+      "width": 360,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [
+        "Close popover",
+        "2 changes"
+      ],
+      "endText": "2 changes",
+      "page": "changes",
+      "state": "date",
+      "note": "date chip inside the Filters popover",
+      "datePanel": {
+        "left": 13,
+        "right": 347,
+        "top": 89,
+        "bottom": 509,
+        "viewport": [
+          360,
+          800
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -555,7 +692,7 @@
       "url": "/settings/activity",
       "bar": true,
       "variant": "a",
-      "height": 68,
+      "height": 72,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -599,6 +736,35 @@
       "page": "settings-activity",
       "state": "open",
       "note": "Filters popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "settings-activity-a-360-date.png",
+      "url": "/settings/activity",
+      "bar": true,
+      "variant": "a",
+      "height": 72,
+      "width": 360,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [
+        "Close popover"
+      ],
+      "endText": "30 events · newest first",
+      "page": "settings-activity",
+      "state": "date",
+      "note": "date chip inside the Filters popover",
+      "datePanel": {
+        "left": 13,
+        "right": 347,
+        "top": 89,
+        "bottom": 509,
+        "viewport": [
+          360,
+          800
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -648,6 +814,33 @@
       "page": "vulnerabilities",
       "state": "open",
       "note": "Filters popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "vulnerabilities-b-1440-date.png",
+      "url": "/vulnerabilities",
+      "bar": true,
+      "variant": "b",
+      "height": 32,
+      "width": 1440,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [],
+      "endText": "3 vulnerabilities 1 open past due Most urgent",
+      "page": "vulnerabilities",
+      "state": "date",
+      "note": "date chip inside the Filters popover",
+      "datePanel": {
+        "left": 506,
+        "right": 922,
+        "top": 178,
+        "bottom": 506,
+        "viewport": [
+          1440,
+          900
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -717,7 +910,7 @@
     },
     {
       "file": "changes-b-1440-applied.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "b",
       "height": 64,
@@ -726,14 +919,14 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [],
-      "endText": "0 changes Needs action first",
+      "endText": "1 change Clear filters Needs action first",
       "page": "changes",
       "state": "applied",
       "consoleErrors": []
     },
     {
       "file": "changes-b-1440-open.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "b",
       "height": 64,
@@ -742,10 +935,37 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [],
-      "endText": "0 changes Needs action first",
+      "endText": "1 change Clear filters Needs action first",
       "page": "changes",
       "state": "open",
       "note": "Filters popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "changes-b-1440-date.png",
+      "url": "/changes",
+      "bar": true,
+      "variant": "b",
+      "height": 32,
+      "width": 1440,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [],
+      "endText": "2 changes Needs action first",
+      "page": "changes",
+      "state": "date",
+      "note": "date chip inside the Filters popover",
+      "datePanel": {
+        "left": 506,
+        "right": 922,
+        "top": 172,
+        "bottom": 500,
+        "viewport": [
+          1440,
+          900
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -853,6 +1073,33 @@
       "consoleErrors": []
     },
     {
+      "file": "settings-activity-b-1440-date.png",
+      "url": "/settings/activity",
+      "bar": true,
+      "variant": "b",
+      "height": 32,
+      "width": 1440,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [],
+      "endText": "30 events · newest first",
+      "page": "settings-activity",
+      "state": "date",
+      "note": "date chip inside the Filters popover",
+      "datePanel": {
+        "left": 613,
+        "right": 1029,
+        "top": 512,
+        "bottom": 840,
+        "viewport": [
+          1440,
+          900
+        ]
+      },
+      "consoleErrors": []
+    },
+    {
       "file": "vulnerabilities-b-360-rest.png",
       "url": "/vulnerabilities",
       "bar": true,
@@ -906,6 +1153,36 @@
       "page": "vulnerabilities",
       "state": "open",
       "note": "Filters popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "vulnerabilities-b-360-date.png",
+      "url": "/vulnerabilities",
+      "bar": true,
+      "variant": "b",
+      "height": 44,
+      "width": 360,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [
+        "Close popover",
+        "3 vulnerabilities"
+      ],
+      "endText": "3 vulnerabilities",
+      "page": "vulnerabilities",
+      "state": "date",
+      "note": "date chip inside the Filters popover",
+      "datePanel": {
+        "left": 13,
+        "right": 347,
+        "top": 89,
+        "bottom": 509,
+        "viewport": [
+          360,
+          800
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -984,41 +1261,70 @@
     },
     {
       "file": "changes-b-360-applied.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "b",
-      "height": 160,
+      "height": 128,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [
-        "0 changes"
+        "1 change"
       ],
-      "endText": "0 changes",
+      "endText": "1 change Clear filters",
       "page": "changes",
       "state": "applied",
       "consoleErrors": []
     },
     {
       "file": "changes-b-360-open.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "b",
-      "height": 160,
+      "height": 128,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [
-        "Implemented without approval",
         "Close popover",
-        "0 changes"
+        "1 change"
       ],
-      "endText": "0 changes",
+      "endText": "1 change Clear filters",
       "page": "changes",
       "state": "open",
       "note": "Filters popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "changes-b-360-date.png",
+      "url": "/changes",
+      "bar": true,
+      "variant": "b",
+      "height": 44,
+      "width": 360,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [
+        "Close popover",
+        "2 changes"
+      ],
+      "endText": "2 changes",
+      "page": "changes",
+      "state": "date",
+      "note": "date chip inside the Filters popover",
+      "datePanel": {
+        "left": 13,
+        "right": 347,
+        "top": 89,
+        "bottom": 509,
+        "viewport": [
+          360,
+          800
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -1044,7 +1350,7 @@
       "url": "/risk-register?owner=example-operator&treatment=mitigate",
       "bar": true,
       "variant": "b",
-      "height": 180,
+      "height": 212,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -1062,7 +1368,7 @@
       "url": "/risk-register?owner=example-operator&treatment=mitigate",
       "bar": true,
       "variant": "b",
-      "height": 180,
+      "height": 212,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -1082,7 +1388,7 @@
       "url": "/settings/activity",
       "bar": true,
       "variant": "b",
-      "height": 120,
+      "height": 148,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -1126,6 +1432,35 @@
       "page": "settings-activity",
       "state": "open",
       "note": "Filters popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "settings-activity-b-360-date.png",
+      "url": "/settings/activity",
+      "bar": true,
+      "variant": "b",
+      "height": 148,
+      "width": 360,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [
+        "Close popover"
+      ],
+      "endText": "30 events · newest first",
+      "page": "settings-activity",
+      "state": "date",
+      "note": "date chip inside the Filters popover",
+      "datePanel": {
+        "left": 13,
+        "right": 347,
+        "top": 89,
+        "bottom": 509,
+        "viewport": [
+          360,
+          800
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -1175,6 +1510,33 @@
       "page": "vulnerabilities",
       "state": "open",
       "note": "date range popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "vulnerabilities-c-1440-date.png",
+      "url": "/vulnerabilities",
+      "bar": true,
+      "variant": "c",
+      "height": 72,
+      "width": 1440,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [],
+      "endText": "3 vulnerabilities 1 open past due Most urgent",
+      "page": "vulnerabilities",
+      "state": "date",
+      "note": "date chip in the bar",
+      "datePanel": {
+        "left": 711,
+        "right": 1128,
+        "top": 211,
+        "bottom": 539,
+        "viewport": [
+          1440,
+          900
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -1244,7 +1606,7 @@
     },
     {
       "file": "changes-c-1440-applied.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "c",
       "height": 72,
@@ -1253,14 +1615,14 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [],
-      "endText": "0 changes Needs action first",
+      "endText": "1 change Clear filters Needs action first",
       "page": "changes",
       "state": "applied",
       "consoleErrors": []
     },
     {
       "file": "changes-c-1440-open.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "c",
       "height": 72,
@@ -1269,10 +1631,37 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [],
-      "endText": "0 changes Needs action first",
+      "endText": "1 change Clear filters Needs action first",
       "page": "changes",
       "state": "open",
       "note": "date range popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "changes-c-1440-date.png",
+      "url": "/changes",
+      "bar": true,
+      "variant": "c",
+      "height": 72,
+      "width": 1440,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [],
+      "endText": "2 changes Needs action first",
+      "page": "changes",
+      "state": "date",
+      "note": "date chip in the bar",
+      "datePanel": {
+        "left": 671,
+        "right": 1088,
+        "top": 211,
+        "bottom": 539,
+        "viewport": [
+          1440,
+          900
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -1380,6 +1769,33 @@
       "consoleErrors": []
     },
     {
+      "file": "settings-activity-c-1440-date.png",
+      "url": "/settings/activity",
+      "bar": true,
+      "variant": "c",
+      "height": 72,
+      "width": 1440,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": false,
+      "offscreenControls": [],
+      "truncatedText": [],
+      "endText": "30 events · newest first",
+      "page": "settings-activity",
+      "state": "date",
+      "note": "date chip in the bar",
+      "datePanel": {
+        "left": 734,
+        "right": 1150,
+        "top": 247,
+        "bottom": 575,
+        "viewport": [
+          1440,
+          900
+        ]
+      },
+      "consoleErrors": []
+    },
+    {
       "file": "vulnerabilities-c-360-rest.png",
       "url": "/vulnerabilities",
       "bar": true,
@@ -1391,8 +1807,6 @@
       "offscreenControls": [
         "Timeliness Timeliness",
         "Timeliness",
-        "Found Found",
-        "Open calendar",
         "Found"
       ],
       "truncatedText": [
@@ -1414,11 +1828,10 @@
       "barScrollsSideways": true,
       "offscreenControls": [
         "Source Source",
+        "Source",
         "Timeliness Timeliness",
         "Timeliness",
-        "Found Nov 18 – Dec 17",
-        "Open calendar",
-        "Nov 18 – Dec 17",
+        "Found Last 30 days",
         "Clear Found",
         "Clear filters"
       ],
@@ -1449,22 +1862,51 @@
         "Source",
         "Timeliness Timeliness",
         "Timeliness",
-        "7",
-        "14",
-        "21",
-        "28",
-        "5",
-        "12",
         "Clear filters"
       ],
       "truncatedText": [
-        "1 of 2 vulnerabilities",
-        "Close calendar"
+        "1 of 2 vulnerabilities"
       ],
       "endText": "1 of 2 vulnerabilities",
       "page": "vulnerabilities",
       "state": "open",
       "note": "date range popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "vulnerabilities-c-360-date.png",
+      "url": "/vulnerabilities",
+      "bar": true,
+      "variant": "c",
+      "height": 96,
+      "width": 360,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": true,
+      "offscreenControls": [
+        "Status Status",
+        "Status",
+        "Severity Severity",
+        "Severity",
+        "Source Source",
+        "Source"
+      ],
+      "truncatedText": [
+        "3 vulnerabilities"
+      ],
+      "endText": "3 vulnerabilities",
+      "page": "vulnerabilities",
+      "state": "date",
+      "note": "date chip in the bar",
+      "datePanel": {
+        "left": 13,
+        "right": 347,
+        "top": 89,
+        "bottom": 509,
+        "viewport": [
+          360,
+          800
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -1578,7 +2020,7 @@
     },
     {
       "file": "changes-c-360-applied.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "c",
       "height": 98,
@@ -1586,9 +2028,8 @@
       "pageScrollsSideways": false,
       "barScrollsSideways": true,
       "offscreenControls": [
-        "State Implemented without approval",
-        "Implemented without approval",
-        "Clear State",
+        "Clear filters",
+        "Needs action first",
         "Type Type",
         "Type",
         "Category Category",
@@ -1597,16 +2038,16 @@
         "Source"
       ],
       "truncatedText": [
-        "0 changes"
+        "1 change"
       ],
-      "endText": "0 changes",
+      "endText": "1 change Clear filters",
       "page": "changes",
       "state": "applied",
       "consoleErrors": []
     },
     {
       "file": "changes-c-360-open.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "c",
       "height": 98,
@@ -1614,15 +2055,8 @@
       "pageScrollsSideways": false,
       "barScrollsSideways": true,
       "offscreenControls": [
-        "5",
-        "12",
-        "19",
-        "26",
-        "3",
-        "10",
-        "State Implemented without approval",
-        "Implemented without approval",
-        "Clear State",
+        "Clear filters",
+        "Needs action first",
         "Type Type",
         "Type",
         "Category Category",
@@ -1631,13 +2065,46 @@
         "Source"
       ],
       "truncatedText": [
-        "0 changes",
-        "Close calendar"
+        "1 change"
       ],
-      "endText": "0 changes",
+      "endText": "1 change Clear filters",
       "page": "changes",
       "state": "open",
       "note": "date range popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "changes-c-360-date.png",
+      "url": "/changes",
+      "bar": true,
+      "variant": "c",
+      "height": 96,
+      "width": 360,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": true,
+      "offscreenControls": [
+        "Category Category",
+        "Category",
+        "Source Source",
+        "Source"
+      ],
+      "truncatedText": [
+        "2 changes"
+      ],
+      "endText": "2 changes",
+      "page": "changes",
+      "state": "date",
+      "note": "date chip in the bar",
+      "datePanel": {
+        "left": 13,
+        "right": 347,
+        "top": 89,
+        "bottom": 509,
+        "viewport": [
+          360,
+          800
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -1672,6 +2139,7 @@
       "barScrollsSideways": true,
       "offscreenControls": [
         "Treatment ∙ Optional Mitigate",
+        "Mitigate",
         "Clear Treatment",
         "Status ∙ Optional Status",
         "Status",
@@ -1698,6 +2166,7 @@
       "barScrollsSideways": true,
       "offscreenControls": [
         "Treatment ∙ Optional Mitigate",
+        "Mitigate",
         "Clear Treatment",
         "Status ∙ Optional Status",
         "Status",
@@ -1727,8 +2196,7 @@
         "Changes All Viewed",
         "All",
         "Viewed",
-        "Date Date",
-        "Open calendar",
+        "Event type All event types",
         "Date"
       ],
       "truncatedText": [],
@@ -1754,9 +2222,7 @@
         "All controls",
         "Event type All event types",
         "All event types",
-        "Date Sep 19 – Dec 17",
-        "Open calendar",
-        "Sep 19 – Dec 17",
+        "Date Last 90 days",
         "Clear Date",
         "Clear filters"
       ],
@@ -1788,21 +2254,48 @@
         "All controls",
         "Event type All event types",
         "All event types",
-        "5",
-        "12",
-        "19",
-        "26",
-        "3",
-        "10",
         "Clear filters"
       ],
-      "truncatedText": [
-        "Close calendar"
-      ],
+      "truncatedText": [],
       "endText": "30 events · newest first",
       "page": "settings-activity",
       "state": "open",
       "note": "date range popover",
+      "consoleErrors": []
+    },
+    {
+      "file": "settings-activity-c-360-date.png",
+      "url": "/settings/activity",
+      "bar": true,
+      "variant": "c",
+      "height": 96,
+      "width": 360,
+      "pageScrollsSideways": false,
+      "barScrollsSideways": true,
+      "offscreenControls": [
+        "Changes All Viewed",
+        "All",
+        "Viewed",
+        "Actor Actor",
+        "Actor",
+        "Record type ∙ Optional Record",
+        "Record"
+      ],
+      "truncatedText": [],
+      "endText": "30 events · newest first",
+      "page": "settings-activity",
+      "state": "date",
+      "note": "date chip in the bar",
+      "datePanel": {
+        "left": 13,
+        "right": 347,
+        "top": 89,
+        "bottom": 509,
+        "viewport": [
+          360,
+          800
+        ]
+      },
       "consoleErrors": []
     },
     {
@@ -1851,7 +2344,7 @@
       "endText": "1 of 2 vulnerabilities Most urgent",
       "page": "vulnerabilities",
       "state": "open",
-      "note": "search field focused",
+      "note": "search opened as a dialog (phone)",
       "consoleErrors": []
     },
     {
@@ -1900,7 +2393,7 @@
       "endText": "50 controls Due first",
       "page": "controls",
       "state": "open",
-      "note": "search field focused",
+      "note": "search opened as a dialog (phone)",
       "consoleErrors": []
     },
     {
@@ -1921,7 +2414,7 @@
     },
     {
       "file": "changes-d-1440-applied.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "d",
       "height": 32,
@@ -1930,14 +2423,14 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [],
-      "endText": "0 changes Needs action first",
+      "endText": "1 change Clear filters Needs action first",
       "page": "changes",
       "state": "applied",
       "consoleErrors": []
     },
     {
       "file": "changes-d-1440-open.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "d",
       "height": 32,
@@ -1946,10 +2439,10 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [],
-      "endText": "0 changes Needs action first",
+      "endText": "1 change Clear filters Needs action first",
       "page": "changes",
       "state": "open",
-      "note": "search field focused",
+      "note": "search opened as a dialog (phone)",
       "consoleErrors": []
     },
     {
@@ -2004,7 +2497,7 @@
       "endText": "5 risks Newest first",
       "page": "risk-register",
       "state": "open",
-      "note": "search field focused",
+      "note": "search opened as a dialog (phone)",
       "consoleErrors": []
     },
     {
@@ -2053,7 +2546,7 @@
       "endText": "30 events · newest first",
       "page": "settings-activity",
       "state": "open",
-      "note": "search field focused",
+      "note": "search opened as a dialog (phone)",
       "consoleErrors": []
     },
     {
@@ -2061,7 +2554,7 @@
       "url": "/vulnerabilities",
       "bar": true,
       "variant": "d",
-      "height": 44,
+      "height": 110,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -2079,7 +2572,7 @@
       "url": "/vulnerabilities?severity=high&foundFrom=2026-11-18&foundTo=2026-12-17",
       "bar": true,
       "variant": "d",
-      "height": 122,
+      "height": 115,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -2097,7 +2590,7 @@
       "url": "/vulnerabilities?severity=high&foundFrom=2026-11-18&foundTo=2026-12-17",
       "bar": true,
       "variant": "d",
-      "height": 122,
+      "height": 115,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -2108,7 +2601,7 @@
       "endText": "1 of 2 vulnerabilities",
       "page": "vulnerabilities",
       "state": "open",
-      "note": "search field focused",
+      "note": "search opened as a dialog (phone)",
       "consoleErrors": []
     },
     {
@@ -2116,7 +2609,7 @@
       "url": "/controls",
       "bar": true,
       "variant": "d",
-      "height": 44,
+      "height": 110,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -2134,7 +2627,7 @@
       "url": "/controls?framework=3&owner=example-operator",
       "bar": true,
       "variant": "d",
-      "height": 122,
+      "height": 88,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -2152,7 +2645,7 @@
       "url": "/controls?framework=3&owner=example-operator",
       "bar": true,
       "variant": "d",
-      "height": 122,
+      "height": 88,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -2163,7 +2656,7 @@
       "endText": "50 controls",
       "page": "controls",
       "state": "open",
-      "note": "search field focused",
+      "note": "search opened as a dialog (phone)",
       "consoleErrors": []
     },
     {
@@ -2171,7 +2664,7 @@
       "url": "/changes",
       "bar": true,
       "variant": "d",
-      "height": 44,
+      "height": 110,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -2186,39 +2679,39 @@
     },
     {
       "file": "changes-d-360-applied.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "d",
-      "height": 122,
+      "height": 88,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [
-        "0 changes"
+        "1 change"
       ],
-      "endText": "0 changes",
+      "endText": "1 change Clear filters",
       "page": "changes",
       "state": "applied",
       "consoleErrors": []
     },
     {
       "file": "changes-d-360-open.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "d",
-      "height": 122,
+      "height": 88,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [
-        "0 changes"
+        "1 change"
       ],
-      "endText": "0 changes",
+      "endText": "1 change Clear filters",
       "page": "changes",
       "state": "open",
-      "note": "search field focused",
+      "note": "search opened as a dialog (phone)",
       "consoleErrors": []
     },
     {
@@ -2226,7 +2719,7 @@
       "url": "/risk-register",
       "bar": true,
       "variant": "d",
-      "height": 44,
+      "height": 110,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -2244,7 +2737,7 @@
       "url": "/risk-register?owner=example-operator&treatment=mitigate",
       "bar": true,
       "variant": "d",
-      "height": 122,
+      "height": 88,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -2262,7 +2755,7 @@
       "url": "/risk-register?owner=example-operator&treatment=mitigate",
       "bar": true,
       "variant": "d",
-      "height": 122,
+      "height": 88,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
@@ -2273,7 +2766,7 @@
       "endText": "5 risks",
       "page": "risk-register",
       "state": "open",
-      "note": "search field focused",
+      "note": "search opened as a dialog (phone)",
       "consoleErrors": []
     },
     {
@@ -2281,10 +2774,10 @@
       "url": "/settings/activity",
       "bar": true,
       "variant": "d",
-      "height": 69,
+      "height": 142,
       "width": 360,
       "pageScrollsSideways": false,
-      "barScrollsSideways": true,
+      "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [],
       "endText": "30 events · newest first",
@@ -2297,15 +2790,11 @@
       "url": "/settings/activity?recordType=control&from=2026-09-19&to=2026-12-17",
       "bar": true,
       "variant": "d",
-      "height": 122,
+      "height": 171,
       "width": 360,
       "pageScrollsSideways": false,
-      "barScrollsSideways": true,
-      "offscreenControls": [
-        "Remove Record type: is Control",
-        "Remove Date: between date range",
-        "Clear filters"
-      ],
+      "barScrollsSideways": false,
+      "offscreenControls": [],
       "truncatedText": [],
       "endText": "30 events · newest first",
       "page": "settings-activity",
@@ -2317,20 +2806,16 @@
       "url": "/settings/activity?recordType=control&from=2026-09-19&to=2026-12-17",
       "bar": true,
       "variant": "d",
-      "height": 122,
+      "height": 171,
       "width": 360,
       "pageScrollsSideways": false,
-      "barScrollsSideways": true,
-      "offscreenControls": [
-        "Remove Record type: is Control",
-        "Remove Date: between date range",
-        "Clear filters"
-      ],
+      "barScrollsSideways": false,
+      "offscreenControls": [],
       "truncatedText": [],
       "endText": "30 events · newest first",
       "page": "settings-activity",
       "state": "open",
-      "note": "search field focused",
+      "note": "search opened as a dialog (phone)",
       "consoleErrors": []
     },
     {
@@ -2415,7 +2900,7 @@
     },
     {
       "file": "changes-main-1440-applied.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "main",
       "height": 32,
@@ -2424,7 +2909,7 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [],
-      "endText": "0 changes Needs action first",
+      "endText": "1 change Clear filters Needs action first",
       "page": "changes",
       "state": "applied",
       "consoleErrors": []
@@ -2629,7 +3114,7 @@
     },
     {
       "file": "changes-main-360-applied.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "main",
       "height": 96,
@@ -2638,16 +3123,16 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [
-        "0 changes"
+        "1 change"
       ],
-      "endText": "0 changes",
+      "endText": "1 change Clear filters",
       "page": "changes",
       "state": "applied",
       "consoleErrors": []
     },
     {
       "file": "changes-main-360-open.png",
-      "url": "/changes?from=2026-09-19&to=2026-12-17&state=implemented_without_approval",
+      "url": "/changes?state=draft",
       "bar": true,
       "variant": "main",
       "height": 96,
@@ -2656,11 +3141,10 @@
       "barScrollsSideways": false,
       "offscreenControls": [],
       "truncatedText": [
-        "Implemented without approval",
         "Close popover",
-        "0 changes"
+        "1 change"
       ],
-      "endText": "0 changes",
+      "endText": "1 change Clear filters",
       "page": "changes",
       "state": "open",
       "note": "Filters popover",
@@ -2727,7 +3211,7 @@
       "url": "/settings/activity",
       "bar": true,
       "variant": "main",
-      "height": 68,
+      "height": 72,
       "width": 360,
       "pageScrollsSideways": false,
       "barScrollsSideways": false,
