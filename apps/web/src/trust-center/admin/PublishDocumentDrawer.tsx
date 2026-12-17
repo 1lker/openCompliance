@@ -420,6 +420,7 @@ export default function PublishDocumentDrawer({
   return (
     <>
       <FormDrawer
+        cancelLabel={t("cancel")}
         isOpen={isOpen}
         size="wide"
         title={t("publish.action")}
@@ -596,6 +597,7 @@ export default function PublishDocumentDrawer({
           const classificationLabel = classificationLabels[pending.document.classification];
           return (
             <ConfirmDialog
+              cancelLabel={t("cancel")}
               isOpen
               onClose={() => {
                 if (!busy) setPendingConfirm(null);

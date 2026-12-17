@@ -184,6 +184,7 @@ export default function EditTrustCenterSettingsDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen
       title={t("page.edit")}
       subtitle={t("page.hint")}

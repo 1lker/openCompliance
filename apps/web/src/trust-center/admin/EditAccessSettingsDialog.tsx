@@ -109,6 +109,7 @@ export default function EditAccessSettingsDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen
       title={t("access.edit")}
       subtitle={t("access.terms")}

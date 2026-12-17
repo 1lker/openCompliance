@@ -47,6 +47,7 @@ export default function EditCustomDomainDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen
       title={customDomain ? t("domain.edit") : t("domain.add")}
       subtitle={t("domain.hint")}
