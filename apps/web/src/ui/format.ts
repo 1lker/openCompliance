@@ -69,6 +69,11 @@ function namesUtcDay(value: string, withTime: boolean): boolean {
   return isCalendarDate(value) || (!withTime && UTC_MIDNIGHT.test(value));
 }
 
+/** Whether a value was recorded with a time of day: not a calendar date and not midnight UTC, which stands for a day. */
+export function hasTimeOfDay(value: string): boolean {
+  return !namesUtcDay(value, false);
+}
+
 /**
  * The zone a value is read in: a value that names a day is read as written (UTC), any other instant in the viewer's
  * zone. `withTime` says the time is shown beside the day, so the day must be the one that time falls on. Pass the

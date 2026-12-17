@@ -4,7 +4,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
-import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
 import { Facts, MachineText } from "../ui/layout";
@@ -129,11 +128,9 @@ function ActivityEventPeekBody({
       size="default"
       title={actionLabel(event)}
       subtitle={(
-        <Tooltip content={event.recordedAt}>
-          <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
-            <DateText value={event.recordedAt} withTime />
+        <Text as="span" type="supporting" color="secondary" hasTabularNumbers>
+          <DateText value={event.recordedAt} withTime showsRecordedValue />
           </Text>
-        </Tooltip>
       )}
       headerEndContent={(
         <MoreMenu

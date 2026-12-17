@@ -139,7 +139,7 @@ function RenewalChain({ checkId, earlier, nextBefore, proposeTarget, onAccessErr
                 <InlineFacts
                   items={[
                     <Trans key="proposed" ns="policies-risks-checks" i18nKey="exceptions.proposedOn" components={{ date: <DateText value={item.proposedAt} /> }} />,
-                    expiry ? <Fragment key="expiry">{expiry} <DateText value={item.expiresAt} /></Fragment> : null,
+                    expiry ? <Fragment key="expiry">{expiry} <DateText value={item.expiresAt} withTime="whenSet" /></Fragment> : null,
                     item.withdrawal ? (
                       <Trans key="withdrawn" ns="policies-risks-checks" i18nKey="exceptions.withdrawnOn" components={{ date: <DateText value={item.withdrawal.withdrawnAt} /> }} />
                     ) : null,
@@ -189,7 +189,7 @@ function PendingElsewhere({ pending, canProposeLater }: { pending: CheckExceptio
       </Text>
       <InlineRow>
         <ExceptionStateText state={pending.state} proposedAt={pending.proposedAt} expiresAt={pending.expiresAt} />
-        <DueText date={pending.expiresAt} state="none" prefix={expiryLabel(pending.state) ?? undefined} />
+        <DueText date={pending.expiresAt} state="none" prefix={expiryLabel(pending.state) ?? undefined} isExact />
       </InlineRow>
       {pending.reasonCode && (
         <TightStack>
