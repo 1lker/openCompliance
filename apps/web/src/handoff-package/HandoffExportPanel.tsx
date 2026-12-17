@@ -13,7 +13,7 @@ import type { MissingRedaction, RestrictedExportClass } from "../audit-engagemen
 import { formatBytes } from "../evidence-documents/transport";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Fingerprint } from "../ui/Fingerprint";
+import { SigningFingerprints } from "./SigningFingerprints";
 import { Identifier } from "../ui/Identifier";
 import { Actions, EmptyState, InlineRow, PageFailure, Rows, TightStack } from "../ui/layout";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
@@ -96,6 +96,7 @@ function ExportRow({ item }: { item: HandoffExport }) {
             <Identifier value={item.packageDigest} label={t("manifestDigestLabel")} />
             <Text type="supporting">· {formatBytes(item.packageSize)}</Text>
           </InlineRow>
+          <SigningFingerprints ed={item.keyFingerprint} ml={item.mlDsaFingerprint} />
         </TightStack>
       )}
     />
@@ -305,10 +306,7 @@ export function HandoffExportPanel({
           {status === "loading" && !history && <RegionSkeleton label={t("loadingSigningKey")} rows={1} />}
           {history?.signingFingerprint && (
             <>
-              <TightStack>
-                <Text type="supporting">{t("fingerprint")}</Text>
-                <Fingerprint value={history.signingFingerprint} label={t("signingKeyFingerprint")} />
-              </TightStack>
+              <SigningFingerprints ed={history.signingFingerprint} ml={history.mlDsaFingerprint} active />
               <Text color="secondary">
                 {t("shareThisFingerprintSeparatelyForOfflineVerification")}</Text>
             </>
