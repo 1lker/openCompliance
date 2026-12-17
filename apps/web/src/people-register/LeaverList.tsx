@@ -54,9 +54,12 @@ const stateOptions = (checklist: boolean) => [
   { value: "on_time", label: checklist ? translate("leaverList.onTime") : translate("leaverList.removedOnTime") },
 ];
 
-function leaverProgress(record: OffboardingRecord) {
-  const due = record.items.filter((item) => item.state === "open" || item.state === "overdue")
+function leaverDue(record: OffboardingRecord) {
+  return record.items.filter((item) => item.state === "open" || item.state === "overdue")
     .map((item) => item.deadlineOn).sort()[0];
+}
+
+function leaverProgress(record: OffboardingRecord, due: string | undefined) {
   return due
     ? <InlineFacts items={[removalText(record), <Fragment key="due">{translate("leaverList.due")} <DateText value={due} /></Fragment>]} />
     : removalText(record);
@@ -87,6 +90,9 @@ export default function LeaverList({
   const data = query.data;
   const hasChecklist = data?.systems.some((system) => system.kind === "checklist");
   const records = data?.records ?? [];
+  const showEmail = records.some((record) => record.person.email);
+  const showDepartment = records.some((record) => record.person.department);
+  const showDue = records.some(leaverDue);
   const hasFilters = route.period !== "all" || route.leaverState !== "all";
   const peeked = route.peek ? records.find((record) => record.id === route.peek) : undefined;
   const peekIndex = peeked ? records.indexOf(peeked) : -1;
@@ -111,31 +117,41 @@ export default function LeaverList({
     key: "leaver",
     header: t("leaverList.leaver"),
     width: proportional(1, { minWidth: 0 }),
-    renderCell: (record) => (
-      <RowSummary
-        title={(
-          <Link
-            href={peopleHref({ ...route, peek: record.id })}
-            aria-current={route.peek === record.id ? "true" : undefined}
-            onClick={(event) => {
-              if (!isPlainLinkClick(event)) return;
-              event.preventDefault();
-              open(record.id);
-            }}
-          >
-            <bdi>{record.person.displayName}</bdi>
-          </Link>
-        )}
-        status={<OffboardingStatus entry={record} />}
-        meta={<InlineFacts items={[
-          <Fragment key="left">{t("leaverList.left")} <DateText value={record.leftOn} /></Fragment>,
-          record.person.email,
-          record.person.department,
-        ]} />}
-        metaTitle={[record.person.email, record.person.department].filter(Boolean).join(" · ")}
-        date={leaverProgress(record)}
-      />
-    ),
+    renderCell: (record) => {
+      const due = leaverDue(record);
+      return (
+        <RowSummary
+          title={(
+            <Link
+              href={peopleHref({ ...route, peek: record.id })}
+              aria-current={route.peek === record.id ? "true" : undefined}
+              onClick={(event) => {
+                if (!isPlainLinkClick(event)) return;
+                event.preventDefault();
+                open(record.id);
+              }}
+            >
+              <bdi>{record.person.displayName}</bdi>
+            </Link>
+          )}
+          status={<OffboardingStatus entry={record} />}
+          columns={[
+            { key: "left", size: "date", content: <>{t("leaverList.left")} <DateText value={record.leftOn} /></> },
+            ...(showEmail ? [{ key: "email", size: "text" as const, content: record.person.email }] : []),
+            ...(showDepartment ? [{ key: "department", size: "text" as const, content: record.person.department }] : []),
+            { key: "progress", size: "date", content: removalText(record) },
+            ...(showDue ? [{ key: "due", size: "date" as const, content: due && <>{t("leaverList.due")} <DateText value={due} /></> }] : []),
+          ]}
+          meta={<InlineFacts items={[
+            <Fragment key="left">{t("leaverList.left")} <DateText value={record.leftOn} /></Fragment>,
+            record.person.email,
+            record.person.department,
+          ]} />}
+          metaTitle={[record.person.email, record.person.department].filter(Boolean).join(" · ")}
+          date={leaverProgress(record, due)}
+        />
+      );
+    },
   }];
 
   return (

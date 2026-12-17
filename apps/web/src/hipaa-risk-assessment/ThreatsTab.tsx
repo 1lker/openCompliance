@@ -68,6 +68,9 @@ export function ThreatsTab({ threats, ratings, filter, openKey, hrefFor, onOpen,
         title={title(threat)}
         status={isHighRisk(rating) ? <HighRiskText /> : undefined}
         meta={<InlineFacts items={threatFacts(rating)} />}
+        columns={[
+          { key: "facts", size: "time", content: <InlineFacts items={threatFacts(rating)} /> },
+        ]}
       />
     ),
   }];
