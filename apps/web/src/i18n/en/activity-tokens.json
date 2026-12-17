@@ -1,4 +1,9 @@
 {
+  "embedSignIn": "Start embedded sessions",
+  "embedSignInHint": "Sign in an existing member with their own permissions on an allowed site.",
+  "embedIssued": "Embedded sign-in link issued",
+  "embedRefused": "Embedded sign-in refused",
+  "embedRedeemed": "Embedded sign-in link redeemed",
   "recordWritten": "Record changed with an API token",
   "framework": "Framework",
   "manageFrameworks": "Manage frameworks",

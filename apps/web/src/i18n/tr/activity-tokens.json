@@ -1,4 +1,9 @@
 {
+  "embedSignIn": "Gömülü oturum başlatma",
+  "embedSignInHint": "Mevcut bir üyenin izin verilen bir sitede kendi yetkileriyle oturum açmasını sağlar.",
+  "embedIssued": "Gömülü oturum açma bağlantısı oluşturuldu",
+  "embedRefused": "Gömülü oturum açma isteği reddedildi",
+  "embedRedeemed": "Gömülü oturum açma bağlantısı kullanıldı",
   "recordWritten": "API anahtarıyla kayıt değiştirildi",
   "framework": "Çerçeve",
   "manageFrameworks": "Çerçeveleri yönet",
