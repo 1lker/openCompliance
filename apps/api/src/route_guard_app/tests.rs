@@ -188,6 +188,46 @@ async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_r
         "route/OpenAPI contract parity failed:\n{}",
         failures.join("\n")
     );
+
+    let response = crate::app(state(lazy_pool()), Path::new("unused"))
+        .oneshot(
+            Request::get("/api/v1/openapi.json")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "public, max-age=86400");
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let published: Value = serde_json::from_slice(&body).unwrap();
+    assert!(published.get("servers").is_none());
+    assert!(published["components"]["schemas"].get("ApiLimits").is_none());
+    assert_eq!(
+        published["components"]["securitySchemes"]["apiToken"]["scheme"],
+        "bearer"
+    );
+    let expected: BTreeMap<_, _> = registered
+        .iter()
+        .filter_map(|route| match route.requirement {
+            Requirement::Token(scope) => Some((
+                (route.method.as_str().to_lowercase(), unnamed_parameters(&format!("/api{}", route.path))),
+                scope.as_str(),
+            )),
+            _ => None,
+        })
+        .collect();
+    let mut actual = BTreeMap::new();
+    for (path, item) in published["paths"].as_object().unwrap() {
+        for (method, op) in item.as_object().unwrap() {
+            assert_eq!(op["security"], json!([{"apiToken": []}]));
+            actual.insert(
+                (method.clone(), unnamed_parameters(path)),
+                op["x-required-scope"].as_str().unwrap(),
+            );
+        }
+    }
+    assert_eq!(actual, expected);
 }
 
 #[test]
@@ -1406,6 +1446,8 @@ fn test_code_is_found_by_its_module_declaration_not_its_file_name() {
 /// route fails `public_routes_are_the_reviewed_list` until it is added here, where its reason is
 /// reviewed.
 const PUBLIC_ROUTES: &[(&str, &str)] = &[
+    // Integrators need the static token contract before obtaining a token.
+    ("GET", "/v1/openapi.json"),
     // The provider signs the raw delivery. Only explicitly mapped members can perform writes.
     ("POST", "/task-sync/{provider}"),
     // Embedded visitors read the notice and submit choices or observed names only.

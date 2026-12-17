@@ -7,6 +7,10 @@
 
 pub mod automation;
 
+/// Only static, installation-independent API responses may opt into public caching.
+#[derive(Clone)]
+pub struct StaticPublicDocument;
+
 use std::path::Path;
 
 use axum::{
@@ -24,7 +28,7 @@ use tower_http::{
         predicate::{DefaultPredicate, NotForContentType, Predicate},
     },
     services::{ServeDir, ServeFile},
-    set_header::SetResponseHeaderLayer,
+
 };
 
 use crate::{
@@ -968,10 +972,17 @@ impl ApiRoutes {
                 crate::read_only_cache::layer,
             ))
             .fallback(api_not_found)
-            .layer(SetResponseHeaderLayer::overriding(
-                header::CACHE_CONTROL,
-                HeaderValue::from_static("no-store"),
-            ))
+            .layer(middleware::map_response(|mut response: Response| async move {
+                let cache = if response.extensions().get::<StaticPublicDocument>().is_some() {
+                    "public, max-age=86400"
+                } else {
+                    "no-store"
+                };
+                response
+                    .headers_mut()
+                    .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+                response
+            }))
             .layer(CompressionLayer::new().compress_when(compressible()))
             .with_state(state);
         // The API as the MCP server calls it from inside a request: the same routes and guards,
