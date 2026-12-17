@@ -244,12 +244,16 @@ the encryption secret of the server it came from.
    by the app, behind a stopped proxy, before that check.
 
    If it stops after it began, for example with the wrong secret, the app stays off, and `up`,
-   `update` and the nightly backup refuse to run until a restore finishes. The command and
-   `sudo opencompliance status` say what to run next.
+   `update` and the nightly backup refuse to run until a restore finishes. Run the command again
+   with the right secret: it goes on from where it stopped and still knows what this server had
+   before. The command and `sudo opencompliance status` say what to run. The state is the file
+   `/var/lib/opencompliance/restore-unfinished`; delete it by hand only when you have put a
+   database in place yourself and know it is the one you want.
 
    On a server that already has an administrator the command refuses until you add `--replace`. It
-   then takes a backup of the records it is about to delete, keeps every local backup, and names
-   that backup and the command that goes back to it.
+   then takes a backup of the records it is about to delete, deletes no local backup, and names
+   that backup and, if it stops, the command that goes back to it. Copy that backup off the server
+   if you want to keep it: the nightly backups keep only the newest three on the server.
 4. Sign in. A backup holds no sessions and no unused links, so everyone signs in again. With
    invitation links, get a code for an administrator, who then gives the other members a new link
    under **Settings > Members**:
