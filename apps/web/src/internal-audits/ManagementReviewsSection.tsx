@@ -281,6 +281,12 @@ export default function ManagementReviewsSection({
           />
         )}
         date={reviewDateFact(review)}
+        columns={[
+          { key: "id", size: "reference", content: t("reviewId", { id: review.id }) },
+          { key: "topics", size: "text", content: t("topicsTotal", { covered: formatCount(review.addressedCount + review.notApplicableCount), total: formatCount(MANAGEMENT_REVIEW_INPUTS.length) }) },
+          { key: "attendees", size: "short", content: t("attendeeCount", { count: review.attendees.length, total: formatCount(review.attendees.length) }) },
+          { key: "date", size: "date", content: reviewDateFact(review) },
+        ]}
       />
     ),
   }];

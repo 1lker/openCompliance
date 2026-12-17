@@ -389,6 +389,11 @@ export default function ApplicabilityStatements({
         />
       )}
       date={<><Trans ns="audit-review" i18nKey="recordedOn" components={{ date: <DateText value={statement.createdAt} withTime /> }} /></>}
+      columns={[
+        { key: "controls", size: "short", content: t("controlCount", { count: statement.entryCount, total: formatCount(statement.entryCount) }) },
+        { key: "author", size: "person", content: personInSentence(statement.createdBy ?? statement.createdByMemberId) },
+        { key: "recorded", size: "time", content: <Trans ns="audit-review" i18nKey="recordedOn" components={{ date: <DateText value={statement.createdAt} withTime /> }} /> },
+      ]}
     />
   );
 

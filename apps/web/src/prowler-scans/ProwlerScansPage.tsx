@@ -164,34 +164,41 @@ export function ProwlerScansPage({
       key: "report",
       header: t("prowler.register.report"),
       width: proportional(1, { minWidth: 0 }),
-      renderCell: (scan) => (
-        <RowSummary
-          title={(
-            <Link href={scanHref(scan.id)} color="inherit">
-              <BreakAtSeparators value={scan.fileName} />
-            </Link>
-          )}
-          status={<LifecycleText kind="record" state={scan.isLatestByObservationTime ? "active" : "superseded"} />}
-          meta={(
-            <InlineFacts>
-              <InlineFact>
-                {t("prowler.register.findings", {
-                  count: scan.findingCount,
-                  value: formatInlineCount(scan.findingCount),
-                  failed: formatInlineCount(scan.failedCount),
-                })}
-              </InlineFact>
-              <InlineFact>
-                <Trans ns="security-operations" i18nKey="prowler.register.account" components={{
-                  account: <MachineText as="span" type="supporting" color="secondary">{scan.accountId}</MachineText>,
-                }} />
-              </InlineFact>
-              <InlineFact>{t("prowler.version", { version: scan.scannerVersion })}</InlineFact>
-            </InlineFacts>
-          )}
-          date={<DateText value={scan.observedAt} withTime />}
-        />
-      ),
+      renderCell: (scan) => {
+        const findings = t("prowler.register.findings", {
+          count: scan.findingCount,
+          value: formatInlineCount(scan.findingCount),
+          failed: formatInlineCount(scan.failedCount),
+        });
+        const account = <Trans ns="security-operations" i18nKey="prowler.register.account" components={{
+          account: <MachineText as="span" type="supporting" color="secondary">{scan.accountId}</MachineText>,
+        }} />;
+        const version = t("prowler.version", { version: scan.scannerVersion });
+        return (
+          <RowSummary
+            title={(
+              <Link href={scanHref(scan.id)} color="inherit">
+                <BreakAtSeparators value={scan.fileName} />
+              </Link>
+            )}
+            status={<LifecycleText kind="record" state={scan.isLatestByObservationTime ? "active" : "superseded"} />}
+            columns={[
+              { key: "findings", size: "text", content: findings },
+              { key: "account", size: "reference", content: account },
+              { key: "version", size: "short", content: version },
+              { key: "observed", size: "time", content: <DateText value={scan.observedAt} withTime /> },
+            ]}
+            meta={(
+              <InlineFacts>
+                <InlineFact>{findings}</InlineFact>
+                <InlineFact>{account}</InlineFact>
+                <InlineFact>{version}</InlineFact>
+              </InlineFacts>
+            )}
+            date={<DateText value={scan.observedAt} withTime />}
+          />
+        );
+      },
     },
   ];
 

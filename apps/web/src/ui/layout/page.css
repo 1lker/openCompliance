@@ -1080,6 +1080,29 @@ ol.oc-rows {
   text-overflow: ellipsis;
 }
 
+/* The owner trigger extends past the text line. Leave its hover fill and focus ring intact. */
+.oc-list-row-column:has(.oc-owner-field),
+.oc-list-row-column:has(.oc-owner-field) > * {
+  overflow: visible;
+
+  /* Chromium only extends the clip edge when both axes clip. */
+  @supports (overflow-clip-margin: 12px) {
+    overflow: clip;
+    overflow-clip-margin: 12px;
+  }
+}
+
+/* Nested fact groups normally wrap and clip their own overflow. Expose their full width to
+ * RegisterTable's existing fit check so a long group falls back with the rest of the row. */
+.oc-list-row-column :is(.oc-facts-line, .oc-status-facts) {
+  inline-size: max-content;
+  flex-wrap: nowrap;
+}
+
+.oc-list-row-column .oc-relative-time {
+  white-space: nowrap;
+}
+
 .oc-list-row-column[data-size="short"] {
   --oc-row-column-size: 6.5rem;
 }
