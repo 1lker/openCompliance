@@ -11,6 +11,8 @@
   "title": "Title",
   "owner": "Owner",
   "version": "Version",
+  "applicability": "Applicability",
+  "treatment": "Treatment",
   "status": "Status",
   "field": "Field",
   "value": "Value",

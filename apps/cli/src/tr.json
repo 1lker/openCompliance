@@ -11,6 +11,8 @@
   "title": "Başlık",
   "owner": "Sorumlu",
   "version": "Sürüm",
+  "applicability": "Uygulanabilirlik",
+  "treatment": "Risk işleme stratejisi",
   "status": "Durum",
   "field": "Alan",
   "value": "Değer",

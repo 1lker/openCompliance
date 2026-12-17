@@ -15,6 +15,8 @@ fn render(rows: Vec<Vec<String>>) -> String {
             *width = (*width).max(text.chars().count());
         }
     }
+    // Never pad each detail row to the size of the longest policy body.
+    *widths.last_mut().unwrap() = 0;
     rows.into_iter()
         .map(|row| {
             row.iter()
@@ -35,8 +37,13 @@ pub fn list(kind: &str, page: &Value, messages: &Value) -> String {
     if records.is_empty() {
         return cell(&messages["empty"]);
     }
+    let fact = match kind {
+        "controls" => "applicability",
+        "risks" => "treatment",
+        _ => "status",
+    };
     let mut rows = vec![
-        ["id", "title", "owner", "version", "status"]
+        ["id", "title", "owner", "version", fact]
             .map(|key| cell(&messages[key]))
             .to_vec(),
     ];
@@ -53,13 +60,11 @@ pub fn list(kind: &str, page: &Value, messages: &Value) -> String {
             cell(first(&["title", "name", "systemName"])),
             cell(owner.get("displayName").unwrap_or(owner)),
             cell(first(&["revision", "currentRevision"])),
-            cell(first(&[
-                "status",
-                "currentState",
-                "state",
-                "applicability",
-                "treatment",
-            ])),
+            cell(match kind {
+                "risks" => &record["treatment"]["strategy"],
+                "controls" => &record["applicability"],
+                _ => first(&["status", "currentState", "state"]),
+            }),
         ]);
     }
     let mut text = render(rows);
