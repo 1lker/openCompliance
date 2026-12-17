@@ -216,6 +216,13 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
             ),
         )
         .route(
+            "/public/trust-center/{slug}/entries",
+            route_guard::get(
+                Public("lists published document entries for an anonymous Trust Center embed"),
+                trust_center::public_entries,
+            ),
+        )
+        .route(
             "/public/trust-center/{slug}/favicon",
             route_guard::get(
                 Public(

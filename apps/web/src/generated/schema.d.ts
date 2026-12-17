@@ -10844,6 +10844,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/trust-center/{slug}/entries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPublishedTrustEntries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/trust-center/{slug}/favicon": {
         parameters: {
             query?: never;
@@ -13445,7 +13461,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["readWorkspaceBrand"];
-        put?: never;
+        put: operations["setWorkspaceBrand"];
         post?: never;
         delete?: never;
         options?: never;
@@ -34966,6 +34982,11 @@ export interface components {
             title: string;
             workspaceId: string;
         };
+        /** @description A deliberately small projection of the same publication snapshot as the public page. */
+        PublishedTrustEntry: {
+            summary: string | null;
+            title: string;
+        };
         /**
          * @description Whose file an import reads.
          * @enum {string}
@@ -43749,13 +43770,21 @@ export interface components {
         /** @enum {string} */
         Workflow: "draft" | "in_review" | "approved" | "needs_update";
         WorkspaceBrand: {
+            brandAccent?: string | null;
             logo?: components["schemas"]["WorkspaceLogo"] | null;
+            productName?: string | null;
             /** @description The workspace's public website, an `https` address, or null while none is set. */
             website?: string | null;
         };
         WorkspaceBrandSaved: {
             access: components["schemas"]["Member"];
             brand: components["schemas"]["WorkspaceBrand"];
+        };
+        WorkspaceIdentity: {
+            /** @description One of the workspace's paired light and dark palettes. Empty restores personal preferences. */
+            brandAccent: string;
+            /** @description Empty clears the product name. */
+            productName: string;
         };
         WorkspaceLogo: {
             /** @description `image/png`, `image/jpeg` or `image/webp`, as the server recognised it. */
@@ -100804,6 +100833,38 @@ export interface operations {
             };
         };
     };
+    listPublishedTrustEntries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Public Trust Center slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published document titles and summaries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishedTrustEntry"][];
+                };
+            };
+            /** @description Page unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     getTrustCenterFavicon: {
         parameters: {
             query?: never;
@@ -115702,6 +115763,57 @@ export interface operations {
             };
             /** @description The brand could not be read */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setWorkspaceBrand: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkspaceIdentity"];
+            };
+        };
+        responses: {
+            /** @description Workspace product name and accent saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkspaceBrandSaved"];
+                };
+            };
+            /** @description Invalid name or unsupported contrast pair */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Workspace administration required; or the route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -570,19 +570,32 @@ async fn read_scoped(
     .await
 }
 
-/// SQL common table expression `latest_run`: the check of the latest run of each
-/// `(provider, rule, target)` of the workspace `$1`, whoever may read that run. One pass over
-/// the workspace's connector checks, so its cost does not grow with the runs kept per rule.
-pub fn latest_runs() -> &'static str {
-    "latest_run AS MATERIALIZED (
+/// Webhook heads (0494) already break ties by check ID. A GitHub approval head
+/// can also distinguish pull requests within a target, so collapse the heads
+/// again by the list's key. Retention can erase the connector record and leave
+/// its head pointing at a tombstone. In that case use the original live history
+/// for this workspace. The two branches are gated once per statement.
+fn latest_runs() -> &'static str {
+    "heads AS MATERIALIZED (
+         SELECT h.check_id, h.checked_at, c.tombstoned_at
+         FROM check_result_heads h
+         JOIN checks c ON (c.workspace_id, c.id) = (h.workspace_id, h.check_id)
+         WHERE h.workspace_id = $1
+     ), stale AS (
+         SELECT 1 FROM heads WHERE tombstoned_at IS NOT NULL
+     ), candidates AS (
+         SELECT check_id, checked_at FROM heads WHERE NOT EXISTS (SELECT FROM stale)
+         UNION ALL
+         SELECT id, checked_at FROM checks
+         WHERE workspace_id = $1 AND tombstoned_at IS NULL AND EXISTS (SELECT FROM stale)
+     ), latest_run AS MATERIALIZED (
          SELECT DISTINCT ON (subject.provider, subject.rule_id, subject.target_id)
                 subject.check_id
-         FROM connector_check_records subject
-         JOIN checks run
-           ON (run.workspace_id, run.id) = (subject.workspace_id, subject.check_id)
-         WHERE subject.workspace_id = $1 AND run.tombstoned_at IS NULL
+         FROM candidates run
+         JOIN connector_check_records subject
+           ON subject.workspace_id = $1 AND subject.check_id = run.check_id
          ORDER BY subject.provider, subject.rule_id, subject.target_id,
-                  run.checked_at DESC, run.id DESC
+                  run.checked_at DESC, run.check_id DESC
      )"
 }
 
@@ -590,10 +603,10 @@ pub fn latest_runs() -> &'static str {
 /// run of a rule against a target, so only the latest run of each `(provider, rule, target)`
 /// is current, the way the Tests screen reads a test's result; a later run replaces it whether
 /// or not the caller may read that run. A check with no connector record (self-reported
-/// evidence) and an imported Prowler finding, which shares its rule and target with the other
-/// findings of its scan, is always current. Expects `checks`, its left-joined `record` and the
+/// evidence, including every custom report) and an imported Prowler finding
+/// are always current. Expects `checks`, its left-joined `record` and the
 /// [`latest_runs`] expression in the query's `WITH`.
-pub fn current_check() -> &'static str {
+fn current_check() -> &'static str {
     "(record.check_id IS NULL OR record.target_id LIKE 'prowler:%'
       OR checks.id IN (SELECT check_id FROM latest_run))"
 }

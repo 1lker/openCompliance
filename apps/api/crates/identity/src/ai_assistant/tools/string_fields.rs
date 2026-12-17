@@ -117,7 +117,7 @@ const NON_PERSONAL: &[&str] = &[
     "preparedAt", "presets", "previousDueOn", "previousEndsOn", "previousHolderMemberId",
     "previousInScopeFrom", "previousMemberId", "previousRole", "previousStartsOn", "previousTaskId",
     "primaryAction", "privacyUrl", "privateEvidence", "processingRole",
-    "processorControllerInformedAt", "prompt", "proofCheckId", "proofCheckedAt",
+    "processorControllerInformedAt", "productName", "prompt", "proofCheckId", "proofCheckedAt",
     "proofEvidenceRevisionDigest", "proofRunId", "proposalWaitsFor", "proposedAt",
     "proposedByMemberId", "provider", "providerId", "providingRole", "prowlerCheckId",
     "prowlerEvidenceId", "publicSummary", "publicTitle", "publicUrl", "publishedAt",

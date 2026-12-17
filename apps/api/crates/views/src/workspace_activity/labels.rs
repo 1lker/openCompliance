@@ -73,6 +73,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("workspace_language_changed", "Workspace language changed"),
     ("workspace_name_changed", "Workspace name changed"),
     ("workspace_website_changed", "Workspace website changed"),
+    ("workspace_brand_changed", "Workspace branding changed"),
     ("workspace_logo_changed", "Workspace logo changed"),
     ("frame_origins_changed", "Allowed frame origins changed"),
     ("embed_link_issued", "Embedded sign-in link issued"),
@@ -1065,6 +1066,7 @@ mod tests {
         include_str!("../../../../migrations/0474_assessment_access_events.sql"),
         include_str!("../../../../migrations/0497_member_name_changed.sql"),
         include_str!("../../../../migrations/0504_embedded_sign_in.sql"),
+        include_str!("../../../../migrations/0505_workspace_branding.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -1110,7 +1112,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 436);
+        assert_eq!(db_kinds.len(), 437);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

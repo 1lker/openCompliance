@@ -71374,6 +71374,51 @@
         "x-required-capability": "public"
       }
     },
+    "/api/public/trust-center/{slug}/entries": {
+      "get": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "listPublishedTrustEntries",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Public Trust Center slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published document titles and summaries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublishedTrustEntry"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Page unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/public/trust-center/{slug}/favicon": {
       "get": {
         "tags": [
@@ -90309,6 +90354,65 @@
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      },
+      "put": {
+        "tags": [
+          "workspace_brand"
+        ],
+        "operationId": "setWorkspaceBrand",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceIdentity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace product name and accent saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBrandSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or unsupported contrast pair",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/workspace/evidence-requests": {
@@ -166673,6 +166777,25 @@
         },
         "additionalProperties": false
       },
+      "PublishedTrustEntry": {
+        "type": "object",
+        "description": "A deliberately small projection of the same publication snapshot as the public page.",
+        "required": [
+          "title",
+          "summary"
+        ],
+        "properties": {
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "Publisher": {
         "type": "string",
         "description": "Whose file an import reads.",
@@ -197694,6 +197817,12 @@
       "WorkspaceBrand": {
         "type": "object",
         "properties": {
+          "brandAccent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "logo": {
             "oneOf": [
               {
@@ -197703,6 +197832,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "productName": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "website": {
@@ -197728,6 +197863,24 @@
             "$ref": "#/components/schemas/WorkspaceBrand"
           }
         }
+      },
+      "WorkspaceIdentity": {
+        "type": "object",
+        "required": [
+          "productName",
+          "brandAccent"
+        ],
+        "properties": {
+          "brandAccent": {
+            "type": "string",
+            "description": "One of the workspace's paired light and dark palettes. Empty restores personal preferences."
+          },
+          "productName": {
+            "type": "string",
+            "description": "Empty clears the product name."
+          }
+        },
+        "additionalProperties": false
       },
       "WorkspaceLogo": {
         "type": "object",

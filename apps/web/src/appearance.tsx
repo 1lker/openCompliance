@@ -720,6 +720,14 @@ const themes = new Map(
   ] as const),
 );
 
+/** Resolve a workspace override without writing to personal storage or the public theme. */
+export function workspaceTheme(accent: string | undefined) {
+  return accent && isAccent(accent) && accent !== "violet" ? themes.get(accent) : undefined;
+}
+
+// Teal remains available to workspaces independently of the personal picker.
+export const workspaceAccents = [...pickerAccents, "teal"] as const;
+
 let appearanceSnapshot: Appearance | null = null;
 let publicRouteActive = typeof window !== "undefined" && isPublicTrustCenterPath(window.location.pathname);
 let publicModeSnapshot: Mode | null = null;

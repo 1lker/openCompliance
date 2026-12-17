@@ -144,7 +144,9 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/workspace/brand",
-            route_guard::get(Members(ANY_MEMBER), workspace_brand::read),
+            route_guard::get(Members(ANY_MEMBER), workspace_brand::read)
+                .put(DirectMembers(ADMINISTER), workspace_brand::set_brand)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/workspace/website",
