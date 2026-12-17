@@ -219,10 +219,10 @@ pub struct ChangeRecord {
     pub state: ChangeState,
     pub implemented_without_approval: bool,
     pub requester_member_id: String,
-    /// Workspace view only. A service account's creator is not independent.
+    /// Only on workspace details awaiting review. A service account's creator is not independent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub viewer_is_independent: Option<bool>,
-    /// Whether at least one eligible member could independently approve this request.
+    /// Only on workspace details awaiting review. Whether an independent approver exists.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub independent_approver_available: Option<bool>,
     #[sqlx(json)]

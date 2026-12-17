@@ -10985,7 +10985,7 @@
             }
           },
           "403": {
-            "description": "Origin refused, role_not_allowed, or self_rejection_not_allowed (requester cannot reject their own implemented emergency change); or the route does not admit the member's role",
+            "description": "Origin refused, role_not_allowed, self_approval_not_allowed (creator rejecting a pending service account change), or self_rejection_not_allowed (requester rejecting an implemented emergency change); or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -100135,7 +100135,7 @@
               "boolean",
               "null"
             ],
-            "description": "Whether at least one eligible member could independently approve this request."
+            "description": "Only on workspace details awaiting review. Whether an independent approver exists."
           },
           "linkedTicketRef": {
             "type": [
@@ -100261,7 +100261,7 @@
               "boolean",
               "null"
             ],
-            "description": "Workspace view only. A service account's creator is not independent."
+            "description": "Only on workspace details awaiting review. A service account's creator is not independent."
           }
         }
       },
