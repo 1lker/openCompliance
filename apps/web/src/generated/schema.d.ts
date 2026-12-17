@@ -14699,6 +14699,8 @@ export interface components {
              *     member allowed when it was made; false for every other token.
              */
             allowsChanges: boolean;
+            /** @description Present and true only for an assistant connection granted access to additional registers. */
+            allowsExtendedRecords?: boolean;
             /** @description Present and true when the member explicitly allowed MCP record changes. */
             allowsRecordChanges?: boolean;
             /**
@@ -15953,6 +15955,8 @@ export interface components {
              *     request unless `requestsChanges` is true.
              */
             allowChanges?: boolean;
+            /** @description Include the additional registers. Requires allowRecordChanges and fresh consent. */
+            allowExtendedRecords?: boolean;
             /** @description Also allow record creation, edits and status changes. Requires allowChanges and fresh consent. */
             allowRecordChanges?: boolean;
             /** @description The authorization request as the browser's address carried it. */
@@ -19172,6 +19176,8 @@ export interface components {
              *     reviewer's or a tester's).
              */
             allowChanges?: boolean;
+            /** @description Include the additional registers. Requires allowRecordChanges and fresh consent. */
+            allowExtendedRecords?: boolean;
             /** @description Also allow record creation, edits and status changes. Requires allowChanges and fresh consent. */
             allowRecordChanges?: boolean;
             /**
@@ -34686,6 +34692,12 @@ export interface components {
             status: components["schemas"]["FrameworkStatus"] | null;
         };
         /**
+         * @description A section of the public page an operator can leave out without deleting what it holds.
+         *     Documents, updates, frameworks and subprocessors are not here: each has its own control.
+         * @enum {string}
+         */
+        PublicSection: "commitments" | "faqs" | "links";
+        /**
          * @description Read-only public subprocessor entry taken live from the vendor register (IAN-311).
          *     Only the fields IAN-311 names appear here; internal vendor fields are never selected or sent.
          */
@@ -34697,6 +34709,8 @@ export interface components {
         /** @description Anonymous Trust Center payload: display info, currently published documents, and optional subprocessors. */
         PublicTrustCenter: {
             brandAccent: components["schemas"]["BrandAccent"] | null;
+            /** @description Security commitments the organisation states about itself, in order. */
+            commitments: components["schemas"]["TrustCenterCommitment"][];
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
             documents: components["schemas"]["PublicTrustCenterDocument"][];
@@ -41739,6 +41753,16 @@ export interface components {
             pendingCount: number;
             requests: components["schemas"]["TrustCenterAccessRequest"][];
         };
+        /**
+         * @description One security commitment the organisation states about itself, such as "Data is encrypted at
+         *     rest". The organisation writes it; no check derives or confirms it.
+         */
+        TrustCenterCommitment: {
+            /** @description Up to 600 characters; line breaks are kept. */
+            description: string;
+            /** @description Up to 120 characters, one line. */
+            title: string;
+        };
         /** @description One Trust Center disclosure record for an evidence document version, as operators see it. */
         TrustCenterDocument: {
             access: components["schemas"]["TrustCenterDocumentAccess"];
@@ -41853,6 +41877,8 @@ export interface components {
              */
             autoApproveDomains: string[];
             brandAccent: components["schemas"]["BrandAccent"] | null;
+            /** @description Security commitments the public page shows, in order. */
+            commitments: components["schemas"]["TrustCenterCommitment"][];
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
             customDomain: components["schemas"]["CustomDomain"] | null;
@@ -41862,6 +41888,8 @@ export interface components {
             faviconUrl: string | null;
             /** @description Whether the public page lists the workspace's active frameworks. */
             frameworksEnabled: boolean;
+            /** @description Sections with content that the public page leaves out for now. Their content is kept. */
+            hiddenSections: components["schemas"]["PublicSection"][];
             indexingEnabled: boolean;
             /** @description The organisation's own links, in the order the page lists them. */
             links: components["schemas"]["TrustCenterLink"][];
@@ -42310,6 +42338,8 @@ export interface components {
             /** @description The full list of work domains approved on arrival; omitted preserves it. */
             autoApproveDomains?: string[] | null;
             brandAccent?: components["schemas"]["BrandAccent"] | null;
+            /** @description The full list of security commitments, in order; omitted preserves it. */
+            commitments?: components["schemas"]["TrustCenterCommitment"][] | null;
             /** @description Address visitors write to; null or blank removes it, omitted preserves it. */
             contactEmail?: string | null;
             /**
@@ -42328,6 +42358,8 @@ export interface components {
             frameworks?: components["schemas"]["FrameworkSetting"][] | null;
             /** @description Whether the public page lists active frameworks; omitted preserves the current choice. */
             frameworksEnabled?: boolean | null;
+            /** @description The full list of sections the public page leaves out; omitted preserves it. */
+            hiddenSections?: components["schemas"]["PublicSection"][] | null;
             indexingEnabled?: boolean | null;
             /** @description The full list of links, in order; omitted preserves it. */
             links?: components["schemas"]["TrustCenterLink"][] | null;

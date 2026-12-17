@@ -1,4 +1,4 @@
-//! The child process a stamp runs in: the API's own program, started with `STAMP_COMMAND`.
+//! Shared PDF child process, request framing, concurrency and resource limits.
 //!
 //! lopdf reads some structures before the load filter sees them: a stream whose length is an
 //! object inside an object stream makes it parse every member of that object stream, and a chain
@@ -28,7 +28,95 @@ use tokio::{
     process::Command,
 };
 
-use super::{MAX_WATERMARK_BYTES, Unstampable, stamp};
+use crate::{ErrorCode, pdf_guard};
+use open_compliance_core::evidence_store::MAX_OBJECT_BYTES as MAX_WATERMARK_BYTES;
+use std::{
+    num::NonZeroUsize,
+    sync::{Arc, LazyLock},
+};
+use tokio::sync::Semaphore;
+
+/// Why a PDF cannot carry the line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unstampable {
+    /// The file, what it inflates to, or the stamped copy is past the evidence store's limit.
+    TooLarge,
+    /// The file is encrypted, and a copy must neither drop nor bypass its protection.
+    Encrypted,
+    /// The file cannot be read as a PDF whose every page the line reaches.
+    Unreadable,
+    /// The server cannot establish enough memory to start the stamp safely.
+    InsufficientMemory,
+}
+
+impl Unstampable {
+    pub fn code(self) -> ErrorCode {
+        match self {
+            Self::TooLarge => ErrorCode::PdfTooLarge,
+            Self::Encrypted => ErrorCode::PdfEncrypted,
+            Self::Unreadable => ErrorCode::PdfUnreadable,
+            Self::InsufficientMemory => ErrorCode::PdfInsufficientMemory,
+        }
+    }
+}
+
+impl From<lopdf::Error> for Unstampable {
+    fn from(_: lopdf::Error) -> Self {
+        Self::Unreadable
+    }
+}
+
+impl From<pdf_guard::LoadError> for Unstampable {
+    fn from(reason: pdf_guard::LoadError) -> Self {
+        match reason {
+            pdf_guard::LoadError::Encrypted => Self::Encrypted,
+            pdf_guard::LoadError::TooLarge => Self::TooLarge,
+            pdf_guard::LoadError::Unsupported => Self::Unreadable,
+        }
+    }
+}
+
+/// Stamps that run at once: no more than one for each processor, so that downloads of large PDFs
+/// cannot take every processor, nor every thread of the blocking pool that file reads also use;
+/// and on Linux no more than the memory budget holds at `STAMP_MEMORY` each, so that stamps do
+/// not push the server into swap. Counted once, at the first stamp.
+pub static STAMP_SLOTS: LazyLock<usize> = LazyLock::new(stamp_slots);
+static STAMPS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(*STAMP_SLOTS)));
+
+/// A budget that cannot be read leaves one slot, as a budget below one stamp does.
+#[cfg(target_os = "linux")]
+pub fn stamp_slots() -> usize {
+    let per_stamp = u64::try_from(STAMP_MEMORY).unwrap_or(u64::MAX);
+    memory_budget().map_or(1, |budget| slots(processors(), budget, per_stamp))
+}
+
+/// Elsewhere no address space limit applies, so only the processors bound the stamps.
+#[cfg(not(target_os = "linux"))]
+pub fn stamp_slots() -> usize {
+    processors()
+}
+
+pub fn processors() -> usize {
+    std::thread::available_parallelism().map_or(1, NonZeroUsize::get)
+}
+
+/// Takes every stamp slot until the permit is dropped, for tests of what waits for one.
+#[cfg(any(test, feature = "test-support"))]
+pub async fn hold_every_stamp_slot() -> tokio::sync::OwnedSemaphorePermit {
+    let slots = u32::try_from(*STAMP_SLOTS).expect("stamp slots fit a semaphore");
+    Arc::clone(&STAMPS)
+        .acquire_many_owned(slots)
+        .await
+        .expect("the stamp semaphore is never closed")
+}
+
+/// One shared budget for the PDF commands.
+pub async fn reserve() -> tokio::sync::OwnedSemaphorePermit {
+    Arc::clone(&STAMPS)
+        .acquire_owned()
+        .await
+        .expect("the PDF semaphore is never closed")
+}
 
 /// The argument that runs the API's program as one stamp.
 pub const STAMP_COMMAND: &str = "stamp-pdf";
@@ -67,12 +155,27 @@ const NO_MEMORY: i32 = 75;
 const STAMPED: u8 = 0;
 
 /// Stamps `pdf` with `line` in a child process of this program.
-pub(super) async fn stamp_in_child(line: &str, pdf: &[u8]) -> Result<Vec<u8>, Unstampable> {
+pub async fn stamp_in_child(line: &str, pdf: &[u8]) -> Result<Vec<u8>, Unstampable> {
+    run(STAMP_COMMAND, line, pdf).await
+}
+
+pub(crate) async fn run(
+    command: &'static str,
+    line: &str,
+    pdf: &[u8],
+) -> Result<Vec<u8>, Unstampable> {
     let program = std::env::current_exe().map_err(|_| {
-        tracing::error!("The program to stamp a PDF with could not be found");
+        tracing::error!("The PDF program could not be found");
         Unstampable::Unreadable
     })?;
-    stamp_in(stamp_command_of(&program), line, pdf, STAMP_TIME).await
+    // Rust unit tests run as a harness in deps. Cargo builds the real CLI
+    // beside that directory for the API integration tests.
+    #[cfg(feature = "test-support")]
+    let program = match program.parent() {
+        Some(dir) if dir.ends_with("deps") => dir.with_file_name("open-compliance-api"),
+        _ => program,
+    };
+    stamp_in(command_of(&program, command), line, pdf, STAMP_TIME).await
 }
 
 /// Stamps `pdf` with `line` through `program`'s stamp command, as the server does, for tests that
@@ -83,12 +186,12 @@ pub async fn stamp_with_program(
     line: &str,
     pdf: &[u8],
 ) -> Result<Vec<u8>, Unstampable> {
-    stamp_in(stamp_command_of(program), line, pdf, STAMP_TIME).await
+    stamp_in(command_of(program, STAMP_COMMAND), line, pdf, STAMP_TIME).await
 }
 
-fn stamp_command_of(program: &Path) -> Command {
+fn command_of(program: &Path, operation: &str) -> Command {
     let mut command = Command::new(program);
-    command.arg(STAMP_COMMAND);
+    command.arg(operation);
     command
 }
 
@@ -109,7 +212,7 @@ async fn stamp_in(
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| {
-            tracing::error!("The process that stamps a PDF could not be started");
+            tracing::error!("The PDF process could not be started");
             Unstampable::Unreadable
         })?;
     let (Some(mut input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
@@ -126,7 +229,7 @@ async fn stamp_in(
         }
         let status = child.wait().await.map_err(|_| Unstampable::Unreadable)?;
         if status.code() == Some(NO_MEMORY) {
-            tracing::warn!("Insufficient or unknown memory budget for a Trust Center PDF stamp");
+            tracing::warn!("Insufficient or unknown memory budget for a PDF operation");
             return Err(Unstampable::InsufficientMemory);
         }
         if !status.success() || sent.is_err() || read.is_err() {
@@ -205,14 +308,14 @@ fn read_reply(mut reply: Vec<u8>) -> Result<Vec<u8>, Unstampable> {
 
 /// Runs the stamp command: limits this process, reads one request from standard input, and
 /// writes the reply to standard output. Returns the process's exit code.
-pub fn stamp_command() -> i32 {
+pub fn run_command(handler: fn(&[u8], &str) -> Result<Vec<u8>, Unstampable>) -> i32 {
     if let Err(error) = limit_this_process() {
         return match error.kind() {
             io::ErrorKind::OutOfMemory => NO_MEMORY,
             _ => 1,
         };
     }
-    let outcome = read_request(io::stdin().lock()).and_then(|(line, pdf)| stamp(&pdf, &line));
+    let outcome = read_request(io::stdin().lock()).and_then(|(line, pdf)| handler(&pdf, &line));
     let mut output = io::stdout().lock();
     let written = match &outcome {
         Ok(stamped) => output
@@ -292,7 +395,7 @@ fn address_space_limit(held: u64, budget: u64) -> Option<u64> {
 /// at least, so that a PDF can still be stamped where the budget holds less than one stamp (that
 /// stamp's own limit then drops to the budget), and one for each of the `processors` at most.
 #[cfg(any(target_os = "linux", test))]
-pub(super) fn slots(processors: usize, budget: u64, per_stamp: u64) -> usize {
+pub fn slots(processors: usize, budget: u64, per_stamp: u64) -> usize {
     let fit = budget.checked_div(per_stamp).unwrap_or(u64::MAX);
     usize::try_from(fit)
         .unwrap_or(usize::MAX)

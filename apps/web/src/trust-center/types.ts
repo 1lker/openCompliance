@@ -26,6 +26,8 @@ export type AccessRequestStatus = components["schemas"]["AccessRequestStatus"];
 export type AccessRequestDocument = components["schemas"]["AccessRequestDocument"];
 export type BrandAccent = components["schemas"]["BrandAccent"];
 export type TrustCenterFaq = components["schemas"]["TrustCenterFaq"];
+export type PublicSection = components["schemas"]["PublicSection"];
+export type TrustCenterCommitment = components["schemas"]["TrustCenterCommitment"];
 export type CustomDomain = components["schemas"]["CustomDomain"];
 export type CheckCustomDomainBody = components["schemas"]["CheckCustomDomain"];
 export type TrustCenterUpdate = components["schemas"]["TrustCenterUpdate"];
@@ -58,6 +60,9 @@ export const brandAccentLabels: Record<BrandAccent, string> = {
 
 /** Largest favicon the server takes, in bytes. */
 export const TRUST_CENTER_FAVICON_MAX_BYTES = 32 * 1024;
+export const TRUST_CENTER_COMMITMENT_MAX = 12;
+export const TRUST_CENTER_COMMITMENT_TITLE_MAX_CHARS = 120;
+export const TRUST_CENTER_COMMITMENT_DESCRIPTION_MAX_CHARS = 600;
 export const TRUST_CENTER_FAQ_MAX = 50;
 export const TRUST_CENTER_FAQ_QUESTION_MAX_CHARS = 300;
 export const TRUST_CENTER_FAQ_ANSWER_MAX_CHARS = 4_000;
@@ -106,6 +111,9 @@ export interface UpdateSettingsInput {
   /** A PNG or ICO file, base64-encoded; null removes the favicon. */
   favicon?: string | null;
   faqs?: TrustCenterFaq[];
+  commitments?: TrustCenterCommitment[];
+  /** The full list of sections the public page leaves out. */
+  hiddenSections?: PublicSection[];
   /** The organisation's own domain for the page; null removes it. */
   customDomain?: string | null;
 }

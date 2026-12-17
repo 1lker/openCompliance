@@ -41,7 +41,7 @@ pub mod questionnaires;
 pub mod subscriptions;
 pub mod updates;
 
-use branding::{BrandAccent, TrustCenterFaq};
+use branding::{BrandAccent, PublicSection, TrustCenterCommitment, TrustCenterFaq};
 use extras::{FrameworkSetting, PublicFramework, TrustCenterFramework, TrustCenterLink};
 
 /// Maximum JSON request body size accepted on operator Trust Center write endpoints.
@@ -54,6 +54,8 @@ const JSON_BYTES_PER_CHAR: usize = 6;
 pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
     + JSON_BYTES_PER_CHAR
         * (branding::FAQ_MAX * (branding::FAQ_QUESTION_MAX + branding::FAQ_ANSWER_MAX)
+            + branding::COMMITMENT_MAX
+                * (branding::COMMITMENT_TITLE_MAX + branding::COMMITMENT_DESCRIPTION_MAX)
             + NDA_TEXT_MAX
             + branding::NDA_EXEMPT_MAX * EMAIL_MAX)
     + branding::FAVICON_MAX_BYTES.div_ceil(3) * 4;
@@ -142,6 +144,8 @@ pub(crate) struct TrustCenterSettings {
     auto_approve_domains: Vec<String>,
     /// Addresses and work domains whose grants open without the confidentiality terms.
     nda_exempt: Vec<String>,
+    /// Sections with content that the public page leaves out for now. Their content is kept.
+    hidden_sections: Vec<PublicSection>,
     /// Accent of the public page; null keeps it neutral.
     #[schema(required = true)]
     brand_accent: Option<BrandAccent>,
@@ -150,6 +154,8 @@ pub(crate) struct TrustCenterSettings {
     favicon_url: Option<String>,
     /// Questions and answers the public page lists, in order.
     faqs: Vec<TrustCenterFaq>,
+    /// Security commitments the public page shows, in order.
+    commitments: Vec<TrustCenterCommitment>,
     /// The organisation's own domain for the page and what DNS showed about it; null when none
     /// is set.
     #[schema(required = true)]
@@ -284,6 +290,9 @@ pub struct UpdateTrustCenterSettings {
     /// The full list of addresses and work domains whose grants skip the terms; omitted preserves it.
     #[serde(default)]
     nda_exempt: Option<Vec<String>>,
+    /// The full list of sections the public page leaves out; omitted preserves it.
+    #[serde(default)]
+    hidden_sections: Option<Vec<PublicSection>>,
     /// Accent of the public page; null removes it, omitted preserves it.
     #[serde(default, deserialize_with = "deserialize_optional_accent")]
     #[schema(value_type = Option<BrandAccent>)]
@@ -295,6 +304,9 @@ pub struct UpdateTrustCenterSettings {
     /// The full list of questions and answers, in order; omitted preserves it.
     #[serde(default)]
     faqs: Option<Vec<TrustCenterFaq>>,
+    /// The full list of security commitments, in order; omitted preserves it.
+    #[serde(default)]
+    commitments: Option<Vec<TrustCenterCommitment>>,
     /// The organisation's own domain for the page; null removes it, omitted preserves it. A new
     /// domain gets a new proof to publish and starts unverified.
     #[serde(default, deserialize_with = "deserialize_optional_nullable")]
@@ -445,6 +457,8 @@ pub struct PublicTrustCenter {
     #[schema(required = true)]
     logo_url: Option<String>,
     faqs: Vec<TrustCenterFaq>,
+    /// Security commitments the organisation states about itself, in order.
+    commitments: Vec<TrustCenterCommitment>,
 }
 
 #[derive(FromRow)]
@@ -464,6 +478,7 @@ struct StoredSettings {
     privacy_url: Option<String>,
     auto_approve_domains: Vec<String>,
     nda_exempt: Vec<String>,
+    hidden_sections: Vec<String>,
     brand_accent: Option<BrandAccent>,
     favicon: Option<Vec<u8>>,
     custom_domain: Option<String>,
@@ -689,7 +704,7 @@ async fn load_settings(
         "SELECT s.title, s.summary, s.public_visible, s.indexing_enabled, s.privacy_requests_enabled, s.questionnaire_uploads_enabled,
                 s.subprocessors_enabled, s.frameworks_enabled,
                 n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
-                s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.brand_accent,
+                s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.hidden_sections, s.brand_accent,
                 s.favicon, s.custom_domain, s.custom_domain_token, s.custom_domain_verified_at,
                 s.custom_domain_checked_at, s.custom_domain_alias, s.updated_at,
                 {updated_by} AS updated_by
@@ -706,6 +721,7 @@ async fn load_settings(
         .map_err(errors::database_unavailable)?;
     let links = extras::load_links(connection, workspace_id).await?;
     let faqs = branding::load_faqs(connection, workspace_id).await?;
+    let commitments = branding::load_commitments(connection, workspace_id).await?;
     Ok(match stored {
         Some(row) => TrustCenterSettings {
             slug: workspace_id.to_owned(),
@@ -726,11 +742,13 @@ async fn load_settings(
             links,
             auto_approve_domains: row.auto_approve_domains,
             nda_exempt: row.nda_exempt,
+            hidden_sections: branding::stored_sections(&row.hidden_sections),
             brand_accent: row.brand_accent,
             favicon_url: row
                 .favicon
                 .map(|bytes| branding::favicon_path(workspace_id, &bytes)),
             faqs,
+            commitments,
             custom_domain: row
                 .custom_domain
                 .zip(row.custom_domain_token)
@@ -769,9 +787,11 @@ async fn load_settings(
             links,
             auto_approve_domains: Vec::new(),
             nda_exempt: Vec::new(),
+            hidden_sections: Vec::new(),
             brand_accent: None,
             favicon_url: None,
             faqs,
+            commitments,
             custom_domain: None,
             updated_at: None,
             updated_by: None,
@@ -957,6 +977,7 @@ pub async fn update_settings(
         privacy_url: Option<String>,
         auto_approve_domains: Vec<String>,
         nda_exempt: Vec<String>,
+        hidden_sections: Vec<String>,
         brand_accent: Option<BrandAccent>,
         favicon: Option<Vec<u8>>,
         favicon_content_type: Option<String>,
@@ -973,7 +994,7 @@ pub async fn update_settings(
     let existing: Option<Existing> = sqlx::query_as(
         "SELECT s.title, s.summary, s.frameworks_enabled, n.body AS nda_text, s.nda_version,
                 s.access_days, s.contact_email, s.privacy_url, s.auto_approve_domains,
-                s.nda_exempt, s.brand_accent, s.favicon, s.favicon_content_type
+                s.nda_exempt, s.hidden_sections, s.brand_accent, s.favicon, s.favicon_content_type
          FROM trust_center_settings s
          LEFT JOIN trust_center_nda_versions n
            ON (n.workspace_id, n.version) = (s.workspace_id, s.nda_version)
@@ -996,6 +1017,7 @@ pub async fn update_settings(
         privacy_url: None,
         auto_approve_domains: Vec::new(),
         nda_exempt: Vec::new(),
+        hidden_sections: Vec::new(),
         brand_accent: None,
         favicon: None,
         favicon_content_type: None,
@@ -1029,6 +1051,10 @@ pub async fn update_settings(
         None => existing.auto_approve_domains,
         Some(raw) => extras::domains(raw)?,
     };
+    let hidden_sections = match input.hidden_sections {
+        None => existing.hidden_sections,
+        Some(sections) => branding::section_names(&sections),
+    };
     let nda_exempt = match input.nda_exempt {
         None => existing.nda_exempt,
         Some(raw) => branding::nda_exempt(raw)?,
@@ -1044,6 +1070,7 @@ pub async fn update_settings(
     };
     let links = input.links.map(extras::links).transpose()?;
     let faqs = input.faqs.map(branding::faqs).transpose()?;
+    let commitments = input.commitments.map(branding::commitments).transpose()?;
     let nda_text = match input.nda_text {
         None => existing.nda_text.clone(),
         Some(None) => None,
@@ -1079,10 +1106,11 @@ pub async fn update_settings(
              (workspace_id, title, summary, subprocessors_enabled, frameworks_enabled,
               nda_version, access_days, updated_by_member_id, contact_email, privacy_url,
               auto_approve_domains, nda_exempt, brand_accent, favicon, favicon_content_type,
-              public_visible, indexing_enabled, privacy_requests_enabled, questionnaire_uploads_enabled, updated_at)
+              public_visible, indexing_enabled, privacy_requests_enabled, questionnaire_uploads_enabled,
+              hidden_sections, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
                  COALESCE($16, true), COALESCE($17, true), COALESCE($18, false), COALESCE($19, false),
-                 statement_timestamp())
+                 $20, statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
                  summary = EXCLUDED.summary,
@@ -1098,6 +1126,7 @@ pub async fn update_settings(
                  privacy_url = EXCLUDED.privacy_url,
                  auto_approve_domains = EXCLUDED.auto_approve_domains,
                  nda_exempt = EXCLUDED.nda_exempt,
+                 hidden_sections = EXCLUDED.hidden_sections,
                  brand_accent = EXCLUDED.brand_accent,
                  favicon = EXCLUDED.favicon,
                  favicon_content_type = EXCLUDED.favicon_content_type,
@@ -1123,6 +1152,7 @@ pub async fn update_settings(
     .bind(input.indexing_enabled)
     .bind(input.privacy_requests_enabled)
     .bind(input.questionnaire_uploads_enabled)
+    .bind(&hidden_sections)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -1131,6 +1161,9 @@ pub async fn update_settings(
     }
     if let Some(faqs) = &faqs {
         branding::store_faqs(&mut tx, &member.workspace_id, faqs).await?;
+    }
+    if let Some(commitments) = &commitments {
+        branding::store_commitments(&mut tx, &member.workspace_id, commitments).await?;
     }
     if let Some(raw) = input.custom_domain {
         let domain = raw
@@ -2032,6 +2065,7 @@ async fn load_public(
         public_visible: bool,
         indexing_enabled: bool,
         questionnaire_uploads_enabled: bool,
+        hidden_sections: Vec<String>,
         nda_required: bool,
         contact_email: Option<String>,
         privacy_url: Option<String>,
@@ -2041,7 +2075,7 @@ async fn load_public(
     }
     let settings_row: Option<PublicSettings> = sqlx::query_as(
         "SELECT title, summary, subprocessors_enabled, frameworks_enabled, public_visible, indexing_enabled,
-                questionnaire_uploads_enabled, nda_version IS NOT NULL AS nda_required, contact_email, privacy_url,
+                questionnaire_uploads_enabled, hidden_sections, nda_version IS NOT NULL AS nda_required, contact_email, privacy_url,
                 brand_accent, favicon, updated_at
          FROM trust_center_settings
          WHERE workspace_id = $1",
@@ -2058,6 +2092,11 @@ async fn load_public(
         .as_ref()
         .is_some_and(|row| row.questionnaire_uploads_enabled);
     let indexing_enabled = settings_row.as_ref().is_none_or(|row| row.indexing_enabled);
+    let hidden_sections = settings_row
+        .as_ref()
+        .map(|row| branding::stored_sections(&row.hidden_sections))
+        .unwrap_or_default();
+    let shown = |section: PublicSection| !hidden_sections.contains(&section);
     // Without a favicon of its own the page takes the icon made from the logo. A logo that cannot
     // be decoded makes none, and the page then keeps the product's icon.
     let own_favicon = settings_row
@@ -2163,8 +2202,22 @@ async fn load_public(
     } else {
         Vec::new()
     };
-    let links = extras::load_links(&mut tx, &slug).await?;
-    let faqs = branding::load_faqs(&mut tx, &slug).await?;
+    // A hidden section is not read at all, so nothing of it reaches the public payload.
+    let links = if shown(PublicSection::Links) {
+        extras::load_links(&mut tx, &slug).await?
+    } else {
+        Vec::new()
+    };
+    let faqs = if shown(PublicSection::Faqs) {
+        branding::load_faqs(&mut tx, &slug).await?
+    } else {
+        Vec::new()
+    };
+    let commitments = if shown(PublicSection::Commitments) {
+        branding::load_commitments(&mut tx, &slug).await?
+    } else {
+        Vec::new()
+    };
 
     tx.commit().await.map_err(errors::database_unavailable)?;
     let has_content = has_public_content(
@@ -2193,6 +2246,7 @@ async fn load_public(
             favicon_url,
             logo_url,
             faqs,
+            commitments,
         },
         indexable: indexing_enabled && has_content,
     }))

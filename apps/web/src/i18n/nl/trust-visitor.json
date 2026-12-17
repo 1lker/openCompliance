@@ -84,7 +84,8 @@
   },
   "nav": {
     "label": "Onderdelen",
-    "questions": "Vragen"
+    "questions": "Vragen",
+    "security": "Beveiliging"
   },
   "language": {
     "title": "Taal",
@@ -99,5 +100,8 @@
     "light": "Licht",
     "dark": "Donker",
     "system": "Systeem"
+  },
+  "commitments": {
+    "title": "Beveiligingstoezeggingen"
   }
 }

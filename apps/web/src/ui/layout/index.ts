@@ -58,7 +58,7 @@ export { SettingsGroup, type SettingsGroupProps } from "./SettingsGroup";
 export { SplitView, type SplitViewProps } from "./SplitView";
 export { useTabPanelIds, type TabPanelIds } from "./tabPanelIds";
 export {
-  EntryPendingFrame, PublicDocumentRow, PublicFrameworkTile, PublicMeta, PublicMetaItem, PublicPanel, PublicRows,
+  EntryPendingFrame, PublicCard, PublicCardGrid, PublicDocumentRow, PublicFrameworkTile, PublicMeta, PublicMetaItem, PublicPanel, PublicRows,
   PublicTileGrid, PublicTrustCenterFrame, SignInFrame, type PublicNavItem,
 } from "./StandalonePage";
 export {

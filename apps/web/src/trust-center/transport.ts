@@ -116,6 +116,8 @@ function withSettingsDefaults(settings: TrustCenterSettings): TrustCenterSetting
     brandAccent: settings.brandAccent ?? null,
     faviconUrl: typeof settings.faviconUrl === "string" ? settings.faviconUrl : null,
     faqs: Array.isArray(settings.faqs) ? settings.faqs : [],
+    commitments: Array.isArray(settings.commitments) ? settings.commitments : [],
+    hiddenSections: Array.isArray(settings.hiddenSections) ? settings.hiddenSections : [],
     customDomain: settings.customDomain ?? null,
   };
 }
@@ -280,6 +282,8 @@ export async function updateTrustCenterSettings(
     ...(input.brandAccent !== undefined ? { brandAccent: input.brandAccent } : {}),
     ...(input.favicon !== undefined ? { favicon: input.favicon } : {}),
     ...(input.faqs !== undefined ? { faqs: input.faqs } : {}),
+    ...(input.commitments !== undefined ? { commitments: input.commitments } : {}),
+    ...(input.hiddenSections !== undefined ? { hiddenSections: input.hiddenSections } : {}),
     ...(input.customDomain !== undefined ? { customDomain: input.customDomain } : {}),
   };
   const payload = await requestJson(`${TRUST_CENTER_PATH}/settings`, access, {
