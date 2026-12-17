@@ -6,6 +6,7 @@ import json
 import re
 import sys
 import tarfile
+import textwrap
 import zipfile
 from pathlib import Path, PurePosixPath
 from xml.etree import ElementTree
@@ -42,7 +43,7 @@ def zip_entry(archive, name, data):
 def xlsx(source, target):
     with source.open(encoding='utf-8-sig', newline='') as stream:
         rows = list(csv.reader(stream))
-    if not rows or len(rows) > 10000 or any(len(row) > 100 for row in rows):
+    if not rows or not any(rows) or len(rows) > 10000 or any(len(row) > 100 for row in rows):
         fail(f'invalid spreadsheet dimensions: {source.name}')
     def column(index):
         result = ''
@@ -50,16 +51,30 @@ def xlsx(source, target):
             index, digit = divmod(index - 1, 26)
             result = chr(65 + digit) + result
         return result
+    # Excel widths are roughly character counts. Limit wide values and wrap them instead.
+    columns = max(map(len, rows))
+    widths = [
+        min(48, max(12, max((len(line) for row in rows if index < len(row)
+                             for line in row[index].split('\n')), default=0) + 2))
+        for index in range(columns)
+    ]
+    cols = ''.join(f'<col min="{i}" max="{i}" width="{width}" customWidth="1"/>'
+                   for i, width in enumerate(widths, 1))
     sheet = []
     for index, row in enumerate(rows, 1):
-        cells = ''.join(f'<c r="{column(col)}{index}" t="inlineStr"><is><t xml:space="preserve">{escape(value)}</t></is></c>' for col, value in enumerate(row, 1))
-        sheet.append(f'<row r="{index}">{cells}</row>')
+        cells = ''.join(f'<c r="{column(col)}{index}" s="{2 if index == 1 else 1}" t="inlineStr"><is><t xml:space="preserve">{escape(value)}</t></is></c>' for col, value in enumerate(row, 1))
+        lines = max((sum(max(1, len(textwrap.wrap(line, width=max(1, widths[col] - 4),
+                                                     break_long_words=True, break_on_hyphens=False)))
+                         for line in value.split('\n')) for col, value in enumerate(row)), default=1)
+        height = min(409, 15 * lines)
+        sheet.append(f'<row r="{index}" ht="{height}" customHeight="1">{cells}</row>')
     files = {
-        '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+        '[Content_Types].xml': '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
         '_rels/.rels': '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-        'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Register" sheetId="1" r:id="rId1"/></sheets></workbook>',
-        'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
-        'xl/worksheets/sheet1.xml': '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + ''.join(sheet) + '</sheetData></worksheet>',
+        'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="Register" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+        'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+        'xl/worksheets/sheet1.xml': '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><cols>' + cols + '</cols><sheetData>' + ''.join(sheet) + '</sheetData></worksheet>',
     }
     with zipfile.ZipFile(target, 'w') as archive:
         for name, data in sorted(files.items()):
