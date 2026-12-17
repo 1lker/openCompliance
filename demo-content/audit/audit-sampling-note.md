@@ -17,7 +17,7 @@ The auditor selected pull requests #720, #712 and #532 from the available review
 
 ## Limitations
 
-The package registry list was not provided during fieldwork. The reviewer cannot decide whether its publishers were appropriate from the repository access list. The historic Dependabot exception predates enforcement of the current ruleset; observing the current ruleset does not alter that historical record.
+The package registry list was not provided during fieldwork. The reviewer cannot decide whether its publishers were appropriate from the repository access list. At fieldwork the ruleset was a draft, intended to apply once the repository became public; the historic Dependabot exception remains in the record.
 
 The report presents the observations and the scope of this work. Further samples, the registry export and evidence of future reminder operation would be needed to resolve the open questions.
 

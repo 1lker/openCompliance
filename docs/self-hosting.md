@@ -124,7 +124,7 @@ The bundled nginx proxy leaves `ssl_ecdh_curve` unset for both the app and the T
 
 If you terminate TLS at a Helm ingress controller, your own reverse proxy or a CDN, enable TLS 1.3 and prefer `X25519MLKEM768` in the endpoint's supported groups. Keep fallback groups for older clients. With nginx and OpenSSL 3.5 or later, leave `ssl_ecdh_curve` at its default (`auto`). If the CDN also connects to your origin over TLS, configure and check that connection separately.
 
-`open-compliance-api check-deployment --live` checks the origin certificate. Its TLS client cannot offer this hybrid group. Use OpenSSL 3.5 or later to check each public hostname, substituting the actual host and port:
+`open-compliance-api check-deployment --live` checks the origin certificate and reports the negotiated group in `live.tlsKeyExchange.group`. A non-hybrid group gives a warning without failing the check. To test a specific group, use OpenSSL 3.5 or later to check each public hostname, substituting the actual host and port:
 
 ```sh
 host=app.example.com

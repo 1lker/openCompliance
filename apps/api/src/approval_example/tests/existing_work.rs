@@ -483,11 +483,47 @@ async fn the_example_program_resumes_when_its_document_storage_appears_later() {
         assert_eq!(example.count("SELECT count(*) FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-review-pin'").await, 1);
         fs::write(pack_dir.path().join("new.txt"), "New synthetic evidence.\n").unwrap();
         let new_entry = json!({"key":"new", "title":"New evidence", "source":"evidence/new.txt", "output":"new.txt", "render":"copy", "classification":"internal", "ownerRole":"operator", "kind":"evidence"});
-        fs::write(&manifest_path, serde_json::to_vec(&json!({"files": [entry, new_entry]})).unwrap()).unwrap();
+        fs::write(&manifest_path, serde_json::to_vec(&json!({"files": [entry.clone(), new_entry.clone()]})).unwrap()).unwrap();
         let pending = Pending::read(&example.state).await.unwrap();
         content::run_with_pack(&example.state, pending, Some(load())).await.unwrap();
         assert_eq!(example.count("SELECT count(*) FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-review'").await, 1);
         assert_eq!(example.count("SELECT count(*) FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-new'").await, 1);
+
+        // A newly added document survives a retired evidence item without recreating its pin.
+        let control = example.control_of(text::ACCESS_REVIEW_ENTRY).await;
+        let operator = example.cookie(roster::OPERATOR).await;
+        let listed = get(&example.app, &operator, &format!("/api/controls/{control}/evidence-items")).await;
+        let item = items(&listed, "items").iter().find(|item| item["libraryItemId"] == "access-review/review-removals").unwrap();
+        let mut retirement = json!({
+            "workspaceId": WORKSPACE, "memberId": roster::OPERATOR, "requestId": "retire-pack-item",
+            "expectedRevision": item["revision"], "status": "retired", "notApplicableReason": null,
+        });
+        for field in ["name", "description", "type", "cadence", "interval", "providingRole", "need", "requiredWhen", "rule"] {
+            retirement[field] = item[field].clone();
+        }
+        let (status, retired) = member_call(&example.app, &operator,
+            &format!("/api/controls/{control}/evidence-items/{}/revisions", item["id"].as_str().unwrap()), retirement).await;
+        assert_eq!(status, StatusCode::CREATED, "{retired}");
+        fs::write(pack_dir.path().join("retired.txt"), "Synthetic evidence for a retired item.\n").unwrap();
+        let retired_entry = json!({"key":"retired", "title":"Retired item evidence", "source":"evidence/retired.txt", "output":"retired.txt", "render":"copy", "classification":"internal", "ownerRole":"operator", "kind":"evidence", "starterEntry":"access-review", "libraryItemId":"access-review/review-removals"});
+        fs::write(&manifest_path, serde_json::to_vec(&json!({"files": [entry.clone(), new_entry.clone(), retired_entry.clone()]})).unwrap()).unwrap();
+        let pending = Pending::read(&example.state).await.unwrap();
+        content::run_with_pack(&example.state, pending, Some(load())).await.unwrap();
+        assert_eq!(example.count("SELECT count(*) FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-retired'").await, 1);
+        assert_eq!(example.count("SELECT count(*) FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-retired-pin'").await, 0);
+        let after_retirement = seeded_counts(&example.pool).await;
+        let pending = Pending::read(&example.state).await.unwrap();
+        content::run_with_pack(&example.state, pending, Some(load())).await.unwrap();
+        assert_eq!(seeded_counts(&example.pool).await, after_retirement);
+
+        // An unknown reference is still an error and must not upload the new document.
+        fs::write(pack_dir.path().join("unknown.txt"), "Synthetic unknown reference.\n").unwrap();
+        let unknown = json!({"key":"unknown", "title":"Unknown item evidence", "source":"evidence/unknown.txt", "output":"unknown.txt", "render":"copy", "classification":"internal", "ownerRole":"operator", "kind":"evidence", "starterEntry":"access-review", "libraryItemId":"access-review/no-such-item"});
+        fs::write(&manifest_path, serde_json::to_vec(&json!({"files": [entry, new_entry, retired_entry, unknown]})).unwrap()).unwrap();
+        let pending = Pending::read(&example.state).await.unwrap();
+        let failure = content::run_with_pack(&example.state, pending, Some(load())).await.err().unwrap();
+        assert!(failure.to_string().contains("access-review/no-such-item"));
+        assert_eq!(example.count("SELECT count(*) FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-unknown'").await, 0);
     })
     .await;
 }

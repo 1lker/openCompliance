@@ -18,7 +18,7 @@ The auditor inspected sampled pull request histories and Q4 access records for t
 
 ## Results
 
-Contributor pull requests in the sample had a code owner review. One Dependabot change in the historical sample merged without a review before the main branch ruleset was enforced; the ruleset now requires a code owner approval of the latest commit. The sample does not cover all changes.
+Contributor pull requests in the sample had a code owner review. One Dependabot change in the historical sample merged without a review. At fieldwork the ruleset was a draft, intended to require code owner approval of the latest commit once the repository became public. The sample does not cover all changes.
 
 The repository and hosting administrator decisions were recorded after the scheduled review date. Known registry publisher roles were retained, but the membership export was not available to support those decisions. The late review is a minor nonconformity; the missing export limits the evidence. SEC-26-014 remains open.
 

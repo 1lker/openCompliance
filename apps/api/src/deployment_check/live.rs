@@ -186,6 +186,9 @@ pub(crate) struct Probe {
     /// When the served certificate stops being valid.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) expires_at: Option<DateTime<Utc>>,
+    // Only the installation report exposes the TLS negotiation, not the setup API.
+    #[serde(skip)]
+    key_exchange: Option<rustls::NamedGroup>,
     /// Database clock minus this host's clock.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) clock_skew_seconds: Option<i64>,
@@ -202,6 +205,7 @@ impl Probe {
             code,
             hint,
             expires_at: None,
+            key_exchange: None,
             clock_skew_seconds: None,
             free_mebibytes: None,
         }
@@ -235,11 +239,18 @@ pub(crate) struct Report {
     /// False when any probe failed. Warnings and skipped probes do not fail the report.
     pub(crate) ready: bool,
     pub(crate) probes: Vec<Probe>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tls_key_exchange: Option<tls::KeyExchange>,
 }
 
 impl Report {
     pub(crate) fn new(probes: Vec<Probe>) -> Self {
+        let tls_key_exchange = probes
+            .iter()
+            .find_map(|probe| probe.key_exchange)
+            .map(tls::KeyExchange::from);
         Self {
+            tls_key_exchange,
             ready: probes.iter().all(|probe| probe.status != Status::Failed),
             probes,
         }

@@ -2,10 +2,10 @@ use std::{io, net::SocketAddr, sync::Arc};
 
 use chrono::{DateTime, TimeDelta, Utc};
 use rustls::{
-    CertificateError, ClientConfig, Error as TlsError, RootCertStore,
-    crypto::ring,
+    CertificateError, ClientConfig, Error as TlsError, NamedGroup, RootCertStore,
     pki_types::{IpAddr, ServerName},
 };
+use serde::Serialize;
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use url::{Host, Url};
@@ -13,9 +13,36 @@ use x509_cert::{Certificate, der::Decode};
 
 use crate::oidc_provider::REQUEST_TIMEOUT;
 
-use super::{Probe, ProbeId, Threshold};
+use super::{Probe, ProbeId, Status, Threshold};
 
 const UNREACHABLE: &str = "The HTTPS endpoint could not be reached from this host. Check APP_ORIGIN, DNS, the firewall and that the reverse proxy is running.";
+
+/// Keep the key exchange warning independent of certificate expiry and its threshold.
+#[derive(Debug, Serialize)]
+pub(super) struct KeyExchange {
+    group: &'static str,
+    status: Status,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    hint: Option<&'static str>,
+}
+
+impl From<NamedGroup> for KeyExchange {
+    fn from(group: NamedGroup) -> Self {
+        let hybrid = matches!(
+            group,
+            NamedGroup::X25519MLKEM768
+                | NamedGroup::secp256r1MLKEM768
+                | NamedGroup::secp384r1MLKEM1024
+        );
+        Self {
+            group: group.as_str().unwrap_or("unknown"),
+            status: if hybrid { Status::Ok } else { Status::Warning },
+            hint: (!hybrid).then_some(
+                "The endpoint negotiated a non-hybrid group. Check TLS 1.3 and X25519MLKEM768 support at the proxy, ingress or CDN.",
+            ),
+        }
+    }
+}
 
 /// Connects to the configured origin, validates its certificate chain against the public web
 /// roots and reports when the served certificate expires.
@@ -50,9 +77,7 @@ pub(super) async fn certificate_trusting(
             "APP_ORIGIN is not a valid URL. Set it to the HTTPS address users open.",
         );
     };
-    // rustls 0.23.48 deprecated the ring provider; Open Compliance builds on ring.
-    #[allow(deprecated)]
-    let Ok(config) = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    let Ok(config) = ClientConfig::builder_with_provider(open_compliance_core::tls_provider())
         .with_safe_default_protocol_versions()
     else {
         return Probe::failed(ProbeId::TlsCertificate, "tls_unavailable", UNREACHABLE);
@@ -77,14 +102,20 @@ pub(super) async fn certificate_trusting(
                 .peer_certificates()
                 .and_then(|chain| chain.first())
                 .and_then(|der| expiry(der.as_ref()));
-            match leaf {
+            let mut probe = match leaf {
                 Some(expires_at) => assess(expires_at, warning_days),
                 None => Probe::failed(
                     ProbeId::TlsCertificate,
                     "certificate_unreadable",
                     "The endpoint served a certificate this check could not read. Reissue the certificate from your certificate authority.",
                 ),
-            }
+            };
+            probe.key_exchange = stream
+                .get_ref()
+                .1
+                .negotiated_key_exchange_group()
+                .map(|group| group.name());
+            probe
         }
     }
 }

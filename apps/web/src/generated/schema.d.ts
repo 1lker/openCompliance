@@ -16716,7 +16716,7 @@ export interface components {
             implementedWithoutApproval: boolean;
             /** Format: date-time */
             importedAt: string | null;
-            /** @description Whether at least one eligible member could independently approve this request. */
+            /** @description Only on workspace details awaiting review. Whether an independent approver exists. */
             independentApproverAvailable?: boolean | null;
             linkedTicketRef: string | null;
             outcome: components["schemas"]["ChangeOutcome"] | null;
@@ -16743,7 +16743,7 @@ export interface components {
             title: string;
             /** Format: date-time */
             updatedAt: string;
-            /** @description Workspace view only. A service account's creator is not independent. */
+            /** @description Only on workspace details awaiting review. A service account's creator is not independent. */
             viewerIsIndependent?: boolean | null;
         };
         ChangeRecordDetailResponse: {
@@ -51297,7 +51297,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Origin refused, role_not_allowed, or self_rejection_not_allowed (requester cannot reject their own implemented emergency change); or the route does not admit the member's role */
+            /** @description Origin refused, role_not_allowed, self_approval_not_allowed (creator rejecting a pending service account change), or self_rejection_not_allowed (requester rejecting an implemented emergency change); or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;

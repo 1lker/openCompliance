@@ -1,0 +1,7 @@
+Status: Synthetic example
+Snapshot: 2026-12-17
+scope,subject,grant,decision,reviewed_on,reviewer,note
+Public example compartment,OpenComplianceAdmins,manage,retain,2026-10-06,ilker,Two maintainers; public example only
+Public example compartment,External auditor,none,no grant,2026-10-06,ilker,Evidence shared separately
+Public example compartment,Penetration tester,none,no grant,2026-10-06,ilker,Testing limited to agreed public surface
+Synthetic example

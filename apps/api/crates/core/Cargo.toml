@@ -7,9 +7,10 @@ publish.workspace = true
 
 [features]
 # Test helpers other crates' tests use. Enabled only through [dev-dependencies].
-test-support = []
+test-support = ["dep:ctor-lite"]
 
 [dependencies]
+ctor-lite = { workspace = true, optional = true }
 aws-lc-rs.workspace = true
 axum.workspace = true
 chrono.workspace = true
@@ -18,6 +19,7 @@ image.workspace = true
 openidconnect.workspace = true
 reqwest.workspace = true
 ring.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
@@ -33,4 +35,5 @@ utoipa.workspace = true
 zeroize.workspace = true
 
 [dev-dependencies]
+ctor-lite.workspace = true
 open-compliance-migrations.workspace = true
