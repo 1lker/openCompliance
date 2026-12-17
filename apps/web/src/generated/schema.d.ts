@@ -38931,6 +38931,7 @@ export interface components {
             /** Format: date-time */
             viewedAt: string;
         };
+        SignatureInbox: components["schemas"]["SignatureTask"][] | components["schemas"]["SigningPage"];
         SignatureRecipient: {
             person: components["schemas"]["PersonRef"];
             /** Format: date-time */
@@ -73481,7 +73482,14 @@ export interface operations {
     };
     pending: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description List my assigned signature requests instead of revision tasks */
+                requests?: boolean;
+                /** @description Only pending or completed requests */
+                personal?: boolean;
+                policyId?: string;
+                before?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -73493,7 +73501,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SignatureTask"][];
+                    "application/json": components["schemas"]["SignatureInbox"];
                 };
             };
             /** @description A current session is required */

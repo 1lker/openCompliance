@@ -36780,15 +36780,48 @@
           "control_register::policies::signatures"
         ],
         "operationId": "pending",
+        "parameters": [
+          {
+            "name": "requests",
+            "in": "query",
+            "description": "List my assigned signature requests instead of revision tasks",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "personal",
+            "in": "query",
+            "description": "Only pending or completed requests",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "policyId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/SignatureTask"
-                  }
+                  "$ref": "#/components/schemas/SignatureInbox"
                 }
               }
             }
@@ -74798,7 +74831,7 @@
             }
           }
         },
-        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+        "x-required-capability": "program_management:workspace"
       }
     },
     "/api/signature-requests/new": {
@@ -180110,6 +180143,19 @@
             "format": "date-time"
           }
         }
+      },
+      "SignatureInbox": {
+        "oneOf": [
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SignatureTask"
+            }
+          },
+          {
+            "$ref": "#/components/schemas/SigningPage"
+          }
+        ]
       },
       "SignatureRecipient": {
         "type": "object",
