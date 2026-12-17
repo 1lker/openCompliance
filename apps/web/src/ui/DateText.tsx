@@ -1,50 +1,50 @@
 import { useTranslation } from "react-i18next";
-import type { MouseEvent, PointerEvent, ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { formatCount, formatDate, formatDateTime, formatTime, hasTimeOfDay, isCalendarDate, parseInstant, utcTooltip } from "./format";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import "./ui.css";
 
 /**
- * The `<time>` of a value shown in the viewer's zone. Where that differs from UTC, the UTC form is its tooltip, and the
- * element takes keyboard focus so the tooltip opens on focus and on a tap as it does on hover: the exact UTC time is
- * what an auditor quotes. A value that reads the same in UTC (a calendar day, a viewer in UTC) is plain text.
+ * Where a time is not a target of its own: inside a link, a button or another control (the time may be its whole
+ * label), and inside a row of a register or list, which opens its record and would gain a tab stop per row. There the
+ * UTC form stays the hover `title`, and the record the row opens shows the time where it can be focused.
  */
-let lastPointerWasTouch = false;
+const INSIDE_A_TARGET = [
+  "a[href]", "button", "summary", "label",
+  "[role='button']", "[role='link']", "[role='row']", "[role='option']", "[role='menuitem']", "[role='tab']",
+  "tr", ".oc-list-row-item",
+].join(", ");
 
-function keepTouch(event: PointerEvent<HTMLElement>) {
-  lastPointerWasTouch = event.pointerType === "touch";
-  if (lastPointerWasTouch) event.stopPropagation();
-}
-
-function keepTouchClick(event: MouseEvent<HTMLElement>) {
-  if (!lastPointerWasTouch) return;
-  event.stopPropagation();
-  event.preventDefault();
-}
-
+/**
+ * The `<time>` of a value shown in the viewer's zone. Where that differs from UTC, the UTC form is its tooltip, and a
+ * time that stands on its own takes keyboard focus so the tooltip opens on focus and on a tap as it does on hover: the
+ * exact UTC time is what an auditor quotes. A value that reads the same in UTC (a calendar day, a viewer in UTC) is
+ * plain text. The tooltip is attached to the element itself, so the `<time>` stays valid inside a paragraph.
+ */
 function TimeElement({ value, inUtc, className, children }: {
   value: string;
   inUtc: string | undefined;
   className?: string;
   children: ReactNode;
 }) {
-  if (inUtc === undefined) return <time dateTime={value} className={className}>{children}</time>;
+  const ref = useRef<HTMLTimeElement>(null);
+  const [standsAlone, setStandsAlone] = useState(false);
+  const hasTooltip = inUtc !== undefined;
+  useLayoutEffect(() => {
+    if (!hasTooltip) return;
+    setStandsAlone(ref.current?.parentElement?.closest(INSIDE_A_TARGET) == null);
+  }, [hasTooltip]);
+  if (!hasTooltip || !standsAlone) {
+    return <time ref={ref} dateTime={value} title={inUtc} className={className}>{children}</time>;
+  }
   return (
-    <Tooltip content={inUtc} touchTrigger="tap">
-      <time
-        dateTime={value}
-        className={className ? `${className} oc-time-utc` : "oc-time-utc"}
-        tabIndex={0}
-        // A tap on the time is for the time: inside a row or a link that opens on a tap, it shows the UTC form and
-        // the row stays closed. A mouse click and the keyboard still reach the row.
-        onPointerDown={keepTouch}
-        onPointerUp={keepTouch}
-        onClick={keepTouchClick}
-      >
+    <>
+      <time ref={ref} dateTime={value} className={className ? `${className} oc-time-utc` : "oc-time-utc"} tabIndex={0}>
         {children}
       </time>
-    </Tooltip>
+      <Tooltip anchorRef={ref} content={inUtc} touchTrigger="tap" />
+    </>
   );
 }
 
