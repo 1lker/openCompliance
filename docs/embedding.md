@@ -122,6 +122,10 @@ An administrator can grant only access they have when creating the account. Chan
 
 If the response is lost, retry with the original token, request ID and expiry within five minutes and before the original expiry. Only the immediate active replacement is recoverable. Without a shared encryption secret, retry on the same running server. If recovery fails or rotation was unexpected, revoke the account and create another. See [rotation and recovery](api.md#rotation-and-recovery).
 
+## Select frameworks
+
+With program management access and `read_records`, call `GET /api/v1/frameworks`. Grant `manage_frameworks` separately to enable or disable a returned ID with `PUT /api/v1/frameworks/{id}`. Send an `Idempotency-Key` and `{"enabled":true}` or `{"enabled":false}`. See [framework selection and counts](api.md#list-and-select-frameworks).
+
 ## Receive signed notifications
 
 Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` on the server. In **Notifications**, add a **Signed webhook** with a public HTTPS address, choose events and save the one-time `whsec_` secret in your receiver. Send a test delivery. These [notifications](notifications.md) include failed checks and connector alerts.
@@ -138,7 +142,6 @@ Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` on the server. In **Notificat
 
 ## Not possible yet
 
-- [#1333](https://github.com/1lker/openCompliance/issues/1333) List and enable frameworks with a token.
 - [#1334](https://github.com/1lker/openCompliance/issues/1334) Subscribe to record events through an API.
 - [#1340](https://github.com/1lker/openCompliance/issues/1340) Embed screens with allowed frame origins and one-time sign-in.
 

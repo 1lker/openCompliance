@@ -68,6 +68,10 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
     get label() { return i18n.t("automation.export_audit_handoff.label"); },
     get description() { return i18n.t("automation.export_audit_handoff.description"); },
   },
+  manage_frameworks: {
+    get label() { return translate("manageFrameworks"); },
+    get description() { return translate("manageFrameworksHint"); },
+  },
   write_controls: {
     get label() { return translate("writeControls"); },
     get description() { return translate("writeControlsHint"); },

@@ -73,6 +73,8 @@ test("administrators create an API token and see its value once", async ({ brows
 
   await createButton.click();
   await expect(name).toBeFocused();
+  await expect(drawer.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  await drawer.getByRole("checkbox", { name: /Read status/ }).check();
   await expect(drawer.getByRole("checkbox", { name: /Read status/ })).toBeChecked();
   await drawer.getByRole("button", { name: "Create API token" }).click();
   await expect(name).toHaveAttribute("aria-invalid", "true");
@@ -87,7 +89,7 @@ test("administrators create an API token and see its value once", async ({ brows
   expect(writes).toHaveLength(0);
   await drawer.getByRole("checkbox", { name: /Read status/ }).check();
 
-  // With only Name changed from defaults, Escape prompts before discarding; Keep editing keeps Name and Discard changes closes with 0 writes.
+  // With Name and scope changed, Escape prompts before discarding; Keep editing keeps Name and Discard changes closes with 0 writes.
   await page.keyboard.press("Escape");
   await expect(discard).toBeVisible();
   await discard.getByRole("button", { name: "Keep editing" }).click();
@@ -103,6 +105,7 @@ test("administrators create an API token and see its value once", async ({ brows
   await createButton.click();
   await expect(name).toBeFocused();
   await expect(name).toHaveValue("");
+  await drawer.getByRole("checkbox", { name: /Read status/ }).check();
   await name.fill("Status dashboard");
 
   await drawer.getByRole("button", { name: "Create API token" }).click();

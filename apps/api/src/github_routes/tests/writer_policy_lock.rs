@@ -64,8 +64,15 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 240] {
+fn writers() -> [Writer; 241] {
     [
+        Writer {
+            name: "framework selection",
+            method: Method::PUT,
+            path: "/api/v1/frameworks/aicpa-soc2",
+            body: |_, _| json!({"enabled":true}),
+            event: Some("api_token_record_written"),
+        },
         Writer {
             name: "delegated record write",
             method: Method::POST,
@@ -2654,12 +2661,17 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             )
         };
 
-        let credential = if writer.path == "/api/v1/policies" {
+        let scope = match writer.path {
+            "/api/v1/policies" => Some("write_policies"),
+            "/api/v1/frameworks/aicpa-soc2" => Some("manage_frameworks"),
+            _ => None,
+        };
+        let credential = if let Some(scope) = scope {
             let token = open_compliance_core::api_tokens::mint().unwrap();
             sqlx::query("INSERT INTO api_tokens(workspace_id,public_id,secret_digest,name,scopes,
                 created_by_member_id,expires_at,request_id)
-                VALUES($1,$2,$3,'Policy writer',ARRAY['write_policies'],$4,now()+interval '1 day','policy-lock')")
-                .bind(&workspace).bind(&token.public_id).bind(&token.secret_digest).bind(&member)
+                VALUES($1,$2,$3,'Policy writer',ARRAY[$5::text],$4,now()+interval '1 day','policy-lock')")
+                .bind(&workspace).bind(&token.public_id).bind(&token.secret_digest).bind(&member).bind(scope)
                 .execute(&pool).await.unwrap();
             Some(token.value)
         } else {

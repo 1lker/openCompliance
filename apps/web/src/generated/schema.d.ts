@@ -11933,6 +11933,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/frameworks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listTokenFrameworks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/frameworks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setTokenFramework"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp": {
         parameters: {
             query?: never;
@@ -14480,7 +14512,7 @@ export interface components {
          * @description What a token may do. Each token route requires one; a token holds one or more.
          * @enum {string}
          */
-        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token" | "write_controls" | "write_risks" | "write_policies" | "write_vendors" | "write_tasks";
+        ApiTokenScope: "read_status" | "push_results" | "upload_evidence" | "record_changes" | "read_records" | "create_evidence" | "run_connector_check" | "export_audit_handoff" | "ai_assistant" | "scim" | "rotate_token" | "manage_frameworks" | "write_controls" | "write_risks" | "write_policies" | "write_vendors" | "write_tasks";
         /**
          * @description Whether a token still works, as the server's clock decides it.
          * @enum {string}
@@ -23949,6 +23981,12 @@ export interface components {
         };
         /** @enum {string} */
         Framework: "soc2" | "iso27001" | "nist_csf" | "cis_controls";
+        FrameworkCoverage: {
+            /** Format: int64 */
+            mapped: number;
+            /** Format: int64 */
+            noControl: number;
+        };
         /** @description A framework pack version recorded in the workspace, named the way the pack routes name it. */
         FrameworkPackKey: {
             edition: string;
@@ -23982,6 +24020,10 @@ export interface components {
             policies: components["schemas"]["PolicyPart"];
             /** @description Requirements that apply and are not met, in pack order. */
             requirements: components["schemas"]["RequirementGap"][];
+        };
+        FrameworkReceipt: {
+            enabled: boolean;
+            id: string;
         };
         FrameworkReference: {
             /** Format: int32 */
@@ -38623,6 +38665,9 @@ export interface components {
             source: string;
             workspaceId: string;
         };
+        SetTokenFramework: {
+            enabled: boolean;
+        };
         SetWorkspaceWebsite: {
             /**
              * @description An `https` address of up to 2,000 characters, or null to remove it. Surrounding spaces
@@ -40776,6 +40821,19 @@ export interface components {
             requestId: string;
             title: string;
             validUntil?: string | null;
+        };
+        TokenFramework: {
+            checks: components["schemas"]["CheckCounts"];
+            coverage: components["schemas"]["FrameworkCoverage"];
+            edition: string;
+            enabled: boolean;
+            id: string;
+            name: string;
+            origin: components["schemas"]["Origin"];
+        };
+        TokenFrameworkList: {
+            frameworks: components["schemas"]["TokenFramework"][];
+            nextBefore: string | null;
         };
         TokenHandoff: {
             engagementId: string;
@@ -106011,6 +106069,149 @@ export interface operations {
             };
             /** @description Private document storage is not configured */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listTokenFrameworks: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available frameworks and counts for this workspace (read_records) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenFrameworkList"];
+                };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Invalid token; or a current api token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope or program access denied; or the token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setTokenFramework: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per token or service account */
+                "Idempotency-Key": string;
+            };
+            path: {
+                /** @description ID returned by GET /api/v1/frameworks */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTokenFramework"];
+            };
+        };
+        responses: {
+            /** @description Saved or replayed selection (manage_frameworks) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FrameworkReceipt"];
+                };
+            };
+            /** @description Invalid fields or idempotency key */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Invalid token; or a current api token is required: the token is missing, unknown, expired or revoked */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Scope or program access denied; or the token's scopes do not include this route */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Framework unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Idempotency key reused */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The token made more requests this minute than the server allows; Retry-After says when to try again */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
