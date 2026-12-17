@@ -476,9 +476,13 @@ async fn collect_handoff(
     let mut selected_policies = policies::selected(tx, &engagement, include_payloads).await?;
     let frozen_rosters = policy_rosters::selected_for_export(tx, &engagement).await?;
     let mut risks = risks::selected(tx, &engagement).await?;
-    let governance_records =
-        governance_records::selected_for_engagement(tx, &engagement.workspace_id, &engagement.id)
-            .await?;
+    let governance_records = governance_records::selected_for_engagement(
+        tx,
+        &engagement.workspace_id,
+        &engagement.id,
+        MAX_SELECTIONS,
+    )
+    .await?;
     let mut internal_audits = governance_records::selected_internal_audits(tx, &engagement).await?;
     let mut management_reviews =
         governance_records::selected_management_reviews(tx, &engagement).await?;

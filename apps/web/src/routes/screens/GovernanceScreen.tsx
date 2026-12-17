@@ -57,12 +57,12 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
   const record = params.get("record");
   const engagement = record ? params.get("engagement") || undefined : undefined;
   const owner = params.get("owner");
+  const canEdit = meets(access, "program_management:workspace") && !engagement;
   const filters: Filters = {
     owner: isValidId(owner) ? owner : undefined,
     status: statuses[kind].find(value => params.get("status") === value),
-    due: dues.find(value => params.get("due") === value),
+    due: canEdit ? dues.find(value => params.get("due") === value) : undefined,
   };
-  const canEdit = meets(access, "program_management:workspace") && !engagement;
   const [form, setForm] = useState<Revision | null | undefined>();
   const query = useQuery({ ...records(access, kind, page, q, undefined, filters), enabled: !record });
   function list(nextPage = page, search = q, facets = filters) {
@@ -134,7 +134,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
   const facets = <>
     {facet("owner", (query.data?.owners ?? []).map(person => ({ value: person.id, label: personName(person) })))}
     {facet("status", statuses[kind].map(value => ({ value, label: g(value) })))}
-    {facet("due", dues.map(value => ({ value, label: g(value) })))}
+    {canEdit && facet("due", dues.map(value => ({ value, label: g(value) })))}
   </>;
   return (
     <Page type="register" title={t("title")}

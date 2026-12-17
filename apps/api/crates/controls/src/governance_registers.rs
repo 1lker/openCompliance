@@ -369,21 +369,24 @@ async fn append(
     let category = field(&input.risk_category, ai, limits::TITLE_MAX)?;
     let data = field(&input.data_used, ai, limits::TEXT_MAX)?;
     let digest = Sha256::digest(serde_json::to_vec(&(id, &input)).map_err(|_| invalid())?).to_vec();
-    if let Some(id) = id {
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT FROM governance_revisions
-                           WHERE workspace_id = $1 AND record_id = $2 AND kind = $3)",
+    // Before the fixed scale, the category was free text. Only an unchanged value may
+    // carry forward from the same record. New classifications must use the scale.
+    let previous_category: Option<String> = if let Some(id) = id {
+        sqlx::query_scalar(
+            "SELECT risk_category FROM governance_revisions
+             WHERE workspace_id = $1 AND record_id = $2 AND kind = $3
+             ORDER BY revision DESC LIMIT 1",
         )
         .bind(&member.workspace_id)
         .bind(id)
         .bind(input.kind)
-        .fetch_one(&mut *db)
+        .fetch_optional(&mut *db)
         .await
-        .map_err(database_unavailable)?;
-        if !exists {
-            return Err(not_found());
-        }
-    }
+        .map_err(database_unavailable)?
+        .ok_or_else(not_found)?
+    } else {
+        None
+    };
     // The original owner may have changed roles since the write succeeded.
     if let Some(id) = replay(db, member, &input.request_id, &digest).await? {
         return Ok((id, revision, false));
@@ -397,7 +400,12 @@ async fn append(
     .await?;
     let details = input.details.ok_or_else(invalid)?;
     let targets = input.targets.unwrap_or_default();
-    details.validate(ai, category.as_deref(), &targets)?;
+    details.validate(
+        ai,
+        category.as_deref(),
+        previous_category.as_deref(),
+        &targets,
+    )?;
     let related = targets.resolve(db, &member.workspace_id).await?;
     let primary = if ai { Target::Risk } else { Target::Control };
     let links = primary
@@ -502,6 +510,7 @@ pub async fn selected_for_engagement(
     db: &mut PgConnection,
     workspace: &str,
     engagement: &str,
+    max_selections: usize,
 ) -> Result<Vec<GovernanceRevision>, AppError> {
     let mut rows = load(
         db,
@@ -509,7 +518,7 @@ pub async fn selected_for_engagement(
         None,
         Read {
             engagement: Some(engagement),
-            limit: 51,
+            limit: (max_selections + 1) as i64,
             ..Read::default()
         },
     )
@@ -539,8 +548,9 @@ async fn load(
                 details->>'model',details->>'owedTo')),lower($6))>0)
           AND ($7::text IS NULL OR owner_member_id=$7)
           AND ($8::text IS NULL OR details->>'status'=$8)
-          AND ($9::text IS NULL OR ($9='overdue' AND due_on<today) OR ($9='upcoming' AND due_on BETWEEN today AND today+30)
-            OR ($9='unscheduled' AND due_on IS NULL AND details->>'status' IS DISTINCT FROM 'retired'))
+          AND ($9::text IS NULL OR ($4 IS NULL AND $5 IS NULL AND (
+            ($9='overdue' AND due_on<today) OR ($9='upcoming' AND due_on BETWEEN today AND today+30)
+            OR ($9='unscheduled' AND due_on IS NULL AND details->>'status' IS DISTINCT FROM 'retired'))))
         ORDER BY record_id DESC LIMIT $10 OFFSET $11"
     ))
     .bind(workspace)
@@ -561,9 +571,8 @@ async fn load(
         for row in &mut rows {
             row.links.clear();
             row.related = GovernanceRelations::default();
-            if filter.engagement.is_some() {
-                row.review_state = "none".into();
-            }
+            // The pinned date is historical. A later private revision may have satisfied it.
+            row.review_state = "none".into();
         }
     }
     Ok(rows)

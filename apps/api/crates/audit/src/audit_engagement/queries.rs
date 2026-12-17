@@ -518,6 +518,7 @@ pub async fn read(
         &mut tx,
         &engagement.workspace_id,
         &engagement.id,
+        MAX_SELECTIONS,
     )
     .await?;
     let mut internal_audits =

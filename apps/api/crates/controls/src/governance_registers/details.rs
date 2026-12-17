@@ -53,6 +53,7 @@ impl GovernanceDetails {
         &self,
         ai: bool,
         category: Option<&str>,
+        previous_category: Option<&str>,
         targets: &GovernanceTargets,
     ) -> Result<(), AppError> {
         if !valid_status(ai, &self.status)
@@ -89,13 +90,16 @@ impl GovernanceDetails {
             }
         }
         if ai {
-            if !matches!(
+            let on_scale = matches!(
                 category,
                 Some("unacceptable" | "high" | "limited" | "minimal" | "not_assessed")
-            ) || !matches!(
-                self.organisation_role.as_deref(),
-                Some("provider" | "deployer" | "both")
-            ) || self.personal_data.is_none()
+            );
+            if (!on_scale && category != previous_category)
+                || !matches!(
+                    self.organisation_role.as_deref(),
+                    Some("provider" | "deployer" | "both")
+                )
+                || self.personal_data.is_none()
                 || self.obligation_kind.is_some()
                 || self.source_url.is_some()
                 || !targets.policies.is_empty()

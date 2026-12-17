@@ -330,7 +330,7 @@ pub(super) async fn attach_registers(
         .await
         .map_err(errors::database_input)?;
         if inserted.rows_affected() != 1 {
-            return Err(errors::not_found());
+            return Err(super::selection_unavailable());
         }
     }
     Ok(())

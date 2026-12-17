@@ -38,7 +38,7 @@ export default function Editor({ access, kind, existing, onSaved, onClose, onAcc
       model: d?.model ?? "", organisationRole: d?.organisationRole ?? "deployer",
       personalData: d?.personalData == null ? "" : d.personalData ? "yes" : "no",
       affectedPeople: d?.affectedPeople ?? "", oversight: d?.oversight ?? "",
-      riskCategory: levels.find(level => level === existing?.riskCategory?.toLowerCase()) ?? "not_assessed",
+      riskCategory: existing?.riskCategory ?? "not_assessed",
       riskReason: d?.riskReason ?? "", lastReviewed: d?.lastReviewed ?? "", nextReview: d?.nextReview ?? "",
     };
   });
@@ -104,8 +104,13 @@ export default function Editor({ access, kind, existing, onSaved, onClose, onAcc
     return max === TEXT_MAX ? <TextArea rows={3} {...props} /> : <TextInput {...props} />;
   }
   function select(key: "obligationKind" | "status" | "organisationRole" | "riskCategory" | "personalData", options: readonly string[]) {
+    const choices = options.map(value => ({ value, label: g(value) }));
+    const stored = existing?.riskCategory;
+    if (key === "riskCategory" && stored && !levels.includes(stored)) {
+      choices.unshift({ value: stored, label: stored });
+    }
     return <Selector label={g(key)} value={draft[key]} isDisabled={busy} isRequired
-      options={options.map(value => ({ value, label: g(value) }))} onChange={value => change({ [key]: value })}
+      options={choices} onChange={value => change({ [key]: value })}
       status={!draft[key] ? error(t("required")) : undefined} />;
   }
   return (
