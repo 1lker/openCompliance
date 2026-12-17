@@ -679,7 +679,7 @@ fn is_trusted(ip: IpAddr, trusted_proxies: &[IpNetwork]) -> bool {
 
 /// Records one summarized `'sign_in_throttled'` Activity event in `access_events` and emits a
 /// structured warning log without logging or storing raw access codes or secrets.
-pub async fn record_throttled_event(pool: &PgPool, summary: &ThrottledSummary) {
+pub async fn record_throttled_event(state: &crate::AppState, summary: &ThrottledSummary) {
     tracing::warn!(
         scope = summary.scope.as_str(),
         attempts = summary.attempts,
@@ -697,7 +697,10 @@ pub async fn record_throttled_event(pool: &PgPool, summary: &ThrottledSummary) {
             .unwrap_or(SYSTEM_MEMBER_ID),
         "Sign-in attempts throttled"
     );
-    if persist_throttled_event(pool, summary).await.is_err() {
+    if persist_throttled_event(&state.pool, summary, state.access.multi_workspace)
+        .await
+        .is_err()
+    {
         tracing::error!(
             scope = summary.scope.as_str(),
             "A sign-in throttling event could not be recorded in Activity"
@@ -708,11 +711,17 @@ pub async fn record_throttled_event(pool: &PgPool, summary: &ThrottledSummary) {
 async fn persist_throttled_event(
     pool: &PgPool,
     summary: &ThrottledSummary,
+    multi_workspace: bool,
 ) -> Result<(), sqlx::Error> {
     let attempts = i32::try_from(summary.attempts).unwrap_or(i32::MAX);
     let window_seconds = i32::try_from(summary.window_seconds).unwrap_or(i32::MAX);
     let source = summary.source.to_string();
 
+    // A source burst spans companies. A claimed member on the last attempt cannot
+    // choose which company sees the shared address and attempt count.
+    if multi_workspace && summary.scope == ThrottleScope::Source {
+        return Ok(());
+    }
     if let Some(target) = &summary.target {
         let inserted = sqlx::query(
             "INSERT INTO access_events (
@@ -742,6 +751,10 @@ async fn persist_throttled_event(
         }
     }
 
+    // Unattributed bursts belong only in the deployment log on a shared installation.
+    if multi_workspace {
+        return Ok(());
+    }
     let (fallback_attempts, fallback_window_seconds) = match summary.scope {
         ThrottleScope::Source => (attempts, window_seconds),
         ThrottleScope::Member => {

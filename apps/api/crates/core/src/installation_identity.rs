@@ -792,7 +792,11 @@ pub async fn get_identity(
     headers: HeaderMap,
 ) -> Result<Json<InstallationIdentityResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let identity = read(&mut tx).await.map_err(errors::database_unavailable)?;
+    let mut identity = read(&mut tx).await.map_err(errors::database_unavailable)?;
+    // The installation stores no workspace alongside the confirming member.
+    if state.access.multi_workspace {
+        identity.confirmed_by = None;
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(InstallationIdentityResponse {
         access: member,
@@ -820,6 +824,7 @@ pub async fn confirm_identity(
     headers: HeaderMap,
     body: Result<Json<ConfirmInstallationIdentity>, JsonRejection>,
 ) -> Result<Json<InstallationIdentityResponse>, AppError> {
+    state.access.require_single_workspace()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let Json(input) = body.map_err(|_| errors::invalid())?;
     input.validate(&member)?;

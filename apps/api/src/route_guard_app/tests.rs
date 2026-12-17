@@ -795,6 +795,7 @@ async fn call(app: &Router, route: &Declared, cookie: Option<&str>) -> Answer {
 /// What a route answered: the status, its JSON body (null when it has none) and, for a redirect,
 /// where it sent the browser.
 struct Answer {
+    raw: axum::body::Bytes,
     status: StatusCode,
     body: Value,
     location: Option<String>,
@@ -853,6 +854,7 @@ async fn call_with(
     Answer {
         status,
         body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        raw: bytes,
         location,
     }
 }
@@ -887,20 +889,17 @@ fn turned_away(route: &Declared, answer: &Answer) -> bool {
                 .any(|reason| answer.redirected_for(reason)))
 }
 
-#[tokio::test]
-#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn every_route_answers_every_role_by_its_declared_requirement() {
-    let pool = capture_pool().await;
-    let state = state(pool.clone());
-    let routes = declared(&state);
-    let app = crate::app(state, Path::new("unused"));
-    let workspace = access::random_token().unwrap();
+async fn matrix_sessions(
+    pool: &PgPool,
+    app: &Router,
+    workspace: &str,
+) -> Vec<(access::Member, String)> {
     let mut sessions = Vec::new();
-    for member in every_kind_of_member(&workspace) {
+    for member in every_kind_of_member(workspace) {
         let cookie = sign_in_as(
-            &pool,
-            &app,
-            &workspace,
+            pool,
+            app,
+            workspace,
             &member.member_id,
             member.role,
             &member.presets,
@@ -915,20 +914,81 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
                  UPDATE workspace_members SET custom_role_id = (SELECT id FROM created)
                  WHERE workspace_id=$1 AND member_id='custom-approver'",
             )
-            .bind(&workspace)
+            .bind(workspace)
             .bind(json!([{"capability":"approval","reach":"workspace"}]))
-            .execute(&pool)
+            .execute(pool)
             .await
             .unwrap();
             let held = sqlx::query_as::<_, access::Member>(
                 "SELECT * FROM effective_workspace_members WHERE workspace_id=$1 AND member_id='custom-approver'",
-            ).bind(&workspace).fetch_one(&pool).await.unwrap();
+            ).bind(workspace).fetch_one(pool).await.unwrap();
             assert!(crate::route_guard::APPROVE.admits(&held));
             held
         } else {
             member
         };
         sessions.push((member, cookie));
+    }
+    sessions
+}
+
+// Name the vendor after the random workspace ID so a leak in any list, detail or export
+// response is observable even when both companies have exactly the same member IDs.
+async fn matrix_vendor(pool: &PgPool, workspace: &str) -> String {
+    sqlx::query_scalar(
+        "WITH created AS (
+            INSERT INTO vendors (workspace_id, created_by_member_id, request_id)
+            VALUES ($1, 'unchanged-operator', 'matrix-create') RETURNING id
+         )
+         INSERT INTO vendor_revisions
+             (workspace_id, vendor_id, revision, change, name, service, owner_member_id,
+              data_shared, processing_role, country, status, next_review_on,
+              approved_by_member_id, approved_on, revised_by_member_id, request_id, request_digest)
+         SELECT $1, id, 1, 'in_use', $1, 'Hosting', 'unchanged-operator', 'none', 'none',
+                'Ireland', 'in_use', DATE '2099-01-01', 'unchanged-operator', DATE '2026-01-01',
+                'unchanged-operator', 'matrix-revision', decode(repeat('00', 32), 'hex')
+         FROM created RETURNING vendor_id::text",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+#[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
+async fn every_route_answers_every_role_by_its_declared_requirement() {
+    let pool = capture_pool().await;
+    let mut state = state(pool.clone());
+    state.access.multi_workspace = true;
+    let routes = declared(&state);
+    let app = crate::app(state, Path::new("unused"));
+    let left = access::random_token().unwrap();
+    let right = access::random_token().unwrap();
+    let mut sessions = matrix_sessions(&pool, &app, &left).await;
+    sessions.extend(matrix_sessions(&pool, &app, &right).await);
+    let left_vendor = matrix_vendor(&pool, &left).await;
+    let right_vendor = matrix_vendor(&pool, &right).await;
+    let detail = routes
+        .iter()
+        .find(|route| route.path == "/vendors/{id}" && route.method == Method::GET)
+        .unwrap();
+    for (member, cookie) in &sessions {
+        if member.member_id != "unchanged-operator" {
+            continue;
+        }
+        let (own, foreign) = if member.workspace_id == left {
+            (&left_vendor, &right_vendor)
+        } else {
+            (&right_vendor, &left_vendor)
+        };
+        let visible = call_with(&app, detail, Some(cookie), own).await;
+        assert_eq!(visible.status, StatusCode::OK, "{}", visible.body);
+        assert!(visible.body.to_string().contains(&member.workspace_id));
+        let other = call_with(&app, detail, Some(cookie), foreign).await;
+        let missing = call_with(&app, detail, Some(cookie), "9223372036854775806").await;
+        assert_eq!(other.status, StatusCode::NOT_FOUND);
+        assert_eq!((other.status, other.raw), (missing.status, missing.raw));
     }
 
     use futures_util::StreamExt;
@@ -937,6 +997,7 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
         .map(|route| {
             let app = &app;
             let sessions = &sessions;
+            let (left, right) = (&left, &right);
             async move {
                 let mut route_failures = Vec::new();
                 if let Requirement::Token(_) = route.requirement {
@@ -975,6 +1036,22 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
                 for (member, cookie) in sessions {
                     let who = &member.member_id;
                     let answer = call(app, route, Some(cookie)).await;
+                    let foreign = if &member.workspace_id == left {
+                        right
+                    } else {
+                        left
+                    };
+                    if String::from_utf8_lossy(&answer.raw).contains(foreign)
+                        || answer
+                            .location
+                            .as_ref()
+                            .is_some_and(|url| url.contains(foreign))
+                    {
+                        route_failures.push(format!(
+                            "{} {}: returned the other workspace to {who}",
+                            route.method, route.path
+                        ));
+                    }
                     if admits.admits(member) {
                         if turned_away(route, &answer) {
                             route_failures.push(format!(

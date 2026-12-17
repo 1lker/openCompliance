@@ -81,5 +81,23 @@
     "portability": "Verilerimi aktarmak istiyorum",
     "objection": "Verilerimin işlenmesine itiraz ediyorum",
     "automated_decision_review": "Otomatik bir kararın incelenmesini istiyorum"
+  },
+  "nav": {
+    "label": "Bölümler",
+    "questions": "Sorular"
+  },
+  "language": {
+    "title": "Dil",
+    "label": "Dil: {{language}}"
+  },
+  "links": {
+    "title": "Bağlantılar"
+  },
+  "poweredBy": "<product>Open Compliance</product> altyapısıyla",
+  "theme": {
+    "label": "Tema",
+    "light": "Açık",
+    "dark": "Koyu",
+    "system": "Sistem"
   }
 }

@@ -1,7 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Text } from "@astryxdesign/core/Text";
-import { DividerRows, ProseMeasure } from "../../ui/layout";
+import { DividerRows, ProseMeasure, PublicPanel } from "../../ui/layout";
+import { PUBLIC_SECTIONS } from "./sections";
 import { Region } from "../../ui/Region";
 import { WrittenText } from "../../ui/WrittenText";
 import type { TrustCenterFaq } from "./types";
@@ -13,7 +14,8 @@ import type { TrustCenterFaq } from "./types";
 export function PublicFaqSection({ faqs }: { faqs: readonly TrustCenterFaq[] }) {
   const { t } = useTranslation("trust-center");
   return (
-    <Region title={t("faq.title")} level={2}>
+    <Region title={t("faq.title")} headingId={PUBLIC_SECTIONS.questions} level={2}>
+      <PublicPanel>
       <DividerRows as="ul" aria-label={t("faq.title")}>
         {faqs.map((faq, index) => (
           <Collapsible
@@ -27,6 +29,7 @@ export function PublicFaqSection({ faqs }: { faqs: readonly TrustCenterFaq[] }) 
           </Collapsible>
         ))}
       </DividerRows>
+      </PublicPanel>
     </Region>
   );
 }

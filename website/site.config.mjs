@@ -1,9 +1,11 @@
 // Settings for the public website. Everything here is public: it ends up in the pages.
 
+import { basePath } from "./lib/paths.mjs";
+
 export const site = {
   name: "Open Compliance",
   // The address the site is served at. Canonical URLs, the sitemap and social cards use it.
-  url: "https://secoa.ai",
+  url: (process.env.OC_SITE_ORIGIN ?? "https://secoa.ai") + basePath,
   repo: "https://github.com/1lker/openCompliance",
   repoApi: "https://api.github.com/repos/1lker/openCompliance",
   docs: "/docs",
