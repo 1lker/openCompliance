@@ -4,6 +4,7 @@ use axum::{Json, Extension, extract::{State, Query, rejection::JsonRejection},ht
 use open_compliance_core::{FrameOrigins,api_tokens::{self,ApiToken}};
 use crate::{access,errors::{self,database_unavailable as db},AppState,AppError,ApiError,ErrorCode,oidc_store,members};
 use serde::{Deserialize,Serialize};
+use open_compliance_core::canonical_json::hex_lower;
 use sha2::{Digest,Sha256};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
@@ -11,18 +12,20 @@ use utoipa::ToSchema;
 #[derive(Deserialize,Serialize,ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct FrameSettings { origins: Vec<String> }
+#[derive(Serialize,ToSchema)]
+pub struct FrameSettingsView { access: access::Member, origins: Vec<String> }
 
 #[utoipa::path(get,path="/api/workspace/frame-origins",operation_id="getFrameOrigins",
- responses((status=200,body=FrameSettings,description="Allowed HTTPS origins"),(status=403,body=ApiError,description="Administrator required")))]
-pub async fn read_origins(State(state):State<AppState>, headers:HeaderMap)->Result<Json<FrameSettings>,AppError>{
+ responses((status=200,body=FrameSettingsView,description="Allowed HTTPS origins"),(status=403,body=ApiError,description="Administrator required")))]
+pub async fn read_origins(State(state):State<AppState>, headers:HeaderMap)->Result<Json<FrameSettingsView>,AppError>{
  let (mut tx,actor)=access::guard(&state,&headers).await?;
- let origins=sqlx::query_scalar("SELECT frame_origins FROM workspaces WHERE id=$1").bind(actor.workspace_id).fetch_one(&mut *tx).await.map_err(db)?;
- Ok(Json(FrameSettings{origins}))
+ let origins=sqlx::query_scalar("SELECT frame_origins FROM workspaces WHERE id=$1").bind(&actor.workspace_id).fetch_one(&mut *tx).await.map_err(db)?;
+ Ok(Json(FrameSettingsView{access:actor,origins}))
 }
 
 #[utoipa::path(put,path="/api/workspace/frame-origins",operation_id="setFrameOrigins",request_body=FrameSettings,
- responses((status=200,body=FrameSettings,description="Saved origins"),(status=400,body=ApiError,description="Expected exact HTTPS origins"),(status=403,body=ApiError,description="Administrator required")))]
-pub async fn save_origins(State(state):State<AppState>, headers:HeaderMap,body:Result<Json<FrameSettings>,JsonRejection>)->Result<Json<FrameSettings>,AppError>{
+ responses((status=200,body=FrameSettingsView,description="Saved origins"),(status=400,body=ApiError,description="Expected exact HTTPS origins"),(status=403,body=ApiError,description="Administrator required")))]
+pub async fn save_origins(State(state):State<AppState>, headers:HeaderMap,body:Result<Json<FrameSettings>,JsonRejection>)->Result<Json<FrameSettingsView>,AppError>{
  let (mut tx,actor)=access::guard_locking_workspace(&state,&headers).await?;
  let Json(mut settings)=body.map_err(|_|errors::invalid())?;
  if actor.embedded_origin.is_some(){return Err(crate::route_guard::wrong_role_error())}
@@ -33,7 +36,7 @@ pub async fn save_origins(State(state):State<AppState>, headers:HeaderMap,body:R
  sqlx::query(statement).bind(&actor.workspace_id).bind(&settings.origins).execute(&mut *tx).await.map_err(db)?;
  }
  tx.commit().await.map_err(db)?;
- Ok(Json(settings))
+ Ok(Json(FrameSettingsView{access:actor,origins:settings.origins}))
 }
 
 #[derive(Deserialize,ToSchema)]
@@ -94,11 +97,11 @@ pub async fn redeem(State(state):State<AppState>,headers:HeaderMap,body:Result<J
  let (mut tx,token)=api_tokens::guard(&state,&headers).await?;
  let digest=body.ok().and_then(|Json(link)|access::digest_token(&link.secret));
  access::lock_workspace(&mut tx,&token.workspace_id).await.map_err(db)?;
- let row=sqlx::query_as::<_,(String,String)>("UPDATE embed_links SET digest=NULL WHERE digest=$1 AND workspace_id=$2 AND token_id=$3 AND expires_at>clock_timestamp() RETURNING member_id,origin")
+ let row=sqlx::query_as::<_,(String,String,String)>("UPDATE embed_links SET digest=NULL WHERE digest=$1 AND workspace_id=$2 AND token_id=$3 AND expires_at>clock_timestamp() RETURNING member_id,origin,challenge")
  .bind(digest.as_ref().map(|v|v.as_slice())).bind(&token.workspace_id).bind(token.id).fetch_optional(&mut *tx).await.map_err(db)?;
- let Some((member,origin))=row else{return Err(refused(tx,&token).await?)};
+ let Some((member,origin,challenge))=row else{return Err(refused(tx,&token).await?)};
  if !eligible(&mut tx,&state,&token.workspace_id,token.id,&member,&origin).await?{
- sqlx::query("DELETE FROM embed_links WHERE digest IS NULL AND token_id=$1 AND workspace_id=$2 AND member_id=$3 AND origin=$4").bind(token.id).bind(&token.workspace_id).bind(member).bind(origin).execute(&mut *tx).await.map_err(db)?;
+ sqlx::query("DELETE FROM embed_links WHERE challenge=$1").bind(challenge).execute(&mut *tx).await.map_err(db)?;
  return Err(refused(tx,&token).await?)
  }
  api_tokens::event(&mut tx,&token,"embed_link_redeemed").await.map_err(db)?;
@@ -111,7 +114,7 @@ pub async fn redeem(State(state):State<AppState>,headers:HeaderMap,body:Result<J
 pub struct Browser{workspace:String,origin:String}
 impl Browser {
  fn challenge(&self,proof:&str)->String{
- format!("{:x}",Sha256::digest(format!("{}\0{}\0{}",self.workspace,self.origin,proof)))
+ hex_lower(Sha256::digest(format!("{}\0{}\0{}",self.workspace,self.origin,proof)))
  }
 }
 
