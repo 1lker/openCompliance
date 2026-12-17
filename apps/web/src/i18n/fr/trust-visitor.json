@@ -102,6 +102,7 @@
     "system": "Système"
   },
   "commitments": {
-    "title": "Engagements de sécurité"
+    "title": "Engagements de sécurité",
+    "other": "Autres"
   }
 }

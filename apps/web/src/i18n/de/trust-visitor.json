@@ -102,6 +102,7 @@
     "system": "System"
   },
   "commitments": {
-    "title": "Sicherheitszusagen"
+    "title": "Sicherheitszusagen",
+    "other": "Weitere"
   }
 }
