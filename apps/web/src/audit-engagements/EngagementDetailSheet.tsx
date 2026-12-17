@@ -1,3 +1,4 @@
+import { LinkedAssessments } from "../assessments/Assessments";
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { listPopulations } from "./populationsTransport";
 import { listRequests } from "./requestsTransport";
@@ -2387,6 +2388,8 @@ export function EngagementDetailSheet({
               <AssuranceChanges items={engagement.assuranceChanges} />
             )}
 
+            <LinkedAssessments kind="dpia" access={access} engagement={engagement.id} />
+            <LinkedAssessments kind="transfer" access={access} engagement={engagement.id} />
             {(hasProcessingExports || (canReadPinned && processingExports.isError)) && (
               <EngagementProcessingExports
                 access={access}
