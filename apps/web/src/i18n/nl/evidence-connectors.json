@@ -918,7 +918,6 @@
     "onRequest": "Op aanvraag",
     "latestRun": "Laatste uitvoering",
     "testsDetail": "Tests",
-    "exampleResults": "Het laatste voorbeeldresultaat van elke test voor {{name}}. Open een test om de uitvoeringen, instellingen en bijbehorende maatregelen te bekijken.",
     "openOnTests": "Openen in Tests",
     "thisConnectorHasNoBuiltInTest": "Deze connector heeft nog geen ingebouwde test.",
     "enterAWholeNumberFrom1To": "Voer een geheel getal van 1 tot en met {{limit}} in.",

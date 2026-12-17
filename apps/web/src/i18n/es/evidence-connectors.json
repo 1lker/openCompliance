@@ -928,7 +928,6 @@
     "onRequest": "Previa solicitud",
     "latestRun": "Última ejecución",
     "testsDetail": "Pruebas",
-    "exampleResults": "Último resultado de ejemplo de cada prueba de {{name}}. Abra una prueba para ver sus ejecuciones, su configuración y los controles para los que aporta evidencia.",
     "openOnTests": "Abrir en Pruebas",
     "thisConnectorHasNoBuiltInTest": "Este conector aún no tiene pruebas integradas.",
     "enterAWholeNumberFrom1To": "Introduzca un número entero entre 1 y {{limit}}.",

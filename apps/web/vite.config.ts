@@ -16,6 +16,11 @@ export default defineConfig({
       },
     },
   ],
+  build: {
+    // The tab icons stay files under /assets: the app's content security policy takes images from its own origin only,
+    // so an icon inlined into index.html as a data: address would be refused.
+    assetsInlineLimit: (file) => (file.includes("/src/ui/brand/") ? false : undefined),
+  },
   server: {
     proxy: {
       "/api": process.env.OPEN_COMPLIANCE_API_URL

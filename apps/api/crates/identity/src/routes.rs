@@ -121,6 +121,10 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
+            "/workspace/favicon",
+            route_guard::get(Members(ANY_MEMBER), workspace_brand::read_favicon),
+        )
+        .route(
             "/workspace/logo",
             route_guard::get(Members(ANY_MEMBER), workspace_brand::read_logo)
                 .put(Members(ADMINISTER), workspace_brand::upload_logo)

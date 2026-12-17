@@ -91,7 +91,7 @@
 }
 .oc-area-nav-link[aria-current="page"] .oc-tab-count,
 .oc-page-tabs .astryx-tab[data-selected="selected"] .oc-tab-count {
-  opacity: 0.7;
+  opacity: 0.85;
 }
 .oc-page-tabs .astryx-tab-indicator {
   display: none;

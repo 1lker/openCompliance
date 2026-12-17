@@ -1,24 +1,19 @@
 import { useTranslation } from "react-i18next";
 import { connectorCount, connectorText } from "./connectorText";
-import { Link } from "@astryxdesign/core/Link";
-import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
-import { useExampleIdentity } from "../example-roles/useExampleRoster";
 import { workspaceHref } from "../routes/paths";
 import { reasonText, testEntryResult, testHref } from "../test-catalog/display";
 import type { TestCatalogEntry } from "../test-catalog/transport";
-import { useIsNarrow } from "../ui/breakpoints";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { ActionLink, ContentStack, Facts, InlineRow, MachineText, PageFailure, Region, Rows, TightStack } from "../ui/layout";
-import { CheckResultBadge } from "../ui/status/CheckResultBadge";
+import { ActionLink, ContentStack, Facts, ListRow, MachineText, PageFailure, PageSlot, Region, Rows, RowSection, RowSections } from "../ui/layout";
+import { SegmentedBar } from "../ui/SegmentedBar";
+import { CHECK_RESULT_FORMS, CheckResultBadge, type CheckResult } from "../ui/status/CheckResultBadge";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { Notice } from "../ui/states/Notice";
-import { StatusMark } from "../ui/status/StatusMark";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { intervalText } from "./ScheduleDialog";
 import { exampleInventoryQuery, exampleTestsQuery, INVENTORY_HEALTH, latestCheckedAt, testsOf } from "./exampleConnector";
@@ -66,24 +61,38 @@ function resourceFacts(provider: ConnectorProvider, resources: readonly string[]
   );
 }
 
-function TestRow({ entry, narrow }: { entry: TestCatalogEntry; narrow: boolean }) {
+type TestGroup = "attention" | "passed" | "other";
+
+const TEST_GROUPS: readonly TestGroup[] = ["attention", "passed", "other"];
+/** Up to this many passing tests stay open under the ones that need attention. */
+const OPEN_PASSED_LIMIT = 10;
+
+function groupLabel(group: TestGroup) {
+  return group === "attention"
+    ? connectorText("connectors.needsAttention")
+    : group === "passed" ? CHECK_RESULT_FORMS.passed.label : CHECK_RESULT_FORMS.not_run.label;
+}
+
+function groupOf(entry: TestCatalogEntry): TestGroup {
+  const result = testEntryResult(entry);
+  return result === "failed" || result === "insufficient_evidence" ? "attention" : result === "passed" ? "passed" : "other";
+}
+
+/** One test: the whole row opens its record on Tests. A group named for its one result (Passed) drops the row's mark. */
+function TestRow({ entry, hasResult }: { entry: TestCatalogEntry; hasResult: boolean }) {
   const { t } = useTranslation("evidence-connectors");
   const result = testEntryResult(entry);
   const checkedAt = latestCheckedAt([entry]);
-  const status = result ? <CheckResultBadge result={result} size="supporting" /> : undefined;
   return (
-    <ListItem
-      align="first-line"
-      label={<Link href={testHref(entry.ruleId)}>{entry.title}</Link>}
-      description={(
-        <TightStack>
-          <Text type="supporting" color="secondary">
-            {checkedAt ? <>{t("connectors.checked")} <DateText value={checkedAt} withTime /></> : t("connectors.noRunYet")}
-          </Text>
-          {narrow && status}
-        </TightStack>
+    <ListRow
+      href={testHref(entry.ruleId)}
+      title={entry.title}
+      status={hasResult && result ? <CheckResultBadge result={result} size="supporting" /> : undefined}
+      meta={(
+        <Text type="supporting" color="secondary">
+          {checkedAt ? <>{t("connectors.checked")}{" "}<DateText value={checkedAt} withTime /></> : t("connectors.noRunYet")}
+        </Text>
       )}
-      endContent={narrow ? undefined : status}
     />
   );
 }
@@ -111,107 +120,112 @@ function ExampleHealth({ connector }: { connector: Connector | undefined }) {
 }
 
 /**
- * What the example connection puts in its page's header (DESIGN.md pattern 18): its health beside the title and the
- * page's one notice. Nothing outside the example workspace. A page that spreads this into its `Page` passes
- * `exampleInHeader` to `ConnectorNotSetUp`, so the content does not say either again.
+ * A connector's own screen in the example workspace (DESIGN.md pattern 18, the connected state, read-only), laid out
+ * as any connected connection page (Record page template): the connection's health beside the title, the page's one
+ * notice, its facts in the Properties panel (`PageSlot`), and one card with the connector's tests and their latest
+ * example results: what needs attention first, each row opening its record on Tests. Nothing here can run or change:
+ * the example never reads a real account.
  */
-export function useExampleConnectorHeader(
-  provider: ConnectorProvider,
-  access: WorkspaceAccess,
-): { status?: ReactNode; notice?: ReactNode } {
-  const { isExampleWorkspace } = useExampleIdentity(access);
-  const inventory = useQuery(exampleInventoryQuery(access, isExampleWorkspace));
-  if (!isExampleWorkspace) return {};
-  return {
-    status: inventory.isPending
-      ? undefined
-      : <ExampleHealth connector={inventory.data?.find((item) => item.provider === provider)} />,
-    notice: <ExampleNotice />,
-  };
-}
-
-/**
- * A connector's own screen in the example workspace (DESIGN.md pattern 18, the connected state, read-only): the
- * connection to its synthetic account as the inventory reports it, and the connector's tests with their latest
- * example results, each linking to its record on Tests. Nothing here can run or change: the example never reads a
- * real account.
- */
-export function ExampleConnectorSummary({ provider, access, inHeader = false }: {
+export function ExampleConnectorSummary({ provider, access }: {
   provider: ConnectorProvider;
   access: WorkspaceAccess;
-  /** The page header already shows the connection's health and the example notice (`useExampleConnectorHeader`). */
-  inHeader?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
-  const narrow = useIsNarrow();
   const inventory = useQuery(exampleInventoryQuery(access, true));
   const catalog = useQuery(exampleTestsQuery(access, true));
-  if (inventory.isPending || catalog.isPending) return <WorkspacePending />;
+  const connector = inventory.data?.find((item) => item.provider === provider);
+  const header = (
+    <>
+      {!inventory.isPending && <PageSlot name="status"><ExampleHealth connector={connector} /></PageSlot>}
+      <PageSlot name="notice"><ExampleNotice /></PageSlot>
+    </>
+  );
+  if (inventory.isPending || catalog.isPending) return <>{header}<WorkspacePending /></>;
   if (catalog.isError) {
     return (
-      <PageFailure
-        kind="load"
-        title={t("connectors.couldNotLoadThisConnectorSTests")}
-        onRetry={() => void catalog.refetch()}
-        isRetrying={catalog.isFetching}
-      />
+      <>
+        {header}
+        <PageFailure
+          kind="load"
+          title={t("connectors.couldNotLoadThisConnectorSTests")}
+          onRetry={() => void catalog.refetch()}
+          isRetrying={catalog.isFetching}
+        />
+      </>
     );
   }
   const display = providerDisplay[provider];
-  const connector = inventory.data?.find((item) => item.provider === provider);
   const entries = testsOf(catalog.data.entries, provider);
   const latestRun = connector?.lastAttemptAt ?? latestCheckedAt(entries);
-  const failing = entries.filter((entry) => {
-    const result = testEntryResult(entry);
-    return result === "failed" || result === "insufficient_evidence";
-  }).length;
-  const testsHref = workspaceHref("tests", { provider });
+  const groups: Record<TestGroup, TestCatalogEntry[]> = { attention: [], passed: [], other: [] };
+  for (const entry of entries) groups[groupOf(entry)].push(entry);
+  // A failed test before one that could not be read in full; catalog order within each.
+  groups.attention.sort((a, b) => Number(testEntryResult(b) === "failed") - Number(testEntryResult(a) === "failed"));
+  const count = (result: CheckResult) => entries.filter((entry) => testEntryResult(entry) === result).length;
+  const drawnGroups = TEST_GROUPS.filter((group) => groups[group].length > 0);
+  const rows = (group: TestGroup) => (
+    <Rows aria-label={`${t("connectors.providerTests", { provider: display.label })}: ${groupLabel(group)}`}>
+      {groups[group].map((entry) => <TestRow key={entry.ruleId} entry={entry} hasResult={group !== "passed"} />)}
+    </Rows>
+  );
 
   return (
-    <ContentStack>
-      {!inHeader && <ExampleNotice />}
-      <ContentStack as="section" aria-label={t("connectors.connection")}>
-        <Facts placement="page">
-          {!inHeader && (
-            <MetadataListItem label={t("connectors.connection")}>
-              <ExampleHealth connector={connector} />
+    <>
+      {header}
+      <PageSlot name="facts">
+        <ContentStack as="section" aria-label={t("connectors.connection")}>
+          <Facts placement="page">
+            {resourceFacts(provider, connector?.resources ?? [])}
+            <MetadataListItem label={t("connectors.schedule")}>
+              {connector?.nextRunAt ? intervalText(24) : t("connectors.onRequest")}
             </MetadataListItem>
-          )}
-          {resourceFacts(provider, connector?.resources ?? [])}
-          <MetadataListItem label={t("connectors.schedule")}>
-            {connector?.nextRunAt ? intervalText(24) : t("connectors.onRequest")}
-          </MetadataListItem>
-          <MetadataListItem label={t("connectors.latestRun")}>
-            {latestRun ? <DateText value={latestRun} withTime /> : t("connectors.noRunYet")}
-          </MetadataListItem>
-          {connector?.nextRunAt && (
-            <MetadataListItem label={t("connectors.nextRun")}>
-              <DateText value={connector.nextRunAt} withTime />
+            <MetadataListItem label={t("connectors.latestRun")}>
+              {latestRun ? <DateText value={latestRun} withTime /> : t("connectors.noRunYet")}
             </MetadataListItem>
-          )}
-        </Facts>
-      </ContentStack>
+            {connector?.nextRunAt && (
+              <MetadataListItem label={t("connectors.nextRun")}>
+                <DateText value={connector.nextRunAt} withTime />
+              </MetadataListItem>
+            )}
+          </Facts>
+        </ContentStack>
+      </PageSlot>
       <Region
         title={t("connectors.testsDetail")}
-        meta={(
-          <InlineRow as="span">
-            {connectorText("connectors.testsTotal", { count: entries.length, number: connectorCount(entries.length) })}
-            {failing > 0 && (
-              <StatusMark form="attention" label={connectorText("connectors.attention", { count: failing, number: connectorCount(failing) })} size="supporting" />
-            )}
-          </InlineRow>
-        )}
-        description={t("connectors.exampleResults", { name: display.label })}
-        actions={entries.length > 0 ? <ActionLink href={testsHref} label={t("connectors.openOnTests")} /> : undefined}
+        meta={connectorText("connectors.testsTotal", { count: entries.length, number: connectorCount(entries.length) })}
+        actions={entries.length > 0 ? <ActionLink href={workspaceHref("tests", { provider })} label={t("connectors.openOnTests")} /> : undefined}
       >
-        {entries.length > 0 ? (
-          <Rows aria-label={t("connectors.providerTests", { provider: display.label })}>
-            {entries.map((entry) => <TestRow key={entry.ruleId} entry={entry} narrow={narrow} />)}
-          </Rows>
-        ) : (
+        {entries.length === 0 ? (
           <Text color="secondary">{t("connectors.thisConnectorHasNoBuiltInTest")}</Text>
+        ) : (
+          <ContentStack>
+            <SegmentedBar
+              total={entries.length}
+              tone="muted"
+              segments={([
+                ["failed", "error"],
+                ["insufficient_evidence", "warning"],
+                ["passed", "success"],
+                ["not_run", "neutral"],
+              ] as const).map(([result, variant]) => ({ label: CHECK_RESULT_FORMS[result].label, count: count(result), variant }))
+                .filter((segment) => segment.count > 0)}
+            />
+            <RowSections>
+              {drawnGroups.map((group) => (
+                <RowSection
+                  key={group}
+                  label={groupLabel(group)}
+                  count={groups[group].length}
+                  // Passing tests need nothing: a long list of them starts folded under the ones that need work.
+                  defaultIsOpen={group !== "passed" || groups.passed.length <= OPEN_PASSED_LIMIT}
+                >
+                  {rows(group)}
+                </RowSection>
+              ))}
+            </RowSections>
+          </ContentStack>
         )}
       </Region>
-    </ContentStack>
+    </>
   );
 }

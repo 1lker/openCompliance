@@ -918,7 +918,6 @@
     "onRequest": "リクエスト時",
     "latestRun": "直近の実行",
     "testsDetail": "テスト",
-    "exampleResults": "{{name}}の各テストの最新サンプル結果です。テストを開くと実行記録、設定、証拠を提供する管理策を確認できます。",
     "openOnTests": "「テスト」で開く",
     "thisConnectorHasNoBuiltInTest": "このコネクタにはまだ組み込みテストがありません。",
     "enterAWholeNumberFrom1To": "1～{{limit}}の整数を入力してください。",

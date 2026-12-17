@@ -22,12 +22,13 @@ import { listProcessingActivities } from "./processing-activities/transport";
 import type { ProcessingActivityDetail } from "./processing-activities/types";
 import { viewPaths, workspaceHref } from "./routes/paths";
 import { useWorkspaceRoute } from "./routes/workspaceRouteContext";
-import { logoSource, workspaceBrandQuery } from "./settings/workspaceBrand";
+import { logoSource, tabIconSource, workspaceBrandQuery } from "./settings/workspaceBrand";
 import { sameMemberScope, sessionScopeKey } from "./shared/access";
 import { AccountMenu } from "./ui/AccountMenu";
 import { followRailHref } from "./ui/CommandMenu";
 import { useDocumentTitle } from "./ui/documentTitle";
 import { WorkspaceLogoMark } from "./ui/layout/BrandMark";
+import { useTabIcon } from "./ui/tabIcon";
 import { ShellPageContext } from "./ui/layout/PageContext";
 import { PageHostProvider, type ArrivalBackLinkData } from "./ui/layout/PageHostContext";
 import { PublicRailDockSlot, SignedRailDockSlot, WorkspaceShellFrame } from "./ui/layout/WorkspaceShellFrame";
@@ -49,6 +50,7 @@ import {
 import { reachesSection } from "./workspace-session/capabilities";
 import { isRoleRestricted } from "./workspace-session/selectors";
 import { useSessionNames } from "./workspace-session/sessionNames";
+import type { WorkspaceView } from "./workspace-session/types";
 
 const t = i18n.getFixedT(null, "shell-home");
 
@@ -202,6 +204,13 @@ function WorkspaceRailDock({
 function WorkspacePanelName({ access }: { access: WorkspaceAccess }) {
   const { workspaceName } = useSessionNames(access);
   return <>{workspaceName ?? t("nav.openCompliance")}</>;
+}
+
+/** The browser tab's icon follows the workspace's logo, at every width and whether or not the sidebar is open. */
+function WorkspaceTabIcon({ access }: { access: WorkspaceAccess }) {
+  const brand = useQuery({ ...workspaceBrandQuery(access), enabled: access.workspaceId !== "demo" });
+  useTabIcon(brand.data ? tabIconSource(brand.data) : undefined);
+  return null;
 }
 
 /** The mark beside that name: the workspace's logo once an administrator uploaded one, else the product mark. */
@@ -488,6 +497,7 @@ export default function WorkspaceShell({
         </>
       )}
     >
+      {access ? <WorkspaceTabIcon access={access} /> : null}
       <ShellPageContext.Provider
         value={{
           header: hasOwnHeader ? undefined : { title: areaTitle ?? title, headingId: pageHeadingId, mark, actions },
@@ -495,6 +505,39 @@ export default function WorkspaceShell({
         }}
       >
         <PageHostProvider areaBreadcrumbs={areaBreadcrumbs} arrivalBack={arrivalBack}>
+          {children}
+        </PageHostProvider>
+      </ShellPageContext.Provider>
+    </WorkspaceShellFrame>
+  );
+}
+
+/**
+ * The workspace's frame while the session is still being read, for a browser that was signed in last time
+ * (`wasSignedIn`): the sidebar with its links as placeholders, the slim header row, and the page's own companion
+ * skeleton under its title, exactly where the signed-in shell draws them a moment later. Nothing in it needs the
+ * session: no link, no name, no count.
+ */
+export function WorkspaceShellPending({ view, record = false, isOperator = false, children }: {
+  view?: WorkspaceView;
+  /** The member was an operator last time: their start page is named Home. */
+  isOperator?: boolean;
+  /** A record's route (`/controls/12`): its skeleton draws its own header, so the frame names no page. */
+  record?: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("shell-home");
+  const pageHeadingId = useId();
+  const title = view === undefined || record
+    ? undefined
+    : view === "github" ? providerDisplay.github.label
+      : view === "overview" && isOperator ? t("nav.home") : viewLabel(view, undefined);
+  return (
+    <WorkspaceShellFrame navGroups={[]} footer={null} railPending>
+      <ShellPageContext.Provider
+        value={{ header: title === undefined ? undefined : { title, headingId: pageHeadingId }, banners: undefined }}
+      >
+        <PageHostProvider areaBreadcrumbs={undefined} arrivalBack={undefined}>
           {children}
         </PageHostProvider>
       </ShellPageContext.Provider>

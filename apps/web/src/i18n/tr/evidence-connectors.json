@@ -918,7 +918,6 @@
     "onRequest": "İstek üzerine",
     "latestRun": "En son çalıştırma",
     "testsDetail": "Testler",
-    "exampleResults": "Her {{name}} testinin son örnek sonucu. Çalıştırmaları, ayarları ve kanıt sağladığı kontrolleri görmek için testi açın.",
     "openOnTests": "Testler sayfasında aç",
     "thisConnectorHasNoBuiltInTest": "Bu entegrasyonda henüz yerleşik bir test yok.",
     "enterAWholeNumberFrom1To": "1 ile {{limit}} arasında bir tam sayı girin.",
