@@ -19960,7 +19960,7 @@ export interface components {
             /** @description A file stored with `uploadTrainingMaterial`, for the `file` kind only. */
             materialFileId?: string | null;
             materialKind: components["schemas"]["TrainingMaterialKind"];
-            /** @description An `https://` (or `http://`) address of the material; leave out for a file. */
+            /** @description An `https://` (or `http://`) address of the material; leave out for files and inline text. */
             materialUrl?: string | null;
             memberId: string;
             /**
@@ -41638,7 +41638,7 @@ export interface components {
             id: string;
             materialFile: components["schemas"]["TrainingMaterialFile"] | null;
             materialKind: components["schemas"]["TrainingMaterialKind"];
-            /** @description The material's address; null when the material is an uploaded file. */
+            /** @description The material's address; null for files and inline text. */
             materialUrl: string | null;
             /**
              * Format: int32
@@ -41756,10 +41756,10 @@ export interface components {
             uploadedAt: string;
         };
         /**
-         * @description Where a training's material is.
+         * @description Where a training's material is. For text, description holds the required lesson.
          * @enum {string}
          */
-        TrainingMaterialKind: "link" | "video" | "file";
+        TrainingMaterialKind: "link" | "video" | "file" | "text";
         /** @description One assigned person of a training. */
         TrainingPersonStatus: {
             /** Format: date */
@@ -99099,7 +99099,7 @@ export interface operations {
                     "application/json": components["schemas"]["TrainingDetail"];
                 };
             };
-            /** @description Invalid training: a title, a material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown) */
+            /** @description Invalid training: a title, a lesson, file or valid material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown) */
             400: {
                 headers: {
                     [name: string]: unknown;
