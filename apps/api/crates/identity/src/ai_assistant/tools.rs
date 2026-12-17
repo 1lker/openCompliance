@@ -144,6 +144,60 @@ pub(crate) fn limit_fields(
         return;
     }
     let mut data = serde_json::from_slice::<Value>(&answer.body).unwrap_or_default();
+    // These routes put identities in fields that are ordinary record text
+    // elsewhere. Narrow them before the generic walk and inbox row selection.
+    match path.split_once('?').map_or(path, |(route, _)| route) {
+        "/my-work" | "/my-work/{group}" => {
+            let project_group = |group: &mut Value| {
+                if let Some(items) = group.get_mut("items").and_then(Value::as_array_mut) {
+                    for item in items {
+                        if item["kind"] == "offboarding_overdue"
+                            && let Some(row) = item.as_object_mut()
+                        {
+                            row.remove("title");
+                        }
+                    }
+                }
+            };
+            if let Some(groups) = data.get_mut("groups").and_then(Value::as_object_mut) {
+                for group in groups.values_mut() {
+                    project_group(group);
+                }
+            }
+            if let Some(group) = data.get_mut("group") {
+                project_group(group);
+            }
+        }
+        "/me/inbox" => {
+            if let Some(items) = data.get_mut("items").and_then(Value::as_array_mut) {
+                for item in items {
+                    let title = match item["event"].as_str() {
+                        Some("offboarding_overdue") => "Offboarding is overdue",
+                        Some("mention") => "You were mentioned in a comment",
+                        _ => continue,
+                    };
+                    item["title"] = json!(title);
+                }
+            }
+        }
+        "/test-catalog/{rule_id}" => {
+            if let Some(settings) = data.get_mut("settings").and_then(Value::as_array_mut) {
+                for setting in settings {
+                    for state in ["current", "default"] {
+                        if let Some(value) = setting
+                            .get_mut(state)
+                            .and_then(|entry| entry.get_mut("value"))
+                            .and_then(Value::as_object_mut)
+                            && let Some(Value::Array(names)) = value.remove("names")
+                        {
+                            value.insert("nameCount".into(), json!(names.len()));
+                        }
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
     // Only the three dedicated directory responses below may include
     // active status or standing. Everywhere else, even on a new path,
     // project embedded people to identifiers before any row selection.
@@ -2494,7 +2548,36 @@ mod tests {
         let safe_event = json!({"id":"1","googleRosterDecision":"added"});
         let connector =
             json!({"checkDetail":{"observations":observations},"targetName":"example account"});
+        let departure = json!({"kind":"offboarding_overdue","id":"42","title":"Private","detail":"Keep","dueOn":"2026-12-01"});
+        let safe_departure =
+            json!({"kind":"offboarding_overdue","id":"42","detail":"Keep","dueOn":"2026-12-01"});
+        let task = json!({"kind":"ad_hoc_task","title":"Ordinary task"});
+        let mention = json!({"id":1,"category":"comments","event":"mention","title":"Private mentioned you","linkPath":"/controls","createdAt":"today"});
+        let safe_mention = json!({"id":1,"category":"comments","event":"mention","title":"You were mentioned in a comment","linkPath":"/controls","createdAt":"today"});
+        let overdue = json!({"id":2,"event":"offboarding_overdue","title":"Offboarding is overdue for Private: Payroll"});
+        let safe_overdue =
+            json!({"id":2,"event":"offboarding_overdue","title":"Offboarding is overdue"});
+        let notification = json!({"id":3,"event":"assignment","title":"Keep this title"});
+        let inbox = json!({"items":[mention,overdue,notification],"unread":3});
+        let safe_inbox = json!({"items":[safe_mention,safe_overdue,notification],"unread":3});
+        let days = json!({"current":{"state":"operator","value":{"kind":"days","days":30}},"default":null});
         for (path, raw, expected) in [
+            (
+                "/my-work",
+                json!({"groups":{"overdue":{"items":[departure,task]},"waiting":{"items":[task]}}}),
+                json!({"groups":{"overdue":{"items":[safe_departure,task]},"waiting":{"items":[task]}}}),
+            ),
+            (
+                "/my-work/{group}?kind=ad_hoc_task",
+                json!({"group":{"items":[departure,task],"nextCursor":"next"}}),
+                json!({"group":{"items":[safe_departure,task],"nextCursor":"next"}}),
+            ),
+            ("/me/inbox", inbox.clone(), safe_inbox),
+            (
+                "/test-catalog/{rule_id}",
+                json!({"settings":[{"current":{"state":"operator","value":{"kind":"names","names":["ciso@example.test","login"]}},"default":{"source":"Keep","value":{"kind":"names","names":["default@example.test"]}}},days]}),
+                json!({"settings":[{"current":{"state":"operator","value":{"kind":"names","nameCount":2}},"default":{"source":"Keep","value":{"kind":"names","nameCount":1}}},days]}),
+            ),
             (
                 "/audit-engagements",
                 json!({"engagements":[engagement]}),
@@ -2689,6 +2772,25 @@ mod tests {
                 expected,
                 "{path}"
             );
+        }
+        for (id, original, projected) in
+            [("1", mention, safe_mention), ("2", overdue, safe_overdue)]
+        {
+            for extended in [false, true] {
+                let mut answer = open_compliance_core::route_guard::InternalAnswer {
+                    status: axum::http::StatusCode::OK,
+                    body: inbox.to_string().into(),
+                    too_large: false,
+                };
+                select_record(
+                    find("get_inbox_item").unwrap(),
+                    Some(&json!({"id":id})),
+                    &mut answer,
+                    extended,
+                );
+                let actual: Value = serde_json::from_slice(&answer.body).unwrap();
+                assert_eq!(&actual, if extended { &original } else { &projected });
+            }
         }
         for extended in [false, true] {
             let mut answer = open_compliance_core::route_guard::InternalAnswer {
