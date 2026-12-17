@@ -1,16 +1,19 @@
 //! Public breach notices for a domain, from Have I Been Pwned's breach catalogue: the one request
 //! is `GET /api/v3/breaches?Domain=<domain>`, which needs no key. The catalogue is licensed
 //! CC BY 4.0, so every place that shows a notice names Have I Been Pwned and links to it. A domain
-//! is asked for at most once a minute, by an operator's read or a review.
+//! is asked for when an operator adds it, and then by a read or a review at most once a minute.
 //!
 //! A notice is a fact with the time it was read: which breach the catalogue lists for the domain,
 //! its date, how many accounts and which kinds of data. It is never a rating, and it is not
 //! counted among the signals. Only those fields are kept: never the catalogue's HTML description.
 
-use std::time::Duration;
+use std::{io, time::Duration};
 
 use chrono::{DateTime, NaiveDate, Utc};
-use open_compliance_core::net_guard::{self, HttpGuardPolicy};
+use open_compliance_core::{
+    config::invalid_setting,
+    net_guard::{self, HttpGuardPolicy},
+};
 use reqwest::{Url, header};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -29,6 +32,19 @@ const MAX_BYTES: usize = 256 * 1024;
 const MAX_NOTICES: usize = 20;
 const MAX_DATA_CLASSES: usize = 30;
 const MAX_TEXT: usize = 120;
+
+/// The setting that keeps vendor domains from the catalogue.
+pub const SETTING: &str = "OPEN_COMPLIANCE_VENDOR_BREACH_NOTICES";
+
+/// Whether the catalogue may be asked, from [`SETTING`]'s value: yes when it is not set. Any other
+/// word is refused, so a mistyped "off" stops the server and never sends a domain out.
+pub fn enabled(value: Option<&str>) -> io::Result<bool> {
+    match value.map(|raw| raw.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("" | "on" | "true" | "1") => Ok(true),
+        Some("off" | "false" | "0") => Ok(false),
+        Some(_) => Err(invalid_setting(SETTING, "must be on or off")),
+    }
+}
 
 /// One breach the catalogue lists for the domain.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -186,4 +202,9 @@ pub(super) fn notices_keep_only_real_breaches_of_the_asked_domain() {
     assert_eq!(notices[1].data_classes, ["Email addresses", "Passwords"]);
     assert_eq!(parse("<html>blocked</html>", "vendor.example"), None);
     assert_eq!(parse("[]", "vendor.example"), Some(Vec::new()));
+    for off in ["off", " OFF ", "false", "0"] {
+        assert!(!enabled(Some(off)).expect("an accepted word"), "{off}");
+    }
+    assert!(enabled(None).expect("not set"));
+    assert!(enabled(Some("of")).is_err());
 }
