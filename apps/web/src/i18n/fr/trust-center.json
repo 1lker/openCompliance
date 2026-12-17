@@ -319,7 +319,7 @@
     "privacy": "Un lien vers la notice de confidentialité",
     "addPrivacy": "Ajouter une notice de confidentialité",
     "title": "Prêt à partager",
-    "progress": "{{done}} sur {{total}} terminés"
+    "progress": "Étapes terminées : {{done}} sur {{total}}"
   },
   "vendors": {
     "vendor": "Fournisseur",
