@@ -103,7 +103,7 @@ pub struct SetupState {
 )]
 pub async fn read(State(state): State<AppState>) -> Result<Json<SetupState>, AppError> {
     state.access.require_private_mode()?;
-    if state.access.approval_example {
+    if state.access.approval_example || state.access.multi_workspace {
         return Ok(Json(SetupState { needed: false }));
     }
     let mut connection = state
@@ -165,7 +165,7 @@ pub async fn create(
     payload: Result<Json<FirstSetup>, JsonRejection>,
 ) -> Result<Json<FirstAdministrator>, AppError> {
     state.access.require_private_mode()?;
-    if state.access.approval_example {
+    if state.access.approval_example || state.access.multi_workspace {
         return Err(errors::not_found());
     }
     state.access.require_origin(&headers)?;

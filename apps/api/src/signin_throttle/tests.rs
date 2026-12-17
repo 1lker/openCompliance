@@ -28,11 +28,17 @@ async fn test_pool() -> PgPool {
 }
 
 fn base_app(pool: PgPool) -> Router {
+    app_for_mode(pool, false)
+}
+
+fn app_for_mode(pool: PgPool, multi_workspace: bool) -> Router {
+    let mut access = AccessPolicy::new(ORIGIN, false, false).unwrap();
+    access.multi_workspace = multi_workspace;
     crate::app(
         AppState {
             pool,
             evidence_store: None,
-            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            access,
             oidc: None,
             github: None,
         },
@@ -221,6 +227,34 @@ async fn repeated_wrong_codes_from_one_source_are_throttled_produce_one_activity
     assert_eq!(session_status, StatusCode::OK);
     assert_eq!(session["workspaceId"], workspace);
     assert_eq!(session["memberId"], "operator");
+
+    // Without a verified target on a shared installation, enforce the same limit but
+    // never expose the source address to any company.
+    let shared = app_for_mode(pool.clone(), true).layer(Extension(SignInThrottle::with_clock(
+        Settings {
+            source_max_attempts: 1,
+            ..Settings::default()
+        },
+        clock.clock(),
+    )));
+    for input in [
+        json!({"code":wrong_codes[0]}),
+        json!({"code":wrong_codes[0],"workspaceId":workspace,"memberId":"operator"}),
+    ] {
+        let source = unique_test_ip();
+        for expected in [StatusCode::UNAUTHORIZED, StatusCode::TOO_MANY_REQUESTS] {
+            let (status, _, _, _) = post_session(&shared, source, None, input.clone()).await;
+            assert_eq!(status, expected);
+        }
+        let leaked = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM access_events WHERE sign_in_throttle_source = $1)",
+        )
+        .bind(source.to_string())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!leaked);
+    }
 }
 
 #[tokio::test]
