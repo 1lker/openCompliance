@@ -414,7 +414,13 @@ fn readable_palette(name: &str) -> bool {
         "orange" => (0x833a00, 0xffc7a1),
         "amber" => (0x664f00, 0xefd284),
         "monochrome" => (0x1b1b1b, 0xf1f1f1),
-        // Indigo has separate text tokens and white button text in both modes.
+        // Green and indigo have separate text tokens and white button text in both modes.
+        "green" => {
+            return contrast(0x1d6b45, 0xffffff)
+                && contrast(0x2a7f57, 0xffffff)
+                && contrast(0x1d6b45, 0xf0f1f4)
+                && contrast(0x6cc896, 0x1c1e24);
+        }
         "indigo" => {
             return contrast(0x5753c9, 0xffffff)
                 && contrast(0x6562d8, 0xffffff)

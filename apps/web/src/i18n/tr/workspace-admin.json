@@ -2518,6 +2518,7 @@
     "failed": "Marka ayarları kaydedilemedi. Tekrar deneyin.",
     "nameError": "Tek satırda en fazla 64 karakter girin.",
     "contrast": "Listeden bir renk seçin. Vurgulu metin için açık ve koyu temalarda en az 4,5'e 1 kontrast gerekir.",
+    "green": "Yeşil",
     "indigo": "Çivit mavisi",
     "monochrome": "Tek renk",
     "blue": "Mavi",

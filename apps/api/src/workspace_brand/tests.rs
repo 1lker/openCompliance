@@ -460,6 +460,16 @@ async fn a_brand_stays_in_the_workspace_that_set_it() {
             StatusCode::BAD_REQUEST
         );
     }
+    let (status, green) = json_call(
+        &app,
+        "PUT",
+        "/api/workspace/brand",
+        Some(&first_admin),
+        Some(json!({"productName":"Northwind", "brandAccent":"green"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(green["brand"]["brandAccent"], "green");
     let (status, saved) = json_call(
         &app,
         "PUT",

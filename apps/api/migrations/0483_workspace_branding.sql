@@ -4,7 +4,7 @@ ALTER TABLE workspaces
         AND product_name !~ '[[:cntrl:]]'
     ),
     ADD COLUMN brand_accent text CHECK (brand_accent IN (
-        'blue', 'teal', 'cyan', 'pink', 'orange', 'amber', 'indigo', 'monochrome'
+        'green', 'blue', 'teal', 'cyan', 'pink', 'orange', 'amber', 'indigo', 'monochrome'
     ));
 
 DO $$

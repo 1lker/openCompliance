@@ -725,7 +725,8 @@ export function workspaceTheme(accent: string | undefined) {
   return accent && isAccent(accent) && accent !== "violet" ? themes.get(accent) : undefined;
 }
 
-export const workspaceAccents = pickerAccents;
+// Teal remains available to workspaces independently of the personal picker.
+export const workspaceAccents = [...pickerAccents, "teal"] as const;
 
 let appearanceSnapshot: Appearance | null = null;
 let publicRouteActive = typeof window !== "undefined" && isPublicTrustCenterPath(window.location.pathname);

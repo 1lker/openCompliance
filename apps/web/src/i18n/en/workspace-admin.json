@@ -2518,6 +2518,7 @@
     "failed": "Could not save the branding. Try again.",
     "nameError": "Use one line of up to 64 characters.",
     "contrast": "Choose a listed colour. Accent text needs at least 4.5 to 1 contrast in both light and dark modes.",
+    "green": "Green",
     "indigo": "Indigo",
     "monochrome": "Monochrome",
     "blue": "Blue",
