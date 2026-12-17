@@ -422,7 +422,13 @@
   min-inline-size: 0;
 }
 
-.oc-panel-page-bar .oc-overlay-footer-reason {
+/* The reason stays on the buttons' line, before them, and wraps inside its own column. */
+.oc-panel-page-bar .oc-overlay-footer-row {
+  flex-wrap: nowrap;
+}
+
+.oc-panel-page-bar .oc-overlay-footer-row > .oc-overlay-footer-reason {
+  flex: 0 1 auto;
   text-align: end;
 }
 
