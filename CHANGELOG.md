@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Sign-in: a SAML sign-in and an access-code sign-in that arrive at the same moment for a member who has
+  never signed in no longer end one of them with a server error.
 - Responsibilities: a policy published from a template is owned by the holder of its main control's
   responsibility, the evidence request form suggests that holder as assignee, an audit engagement can share the
   holders and their changes for its period with the audit team, and every holder change is on Activity.
