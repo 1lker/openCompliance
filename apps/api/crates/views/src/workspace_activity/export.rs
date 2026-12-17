@@ -653,6 +653,16 @@ fn event_summary(event: &ActivityEvent) -> String {
     if event.kind == "oidc_policy_invalidated" {
         parts.push("Existing sign-in sessions and access codes ended".to_owned());
     }
+    if let Some(change) = &event.audit_phase_change {
+        parts.push(format!(
+            "Phase {}: {} to {} -> {} to {}",
+            change.phase(),
+            change.previous_starts_on,
+            change.previous_ends_on,
+            change.starts_on,
+            change.ends_on
+        ));
+    }
     if let Some(item) = &event.audit_feedback_item_title {
         parts.push(format!("Item: {item}"));
     }
@@ -912,6 +922,7 @@ mod tests {
             previous_member: None,
             report_file_id: None,
             audit_engagement_title: None,
+            audit_phase_change: None,
             audit_feedback_item_title: None,
             reviewer: None,
             access_change_reason: None,

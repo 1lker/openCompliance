@@ -159,6 +159,68 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
         call(&app, &format!("{root}/phases"), &foreign, None).await,
         hidden
     );
+    let phase_path = format!("{root}/phases");
+    let (_, plan) = call(&app, &phase_path, &operator, None).await;
+    let mut dates: Vec<_> = plan["phases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| json!({"kind":p["kind"],"startsOn":p["startsOn"],"endsOn":p["endsOn"]}))
+        .collect();
+    // Legacy plans have the same visible baseline before their first save.
+    sqlx::query(
+        "DELETE FROM audit_engagement_phases WHERE workspace_id = $1 AND engagement_id = $2",
+    )
+    .bind(&workspace)
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    dates[0]["startsOn"] = json!("2025-12-01");
+    dates[1]["endsOn"] = json!("2026-01-30");
+    let payload = json!({"workspaceId":workspace,"memberId":"operator","phases":dates});
+    for _ in 0..2 {
+        let request = Request::put(&phase_path)
+            .header(header::ORIGIN, ORIGIN)
+            .header(header::COOKIE, &operator)
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(payload.to_string()))
+            .unwrap();
+        assert_eq!(
+            app.clone().oneshot(request).await.unwrap().status(),
+            StatusCode::OK
+        );
+    }
+    for suffix in [
+        "?kind=audit_phase_dates_changed",
+        "/export?format=json&kind=audit_phase_dates_changed",
+    ] {
+        let path = format!("/api/workspace/activity{suffix}");
+        let (status, log) = call(&app, &path, &operator, None).await;
+        assert_eq!(status, StatusCode::OK, "{log}");
+        let events = log["events"].as_array().unwrap();
+        assert_eq!(events.len(), 2, "one per changed phase, none on replay");
+        for (index, phase) in dates.iter().take(2).enumerate() {
+            let event = events
+                .iter()
+                .find(|e| e["auditPhaseChange"]["kind"] == phase["kind"])
+                .unwrap();
+            assert_eq!(event["auditEngagementId"], id);
+            assert_eq!(event["auditEngagementTitle"], engagement_input["title"]);
+            assert_eq!(event["memberId"], "operator");
+            let change = &event["auditPhaseChange"];
+            assert_eq!(
+                change["previousStartsOn"],
+                plan["phases"][index]["startsOn"]
+            );
+            assert_eq!(change["previousEndsOn"], plan["phases"][index]["endsOn"]);
+            assert_eq!(change["startsOn"], phase["startsOn"]);
+            assert_eq!(change["endsOn"], phase["endsOn"]);
+        }
+        let (status, other) = call(&app, &path, &foreign, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(other["events"], json!([]));
+    }
     let (_, detail) = call(&app, &root, &reviewer, None).await;
     assert_eq!(
         detail["applicabilityStatement"],
