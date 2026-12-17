@@ -198,19 +198,28 @@ async fn process(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
     } else {
         use sqlx::Acquire;
         let mut attempt = tx.begin().await.map_err(db)?;
-        if invite(&mut attempt, state, mailer, request).await.is_err() {
-            attempt.rollback().await.map_err(db)?;
-            sqlx::query("UPDATE company_signup_requests SET retry_at=statement_timestamp()+interval '5 minutes' WHERE id=$1")
-                .bind(&id).execute(&mut *tx).await.map_err(db)?;
+        let delivery = match invite(&mut attempt, state, request).await {
+            Ok(delivery) => delivery,
+            Err(_) => {
+                attempt.rollback().await.map_err(db)?;
+                sqlx::query("UPDATE company_signup_requests SET retry_at=statement_timestamp()+interval '5 minutes' WHERE id=$1")
+                    .bind(&id).execute(&mut *tx).await.map_err(db)?;
+                tx.commit().await.map_err(db)?;
+                tracing::warn!("Workspace creation deferred");
+                return Ok(true);
+            }
+        };
+        attempt.commit().await.map_err(db)?;
+        sqlx::query("DELETE FROM company_signup_requests WHERE id=$1")
+            .bind(&id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        tx.commit().await.map_err(db)?;
+        if delivery.send(state, mailer).await.is_err() {
             tracing::warn!("Workspace invitation deferred");
-        } else {
-            attempt.commit().await.map_err(db)?;
-            sqlx::query("DELETE FROM company_signup_requests WHERE id=$1")
-                .bind(&id)
-                .execute(&mut *tx)
-                .await
-                .map_err(db)?;
         }
+        return Ok(true);
     }
     tx.commit().await.map_err(db)?;
     Ok(true)

@@ -571,12 +571,28 @@ impl SignInThrottle {
         let window = Duration::from_secs(60);
         let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
         let bucket = state.platform.bump(canonical_ip(source), window, now);
+        if bucket.failures == 61 {
+            tracing::warn!(%source, attempts = bucket.failures, window_seconds = 60,
+                "Platform request limit reached");
+        }
         if bucket.failures > 60 {
             return Err(crate::access::ended::rate_limited_error(
                 bucket.remaining_seconds(window, now).unwrap_or(1),
             ));
         }
         Ok(())
+    }
+
+    /// One refusal warning per source window. The first 429 summarizes exhaustion
+    /// separately. Later refusals do not allocate another bucket or write to storage.
+    pub(crate) fn note_platform_refusal(&self, source: IpAddr) {
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(bucket) = state.platform.buckets.get_mut(&canonical_ip(source))
+            && !bucket.activity_recorded
+        {
+            bucket.activity_recorded = true;
+            tracing::warn!(%source, window_seconds=60,"Platform authentication refused");
+        }
     }
 
     pub fn admit_saml(
@@ -807,6 +823,11 @@ async fn persist_throttled_event(
     let window_seconds = i32::try_from(summary.window_seconds).unwrap_or(i32::MAX);
     let source = summary.source.to_string();
 
+    // A source burst spans companies. A claimed member on the last attempt cannot
+    // choose which company sees the shared address and attempt count.
+    if multi_workspace && summary.scope == ThrottleScope::Source {
+        return Ok(());
+    }
     if let Some(target) = &summary.target {
         let inserted = sqlx::query(
             "INSERT INTO access_events (

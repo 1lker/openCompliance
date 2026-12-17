@@ -40,6 +40,23 @@ If the response is lost, repeat the same request with the **original bearer toke
 
 For evidence uploads, custom rule results, record writes and change records, reuse the same `Idempotency-Key` and payload across a rotation to retrieve the original result.
 
+## List and select frameworks
+
+Use `GET /api/v1/frameworks` with `read_records` and program management access. The response lists shipped packs and the workspace's available custom editions in `frameworks`. Pass `nextBefore` as `?before=…` until it is null. Each entry has an `id`, `name`, `edition`, `origin` and `enabled` flag. Use the returned ID unchanged.
+
+For each enabled framework, `checks` counts pinned checks on applicable mapped controls by result (`passed`, `failed`, `insufficientEvidence`, `notReported`). A check counts once per control. The `coverage` counts distinguish requirements with an active control (`mapped`) from those without one (`noControl`). Disabled frameworks return zero counts. Disabling keeps mappings.
+
+Only an administrator who manages the program can grant `manage_frameworks` to a token or service account. This scope allows selection only. Grant `read_records` separately if the integration needs the list.
+
+```sh
+curl -X PUT "$BASE_URL/api/v1/frameworks/aicpa-soc2" \
+  -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" \
+  -H "Idempotency-Key: setup-soc2-1" -H "Content-Type: application/json" \
+  -d '{"enabled":true}'
+```
+
+The receipt is `{"id":"aicpa-soc2","enabled":true}`. SOC 2 appears once. Enabling includes Security and keeps optional categories already selected on Frameworks. Send `{"enabled":false}` with a new key to turn off the whole framework. Retry the same request with the original key within 30 days to recover its receipt without changing the selection again. Reusing a key for a different request returns `409`. Unknown and unavailable IDs return the same `404`. Activity identifies the framework and the token or service account on each change. An unchanged selection keeps its receipt without adding a change to Activity.
+
 ## Create and update records
 
 Choose a separate write scope for each register. None is selected by default. Issuing any of these scopes requires workspace administration and program management. Controls also require contribution to owned controls or wider access, and tasks require contribution to assigned work or wider access. The browser's permissions and record checks still apply to every write. Personal tokens depend on their creator's current access. Service accounts retain the permissions granted at creation.
@@ -141,11 +158,35 @@ An assistant connects in one of two ways:
 
 A client like ChatGPT reaches the server from its own cloud, so `APP_ORIGIN` has to be reachable from the internet over HTTPS.
 
+## Webhook subscriptions
+
+A workspace administrator can explicitly grant `manage_webhooks` to a new personal token or service account. It starts unchecked. The scope manages **all signed webhook destinations in that workspace**, including ones added in Settings. A holder can redirect an existing destination to another public HTTPS endpoint without rotating its signing secret. They can subscribe to notification categories that expose record titles, summaries, check names and member names even without `read_records`. Grant this scope only to integrations trusted to receive that information.
+
+| Request | Result |
+| --- | --- |
+| `GET /api/v1/webhooks` | 200 with an array of masked destinations, including their IDs, subscriptions, enabled state and health |
+| `POST /api/v1/webhooks` | 201 with `destination` and a one-time `signingSecret` |
+| `PUT /api/v1/webhooks/{id}` | 200 with the updated masked destination. Supply any of `name`, `url`, `enabled`, `events` and `recordEvents`. Each supplied array replaces that selection. Omitted fields stay unchanged. |
+| `DELETE /api/v1/webhooks/{id}` | 204. The delivery log retains past attempts. |
+
+For example, register a receiver for control revisions and policy publications. Secure the creation response immediately and keep it out of shell and CI logs.
+
+```sh
+curl --fail --silent --show-error -X POST "$APP_ORIGIN/api/v1/webhooks" \
+  -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Change feed","url":"https://hooks.example.org/changes","recordEvents":["control.updated","policy.published"]}'
+```
+
+Select at least one event across both arrays. See [record events and signature verification](notifications.md#record-events) for names and samples. The optional `events` array selects existing notification categories (`failed_checks`, `connector_health`, `assignments`, `approvals`, `due_reminders`, `auditor_follow_ups`, `engagement_access`, `work_digest`). Both arrays default to empty on creation.
+
+The server needs an encryption secret. Only public HTTPS targets are accepted. The server validates DNS on save and again for every delivery, pins the connection and refuses redirects. A response shows only a masked target hint. If the signing secret is lost, rotate it in Settings or replace the webhook. A token without the scope receives `403 scope_not_granted`. Missing IDs, other workspaces’ IDs and Slack or Teams IDs all give the same 404.
+
 ## Platform API
 
 A hosting operator can manage companies under `/api/platform/v1` in [multi mode](self-hosting.md#deployment-mode). On a single installation these paths return the same 404 as an unknown API path. Connect from your backend over HTTPS. Read the mounted platform key there and send it in the Authorization header with the Bearer scheme. Do not send a browser cookie or Origin header. Keep credentials and invitation responses out of request logs, URLs and browser storage.
 
-The guard accepts up to 60 calls per source address per minute on each server, counting refused attempts. Configure trusted proxies before relying on forwarded addresses. Missing or incorrect credentials return 401. A 429 includes Retry-After. The deployment database records calls in `platform_calls`. Workspace changes and refused operations on a known workspace also appear in Activity. Permanent removal erases that workspace's history, including its final Activity entry. The deployment log survives.
+The guard accepts up to 60 calls per source address per minute on each server, across all platform operations, counting both successes and refusals. Behind an untrusted proxy all requests share its budget. Configure trusted proxies before relying on forwarded addresses. Missing or incorrect credentials return 401. A 429 includes Retry-After. The deployment database records authorized calls in `platform_calls`. Authentication refusals and throttling are summarized in server logs per source and minute without database writes. Workspace changes and refused operations on a known workspace also appear in Activity. Permanent removal erases that workspace's history, including its final Activity entry. The deployment log survives.
 
 | Method and path under `/api/platform/v1` | Result |
 | --- | --- |
@@ -155,9 +196,13 @@ The guard accepts up to 60 calls per source address per minute on each server, c
 | `POST /workspaces/{id}/resume` | Restores sign-in and valid token use. People must sign in again. The waiting period resets. |
 | `POST /workspaces/{id}/service-accounts` | Issues the first service credential once with only `read_status` and `rotate_token`. The response includes `token` and `expiresAt`. Use the standard service account rotation route. |
 | `GET /signup-requests` | In approval mode, lists confirmed, unexpired applications with the applicant's name, company and email. |
-| `POST /signup-requests/{id}/approve` | Creates the company with a server-generated ID and emails its first administrator a single-use invitation. A delivery failure rolls back approval. |
+| `POST /signup-requests/{id}/approve` | Creates the company with a server-generated ID and emails its first administrator a single-use invitation. A 204 means delivery succeeded. A 202 means the workspace is committed and the invitation is queued for retry. |
 | `POST /signup-requests/{id}/reject` | Removes the application without creating a workspace or membership. |
 | `DELETE /workspaces/{id}` | Permanently removes the company after 30 continuous days of suspension. An active evidence legal hold or an incomplete wait returns 409. |
+
+**Suspension scope.** Suspension blocks new sign-ins, existing sessions, API tokens, Slack commands and task tracker sync. It does not take down a published Trust Center or block public forms, cookie consent, scheduled collection, webhook deliveries, notifications or digest email. Disable those channels separately when required. A pre-existing `default` workspace with members can also be suspended and deleted in multi mode.
+
+Approval commits the workspace before contacting the mail server. If delivery fails, the server retries after five minutes for up to 24 hours. Each retry replaces only the original unused credential and checks that the mailbox has not changed. Suspended companies are skipped. A deployment without the public registration routes has no source of applications.
 
 Send JSON when creating a workspace. Choose a unique lowercase ID using letters, digits, underscores or hyphens. The IDs `default`, `demo`, `approval-example` and retired IDs are reserved.
 
@@ -189,7 +234,7 @@ The two POST requests require the exact app Origin and a JSON body. Company and 
 Verification links expire in 15 minutes. Only a digest is stored, and opening the page does not consume the link. The recipient must explicitly confirm. New and known values follow the same public path and receive the same responses. A background worker checks for existing companies and contacts after verification. A duplicate cannot create another membership. A 202 response never guarantees a workspace or invitation.
 
 - In `approval`, a verified application waits up to seven days for the operator. Use the [platform API](#platform-api) to approve or reject it. Only approval creates a workspace, adds the administrator and sends the invitation.
-- In `open`, the server provisions the company and emails the invitation after verification. A failed invitation rolls back provisioning. The worker retries after five minutes for up to 24 hours.
+- In `open`, the server provisions the company and emails the invitation after verification. The server commits the workspace before sending the invitation. A delivery failure leaves the workspace intact and schedules a retry after five minutes for up to 24 hours.
 - Rejection removes the request. The worker clears expired requests, including unverified ones. A policy change cannot convert an approval request to automatic creation.
 
 Limits apply per server process. An address can read the policy 60 times per minute. In 15 minutes, a source IP can submit eight applications and try 20 confirmations. A mailbox can receive three verification emails. A domain can receive 20 requests and 20 confirmations in separate windows. A 429 response includes Retry-After. When using a reverse proxy, configure the trusted proxy addresses and enforce an aggregate limit at the edge for deployments with multiple API processes.

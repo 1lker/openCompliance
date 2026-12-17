@@ -4,8 +4,20 @@ CREATE TABLE workspace_lifecycle (
     suspended_at timestamptz
 );
 INSERT INTO workspace_lifecycle(workspace_id) SELECT id FROM workspaces;
+CREATE TABLE platform_deleted_workspaces (
+    id text PRIMARY KEY,
+    deleted_at timestamptz NOT NULL DEFAULT statement_timestamp(),
+    deleting_transaction xid8 NOT NULL DEFAULT pg_current_xact_id()
+);
+
 CREATE FUNCTION initialize_workspace_lifecycle() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
+    -- A concurrent INSERT can wait on the old workspace tuple and outlive the
+    -- snapshot in provision. Recheck after insertion, also for legacy seeders.
+    IF EXISTS (SELECT 1 FROM platform_deleted_workspaces WHERE id = NEW.id) THEN
+        RAISE EXCEPTION 'Workspace ID retired' USING ERRCODE = '23505',
+            CONSTRAINT = 'platform_retired_id';
+    END IF;
     INSERT INTO workspace_lifecycle(workspace_id) VALUES (NEW.id);
     RETURN NEW;
 END $$;
@@ -22,11 +34,18 @@ CREATE TABLE platform_calls (
     target text,
     status integer
 );
-CREATE TABLE platform_deleted_workspaces (
-    id text PRIMARY KEY,
-    deleted_at timestamptz NOT NULL DEFAULT statement_timestamp(),
-    deleting_transaction xid8 NOT NULL DEFAULT pg_current_xact_id()
+-- A delivery retry replaces only the unused credential originally queued here.
+-- The invitation itself is never stored in plaintext.
+CREATE TABLE platform_invitation_deliveries (
+    workspace_id text PRIMARY KEY,
+    member_id text NOT NULL,
+    email text NOT NULL,
+    digest bytea NOT NULL CHECK (octet_length(digest) = 32),
+    retry_at timestamptz NOT NULL DEFAULT statement_timestamp() + interval '5 minutes',
+    expires_at timestamptz NOT NULL DEFAULT statement_timestamp() + interval '24 hours',
+    FOREIGN KEY (workspace_id, member_id) REFERENCES workspace_members ON DELETE CASCADE
 );
+CREATE INDEX platform_invitation_due ON platform_invitation_deliveries(retry_at);
 
 CREATE TABLE company_signup_requests (
     id text PRIMARY KEY,
@@ -99,6 +118,10 @@ BEGIN
     IF EXISTS (SELECT 1 FROM evidence_legal_holds WHERE workspace_id = target_id AND released_at IS NULL)
         THEN RETURN false; END IF;
     INSERT INTO platform_deleted_workspaces(id) VALUES (target_id);
+    -- clear_custom_role writes Activity on member deletion. Clear the assignment
+    -- first, without changing role or presets, so no CTE ordering can emit a late FK.
+    UPDATE workspace_members SET custom_role_id = NULL
+        WHERE workspace_id = target_id AND custom_role_id IS NOT NULL;
     -- Consent history is keyed by site rather than workspace.
     DELETE FROM cookie_decisions WHERE site_key IN (SELECT site_key FROM cookie_sites WHERE workspace_id=target_id);
     DELETE FROM cookie_observations WHERE site_key IN (SELECT site_key FROM cookie_sites WHERE workspace_id=target_id);

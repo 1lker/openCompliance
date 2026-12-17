@@ -64,8 +64,15 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 240] {
+fn writers() -> [Writer; 241] {
     [
+        Writer {
+            name: "framework selection",
+            method: Method::PUT,
+            path: "/api/v1/frameworks/aicpa-soc2",
+            body: |_, _| json!({"enabled":true}),
+            event: Some("api_token_record_written"),
+        },
         Writer {
             name: "delegated record write",
             method: Method::POST,
@@ -2628,6 +2635,54 @@ fn template_writers() -> [Writer; 3] {
 #[ignore = "requires openssl and OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL for a database the test may switch to another sign-in mode"]
 async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode() {
     let pool = scratch_pool(POLICY_DATABASE).await;
+    {
+        use crate::api_tokens::tests::{Credentials, HOOKS, send, webhook_input, webhook_writer};
+        let (app, workspace, value) = webhook_writer(&pool).await;
+        let mut path = HOOKS.to_owned();
+        for method in [Method::POST, Method::PUT, Method::DELETE] {
+            // Hold the destination write after the token guard. Revocation must be blocked
+            // until this write finishes, even when the browser policy is unrelated.
+            let mut lock = pool.begin().await.unwrap();
+            sqlx::query("LOCK TABLE notification_destinations IN SHARE MODE")
+                .execute(&mut *lock)
+                .await
+                .unwrap();
+            let body = match method {
+                Method::POST => Some(webhook_input()),
+                Method::PUT => Some(json!({"enabled":false})),
+                _ => None,
+            };
+            let current = path.clone();
+            let request = send(&app, method, &current, Credentials::Token(&value), body);
+            tokio::pin!(request);
+            tokio::select! {
+                answer=&mut request=>panic!("writer escaped lock: {}",answer.status),
+                ()=async {
+                    tokio::time::timeout(std::time::Duration::from_secs(10),async {
+                        while !sqlx::query_scalar::<_,bool>("SELECT EXISTS (SELECT FROM pg_locks WHERE relation='notification_destinations'::regclass AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database()))").fetch_one(&mut *lock).await.unwrap(){
+                            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                        }
+                    }).await.unwrap();
+                }=>{}
+            }
+            let blocked =
+                sqlx::query("SELECT id FROM api_tokens WHERE workspace_id=$1 FOR UPDATE NOWAIT")
+                    .bind(&workspace)
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap_err();
+            assert_eq!(
+                blocked.as_database_error().unwrap().code().as_deref(),
+                Some("55P03")
+            );
+            lock.rollback().await.unwrap();
+            let result = request.await;
+            assert!(result.status.is_success());
+            if let Some(id) = result.body["destination"]["id"].as_str() {
+                path = format!("{HOOKS}/{id}");
+            }
+        }
+    }
     let base_router = router(&pool, None);
     let (api, source) = github_source().await;
     let mut failures = Vec::new();
@@ -2654,12 +2709,17 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             )
         };
 
-        let credential = if writer.path == "/api/v1/policies" {
+        let scope = match writer.path {
+            "/api/v1/policies" => Some("write_policies"),
+            "/api/v1/frameworks/aicpa-soc2" => Some("manage_frameworks"),
+            _ => None,
+        };
+        let credential = if let Some(scope) = scope {
             let token = open_compliance_core::api_tokens::mint().unwrap();
             sqlx::query("INSERT INTO api_tokens(workspace_id,public_id,secret_digest,name,scopes,
                 created_by_member_id,expires_at,request_id)
-                VALUES($1,$2,$3,'Policy writer',ARRAY['write_policies'],$4,now()+interval '1 day','policy-lock')")
-                .bind(&workspace).bind(&token.public_id).bind(&token.secret_digest).bind(&member)
+                VALUES($1,$2,$3,'Policy writer',ARRAY[$5::text],$4,now()+interval '1 day','policy-lock')")
+                .bind(&workspace).bind(&token.public_id).bind(&token.secret_digest).bind(&member).bind(scope)
                 .execute(&pool).await.unwrap();
             Some(token.value)
         } else {

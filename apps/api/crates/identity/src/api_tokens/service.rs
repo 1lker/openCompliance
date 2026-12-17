@@ -28,6 +28,7 @@ pub(super) async fn register(
                 }
                 Capability::ProgramManagement => {
                     has(Scope::ReadRecords)
+                        || has(Scope::ManageFrameworks)
                         || has(Scope::RecordChanges)
                         || has(Scope::WriteControls)
                         || has(Scope::WriteRisks)
@@ -37,7 +38,12 @@ pub(super) async fn register(
                         || has(Scope::ExportAuditHandoff)
                         || has(Scope::CreateEvidence)
                 }
-                Capability::WorkspaceAdministration | Capability::TestSettings => {
+                Capability::WorkspaceAdministration => {
+                    has(Scope::ManageWebhooks)
+                        || has(Scope::RunConnectorCheck)
+                        || has(Scope::ReadRecords)
+                }
+                Capability::TestSettings => {
                     has(Scope::RunConnectorCheck) || has(Scope::ReadRecords)
                 }
                 Capability::Approval => has(Scope::ReadRecords),
