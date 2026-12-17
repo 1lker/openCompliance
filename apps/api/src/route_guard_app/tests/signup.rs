@@ -285,15 +285,18 @@ pub(super) async fn exercise(pool: &PgPool) {
         .unwrap();
     sqlx::query(
         "INSERT INTO workspace_members(workspace_id,member_id,role,presets) VALUES
-        ($1,'unclaimed','operator','{administrator}'),($1,'consultant','operator','{contributor}')",
+        ($1,'unclaimed','operator','{administrator}'),($1,'consultant','operator','{contributor}'),
+        ($1,'planted','operator','{administrator}')",
     )
     .bind(&workspace)
     .execute(pool)
     .await
     .unwrap();
-    sqlx::query("UPDATE workspace_members SET first_signed_in_at=now() WHERE workspace_id=$1 AND member_id='consultant'")
+    sqlx::query("UPDATE workspace_members SET first_signed_in_at=now() WHERE workspace_id=$1 AND member_id IN ('consultant','planted')")
         .bind(&workspace).execute(pool).await.unwrap();
-    for member in ["unclaimed", "consultant"] {
+    // "planted" is an address an administrator added to their own directory and signed in
+    // as. The directory is theirs to write, so it must not keep the owner from registering.
+    for member in ["unclaimed", "consultant", "planted"] {
         let target = format!("{member}@example.net");
         sqlx::query("INSERT INTO workspace_member_profiles(workspace_id,member_id,contact_email) VALUES ($1,$2,$3)")
             .bind(&workspace).bind(member).bind(&target).execute(pool).await.unwrap();

@@ -22,3 +22,9 @@ CREATE INDEX signup_admin_contact ON workspace_member_profiles(lower(btrim(conta
 -- One anonymous timestamp per reserved send, shared across API processes and restarts.
 CREATE TABLE signup_confirmation_mail (reserved_at timestamptz NOT NULL DEFAULT statement_timestamp());
 CREATE INDEX signup_confirmation_mail_window ON signup_confirmation_mail(reserved_at);
+
+-- The mailbox a company registered with, and the administrator invited there. Written once
+-- when a confirmed request creates the workspace. Any administrator can edit the member
+-- directory, so only this address may withhold a later registration.
+ALTER TABLE workspaces ADD COLUMN signup_email text, ADD COLUMN signup_member_id text;
+CREATE INDEX workspace_signup_mailbox ON workspaces(lower(signup_email)) WHERE signup_email IS NOT NULL;

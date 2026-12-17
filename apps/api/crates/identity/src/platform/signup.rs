@@ -14,12 +14,33 @@ use open_compliance_core::{
 };
 use serde::{Deserialize, Serialize};
 use sqlx::PgConnection;
-use std::time::Duration;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use utoipa::ToSchema;
 
 const MAIL_WINDOW_SECONDS: i32 = 60 * 60;
 const WORK_BATCH: usize = 16;
 const CONFIRMATION_MINUTES: i32 = 15;
+
+/// Tell the operator that registrations are being turned away, at most once a minute so
+/// a flood cannot fill the log. The line names no applicant.
+fn warn_limit_reached(limit: u32) {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let last = LAST.load(Ordering::Relaxed);
+    if now >= last.saturating_add(60)
+        && LAST
+            .compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok()
+    {
+        tracing::warn!(
+            limit_per_hour = limit,
+            "Registration confirmation email limit reached. New registrations are refused until earlier sends leave the one-hour window"
+        );
+    }
+}
 
 /// Serialize quota reservations, not delivery. A failed transaction releases its
 /// reservation. SMTP failures count against the budget to bound outbound attempts.
@@ -48,6 +69,7 @@ async fn reserve_confirmation(conn: &mut PgConnection, limit: u32) -> Result<(),
     .await
     .map_err(db)?;
     if let Some(seconds) = wait {
+        warn_limit_reached(limit);
         return Err(access::ended::rate_limited_error(seconds as u64));
     }
     sqlx::query("INSERT INTO signup_confirmation_mail DEFAULT VALUES")
@@ -190,7 +212,16 @@ pub async fn confirm(
 
 // Use the confirmed address exactly, including any plus tag. Throttle aliases
 // are not evidence that two registration addresses belong to the same person.
-async fn duplicate(conn: &mut PgConnection, request: &CompanyRequest) -> Result<bool, AppError> {
+//
+// Only an address this deployment itself verified can withhold a workspace: the
+// address a redeemed registration invitation was mailed to, kept on the workspace,
+// or another confirmed request. Any workspace administrator can write the member
+// directory, so a match there (`advisory`) only informs the operator's decision.
+async fn duplicate(
+    conn: &mut PgConnection,
+    request: &CompanyRequest,
+    advisory: bool,
+) -> Result<bool, AppError> {
     sqlx::query("SELECT pg_advisory_xact_lock(133701,hashtext(lower($1)))")
         .bind(&request.email)
         .execute(&mut *conn)
@@ -198,20 +229,28 @@ async fn duplicate(conn: &mut PgConnection, request: &CompanyRequest) -> Result<
         .map_err(db)?;
     sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
         "SELECT EXISTS (
+            SELECT 1 FROM workspaces w
+            JOIN workspace_lifecycle l ON l.workspace_id=w.id
+            JOIN workspace_members m ON m.workspace_id=w.id AND m.member_id=w.signup_member_id
+            JOIN workspace_member_profiles p USING (workspace_id,member_id)
+            WHERE lower(w.signup_email)=lower($1) AND l.suspended_at IS NULL
+              AND p.deactivated_at IS NULL AND m.first_signed_in_at IS NOT NULL
+        ) OR EXISTS (
+            SELECT 1 FROM company_signup_requests WHERE lower(email)=lower($1)
+              AND id<>$2 AND confirmed_at IS NOT NULL AND expires_at>statement_timestamp()
+        ) OR ($3 AND EXISTS (
             SELECT 1 FROM workspace_member_profiles p
             JOIN workspace_members m USING (workspace_id,member_id)
             JOIN workspace_lifecycle l USING (workspace_id)
             WHERE lower(btrim(p.contact_email))=lower($1)
               AND p.deactivated_at IS NULL AND l.suspended_at IS NULL
               AND m.first_signed_in_at IS NOT NULL AND {}
-        ) OR EXISTS (
-            SELECT 1 FROM company_signup_requests WHERE lower(email)=lower($1)
-              AND id<>$2 AND confirmed_at IS NOT NULL AND expires_at>statement_timestamp()
-        )",
+        ))",
         ADMINISTER.member_sql("m")
     )))
     .bind(&request.email)
     .bind(&request.id)
+    .bind(advisory)
     .fetch_one(conn)
     .await
     .map_err(db)
@@ -224,7 +263,7 @@ async fn notify_duplicate(
     mailer: &Mailer,
     request: &CompanyRequest,
 ) -> Result<(), AppError> {
-    let body = "We received your verified registration. This address already has a pending request or administers an existing workspace. No new workspace was created. Check your earlier email or contact the hosting operator for help.";
+    let body = "We received your verified registration. This address already has a pending request or registered an existing workspace. No new workspace was created. Check your earlier email or contact the hosting operator for help.";
     if mailer
         .send(
             &request.email,
@@ -262,7 +301,8 @@ async fn process(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
         return Ok(false);
     };
     let id = request.id.clone();
-    let repeated = request.possible_duplicate || duplicate(&mut tx, &request).await?;
+    let repeated = request.possible_duplicate
+        || duplicate(&mut tx, &request, state.access.signup_approval).await?;
     if state.access.signup_approval {
         sqlx::query(
             "UPDATE company_signup_requests SET confirmed_at=verified_at,confirmation_digest=NULL,

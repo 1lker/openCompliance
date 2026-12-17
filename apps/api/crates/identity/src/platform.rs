@@ -442,6 +442,14 @@ async fn invite(
         },
     )
     .await?;
+    // Written once, here: later directory edits never change who registered the company.
+    sqlx::query("UPDATE workspaces SET signup_email=$2,signup_member_id=$3 WHERE id=$1")
+        .bind(&invitation.id)
+        .bind(&email)
+        .bind(&member)
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
     delivery::Delivery::enqueue(conn, invitation, &member, email, digest).await
 }
 
