@@ -54624,8 +54624,27 @@
           "platform"
         ],
         "operationId": "listCompanyRequests",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Cursor from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
+            "headers": {
+              "X-Next-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Cursor for the next page, omitted on the last page"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -54636,6 +54655,9 @@
                 }
               }
             }
+          },
+          "400": {
+            "description": "Invalid cursor"
           },
           "401": {
             "description": "A platform key is required",
@@ -105817,6 +105839,7 @@
           "company",
           "administrator",
           "email",
+          "possibleDuplicate",
           "expiresAt"
         ],
         "properties": {
@@ -105825,6 +105848,13 @@
           },
           "company": {
             "type": "string"
+          },
+          "confirmedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "email": {
             "type": "string"
@@ -105835,6 +105865,10 @@
           },
           "id": {
             "type": "string"
+          },
+          "possibleDuplicate": {
+            "type": "boolean",
+            "description": "Another pending request or a signed-in administrator uses this address."
           }
         }
       },

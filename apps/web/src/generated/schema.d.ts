@@ -17885,10 +17885,14 @@ export interface components {
         CompanyRequest: {
             administrator: string;
             company: string;
+            /** Format: date-time */
+            confirmedAt?: string | null;
             email: string;
             /** Format: date-time */
             expiresAt: string;
             id: string;
+            /** @description Another pending request or a signed-in administrator uses this address. */
+            possibleDuplicate: boolean;
         };
         CompanySignup: {
             company: string;
@@ -87492,7 +87496,10 @@ export interface operations {
     };
     listCompanyRequests: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Cursor from the preceding page */
+                after?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -87501,11 +87508,20 @@ export interface operations {
         responses: {
             200: {
                 headers: {
+                    /** @description Cursor for the next page, omitted on the last page */
+                    "X-Next-After"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["CompanyRequest"][];
                 };
+            };
+            /** @description Invalid cursor */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description A platform key is required */
             401: {
