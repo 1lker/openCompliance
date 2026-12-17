@@ -136,9 +136,10 @@ export async function readWorkspaceLogoData(signal: AbortSignal): Promise<string
   return `data:${mediaType};base64,${btoa(binary)}`;
 }
 
-export function workspaceBrandQuery(access: WorkspaceAccess) {
+export function workspaceBrandQuery(access: WorkspaceAccess | undefined) {
   return queryOptions({
-    queryKey: workspaceBrandKeys.read(access),
+    queryKey: access ? workspaceBrandKeys.read(access) : ["workspace-brand", "signed-out"] as const,
+    enabled: Boolean(access && access.workspaceId !== "demo"),
     queryFn: ({ signal }) => readWorkspaceBrand(withRequestTimeout(signal)),
   });
 }

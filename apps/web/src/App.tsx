@@ -462,10 +462,7 @@ function WorkspaceAppearance({ appearanceMenu, theme, mode }: {
   mode: ReturnType<typeof useAppearance>["appearance"]["mode"];
 }) {
   const { access } = useWorkspaceRoute();
-  const brand = useQuery({
-    ...(access ? workspaceBrandQuery(access) : { queryKey: ["workspace-brand", "signed-out"] as const }),
-    enabled: Boolean(access && access.workspaceId !== "demo"),
-  });
+  const brand = useQuery(workspaceBrandQuery(access));
   const current = access && access.workspaceId !== "demo" ? brand.data : undefined;
   return (
     <Theme theme={workspaceTheme(current?.brandAccent) ?? theme} mode={mode}>
