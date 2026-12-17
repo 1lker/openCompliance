@@ -35,6 +35,9 @@ import { ReadinessFigure, readinessWords } from "./Readiness";
 import { packAttributions } from "./packAttributions";
 import { previewGapsQuery } from "./queries";
 import type { PackSummary, Requirement } from "./transport";
+import { RequirementOutline } from "../ui/layout/RequirementOutline";
+
+const protoVariant = () => localStorage.getItem("ocOutline") ?? "tree";
 
 function buildPreviewTreeItems(requirements: readonly Requirement[], query: string): {
   items: TreeListItemData[];
@@ -72,10 +75,12 @@ function buildPreviewTreeItems(requirements: readonly Requirement[], query: stri
     siblings.push(item);
     children.set(item.parent ?? null, siblings);
   }
-  const toNode = (item: Requirement): TreeListItemData => {
+  const toNode = (item: Requirement): TreeListItemData & { code: string; title: string } => {
     const nested = children.get(item.identifier);
     return {
       id: item.identifier,
+      code: item.identifier,
+      title: item.title,
       label: <Text><RequirementCode>{item.identifier}</RequirementCode> {item.title}</Text>,
       isExpanded: true,
       ...(nested ? { children: nested.map(toNode) } : {}),
@@ -217,7 +222,9 @@ export function InactivePackPreviewBody({
                 actions={<Button label={t("clearSearch")} variant="secondary" onClick={() => setQuery("")} />}
               />
             ) : (
-              <TreeList items={items} aria-label={t("recordRequirementsPreview", { value: packListName(pack) })} />
+              protoVariant() === "tree"
+                ? <TreeList items={items} aria-label={t("recordRequirementsPreview", { value: packListName(pack) })} />
+                : <RequirementOutline items={items as never} variant={protoVariant() as never} isFiltered={Boolean(query.trim())} aria-label={t("recordRequirementsPreview", { value: packListName(pack) })} />
             )}
           </ContentStack>
         )}

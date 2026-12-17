@@ -12,6 +12,7 @@ import { pixel } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { TreeList, type TreeListItemData } from "@astryxdesign/core/TreeList";
+import { RequirementOutline } from "../ui/layout/RequirementOutline";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -189,7 +190,7 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
     siblings.push(requirement);
     children.set(requirement.parent ?? null, siblings);
   }
-  const node = (requirement: Requirement): TreeListItemData => {
+  const node = (requirement: Requirement): TreeListItemData & Record<string, unknown> => {
     const nested = children.get(requirement.identifier);
     const controlCount = requirement.controls.length;
     const controlCountLabel = translate("controlCount", { count: controlCount, value: formatInlineCount(controlCount) });
@@ -211,6 +212,10 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
           : undefined;
     return {
       id: requirement.identifier,
+      code: requirement.identifier,
+      title: requirement.title,
+      status,
+      onOpen: () => open(requirement.identifier),
       label: status ? (
         <TightStack>
           <Text><RequirementCode>{requirement.identifier}</RequirementCode> {requirement.title}</Text>
@@ -796,7 +801,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           />
         ))}
       </FilterBar>
-      {tree.length ? <TreeList items={tree} aria-label={t("requirements")} />
+      {tree.length ? ((localStorage.getItem("ocOutline") ?? "tree") === "tree" ? <TreeList items={tree} aria-label={t("requirements")} /> : <RequirementOutline items={tree as never} variant={localStorage.getItem("ocOutline") as never} isFiltered={shown !== total} aria-label={t("requirements")} />)
         : <EmptyState title={t("noRequirementsMatch")} headingLevel={3}
           description={t("changeOrClearTheSearchAndFiltersToText")}
           actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />} />}
