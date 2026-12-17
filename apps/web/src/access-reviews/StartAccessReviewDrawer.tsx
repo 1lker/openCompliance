@@ -24,6 +24,8 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { ContentStack, InlineRow, TightStack, Tile } from "../ui/layout";
+import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
+import { CoverageText } from "../ui/status/CoverageText";
 import { Mark } from "../ui/marks/Mark";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
@@ -119,8 +121,8 @@ export default function StartAccessReviewDrawer({
     const next: Partial<Record<Field, string>> = {};
     if (!isValidText(system, TITLE_MAX) || system.includes("\n")) next.system = t("nameRequired");
     if (source === "connected" && !selected.length) next.accounts = t("systemRequired");
-    if (source === "connected" && selected.some((id) => !inventory.data?.includes(id))) {
-      setProviders(selected.filter((id) => inventory.data?.includes(id)));
+    if (source === "connected" && selected.some((id) => !inventory.data?.some((item) => item.provider === id))) {
+      setProviders(selected.filter((id) => inventory.data?.some((item) => item.provider === id)));
       setFailed([]);
       next.accounts = t("connectionChanged");
     }
@@ -268,10 +270,19 @@ export default function StartAccessReviewDrawer({
           status={status("accounts")}
           onChange={(ids) => { setProviders(ids); setFailed([]); setError(""); setProblems({}); }}
         >
-          {systems.filter((id) => inventory.isPending || inventory.data?.includes(id)).map((id) => (
-            <CheckboxListItem key={id} value={id} aria-label={systemLabel(id)} isLoading={inventory.isPending}
+          {inventory.isPending && systems.map((id) => (
+            <CheckboxListItem key={id} value={id} label={systemLabel(id)} isLoading />
+          ))}
+          {inventory.data?.map(({ provider: id, health, coverage }) => (
+            <CheckboxListItem key={id} value={id} aria-label={systemLabel(id)}
               label={<Mark kind="connector" id={id} inline>{systemLabel(id)}</Mark>}
-              description={failed.includes(id) ? t("accountsFailed") : undefined} />
+              description={(
+                <InlineRow>
+                  <ConnectorHealthText state={health === "healthy" ? "verified" : health === "unchecked" ? "configured" : health === "disconnected" ? "not_configured" : health} size="supporting" />
+                  <CoverageText coverage={coverage === "complete" ? "collected" : coverage === "incomplete" ? "partly_collected" : "not_started"} />
+                  {failed.includes(id) && <Text type="supporting">{t("accountsFailed")}</Text>}
+                </InlineRow>
+              )} />
           ))}
         </CheckboxList>
       )}

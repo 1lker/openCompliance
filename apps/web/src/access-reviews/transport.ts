@@ -1,3 +1,4 @@
+import { INVENTORY_PROVIDERS, type Connector } from "../connectors/transport";
 import type { WorkspaceAccess } from "../api";
 import { isControlDate, requestControlPayload } from "../controls/transport";
 import type { components } from "../generated/schema";
@@ -93,10 +94,19 @@ function decodeDetail(payload: Record<string, unknown>): AccessReviewDetail {
   return { review, accounts, canDecide, canSignOff };
 }
 
-export async function availableSystems(access: WorkspaceAccess, signal: AbortSignal): Promise<string[]> {
-  const { providers } = await requestControlPayload(`${reviewsPath}/sources`, access, { signal });
-  if (!Array.isArray(providers) || !providers.every(isNonBlankString)) throw new Error("Invalid account sources");
-  return providers;
+type System = Pick<Connector, "provider" | "health"> & { coverage: Connector["lastRunCoverage"] };
+
+function isSystem(value: unknown): value is System {
+  return isRecord(value) && isOneOf(INVENTORY_PROVIDERS, value.provider)
+    && isOneOf(["healthy", "unchecked", "degraded", "failing"], value.health)
+    && (value.coverage === null || value.coverage === "complete" || value.coverage === "incomplete");
+}
+
+export async function availableSystems(access: WorkspaceAccess, signal: AbortSignal): Promise<System[]> {
+  const { systems } = await requestControlPayload(`${reviewsPath}/sources`, access, { signal });
+  if (!Array.isArray(systems) || !systems.every(isSystem)
+    || new Set(systems.map((item) => item.provider)).size !== systems.length) throw new Error("Invalid account sources");
+  return systems;
 }
 
 export async function listAccessReviews(access: WorkspaceAccess, status: AccessReviewStatus, before: string | null,

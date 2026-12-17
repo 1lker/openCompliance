@@ -72,7 +72,7 @@
   "connectHint": "Connect Google Workspace, Okta, Microsoft Entra ID, GitHub or AWS to capture access when the review starts.",
   "setup": "Set up a connector",
   "connected": "Connected systems",
-  "systemsHint": "Choose one or more systems. Access is captured when the review starts.",
+  "systemsHint": "Select one or more systems. The last collection is shown for each. Only complete account lists can be used to start a review.",
   "accountsFailed": "Could not read accounts",
   "importMethod": "Import method",
   "upload": "Upload CSV",
