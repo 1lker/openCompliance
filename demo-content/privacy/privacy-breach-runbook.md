@@ -8,7 +8,7 @@ author: Open Compliance
 **Status:** Synthetic example
 
 **Owner:** Caner  
-**Reviewed:** 2026-11-25  
+**Reviewed:** 2026-11-28  
 **Use:** Suspected loss, exposure or alteration of personal data.
 
 ## 1. Contain and record
