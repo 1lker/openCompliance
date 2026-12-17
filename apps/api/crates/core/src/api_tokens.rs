@@ -87,10 +87,11 @@ pub enum Scope {
     WriteVendors,
     WriteTasks,
     EmbedSignIn,
+    ManageWebhooks,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 19] = [
+pub const SCOPES: [Scope; 20] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
@@ -110,6 +111,7 @@ pub const SCOPES: [Scope; 19] = [
     Scope::WriteVendors,
     Scope::WriteTasks,
     Scope::EmbedSignIn,
+    Scope::ManageWebhooks,
 ];
 
 impl Scope {
@@ -136,7 +138,8 @@ impl Scope {
             | Self::RunConnectorCheck
             | Self::Scim
             | Self::EmbedSignIn
-            | Self::RotateToken => route_guard::ADMINISTER.admits(member),
+            | Self::RotateToken
+            | Self::ManageWebhooks => route_guard::ADMINISTER.admits(member),
             Self::ReadStatus | Self::PushResults | Self::UploadEvidence => true,
             Self::AiAssistant | Self::AiAssistantWrite => false,
         }
@@ -151,6 +154,7 @@ impl Scope {
             Self::WriteVendors => "write_vendors",
             Self::WriteTasks => "write_tasks",
             Self::EmbedSignIn => "embed_sign_in",
+            Self::ManageWebhooks => "manage_webhooks",
             Self::Scim => "scim",
             Self::RotateToken => "rotate_token",
             Self::ReadStatus => "read_status",

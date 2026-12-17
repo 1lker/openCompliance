@@ -699,7 +699,7 @@ export default function PolicyLibrary({
       label: id === "all" ? t("policies.all") : t("policies.required"),
       href: hrefForViewSearch(policyListSearch(activeQuery, id, 1, facets)),
     })) : []),
-    // The people policies apply to, with their trainings: People shares the Policies rail item.
+    // The people policies apply to, with their trainings: People has its own sidebar item, and this tab still leads there.
     ...(canManagePolicies && canOpenPeople ? [{ id: "people", label: t("policies.people"), href: workspaceHref("people") }] : []),
   ];
   const viewsRow = viewTabs.length > 0 || viewEnd ? (

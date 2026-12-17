@@ -1,5 +1,6 @@
 delete /api/v1/scim/v2/{workspace}/Groups/{id} delete_group scim
 delete /api/v1/scim/v2/{workspace}/Users/{id} delete_user scim
+delete /api/v1/webhooks/{id} deleteWebhook manage_webhooks
 get /api/v1/frameworks listTokenFrameworks read_records
 get /api/v1/records readTokenRecords read_records
 get /api/v1/scim/v2/{workspace}/Groups list_groups scim
@@ -7,6 +8,7 @@ get /api/v1/scim/v2/{workspace}/Groups/{id} read_group scim
 get /api/v1/scim/v2/{workspace}/Users list_users scim
 get /api/v1/scim/v2/{workspace}/Users/{id} read_user scim
 get /api/v1/status getWorkspaceStatus read_status
+get /api/v1/webhooks listWebhooks manage_webhooks
 patch /api/v1/scim/v2/{workspace}/Groups/{id} patch_group scim
 patch /api/v1/scim/v2/{workspace}/Users/{id} patch_user scim
 post /api/v1/audit-handoffs exportTokenHandoff export_audit_handoff
@@ -36,6 +38,7 @@ post /api/v1/vendors createTokenVendor write_vendors
 post /api/v1/vendors/{id}/offboarding offboardingTokenVendor write_vendors
 post /api/v1/vendors/{id}/reopen reopenTokenVendor write_vendors
 post /api/v1/vendors/{id}/use useTokenVendor write_vendors
+post /api/v1/webhooks createWebhook manage_webhooks
 put /api/v1/controls/{id} updateTokenControl write_controls
 put /api/v1/frameworks/{id} setTokenFramework manage_frameworks
 put /api/v1/policies/{id} updateTokenPolicy write_policies
@@ -44,3 +47,4 @@ put /api/v1/scim/v2/{workspace}/Groups/{id} replace_group scim
 put /api/v1/scim/v2/{workspace}/Users/{id} replace_user scim
 put /api/v1/tasks/{id} updateTokenTask write_tasks
 put /api/v1/vendors/{id} updateTokenVendor write_vendors
+put /api/v1/webhooks/{id} updateWebhook manage_webhooks

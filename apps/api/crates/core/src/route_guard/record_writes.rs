@@ -242,7 +242,19 @@ impl Call {
             Scope::WritePolicies => "policy",
             Scope::WriteVendors => "vendor",
             Scope::WriteTasks => "task",
-            _ => return Err(errors::invalid()),
+            Scope::ManageWebhooks
+            | Scope::ReadStatus
+            | Scope::PushResults
+            | Scope::UploadEvidence
+            | Scope::RecordChanges
+            | Scope::ReadRecords
+            | Scope::CreateEvidence
+            | Scope::RunConnectorCheck
+            | Scope::ExportAuditHandoff
+            | Scope::AiAssistant
+            | Scope::AiAssistantWrite
+            | Scope::Scim
+            | Scope::RotateToken => return Err(errors::invalid()),
         };
         let write = Arc::new(Write {
             token,

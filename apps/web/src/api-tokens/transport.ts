@@ -96,6 +96,10 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
     get label() { return translate("writeTasks"); },
     get description() { return translate("writeTasksHint"); },
   },
+  manage_webhooks: {
+    get label() { return translate("manageWebhooks"); },
+    get description() { return translate("manageWebhooksHint"); },
+  },
   ai_assistant: {
     get label() { return translate("aiAssistant"); },
     get description() { return translate("assistantHint"); },
