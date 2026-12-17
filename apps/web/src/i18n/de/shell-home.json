@@ -239,7 +239,7 @@
     "exampleWorkspaceReadOnly": "Beispielarbeitsbereich, schreibgeschützt",
     "signOutError": "Abmeldung fehlgeschlagen. Versuchen Sie es erneut.",
     "failedRole": "Rollenwechsel fehlgeschlagen. Versuchen Sie es erneut.",
-    "readOnly": "Diese öffentliche Demo ist schreibgeschützt. Änderungen werden nicht gespeichert. Installieren Sie Open Compliance, um Änderungen auszuprobieren.",
+    "readOnly": "Demo ohne Schreibzugriff: Open Compliance installieren, um zu speichern.",
     "back": "Zurück zu {{label}}",
     "previous": "Zurück zur vorherigen Ansicht",
     "location": "Seitenposition",

@@ -306,10 +306,10 @@
   font-weight: var(--font-weight-medium);
 }
 
-/* A count inside the current tab takes the tab's ink at 70 %. */
+/* A count inside the current tab takes the tab's ink at 85 % (5.2:1 on the current fill; 70 % read at 3.7:1). */
 .oc-page-tabs .astryx-tab[data-selected="selected"] .astryx-text {
   color: inherit;
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 /* The strip's scroll arrow sits on a solid surface, so a tab under it never shows through. */
@@ -559,9 +559,12 @@
   --oc-row-inset: 0px;
 }
 
-/* The list lets the row fill reach past its edges. */
-ul.oc-rows:has(> .oc-list-row-item),
-ol.oc-rows:has(> .oc-list-row-item) {
+/*
+ * The list lets the row fill reach past its edges, and a link that starts on the list's edge keep its whole focus ring
+ * (Astryx's List clips the inline axis, which cut the ring's start side on every connector's Tests list).
+ */
+ul.oc-rows,
+ol.oc-rows {
   overflow-x: visible;
 }
 

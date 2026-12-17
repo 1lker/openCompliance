@@ -239,7 +239,7 @@
     "exampleWorkspaceReadOnly": "Espace de démonstration en lecture seule",
     "signOutError": "Impossible de se déconnecter. Réessayez.",
     "failedRole": "Impossible de changer de rôle. Réessayez.",
-    "readOnly": "Cette démo publique est en lecture seule, donc les modifications ne sont pas enregistrées. Installez Open Compliance pour les essayer.",
+    "readOnly": "Démo en lecture seule : installez Open Compliance pour enregistrer.",
     "back": "Retour à {{label}}",
     "previous": "Retour à l’emplacement précédent",
     "location": "Emplacement de la page",

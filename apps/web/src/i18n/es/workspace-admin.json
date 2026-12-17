@@ -637,7 +637,7 @@
     "access": "Acceso",
     "started": "Ejecución iniciada",
     "running": "Ya hay una ejecución en curso",
-    "paused": "La recopilación está en pausa hasta que un administrador confirme esta instalación restaurada.",
+    "paused": "Recopilación en pausa hasta que un administrador confirme la restauración.",
     "saved": "Programación guardada",
     "disabled": "Programación desactivada",
     "interval": "Introduzca una cantidad entera de horas de 1 a 168.",

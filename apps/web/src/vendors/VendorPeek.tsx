@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "./labels";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent } from "react";
@@ -25,6 +24,7 @@ import type { Loaded } from "./useVendors";
 import type { VendorTask } from "./VendorDrawers";
 import { CertificateText, ReviewDue, VendorStatusText } from "./VendorFacts";
 import { awaitsFirstReview, primaryLabel, primaryTask, vendorMenuItems } from "./VendorRecord";
+import { PeekNotFound } from "../ui/states";
 
 /**
  * Side peek over the Vendors register (DESIGN.md 1.2 & 1.3): shows the vendor's lifecycle state,
@@ -126,12 +126,7 @@ export function VendorPeek({
       footer={footer}
     >
       {missing ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("vendorNotFound")}
-          description={t("missingHint")}
-        />
+        <PeekNotFound title={t("vendorNotFound")} description={t("missingHint")} />
       ) : !vendor && state.status === "failed" ? (
         <PageFailure
           kind="load"

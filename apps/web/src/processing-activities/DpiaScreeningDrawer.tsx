@@ -1,6 +1,5 @@
 import { Banner } from "@astryxdesign/core/Banner";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
@@ -37,6 +36,7 @@ import {
   type ProcessingActivity,
 } from "./types";
 import { TextLink } from "../ui/layout/TextLink";
+import { PeekNotFound } from "../ui/states";
 
 type ScreeningField = "outcome" | "reason" | "approverMemberId";
 type ScreeningErrors = Partial<Record<ScreeningField, string>>;
@@ -373,12 +373,7 @@ export function DpiaScreeningDrawer({
     >
       {!detailReady ? (
         detailQuery.notFound ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title={t("processing.notFound")}
-            description={t("processing.notFoundHint")}
-          />
+          <PeekNotFound title={t("processing.notFound")} description={t("processing.notFoundHint")} />
         ) : detailQuery.isError ? (
           <PageFailure
             kind="load"

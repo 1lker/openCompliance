@@ -1,7 +1,6 @@
 import { formatCount } from "../ui/format";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import type { MouseEvent } from "react";
@@ -21,6 +20,7 @@ import { StatementDecision, StatementEntryMeta } from "./StatementControlList";
 import StatementExportAction from "./StatementExportAction";
 import type { Statement, StatementEntry } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { PeekNotFound } from "../ui/states";
 
 function isPlainLeftClick(event: MouseEvent) {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
@@ -110,12 +110,7 @@ export default function StatementPeek({
       ) : undefined}
     >
       {detail.notFound ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("statementNotFound")}
-          description={t("itMayNotExistInThisWorkspaceOr")}
-        />
+        <PeekNotFound title={t("statementNotFound")} description={t("itMayNotExistInThisWorkspaceOr")} />
       ) : detail.unavailable ? (
         <PageFailure
           kind="denied"
