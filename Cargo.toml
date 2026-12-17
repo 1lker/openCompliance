@@ -11,6 +11,7 @@ publish = false
 # One version and one feature set per dependency for every workspace member. A member
 # names a dependency with `workspace = true` and may only add features.
 [workspace.dependencies]
+aws-lc-rs = "1.20"
 nornir-auth-saml = { version = "0.1.4", features = ["sp"] }
 roxmltree = "0.20"
 axum = "0.8"

@@ -5,6 +5,7 @@
 
 use std::io;
 
+use aws_lc_rs::signature::{KeyPair as _, ML_DSA_65_SIGNING, PqdsaKeyPair};
 use ring::{
     aead::{AES_256_GCM, Aad, LessSafeKey, NONCE_LEN, Nonce, UnboundKey},
     digest::SHA256_OUTPUT_LEN,
@@ -22,6 +23,9 @@ use crate::{
 
 /// The setting naming the file that holds the server encryption secret.
 pub(crate) const SETTING: &str = "OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE";
+
+/// The size of a raw ML-DSA-65 public key (FIPS 204).
+const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1952;
 
 /// What a derived key protects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +127,17 @@ impl HmacPurpose {
     }
 }
 
+/// Whether `pkcs8` is the private half of `public_key`. A workspace signs with an Ed25519 and an
+/// ML-DSA-65 key; the length of the public key says which one this is.
+fn signing_key_matches(pkcs8: &[u8], public_key: &[u8]) -> bool {
+    if public_key.len() == ML_DSA_65_PUBLIC_KEY_LEN {
+        PqdsaKeyPair::from_pkcs8(&ML_DSA_65_SIGNING, pkcs8)
+            .is_ok_and(|pair| pair.public_key().as_ref() == public_key)
+    } else {
+        Ed25519KeyPair::from_pkcs8(pkcs8).is_ok_and(|pair| pair.public_key().as_ref() == public_key)
+    }
+}
+
 /// The extracted secret. Its bytes never leave this value.
 pub struct EncryptionSecret(Prk);
 
@@ -172,10 +187,9 @@ impl EncryptionSecret {
         let key = self.key(purpose);
         open(&key, aad, sealed, |plain| match purpose {
             Purpose::HandoffSigningKey => {
-                let pair = Ed25519KeyPair::from_pkcs8(plain).ok()?;
                 let split = aad.iter().position(|byte| *byte == 0)?;
                 let public_key = &aad[split + 1..];
-                (pair.public_key().as_ref() == public_key).then_some(())
+                signing_key_matches(plain, public_key).then_some(())
             }
             Purpose::GoogleRefreshToken
             | Purpose::SlackUserToken
