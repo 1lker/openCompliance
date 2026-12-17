@@ -73654,6 +73654,98 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/security-questionnaires/{id}/visitor-action": {
+      "post": {
+        "tags": [
+          "security_questionnaires"
+        ],
+        "operationId": "manageVisitorQuestionnaire",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Visitor questionnaire ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitorQuestionnaireAction"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Declined, or completed record with contact removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitorQuestionnaireResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management and matching session required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Visitor submission not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Questionnaire state changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/session": {
       "get": {
         "tags": [
@@ -173089,6 +173181,7 @@
           "id",
           "title",
           "requester",
+          "requesterEmail",
           "dueOn",
           "createdBy",
           "createdAt",
@@ -187901,6 +187994,54 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "VisitorAction": {
+        "type": "string",
+        "enum": [
+          "decline",
+          "erase_contact"
+        ]
+      },
+      "VisitorQuestionnaireAction": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "action"
+        ],
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/VisitorAction"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "VisitorQuestionnaireResult": {
+        "type": "object",
+        "required": [
+          "access"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "questionnaire": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SecurityQuestionnaire"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

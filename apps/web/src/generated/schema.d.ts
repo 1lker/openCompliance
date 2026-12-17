@@ -11181,6 +11181,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/security-questionnaires/{id}/visitor-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["manageVisitorQuestionnaire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/session": {
         parameters: {
             query?: never;
@@ -37489,7 +37505,7 @@ export interface components {
             questionCount: number;
             /** @description The customer or prospect who sent it. */
             requester: string;
-            requesterEmail?: string | null;
+            requesterEmail: string | null;
             status: components["schemas"]["SecurityQuestionnaireStatus"];
             /**
              * Format: int64
@@ -41682,6 +41698,17 @@ export interface components {
             threatsTotal: number;
             /** Format: int32 */
             version: number;
+        };
+        /** @enum {string} */
+        VisitorAction: "decline" | "erase_contact";
+        VisitorQuestionnaireAction: {
+            action: components["schemas"]["VisitorAction"];
+            memberId: string;
+            workspaceId: string;
+        };
+        VisitorQuestionnaireResult: {
+            access: components["schemas"]["Member"];
+            questionnaire?: components["schemas"]["SecurityQuestionnaire"] | null;
         };
         VisitorReport: {
             /** @enum {string} */
@@ -101082,6 +101109,78 @@ export interface operations {
             };
             /** @description Suggestions could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    manageVisitorQuestionnaire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Visitor questionnaire ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitorQuestionnaireAction"];
+            };
+        };
+        responses: {
+            /** @description Declined, or completed record with contact removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorQuestionnaireResult"];
+                };
+            };
+            /** @description Invalid action */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management and matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Visitor submission not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Questionnaire state changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -9,9 +9,10 @@ import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { inboxKeys } from "../inbox/transport";
 import { ControlScopeError } from "../controls/transport";
 import { triggerBlobDownload } from "../policies/transport";
 import { useOwnPageHeader } from "../routes/workspaceRouteContext";
@@ -20,7 +21,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, InlineFacts, Page, PageFailure, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, Page, PageFailure, PageHeaderMenu, RegisterTable, RowSummary, ViewTabs } from "../ui/layout";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { usePageHostContext } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
@@ -32,11 +33,11 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import AnswerQuestionDrawer from "./AnswerQuestionDrawer";
 import { questionnaireProgress, questionnaireState } from "./QuestionnaireList";
 import { questionnaireKeys, questionnaireQuery, refreshAnswers, rememberQuestionnaire } from "./queries";
-import { trustCenterActor } from "../trust-center/privacyActor";
+import { TRUST_CENTER_ACTOR, trustCenterActor } from "../trust-center/privacyActor";
 import { replyDraft } from "./reply";
 import { questionnairesHref } from "./route";
 import {
-  completeQuestionnaire, exportQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
+  completeQuestionnaire, exportQuestionnaire, manageVisitorQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
 } from "./transport";
 
 type QuestionTab = "to_review" | "unanswered" | "approved";
@@ -74,10 +75,12 @@ function emptyTab(tab: QuestionTab, open: boolean): { title: string; description
 export default function QuestionnaireRecord({
   access,
   questionnaireId,
+  onDeclined,
   onAccessChange,
 }: {
   access: WorkspaceAccess;
   questionnaireId: string;
+  onDeclined: () => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
   const { t } = useTranslation("privacy");
@@ -94,6 +97,36 @@ export default function QuestionnaireRecord({
   const [completeError, setCompleteError] = useState("");
   const [suggesting, setSuggesting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [action, setAction] = useState<"decline" | "erase_contact" | null>(null);
+  const manage = useMutation({
+    mutationFn: (choice: "decline" | "erase_contact") =>
+      manageVisitorQuestionnaire(access, questionnaireId, choice, withRequestTimeout()),
+    onSuccess: async (updated) => {
+      const key = questionnaireKeys.detail(access, questionnaireId);
+      await queryClient.cancelQueries({ queryKey: key, exact: true });
+      // Drop cached pages containing the visitor's name, even if a subsequent read fails.
+      for (const status of ["open", "completed"] as const) {
+        queryClient.removeQueries({ queryKey: questionnaireKeys.list(access, status), exact: true });
+      }
+      setAction(null);
+      if (updated) {
+        queryClient.setQueryData<QuestionnaireDetail>(key, (previous) =>
+          previous ? { ...previous, questionnaire: updated } : undefined);
+        toast.done(t("questionnaires.erased"));
+      } else {
+        queryClient.removeQueries({ queryKey: key, exact: true });
+        void queryClient.invalidateQueries({ queryKey: inboxKeys.page(access, null), exact: true });
+        void queryClient.invalidateQueries({ queryKey: inboxKeys.unread(access), exact: true });
+        onDeclined();
+        toast.done(t("questionnaires.declined"));
+      }
+    },
+    onError: (error) => {
+      if (error instanceof ControlScopeError || (error instanceof ApiError && [401, 403].includes(error.status))) {
+        onAccessChange(error instanceof ApiError ? error : undefined);
+      }
+    },
+  });
   const detail = query.data;
   useRecordTitle(detail?.questionnaire.title);
 
@@ -148,6 +181,7 @@ export default function QuestionnaireRecord({
 
   const { questionnaire, questions } = detail;
   const open = questionnaire.status === "open";
+  const visitor = questionnaire.createdBy.id === TRUST_CENTER_ACTOR;
   const ready = questionnaire.questionCount > 0 && questionnaire.approvedCount === questionnaire.questionCount;
   const counts = {
     to_review: questions.filter((question) => inTab(question, "to_review")).length,
@@ -285,6 +319,17 @@ export default function QuestionnaireRecord({
             tooltip={questionnaire.approvedCount === 0 ? t("questionnaires.approveOne") : undefined}
             onClick={() => void download()}
           />
+          {visitor && questionnaire.requesterEmail && (
+            <PageHeaderMenu label={t("questionnaires.more")} items={[{
+              label: t(open ? "questionnaires.decline" : "questionnaires.erase"),
+              variant: "destructive",
+              isDisabled: suggesting || exporting || completeBusy || manage.isPending,
+              onClick: () => {
+                manage.reset();
+                setAction(open ? "decline" : "erase_contact");
+              },
+            }]} />
+          )}
         </>
       )}
       notice={query.isRefetchError ? (
@@ -292,13 +337,13 @@ export default function QuestionnaireRecord({
       ) : undefined}
       facts={(
         <Facts placement="page">
-          <MetadataListItem label={t("questionnaires.sender")}><bdi>{questionnaire.requester}</bdi></MetadataListItem>
+          <MetadataListItem label={t("questionnaires.sender")}><bdi>{visitor && !questionnaire.requesterEmail ? t("questionnaires.removed") : questionnaire.requester}</bdi></MetadataListItem>
           {questionnaire.requesterEmail && (
             <MetadataListItem label={t("questionnaires.replyTo")}><bdi>{questionnaire.requesterEmail}</bdi></MetadataListItem>
           )}
           {questionnaire.dueOn && <MetadataListItem label={t("questionnaires.due")}><DateText value={questionnaire.dueOn} /></MetadataListItem>}
           <MetadataListItem label={t("questionnaires.uploaded")}>
-            <Person person={questionnaire.requesterEmail ? trustCenterActor() : questionnaire.createdBy} secondary={<DateText value={questionnaire.createdAt} />} inline />
+            <Person person={visitor ? trustCenterActor() : questionnaire.createdBy} secondary={<DateText value={questionnaire.createdAt} />} inline />
           </MetadataListItem>
           <MetadataListItem label={t("questionnaires.progress")}>{questionnaireProgress(questionnaire)}</MetadataListItem>
           {questionnaire.completedBy && questionnaire.completedAt && (
@@ -328,6 +373,18 @@ export default function QuestionnaireRecord({
               />
             )}
           </OverlayPresence>
+          <ConfirmDialog
+            isOpen={action !== null}
+            title={t(action === "decline" ? "questionnaires.declineTitle" : "questionnaires.eraseTitle")}
+            description={t(action === "decline" ? "questionnaires.declineHint" : "questionnaires.eraseHint")}
+            cancelLabel={t("actions.cancel")}
+            actionLabel={t(action === "decline" ? "questionnaires.decline" : "questionnaires.erase")}
+            actionVariant="destructive"
+            isBusy={manage.isPending}
+            error={manage.isError ? t("questionnaires.actionFailed") : undefined}
+            onClose={() => { if (!manage.isPending) setAction(null); }}
+            onConfirm={() => { if (action && !manage.isPending) manage.mutate(action); }}
+          />
           <ConfirmDialog
             isOpen={completing}
             title={t("questionnaires.confirm")}

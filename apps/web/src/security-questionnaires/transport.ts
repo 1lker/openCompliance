@@ -40,7 +40,7 @@ function isAbsent(value: unknown): value is null | undefined {
 
 function isQuestionnaire(value: unknown): value is SecurityQuestionnaire {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.title) && isNonBlankString(value.requester)
-    && (isAbsent(value.requesterEmail) || isNonBlankString(value.requesterEmail))
+    && (value.requesterEmail === null || isNonBlankString(value.requesterEmail))
     && (isAbsent(value.dueOn) || isControlDate(value.dueOn))
     && isPerson(value.createdBy) && isTimestamp(value.createdAt) && isOneOf(STATUSES, value.status)
     && (isAbsent(value.completedBy) || isPerson(value.completedBy))
@@ -126,6 +126,16 @@ export async function suggestAnswers(access: WorkspaceAccess, id: string,
 export async function completeQuestionnaire(access: WorkspaceAccess, id: string, signal: AbortSignal): Promise<QuestionnaireDetail> {
   const path = `${questionnairesPath}/${encodeURIComponent(id)}/complete`;
   return decodeDetail(await requestControlPayload(path, access, body(access, "POST", {}, signal)));
+}
+
+export async function manageVisitorQuestionnaire(access: WorkspaceAccess, id: string,
+  action: Schemas["VisitorAction"], signal: AbortSignal): Promise<SecurityQuestionnaire | null> {
+  const path = `${questionnairesPath}/${encodeURIComponent(id)}/visitor-action`;
+  const { questionnaire } = await requestControlPayload(path, access, body(access, "POST", { action }, signal));
+  if (action === "decline" && questionnaire === null) return null;
+  if (action === "erase_contact" && isQuestionnaire(questionnaire) && questionnaire.id === id
+    && questionnaire.status === "completed" && questionnaire.requesterEmail === null) return questionnaire;
+  throw new Error("Invalid visitor action result");
 }
 
 export async function exportQuestionnaire(access: WorkspaceAccess, id: string,

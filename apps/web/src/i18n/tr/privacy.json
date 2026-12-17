@@ -1973,6 +1973,17 @@
     }
   },
   "questionnaires": {
+    "more": "Anket işlemleri",
+    "decline": "Anketi reddet",
+    "declineTitle": "Bu anket reddedilsin mi?",
+    "declineHint": "Anket, yanıtlar, ziyaretçinin iletişim bilgileri ve ekibin gelen kutusundaki bildirimler kalıcı olarak silinir. Ziyaretçiye e-posta gönderilmez.",
+    "declined": "Anket reddedildi ve silindi.",
+    "erase": "İletişim bilgilerini sil",
+    "eraseTitle": "Ziyaretçinin iletişim bilgileri silinsin mi?",
+    "eraseHint": "Ad ve e-posta adresi bu kayıttan kalıcı olarak silinir. Onaylı yanıtlar korunur. Bir daha e-posta taslağı indiremezsiniz.",
+    "removed": "İletişim bilgileri silindi",
+    "erased": "Ziyaretçinin iletişim bilgileri silindi.",
+    "actionFailed": "Anket güncellenemedi. Sayfayı yenileyip tekrar deneyin.",
     "draft": "E-posta taslağını indir",
     "replyTo": "Yanıt adresi (doğrulanmadı)",
     "subject": "Güvenlik anketi yanıtları",

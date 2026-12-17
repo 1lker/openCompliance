@@ -14,6 +14,17 @@ import { FormSection } from "../../ui/forms/FormSection";
 import { FormDrawer } from "../../ui/overlay/FormDrawer";
 import { postVisitorRequest } from "./transport";
 
+const MAX_MB = 1;
+const MAX_QUESTIONS = 500;
+
+function validMailbox(address: string) {
+  const [local, domain, extra] = address.split("@");
+  return Boolean(local && domain && extra === undefined && address.length <= EMAIL_MAX
+    && /^[a-z0-9._+-]+$/i.test(local) && !local.startsWith(".") && !local.endsWith(".") && !local.includes("..")
+    && domain.includes(".") && domain.split(".").every((label) =>
+      /^[a-z0-9-]+$/i.test(label) && !label.startsWith("-") && !label.endsWith("-")));
+}
+
 type Field = "name" | "email" | "file";
 
 export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: () => void }) {
@@ -42,12 +53,12 @@ export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: ()
 
   const problems: FieldProblems<Field> = {};
   if (!name.trim() || codePointLength(name.trim()) > TITLE_MAX) problems.name = t("upload.invalidName");
-  if (!/^[a-z0-9._+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)+$/i.test(email.trim()) || codePointLength(email.trim()) > EMAIL_MAX) {
+  if (!validMailbox(email.trim())) {
     problems.email = t("invalidEmail");
   }
   if (!file || !/\.(csv|xlsx)$/i.test(file.name) || !file.size || codePointLength(file.name) > TITLE_MAX) {
     problems.file = t("upload.invalidFile");
-  } else if (file.size > 1024 * 1024) problems.file = t("upload.large");
+  } else if (file.size > MAX_MB * 1024 * 1024) problems.file = t("upload.large", { size: MAX_MB });
 
   function submit() {
     if (send.isPending) return;
@@ -60,7 +71,7 @@ export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: ()
     if (!send.error) return undefined;
     if (send.error instanceof ApiError) {
       if (send.error.status === 429) return t("rateLimited");
-      if (send.error.status === 413) return t("upload.large");
+      if (send.error.status === 413) return t("upload.large", { size: MAX_MB });
       if (send.error.status === 404) return t("upload.unavailable");
       if (send.error.status === 400) return t("upload.invalid");
     }
@@ -101,8 +112,8 @@ export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: ()
       </FormSection>
       <FormSection title={t("upload.file")}>
         <FileInput
-          label={t("upload.format")}
-          description={t("upload.hint")}
+          label={t("upload.format", { size: MAX_MB })}
+          description={t("upload.hint", { limit: MAX_QUESTIONS })}
           accept=".csv,.xlsx"
           value={file}
           onChange={(value) => {

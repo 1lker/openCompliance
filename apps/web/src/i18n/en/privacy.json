@@ -1973,6 +1973,17 @@
     }
   },
   "questionnaires": {
+    "more": "Questionnaire actions",
+    "decline": "Decline questionnaire",
+    "declineTitle": "Decline this questionnaire?",
+    "declineHint": "This permanently deletes the submission, its answers, the visitor’s contact details and the team’s inbox notifications. The visitor won’t receive an email.",
+    "declined": "Questionnaire declined and deleted.",
+    "erase": "Erase contact details",
+    "eraseTitle": "Erase the visitor’s contact details?",
+    "eraseHint": "The name and email address will be permanently removed from this record. Approved answers stay available. You won’t be able to download another email draft.",
+    "removed": "Contact details erased",
+    "erased": "Visitor contact details erased.",
+    "actionFailed": "Could not update the questionnaire. Refresh and try again.",
     "draft": "Download email draft",
     "replyTo": "Reply address (unverified)",
     "subject": "Security questionnaire answers",
