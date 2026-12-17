@@ -144,7 +144,9 @@ disk, so it is kept across updates and a replaced server.
 An administrator can connect every connector from its own page in the app
 ([Connect from the app](../../docs/connector-setup.md#connect-from-the-app)); the installed server already has
 the encryption secret that needs, and nothing below is required for it. Connectors start with invitation-link
-sign-in too; shared sign-in with MFA is still recommended for the administrators who connect them.
+sign-in too, and an administrator can run them by hand. Scheduled GitHub and Google Workspace collection runs
+only with shared sign-in (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings in `settings.env`), and
+`check-deployment` without `--live` reports a connector set in `settings.env` as failed until then.
 
 To set a connector up on the server instead, with its secret in a file (see
 [Connector setup](../../docs/connector-setup.md)):
