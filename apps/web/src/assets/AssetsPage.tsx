@@ -234,7 +234,7 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
       typeof type === "string" ? inventory("awsInventory.service", { service: type }) : assetKindText(asset),
       typeof region === "string" && region,
       typeof ownerTag === "string" && ownerTag.trim()
-        ? inventory("awsInventory.owner", { owner: ownerTag })
+        ? t("awsOwnerValue", { owner: ownerTag })
         : inventory(ownerTagUnreadable ? "awsInventory.unreadable" : "awsInventory.untagged"),
     ];
   }
@@ -258,10 +258,10 @@ export function AssetsPage({ access, search, onNavigateSearch, onAccessChange }:
           columns={[
             { key: "source", size: hasAws ? "date" : "time", content: source },
             ...(hasAws ? [
-              { key: "region", size: "person" as const, content: region },
+              { key: "region", size: "text" as const, content: region },
               { key: "tag", size: "time" as const, content: tag },
             ] : []),
-            { key: "owner", size: hasAws ? "short" : "text", content: asset.provider === "aws" && !asset.owner ? t("noOwner") : owner },
+            { key: "owner", size: hasAws ? "short" : "text", content: asset.provider === "aws" && !asset.owner ? t("awsUnowned") : owner },
             { key: "scope", size: hasAws ? "text" : "time", content: scope },
             { key: "date", size: "date", content: <RowDate asset={asset} /> },
           ]}
