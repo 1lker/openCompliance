@@ -13,4 +13,6 @@ export const recordLabels: Record<RecordEvent, string> = {
   get "vendor.updated"() { return t("destinations.vendor_updated"); },
   get "task.completed"() { return t("destinations.task_completed"); },
   get "connector.health_changed"() { return t("destinations.connector_health_changed"); },
+  get "check.result_changed"() { return t("destinations.check_result_changed"); },
+  get "audit.phase_changed"() { return t("destinations.audit_phase_changed"); },
 };

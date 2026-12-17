@@ -526,6 +526,8 @@ fn validate_records(kind: DestinationKind, records: &[String]) -> Result<(), App
         "vendor.updated",
         "task.completed",
         "connector.health_changed",
+        "check.result_changed",
+        "audit.phase_changed",
     ];
     if (!records.is_empty() && kind != DestinationKind::Webhook)
         || records.len() > TOPICS.len()

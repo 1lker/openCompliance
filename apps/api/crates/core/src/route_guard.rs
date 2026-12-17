@@ -866,6 +866,13 @@ impl ApiRoutes {
         self
     }
 
+    /// Install a dependency on the API itself so internal dispatch and HTTP
+    /// requests use the same handlers with the same configuration.
+    pub fn with_extension<T: Clone + Send + Sync + 'static>(mut self, value: T) -> Self {
+        self.router = self.router.layer(Extension(value));
+        self
+    }
+
     /// Every registered method and path under `/api`, with its requirement.
     pub fn declared(&self) -> &[Declared] {
         &self.declared

@@ -26,4 +26,5 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .merge(open_compliance_audit::routes())
         .merge(open_compliance_views::routes())
         .merge(connectors::routes())
+        .with_extension(crate::audit_engagement::phases::policy_changes())
 }
