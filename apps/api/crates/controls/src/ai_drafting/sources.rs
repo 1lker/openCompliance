@@ -48,26 +48,15 @@ pub(super) async fn policy(
     id: &str,
 ) -> Result<Vec<Record>, AppError> {
     let template = crate::control_register::policy_templates::find(id)?.ok_or_else(not_found)?;
-    let name = member
-        .workspace_name
-        .clone()
-        .unwrap_or_else(|| "Unnamed workspace".into());
-    let mut records = vec![
-        Record::new(
-            "template",
-            template.id.clone(),
-            template.title.clone(),
-            Some(template.version.into()),
-            template.content.clone(),
-        ),
-        Record::new(
-            "workspace",
-            member.workspace_id.clone(),
-            "Workspace profile".into(),
-            None,
-            name,
-        ),
-    ];
+    // The workspace name stays here: the editor fills [Organization Name] itself, and a provider
+    // that knows the name writes it over the placeholder, which the editor can then no longer fill.
+    let mut records = vec![Record::new(
+        "template",
+        template.id.clone(),
+        template.title.clone(),
+        Some(template.version.into()),
+        template.content.clone(),
+    )];
     let scope = sqlx::query_as::<_, (String, String, i64, String)>(
         "SELECT id::text,name,revision::bigint,kind::text || ': ' || description
          FROM program_scope_current_entries
@@ -93,9 +82,14 @@ pub(super) async fn answers(
 ) -> Result<Vec<Record>, AppError> {
     // Rank within each collection, so one cannot crowd the other out. Never
     // search drafts, retired policies, future publications or archived library entries.
+    // A record matches when it shares any meaningful word with the question: a questionnaire
+    // question is a full sentence, and no single record repeats every word of it.
     type Candidate = (bool, String, String, i64, String);
     let rows = sqlx::query_as::<_, Candidate>(
-        "WITH candidates AS (
+        "WITH terms AS (
+            SELECT to_tsquery('english',
+              replace(plainto_tsquery('english',$2)::text,'&','|')) AS query
+        ), candidates AS (
             SELECT true AS policy, r.policy_id AS id, r.title, r.revision::bigint AS revision,
                    r.content, to_tsvector('english',r.title || ' ' || r.content) AS search
             FROM program_policy_revisions r
@@ -108,8 +102,8 @@ pub(super) async fn answers(
             WHERE workspace_id=$1 AND archived_at IS NULL
         ), ranked AS (
             SELECT *, row_number() OVER (PARTITION BY policy ORDER BY
-              ts_rank(search, plainto_tsquery('english',$2)) DESC, id) AS position
-            FROM candidates WHERE search @@ plainto_tsquery('english',$2)
+              ts_rank(search, terms.query) DESC, id) AS position
+            FROM candidates, terms WHERE search @@ terms.query
         )
         SELECT policy,id::text,title,revision,content FROM ranked
         WHERE position <= $3 ORDER BY position,policy",
