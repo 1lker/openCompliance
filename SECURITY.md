@@ -39,3 +39,7 @@ Release images are built by GitHub Actions from this repository and carry a sign
 ## How we scan
 
 Every pull request runs CodeQL, a secret scan, dependency review and a workflow audit. Scheduled workflows also check dependencies and the published image daily, and run Scorecard, a full-history secret scan, Semgrep, and a dynamic scan of a running instance weekly. See [docs/security-scans.md](docs/security-scans.md).
+
+## Cryptography
+
+See the [cryptography inventory and post-quantum status](docs/cryptography.md) for algorithms, TLS key exchange and operator settings.
