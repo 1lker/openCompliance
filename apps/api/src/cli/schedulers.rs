@@ -132,6 +132,11 @@ pub(super) async fn start_and_layer(
     let failing_tests = background.then(|| tokio::spawn(test_owners::run(state.pool.clone())));
     let overdue_offboarding =
         background.then(|| tokio::spawn(offboarding::run_overdue_sweep(state.pool.clone())));
+    let receipt_cleanup = background.then(|| {
+        tokio::spawn(
+            open_compliance_core::route_guard::record_writes::run_cleanup(state.pool.clone()),
+        )
+    });
     let evidence_retention_job = background.then(|| {
         tokio::spawn(evidence_retention::job::run(
             state.pool.clone(),
@@ -590,6 +595,7 @@ pub(super) async fn start_and_layer(
         evidence_schedule,
         failing_tests,
         overdue_offboarding,
+        receipt_cleanup,
         evidence_retention_job,
         policy_distribution_schedule,
         email_domains,

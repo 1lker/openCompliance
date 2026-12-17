@@ -34,9 +34,14 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  api_clients:
+    uses: ./.github/workflows/api-clients.yml
+    permissions:
+      contents: read
+
   release:
     name: Publish GitHub release
-    needs: demo_pack
+    needs: [demo_pack, api_clients]
     if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -111,6 +116,35 @@ jobs:
             fi
           else
             echo '::warning::The example pack is unavailable; publishing the existing release assets without it.'
+          fi
+      - name: Retrieve the token API clients
+        id: clients
+        if: needs.api_clients.result == 'success'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-api-clients
+          path: ${{ runner.temp }}/release-api-clients
+      - name: Include both clients at release creation when available
+        env:
+          CLIENTS: ${{ runner.temp }}/release-api-clients
+          DOWNLOAD: ${{ steps.clients.outcome }}
+        run: |
+          shopt -s nullglob
+          ts=("$CLIENTS"/open-compliance-client-*.tgz)
+          py=("$CLIENTS"/open_compliance_client-*.whl)
+          verify_client() {
+            local name=${1##*/}
+            (cd "$CLIENTS" && sha256sum "$name" | cmp -s - "$name.sha256")
+          }
+          if [[ "$DOWNLOAD" == success && ${#ts[@]} == 1 && ${#py[@]} == 1 ]] \
+              && verify_client "${ts[0]}" && verify_client "${py[0]}"; then
+            if ! cp "${ts[0]}"{,.sha256} "${py[0]}"{,.sha256} dist/; then
+              rm -f "dist/${ts[0]##*/}"{,.sha256} "dist/${py[0]##*/}"{,.sha256} || true
+              echo '::warning::Could not stage the clients. Publishing the server release without them.'
+            fi
+          else
+            echo '::warning::API clients unavailable. Publishing the server release without them.'
           fi
       - name: Create the release
         env:

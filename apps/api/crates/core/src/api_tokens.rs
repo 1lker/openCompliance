@@ -1044,14 +1044,24 @@ pub async fn event(
     token: &ApiToken,
     kind: &str,
 ) -> Result<(), sqlx::Error> {
+    event_for_record(connection, token, kind, None).await
+}
+
+pub(crate) async fn event_for_record(
+    connection: &mut PgConnection,
+    token: &ApiToken,
+    kind: &str,
+    record: Option<&str>,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id)
-         VALUES ($1, $2, $3, $4)",
+        "INSERT INTO access_events (workspace_id, member_id, kind, api_token_id, sync_record)
+         VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(&token.workspace_id)
     .bind(&token.actor_id)
     .bind(kind)
     .bind(token.principal_id())
+    .bind(record)
     .execute(connection)
     .await?;
     Ok(())

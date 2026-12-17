@@ -32,6 +32,7 @@ pub struct RecordWriteReceipt {
 
 struct Write {
     token: ApiToken,
+    record_kind: &'static str,
     key: String,
     digest: [u8; 32],
     policy_owner: Option<String>,
@@ -59,6 +60,18 @@ pub(crate) async fn begin(conn: &mut PgConnection) -> Result<(), AppError> {
         .execute(&mut *conn)
         .await
         .map_err(db)?;
+    // Key reuse depends on the expiry time, not on when the sweeper ran.
+    sqlx::query(
+        "DELETE FROM api_token_record_writes
+        WHERE workspace_id=$1 AND api_token_id=$2 AND idempotency_key=$3
+          AND expires_at <= statement_timestamp()",
+    )
+    .bind(&token.workspace_id)
+    .bind(token.principal_id())
+    .bind(&write.key)
+    .execute(&mut *conn)
+    .await
+    .map_err(db)?;
     let saved: Option<(Vec<u8>, String, i32)> = sqlx::query_as(
         "SELECT request_digest, record_id, version FROM api_token_record_writes
          WHERE workspace_id=$1 AND api_token_id=$2 AND idempotency_key=$3",
@@ -83,6 +96,16 @@ pub(crate) async fn begin(conn: &mut PgConnection) -> Result<(), AppError> {
 /// Called immediately before the browser transaction commits. Session and MCP
 /// calls have no token write context and perform no additional database work.
 pub async fn finish(conn: &mut PgConnection, id: &str, version: i32) -> Result<(), AppError> {
+    finish_with_change(conn, id, version, true).await
+}
+
+/// Remember successful no-ops for retries without claiming a change in Activity.
+pub async fn finish_with_change(
+    conn: &mut PgConnection,
+    id: &str,
+    version: i32,
+    changed: bool,
+) -> Result<(), AppError> {
     let Ok(write) = WRITE.try_with(Arc::clone) else {
         return Ok(());
     };
@@ -101,9 +124,12 @@ pub async fn finish(conn: &mut PgConnection, id: &str, version: i32) -> Result<(
     .execute(&mut *conn)
     .await
     .map_err(db)?;
-    api_tokens::event(conn, token, "api_token_record_written")
-        .await
-        .map_err(db)?;
+    if changed {
+        let target = format!("{} {id}", write.record_kind);
+        api_tokens::event_for_record(conn, token, "api_token_record_written", Some(&target))
+            .await
+            .map_err(db)?;
+    }
     write
         .result
         .set((
@@ -114,6 +140,30 @@ pub async fn finish(conn: &mut PgConnection, id: &str, version: i32) -> Result<(
             false,
         ))
         .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))
+}
+
+/// Bound each transaction and let concurrent replicas take different batches.
+pub async fn purge_expired(pool: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
+    sqlx::query(
+        "DELETE FROM api_token_record_writes WHERE ctid IN (
+        SELECT ctid FROM api_token_record_writes WHERE expires_at <= statement_timestamp()
+        ORDER BY expires_at LIMIT 1000 FOR UPDATE SKIP LOCKED
+    )",
+    )
+    .execute(pool)
+    .await
+    .map(|result| result.rows_affected())
+}
+
+pub async fn run_cleanup(pool: sqlx::PgPool) {
+    loop {
+        match purge_expired(&pool).await {
+            Ok(1000) => continue,
+            Ok(_) => {}
+            Err(error) => tracing::warn!(?error, "Could not purge expired token write receipts"),
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+    }
 }
 
 struct Call {
@@ -185,8 +235,17 @@ impl Call {
         fields.insert("workspaceId".into(), json!(token.workspace_id));
         fields.insert("memberId".into(), json!(token.actor_id));
 
+        let record_kind = match scope {
+            Scope::WriteControls => "control",
+            Scope::WriteRisks => "risk",
+            Scope::WritePolicies => "policy",
+            Scope::WriteVendors => "vendor",
+            Scope::WriteTasks => "task",
+            _ => return Err(errors::invalid()),
+        };
         let write = Arc::new(Write {
             token,
+            record_kind,
             key,
             digest,
             policy_owner,
