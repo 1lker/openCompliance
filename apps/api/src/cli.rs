@@ -79,7 +79,16 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
     if arguments == ["--print-openapi"] {
-        test_catalog::ensure_shipped_valid()?;
+        if command.is_some() {
+        let deployment = crate::deployment::Settings::read();
+        if deployment.mode == "invalid" {
+            return Err(config::invalid("OPEN_COMPLIANCE_DEPLOYMENT_MODE").into());
+        }
+        if deployment.mode == "multi" && matches!(command, Some(AccessCommand::SetupLink)) {
+            return Err(io::Error::other("setup-link is unavailable in multi mode").into());
+        }
+    }
+    test_catalog::ensure_shipped_valid()?;
         println!("{}", openapi::format_contract_pretty(openapi::contract()?)?);
         return Ok(());
     }
@@ -146,6 +155,15 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
     }
 
     let command = access_command(&arguments)?;
+    if command.is_some() {
+        let deployment = crate::deployment::Settings::read();
+        if deployment.mode == "invalid" {
+            return Err(config::invalid("OPEN_COMPLIANCE_DEPLOYMENT_MODE").into());
+        }
+        if deployment.mode == "multi" && matches!(command, Some(AccessCommand::SetupLink)) {
+            return Err(io::Error::other("setup-link is unavailable in multi mode").into());
+        }
+    }
     test_catalog::ensure_shipped_valid()?;
     let startup = if command.is_none() {
         Some(server::StartupConfig::load()?)
@@ -243,6 +261,28 @@ fn newer_database_message(version: i64, newer: Option<&str>) -> String {
     )
 }
 
+// Legacy access commands may bootstrap a workspace in single mode. On shared deployments
+// require an already provisioned company and keep its row locked through the grant.
+async fn require_provisioned(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+) -> Result<(), Box<dyn Error>> {
+    if crate::deployment::Settings::read().mode == "multi"
+        && sqlx::query_scalar::<_, bool>(
+            "SELECT true FROM workspaces w WHERE w.id = $1
+             AND EXISTS (SELECT 1 FROM workspace_members WHERE workspace_id = w.id)
+             FOR KEY SHARE",
+        )
+        .bind(workspace)
+        .fetch_optional(connection)
+        .await?
+        .is_none()
+    {
+        return Err(io::Error::other("workspace has not been provisioned").into());
+    }
+    Ok(())
+}
+
 async fn run_access_command(
     pool: &PgPool,
     command: AccessCommand<'_>,
@@ -254,10 +294,11 @@ async fn run_access_command(
             role,
             check,
         } => {
-            println!(
-                "{}",
-                members::codes::issue_code(pool, workspace, member, role, check).await?
-            );
+            let mut tx = pool.begin().await?;
+            require_provisioned(&mut tx, workspace).await?;
+            let code = members::codes::issue_in(&mut tx, workspace, member, role, check).await?;
+            tx.commit().await?;
+            println!("{code}");
         }
         AccessCommand::Revoke { workspace, member } => {
             members::codes::revoke(pool, workspace, member).await?
@@ -286,6 +327,7 @@ async fn run_access_command(
                 io::Error::other("configure the OIDC issuer before linking identities")
             })?;
             let mut tx = pool.begin().await?;
+            require_provisioned(&mut tx, workspace).await?;
             access::grant(&mut tx, workspace, member, role, check).await?;
             members::store::link_identity(
                 &mut tx, workspace, member, &issuer, subject, None, check,

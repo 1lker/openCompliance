@@ -41,6 +41,16 @@ When moving or renaming an existing checkout, reuse its Compose project name wit
 
 See [Backup, restore, and upgrade](workspace-recovery.md) to take a snapshot of the bundled PostgreSQL database and verify it in a separate Compose installation.
 
+## Deployment mode
+
+Leave `OPEN_COMPLIANCE_DEPLOYMENT_MODE` unset for `single`. Existing installations need no change. In this mode leave `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` unset, including when you want the default invitation policy.
+
+For a shared installation set `OPEN_COMPLIANCE_DEPLOYMENT_MODE=multi`. Generate a separate random key with at least 32 bytes of entropy, for example with `openssl rand -hex 32`. Mount the file read-only, readable only by the API process, and set `OPEN_COMPLIANCE_PLATFORM_KEY_FILE` to its path inside the container. In Compose add the mount in an override file. The server accepts 32 to 256 printable ASCII characters without spaces, with an optional trailing newline. Never put the key itself in an environment variable or client configuration. Restart after replacing the file.
+
+Shared installations disable demo and example data, the first setup link and implicit workspace creation by access commands. A separate Trust Center site requires an explicit `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE`. Sign-in links identify the workspace. For identity sign-in without an invitation, give members their workspace ID.
+
+In `multi`, `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` defaults to `invite`. The `approval` and `open` settings both require [outgoing email](notifications.md). These settings validate configuration only until the provisioning and sign-up routes ship. Run `check-deployment` before starting. It reports `deploymentMode`, `workspaceSignup` and `deploymentValid`. An invalid setting, missing or invalid required key, or missing required SMTP configuration fails the check and stops startup.
+
 ## Check deployment settings and migrations
 
 With PostgreSQL running, run the check using the app image and the same Compose project and configuration you plan to start.

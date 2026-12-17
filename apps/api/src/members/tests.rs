@@ -26,11 +26,15 @@ async fn database() -> PgPool {
 }
 
 fn app(pool: &PgPool) -> Router {
+    app_with_policy(pool, AccessPolicy::new(ORIGIN, false, false).unwrap())
+}
+
+fn app_with_policy(pool: &PgPool, access: AccessPolicy) -> Router {
     crate::app(
         AppState {
             pool: pool.clone(),
             evidence_store: None,
-            access: AccessPolicy::new(ORIGIN, false, false).unwrap(),
+            access,
             oidc: None,
             github: None,
         },
@@ -1769,6 +1773,13 @@ async fn the_setup_link_creates_the_first_administrator_once() {
                     "contactEmail": "ada@example.com",
                 })
             };
+
+            let mut policy = AccessPolicy::new(ORIGIN, false, false).unwrap();
+            policy.multi_workspace = true;
+            let shared = app_with_policy(&pool, policy);
+            assert_eq!(needed(shared.clone()).await.1["needed"], false);
+            let (status, _) = call(&shared, "POST", "/api/setup", "", Some(body(code))).await;
+            assert_eq!(status, StatusCode::NOT_FOUND);
 
             let wrong = access::random_token().unwrap();
             let (status, _) = call(&app, "POST", "/api/setup", "", Some(body(&wrong))).await;
