@@ -88759,6 +88759,16 @@
               "null"
             ]
           },
+          "auditPhaseChange": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuditPhaseChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "changeRecordId": {
             "type": [
               "string",
@@ -93753,6 +93763,41 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "AuditPhaseChange": {
+        "type": "object",
+        "required": [
+          "kind",
+          "assuranceType",
+          "previousStartsOn",
+          "previousEndsOn",
+          "startsOn",
+          "endsOn"
+        ],
+        "properties": {
+          "assuranceType": {
+            "$ref": "#/components/schemas/AssuranceType"
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PhaseKind"
+          },
+          "previousEndsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "previousStartsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
