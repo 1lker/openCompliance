@@ -86,7 +86,7 @@ export type DisclosureAcknowledgementDetail = {
   classification: Classification;
 };
 
-export type TrustCenterDocumentChangedField = "title" | "summary" | translate("versionLower");
+export type TrustCenterDocumentChangedField = "title" | "summary" | "version";
 
 export type TrustCenterDocumentUpdateDetail = {
   changedFields: TrustCenterDocumentChangedField[];
@@ -611,7 +611,7 @@ function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreD
   };
 }
 
-const trustCenterChangedFields: ReadonlySet<string> = new Set(["title", "summary", translate("versionLower")]);
+const trustCenterChangedFields: ReadonlySet<string> = new Set(["title", "summary", "version"]);
 
 function decodeDisclosureAcknowledgement(
   kind: string,
