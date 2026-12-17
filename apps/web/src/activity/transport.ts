@@ -196,7 +196,8 @@ export type ActivityEvent = Omit<
   ismsObjectiveTitle: string | null;
   /** The current `owner/name` of the GitHub repository a repository decision is about. */
   githubRepositoryName: string | null;
-  /** The API token the event is about, by name. A token's use is recorded under the member who created it. */
+  serviceGrant?: string | null;
+  /** The API token or service account the event is about. */
   apiTokenName: string | null;
   /** Why a request with the API token was refused. */
   apiTokenRefusal: ApiTokenRefusal | null;
@@ -932,6 +933,7 @@ function decodeScopeFirstDayCorrection(
 
 /** The token name, refusal reason, and custom rule identifiers the server adds to token and rule events. */
 function decodeApiToken({
+  serviceGrant,
   apiTokenName,
   apiTokenRefusal,
   aiAssistantTool,
@@ -941,6 +943,7 @@ function decodeApiToken({
   const refusal = optionalText(apiTokenRefusal);
   if (refusal !== null && !apiTokenRefusals.has(refusal)) throw new Error("Invalid activity detail");
   return {
+    serviceGrant: optionalText(serviceGrant),
     apiTokenName: optionalText(apiTokenName),
     apiTokenRefusal: refusal as ApiTokenRefusal | null,
     aiAssistantTool: optionalText(aiAssistantTool),

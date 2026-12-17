@@ -27,7 +27,8 @@ DO $$
 DECLARE
     installed text;
     token_kinds text := format(
-        'kind IN (%L, %L, %L, %L)',
+        'kind IN (%L, %L, %L, %L, %L)',
+        'service_request_refused',
         'service_grant_added', 'service_grant_revoked',
         'service_token_rotated', 'service_token_limited'
     );

@@ -197,6 +197,7 @@ pub struct RegisterQuery {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateApiToken {
+    /// Create a workspace service account. Its credential is never reissued on replay.
     #[serde(default)]
     service_account: bool,
     request_id: String,
@@ -227,7 +228,7 @@ pub struct CreatedApiToken {
     access: Member,
     token: ApiTokenRow,
     /// The token's value, present once. Repeating the request ID with the same request replaces it
-    /// with a new value while the token has never been used and is not revoked; after that, it is
+    /// with a new value only for unused, unrevoked personal tokens. Otherwise it is
     /// null and the value cannot be shown again.
     #[schema(required = true)]
     value: Option<String>,
@@ -487,7 +488,7 @@ fn scope_names(scopes: &[Scope]) -> Vec<&'static str> {
     post, path = "/api/api-tokens", operation_id = "createApiToken",
     request_body = CreateApiToken,
     responses(
-        (status = 200, description = "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned", body = CreatedApiToken),
+        (status = 200, description = "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; only an unused, unrevoked personal token can receive a new value on replay", body = CreatedApiToken),
         (status = 400, description = "Invalid name, scopes, custom rules, evidence targets, request ID or expiry: the expiry must be after today, a token names custom rules exactly when it has the push scope, and controls or evidence requests exactly when it has the upload scope", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "API tokens are unavailable in this mode", body = ApiError),
@@ -537,6 +538,22 @@ pub async fn create(
     }
     if !input.evidence_requests.is_empty() && !route_guard::ASSIGNED_WORK.admits(&actor) {
         return Err(route_guard::wrong_role_error());
+    }
+    // Keep the grant decision and its target under the same lock used by
+    // control edits and request reassignment. Acquire locks in control order.
+    if input.service_account && (!input.controls.is_empty() || !input.evidence_requests.is_empty())
+    {
+        sqlx::query(
+            "SELECT id FROM program_controls WHERE workspace_id=$1 AND
+            (id=ANY($2) OR id IN (SELECT control_id FROM control_evidence_requests
+              WHERE workspace_id=$1 AND id=ANY($3))) ORDER BY id FOR SHARE",
+        )
+        .bind(&actor.workspace_id)
+        .bind(&input.controls)
+        .bind(&input.evidence_requests)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     }
     let known_controls = if input.controls.is_empty() {
         0
@@ -598,7 +615,7 @@ pub async fn create(
                     AND ARRAY(SELECT granted.evidence_request_id FROM api_token_evidence_requests granted
                               WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)
                               ORDER BY granted.evidence_request_id) = $9::bigint[],
-                t.last_used_at IS NULL AND t.revoked_at IS NULL
+                t.service_account_id IS NULL AND t.last_used_at IS NULL AND t.revoked_at IS NULL
          FROM api_tokens t
          WHERE t.workspace_id = $1 AND t.created_by_member_id = $2 AND t.request_id = $3
          FOR UPDATE OF t",
@@ -768,10 +785,10 @@ pub async fn revoke(
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(errors::not_found)?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
     if token.service_account_id.is_some() {
         return Err(errors::not_found());
     }
+    tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RevokedApiToken {
         access: actor,
         token,

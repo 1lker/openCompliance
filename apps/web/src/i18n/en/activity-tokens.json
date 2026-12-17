@@ -105,6 +105,7 @@
     "ai_drafting_test_requested": "AI drafting connection test requested",
     "ai_policy_draft_requested": "Policy draft requested",
     "api_token_change_recorded": "Change record pushed with an API token",
+    "service_request_refused": "Service account request refused",
     "service_grant_added": "Service account access granted",
     "service_grant_revoked": "Service account grant revoked",
     "service_token_rotated": "Service account token rotated",

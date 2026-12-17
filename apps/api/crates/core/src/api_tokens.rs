@@ -396,7 +396,7 @@ pub struct ApiToken {
     pub service_account_id: Option<i64>,
     /// The acting principal, distinct from the administrator recorded on a service account.
     pub actor_id: String,
-    /// The creator's current membership and presets, read alongside the token.
+    /// The live personal creator or a service principal with its original reach.
     pub creator: Member,
     pub scopes: Vec<Scope>,
     /// Explicit MCP record consent, separate from the legacy comment and task grant.
@@ -761,7 +761,7 @@ pub(crate) async fn admit(
     headers: &HeaderMap,
     scope: Scope,
     settings: Settings,
-) -> Result<(), AppError> {
+) -> Result<ApiToken, AppError> {
     state.access.require_private_mode()?;
     let presented = presented(headers)?;
     let mut connection = state.pool.acquire().await.map_err(token_unavailable)?;
@@ -794,7 +794,7 @@ pub(crate) async fn admit(
         record_refusal(&mut connection, &token, Lapse::OutOfScope).await;
         return Err(Lapse::OutOfScope.refusal());
     }
-    Ok(())
+    Ok(token)
 }
 
 fn undeclared() -> AppError {

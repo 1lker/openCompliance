@@ -553,10 +553,29 @@ async fn enforce_token(scope: Scope, request: Request, next: Next) -> Response {
         write: writes(request.method()),
     };
     match api_tokens::admit(&state, request.headers(), scope, settings).await {
-        Ok(()) => {
-            api_tokens::ADMISSION
+        Ok(token) => {
+            let answer = api_tokens::ADMISSION
                 .scope(admission, next.run(request))
-                .await
+                .await;
+            // The guard records authentication and scope refusals. Record failed
+            // input and business-rule checks too, without logging request data.
+            if token.service_account_id.is_some()
+                && answer.status().is_client_error()
+                && !matches!(
+                    answer.status(),
+                    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN
+                )
+            {
+                let recorded = async {
+                    let mut conn = state.pool.acquire().await?;
+                    api_tokens::event(&mut conn, &token, "service_request_refused").await
+                }
+                .await;
+                if recorded.is_err() {
+                    tracing::error!("Could not record a refused service account request");
+                }
+            }
+            answer
         }
         Err(refusal) => refusal.into_response(),
     }

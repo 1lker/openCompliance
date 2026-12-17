@@ -968,7 +968,10 @@ async fn service_lifecycle() {
         );
     }
     body["scopes"] = json!(["read_status", "rotate_token"]);
-    let created = send(&app, Method::POST, TOKENS, session, Some(body)).await;
+    let created = send(&app, Method::POST, TOKENS, session, Some(body.clone())).await;
+    let replay = send(&app, Method::POST, TOKENS, session, Some(body)).await;
+    assert_eq!(replay.status, StatusCode::OK);
+    assert!(replay.body["value"].is_null());
     assert_eq!(created.status, StatusCode::OK, "{}", created.error());
     let account = created.body["token"]["serviceAccountId"].as_str().unwrap();
     let value = created.body["value"].as_str().unwrap();
@@ -1042,6 +1045,22 @@ async fn service_lifecycle() {
         send(&app, Method::GET, STATUS, next, None).await.status,
         StatusCode::OK
     );
+    let limited = self::app(
+        &pool,
+        Some(Settings {
+            requests_per_minute: 1,
+            ..Settings::default()
+        }),
+    );
+    let throttled = send(
+        &limited,
+        Method::POST,
+        rotate,
+        next,
+        Some(json!({"expiresOn":expiry})),
+    )
+    .await;
+    assert_eq!(throttled.status, StatusCode::TOO_MANY_REQUESTS);
     let listed = register(&app, &admin).await;
     assert_eq!(listed.body["tokens"].as_array().unwrap().len(), 1);
     assert_eq!(listed.body["tokens"][0]["createdBy"]["id"], "creator");
@@ -1061,6 +1080,8 @@ async fn service_lifecycle() {
     );
     let (_, events) = token_events(&app, &admin).await;
     assert!(events.contains("service_token_rotated") && events.contains("Build reports"));
+    assert!(events.contains("service_request_refused"));
+    assert!(!events.contains(value));
 }
 
 #[tokio::test]

@@ -379,6 +379,61 @@ async fn a_push_token_names_its_rules_and_only_rules_of_its_workspace() {
 
     let register = get(&app, &other_cookie, TOKENS).await;
     assert_eq!(register.body["tokens"][0]["customRules"][0]["id"], RULE_B);
+
+    let session = Credentials::Session(&cookie);
+    let expiry = &register.body["expiry"]["defaultExpiresOn"];
+    let created = send(
+        &app,
+        Method::POST,
+        TOKENS,
+        session,
+        Some(json!({
+            "serviceAccount":true,"name":"Collector","requestId":"collector",
+            "scopes":["push_results","rotate_token"],"customRules":[RULE_A],"expiresOn":expiry,
+        })),
+    )
+    .await;
+    assert_eq!(created.status, StatusCode::OK);
+    let account = created.body["token"]["serviceAccountId"].as_str().unwrap();
+    let rotated = send(
+        &app,
+        Method::POST,
+        "/api/v1/service-account/tokens",
+        Credentials::Token(created.body["value"].as_str().unwrap()),
+        Some(json!({"expiresOn":expiry})),
+    )
+    .await;
+    assert_eq!(rotated.status, StatusCode::OK);
+    let next = rotated.body["value"].as_str().unwrap();
+    let report = result("db-1", "passed", complete(), 1);
+    assert_eq!(
+        push_value(&app, next, RULE_A, "granted", &report)
+            .await
+            .status,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        push_value(&app, next, RULE_B, "foreign", &report)
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
+    let removed = send(
+        &app,
+        Method::POST,
+        &format!("/api/service-accounts/{account}/grants/revoke"),
+        session,
+        Some(json!({"kind":"rule","id":RULE_A})),
+    )
+    .await;
+    assert_eq!(removed.status, StatusCode::OK);
+    assert_eq!(removed.body["token"]["customRules"], json!([]));
+    assert_eq!(
+        push_value(&app, next, RULE_A, "removed", &report)
+            .await
+            .status,
+        StatusCode::FORBIDDEN
+    );
 }
 
 #[tokio::test]

@@ -105,6 +105,7 @@
     "ai_drafting_test_requested": "Yapay zekâ ile taslak oluşturma için bağlantı testi istendi",
     "ai_policy_draft_requested": "Politika taslağı istendi",
     "api_token_change_recorded": "Değişiklik kaydı API anahtarıyla gönderildi",
+    "service_request_refused": "Hizmet hesabının isteği reddedildi",
     "service_grant_added": "Hizmet hesabına erişim izni verildi",
     "service_grant_revoked": "Hizmet hesabının erişim izni iptal edildi",
     "service_token_rotated": "Hizmet hesabının API anahtarı yenilendi",

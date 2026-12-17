@@ -591,6 +591,7 @@ const SEARCH_TEXT_EXPRESSIONS: &[&str] = &[
     "resolved.audit_feedback_item_title",
     "custom_rule.title",
     "api_token.name",
+    "a.service_grant",
     "incident.title",
     "vulnerability.title",
     "resolved.vendor_name",
@@ -804,7 +805,13 @@ pub(super) fn parse_record_id(
 }
 
 fn is_valid_activity_actor(token: &str) -> bool {
-    valid_id(token) || token == SYSTEM_RETENTION_ACTOR || token == TRUST_CENTER_ACTOR
+    token
+        .strip_prefix("service:")
+        .and_then(open_compliance_core::validation::parse_positive_id)
+        .is_some()
+        || valid_id(token)
+        || token == SYSTEM_RETENTION_ACTOR
+        || token == TRUST_CENTER_ACTOR
 }
 
 fn parse_csv_tokens<T: Ord>(

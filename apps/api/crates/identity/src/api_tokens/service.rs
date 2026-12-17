@@ -16,14 +16,26 @@ pub(super) async fn register(
         .capabilities()
         .into_iter()
         .filter(|g| {
-            matches!(
-                g.capability,
-                Capability::Contribution
-                    | Capability::ProgramManagement
-                    | Capability::WorkspaceAdministration
-                    | Capability::TestSettings
-                    | Capability::Approval
-            )
+            let has = |scope| input.scopes.contains(&scope);
+            match g.capability {
+                Capability::Contribution => {
+                    has(Scope::UploadEvidence)
+                        || has(Scope::ReadRecords)
+                        || has(Scope::CreateEvidence)
+                        || has(Scope::ExportAuditHandoff)
+                }
+                Capability::ProgramManagement => {
+                    has(Scope::ReadRecords)
+                        || has(Scope::RecordChanges)
+                        || has(Scope::ExportAuditHandoff)
+                        || has(Scope::CreateEvidence)
+                }
+                Capability::WorkspaceAdministration | Capability::TestSettings => {
+                    has(Scope::RunConnectorCheck) || has(Scope::ReadRecords)
+                }
+                Capability::Approval => has(Scope::ReadRecords),
+                _ => false,
+            }
         })
         .collect();
     sqlx::query(
