@@ -754,7 +754,6 @@
     "actionsFor": "Acciones para {{name}}",
     "allConnectors": "Todos los conectores",
     "connectorCoverage": "Cobertura de conectores",
-    "prowlerScans": "Análisis de Prowler",
     "assets": "Activos",
     "connectors": "Conectores",
     "awsSettings": "Configuración de AWS_*",

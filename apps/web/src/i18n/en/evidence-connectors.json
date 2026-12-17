@@ -744,7 +744,6 @@
     "actionsFor": "Actions for {{name}}",
     "allConnectors": "All connectors",
     "connectorCoverage": "Connector coverage",
-    "prowlerScans": "Prowler scans",
     "prowler": "Prowler",
     "fileImport": "File import",
     "awsScanReports": "AWS scan reports",

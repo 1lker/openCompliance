@@ -744,7 +744,6 @@
     "actionsFor": "Acties voor {{name}}",
     "allConnectors": "Alle connectors",
     "connectorCoverage": "Connectordekking",
-    "prowlerScans": "Prowler-scans",
     "assets": "Bedrijfsmiddelen",
     "connectors": "Connectors",
     "awsSettings": "Instellingen voor AWS_*",
