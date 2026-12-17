@@ -151,10 +151,14 @@ pub(crate) fn limit_fields(
             let project_group = |group: &mut Value| {
                 if let Some(items) = group.get_mut("items").and_then(Value::as_array_mut) {
                     for item in items {
-                        if item["kind"] == "offboarding_overdue"
-                            && let Some(row) = item.as_object_mut()
-                        {
-                            row.remove("title");
+                        let field = match item["kind"].as_str() {
+                            Some("offboarding_overdue") => "title",
+                            // The excerpt starts with the comment author's display name.
+                            Some("mention") => "detail",
+                            _ => continue,
+                        };
+                        if let Some(row) = item.as_object_mut() {
+                            row.remove(field);
                         }
                     }
                 }
@@ -171,28 +175,32 @@ pub(crate) fn limit_fields(
         "/me/inbox" => {
             if let Some(items) = data.get_mut("items").and_then(Value::as_array_mut) {
                 for item in items {
+                    // Keep stored titles only for events about a named record.
+                    // New event kinds must opt in before their text is exposed.
                     let title = match item["event"].as_str() {
+                        Some(
+                            "assignment"
+                            | "approval_requested"
+                            | "approval_decided"
+                            | "policy_acknowledgement_reminder"
+                            | "policy_approval_requested"
+                            | "auditor_follow_up"
+                            | "auditor_reply"
+                            | "auditor_resolved"
+                            | "engagement_access"
+                            | "check_failed",
+                        ) => continue,
                         Some("offboarding_overdue") => "Offboarding is overdue",
                         Some("mention") => "You were mentioned in a comment",
-                        _ => continue,
+                        Some("break_glass_sign_in") => {
+                            "An administrator signed in using break-glass access"
+                        }
+                        Some("work_digest") => "Your work digest",
+                        Some("connector_attention") => "A connector needs attention",
+                        Some("collection_incomplete") => "Scheduled collection was incomplete",
+                        _ => "Workspace notification",
                     };
                     item["title"] = json!(title);
-                }
-            }
-        }
-        "/test-catalog/{rule_id}" => {
-            if let Some(settings) = data.get_mut("settings").and_then(Value::as_array_mut) {
-                for setting in settings {
-                    for state in ["current", "default"] {
-                        if let Some(value) = setting
-                            .get_mut(state)
-                            .and_then(|entry| entry.get_mut("value"))
-                            .and_then(Value::as_object_mut)
-                            && let Some(Value::Array(names)) = value.remove("names")
-                        {
-                            value.insert("nameCount".into(), json!(names.len()));
-                        }
-                    }
                 }
             }
         }
@@ -355,6 +363,13 @@ fn project_people(value: &mut Value, field: &str) {
                     } else {
                         row.remove("title");
                     }
+                }
+                // TestParameterValue::Names occurs in test settings and in both
+                // snapshots of an Activity event. Other name lists are unrelated.
+                if row.get("kind").and_then(Value::as_str) == Some("names")
+                    && let Some(Value::Array(names)) = row.remove("names")
+                {
+                    row.insert("nameCount".into(), json!(names.len()));
                 }
                 if field == "exercise"
                     && let Some(Value::Array(participants)) = row.remove("participants")
@@ -2557,9 +2572,17 @@ mod tests {
         let overdue = json!({"id":2,"event":"offboarding_overdue","title":"Offboarding is overdue for Private: Payroll"});
         let safe_overdue =
             json!({"id":2,"event":"offboarding_overdue","title":"Offboarding is overdue"});
+        let signin = json!({"id":4,"event":"break_glass_sign_in","title":"Private signed in using break-glass access","linkPath":"/settings/activity"});
+        let safe_signin = json!({"id":4,"event":"break_glass_sign_in","title":"An administrator signed in using break-glass access","linkPath":"/settings/activity"});
+        let work_mention = json!({"kind":"mention","id":"5","title":"Control title","detail":"Private: comment excerpt","waitingSince":"today"});
+        let safe_work_mention =
+            json!({"kind":"mention","id":"5","title":"Control title","waitingSince":"today"});
         let notification = json!({"id":3,"event":"assignment","title":"Keep this title"});
-        let inbox = json!({"items":[mention,overdue,notification],"unread":3});
-        let safe_inbox = json!({"items":[safe_mention,safe_overdue,notification],"unread":3});
+        let inbox = json!({"items":[mention,overdue,notification,signin],"unread":4});
+        let safe_inbox =
+            json!({"items":[safe_mention,safe_overdue,notification,safe_signin],"unread":4});
+        let setting_event = json!({"id":"9","testSettingBefore":{"state":"operator","value":{"kind":"names","names":["old@example.test"]}},"testSettingAfter":{"state":"operator","value":{"kind":"names","names":["new@example.test","login"]}}});
+        let safe_setting_event = json!({"id":"9","testSettingBefore":{"state":"operator","value":{"kind":"names","nameCount":1}},"testSettingAfter":{"state":"operator","value":{"kind":"names","nameCount":2}}});
         let days = json!({"current":{"state":"operator","value":{"kind":"days","days":30}},"default":null});
         for (path, raw, expected) in [
             (
@@ -2572,7 +2595,27 @@ mod tests {
                 json!({"group":{"items":[departure,task],"nextCursor":"next"}}),
                 json!({"group":{"items":[safe_departure,task],"nextCursor":"next"}}),
             ),
+            (
+                "/my-work",
+                json!({"groups":{"waiting":{"items":[work_mention,task]}}}),
+                json!({"groups":{"waiting":{"items":[safe_work_mention,task]}}}),
+            ),
+            (
+                "/my-work/{group}",
+                json!({"group":{"items":[work_mention],"nextCursor":"next"}}),
+                json!({"group":{"items":[safe_work_mention],"nextCursor":"next"}}),
+            ),
+            (
+                "/workspace/activity",
+                json!({"events":[setting_event]}),
+                json!({"events":[safe_setting_event]}),
+            ),
             ("/me/inbox", inbox.clone(), safe_inbox),
+            (
+                "/me/inbox",
+                json!({"items":[{"event":"future_event","title":"Private"},{"event":"work_digest","title":"Private"},{"event":"check_failed","title":"Keep check title"}]}),
+                json!({"items":[{"event":"future_event","title":"Workspace notification"},{"event":"work_digest","title":"Your work digest"},{"event":"check_failed","title":"Keep check title"}]}),
+            ),
             (
                 "/test-catalog/{rule_id}",
                 json!({"settings":[{"current":{"state":"operator","value":{"kind":"names","names":["ciso@example.test","login"]}},"default":{"source":"Keep","value":{"kind":"names","names":["default@example.test"]}}},days]}),
@@ -2773,9 +2816,11 @@ mod tests {
                 "{path}"
             );
         }
-        for (id, original, projected) in
-            [("1", mention, safe_mention), ("2", overdue, safe_overdue)]
-        {
+        for (id, original, projected) in [
+            ("1", mention, safe_mention),
+            ("2", overdue, safe_overdue),
+            ("4", signin, safe_signin),
+        ] {
             for extended in [false, true] {
                 let mut answer = open_compliance_core::route_guard::InternalAnswer {
                     status: axum::http::StatusCode::OK,
@@ -2792,20 +2837,25 @@ mod tests {
                 assert_eq!(&actual, if extended { &original } else { &projected });
             }
         }
-        for extended in [false, true] {
-            let mut answer = open_compliance_core::route_guard::InternalAnswer {
-                status: axum::http::StatusCode::OK,
-                body: json!({"events":[event]}).to_string().into(),
-                too_large: false,
-            };
-            select_record(
-                find("get_activity_event").unwrap(),
-                Some(&json!({"id":"1"})),
-                &mut answer,
-                extended,
-            );
-            let actual: Value = serde_json::from_slice(&answer.body).unwrap();
-            assert_eq!(&actual, if extended { &event } else { &safe_event });
+        for (id, original, projected) in [
+            ("1", event, safe_event),
+            ("9", setting_event, safe_setting_event),
+        ] {
+            for extended in [false, true] {
+                let mut answer = open_compliance_core::route_guard::InternalAnswer {
+                    status: axum::http::StatusCode::OK,
+                    body: json!({"events":[original]}).to_string().into(),
+                    too_large: false,
+                };
+                select_record(
+                    find("get_activity_event").unwrap(),
+                    Some(&json!({"id":id})),
+                    &mut answer,
+                    extended,
+                );
+                let actual: Value = serde_json::from_slice(&answer.body).unwrap();
+                assert_eq!(&actual, if extended { &original } else { &projected });
+            }
         }
         let controls = find("list_controls").unwrap();
         assert_eq!(address(controls, None).unwrap(), "/controls");
