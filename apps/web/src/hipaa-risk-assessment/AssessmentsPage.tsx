@@ -46,6 +46,10 @@ export function AssessmentsPage({ access, onNavigateSearch, onAccessChange }: {
         title={<Link href={recordHref(assessment.id)}>{assessment.title}</Link>}
         status={<VersionStateText state={assessment.currentVersion.state} />}
         meta={<InlineFacts items={[versionText(assessment.currentVersion.version), ...progressFacts(assessment.currentVersion)]} />}
+        columns={[
+          { key: "version", size: "short", content: versionText(assessment.currentVersion.version) },
+          { key: "progress", size: "time", content: <InlineFacts items={progressFacts(assessment.currentVersion)} /> },
+        ]}
       />
     ),
   }];
