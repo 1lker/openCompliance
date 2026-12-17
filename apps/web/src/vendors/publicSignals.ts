@@ -5,6 +5,7 @@ import { readApiError } from "../shared/apiError";
 import { ApiError } from "../shared/apiError";
 import {
   isNonEmptyString,
+  isNonNegativeSafeInteger,
   isNullableString,
   isNullableTimestamp,
   isOneOf,
@@ -36,6 +37,28 @@ function websiteFindings(value: unknown): WebsiteFinding[] | null {
       || !isNonEmptyString(item.url) || !isHttpsLink(item.url)
       || !isNonEmptyString(item.sourceUrl) || !isHttpsLink(item.sourceUrl)) throw new ApiError(500);
     return { kind: item.kind, url: item.url, sourceUrl: item.sourceUrl };
+  });
+}
+
+export type BreachNotice = components["schemas"]["BreachNotice"];
+
+/** Null when the breach catalogue was not read; an empty list when it listed no breach. */
+function breachNotices(value: unknown): BreachNotice[] | null {
+  if (value == null) return null;
+  if (!Array.isArray(value)) throw new ApiError(500);
+  return value.map((item) => {
+    if (!isRecord(item) || !isNonEmptyString(item.title)
+      || typeof item.breachDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(item.breachDate)
+      || !isTimestamp(item.listedAt) || !isNonNegativeSafeInteger(item.accounts)
+      || !isStringArray(item.dataClasses) || typeof item.verified !== "boolean") throw new ApiError(500);
+    return {
+      title: item.title,
+      breachDate: item.breachDate,
+      listedAt: item.listedAt,
+      accounts: item.accounts,
+      dataClasses: item.dataClasses,
+      verified: item.verified,
+    };
   });
 }
 
@@ -81,6 +104,7 @@ function decodeSignals(value: unknown): DomainSignals {
   return {
     readAt: value.readAt,
     website: websiteFindings(value.website),
+    breaches: breachNotices(value.breaches),
     email: { state: value.email.state, checks },
     tls: {
       state: value.tls.state,

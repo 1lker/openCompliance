@@ -23,6 +23,7 @@ fn signals(domain: &str) -> DomainSignals {
     let weak = domain == "weak.example";
     DomainSignals {
         website: None,
+        breaches: None,
         email: EmailSignal {
             state: if weak {
                 SignalState::NotMet

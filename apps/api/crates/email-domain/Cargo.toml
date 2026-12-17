@@ -19,6 +19,7 @@ html5gum.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sqlx.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true

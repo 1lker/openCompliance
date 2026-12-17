@@ -41,6 +41,7 @@
       "expiresAt": "2027-01-14T15:02:16Z",
       "problem": null
     },
+    "breaches": [],
     "readAt": "2026-12-15T15:02:16Z"
   },
   "oracle.com": {
@@ -83,6 +84,7 @@
       "expiresAt": null,
       "problem": "No security.txt is published at /.well-known/security.txt."
     },
+    "breaches": [],
     "readAt": "2026-12-15T15:02:18Z"
   },
   "vercel.com": {
@@ -128,6 +130,7 @@
       "expiresAt": "2027-09-28T12:00:00Z",
       "problem": null
     },
+    "breaches": [],
     "readAt": "2026-12-15T15:02:18Z"
   },
   "linear.app": {
@@ -172,6 +175,7 @@
       "expiresAt": "2027-12-31T23:59:00Z",
       "problem": null
     },
+    "breaches": [],
     "readAt": "2026-12-15T15:02:18Z"
   }
 }

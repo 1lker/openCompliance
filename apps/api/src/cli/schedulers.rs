@@ -6,6 +6,7 @@ use axum::{Extension, Router};
 use open_compliance_connectors::{
     connector_contract::Provider, repository_scope::ScmDeploymentScope, startup::enabled_or_off,
 };
+use open_compliance_email_domain::public_signals::breaches;
 use tokio::task::JoinHandle;
 
 use crate::{
@@ -105,6 +106,12 @@ pub(super) async fn start_and_layer(
     startup: StartupExtensions,
     hr_connectors: open_compliance_hr::LoadedHrConnectors,
 ) -> Result<(Router, BackgroundTasks), Box<dyn Error>> {
+    // Read before any background task starts, so a refused value stops the server cleanly.
+    let breach_notices = breaches::enabled(
+        std::env::var_os(breaches::SETTING)
+            .map(|value| value.to_string_lossy().into_owned())
+            .as_deref(),
+    )?;
     let (rippling, bamboohr, deel) = hr_connectors;
     // A connector whose settings are refused stays off; the server and the others start.
     // Connectors start without shared sign-in: an administrator connects them from the app on any
@@ -412,8 +419,10 @@ pub(super) async fn start_and_layer(
         ))
     });
 
-    let public_signals =
-        open_compliance_email_domain::public_signals::system_signal_reader(Arc::clone(&dns));
+    let public_signals = open_compliance_email_domain::public_signals::system_signal_reader(
+        Arc::clone(&dns),
+        breach_notices,
+    );
     router = router
         .layer(Extension(public_signals))
         .layer(Extension(dns))
