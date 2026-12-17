@@ -16,12 +16,12 @@
     "vendorAgreementRenewal": "Tedarikçi sözleşmesi yenileme"
   },
   "impact": {
-    "title": "Aktarım etki değerlendirmeleri",
+    "title": "Aktarım karar geçmişi",
     "new": "Yeni TIA",
     "form": "Yeni aktarım etki değerlendirmesi",
     "save": "Kararı kaydet",
     "saved": "Aktarım değerlendirmesi kaydedildi.",
-    "empty": "Avrupa Ekonomik Alanı dışına yapılan aktarımlar henüz değerlendirilmedi.",
+    "empty": "Avrupa Ekonomik Alanı dışına yapılan aktarımlar için henüz karar kaydedilmedi.",
     "destination": "Avrupa Ekonomik Alanı dışındaki hedef",
     "choose": "Hedef seçin",
     "description": "Veriler ve amaç",

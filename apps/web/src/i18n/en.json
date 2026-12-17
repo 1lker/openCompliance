@@ -16,12 +16,12 @@
     "vendorAgreementRenewal": "Vendor agreement renewal"
   },
   "impact": {
-    "title": "Transfer impact assessments",
+    "title": "Transfer decision history",
     "new": "New TIA",
     "form": "New transfer impact assessment",
     "save": "Record decision",
     "saved": "Transfer assessment recorded.",
-    "empty": "No transfers outside the EEA have been assessed.",
+    "empty": "No decisions have been recorded for transfers outside the EEA.",
     "destination": "Destination outside the EEA",
     "choose": "Choose a destination",
     "description": "Data and purpose",
