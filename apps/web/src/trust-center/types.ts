@@ -26,6 +26,7 @@ export type AccessRequestStatus = components["schemas"]["AccessRequestStatus"];
 export type AccessRequestDocument = components["schemas"]["AccessRequestDocument"];
 export type BrandAccent = components["schemas"]["BrandAccent"];
 export type TrustCenterFaq = components["schemas"]["TrustCenterFaq"];
+export type PublicSection = components["schemas"]["PublicSection"];
 export type TrustCenterCommitment = components["schemas"]["TrustCenterCommitment"];
 export type CustomDomain = components["schemas"]["CustomDomain"];
 export type CheckCustomDomainBody = components["schemas"]["CheckCustomDomain"];
@@ -111,6 +112,8 @@ export interface UpdateSettingsInput {
   favicon?: string | null;
   faqs?: TrustCenterFaq[];
   commitments?: TrustCenterCommitment[];
+  /** The full list of sections the public page leaves out. */
+  hiddenSections?: PublicSection[];
   /** The organisation's own domain for the page; null removes it. */
   customDomain?: string | null;
 }

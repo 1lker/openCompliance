@@ -6,7 +6,7 @@ Operators keep the organization's vendors under **Vendors**: what each vendor do
 
 Create and edit requests accept an ordered `contacts` array of up to 50 entries. Each needs a name and at least one of email or phone. Name and optional role each allow 160 characters on one line. Email allows 254 characters. Phone allows 40 characters with at least three digits, an optional leading plus, spaces, parentheses, dots and hyphens. Blank role, email and phone values become null. At most one entry may have `primary: true`. It defaults to false.
 
-Omit `contacts` or send null to keep the list on edit. An array replaces it, and `[]` clears the current list. Only internal operators in an interactive session receive contact details. External reviewers and MCP reads receive an empty array.
+Omit `contacts` or send null to keep the list on edit. An array replaces it, and `[]` clears the current list. Internal operators can read contacts in the app or through an MCP connection with **Manage additional registers**. That grant also enables the contacts field on vendor creation and edits. External reviewers, delegated REST calls and narrower MCP grants receive an empty array.
 
 A revision stores only ordered references. Each distinct normalized contact for that vendor is a separate `people_records` record. Reusing an identical entry preserves its ID. Omit the response-only `recordId` when sending contacts back.
 
