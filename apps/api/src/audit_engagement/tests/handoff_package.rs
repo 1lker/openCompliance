@@ -1122,7 +1122,7 @@ async fn tombstone_document_version(pool: &PgPool, workspace: &str, document_id:
 
 fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_audit_team: usize) {
     let sections = preview["sections"].as_object().unwrap();
-    assert_eq!(sections.len(), 23, "{preview}");
+    assert_eq!(sections.len(), 24, "{preview}");
     assert!(sections.get("vendors").is_none(), "{preview}");
     assert!(sections.get("vendorIds").is_none(), "{preview}");
     assert!(handoff.get("vendors").is_none(), "{handoff}");
@@ -1210,6 +1210,7 @@ fn assert_preview_matches_handoff(preview: &Value, handoff: &Value, expected_aud
             .as_array()
             .unwrap()
             .len(),
+        "governanceRecords": handoff["governanceRecords"].as_array().unwrap().len(),
         "internalAudits": handoff["internalAudits"].as_array().unwrap().len(),
         "managementReviews": handoff["managementReviews"].as_array().unwrap().len(),
         "nonconformities": handoff["nonconformities"].as_array().unwrap().len(),
@@ -1956,6 +1957,31 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
     assert_eq!(status, StatusCode::CREATED, "{vendor_resp}");
     let vendor_id = vendor_resp["vendor"]["id"].as_str().unwrap().to_owned();
 
+    let (status, obligation) = call(
+        &app,
+        "/api/governance",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace,
+            "memberId": "operator",
+            "requestId": "preview-obligation",
+            "kind": "obligation",
+            "title": "Annual service review",
+            "source": "Service agreement",
+            "requirement": "Review service availability annually",
+            "ownerMemberId": "operator",
+            "linkedIds": [control_id],
+            "details": {
+                "status": "active",
+                "obligationKind": "contractual",
+                "owedTo": "Customer",
+                "nextReview": today.to_string()
+            }
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{obligation}");
+
     // 10. Create engagement holding all sections, attach risk + GitHub window sample,
     //     invite & remove second reviewer, release, bind redactions, withdraw & tombstone, record feedback.
     let (status, created) = call(
@@ -1966,6 +1992,7 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
             "workspaceId": workspace,
             "memberId": "operator",
             "requestId": "preview-eng-1",
+            "governancePins": [{"id": obligation["id"], "revision": obligation["revision"]}],
             "title": "Comprehensive preview parity audit",
             "reviewerMemberId": "auditor",
             "periodFrom": period_from,
@@ -2258,10 +2285,15 @@ async fn export_preview_matches_exported_handoff_package_and_reports_blocking_re
             .unwrap();
         let handoff: Value = serde_json::from_slice(&handoff_bytes).unwrap();
         assert_preview_matches_handoff(preview, &handoff, expected_team);
+        let shared = &handoff["governanceRecords"][0];
+        assert_eq!(shared["id"], obligation["id"]);
+        assert_eq!(shared["revision"], obligation["revision"]);
+        assert_eq!(shared["links"], json!([]));
     }
 
     // Spot-check exact fixture expectations: 3 active checks, 1 active report, 2 active docs,
     // 3 redacted, 3 withdrawn (precedence over tombstone), 2 tombstoned, 2 feedback, 2 GitHub repos.
+    assert_eq!(op_preview["sections"]["governanceRecords"], 1);
     assert_eq!(op_preview["sections"]["checks"], 3);
     assert_eq!(op_preview["sections"]["reports"], 1);
     assert_eq!(op_preview["sections"]["documentVersions"], 2);
