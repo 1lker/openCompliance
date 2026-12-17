@@ -639,3 +639,21 @@ write!(
     id,
     "id"
 );
+
+/// The controls crate resolves the public ID to a catalogue or custom pack.
+pub async fn set_framework(
+    state: AppState,
+    internal: InternalApi,
+    extensions: Extensions,
+    headers: HeaderMap,
+    path: String,
+    enabled: bool,
+) -> Result<Response, AppError> {
+    Call { state, internal, extensions, headers }
+        .send(Scope::ManageFrameworks, path, json!({"active": enabled}))
+        .await
+}
+
+pub fn is_token_write() -> bool {
+    WRITE.try_with(|_| ()).is_ok()
+}

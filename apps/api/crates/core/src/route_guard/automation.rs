@@ -44,6 +44,7 @@ impl Call {
             | Scope::AiAssistant
             | Scope::AiAssistantWrite
             | Scope::RotateToken
+            | Scope::ManageFrameworks
             | Scope::WriteControls
             | Scope::WriteRisks
             | Scope::WritePolicies

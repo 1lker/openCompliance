@@ -263,6 +263,15 @@ pub(super) fn routes() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/v1/frameworks",
+            route_guard::get(Token(Scope::ReadRecords), framework_packs::packs::tokens::list),
+        )
+        .route(
+            "/v1/frameworks/{id}",
+            route_guard::put(Token(Scope::ManageFrameworks), framework_packs::packs::tokens::set)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/framework-packs",
             route_guard::get(Members(MANAGE_PROGRAM), framework_packs::packs::list),
         )

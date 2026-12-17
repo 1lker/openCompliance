@@ -1,5 +1,7 @@
 //! Pack catalogue, custom imports and per-workspace activation.
 
+pub mod tokens;
+
 use axum::{
     Extension, Json,
     extract::{
@@ -187,36 +189,25 @@ async fn add_readiness(
     packs: &mut [PackSummary],
     window: Option<DueSoonWindow>,
 ) -> Result<(), AppError> {
-    let active: Vec<(usize, i64, PackPath)> = packs
-        .iter()
-        .enumerate()
-        .filter(|(_, pack)| pack.active)
-        .filter_map(|(index, pack)| {
-            pack.id.map(|id| {
-                (
-                    index,
-                    id,
-                    PackPath {
-                        origin: pack.origin,
-                        framework: pack.framework.clone(),
-                        edition: pack.edition.clone(),
-                    },
-                )
-            })
-        })
-        .collect();
-    if active.is_empty() {
-        return Ok(());
-    }
-    let targets: Vec<PackTarget<'_>> = active
-        .iter()
-        .map(|(_, id, path)| PackTarget { id: *id, path })
-        .collect();
-    let judged = readiness::compute_many(connection, member, &targets, window, None).await?;
-    for (index, id, _) in active {
-        packs[index].readiness = judged.get(&id).map(|judged| judged.report.figure().clone());
+    let judged = judge_active(connection, member, packs, window).await?;
+    for pack in packs.iter_mut().filter(|p| p.active) {
+        pack.readiness = pack.id.and_then(|id| judged.get(&id)).map(|j| j.report.figure().clone());
     }
     Ok(())
+}
+
+async fn judge_active(
+    connection: &mut PgConnection, member: &Member, packs: &[PackSummary], window: Option<DueSoonWindow>,
+) -> Result<std::collections::HashMap<i64, readiness::Judged>, AppError> {
+    let active: Vec<_> = packs.iter().filter(|p| p.active).filter_map(|pack| {
+        pack.id.map(|id| (id, PackPath {
+            origin: pack.origin,
+            framework: pack.framework.clone(),
+            edition: pack.edition.clone(),
+        }))
+    }).collect();
+    let targets: Vec<_> = active.iter().map(|(id, path)| PackTarget { id: *id, path }).collect();
+    readiness::compute_many(connection, member, &targets, window, None).await
 }
 
 impl From<SummaryRow> for PackSummary {
@@ -441,6 +432,27 @@ pub async fn list(
     let (mut tx, member) = crate::access::guard(&state, &headers).await?;
     let Query(query) = query.map_err(|_| invalid())?;
     let before = query.before.as_deref().map(positive_id).transpose()?;
+    let (mut packs, next_before) = page(&mut tx, &member, before).await?;
+    add_readiness(
+        &mut tx,
+        &member,
+        &mut packs,
+        window.map(|Extension(window)| window),
+    )
+    .await?;
+    tx.commit().await.map_err(database_unavailable)?;
+    Ok(Json(PackList {
+        access: member,
+        packs,
+        next_before,
+    }))
+}
+
+async fn page(
+    connection: &mut PgConnection,
+    member: &Member,
+    before: Option<i64>,
+) -> Result<(Vec<PackSummary>, Option<String>), AppError> {
     let mut packs = Vec::new();
     if before.is_none() {
         let shipped = sqlx::query_as::<_, SummaryRow>(sqlx::AssertSqlSafe(format!(
@@ -448,7 +460,7 @@ pub async fn list(
             summary_select()
         )))
         .bind(&member.workspace_id)
-        .fetch_all(&mut *tx)
+        .fetch_all(&mut *connection)
         .await
         .map_err(database_unavailable)?;
         let mut shipped: Vec<Option<SummaryRow>> = shipped.into_iter().map(Some).collect();
@@ -472,7 +484,7 @@ pub async fn list(
     .bind(&member.workspace_id)
     .bind(before)
     .bind((PAGE_SIZE + 1) as i64)
-    .fetch_all(&mut *tx)
+    .fetch_all(&mut *connection)
     .await
     .map_err(database_unavailable)?;
     let next_before = if custom.len() > PAGE_SIZE {
@@ -482,19 +494,7 @@ pub async fn list(
         None
     };
     packs.extend(custom.into_iter().map(PackSummary::from));
-    add_readiness(
-        &mut tx,
-        &member,
-        &mut packs,
-        window.map(|Extension(window)| window),
-    )
-    .await?;
-    tx.commit().await.map_err(database_unavailable)?;
-    Ok(Json(PackList {
-        access: member,
-        packs,
-        next_before,
-    }))
+    Ok((packs, next_before))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -987,15 +987,30 @@ pub async fn set_activation(
         return finish(tx, member, &path, StatusCode::OK, window).await;
     }
 
-    let mut pack = recorded_pack(&mut tx, &member, &path, true).await?;
-    if pack.is_none() && input.active && path.origin == Origin::Shipped {
+    let token_write = crate::route_guard::record_writes::is_token_write();
+    activate(&mut tx, &member, &path, input.active, request_id, token_write).await?;
+    if token_write {
+        tokens::finish_activation(&mut tx, &member, &path, input.active).await?;
+    }
+    finish(tx, member, &path, StatusCode::OK, window).await
+}
+
+async fn activate(
+    connection: &mut PgConnection, member: &Member, path: &PackPath,
+    active: bool, request_id: &str, token_write: bool,
+) -> Result<(), AppError> {
+    let mut pack = recorded_pack(connection, member, path, true).await?;
+    if token_write && pack.as_ref().is_some_and(|row| row.superseded) {
+        return Err(not_found());
+    }
+    if pack.is_none() && active && path.origin == Origin::Shipped {
         let shipped = catalogue::find(&path.framework, &path.edition).ok_or_else(not_found)?;
-        insert_pack(&mut tx, &member, &path, shipped, request_id).await?;
-        pack = recorded_pack(&mut tx, &member, &path, true).await?;
+        insert_pack(connection, member, path, shipped, request_id).await?;
+        pack = recorded_pack(connection, member, path, true).await?;
     }
     match pack {
-        Some(pack) if pack.active != input.active => {
-            record_activation(&mut tx, &member, pack.id, input.active, request_id).await?;
+        Some(pack) if pack.active != active => {
+            record_activation(connection, member, pack.id, active, request_id).await?;
         }
         Some(_) => {}
         // Deactivating a shipped pack this workspace never activated changes nothing.
@@ -1003,5 +1018,5 @@ pub async fn set_activation(
             && catalogue::find(&path.framework, &path.edition).is_some() => {}
         None => return Err(not_found()),
     }
-    finish(tx, member, &path, StatusCode::OK, window).await
+    Ok(())
 }
