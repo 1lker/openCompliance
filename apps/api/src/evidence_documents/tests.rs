@@ -586,6 +586,34 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
             writer.write_all(bytes).unwrap();
         }
         let bytes = writer.finish().unwrap().into_inner();
+        assert!(
+            verify_import_file(
+                &DocumentLimits::default(),
+                &format!("file.{extension}"),
+                &bytes
+            )
+            .is_ok()
+        );
+        let spoofed = b"PK\x03\x04 [Content_Types].xml word/ ppt/ xl/".to_vec();
+        let invalid_path = with_file_name(
+            new_document(
+                &workspace,
+                &format!("fake-{extension}"),
+                "Office",
+                &digest(&spoofed),
+            ),
+            &format!("fake.{extension}"),
+        );
+        let (status, _) = upload(&app, &invalid_path, &operator, media, spoofed.clone()).await;
+        assert_eq!(status, StatusCode::UNSUPPORTED_MEDIA_TYPE);
+        assert!(
+            verify_import_file(
+                &DocumentLimits::default(),
+                &format!("fake.{extension}"),
+                &spoofed
+            )
+            .is_err()
+        );
         let path = with_file_name(
             new_document(&workspace, extension, "Office", &digest(&bytes)),
             &format!("file.{extension}"),

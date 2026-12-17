@@ -87,13 +87,13 @@ fn validate(bytes: &[u8], main_part: &str, main_type: &str) -> Option<()> {
     Some(())
 }
 
-fn attribute(element: &BytesStart<'_>, key: &[u8]) -> Option<String> {
+fn attribute(element: &BytesStart<'_>, key: &str) -> Option<String> {
     let mut found = None;
     for attribute in element.attributes() {
         let attribute = attribute.ok()?;
         // Package content-type tokens never need character references. Reject them so a
         // macro-enabled type cannot be hidden behind an XML escape.
-        if attribute.value.contains(&b'&') {
+        if attribute.value.contains('&') {
             return None;
         }
         if attribute.key.as_ref() == key {
@@ -128,8 +128,8 @@ fn valid_types(bytes: &[u8], main_part: &str, main_type: &str) -> bool {
                 }
                 if depth == 0 {
                     if root
-                        || e.name().as_ref() != b"Types"
-                        || attribute(&e, b"xmlns").as_deref() != Some(NS)
+                        || e.name().as_ref() != "Types"
+                        || attribute(&e, "xmlns").as_deref() != Some(NS)
                     {
                         return false;
                     }
@@ -144,6 +144,7 @@ fn valid_types(bytes: &[u8], main_part: &str, main_type: &str) -> bool {
                     return false;
                 }
             }
+            Ok(Event::Empty(_)) => return false,
             Ok(Event::End(_)) => {
                 if depth == 0 {
                     return false;
@@ -153,9 +154,10 @@ fn valid_types(bytes: &[u8], main_part: &str, main_type: &str) -> bool {
                     closed = true;
                 }
             }
-            Ok(Event::DocType(_) | Event::GeneralRef(_)) | Err(_) => return false,
+            Ok(Event::DocType(_) | Event::GeneralRef(_) | Event::CData(_) | Event::PI(_))
+            | Err(_) => return false,
             Ok(Event::Eof) => return root && closed && depth == 0 && found,
-            Ok(Event::Text(e)) if depth == 0 && !e.as_ref().iter().all(u8::is_ascii_whitespace) => {
+            Ok(Event::Text(e)) if !e.as_ref().bytes().all(|byte| byte.is_ascii_whitespace()) => {
                 return false;
             }
             _ => {}
@@ -165,18 +167,18 @@ fn valid_types(bytes: &[u8], main_part: &str, main_type: &str) -> bool {
 
 fn check_type(e: &BytesStart<'_>, main_part: &str, main_type: &str, found: &mut bool) -> bool {
     let name = e.name();
-    if name.as_ref() != b"Default" && name.as_ref() != b"Override" {
+    if name.as_ref() != "Default" && name.as_ref() != "Override" {
         return false;
     }
-    let Some(content_type) = attribute(e, b"ContentType") else {
+    let Some(content_type) = attribute(e, "ContentType") else {
         return false;
     };
     let lower = content_type.to_ascii_lowercase();
     if lower.contains("macroenabled") || lower.contains("vbaproject") {
         return false;
     }
-    if name.as_ref() == b"Override" {
-        let Some(part) = attribute(e, b"PartName") else {
+    if name.as_ref() == "Override" {
+        let Some(part) = attribute(e, "PartName") else {
             return false;
         };
         if part == format!("/{main_part}") {
@@ -185,7 +187,7 @@ fn check_type(e: &BytesStart<'_>, main_part: &str, main_type: &str, found: &mut 
             }
             *found = true;
         }
-    } else if attribute(e, b"Extension").is_none() {
+    } else if attribute(e, "Extension").is_none() {
         return false;
     }
     true

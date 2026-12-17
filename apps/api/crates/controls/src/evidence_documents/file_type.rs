@@ -312,7 +312,17 @@ mod tests {
         }
         let mut many = Vec::new();
         let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        for index in 0..=2000 {
+        let types = r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#;
+        for (name, contents) in [
+            ("[Content_Types].xml", types.as_bytes()),
+            ("word/document.xml", &b"<root/>"[..]),
+        ] {
+            writer
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(contents).unwrap();
+        }
+        for index in 0..1999 {
             writer
                 .start_file(
                     format!("part-{index}"),
