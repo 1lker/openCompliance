@@ -84,6 +84,7 @@
   },
   "nav": {
     "label": "Sections",
+    "skipToContent": "Skip to content",
     "questions": "Questions",
     "security": "Security"
   },

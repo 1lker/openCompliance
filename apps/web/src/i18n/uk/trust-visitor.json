@@ -84,6 +84,7 @@
   },
   "nav": {
     "label": "Розділи",
+    "skipToContent": "Перейти до вмісту",
     "questions": "Запитання",
     "security": "Безпека"
   },

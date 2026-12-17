@@ -1469,6 +1469,7 @@
   "couldNotLoadTheStarterSet": "Das Startpaket konnte nicht geladen werden.",
   "loadingTheStarterSet": "Startpaket wird geladen",
   "selectAll": "Alle auswählen",
+  "selectColumn": "Auswählen",
   "everyControlIsAlreadySelected": "Alle Maßnahmen sind bereits ausgewählt.",
   "clear": "Auswahl aufheben",
   "noControlsAreSelected": "Keine Maßnahmen ausgewählt.",
