@@ -273,7 +273,7 @@ function ProfileSteps({ access, profile, reloaded, onStale, packs, packsFailed, 
         {activeNames.length > 0 && (
           <Text color="secondary">{t("programProfileView.alreadyActive", { names: activeNames.join(", ") })}</Text>
         )}
-        <CheckboxList label={t("programProfileView.frameworksToActivate")} isDisabled={busy} hasDividers value={selected} onChange={setChosen}>
+        <CheckboxList label={t("programProfileView.frameworksToActivate")} isDisabled={busy} value={selected} onChange={setChosen}>
           {[...inactive].sort((a, b) => Number(suggestedKeys.has(b.framework)) - Number(suggestedKeys.has(a.framework)))
             .map((pack) => {
               const reason = pack.origin === "shipped" ? suggestions.find((entry) => entry.framework === pack.framework)?.reason : undefined;

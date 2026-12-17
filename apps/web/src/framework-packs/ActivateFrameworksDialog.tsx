@@ -100,7 +100,7 @@ export function ActivateFamilyDialog({ family, available, isBusy, error, onConfi
       onClose={onCancel}
       onSubmit={() => onConfirm(chosen)}
     >
-      <CheckboxList label={family.partsLabel} hasDividers isDisabled={isBusy} value={[family.base.framework, ...chosen]}
+      <CheckboxList label={family.partsLabel} isDisabled={isBusy} value={[family.base.framework, ...chosen]}
         onChange={(values) => setChosen(available.map((part) => part.framework).filter((framework) => values.includes(framework)))}>
         <CheckboxListItem value={family.base.framework} label={family.base.label} description={family.base.description} isDisabled />
         {available.map((part) => (

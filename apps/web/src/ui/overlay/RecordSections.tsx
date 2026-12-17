@@ -6,8 +6,8 @@ export type RecordSection = {
   label: string;
   /** The record page opened at that tab. */
   href: string;
-  /** How many items the tab holds, when the record counts them. */
-  count?: number;
+  /** How many items the tab holds, when the record counts them; a string is a count already written out ("50+"). */
+  count?: number | string;
 };
 
 /**
@@ -15,9 +15,18 @@ export type RecordSection = {
  * primary ink (never underlined or coloured) with its count and a trailing chevron in the end slot,
  * the whole row a link. The chevron says the row goes somewhere: a bare name reads as a label.
  */
-export function RecordSections({ label, sections }: { label: string; sections: readonly RecordSection[] }) {
+export function RecordSections({
+  label,
+  sections,
+  title = "Record sections",
+}: {
+  label: string;
+  sections: readonly RecordSection[];
+  /** The block's heading, when the screen has it translated. */
+  title?: string;
+}) {
   return (
-    <PeekBlock title="Record sections">
+    <PeekBlock title={title}>
       <Rows aria-label={label}>
         {sections.map((section) => (
           <ListRow
