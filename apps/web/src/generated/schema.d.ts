@@ -31800,7 +31800,7 @@ export interface components {
          * @description Where a phase stands on the server's UTC date.
          * @enum {string}
          */
-        PhaseStatus: "done" | "in_progress" | "late" | "upcoming";
+        PhaseStatus: "done" | "in_progress" | "late" | "upcoming" | "no_requests";
         PinDocumentVersion: {
             documentId: string;
             /**
