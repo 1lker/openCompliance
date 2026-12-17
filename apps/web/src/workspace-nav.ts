@@ -16,6 +16,7 @@ import {
   GovernanceIcon,
   HomeIcon,
   InboxIcon,
+  PeopleIcon,
   PoliciesIcon,
   PrivacyIcon,
   SettingsIcon,
@@ -299,6 +300,7 @@ export const workflowNavGroups = [
       "frameworks",
       "policies",
       "assigned-policies",
+      "people",
       "risk-register",
       "governance",
       "vendors",
@@ -344,6 +346,7 @@ export const viewIcons: Record<RailNavKey, NavIcon> = {
   frameworks: FrameworksIcon,
   policies: PoliciesIcon,
   "assigned-policies": "checkDouble",
+  people: PeopleIcon,
   "risk-register": "warning",
   "governance": GovernanceIcon,
   vendors: VendorsIcon,
@@ -417,7 +420,7 @@ const ACTIVE_RAIL_KEY_BY_VIEW: Record<View, RailNavKey> = {
   "applicability-statements": "frameworks",
   policies: "policies",
   "assigned-policies": "assigned-policies",
-  people: "policies",
+  people: "people",
   "risk-register": "risk-register",
   "governance": "governance",
   vendors: "vendors",
@@ -636,14 +639,6 @@ export function areaBreadcrumbsForView(
     ];
   }
 
-  if (view === "people") {
-    // People opens from the Policies tabs and keeps Policies selected in the rail, so the way back reads above its title.
-    return [
-      { label: t("nav.program") },
-      { label: viewLabel("policies", access), href: workspaceHref("policies") },
-      { label: viewLabel("people", access), href: workspaceHref("people") },
-    ];
-  }
   if (PROGRAM_AREA_VIEWS.has(view)) {
     const key = view as ViewKey;
     return [{ label: t("nav.program") }, { label: viewLabel(key, access), href: workspaceHref(key) }];
