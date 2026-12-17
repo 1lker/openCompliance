@@ -1,6 +1,6 @@
 //! Trainings (IAN-108): security awareness and any other training the team asks people to take.
 //!
-//! A program manager writes a training with a link or a video to material the team hosts itself,
+//! A program manager writes a training with inline text, a file, a link or a video,
 //! how many days a newly assigned person has to complete it and, for a recurring training, after
 //! how many months a completion lapses. They assign it to everyone in the people directory, to
 //! groups of it or to single people. Each person's dated completion is recorded either by the
@@ -69,7 +69,7 @@ macro_rules! material_file_sql {
     };
 }
 
-/// Where a training's material is.
+/// Where a training's material is. For text, description holds the required lesson.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
@@ -80,6 +80,8 @@ pub enum TrainingMaterialKind {
     Video,
     /// A file uploaded here: a PDF, slides, a Word document, an image or a short MP4 video.
     File,
+    /// The description contains the full lesson.
+    Text,
 }
 
 /// A training material file stored in private document storage.
@@ -155,10 +157,10 @@ pub struct Training {
     #[schema(required = true)]
     pub description: Option<String>,
     pub material_kind: TrainingMaterialKind,
-    /// The material's address; null when the material is an uploaded file.
+    /// The material's address; null for files and inline text.
     #[schema(required = true)]
     pub material_url: Option<String>,
-    /// The uploaded material; null when the material is a link or a video address.
+    /// The uploaded material; null unless the material is a file.
     #[schema(required = true)]
     pub material_file: Option<TrainingMaterialFile>,
     /// Days a newly assigned person has to complete it.
@@ -350,7 +352,7 @@ pub struct CreateTraining {
     #[schema(required = false)]
     pub description: Option<String>,
     pub material_kind: TrainingMaterialKind,
-    /// An `https://` (or `http://`) address of the material; leave out for a file.
+    /// An `https://` (or `http://`) address of the material; leave out for files and inline text.
     #[serde(default)]
     #[schema(required = false)]
     pub material_url: Option<String>,
@@ -538,6 +540,8 @@ fn validate_training(
     }
     let url = url.map(str::trim).filter(|url| !url.is_empty());
     let (material_url, material_file_id) = match (material_kind, url, file_id) {
+        (TrainingMaterialKind::Text, None, None) if description.is_some() => (None, None),
+        (TrainingMaterialKind::Text, _, _) => return Err(errors::invalid()),
         (TrainingMaterialKind::File, None, Some(file)) => (
             None,
             Some(
@@ -1184,7 +1188,7 @@ pub async fn detail(
     responses(
         (status = 200, description = "The training this requestId already created", body = TrainingDetail),
         (status = 201, description = "Training created and assigned", body = TrainingDetail),
-        (status = 400, description = "Invalid training: a title, a material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown)", body = ApiError),
+        (status = 400, description = "Invalid training: a title, a lesson, file or valid material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown)", body = ApiError),
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Program management or matching session required", body = ApiError),
         (status = 404, description = "Workspace unavailable in this scope", body = ApiError),
@@ -1214,8 +1218,10 @@ pub async fn create(
         &input.audience,
     )?;
 
-    let earlier = sqlx::query_as::<_, (i64, String, Option<String>, Option<i64>)>(
-        "SELECT id, title, material_url, material_file_id FROM trainings
+    let earlier = sqlx::query_as::<_, (i64, String, Option<String>, Option<i64>, Option<String>)>(
+        "SELECT id, title, material_url, material_file_id,
+                CASE WHEN material_kind = 'text' THEN description END
+         FROM trainings
          WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
     )
     .bind(&member.workspace_id)
@@ -1224,13 +1230,11 @@ pub async fn create(
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if let Some((id, title, url, file)) = earlier {
-        if (title, url, file)
-            != (
-                valid.title.clone(),
-                valid.material_url.clone(),
-                valid.material_file_id,
-            )
+    if let Some((id, title, url, file, lesson)) = earlier {
+        if title != valid.title
+            || url != valid.material_url
+            || file != valid.material_file_id
+            || (valid.material_kind == TrainingMaterialKind::Text && lesson != valid.description)
         {
             return Err(errors::conflict(ErrorCode::RequestIdReused));
         }

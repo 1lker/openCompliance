@@ -28,7 +28,7 @@ export function renewalText(months: number | null): string {
   return months === 1 ? translate("myTrainingPeek.monthly") : translate("myTrainingPeek.months", { value: inlineCount(months) });
 }
 
-export const materialLabels: Record<MyTraining["materialKind"], string> = { get link() { return translate("myTrainingPeek.link"); }, get video() { return translate("myTrainingPeek.video"); }, get file() { return translate("myTrainingPeek.file"); } };
+export const materialLabels: Record<MyTraining["materialKind"], string> = { get text() { return translate("catalogue.text"); }, get link() { return translate("myTrainingPeek.link"); }, get video() { return translate("myTrainingPeek.video"); }, get file() { return translate("myTrainingPeek.file"); } };
 
 /** The material as a link: an uploaded file downloads from `fileHref`, any other material opens its site in a new tab. */
 export function MaterialLink({ materialUrl, materialFile, fileHref }: {
@@ -113,9 +113,9 @@ export default function MyTrainingPeek({
       onNext={onNext}
       hasNavigation={hasNavigation}
       focusKey={focusKey}
-      footer={training ? (
+      footer={training && (open || training.materialKind !== "text") ? (
         <>
-          {training.materialFile ? (
+          {training.materialKind === "text" ? null : training.materialFile ? (
             <Button
               label={t("myTrainingPeek.downloadMaterial")}
               variant={open ? "secondary" : "primary"}
@@ -177,20 +177,23 @@ export default function MyTrainingPeek({
               <MetadataListItem label={t("myTrainingPeek.repeats")}>
                 <Text>{renewalText(training.renewalMonths)}</Text>
               </MetadataListItem>
-              <MetadataListItem label={t("myTrainingPeek.material")}>
-                <MaterialLink materialUrl={training.materialUrl} materialFile={training.materialFile}
-                  fileHref={myTrainingMaterialHref(training.id)} />
-              </MetadataListItem>
+              {training.materialKind !== "text" && (
+                <MetadataListItem label={t("myTrainingPeek.material")}>
+                  <MaterialLink materialUrl={training.materialUrl} materialFile={training.materialFile}
+                    fileHref={myTrainingMaterialHref(training.id)} />
+                </MetadataListItem>
+              )}
             </Facts>
           </ContentStack>
           {training.description && (
-            <PeekBlock title={t("myTrainingPeek.instructions")}>
+            <PeekBlock title={training.materialKind === "text" ? t("catalogue.lesson") : t("myTrainingPeek.instructions")}>
               <WrittenText>{training.description}</WrittenText>
             </PeekBlock>
           )}
           <PeekBlock title={t("myTrainingPeek.howToCompleteIt")}>
             <Text color="secondary">
-              {training.materialFile ? t("myTrainingPeek.downloadInstructions") : t("myTrainingPeek.openInstructions")}
+              {training.materialKind === "text" ? t("catalogue.complete")
+                : training.materialFile ? t("myTrainingPeek.downloadInstructions") : t("myTrainingPeek.openInstructions")}
             </Text>
           </PeekBlock>
         </>

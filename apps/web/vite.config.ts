@@ -17,9 +17,10 @@ export default defineConfig({
     },
   ],
   build: {
-    // The tab icons stay files under /assets: the app's content security policy takes images from its own origin only,
-    // so an icon inlined into index.html as a data: address would be refused.
-    assetsInlineLimit: (file) => (file.includes("/src/ui/brand/") ? false : undefined),
+    // The tab icons and the font files stay files under /assets: the app's content security policy takes images and
+    // fonts from its own origin only, so an icon inlined into index.html or a small font subset inlined into the
+    // stylesheet as a data: address would be refused.
+    assetsInlineLimit: (file) => (file.includes("/src/ui/brand/") || /\.(woff2?|ttf|otf)$/.test(file) ? false : undefined),
   },
   server: {
     proxy: {

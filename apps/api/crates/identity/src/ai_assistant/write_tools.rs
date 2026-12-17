@@ -784,6 +784,20 @@ mod tests {
 
     #[test]
     fn arguments_become_an_encoded_path_and_a_body_and_nothing_else_reaches_the_route() {
+        for name in ["create_training", "update_training"] {
+            let mut args = json!({
+                "idempotency_key": "lesson", "title": "Reporting", "due_days": 30,
+                "audience": {"everyone": true}, "material_kind": "text",
+                "description": "Report promptly.\nInclude the time."
+            });
+            if name == "update_training" {
+                args["training_id"] = json!("12");
+            }
+            let sent = request(find(name).unwrap(), Some(&args), &CALLER).unwrap();
+            assert_eq!(sent.body["materialKind"], "text");
+            assert_eq!(sent.body["description"], args["description"]);
+        }
+
         let add = find("add_comment").unwrap();
         let sent = request(
             add,

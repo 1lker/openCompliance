@@ -214,10 +214,99 @@ dialog.oc-command-menu {
   color: var(--color-text-primary);
 }
 
-/* A page that draws its own trail (a record under its register) already says where it sits. */
-.signed-workspace:has(.astryx-layout-content .oc-breadcrumbs) .oc-inset-crumb,
-.signed-workspace:has(.astryx-layout-content .oc-breadcrumbs) .oc-inset-crumb-sep {
+/* One "›" between every step of the row, the section's name and the page's trail alike. */
+.oc-inset-crumb-sep::after {
+  content: "›";
+  font-size: calc(var(--text-body-size) + 1px);
+  line-height: 1;
+}
+
+/*
+ * The page's own breadcrumb trail (`TopBarTrail`, a record under its register, a framework under Frameworks) follows
+ * the workspace's name here, on every page that has one; the title has no trail above it. The trail already names the
+ * section, so the section's name gives way to it. One line: a long trail shortens its crumbs with an ellipsis.
+ */
+.oc-inset-trail {
+  display: flex;
+  align-items: center;
+  /* 6 px with the first crumb's own start padding. */
+  gap: var(--spacing-0-5);
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  margin-inline-start: -2px;
+  font-size: var(--text-body-size);
+  line-height: 20px;
+  white-space: nowrap;
+}
+
+.oc-inset-trail:empty {
   display: none;
+}
+
+.oc-inset-trail:has(.oc-breadcrumbs)::before {
+  content: "›";
+  flex: none;
+  font-size: calc(var(--text-body-size) + 1px);
+  line-height: 1;
+  color: var(--color-text-secondary);
+}
+
+.oc-inset-trail > .oc-breadcrumbs {
+  min-inline-size: 0;
+}
+
+/*
+ * A crumb clips its own long label at its padding edge, so its padding leaves the link's focus ring its room. The gaps
+ * take that padding into account: 6 px on each side of every "›".
+ */
+.oc-inset-trail > .oc-breadcrumbs > ol {
+  flex-wrap: nowrap;
+  column-gap: var(--spacing-0-5);
+  min-inline-size: 0;
+}
+
+.oc-inset-trail > .oc-breadcrumbs > ol > li {
+  flex: 0 1 auto;
+  column-gap: var(--spacing-0-5);
+  overflow: hidden;
+  padding: var(--spacing-1);
+}
+
+.oc-inset-trail > .oc-breadcrumbs > ol > li + li {
+  padding-inline-start: 0;
+}
+
+.oc-inset-trail > .oc-breadcrumbs > ol > li > :not([aria-hidden="true"]) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The separator keeps its end margin; the crumb before it already ends with its own padding. */
+.oc-inset-trail > .oc-breadcrumbs li > span[aria-hidden="true"] {
+  flex: none;
+  margin-inline-start: 0;
+}
+
+/* The workspace's name keeps its full width beside a trail; the trail is what shortens. */
+.signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) .oc-inset-crumbs {
+  flex: none;
+}
+
+.signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) .oc-inset-crumb,
+.signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) .oc-inset-crumb-sep {
+  display: none;
+}
+
+/* A phone has no room for the workspace's name before a trail: the trail alone says where the page sits. */
+@media (width < 40rem) {
+  .signed-workspace:has(.oc-inset-trail .oc-breadcrumbs) .oc-inset-crumb-root,
+  .oc-inset-trail:has(.oc-breadcrumbs)::before {
+    display: none;
+  }
+
+  .oc-inset-trail {
+    margin-inline-start: 0;
+  }
 }
 
 @media (width < 64rem) {

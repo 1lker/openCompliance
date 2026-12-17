@@ -126,7 +126,7 @@ export const views = {
   connectors: { get label() { return t("nav.connectors"); }, href: workspaceHref("connectors") },
   notifications: { get label() { return t("nav.notifications"); }, href: workspaceHref("notifications") },
   tests: { get label() { return t("nav.tests"); }, href: workspaceHref("tests") },
-  "prowler-scans": { get label() { return t("nav.prowlerScans"); }, href: workspaceHref("prowler-scans") },
+  "prowler-scans": { get label() { return t("nav.prowler"); }, href: workspaceHref("prowler-scans") },
   "connector-coverage": { get label() { return t("nav.connectorCoverage"); }, href: workspaceHref("connector-coverage") },
   assets: { get label() { return t("nav.assets"); }, href: workspaceHref("assets") },
   privacy: { get label() { return t("nav.privacy"); }, href: workspaceHref("privacy") },
@@ -635,7 +635,7 @@ export function areaBreadcrumbsForView(
     return [
       { label: t("nav.evidence") },
       { label: t("nav.connectors"), href: workspaceHref("connectors") },
-      { label: t("nav.prowlerScans"), href: workspaceHref("prowler-scans") },
+      { label: t("nav.prowler"), href: workspaceHref("prowler-scans") },
     ];
   }
 

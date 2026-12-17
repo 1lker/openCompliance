@@ -230,6 +230,17 @@ async fn a_participant_answers_their_own_request_with_a_file_and_a_second_operat
         Role::Operator,
     )
     .await;
+    let (status, hook) = call(
+        &crate::api_tokens::tests::webhook_app(&fixture.pool),
+        "/api/notifications/destinations",
+        Some(&operator),
+        Some(
+            json!({"name":"Evidence","kind":"webhook","url":"https://hooks.example/evidence",
+            "events":[],"recordEvents":["evidence.submitted","evidence.decided"]}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{hook}");
     let control = fixture.control(&operator, "operator").await;
     let requests = format!("{CONTROLS}/{control}/evidence-requests");
     let hidden = (StatusCode::NOT_FOUND, json!({"error":"not_found"}));
@@ -485,6 +496,26 @@ async fn a_participant_answers_their_own_request_with_a_file_and_a_second_operat
     .await;
     assert_eq!(status, StatusCode::CREATED, "{accepted}");
     assert_eq!(accepted["request"]["review"]["independent"], true);
+    // Each attempt's submission and decision is its own delivery, in order; the exact retry
+    // queued nothing.
+    let deliveries: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT event, (message->>'version')::bigint FROM notification_deliveries
+         WHERE workspace_id=$1 AND record_key=$2 ORDER BY id",
+    )
+    .bind(&fixture.workspace)
+    .bind(format!("evidence:{request}"))
+    .fetch_all(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        deliveries,
+        [
+            ("evidence.submitted".to_owned(), 1),
+            ("evidence.decided".to_owned(), 2),
+            ("evidence.submitted".to_owned(), 3),
+            ("evidence.decided".to_owned(), 4),
+        ]
+    );
     let (status, evidence) = call(
         &fixture.app,
         &format!("{CONTROLS}/{control}/manual-evidence"),

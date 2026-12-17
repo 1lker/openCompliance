@@ -23,6 +23,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { FieldPair, FormSection } from "../ui/forms/FormSection";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
+import type { Lesson } from "./TrainingCatalogue";
 import { trainingsQuery } from "./queries";
 import {
   createTraining,
@@ -35,9 +36,9 @@ import {
   type TrainingMaterialKind,
 } from "./transport";
 
-type Field = "title" | "url" | "file" | "dueDays" | "audience";
+type Field = "title" | "lesson" | "url" | "file" | "dueDays" | "audience";
 
-const MATERIAL_KINDS: readonly TrainingMaterialKind[] = ["video", "link", "file"];
+const MATERIAL_KINDS: readonly TrainingMaterialKind[] = ["video", "link", "file", "text"];
 
 /** Why a chosen file cannot be material, before it is sent; the server checks the bytes either way. */
 export function materialFileProblem(file: File, limits: DocumentLimits): string | undefined {
@@ -80,12 +81,13 @@ export function isMaterialUrl(value: string): boolean {
 }
 
 /**
- * DESIGN.md pattern 2 (create and edit form) with pattern 9 (pickers): a training as a link, a video or a file, how long
+ * DESIGN.md pattern 2 (create and edit form) with pattern 9 (pickers): a training as text, a link, a video or a file, how long
  * people have to complete it, how often it repeats, and who takes it: everyone, directory groups, or named people.
  */
 export default function TrainingDrawer({
   access,
   training,
+  lesson,
   onClose,
   onSaved,
   onScopeError,
@@ -93,22 +95,23 @@ export default function TrainingDrawer({
   access: WorkspaceAccess;
   /** The training to edit; null starts a new one. */
   training: Training | null;
+  lesson?: Lesson;
   onClose: () => void;
   onSaved: (detail: TrainingDetail) => void;
   onScopeError: (failure: unknown) => void;
 }) {
   const { t } = useTranslation("people");
   const toast = useActionToast();
-  const [title, setTitle] = useState(training?.title ?? "");
-  const [description, setDescription] = useState(training?.description ?? "");
-  const [materialKind, setMaterialKind] = useState<TrainingMaterialKind>(training?.materialKind ?? "video");
+  const [title, setTitle] = useState(training?.title ?? lesson?.title ?? "");
+  const [description, setDescription] = useState(training?.description ?? lesson?.body ?? "");
+  const [materialKind, setMaterialKind] = useState<TrainingMaterialKind>(training?.materialKind ?? (lesson ? "text" : "video"));
   const [materialUrl, setMaterialUrl] = useState(training?.materialUrl ?? "");
   const [materialFile, setMaterialFile] = useState<File | null>(null);
   const fileLimits = useQuery(trainingsQuery(access)).data?.fileLimits ?? null;
   const storedFile = useRef<{ file: File; requestId: string; stored?: TrainingMaterialFile } | null>(null);
   const [dueDays, setDueDays] = useState(String(training?.dueDays ?? 30));
   const [renewal, setRenewal] = useState(training?.renewalMonths ? String(training.renewalMonths) : training ? "once" : "12");
-  const [everyone, setEveryone] = useState(training ? training.audience.everyone : true);
+  const [everyone, setEveryone] = useState(training ? training.audience.everyone : !lesson);
   const [groupIds, setGroupIds] = useState<string[]>(training?.audience.groups.map((group) => group.id) ?? []);
   const [personIds, setPersonIds] = useState<string[]>(training?.audience.people.map((person) => person.id) ?? []);
   const [busy, setBusy] = useState(false);
@@ -138,12 +141,14 @@ export default function TrainingDrawer({
     if (mutation.current) return;
     const trimmedTitle = title.trim();
     const isFile = materialKind === "file";
-    const url = isFile ? "" : materialUrl.trim();
+    const needsUrl = materialKind === "link" || materialKind === "video";
+    const url = materialUrl.trim();
     const keptFile = isFile && !materialFile ? training?.materialFile ?? null : null;
     const days = /^\d{1,3}$/.test(dueDays.trim()) ? Number(dueDays.trim()) : NaN;
     const next: Partial<Record<Field, string>> = {};
     if (!trimmedTitle || trimmedTitle.length > TITLE_MAX || trimmedTitle.includes("\n")) next.title = translate("trainingDrawer.nameTheTrainingInOneLine");
-    if (!isFile && !isMaterialUrl(url)) next.url = translate("trainingDrawer.enterAnAddressThatStartsWithHttps");
+    if (materialKind === "text" && !description.trim()) next.lesson = t("catalogue.required");
+    if (needsUrl && !isMaterialUrl(url)) next.url = translate("trainingDrawer.enterAnAddressThatStartsWithHttps");
     if (isFile && !materialFile && !keptFile) next.file = translate("trainingDrawer.chooseTheFilePeopleShouldTake");
     if (isFile && materialFile && fileLimits) {
       const problem = materialFileProblem(materialFile, fileLimits);
@@ -158,7 +163,7 @@ export default function TrainingDrawer({
       title: trimmedTitle,
       description: description.trim() || undefined,
       materialKind,
-      ...(isFile ? {} : { materialUrl: url }),
+      ...(needsUrl ? { materialUrl: url } : {}),
       dueDays: days,
       renewalMonths: renewal === "once" ? undefined : Number(renewal),
       audience: everyone ? { everyone: true, groupIds: [], personIds: [] } : { everyone: false, groupIds, personIds },
@@ -239,7 +244,9 @@ export default function TrainingDrawer({
       || groupIds.join() !== training.audience.groups.map((group) => group.id).join()
       || personIds.join() !== training.audience.people.map((person) => person.id).join()
       || renewal !== (training.renewalMonths ? String(training.renewalMonths) : "once")
-    : Boolean(title || materialUrl || materialFile || description || !everyone || dueDays !== "30" || renewal !== "12");
+    : title !== (lesson?.title ?? "") || description !== (lesson?.body ?? "")
+      || Boolean(materialUrl || materialFile || groupIds.length || personIds.length)
+      || everyone !== !lesson || dueDays !== "30" || renewal !== "12";
 
   return (
     <FormDrawer
@@ -263,9 +270,11 @@ export default function TrainingDrawer({
         isDisabled={busy}
       />
       <TextArea
-        label={t("trainingDrawer.instructions")}
-        isOptional
-        description={t("trainingDrawer.shownToEachPersonBesideTheMaterial")}
+        label={materialKind === "text" ? t("catalogue.lesson") : t("trainingDrawer.instructions")}
+        isOptional={materialKind !== "text"}
+        rows={materialKind === "text" ? 12 : undefined}
+        status={materialKind === "text" ? status("lesson") : undefined}
+        description={materialKind === "text" ? t("catalogue.hint") : t("trainingDrawer.shownToEachPersonBesideTheMaterial")}
         value={description}
         maxLength={TEXT_MAX}
         onChange={setDescription}
@@ -289,6 +298,7 @@ export default function TrainingDrawer({
             ? t("trainingDrawer.fileHintDescription")
             : t("trainingDrawer.storageNotConfigured")}
         />
+        <RadioListItem value="text" label={t("catalogue.text")} description={t("catalogue.textHint")} />
       </RadioList>
       {materialKind === "file" ? (
         <FileInput
@@ -303,7 +313,7 @@ export default function TrainingDrawer({
           status={status("file")}
           isDisabled={busy}
         />
-      ) : (
+      ) : materialKind === "text" ? null : (
         <TextInput
           label={t("trainingDrawer.address")}
           type="url"

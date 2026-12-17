@@ -1,3 +1,5 @@
+import { workspaceHref } from "../routes/paths";
+import type { Revision } from "../governance/api";
 import { inlineCount, translate } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
@@ -312,4 +314,15 @@ export default function PinnedGovernanceRecords({
       </ContentStack>
     </Region>
   );
+}
+
+export function RegisterPins({ records, engagementId }: { records: readonly Revision[]; engagementId: string }) {
+  const { t } = useTranslation("audit-engagements");
+  return <Region title={t("registerRecords")}>
+    <DividerRows aria-label={t("registerRecords")}>
+      {records.map(record => <Link key={record.id} href={workspaceHref("governance", {
+        record: record.id, engagement: engagementId, ...(record.kind === "ai_system" ? { tab: "ai-systems" } : {}),
+      })}>{t("pinnedRevision", { title: record.title, number: inlineCount(record.revision) })}</Link>)}
+    </DividerRows>
+  </Region>;
 }

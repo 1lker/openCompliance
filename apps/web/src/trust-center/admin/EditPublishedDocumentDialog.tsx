@@ -149,6 +149,7 @@ export default function EditPublishedDocumentDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen
       title={t("document.edit")}
       subtitle={t("document.subtitle", { title: publishedDoc.documentTitle, version: formatCount(publishedDoc.documentVersion) })}

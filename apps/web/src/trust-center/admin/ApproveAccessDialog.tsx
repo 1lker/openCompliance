@@ -45,6 +45,7 @@ export default function ApproveAccessDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen
       title={t("access.approve", { name: request.requesterName })}
       subtitle={t("access.contact", { organisation: request.organisation, email: request.requesterEmail })}

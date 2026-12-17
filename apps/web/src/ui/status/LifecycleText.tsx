@@ -36,6 +36,14 @@ const failure = (label: string): LifecycleEntry => ({ label, form: "failure" });
  * for attention (a redacted copy beside an active hold, a person still within onboarding grace).
  */
 export const LIFECYCLES = {
+  governance: {
+    get active() { return on(recordText("registers.active")); },
+    get retired() { return plain(recordText("registers.retired")); },
+    get not_applicable() { return plain(recordText("registers.not_applicable")); },
+    get planned() { return plain(recordText("registers.planned")); },
+    get in_development() { return progress(recordText("registers.in_development")); },
+    get in_use() { return on(recordText("registers.in_use")); },
+  },
   assessment: {
     get draft() { return plain(privacyText("assessment.draft")); },
     get in_review() { return progress(privacyText("assessment.in_review")); },
@@ -63,6 +71,16 @@ export const LIFECYCLES = {
     get in_force() { return done(recordText("policies.inForce")); },
     get superseded() { return plain(recordText("policies.superseded")); },
     get retired() { return plain(recordText("policies.retired")); },
+  },
+  signature_request: {
+    get pending() { return progress(recordText("seals.pending")); },
+    get completed() { return done(recordText("seals.completed")); },
+    get refused() { return plain(recordText("seals.refused")); },
+    get cancelled() { return plain(recordText("seals.cancelled")); },
+  },
+  signature_recipient: {
+    get waiting() { return progress(recordText("policies.awaitingSignature")); },
+    get unsigned() { return plain(recordText("seals.unsigned")); },
   },
   policy_acknowledgement: {
     get pending() { return progress(recordText("ack.pending")); },

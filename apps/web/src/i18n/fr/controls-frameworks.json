@@ -1477,6 +1477,7 @@
   "couldNotLoadTheStarterSet": "Impossible de charger l’ensemble de départ.",
   "loadingTheStarterSet": "Chargement de l’ensemble de départ",
   "selectAll": "Tout sélectionner",
+  "selectColumn": "Sélectionner",
   "everyControlIsAlreadySelected": "Toutes les mesures sont déjà sélectionnées.",
   "clear": "Effacer",
   "noControlsAreSelected": "Aucune mesure sélectionnée.",

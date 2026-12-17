@@ -274,14 +274,12 @@ pub async fn delete(
     let (mut tx, _) = lock(&state, &id).await?;
     let candidates: Vec<String> = if state.evidence_store.is_some() {
         sqlx::query_scalar(
-            "SELECT artifact_digest FROM github_change_captures WHERE workspace_id=$1 AND artifact_digest IS NOT NULL
-             UNION SELECT content_digest FROM evidence_document_versions WHERE workspace_id=$1 AND content_digest IS NOT NULL
-             UNION SELECT content_digest FROM external_finding_report_files WHERE workspace_id=$1
-             UNION SELECT content_digest FROM training_material_files WHERE workspace_id=$1
-             UNION SELECT content_digest FROM record_comment_files WHERE workspace_id=$1
-             UNION SELECT source_sha256 FROM prowler_scan_imports WHERE workspace_id=$1
-             UNION SELECT redacted_content_digest FROM evidence_redactions WHERE workspace_id=$1 AND redacted_content_digest IS NOT NULL",
-        ).bind(&id).fetch_all(&mut *tx).await.map_err(db)?
+            "SELECT DISTINCT digest FROM evidence_object_references WHERE workspace_id=$1",
+        )
+        .bind(&id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db)?
     } else {
         Vec::new()
     };

@@ -11,6 +11,7 @@ export type PublicAccessGrant = components["schemas"]["PublicAccessGrant"];
 export type GrantedDocument = components["schemas"]["GrantedDocument"];
 export type TrustCenterFaq = components["schemas"]["TrustCenterFaq"];
 export type TrustCenterCommitment = components["schemas"]["TrustCenterCommitment"];
+export type CommitmentIcon = components["schemas"]["CommitmentIcon"];
 export type BrandAccent = components["schemas"]["BrandAccent"];
 
 /** Every accent a Trust Center can take, in the order the settings offer them. */

@@ -236,10 +236,12 @@ export default function TrainingPeek({
           <>
             <ContentStack>
               <Facts placement="peek">
-                <MetadataListItem label={t("trainingPeek.material")}>
-                  <MaterialLink materialUrl={training.materialUrl} materialFile={training.materialFile}
-                    fileHref={trainingMaterialHref(training.id)} />
-                </MetadataListItem>
+                {training.materialKind !== "text" && (
+                  <MetadataListItem label={t("trainingPeek.material")}>
+                    <MaterialLink materialUrl={training.materialUrl} materialFile={training.materialFile}
+                      fileHref={trainingMaterialHref(training.id)} />
+                  </MetadataListItem>
+                )}
                 <MetadataListItem label={t("trainingPeek.assignedTo")}>
                   <Text>{audienceText(training)}</Text>
                 </MetadataListItem>
@@ -252,7 +254,7 @@ export default function TrainingPeek({
               </Facts>
             </ContentStack>
             {training.description && (
-              <PeekBlock title={t("trainingPeek.instructions")}>
+              <PeekBlock title={training.materialKind === "text" ? t("catalogue.lesson") : t("trainingPeek.instructions")}>
                 <WrittenText>{training.description}</WrittenText>
               </PeekBlock>
             )}

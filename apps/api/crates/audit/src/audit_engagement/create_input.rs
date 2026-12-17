@@ -88,6 +88,8 @@ pub struct CreateAuditEngagement {
     /// Dated policy acknowledgement rosters frozen immediately at selection, included in the shared 50-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) policy_roster_selections: Vec<policy_rosters::PolicyRosterSelection>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) governance_pins: Vec<governance_records::GovernancePin>,
     /// Internal audits pinned at their current revision, included in the shared 50-item limit.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(super) internal_audit_ids: Vec<String>,
@@ -134,6 +136,7 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
         + input.evidence_request_upload_selections.len()
         + input.control_ids.len()
         + input.risk_ids.len()
+        + input.governance_pins.len()
         + input.internal_audit_ids.len()
         + input.management_review_ids.len()
         + input.nonconformity_ids.len()
@@ -206,6 +209,7 @@ pub fn validate(input: &mut CreateAuditEngagement) -> Result<(NaiveDate, NaiveDa
     input.policy_ids = policy_ids.iter().map(i64::to_string).collect();
     governance_records::normalize_ids(&mut input.control_ids)?;
     governance_records::normalize_ids(&mut input.risk_ids)?;
+    governance_records::normalize_pins(&mut input.governance_pins)?;
     governance_records::normalize_ids(&mut input.internal_audit_ids)?;
     governance_records::normalize_ids(&mut input.management_review_ids)?;
     governance_records::normalize_ids(&mut input.nonconformity_ids)?;

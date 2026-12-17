@@ -470,6 +470,8 @@ export type ListRowProps = {
    * do. Leave it out on a list without selection.
    */
   selection?: ReactNode;
+  /** In a list where only some rows have a "⋯", a row without one keeps its width, so every status ends on one x. */
+  keepsMenuSlot?: boolean;
 };
 
 /**
@@ -506,6 +508,7 @@ export function ListRow({
   controls,
   titleId,
   selection,
+  keepsMenuSlot,
 }: ListRowProps) {
   const kind = useContext(RowsKindContext);
   const interactive = Boolean(href || onActivate);
@@ -575,7 +578,7 @@ export function ListRow({
     >
       {selection !== undefined && <span className="oc-list-row-select">{selection}</span>}
       <div className="oc-list-row">
-        <RowSummary title={lead} status={status} meta={meta} metaTitle={metaTitle} date={date} menu={menu} />
+        <RowSummary title={lead} status={status} meta={meta} metaTitle={metaTitle} date={date} menu={menu} keepsMenuSlot={keepsMenuSlot} />
         {body && <div className="oc-list-row-body">{body}</div>}
       </div>
     </li>

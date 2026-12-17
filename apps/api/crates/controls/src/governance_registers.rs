@@ -17,10 +17,38 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use chrono::{DateTime, Utc};
+use details::*;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::{FromRow, PgConnection};
 use utoipa::ToSchema;
+
+mod details;
+
+// Apply the same revision boundary to owner names, searches, and record reads.
+macro_rules! visible_revisions {
+    () => {
+        "WITH latest AS (
+          SELECT DISTINCT ON (g.record_id) g.*, (g.details->>'nextReview')::date AS due_on,
+                 (statement_timestamp() AT TIME ZONE 'UTC')::date AS today
+          FROM governance_revisions g
+          WHERE g.workspace_id=$1 AND ($2::text IS NULL OR g.kind=$2)
+            AND ($3::bigint IS NULL OR g.record_id=$3)
+            AND (($4::text IS NULL AND $5::text IS NULL) OR EXISTS (
+              SELECT FROM audit_engagement_governance pin
+              JOIN audit_engagements e ON (e.workspace_id,e.id)=(pin.workspace_id,pin.engagement_id)
+              WHERE (pin.workspace_id,pin.record_id,pin.revision)=(g.workspace_id,g.record_id,g.revision)
+                AND ($5 IS NULL OR e.id=$5)
+                AND ($4 IS NULL OR (e.revoked_at IS NULL AND e.completed_at IS NULL AND e.released_at IS NOT NULL
+                    AND (e.access_starts_on IS NULL OR (now() AT TIME ZONE 'UTC')::date BETWEEN e.access_starts_on AND e.access_ends_on)
+                    AND EXISTS (SELECT FROM audit_engagement_reviewers team
+                        WHERE (team.workspace_id,team.engagement_id)=(e.workspace_id,e.id)
+                          AND team.member_id=$4 AND team.removed_at IS NULL)))))
+          ORDER BY g.record_id DESC,g.revision DESC
+        )
+        "
+    };
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
@@ -53,6 +81,11 @@ pub struct GovernanceRevision {
     owner: PersonRef,
     #[sqlx(json)]
     links: Vec<GovernanceLink>,
+    #[sqlx(json(nullable))]
+    details: Option<GovernanceDetails>,
+    #[sqlx(json)]
+    related: GovernanceRelations,
+    review_state: String,
     #[sqlx(json)]
     actor: PersonRef,
     recorded_at: DateTime<Utc>,
@@ -72,6 +105,10 @@ pub struct RegisterQuery {
     #[serde(default)]
     page: u32,
     q: Option<String>,
+    owner: Option<String>,
+    status: Option<String>,
+    due: Option<String>,
+    engagement: Option<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -79,6 +116,7 @@ pub struct RegisterQuery {
 pub struct GovernancePage {
     access: Member,
     records: Vec<GovernanceRevision>,
+    owners: Vec<PersonRef>,
     has_more: bool,
 }
 
@@ -90,7 +128,11 @@ pub struct GovernancePage {
         ("kind" = GovernanceKind, Query),
         ("record" = Option<String>, Query, description = "Record ID"),
         ("page" = Option<u32>, Query, description = "Zero-based page"),
-        ("q" = Option<String>, Query)
+        ("q" = Option<String>, Query),
+        ("owner" = Option<String>, Query),
+        ("status" = Option<String>, Query),
+        ("due" = Option<String>, Query, description="overdue, upcoming (next 30 days), or unscheduled"),
+        ("engagement" = Option<String>, Query, description="Read the selected revision in this engagement")
     ),
     responses(
         (status = 200, description = "Current records", body = GovernancePage),
@@ -117,42 +159,70 @@ pub async fn list(
     if record.is_some() && search.is_some() {
         return Err(invalid());
     }
-    let mut records = sqlx::query_as::<_, GovernanceRevision>(concat!(
-        "WITH latest AS (
-            SELECT DISTINCT ON (record_id) * FROM governance_revisions
-            WHERE workspace_id = $1 AND kind = $2 AND ($3::bigint IS NULL OR record_id = $3)
-            ORDER BY record_id DESC, revision DESC
+    if query
+        .status
+        .as_deref()
+        .is_some_and(|v| !valid_status(query.kind == GovernanceKind::AiSystem, v))
+        || query.owner.as_deref().is_some_and(|v| !valid_id(v))
+        || !matches!(
+            query.due.as_deref(),
+            None | Some("overdue" | "upcoming" | "unscheduled")
         )
-        SELECT r.record_id::text AS id, r.revision, r.kind, r.title, r.source, r.requirement,
-               r.provider, r.purpose, r.risk_category, r.data_used, r.links, r.recorded_at, ",
-        person_sql!("r.workspace_id", "r.owner_member_id"),
-        " AS owner,",
-        person_sql!("r.workspace_id", "r.actor_member_id"),
-        " AS actor
-        FROM latest r
-        WHERE $4::text IS NULL OR strpos(lower(concat_ws(' ', title, source, requirement,
-              provider, purpose, risk_category, data_used)), lower($4)) > 0
-        ORDER BY r.record_id DESC LIMIT $5 OFFSET $6"
-    ))
-    .bind(&member.workspace_id)
-    .bind(query.kind)
-    .bind(record)
-    .bind(search)
-    .bind(PAGE_SIZE as i64 + 1)
-    .bind(i64::from(query.page) * PAGE_SIZE as i64)
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(database_unavailable)?;
+    {
+        return Err(invalid());
+    }
+    let mut records = load(
+        &mut tx,
+        &member.workspace_id,
+        member.reviewer_scope(),
+        Read {
+            kind: Some(query.kind),
+            record,
+            search,
+            owner: query.owner,
+            status: query.status,
+            due: query.due,
+            engagement: query.engagement.as_deref(),
+            limit: PAGE_SIZE as i64 + 1,
+            offset: i64::from(query.page) * PAGE_SIZE as i64,
+        },
+    )
+    .await?;
     if record.is_some() && records.is_empty() {
         return Err(not_found());
     }
     let has_more = records.len() > PAGE_SIZE;
     records.truncate(PAGE_SIZE);
     people::as_seen_by(member.role, &mut records);
+    let owners = if record.is_some() {
+        vec![]
+    } else {
+        let sql = concat!(
+            visible_revisions!(),
+            " SELECT (",
+            person_sql!("r.workspace_id", "r.owner_member_id"),
+            ") - 'active'
+             FROM (SELECT DISTINCT workspace_id, owner_member_id FROM latest) r
+             ORDER BY owner_member_id"
+        );
+        sqlx::query_scalar::<_, sqlx::types::Json<PersonRef>>(sql)
+            .bind(&member.workspace_id)
+            .bind(query.kind)
+            .bind(record)
+            .bind(member.reviewer_scope())
+            .bind(query.engagement.as_deref())
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(database_unavailable)?
+            .into_iter()
+            .map(|owner| owner.0)
+            .collect()
+    };
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(GovernancePage {
         access: member,
         records,
+        owners,
         has_more,
     }))
 }
@@ -176,6 +246,10 @@ pub struct WriteGovernance {
     data_used: Option<String>,
     owner_member_id: String,
     linked_ids: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    details: Option<GovernanceDetails>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    targets: Option<GovernanceTargets>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -295,21 +369,24 @@ async fn append(
     let category = field(&input.risk_category, ai, limits::TITLE_MAX)?;
     let data = field(&input.data_used, ai, limits::TEXT_MAX)?;
     let digest = Sha256::digest(serde_json::to_vec(&(id, &input)).map_err(|_| invalid())?).to_vec();
-    if let Some(id) = id {
-        let exists: bool = sqlx::query_scalar(
-            "SELECT EXISTS(SELECT FROM governance_revisions
-                           WHERE workspace_id = $1 AND record_id = $2 AND kind = $3)",
+    // Before the fixed scale, the category was free text. Only an unchanged value may
+    // carry forward from the same record. New classifications must use the scale.
+    let previous_category: Option<String> = if let Some(id) = id {
+        sqlx::query_scalar(
+            "SELECT risk_category FROM governance_revisions
+             WHERE workspace_id = $1 AND record_id = $2 AND kind = $3
+             ORDER BY revision DESC LIMIT 1",
         )
         .bind(&member.workspace_id)
         .bind(id)
         .bind(input.kind)
-        .fetch_one(&mut *db)
+        .fetch_optional(&mut *db)
         .await
-        .map_err(database_unavailable)?;
-        if !exists {
-            return Err(not_found());
-        }
-    }
+        .map_err(database_unavailable)?
+        .ok_or_else(not_found)?
+    } else {
+        None
+    };
     // The original owner may have changed roles since the write succeeded.
     if let Some(id) = replay(db, member, &input.request_id, &digest).await? {
         return Ok((id, revision, false));
@@ -321,43 +398,29 @@ async fn append(
         Role::Operator,
     )
     .await?;
-    let mut ids = input
-        .linked_ids
-        .iter()
-        .map(|id| positive_id(id))
-        .collect::<Result<Vec<_>, _>>()?;
-    ids.sort_unstable();
-    ids.dedup();
-    let sql = if ai {
-        "SELECT DISTINCT ON (risk_id) risk_id::text AS id, title FROM program_risk_snapshots
-         WHERE workspace_id = $1 AND risk_id = ANY($2) ORDER BY risk_id, revision DESC"
-            .to_owned()
-    } else {
-        let definitions = current_control_definitions_including_retired();
-        format!(
-            "SELECT c.id::text AS id, c.definition->>'title' AS title
-             FROM ({definitions}) c WHERE c.id = ANY($2) ORDER BY c.id"
-        )
-    };
-    let links = sqlx::query_as::<_, GovernanceLink>(sqlx::AssertSqlSafe(sql))
-        .bind(&member.workspace_id)
-        .bind(&ids)
-        .fetch_all(&mut *db)
-        .await
-        .map_err(database_unavailable)?;
-    if links.len() != ids.len() {
-        return Err(not_found());
-    }
+    let details = input.details.ok_or_else(invalid)?;
+    let targets = input.targets.unwrap_or_default();
+    details.validate(
+        ai,
+        category.as_deref(),
+        previous_category.as_deref(),
+        &targets,
+    )?;
+    let related = targets.resolve(db, &member.workspace_id).await?;
+    let primary = if ai { Target::Risk } else { Target::Control };
+    let links = primary
+        .resolve(db, &member.workspace_id, &input.linked_ids)
+        .await?;
 
     // Require a predecessor for edits. The primary key allows only one successor,
     // even when two editors submit the same expected revision at the same time.
     let inserted: Option<String> = sqlx::query_scalar(
         "INSERT INTO governance_revisions (
             workspace_id, record_id, revision, kind, title, source, requirement, owner_member_id,
-            provider, purpose, risk_category, data_used, links, actor_member_id, request_id, request_digest
+            provider, purpose, risk_category, data_used, links, actor_member_id, request_id, request_digest, details, related
          )
          SELECT $1, COALESCE($2, nextval('governance_record_ids')), $3, $4, $5, $6, $7, $8,
-                $9, $10, $11, $12, $13, $14, $15, $16
+                $9, $10, $11, $12, $13, $14, $15, $16, $17, $18
          WHERE $2::bigint IS NULL OR EXISTS (
              SELECT FROM governance_revisions
              WHERE workspace_id = $1 AND record_id = $2 AND revision = $3 - 1 AND kind = $4
@@ -380,6 +443,8 @@ async fn append(
     .bind(&member.member_id)
     .bind(&input.request_id)
     .bind(&digest)
+    .bind(sqlx::types::Json(details))
+    .bind(sqlx::types::Json(related))
     .fetch_optional(&mut *db)
     .await
     .map_err(database_unavailable)?;
@@ -424,4 +489,91 @@ async fn replay(
         Some(_) => Err(conflict(ErrorCode::RequestIdReused)),
         None => Ok(None),
     }
+}
+
+#[derive(Default)]
+struct Read<'a> {
+    kind: Option<GovernanceKind>,
+    record: Option<i64>,
+    search: Option<String>,
+    owner: Option<String>,
+    status: Option<String>,
+    due: Option<String>,
+    engagement: Option<&'a str>,
+    limit: i64,
+    offset: i64,
+}
+
+/// For an engagement already authorized by the audit crate. Do not include linked record titles
+/// or internal membership state in a shared snapshot.
+pub async fn selected_for_engagement(
+    db: &mut PgConnection,
+    workspace: &str,
+    engagement: &str,
+    max_selections: usize,
+) -> Result<Vec<GovernanceRevision>, AppError> {
+    let mut rows = load(
+        db,
+        workspace,
+        None,
+        Read {
+            engagement: Some(engagement),
+            limit: (max_selections + 1) as i64,
+            ..Read::default()
+        },
+    )
+    .await?;
+    people::as_seen_by(Role::Reviewer, &mut rows);
+    Ok(rows)
+}
+
+async fn load(
+    db: &mut PgConnection,
+    workspace: &str,
+    reviewer: Option<&str>,
+    filter: Read<'_>,
+) -> Result<Vec<GovernanceRevision>, AppError> {
+    // Restrict revisions before taking the latest or searching. A newer private revision must
+    // never change a reviewer's search results. Mirrors audit_engagement::team_open.
+    let mut rows = sqlx::query_as::<_, GovernanceRevision>(concat!(
+        visible_revisions!(),
+        "SELECT r.record_id::text AS id,r.revision,r.kind,r.title,r.source,r.requirement,r.details,
+          r.provider,r.purpose,r.risk_category,r.data_used,r.links,r.related,r.recorded_at,
+          CASE WHEN due_on<today THEN 'overdue' WHEN due_on=today THEN 'due_today'
+               WHEN due_on<=today+30 THEN 'due_soon' ELSE 'none' END AS review_state, ",
+        person_sql!("r.workspace_id","r.owner_member_id")," AS owner,",
+        person_sql!("r.workspace_id","r.actor_member_id")," AS actor
+        FROM latest r
+        WHERE ($6::text IS NULL OR strpos(lower(concat_ws(' ',title,source,requirement,provider,purpose,risk_category,data_used,
+                details->>'model',details->>'owedTo')),lower($6))>0)
+          AND ($7::text IS NULL OR owner_member_id=$7)
+          AND ($8::text IS NULL OR details->>'status'=$8)
+          AND ($9::text IS NULL OR ($4 IS NULL AND $5 IS NULL AND (
+            ($9='overdue' AND due_on<today) OR ($9='upcoming' AND due_on BETWEEN today AND today+30)
+            OR ($9='unscheduled' AND due_on IS NULL AND details->>'status' IS DISTINCT FROM 'retired'))))
+        ORDER BY record_id DESC LIMIT $10 OFFSET $11"
+    ))
+    .bind(workspace)
+    .bind(filter.kind)
+    .bind(filter.record)
+    .bind(reviewer)
+    .bind(filter.engagement)
+    .bind(filter.search)
+    .bind(filter.owner)
+    .bind(filter.status)
+    .bind(filter.due)
+    .bind(filter.limit)
+    .bind(filter.offset)
+    .fetch_all(db)
+    .await
+    .map_err(database_unavailable)?;
+    if reviewer.is_some() || filter.engagement.is_some() {
+        for row in &mut rows {
+            row.links.clear();
+            row.related = GovernanceRelations::default();
+            // The pinned date is historical. A later private revision may have satisfied it.
+            row.review_state = "none".into();
+        }
+    }
+    Ok(rows)
 }

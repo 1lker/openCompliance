@@ -16,6 +16,7 @@ import { vendorQuestionnaireHref, vendorRecordHref, type VendorRoute } from "./r
 import {
   changeVendor,
   dataSharedLabels,
+  processingRoleLabels,
   tierLabels,
   type Vendor,
   type VendorDetail,
@@ -175,6 +176,17 @@ export function VendorPeek({
                 },
                 // What the vendor receives sets its tier's floor, so a reviewer reads it beside the tier.
                 { label: t("dataShared"), value: <Text>{dataSharedLabels[vendor.dataShared]}</Text> },
+                // What the add form asked for stays readable here: the role, where the data is processed and who the contract is with.
+                { label: t("processingRole"), value: <Text>{processingRoleLabels[vendor.processingRole]}</Text> },
+                { label: t("country"), value: <Text dir="auto">{vendor.country}</Text> },
+                {
+                  label: t("legalEntity"),
+                  value: (
+                    <Text dir="auto" color={vendor.legalEntity ? undefined : "secondary"}>
+                      {vendor.legalEntity ?? t("notRecorded")}
+                    </Text>
+                  ),
+                },
                 { label: t("nextReview"), value: <ReviewDue vendor={vendor} /> },
                 { label: t("certificate"), value: <CertificateText vendor={vendor} /> },
                 ...(detail

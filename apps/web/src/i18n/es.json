@@ -379,6 +379,7 @@
   },
   "brand": {
     "about": "Acerca de Open Compliance",
+    "skipToContent": "Saltar al contenido",
     "tagline": "Cumplimiento automatizado en sus propios servidores.",
     "detail": "Evidencia de los sistemas que ya utiliza, contrastada con los requisitos de SOC 2, ISO 27001, GDPR y otros marcos.",
     "footer": "Código abierto · Alojamiento propio · Apache 2.0"
