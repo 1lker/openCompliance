@@ -1,3 +1,5 @@
+pub use open_compliance_parsers::evidence_documents::{ImportFileError, VerifiedImportFile};
+
 use axum::body::Bytes;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -232,22 +234,6 @@ pub enum StoredBlobRow<'a> {
         workspace_id: &'a str,
         scan_id: i64,
     },
-}
-
-/// A file verified against the evidence document allow-list, size ceiling and safe-name rules.
-pub struct VerifiedImportFile {
-    pub file_name: String,
-    pub content_type: String,
-    pub digest: String,
-}
-
-/// Why an imported evidence file was rejected by the document store rules.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ImportFileError {
-    Empty,
-    TooLarge,
-    UnsafeFileName,
-    UnsupportedType,
 }
 
 pub struct Upload {

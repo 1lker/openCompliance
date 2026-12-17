@@ -1,6 +1,6 @@
 #![no_main]
 use libfuzzer_sys::fuzz_target;
-use open_compliance_controls::change_records::{
+use open_compliance_parsers::change_records::{
     ChangeCategory, ChangeType,
     csv_import::{
         compute_dedup_key, parse_category, parse_change_type, parse_flexible_timestamp,

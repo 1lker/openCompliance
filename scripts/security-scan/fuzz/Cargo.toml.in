@@ -12,8 +12,7 @@ members = ["."]
 
 [dependencies]
 libfuzzer-sys = "0.4"
-open-compliance-controls = { path = "@SRC_DIR@/apps/api/crates/controls" }
-open-compliance-audit = { path = "@SRC_DIR@/apps/api/crates/audit" }
+open-compliance-parsers = { path = "@SRC_DIR@/apps/api/crates/parsers" }
 
 [[bin]]
 name = "prowler_json"

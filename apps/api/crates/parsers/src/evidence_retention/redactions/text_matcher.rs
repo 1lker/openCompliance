@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, BinaryHeap, VecDeque};
 
-use super::types::REDACTED_PLACEHOLDER;
+use super::REDACTED_PLACEHOLDER;
 use crate::{AppError, ErrorCode};
 
 /// Single-pass left-to-right case-insensitive literal replacement of every term in `terms`

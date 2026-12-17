@@ -15,10 +15,11 @@ use crate::{
 mod file_type;
 pub mod holders;
 mod ingest;
-pub mod settings;
 mod storage;
 mod types;
 mod upload;
+
+pub use open_compliance_parsers::evidence_documents::{FILE_NAME_LIMIT, settings};
 
 pub use ingest::{
     bind_request, configured, read_limited, receive, same_document_upload, unsafe_file_name_char,
@@ -52,8 +53,6 @@ const PAGE_SIZE: usize = 30;
 const DIGEST_PREFIX: &str = "sha256:";
 /// Longest document title, in characters.
 pub const TITLE_LIMIT: usize = crate::limits::TITLE_MAX;
-/// Longest evidence file name, in characters.
-pub const FILE_NAME_LIMIT: usize = 255;
 const DOCUMENT_FIELDS: &str = concat!(
     "d.id::text AS id, d.title, d.classification, d.owner_member_id,
     d.created_by_member_id, d.created_at, ",
