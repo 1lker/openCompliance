@@ -85,8 +85,9 @@ export type SplitViewProps = {
  *   the surface width, clamped so the list keeps at least 320 px) with `ResizeHandle isReversed hasDivider`.
  *   While that pane is narrower than 640 px (`NARROW_BREAKPOINT_PX`), registers inside it use their stacked
  *   narrow rows (`isNarrowPane`). The list pane follows the same rule with its own width, so a register placed in the
- *   list beside an open detail stacks its rows rather than clipping its columns. No list pane holds a `RegisterTable`
- *   yet (the Checks list draws its own stacked rows); the context is there for the first one that does.
+ *   list beside an open detail stacks its rows rather than clipping its columns. The list pane's box is also a size
+ *   container (`oc-pane`, `ui.css`): a `ListRow` in a list narrower than 20rem puts its status under its title, as on
+ *   a phone, whatever the window's width (`layout/page.css`).
  * - Stacked below 1024 px, or when the surface is narrower than both pane floors: one scrolling stack ordering
  *   list, `Divider`, and detail in reading order, or, with `compactLayout="replace"`, the detail in place of the list.
  */
@@ -501,7 +502,7 @@ export function SplitView({
       >
         <div className={listPaneClassName} hidden={replaceListWithDetail || undefined}>
           <LayoutContent ref={listScrollRef} padding={embedded ? 0 : 6} isScrollable={!embedded && !isStacked && !isAutoHeight}>
-            <VStack gap={6} className={embedded && !isStacked && detail ? "oc-split-embedded-list" : undefined}>
+            <VStack gap={6} className={embedded && !isStacked && detail ? "oc-split-list-box oc-split-embedded-list" : "oc-split-list-box"}>
               {!embedded && shell?.banners}
               {notice}
               <PageHostProvider isNarrowPane={isListPaneNarrow}>{list}</PageHostProvider>
