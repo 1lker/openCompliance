@@ -350,6 +350,12 @@ export default function NonconformitiesSection({
           />
         )}
         date={correctiveDueFact(nc)}
+        columns={[
+          { key: "id", size: "reference", content: t("nc", { id: nc.id }) },
+          { key: "severity", size: "short", content: <SeverityFact severity={nc.severity} /> },
+          { key: "owner", size: "person", content: ownerFact(nc) },
+          { key: "due", size: "date", content: correctiveDueFact(nc) },
+        ]}
       />
     ),
   }];
