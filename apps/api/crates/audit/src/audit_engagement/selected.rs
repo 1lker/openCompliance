@@ -104,6 +104,7 @@ pub async fn revoke(
         team::end_closed_sessions(&mut tx, &member.workspace_id, &id).await?;
         engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     }
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
 }

@@ -357,6 +357,20 @@ async fn plan(
     member: Member,
     engagement: &AuditEngagement,
 ) -> Result<EngagementPhases, AppError> {
+    let (today, open, phases) = compute(connection, engagement).await?;
+    Ok(EngagementPhases {
+        access: member,
+        engagement_id: engagement.id.clone(),
+        today,
+        open,
+        phases,
+    })
+}
+
+async fn compute(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<(NaiveDate, bool, Vec<EngagementPhase>), AppError> {
     let dates = current_dates(connection, engagement).await?;
     // A request counts as waiting until its answer is with the audit team; a withdrawn one is
     // not counted at all. `in_review` reads as waiting for both sides, so nothing here tells the
@@ -439,13 +453,7 @@ async fn plan(
             }
         })
         .collect();
-    Ok(EngagementPhases {
-        access: member,
-        engagement_id: engagement.id.clone(),
-        today: counts.today,
-        open,
-        phases,
-    })
+    Ok((counts.today, open, phases))
 }
 
 #[utoipa::path(
@@ -555,6 +563,135 @@ pub async fn save(
         .map_err(errors::database_unavailable)?;
     }
     let phases = plan(&mut tx, member, &engagement).await?;
+    persist(&mut tx, &engagement, &phases.phases).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(phases))
+}
+
+// Match Home's currentPhaseIndex, including overlapping dates and no-request plans.
+// Only the current kind is announced. Dates, counts and late status alone are silent.
+async fn persist(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    phases: &[EngagementPhase],
+) -> Result<(), AppError> {
+    let current = phases
+        .iter()
+        .find(|phase| phase.status == PhaseStatus::Late)
+        .or_else(|| {
+            phases.iter().find(|phase| {
+                !matches!(phase.status, PhaseStatus::Done | PhaseStatus::NoRequests)
+            })
+        })
+        .map_or("none", |phase| phase.kind.stored());
+    sqlx::query(
+        "INSERT INTO audit_phase_heads AS h (workspace_id, engagement_id, phase)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (workspace_id, engagement_id) DO UPDATE
+         SET phase = excluded.phase, version = h.version + 1
+         WHERE h.phase IS DISTINCT FROM excluded.phase",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .bind(current)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
+// A legacy engagement may be edited before the first scheduler pass.
+pub(super) async fn ensure_baseline(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<(), AppError> {
+    let exists: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM audit_phase_heads WHERE workspace_id=$1 AND engagement_id=$2)",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if !exists {
+        refresh(connection, engagement).await?;
+    }
+    Ok(())
+}
+
+// All callers hold the engagement row lock. Read the work in a new statement
+// after taking that lock so a competing transaction's committed work is visible.
+pub(super) async fn refresh(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<(), AppError> {
+    refresh_id(connection, &engagement.workspace_id, &engagement.id).await
+}
+
+async fn refresh_id(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: &str,
+) -> Result<(), AppError> {
+    use super::{ENGAGEMENT_FIELDS, PEOPLE_SQL, assurance::assurance_sql, period::PERIOD_STATE_SQL};
+    let assurance = assurance_sql(false);
+    let query = format!(
+        "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL}, {assurance}
+         FROM audit_engagements e WHERE e.workspace_id=$1 AND e.id=$2"
+    );
+    let engagement = sqlx::query_as::<_, AuditEngagement>(sqlx::AssertSqlSafe(&query[..]))
+        .bind(workspace)
+        .bind(id)
+        .bind(None::<&str>)
+        .fetch_one(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?
+        .with_lifecycle();
+    let (_, _, phases) = compute(connection, &engagement).await?;
+    persist(connection, &engagement, &phases).await
+}
+
+/// Reconcile time-only transitions in one workspace, one short transaction per plan.
+pub async fn reconcile(pool: &sqlx::PgPool, workspace: &str) -> Result<(), AppError> {
+    let ids: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM audit_engagements WHERE workspace_id=$1 ORDER BY id")
+            .bind(workspace)
+            .fetch_all(pool)
+            .await
+            .map_err(errors::database_unavailable)?;
+    for id in ids {
+        let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+        let locked = sqlx::query(
+            "SELECT id FROM audit_engagements WHERE workspace_id=$1 AND id=$2 FOR UPDATE",
+        )
+        .bind(workspace)
+        .bind(&id)
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if locked.is_some() {
+            refresh_id(&mut tx, workspace, &id).await?;
+        }
+        tx.commit().await.map_err(errors::database_unavailable)?;
+    }
+    Ok(())
+}
+
+pub async fn schedule(pool: sqlx::PgPool) {
+    loop {
+        match sqlx::query_scalar::<_, String>("SELECT id FROM workspaces ORDER BY id")
+            .fetch_all(&pool)
+            .await
+        {
+            Ok(workspaces) => {
+                for workspace in workspaces {
+                    if reconcile(&pool, &workspace).await.is_err() {
+                        tracing::warn!("Could not reconcile audit phases for a workspace");
+                    }
+                }
+            }
+            Err(_) => tracing::warn!("Could not list workspaces for audit phases"),
+        }
+        tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+    }
 }
