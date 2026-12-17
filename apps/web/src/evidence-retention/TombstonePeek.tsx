@@ -5,7 +5,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { EmptyState, Facts } from "../ui/layout";
+import { Facts } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -15,6 +15,7 @@ import {
   SYSTEM_RETENTION_ACTOR,
   type RetentionTombstone,
 } from "./types";
+import { PeekNotFound } from "../ui/states";
 
 export const TOMBSTONE_PEEK_PREFIX = "tombstone:";
 
@@ -97,13 +98,7 @@ function TombstonePeekBody({
         onClose={onClose}
         focusKey={`missing-${peekId}`}
       >
-        <EmptyState
-          variant="first-use"
-          placement="region"
-          hint={t("retention.deletions.missingHint")}
-        >
-          {t("retention.deletions.missing")}
-        </EmptyState>
+        <PeekNotFound title={t("retention.deletions.missing")} description={t("retention.deletions.missingHint")} />
       </PeekPanel>
     );
   }

@@ -1,7 +1,6 @@
 import { evidenceText } from "../evidence/messages";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -53,6 +52,7 @@ import DueDateDialog from "./DueDateDialog";
 import { groupRequirements } from "./requirements";
 import type { RegisterPeekTarget } from "./route";
 import { changeDueDates, type RegisterRequest } from "./transport";
+import { PeekNotFound } from "../ui/states";
 
 type PeekAction =
   | { kind: "submit" }
@@ -454,12 +454,7 @@ export default function EvidenceRequestPeek({
         {detail.isPending && !request ? (
           <PeekSkeleton label={t("evidence.loadingEvidenceRequest")} />
         ) : unavailable ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title={t("evidence.evidenceRequestUnavailable")}
-            description={t("evidence.thisEvidenceRequestCouldNotBeFound")}
-          />
+          <PeekNotFound title={t("evidence.evidenceRequestUnavailable")} description={t("evidence.thisEvidenceRequestCouldNotBeFound")} />
         ) : detail.isError && !request ? (
           <PageFailure
             kind="load"
