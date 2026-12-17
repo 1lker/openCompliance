@@ -58,7 +58,7 @@ export default function AccountSection({ access }: { access: LanguageScope }) {
       )}
       {(data || !isError) && (
         <SettingRows aria-label={t("settings.sections.account")}>
-          {member && data && <NameRow access={member} isManaged={data.nameManagedByDirectory === true} />}
+          {member && data && <NameRow access={member} isManaged={data.nameManagedByDirectory} />}
           <SettingRow
             keepValueWhole
             label={t("account.language")}
