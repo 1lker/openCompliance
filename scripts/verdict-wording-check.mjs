@@ -27,12 +27,14 @@ const SCANNED = [
   "README.md",
   "docs",
   "website",
+  "demo-content",
 ];
 /** Directories that hold dependencies or build output, never written text. */
 const SKIPPED_DIRECTORIES = new Set(["node_modules", "dist", "build", ".astro", ".next", ".docusaurus"]);
 const SKIPPED = [/\/generated\//, /\/tests?\//, /(^|\/)tests?\.rs$/, /\.test\.tsx?$/, /\.spec\.tsx?$/];
 const EXTENSIONS = /\.(tsx?|rs|mdx?|html|astro)$/;
 const CATALOGUE = /^apps\/web\/src\/i18n\/.*\.json$/;
+const DEMO_SOURCE = /^demo-content\/.*\.(?:md|csv|json|txt)$/;
 
 /** Each rule names a verdict the product never gives. */
 export const RULES = [
@@ -131,7 +133,7 @@ if (process.argv.includes("--self-test")) {
 const all = SCANNED.flatMap(files)
   .map((path) => path.split(sep).join("/"))
   // Always scan default and namespaced catalogues, even under a locale such as "test".
-  .filter((path) => CATALOGUE.test(path) || (EXTENSIONS.test(path) && !SKIPPED.some((pattern) => pattern.test(`/${path}`))))
+  .filter((path) => CATALOGUE.test(path) || DEMO_SOURCE.test(path) || (EXTENSIONS.test(path) && !SKIPPED.some((pattern) => pattern.test(`/${path}`))))
   .flatMap((path) => findings(relative(root, join(root, path)).split(sep).join("/"), readFileSync(join(root, path), "utf8")));
 
 if (all.length > 0) {
