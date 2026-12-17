@@ -629,7 +629,7 @@
     "access": "Toegang",
     "started": "Uitvoering gestart",
     "running": "Er loopt al een uitvoering",
-    "paused": "De gegevensverzameling is gepauzeerd totdat een beheerder deze herstelde installatie bevestigt.",
+    "paused": "Verzameling gepauzeerd tot een beheerder het herstel bevestigt.",
     "saved": "Planning opgeslagen",
     "disabled": "Planning uitgeschakeld",
     "interval": "Voer een geheel aantal uren van 1 tot en met 168 in.",

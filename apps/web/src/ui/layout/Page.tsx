@@ -3,7 +3,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, Fragment, isValidElement, useEffect, useId, useState, type ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -18,6 +18,7 @@ import { ArrivalBackLink } from "./ArrivalBackLink";
 import { RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
+import { PageSlotsContext, type PageSlotName, type PageSlotsValue } from "./PageSlot";
 import { TabPanel } from "./TextHelpers";
 import { WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
 
@@ -367,6 +368,19 @@ export function Page({
   const [areaTabsContainer, setAreaTabsContainer] = useState<HTMLDivElement | null>(null);
   const [tabsContainer, setTabsContainer] = useState<HTMLDivElement | null>(null);
   const tabControlSize: TabListSize | undefined = useMediaQuery(TAB_CONTROL_SIZE_MEDIA_QUERY) ? "sm" : undefined;
+  // The places a part of the content may fill (`PageSlot`): each is drawn only while something claims it.
+  const [slotClaims, setSlotClaims] = useState<Record<PageSlotName, number>>({ status: 0, notice: 0, facts: 0 });
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
+  const [noticeSlot, setNoticeSlot] = useState<HTMLElement | null>(null);
+  const [factsSlot, setFactsSlot] = useState<HTMLElement | null>(null);
+  const claimSlot = useCallback((name: PageSlotName) => {
+    setSlotClaims((claims) => ({ ...claims, [name]: claims[name] + 1 }));
+    return () => setSlotClaims((claims) => ({ ...claims, [name]: claims[name] - 1 }));
+  }, []);
+  const slots = useMemo<PageSlotsValue>(
+    () => ({ claim: claimSlot, targets: { status: statusSlot, notice: noticeSlot, facts: factsSlot } }),
+    [claimSlot, statusSlot, noticeSlot, factsSlot],
+  );
 
   useEffect(() => {
     if (!scrollEl || effectiveType === "split" || isAutoHeight) {
@@ -499,7 +513,8 @@ export function Page({
   // Connection pages (a connector's own page) share the record template, Properties panel included. Settings panes
   // and any page hosted in a dialog keep their unframed sections (no frames inside a dialog).
   const isDetailPage = (isRecord || type === "connection") && activeHost?.titleSize !== "section";
-  const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && facts ? facts : undefined;
+  const pageFacts = facts ?? (slotClaims.facts > 0 ? <div ref={setFactsSlot} className="oc-portal-slot" /> : undefined);
+  const asideFacts = showHeader && (isRecord || type === "connection") && !factsOnTab && pageFacts ? pageFacts : undefined;
   const contentWidth = asideFacts ? RECORD_WITH_PROPERTIES_WIDTH : CONTENT_WIDTH_BY_TYPE[effectiveType];
   const recordSummary = showHeader && isRecord && pendingHeader !== undefined && pending?.summary ? (
     <div className="oc-record-summary">{pending.summary}</div>
@@ -507,7 +522,7 @@ export function Page({
     <Text color="secondary" className="oc-record-summary">{summary}</Text>
   ) : null;
   // Without a Properties panel (`factsOnTab`, or a page type that has none) the facts open the content.
-  const contentFacts = asideFacts ? undefined : facts;
+  const contentFacts = asideFacts ? undefined : pageFacts;
   const recordIntro = recordSummary && contentFacts ? (
     <VStack gap={4}>
       {recordSummary}
@@ -532,7 +547,7 @@ export function Page({
         {pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           title={resolvedTitle}
           mark={resolvedMark}
-          status={status}
+          status={status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined)}
           arrivalBack={resolvedArrivalBack}
           breadcrumbs={resolvedBreadcrumbs}
           primaryAction={primaryAction}
@@ -581,6 +596,8 @@ export function Page({
       <VStack ref={setBodyEl} gap={6} aria-busy={isBusy || undefined} className={bodyClassName}>
         {shell?.banners}
         {notice}
+        {/* Beside the page's own notice, never in place of it: an example page that reports a failed refresh still says it is example data. */}
+        {slotClaims.notice > 0 && <div ref={setNoticeSlot} className="oc-portal-slot" />}
         <VStack gap={6} className="oc-page-regions">
           {recordIntro}
           {asideFacts ? (
@@ -634,8 +651,10 @@ export function Page({
   return (
     <InsidePageContext.Provider value={true}>
       <HeaderAreasContext.Provider value={areas}>
-        {wrapped}
-        {overlays}
+        <PageSlotsContext.Provider value={slots}>
+          {wrapped}
+          {overlays}
+        </PageSlotsContext.Provider>
       </HeaderAreasContext.Provider>
     </InsidePageContext.Provider>
   );

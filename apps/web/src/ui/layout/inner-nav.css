@@ -198,10 +198,10 @@
   font-weight: var(--font-weight-medium);
 }
 
-/* The count after a current tab's label: the tab's own ink, quieter (secondary ink on the fill read at 2.6:1). */
+/* The count after a current tab's label: the tab's own ink, quieter at 85 % (5.2:1; secondary ink on the fill read at 2.6:1, and 70 % at 3.7:1). */
 .oc-area-nav-link[aria-current="page"] > * {
   color: inherit;
-  opacity: 0.7;
+  opacity: 0.85;
 }
 
 /*

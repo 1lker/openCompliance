@@ -1,7 +1,6 @@
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/workspaceAdmin";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -19,6 +18,7 @@ import { CheckTimestamp } from "../WorkspaceOverview";
 import { personInSentence } from "./ScopeRecords";
 import { heldPeriods, NeverInScope, neverInScopeRetiredOn, ScopeDates, ScopeDay, ScopeLifecycle } from "./ScopeStatus";
 import { scopeKinds, type ScopeDetail, type ScopePeriod, type ScopeRegisterEntry, type ScopeRevision } from "./transport";
+import { PeekNotFound } from "../ui/states";
 
 export type DetailState =
   | { status: "loading" }
@@ -254,12 +254,7 @@ export default function ScopeEntryDetail({
         />
       )}
       {isOpen && state.status === "missing" && (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("scope.notFound")}
-          description={t("scope.notFoundHint")}
-        />
+        <PeekNotFound title={t("scope.notFound")} description={t("scope.notFoundHint")} />
       )}
       {isOpen && ready && <Loaded access={access} state={ready} />}
     </PeekPanel>

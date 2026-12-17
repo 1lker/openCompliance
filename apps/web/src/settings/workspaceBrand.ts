@@ -88,6 +88,11 @@ export function logoSource(brand: WorkspaceBrand): string | undefined {
   return brand.logo ? `/api/workspace/logo?v=${encodeURIComponent(brand.logo.updatedAt)}` : undefined;
 }
 
+/** The browser tab icon the server makes from the logo; the upload time makes a replaced logo's icon load again. */
+export function tabIconSource(brand: WorkspaceBrand): string | undefined {
+  return brand.logo ? `/api/workspace/favicon?v=${encodeURIComponent(brand.logo.updatedAt)}` : undefined;
+}
+
 export const workspaceBrandKeys = {
   read: (access: WorkspaceAccess) => ["workspace-brand", ...sessionScopeKey(access)] as const,
   logoData: (access: WorkspaceAccess, updatedAt: string | undefined) =>

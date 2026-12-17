@@ -9,7 +9,6 @@ import { ApiError, type WorkspaceAccess } from "./api";
 import { collectionBlock, CollectionNotice, collectionRefusals } from "./connectors/CollectionNotice";
 import { connectionHeaderLinks } from "./connectors/connectionMenu";
 import { ConnectionStateText } from "./connectors/ConnectionStateText";
-import { useExampleConnectorHeader } from "./connectors/ExampleConnectorSummary";
 import { providerDisplay } from "./connectors/providerDisplay";
 import { loadInventory, setConnected, type Connector } from "./connectors/transport";
 import { apiErrorCode, isAuthError } from "./shared/apiError";
@@ -466,7 +465,6 @@ function NotConfiguredView({
   // The example workspace cannot connect a real account (the page says so), so it offers no App to create.
   const operator = { workspaceId: scope.workspaceId, memberId: scope.memberId, role: "operator" } as const;
   const { isExampleWorkspace, settled } = useExampleIdentity(operator);
-  const exampleHeader = useExampleConnectorHeader("github", operator);
   const notice = refreshNotice && createApp.notice ? (
     <ContentStack>
       {refreshNotice}
@@ -479,15 +477,13 @@ function NotConfiguredView({
       {...GITHUB_HEADER}
       headingId={headingId}
       actions={settled && !isExampleWorkspace ? createApp.action : undefined}
-      status={exampleHeader.status}
-      notice={notice ?? exampleHeader.notice}
+      notice={notice}
       overlays={createApp.overlays}
     >
       <GitHubNotSetUp
         headingId={headingId}
         consequence={t("providers.github.pullRequestApprovalsAndRepositorySettingsCannotBe")}
         access={operator}
-        exampleInHeader
       />
     </Page>
   );

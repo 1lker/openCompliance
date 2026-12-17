@@ -2,7 +2,6 @@ import { overflowLabels, formatCount } from "../i18n/incidents-actions-registers
 import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
-import { EmptyState as RecordMissing } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
@@ -33,6 +32,7 @@ import RegisterDrawer from "./RegisterDrawer";
 import RegisterSuggestions, { suggestingKinds } from "./RegisterSuggestions";
 import { refreshRegister, registerPage, registers, registerSuggestions, statuses, statusOptions, suggestionsKey, type Kind, type Revision, type Suggestion } from "./registerApi";
 import type { Iso27001NavigateOptions, Iso27001Route } from "./route";
+import { PeekNotFound } from "../ui/states";
 
 /** The heading a register is announced by when the tab opens it from its list of clauses. */
 export const REGISTER_HEADING_ID = "isms-register";
@@ -136,7 +136,7 @@ function History({ access, kind, id, page, setPage, onClose, onEdit }: {
       {retain && <PageFailure kind="refresh" title={t("couldNotRefreshRevisionHistory")}
         loadedAt={query.dataUpdatedAt} isRetrying={query.isRefetching} onRetry={() => void query.refetch()} />}
       {query.error instanceof ApiError && query.error.status === 404 ? (
-        <RecordMissing isCompact headingLevel={3} title={t("recordNotFound")} description={t("thisRecordIsUnavailableInThisWorkspace")} />
+        <PeekNotFound title={t("recordNotFound")} description={t("thisRecordIsUnavailableInThisWorkspace")} />
       ) : query.isError && !retain ? (
         <PageFailure kind="load" title={t("couldNotLoadRevisionHistory")} onRetry={() => void query.refetch()} />
       ) : !query.data ? <RegionSkeleton label={t("loadingRevisionHistory")} rows={3} /> : (

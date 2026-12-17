@@ -28,6 +28,7 @@
 - [Recovery drill](recovery-drill.md): the last lost-server exercise, its timings and findings
 - [Optional Compose overlays](../deploy/compose/README.md): external PostgreSQL and connector secrets
 - [Operations](operations.md): health probes, metrics, logs and alerting
+- [Cryptography inventory and post-quantum status](cryptography.md)
 - [Scheduled security scans](security-scans.md)
 
 ## Sign-in and people

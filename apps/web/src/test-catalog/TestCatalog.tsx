@@ -56,7 +56,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { Pager } from "../ui/states";
+import { Pager, PeekNotFound } from "../ui/states";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { CheckTimestamp } from "../WorkspaceOverview";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -961,12 +961,7 @@ function CatalogList({
       <OverlayPresence value={missingPeekRuleId}>
         {(ruleId) => (
           <PeekPanel title={t("tests.test")} size="wide" isOpen onClose={closePeek} focusKey={ruleId}>
-            <EmptyState
-              title={t("tests.notFound")}
-              description={t("tests.missing")}
-              headingLevel={3}
-              isCompact
-            />
+            <PeekNotFound title={t("tests.notFound")} description={t("tests.missing")} />
           </PeekPanel>
         )}
       </OverlayPresence>
