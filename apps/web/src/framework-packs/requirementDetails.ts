@@ -316,7 +316,7 @@ export function deriveRequirementFacets(requirements: readonly Requirement[]): R
       key: "appliesFrom",
       label: translate("appliesFrom"),
       placeholder: translate("anyEffectiveDate"),
-      options: buildOptions(appliesFromDates, (a, b) => a.localeCompare(b), formatDate),
+      options: buildOptions(appliesFromDates, (a, b) => a.localeCompare(b), (value) => formatDate(value)),
     });
   }
   return controls;

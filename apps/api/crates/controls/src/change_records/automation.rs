@@ -147,7 +147,7 @@ pub async fn record(
          WHERE workspace_id = $1 AND api_token_id = $2 AND idempotency_key = $3",
     )
     .bind(&token.workspace_id)
-    .bind(token.id)
+    .bind(token.principal_id())
     .bind(&key)
     .fetch_optional(&mut *tx)
     .await
@@ -156,7 +156,7 @@ pub async fn record(
         if saved_digest != request_digest {
             return Err(conflict(ErrorCode::IdempotencyKeyReused));
         }
-        let change = fetch_change(&mut tx, &token.workspace_id, existing_id)
+        let change = fetch_change(&mut tx, &token.workspace_id, existing_id, None)
             .await?
             .ok_or_else(not_found)?;
         tx.commit().await.map_err(database_unavailable)?;
@@ -218,10 +218,9 @@ pub async fn record(
         };
 
     let implemented_at = input.outcome.map(|_| now);
-    let implemented_by = input.outcome.map(|_| token.created_by_member_id.as_str());
+    let implemented_by = input.outcome.map(|_| token.actor_id.as_str());
     let submitted_at = (input.outcome.is_none() && input.submit).then_some(now);
-    let submitted_by =
-        (input.outcome.is_none() && input.submit).then_some(token.created_by_member_id.as_str());
+    let submitted_by = (input.outcome.is_none() && input.submit).then_some(token.actor_id.as_str());
 
     let change_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO change_records (
@@ -252,7 +251,7 @@ pub async fn record(
     .bind(fields.change_type)
     .bind(state)
     .bind(without_approval)
-    .bind(&token.created_by_member_id)
+    .bind(&token.actor_id)
     .bind(fields.planned_at)
     .bind(recorded_actual_at)
     .bind(&fields.risk_impact_note)
@@ -262,7 +261,7 @@ pub async fn record(
     .bind(&fields.checklist)
     .bind(&token.name)
     .bind(now)
-    .bind(token.id)
+    .bind(token.principal_id())
     .bind(&external_ref)
     .bind(submitted_at)
     .bind(submitted_by)
@@ -284,7 +283,7 @@ pub async fn record(
          RETURNING change_id",
     )
     .bind(&token.workspace_id)
-    .bind(token.id)
+    .bind(token.principal_id())
     .bind(&key)
     .bind(&request_digest)
     .bind(change_id)
@@ -299,7 +298,7 @@ pub async fn record(
                 &token.workspace_id,
                 id,
                 ChangeHistoryAction::ApiRecorded,
-                &token.created_by_member_id,
+                &token.actor_id,
                 None,
                 state,
                 Some(&format!("Recorded through API token {}", token.name)),
@@ -310,8 +309,8 @@ pub async fn record(
             record_api_token_activity(
                 &mut tx,
                 &token.workspace_id,
-                &token.created_by_member_id,
-                token.id,
+                &token.actor_id,
+                token.principal_id(),
             )
             .await?;
             (StatusCode::CREATED, id)
@@ -330,7 +329,7 @@ pub async fn record(
                  WHERE workspace_id = $1 AND api_token_id = $2 AND idempotency_key = $3",
             )
             .bind(&token.workspace_id)
-            .bind(token.id)
+            .bind(token.principal_id())
             .bind(&key)
             .fetch_one(&mut *tx)
             .await
@@ -342,7 +341,7 @@ pub async fn record(
         }
     };
 
-    let change = fetch_change(&mut tx, &token.workspace_id, final_id)
+    let change = fetch_change(&mut tx, &token.workspace_id, final_id, None)
         .await?
         .ok_or_else(not_found)?;
     tx.commit().await.map_err(database_unavailable)?;

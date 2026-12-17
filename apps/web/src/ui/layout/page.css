@@ -112,15 +112,19 @@
     flex: none;
   }
 
-  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])) {
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
     min-inline-size: calc(var(--spacing-12) * 3 + var(--spacing-6));
   }
 
-  /* The search is 176 px wide where it does not grow: a text field's own width follows the typeface's average
+  /* Only the bar's own search counts: on a touch screen the pickers inside a closed "Filters" popover carry
+   * `enterkeyhint="search"` too, and their slot must stay as wide as its button. A bar inside a side panel, itself a
+   * popover, keeps its search: only a popover inside the controls is left out. */
+  /* The search is 192 px wide where it does not grow (the longest placeholders, "Title, ticket or system" and
+   * "Search engagements", were cut at 176): a text field's own width follows the typeface's average
    * character width, so the row would change with the font and fold filters into "Filters" sooner. */
-  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])),
-  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])) input {
-    inline-size: calc(var(--spacing-12) * 3 + var(--spacing-8));
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)),
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) input {
+    inline-size: calc(var(--spacing-12) * 4);
   }
 
   /*
@@ -636,6 +640,14 @@ ol.oc-rows {
   border-block-start: 1px solid var(--oc-row-rule, transparent);
 }
 
+/*
+ * The same decision for a `Rows` list of plain items (workflow steps, scope entries, an engagement's open points):
+ * Astryx's `hasDividers` drew a full hairline under each one, the last lines left between rows inside a card.
+ */
+:is(ul, ol).oc-rows > li:not(.oc-list-row-item) {
+  border-block-color: transparent;
+}
+
 .oc-list-row-item[data-rows-kind="log"] {
   padding-block: var(--spacing-2);
   border-block-end: 1px solid var(--oc-row-rule-faint);
@@ -723,8 +735,9 @@ ol.oc-rows {
   text-align: end;
 }
 
-/* A value that is a button ("Create role") keeps its label whole; the row's text wraps instead. */
-.oc-setting-row-value:has(> button) {
+/* A value that is a button ("Create role"), alone or first in a row with its menu, keeps its label whole; the row's
+ * text wraps instead. A value that is text followed by a button (a workspace name and "Change name") still shrinks. */
+.oc-setting-row-value:has(> button, > .oc-inline-row > button:first-child) {
   flex-shrink: 0;
 }
 
@@ -775,6 +788,25 @@ ol.oc-rows {
 @container (width < 44rem) {
   .oc-setting-control-pair {
     grid-template-columns: 16rem;
+  }
+}
+
+/*
+ * Below 32rem of list width (the Settings dialog on a tablet) the pair would leave the label a column a few words
+ * wide, so the value moves under the text there too and fills the row.
+ */
+@container (width < 32rem) {
+  .oc-setting-rows[data-controls="paired"] .oc-setting-row {
+    flex-direction: column;
+    gap: var(--spacing-2);
+  }
+
+  .oc-setting-rows[data-controls="paired"] .oc-setting-row-value {
+    align-self: stretch;
+  }
+
+  .oc-setting-control-pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1006,6 +1038,82 @@ ol.oc-rows {
   .oc-list-row-meta-line:has(> .oc-list-row-meta) > .oc-list-row-date {
     flex-basis: 100%;
   }
+}
+
+/*
+ * Columns on a wide register (`RowSummary columns`, set by `RegisterTable` from the width of its box): the row is one
+ * line, and each fact has a place of a fixed width between the title and the status, so the same fact stands at one x
+ * down the list and across the tables of a grouped list. The status keeps a place wide enough for the longest chip
+ * and ends where it always did. A fact longer than its place is cut with an ellipsis; the title wraps.
+ */
+.oc-list-row-head[data-oc-row-columns] {
+  gap: var(--spacing-4);
+  --text-supporting-size: var(--oc-text-meta-size);
+  --text-supporting-leading: var(--oc-text-meta-leading);
+}
+
+/* The facts' own box takes no part in the line: each fact is an item of the title line (the box only names them for `aria-describedby`). */
+.oc-list-row-columns {
+  display: contents;
+}
+
+/*
+ * The title keeps 15rem before any fact gives way; past that every fact place narrows by its share, the same in every
+ * row (no place sizes to its own text), so the places still line up.
+ */
+.oc-list-row-head[data-oc-row-columns] > .oc-list-row-title {
+  flex: 1 0 15rem;
+}
+
+.oc-list-row-column {
+  flex: 0 1 var(--oc-row-column-size);
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.oc-list-row-column > * {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.oc-list-row-column[data-size="short"] {
+  --oc-row-column-size: 6.5rem;
+}
+
+.oc-list-row-column[data-size="person"] {
+  --oc-row-column-size: 7.5rem;
+}
+
+.oc-list-row-column[data-size="reference"],
+.oc-list-row-column[data-size="text"] {
+  --oc-row-column-size: 9rem;
+}
+
+/* Wide enough for the longest dated fact, `Review overdue, 10 Dec 2026`. */
+.oc-list-row-column[data-size="date"] {
+  --oc-row-column-size: 12rem;
+}
+
+/* A dated fact with its time and zone: `Planned 19 Dec 2026, 13:00 GMT+3`. */
+.oc-list-row-column[data-size="time"] {
+  --oc-row-column-size: 15.5rem;
+}
+
+/* The status keeps one width down the list, so the facts before it line up: two words by default. */
+.oc-list-row-head[data-oc-row-columns] > .oc-list-row-status {
+  inline-size: 9rem;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  white-space: nowrap;
+}
+
+/* The longest chip a register shows, `Required evidence missing`, on one line. */
+.oc-list-row-head[data-oc-row-columns][data-oc-status-size="long"] > .oc-list-row-status {
+  inline-size: 13.5rem;
 }
 
 .oc-list-row-lead,
@@ -1292,18 +1400,34 @@ button.oc-list-row-trigger {
     max-inline-size: 100%;
   }
 
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:not(:has(input:is([type="search"], [enterkeyhint="search"]))) > *,
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:not(:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *))) > *,
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-controls .oc-filter-ghost-control {
     inline-size: auto;
     width: auto;
     margin-inline-start: 0;
   }
 
-  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) {
+  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
     flex: 1 1 10rem;
   }
 
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) > * {
+  /* On the search's line the "Filters" button is 12 px tighter (its sides and the gap before its chevron), which is
+   * what a 360 px phone needs to show the search's hint whole. */
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) {
+    padding-inline: var(--spacing-2);
+  }
+
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-overflow-trigger:not([data-named="true"]) > span:first-child {
+    gap: var(--spacing-1);
+  }
+
+  /* A button that names its filter leaves the search its whole line, so the search's hint (`Search incidents`) is
+   * never cut to make room for the name: the button starts the next line, beside the sort. */
+  .oc-filter-bar[data-narrow-row="true"]:has(.oc-filter-overflow-trigger[data-named="true"]) > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
+    flex-basis: 100%;
+  }
+
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) > * {
     inline-size: 100%;
   }
 

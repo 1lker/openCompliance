@@ -333,15 +333,31 @@
   padding-block-start: var(--spacing-2);
 }
 
-@media (width < 40rem) {
+/*
+ * Four tiles need about 13rem each to keep a line of detail whole. A narrower band (a tablet, or a laptop with the
+ * sidebar open) shows them two by two, as a phone does; an odd last tile takes the whole row, so no cell stays empty.
+ */
+.oc-home-focus-summary {
+  container: home-summary / inline-size;
+}
+
+@container home-summary (width < 52rem) {
+  .oc-home-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .oc-home-summary-tile:last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
+}
+
+@media (width < 40rem) {
   .oc-home-summary-tile-body {
     padding: var(--spacing-3) var(--spacing-4) var(--spacing-4);
   }
+  /* The link carries its own end padding; with the band's added, "Open Evidence" was cut to "Open Evid…" on a phone. */
   .oc-home-summary-action {
-    padding-inline: var(--spacing-4);
+    padding-inline: var(--spacing-4) 0;
   }
 }
 

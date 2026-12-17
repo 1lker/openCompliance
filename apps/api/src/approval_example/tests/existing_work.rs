@@ -459,6 +459,9 @@ async fn the_example_program_resumes_when_its_document_storage_appears_later() {
         let pin_count = example.count("SELECT count(*) FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-review-pin'").await;
         assert_eq!(pin_count, 1);
         fs::write(&file, "Changed synthetic review.\n").unwrap();
+        let pending = Pending::read(&example.state).await.unwrap();
+        content::run_with_pack(&example.state, pending, Some(load())).await.unwrap();
+        assert_eq!(seeded_counts(&example.pool).await, first);
         entry["title"] = json!("Changed review");
         fs::write(&manifest_path, serde_json::to_vec(&json!({"files": [entry.clone()]})).unwrap()).unwrap();
         let pending = Pending::read(&example.state).await.unwrap();

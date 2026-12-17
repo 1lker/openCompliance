@@ -65,6 +65,12 @@ const labels = new Map<string, () => string>([
   ...recordCommentEventLabels,
   ["access_issued", () => translate("events.access_issued")],
   ["access_revoked", () => translate("events.access_revoked")],
+  ["service_request_refused", () => translate("events.service_request_refused")],
+  ["service_grant_added", () => translate("events.service_grant_added")],
+  ["service_grant_revoked", () => translate("events.service_grant_revoked")],
+  ["service_rotation_replayed", () => translate("events.service_rotation_replayed")],
+  ["service_token_rotated", () => translate("events.service_token_rotated")],
+  ["service_token_limited", () => translate("events.service_token_limited")],
   ["api_token_created", () => translate("events.api_token_created")],
   ["scim_sync", () => i18n.t("scim:scim_sync")],
   ["scim_contact_changed", () => i18n.t("scim:scim_contact_changed")],
@@ -849,6 +855,12 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
       supporting: named.length > 0,
       link: recordLinkFor("api_token", null, event),
     });
+  }
+  if (event.serviceGrant) {
+    const [kind, id] = event.serviceGrant.split(":");
+    const label = kind === "rule" ? translate("customRule")
+      : kind === "control" ? translate("control") : translate("requestNoun");
+    if (id) named.push({ label, value: id, supporting: true });
   }
   if (event.apiTokenRefusal !== null) {
     named.push({ label: translate("reason"), value: apiTokenRefusalLabels[event.apiTokenRefusal], supporting: true });

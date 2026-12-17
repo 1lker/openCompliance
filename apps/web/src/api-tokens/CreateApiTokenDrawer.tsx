@@ -77,8 +77,9 @@ function allProblems(found: Array<FieldProblem<Field> | null>): FieldProblems<Fi
 }
 
 /** DESIGN.md pattern 2: the form that creates an API token. Its value is shown once, after it is created. */
-export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute, busy, error, preset, onClose, onSubmit,
+export default function CreateApiTokenDrawer({ service = false, access, expiry, requestsPerMinute, busy, error, preset, onClose, onSubmit,
   onAccessChange }: {
+  service?: boolean;
   access: WorkspaceAccess;
   expiry: ExpiryChoice;
   /** How many requests a minute each token may make. */
@@ -94,7 +95,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
 }) {
   const { t } = useTranslation("activity-tokens");
   const [name, setName] = useState("");
-  const [initialScopes] = useState<ApiTokenScope[]>(() => (preset ? [preset.scope] : DEFAULT_SCOPES));
+  const [initialScopes] = useState<ApiTokenScope[]>(() => (service ? [] : preset ? [preset.scope] : DEFAULT_SCOPES));
   const [scopes, setScopes] = useState<ApiTokenScope[]>(initialScopes);
   // The rules the form opened with: the linked rule once the rules load, so choosing it is not a change to discard.
   const [initialRules, setInitialRules] = useState<string[]>([]);
@@ -106,6 +107,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
   const canUploadControls = reachesSection(access, "uploadTokenControls");
   const canUploadEvidence = canUploadRequests || canUploadControls;
   const availableScopes = scopeKeys.filter((scope) => {
+    if (scope === "rotate_token") return service;
     if (scope === "upload_evidence") return canUploadEvidence;
     if (scope === "create_evidence") return canUploadControls;
     if (scope === "export_audit_handoff" || scope === "record_changes") return meets(access, "program_management:workspace");
@@ -214,21 +216,21 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
     }
     serverError.submitted();
     onSubmit({
-      name: name.trim(), scopes, ...(pushes ? { customRules } : {}),
+      ...(service ? { serviceAccount: true } : {}), name: name.trim(), scopes, ...(pushes ? { customRules } : {}),
       ...(uploads ? { evidenceRequests: ids(evidenceRequests), controls: ids(controls) } : {}), expiresOn,
     });
   }
 
   return (
-    <FormDrawer cancelLabel={t("cancel")} title={t("createAPIToken")} size={pushes || uploads ? "wide" : "default"}
-      onClose={onClose} onSubmit={submit} submitLabel={t("createAPIToken")} isSubmitting={busy}
+    <FormDrawer cancelLabel={t("cancel")} title={t(service ? "createService" : "createAPIToken")} size={pushes || uploads ? "wide" : "default"}
+      onClose={onClose} onSubmit={submit} submitLabel={t(service ? "createService" : "createAPIToken")} isSubmitting={busy}
       isDirty={Boolean(name.trim()) || scopes.join() !== initialScopes.join() || customRules.join() !== initialRules.join()
         || evidenceRequests.length > 0 || controls.length > 0
         || expiresOn !== expiry.defaultExpiresOn || dateRejected}
       disabledReason={noRuleToChoose ?? noUploadTarget} error={serverError.shown || undefined} onFormChange={serverError.edited} formRef={form}>
       <FormSection title={t("basics")} description={t("shownOnce")}>
       <TextInput label={t("name")} value={name} isDisabled={busy} hasAutoFocus
-        description={t("nameHint")}
+        description={t(service ? "serviceNameHint" : "nameHint")}
         onChange={(value) => { setName(value); clearProblem("name"); }}
         onBlur={() => {
           const found = name.trim() ? nameProblem(name) : null;
@@ -246,7 +248,8 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
         status={fieldStatus(shown, "expiresOn") ?? (dateRejected ? fieldStatus(expiryRange(expiry), "expiresOn") : undefined)} />
       </FormSection>
       <FormSection title={t("access")}>
-      <CheckboxList label={t("scopes")} description={i18n.t("automation.scopes", { count: requestsPerMinute })}
+      <CheckboxList label={t("scopes")} description={service ? t("serviceLimit", { limit: formatCount(requestsPerMinute) })
+          : i18n.t("automation.scopes", { count: requestsPerMinute })}
         value={scopes} isDisabled={busy} status={fieldStatus(shown, "scopes")}
         onChange={(next) => {
           setScopes(availableScopes.filter((scope) => next.includes(scope)));
@@ -315,7 +318,7 @@ export default function CreateApiTokenDrawer({ access, expiry, requestsPerMinute
                 moreOnOpen: t("moreRequests"),
                 loadFailed: t("requestsLoadError"),
               }}
-              description={t("requestsHint")}
+              description={t(service ? "persistentGrant" : "requestsHint")}
               emptyTitle={t("noWaitingRequests")}
               emptyDescription={t("requestEvidenceHint")}
               value={evidenceRequests} isDisabled={busy}

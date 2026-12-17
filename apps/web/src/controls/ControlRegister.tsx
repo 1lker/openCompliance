@@ -35,6 +35,7 @@ import {
   PageHeaderMenu,
   RegisterTable,
   RowSummary,
+  type RowColumn,
   SelectionToolbarFrame,
   SelectionToolbarSlot,
   useBulkSelection,
@@ -702,6 +703,16 @@ export default function ControlRegister({
     nextReviewDate(control) ? <ReviewFact key="review" control={control} /> : undefined,
   ].filter((item) => Boolean(item));
 
+  const rowColumns = (control: Control): RowColumn[] => [
+    { key: "references", size: "reference", content: frameworkFact(control, frameworkNames(frameworks).length) },
+    { key: "owner", size: "person", content: ownerFact(control) },
+    { key: "review", size: "date", content: nextReviewDate(control) ? <ReviewFact control={control} /> : undefined },
+    // A place for open threads only while a row of the list has one, so no register carries an empty column.
+    ...(openThreads && openThreads.size > 0
+      ? [{ key: "threads", size: "text" as const, content: openThreadsText(openThreads.get(control.id)) }]
+      : []),
+  ];
+
   const columns: TableColumn<Control>[] = [
     {
       key: "title",
@@ -712,6 +723,8 @@ export default function ControlRegister({
           title={titleLink(control)}
           status={<RowStatus control={control} />}
           meta={<InlineFacts items={rowMeta(control)} />}
+          columns={rowColumns(control)}
+          statusSize="long"
           // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
           date={openThreadsText(openThreads?.get(control.id))}
           menu={rowActions(control) ?? undefined}

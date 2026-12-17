@@ -112,6 +112,8 @@ impl Purpose {
 /// other's variants or derive identical key bytes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HmacPurpose {
+    /// Binds rotation recovery to this server, independently of the database.
+    ServiceRotation,
     /// The stateless HMAC-SHA256 key that signs and verifies email unsubscribe tokens.
     NotificationUnsubscribeKey,
 }
@@ -120,6 +122,7 @@ impl HmacPurpose {
     /// The primitive-separated HKDF info string that binds a derived HMAC-SHA256 key to this use.
     fn info(self) -> &'static [u8] {
         match self {
+            Self::ServiceRotation => b"open-compliance/hmac/service-rotation/v1",
             Self::NotificationUnsubscribeKey => {
                 b"open-compliance/hmac/notification-unsubscribe-key/v1"
             }

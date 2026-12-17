@@ -935,6 +935,244 @@ async fn another_workspace_neither_sees_nor_revokes_a_token_and_each_token_reads
     assert!(events.iter().all(|event| event["apiTokenName"] == "Second"));
 
     scim::directory_access_requires_workspace_scope_and_an_active_admin().await;
+    service_lifecycle().await;
+}
+
+async fn service_lifecycle() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let creator = sign_in(&pool, &app, &workspace, "creator").await;
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    let other = sign_in(&pool, &app, &access::random_token().unwrap(), "admin").await;
+    let expiry = register(&app, &admin).await.body["expiry"]["defaultExpiresOn"].clone();
+    let session = Credentials::Session(&creator);
+    let rotate = "/api/v1/service-account/tokens";
+    let mut body = json!({"name":"Build reports","requestId":"build","expiresOn":expiry,"serviceAccount":true});
+    for (service, scope, status) in [
+        (true, "ai_assistant", 400),
+        (true, "ai_assistant_write", 400),
+        (true, "scim", 400),
+        (false, "rotate_token", 400),
+        (true, "record_changes", 403),
+        (true, "create_evidence", 403),
+    ] {
+        body["serviceAccount"] = json!(service);
+        body["scopes"] = json!([scope]);
+        assert_eq!(
+            send(&app, Method::POST, TOKENS, session, Some(body.clone()))
+                .await
+                .status
+                .as_u16(),
+            status
+        );
+    }
+    body["scopes"] = json!(["read_status", "rotate_token"]);
+    let created = send(&app, Method::POST, TOKENS, session, Some(body.clone())).await;
+    let replay = send(&app, Method::POST, TOKENS, session, Some(body.clone())).await;
+    assert_eq!(replay.status, StatusCode::OK);
+    assert!(replay.body["value"].is_null());
+    assert_eq!(created.status, StatusCode::OK, "{}", created.error());
+    let account = created.body["token"]["serviceAccountId"].as_str().unwrap();
+    let value = created.body["value"].as_str().unwrap();
+    let bearer = Credentials::Token(value);
+    assert!(!stored(&pool, &workspace, secret(value)).await);
+    assert_eq!(
+        send(&app, Method::GET, TOKENS, bearer, None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    for suffix in ["revoke", "grants/revoke"] {
+        let mut answers = vec![];
+        for id in [account, "9007199254740991"] {
+            let r = send(
+                &app,
+                Method::POST,
+                &format!("/api/service-accounts/{id}/{suffix}"),
+                Credentials::Session(&other),
+                Some(json!({"kind":"rule","id":"other"})),
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::NOT_FOUND);
+            answers.push(r.text);
+        }
+        assert_eq!(answers[0], answers[1]);
+    }
+    let rotation_id = "0d788eaa-b24f-4c94-89b2-76cec4c0ba59";
+    let request = json!({"expiresOn":expiry,"requestId":rotation_id});
+    let issued = send(&app, Method::POST, rotate, bearer, Some(request.clone())).await;
+    assert_eq!(issued.status, StatusCode::OK, "{}", issued.error());
+    let recovered = send(&app, Method::POST, rotate, bearer, Some(request.clone())).await;
+    assert_eq!(recovered.status, StatusCode::OK, "{}", recovered.error());
+    let issued_value = issued.body["value"].as_str().unwrap();
+    assert!(recovered.body["value"] == issued_value);
+    assert!(!stored(&pool, &workspace, secret(issued_value)).await);
+    assert!(!stored(&pool, &workspace, rotation_id).await);
+    for invalid in [
+        json!({"expiresOn":expiry}),
+        json!({"expiresOn":expiry,"requestId":"0d788eaa-b24f-4c94-89b2-76cec4c0ba58"}),
+        json!({"expiresOn":"2000-01-01","requestId":rotation_id}),
+    ] {
+        assert_eq!(
+            send(&app, Method::POST, rotate, bearer, Some(invalid))
+                .await
+                .status,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    let current = send(&app, Method::POST, TOKENS, session, Some(body)).await;
+    assert_eq!(current.body["token"]["state"], "active");
+    assert!(current.body["value"].is_null());
+    assert_eq!(
+        current.body["token"]["createdAt"],
+        created.body["token"]["createdAt"]
+    );
+    assert!(current.body["token"]["lastRotatedAt"].is_string());
+    assert!(issued_value.starts_with(current.body["token"]["hint"].as_str().unwrap()));
+    // Keep the successor valid and current, but age the recovery window alone.
+    let age = "UPDATE api_tokens SET created_at = statement_timestamp() - make_interval(mins => $2)
+               WHERE workspace_id=$1 AND service_account_id=$3 AND NOT replaced";
+    for (minutes, expected) in [(6, StatusCode::UNAUTHORIZED), (0, StatusCode::OK)] {
+        sqlx::query(age)
+            .bind(&workspace)
+            .bind(minutes)
+            .bind(account.parse::<i64>().unwrap())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let retry = send(&app, Method::POST, rotate, bearer, Some(request.clone())).await;
+        assert_eq!(retry.status, expected);
+        if minutes == 6 {
+            assert_eq!(retry.error(), "api_token_revoked");
+        }
+    }
+    let original = bearer;
+    let bearer = Credentials::Token(issued_value);
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id=$1 AND member_id='creator'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        send(&app, Method::GET, STATUS, bearer, None).await.status,
+        StatusCode::OK
+    );
+    let replacement = json!({"expiresOn":expiry});
+    assert_eq!(
+        send(
+            &app,
+            Method::POST,
+            rotate,
+            bearer,
+            Some(json!({"expiresOn":expiry,"scopes":["scim"]}))
+        )
+        .await
+        .status,
+        StatusCode::BAD_REQUEST
+    );
+    let (one, two) = tokio::join!(
+        send(
+            &app,
+            Method::POST,
+            rotate,
+            bearer,
+            Some(replacement.clone())
+        ),
+        send(&app, Method::POST, rotate, bearer, Some(replacement))
+    );
+    let (winner, loser) = if one.status == StatusCode::OK {
+        (one, two)
+    } else {
+        (two, one)
+    };
+    assert_eq!(winner.status, StatusCode::OK, "{}", winner.error());
+    assert_eq!(loser.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        send(&app, Method::POST, rotate, original, Some(request))
+            .await
+            .status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        send(&app, Method::GET, STATUS, bearer, None).await.error(),
+        "api_token_revoked"
+    );
+    let next = Credentials::Token(winner.body["value"].as_str().unwrap());
+    assert_eq!(
+        send(&app, Method::GET, STATUS, next, None).await.status,
+        StatusCode::OK
+    );
+    let limited = self::app(
+        &pool,
+        Some(Settings {
+            requests_per_minute: 1,
+            ..Settings::default()
+        }),
+    );
+    let throttled = send(
+        &limited,
+        Method::POST,
+        rotate,
+        next,
+        Some(json!({"expiresOn":expiry})),
+    )
+    .await;
+    assert_eq!(throttled.status, StatusCode::TOO_MANY_REQUESTS);
+    let listed = register(&app, &admin).await;
+    assert_eq!(listed.body["tokens"].as_array().unwrap().len(), 1);
+    assert_eq!(listed.body["tokens"][0]["createdBy"]["id"], "creator");
+    assert_eq!(listed.body["tokens"][0]["serviceAccountId"], account);
+    let final_request = json!({"expiresOn":expiry,"requestId":"8e38d27d811c461da37af22d1e32cb08"});
+    let last = send(
+        &app,
+        Method::POST,
+        rotate,
+        next,
+        Some(final_request.clone()),
+    )
+    .await;
+    assert_eq!(last.status, StatusCode::OK);
+    let retry = send(
+        &app,
+        Method::POST,
+        rotate,
+        next,
+        Some(final_request.clone()),
+    )
+    .await;
+    assert_eq!(retry.status, StatusCode::OK);
+    assert!(last.body["value"] == retry.body["value"]);
+    let revoked = send(
+        &app,
+        Method::POST,
+        &format!("/api/service-accounts/{account}/revoke"),
+        Credentials::Session(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(revoked.status, StatusCode::OK);
+    let recovery = send(&app, Method::POST, rotate, next, Some(final_request)).await;
+    assert_eq!(recovery.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(recovery.error(), "api_token_revoked");
+    assert_eq!(
+        send(
+            &app,
+            Method::GET,
+            STATUS,
+            Credentials::Token(last.body["value"].as_str().unwrap()),
+            None
+        )
+        .await
+        .error(),
+        "api_token_revoked"
+    );
+    assert_eq!(
+        send(&app, Method::GET, STATUS, next, None).await.error(),
+        "api_token_revoked"
+    );
+    let (_, events) = token_events(&app, &admin).await;
+    assert!(events.contains("service_token_rotated") && events.contains("Build reports"));
+    assert!(events.contains("service_request_refused"));
+    assert!(!events.contains(value));
 }
 
 #[tokio::test]
