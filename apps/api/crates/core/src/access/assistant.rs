@@ -93,6 +93,11 @@ impl Assistant {
         receipt
     }
 
+    /// Personal fields require the explicit extended grant, including on reads.
+    pub fn extended(&self) -> bool {
+        self.allows_changes && self.allows_record_changes && self.allows_extended_records
+    }
+
     /// Whether the token's member allowed it to change the workspace.
     pub fn allows_changes(&self) -> bool {
         self.allows_changes
@@ -118,9 +123,13 @@ pub(super) fn current() -> Option<Assistant> {
     ASSISTANT.try_with(Clone::clone).ok()
 }
 
-/// Whether a read is running with an MCP token instead of a browser session.
-pub fn is_token_read() -> bool {
-    ASSISTANT.try_with(|_| ()).is_ok() || api_tokens::delegated()
+/// Browser and extended assistant calls still require the route's own role
+/// checks. Delegated REST reads never gain the assistant's contact grant.
+pub fn withhold_contacts() -> bool {
+    api_tokens::delegated()
+        || ASSISTANT
+            .try_with(|assistant| !assistant.extended())
+            .unwrap_or(false)
 }
 
 /// Refuses an assistant on a route that changes state, unless it is changing.

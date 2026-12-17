@@ -89,7 +89,7 @@ async fn record_token(app: &Router, cookie: &str, request_id: &str) -> super::An
     record_grant(app, cookie, request_id, false).await
 }
 
-async fn record_grant(
+pub(super) async fn record_grant(
     app: &Router,
     cookie: &str,
     request_id: &str,
@@ -208,11 +208,34 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     );
     let writer = expanded.body["value"].as_str().unwrap();
     let extended_names = tool_names(&app, writer).await;
-    for name in ["publish_cookie_notice", "publish_trust_center_update"] {
-        assert!(!extended_names.iter().any(|n| n == name));
-        let denied = rpc(&app, writer, 3, "tools/call", json!({"name":name})).await;
-        assert_eq!(denied.body["error"]["code"], -32602);
+    for name in [
+        "publish_cookie_notice",
+        "publish_trust_center_update",
+        "get_data_subject_requester",
+    ] {
+        assert!(extended_names.iter().any(|n| n == name), "{name}");
+        assert!(!names.iter().any(|n| n == name), "{name}");
     }
+    let hidden = rpc(
+        &app,
+        key,
+        3,
+        "tools/call",
+        json!({"name":"get_data_subject_requester","arguments":{"id":"1"}}),
+    )
+    .await;
+    assert_eq!(hidden.body["error"]["code"], -32602);
+    let (failed, text) = call(
+        &app,
+        writer,
+        "get_data_subject_requester",
+        json!({"id":"9223372036854775807"}),
+    )
+    .await;
+    assert!(failed && text.starts_with("Not found"), "{text}");
+    let public_update = json!({"title":"Example","body":"Example text"});
+    let (failed, text) = call(&app, writer, "publish_trust_center_update", public_update).await;
+    assert!(failed && text.contains("idempotency_key"), "{text}");
     let approver = sign_in(
         &pool,
         &app,
@@ -226,6 +249,8 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     let restricted = restricted.body["value"].as_str().unwrap();
     let offered = tool_names(&app, restricted).await;
     for name in [
+        "publish_cookie_notice",
+        "publish_trust_center_update",
         "create_asset",
         "update_asset",
         "create_planned_audit",
@@ -385,6 +410,30 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     let (failed, text) = call(&app, writer, create, args).await;
     assert!(failed && text.contains("idempotency_key_reused"), "{text}");
 
+    let person = json!({"idempotency_key":"person","display_name":"Example Person","email":"person@example.test"});
+    let (failed, text) = call(&app, writer, "create_person", person).await;
+    assert!(!failed, "{text}");
+    let created: Value = serde_json::from_str(&text).unwrap();
+    let person_id = &created["person"]["id"];
+    assert_eq!(created["person"]["email"], "person@example.test");
+    let (failed, text) = call(
+        &app,
+        writer,
+        "create_policy_group",
+        json!({"idempotency_key":"group","name":"Example team","person_ids":[person_id]}),
+    )
+    .await;
+    assert!(!failed, "{text}");
+    let group: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(group["group"]["members"][0]["email"], "person@example.test");
+    let args = json!({"id":group["group"]["id"]});
+    for (connection, personal) in [(key, false), (writer, true)] {
+        let (failed, text) = call(&app, connection, "get_policy_group", args.clone()).await;
+        assert!(!failed, "{text}");
+        assert_eq!(text.contains("person@example.test"), personal);
+        assert_eq!(text.contains("Example Person"), personal);
+    }
+
     // Repeating a create with the same key uses the route's receipt. A second
     // workspace cannot see or edit that ID, even with the new grant.
     let input = json!({"question":"Who reviews changes?", "answer":"The service owner.", "idempotency_key":"example"});
@@ -459,9 +508,25 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         args[field] = json!("9223372036854775807");
         assert_eq!(result, call(&app, foreign, tool, args).await);
     }
-    let recorded: i64 = sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id=$1 AND member_id='manager' AND ai_assistant_tool='create_questionnaire_answer' AND api_token_id=$2")
-        .bind(&workspace).bind(expanded.body["token"]["id"].as_str().unwrap().parse::<i64>().unwrap()).fetch_one(&pool).await.unwrap();
-    assert_eq!(recorded, 2);
+    let recorded: (i64, i64) = sqlx::query_as(
+        "SELECT count(*) FILTER (WHERE kind <> 'ai_assistant_write_refused'),
+                count(*) FILTER (WHERE kind = 'ai_assistant_write_refused')
+         FROM access_events WHERE workspace_id=$1 AND member_id='manager'
+           AND ai_assistant_tool='create_questionnaire_answer' AND api_token_id=$2",
+    )
+    .bind(&workspace)
+    .bind(
+        expanded.body["token"]["id"]
+            .as_str()
+            .unwrap()
+            .parse::<i64>()
+            .unwrap(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    // One refused workspace override, then the create and its matching retry.
+    assert_eq!(recorded, (2, 1));
 
     // An expanded grant can edit an existing task but cannot overwrite a newer version.
     let mut task = json!({

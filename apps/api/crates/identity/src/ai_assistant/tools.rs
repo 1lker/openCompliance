@@ -314,12 +314,15 @@ pub(crate) fn select_record(
     tool: &Tool,
     arguments: Option<&Value>,
     read: &mut open_compliance_core::route_guard::InternalAnswer,
+    extended: bool,
 ) {
     if !read.status.is_success() || read.too_large {
         return;
     }
-    limit_fields(tool.path, read);
-    if tool.name == "list_offboarding_systems" {
+    if !extended || tool.path == "/trust-center" {
+        limit_fields(tool.path, read);
+    }
+    if !extended && tool.name == "list_offboarding_systems" {
         let page: Value = serde_json::from_slice(&read.body).unwrap_or_default();
         read.body = json!({"systems":page["systems"]}).to_string().into();
         return;
@@ -1084,6 +1087,13 @@ pub(crate) const TOOLS: &[Tool] = &[
         arguments: &[ID],
     },
     Tool {
+        name: "get_data_subject_requester",
+        title: "Data subject requester",
+        description: "Identifying details for one request. Requires extended consent and workspace privacy access.",
+        path: "/data-subject-requests/{id}/requester",
+        arguments: &[ID],
+    },
+    Tool {
         name: "list_questionnaires",
         title: "Questionnaires",
         description: "Questionnaires visible to you.",
@@ -1279,7 +1289,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_people",
         title: "People",
-        description: "Directory IDs and active status, with page counts.",
+        description: "People and active status. Extended consent includes personal, screening and training details.",
         path: "/program/people",
         arguments: &[
             one_of(
@@ -1294,7 +1304,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "get_person",
         title: "Person",
-        description: "Active status for an ID from list_people.",
+        description: "Person from list_people. Extended consent includes personal, screening and training details.",
         path: "/program/people",
         arguments: &[
             one_of(
@@ -1407,14 +1417,14 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_trust_center_access_requests",
         title: "Trust Center access requests",
-        description: "Trust Center request IDs, status and download counts, with the pending count.",
+        description: "Trust Center request IDs, status and counts. Extended consent includes requester details.",
         path: "/trust-center/access-requests",
         arguments: &[],
     },
     Tool {
         name: "get_trust_center_access_request",
         title: "Trust Center access request",
-        description: "Request status and download count. Use the ID from list_trust_center_access_requests.",
+        description: "Request status and download count, with requester details under extended consent. Use the ID from list_trust_center_access_requests.",
         path: "/trust-center/access-requests",
         arguments: &[select("requests", "id")],
     },
@@ -1757,7 +1767,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_members",
         title: "Members",
-        description: "Member IDs and standing, with counts by standing.",
+        description: "Member IDs and standing. Extended consent includes contact and sign-in details.",
         path: "/members",
         arguments: &[AFTER],
     },
@@ -1969,7 +1979,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_cookie_observations",
         title: "Cookie observations",
-        description: "Observed cookie names and when they were seen.",
+        description: "Observed cookie names and timestamps. Extended consent includes the current notice, version and visitor decisions.",
         path: "/cookie-banner",
         arguments: &[],
     },
@@ -1999,6 +2009,17 @@ pub(crate) const TOOLS: &[Tool] = &[
         ],
     },
 ];
+
+impl Tool {
+    pub(super) fn available(
+        &self,
+        extended: bool,
+        member: Option<&open_compliance_core::access::Member>,
+    ) -> bool {
+        self.name != "get_data_subject_requester"
+            || (extended && member.is_some_and(|member| member.has_privacy()))
+    }
+}
 
 /// Why the arguments of a call were refused, as the assistant reads it.
 #[derive(Debug, PartialEq, Eq)]
@@ -2230,7 +2251,32 @@ mod tests {
                     body: page.to_string().into(),
                     too_large: false,
                 };
-                select_record(find(name).unwrap(), Some(&json!({"id":"1"})), &mut read);
+                let mut full = open_compliance_core::route_guard::InternalAnswer {
+                    status: read.status,
+                    body: read.body.clone(),
+                    too_large: false,
+                };
+                select_record(
+                    find(name).unwrap(),
+                    Some(&json!({"id":"1"})),
+                    &mut full,
+                    true,
+                );
+                let unfiltered: Value = serde_json::from_slice(&full.body).unwrap();
+                assert_eq!(
+                    unfiltered,
+                    if name == list {
+                        page.clone()
+                    } else {
+                        page[rows][0].clone()
+                    }
+                );
+                select_record(
+                    find(name).unwrap(),
+                    Some(&json!({"id":"1"})),
+                    &mut read,
+                    false,
+                );
                 let result: Value = serde_json::from_slice(&read.body).unwrap();
                 if name == list {
                     assert_eq!(result[rows], json!([expected]), "{name}");

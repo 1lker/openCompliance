@@ -888,7 +888,7 @@ async fn every_active_token_stays_listed_so_it_can_be_revoked() {
 
 #[tokio::test]
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
-async fn vendor_contacts_are_private_to_interactive_reads() {
+async fn vendor_contacts_require_interactive_access_or_extended_consent() {
     let pool = database().await;
     let app = app(&pool, None);
     let workspace = access::random_token().unwrap();
@@ -926,10 +926,23 @@ async fn vendor_contacts_are_private_to_interactive_reads() {
     .await;
     assert_eq!(result.status, StatusCode::CREATED, "{}", result.text);
     assert_eq!(result.body["vendor"]["contacts"][0]["name"], "Alex");
+    let full = changes::record_grant(&app, &manager, "contacts", true).await;
+    let full_key = full.body["value"].as_str().unwrap();
+    let original = changes::record_grant(&app, &manager, "original", false).await;
+    let original_key = original.body["value"].as_str().unwrap();
+    let input = json!({"name":"Example service","service":"Hosting","country":"Canada",
+        "owner_member_id":"manager","data_shared":"none","processing_role":"none",
+        "contacts":[{"name":"Sam","phone":"+1 555 0100"}],"idempotency_key":"contacts"});
+    let (failed, text) = call(&app, original_key, "create_vendor", input.clone()).await;
+    assert!(failed && text.contains("not an argument"), "{text}");
+    let (failed, text) = call(&app, full_key, "create_vendor", input).await;
+    assert!(!failed && text.contains("+1 555 0100"), "{text}");
     for (tool, args) in [
         ("list_vendors", json!({})),
         ("get_vendor", json!({"id":result.body["vendor"]["id"]})),
     ] {
+        let (failed, text) = call(&app, full_key, tool, args.clone()).await;
+        assert!(!failed && text.contains("alex@example.invalid"), "{text}");
         let (failed, text) = call(&app, &key, tool, args).await;
         assert!(!failed && text.contains("Example Hosting"), "{text}");
         assert!(

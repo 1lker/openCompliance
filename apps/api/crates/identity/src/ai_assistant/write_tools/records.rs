@@ -53,6 +53,19 @@ const RISK_TREATMENT: Kind = Object(&[
     required("rationale", "rationale", Text(TEXT_MAX)),
     required("strategy", "strategy", RISK_TREATMENT_STRATEGY),
 ]);
+const CONTACTS: Kind = Array(&Object(&[
+    required("name", "name", Line(TITLE_MAX)),
+    optional("role", "role", Line(TITLE_MAX)),
+    optional("email", "email", Line(254)),
+    optional("phone", "phone", Line(40)),
+    optional("primary", "primary", Flag),
+]));
+const REQUESTER_DETAILS: Kind = Object(&[
+    optional("full_name", "fullName", Line(TITLE_MAX)),
+    optional("contact_email", "contactEmail", Line(254)),
+    optional("contact_details", "contactDetails", Text(TEXT_MAX)),
+    optional("identifying_notes", "identifyingNotes", Text(TEXT_MAX)),
+]);
 const DATA_SHARED: Kind = OneOf(&["none", "internal", "personal", "special_category"]);
 const PROCESSING_ROLE: Kind = OneOf(&["none", "processor", "subprocessor"]);
 const RISK_SCORES: Kind = Object(&[
@@ -404,6 +417,7 @@ pub(super) const TOOLS: &[WriteTool] = &[
         description: "Register a vendor and the service and data it handles.",
         path: "/vendors",
         arguments: &[
+            optional("contacts", "contacts", CONTACTS),
             optional("contract_reference", "contractReference", Text(TEXT_MAX)),
             optional("contract_signed_on", "contractSignedOn", Date),
             required("country", "country", Text(TEXT_MAX)),
@@ -433,9 +447,10 @@ pub(super) const TOOLS: &[WriteTool] = &[
     WriteTool {
         name: "update_vendor",
         title: "Update vendor",
-        description: "Revise vendor details. Keep existing contacts private and unchanged.",
+        description: "Revise vendor details. Omit contacts to keep the current list.",
         path: "/vendors/{vendor_id}/revisions",
         arguments: &[
+            optional("contacts", "contacts", CONTACTS),
             path("vendor_id"),
             required("expected_revision", "expectedRevision", Integer),
             optional("contract_reference", "contractReference", Text(TEXT_MAX)),
@@ -1230,6 +1245,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         extended: true,
         path: "/data-subject-requests",
         arguments: &[
+            optional("requester_details", "requesterDetails", REQUESTER_DETAILS),
             optional(
                 "affected_system_ids",
                 "affectedSystemIds",
@@ -1294,6 +1310,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         extended: true,
         path: "/data-subject-requests/{data_subject_request_id}",
         arguments: &[
+            optional("requester_details", "requesterDetails", REQUESTER_DETAILS),
             path("data_subject_request_id"),
             optional(
                 "affected_system_ids",
@@ -2947,6 +2964,22 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         admits: &route_guard::ADMINISTER,
     },
     WriteTool {
+        name: "publish_trust_center_update",
+        title: "Publish Trust Center update",
+        description: "Publish a public Trust Center update. This may notify subscribers.",
+        put: false,
+        record_change: true,
+        extended: true,
+        path: "/trust-center/updates",
+        arguments: &[
+            required("body", "body", Text(TEXT_MAX)),
+            required("title", "title", Line(TITLE_MAX)),
+        ],
+        filled: &[Filled::Workspace, Filled::Member, Filled::Request],
+        idempotent: false,
+        admits: &route_guard::MANAGE_PROGRAM,
+    },
+    WriteTool {
         name: "update_audit_phases",
         title: "Update audit phases",
         description: "Update audit phases.",
@@ -3074,6 +3107,38 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         ],
         filled: &[Filled::Workspace, Filled::Member, Filled::Request],
         idempotent: false,
+        admits: &route_guard::MANAGE_PROGRAM,
+    },
+    WriteTool {
+        name: "publish_cookie_notice",
+        title: "Publish cookie notice",
+        description: "Publish a live cookie notice. Read list_cookie_observations first and pass the current notice version, or 0 for the first notice.",
+        put: true,
+        record_change: true,
+        extended: true,
+        path: "/cookie-banner",
+        arguments: &[
+            required(
+                "settings",
+                "settings",
+                Object(&[
+                    required("categories", "categories", Array(&Text(TEXT_MAX))),
+                    required("origin", "origin", Text(TEXT_MAX)),
+                    required(
+                        "texts",
+                        "texts",
+                        Array(&Object(&[
+                            required("language", "language", Text(TEXT_MAX)),
+                            required("message", "message", Text(TEXT_MAX)),
+                            required("title", "title", Line(TITLE_MAX)),
+                        ])),
+                    ),
+                ]),
+            ),
+            required("version", "version", Integer),
+        ],
+        filled: &[Filled::Workspace, Filled::Member],
+        idempotent: true,
         admits: &route_guard::MANAGE_PROGRAM,
     },
     WriteTool {

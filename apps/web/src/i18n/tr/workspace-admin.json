@@ -1443,7 +1443,7 @@
       "limitedHint": "Kayıtlara yorum yapar ve yeni görevler atar.",
       "records": "Kayıtları okuma ve yönetme",
       "extended": "Diğer kayıtları da yönet",
-      "extendedHint": "Diğer kayıtları, yanıt kütüphanesini ve herkese açık belge açıklamalarını da düzenler. Grupların tamamına politika okuma görevleri ve eğitimler atayabilir, denetim evrenini denetçilerle paylaşabilir ve denetçilere yanıt verebilir. Yayımlama ve onay işlemleri uygulamada kalır.",
+      "extendedHint": "Ad, e-posta adresi, posta adresi ve telefon numarası gibi kişisel verileri okuyabilir ve değiştirebilir. Çerez bildirimlerini ve Güven Merkezi güncellemelerini herkese açık olarak yayımlayabilir. Abonelere ve çalışanlara e-posta gönderebilir, politika okuma görevleri ve eğitim atayabilir, yanıt kütüphanesini düzenleyebilir, denetim evrenini paylaşabilir ve denetçilere yanıt verebilir.",
       "recordsHint": "Bunlara ek olarak kontrolleri, politikaları, riskleri, tedarikçileri, görevleri, düzeltici faaliyetleri, olayları, kanıt taleplerini, denetimleri ve erişim incelemelerini yönetir. Onay ve imza işlemleri uygulama üzerinden yapılır.",
       "manage": "Kayıt yönetimi",
       "comment": "Yorumlar ve yeni görevler"

@@ -254,6 +254,7 @@ impl WriteTool {
     // A route without a request ID uses a receipt inside its own transaction.
     fn requires_key(&self) -> bool {
         self.name.starts_with("create_")
+            || self.name.starts_with("publish_")
             || self.name.starts_with("record_")
             || self.name.starts_with("submit_")
             || self.name.starts_with("respond_")
@@ -343,8 +344,14 @@ fn object_schema(arguments: &[Argument]) -> Value {
 }
 
 /// The tool as tools/list describes it.
-pub(crate) fn describe(tool: &WriteTool) -> Value {
+pub(crate) fn describe(tool: &WriteTool, extended: bool) -> Value {
     let mut schema = object_schema(tool.arguments);
+    if !extended {
+        schema["properties"]
+            .as_object_mut()
+            .expect("object schema")
+            .remove("contacts");
+    }
     if tool.requires_key() {
         schema["required"]
             .as_array_mut()
@@ -474,6 +481,7 @@ pub(crate) struct Caller<'a> {
     pub member_id: &'a str,
     pub request_id: &'a str,
     pub token_id: i64,
+    pub extended: bool,
 }
 
 /// What a call sends: the path under `/api` and the JSON body.
@@ -512,7 +520,10 @@ pub(crate) fn request(
     if let Some(unknown) = given
         .keys()
         .filter(|name| !(retry && *name == "idempotency_key"))
-        .find(|name| !tool.arguments.iter().any(|argument| argument.name == *name))
+        .find(|name| {
+            (!caller.extended && *name == "contacts")
+                || !tool.arguments.iter().any(|argument| argument.name == *name)
+        })
     {
         return Err(ArgumentError(format!(
             "{unknown}: not an argument of {}",
@@ -582,6 +593,7 @@ mod tests {
         member_id: "m",
         request_id: "mcp-0123456789abcdef",
         token_id: 1,
+        extended: true,
     };
 
     #[test]
@@ -617,8 +629,11 @@ mod tests {
                 }
             }
             assert_eq!(tool.path.matches('{').count(), placed, "{}", tool.name);
-            let described = describe(tool);
-            if tool.name.starts_with("create_") || tool.name == "update_trust_center_document" {
+            let described = describe(tool, true);
+            if tool.name.starts_with("create_")
+                || tool.name.starts_with("publish_")
+                || tool.name == "update_trust_center_document"
+            {
                 assert!(
                     described["inputSchema"]["required"]
                         .as_array()
@@ -750,7 +765,7 @@ mod tests {
                 "{field}"
             );
         }
-        let described = describe(create);
+        let described = describe(create, false);
         assert_eq!(
             described["inputSchema"]["required"],
             json!([
