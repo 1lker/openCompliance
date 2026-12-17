@@ -40,7 +40,9 @@ import { isReadyWorkspaceState } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceNotFound from "./WorkspaceNotFound";
 import { CheckTimestamp } from "./WorkspaceOverview";
-import WorkspaceShell, { views } from "./WorkspaceShell";
+import WorkspaceShell, { views, WorkspaceShellPending } from "./WorkspaceShell";
+import { rememberSignedIn, signedInHint } from "./workspace-session/sessionHint";
+import type { WorkspaceView } from "./workspace-session/types";
 import WorkspaceSignIn from "./WorkspaceSignIn";
 import { Notice } from "./ui/states";
 import { TextLink } from "./ui/layout/TextLink";
@@ -83,6 +85,13 @@ function WorkspaceApp({
     onAccessChange,
   } = session;
   useRouteSessionAccess(access);
+  // Remembered for the next full load's first paint only (`EntryPending`).
+  const signedOut = sessionResolved && !access && state.kind === "sign_in";
+  const accessRole = access?.role;
+  useEffect(() => {
+    if (accessRole) rememberSignedIn(accessRole === "operator" ? "operator" : "member");
+    else if (signedOut) rememberSignedIn(undefined);
+  }, [accessRole, signedOut]);
   useQuerySessionScope(sessionKey, onAccessChange);
   useSessionLanguage(publicDemo ? "demo" : access, sessionResolved && state.kind !== "loading");
   // A screen that owns its page header says so once it renders; while its code loads or after that load failed, the shell's stays.
@@ -168,7 +177,7 @@ function WorkspaceApp({
   };
 
   if ((!sessionResolved || (protectedView && state.kind === "loading")) && !access) {
-    return <WorkspaceEntryPending />;
+    return <EntryPending view={notFound ? undefined : view} />;
   }
   if (protectedView && state.kind === "sign_in") {
     return <WorkspaceSignIn view={view} notFound={notFound} onSuccess={signedIn} appearanceMenu={appearanceMenu} />;
@@ -372,6 +381,25 @@ function WorkspaceApp({
  * SPA navigation and `ocArrivalOrigin`. `<NavigationLinkProvider>` adds only `MobileNav` drawer
  * dismissal after the document listener handles an unhandled in-app link click inside `MobileNav`.
  */
+/**
+ * The first paint, while the session is read. A browser that was signed in last time gets the workspace's frame with
+ * the page's companion skeleton, where the shell draws them once the session answers; any other gets the quiet canvas,
+ * so a visitor who will meet the sign-in never sees a workspace frame first. A Settings section opens in a dialog over
+ * Home, so its frame stays empty until the session says which.
+ */
+function EntryPending({ view }: { view?: WorkspaceView }) {
+  const record = useRouterState({
+    select: (router) => /\/\$[^/]+$/.test(router.matches[router.matches.length - 1]?.routeId ?? ""),
+  });
+  const hint = signedInHint();
+  if (!hint) return <WorkspaceEntryPending />;
+  return (
+    <WorkspaceShellPending view={isSettingsDialogView(view) ? undefined : view} record={record} isOperator={hint === "operator"}>
+      {isSettingsDialogView(view) ? null : <WorkspacePending view={view} record={record} />}
+    </WorkspaceShellPending>
+  );
+}
+
 function WorkspaceNavigationLayer({
   appearanceMenu,
 }: {
