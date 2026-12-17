@@ -933,21 +933,30 @@ async fn matrix_sessions(
     // Exercise both the administrator and any-member rules through real session lookup.
     let origin = "https://matrix.example.org";
     sqlx::query("UPDATE workspaces SET frame_origins=ARRAY[$2::text] WHERE id=$1")
-        .bind(workspace).bind(origin).execute(pool).await.unwrap();
+        .bind(workspace)
+        .bind(origin)
+        .execute(pool)
+        .await
+        .unwrap();
     let token = open_compliance_core::api_tokens::mint().unwrap();
     let id: i64 = sqlx::query_scalar(
         "INSERT INTO api_tokens(workspace_id,public_id,secret_digest,name,scopes,created_by_member_id,expires_at,request_id)
          VALUES($1,$2,$3,'Matrix',ARRAY['embed_sign_in'],'unchanged-operator',now()+interval '1 hour','matrix') RETURNING id")
         .bind(workspace).bind(token.public_id).bind(token.secret_digest).fetch_one(pool).await.unwrap();
-    for target in ["unchanged-operator","tester"] {
-        let mut embedded = sessions.iter().find(|(m,_)| m.member_id == target).unwrap().0.clone();
+    for target in ["unchanged-operator", "tester"] {
+        let mut embedded = sessions
+            .iter()
+            .find(|(m, _)| m.member_id == target)
+            .unwrap()
+            .0
+            .clone();
         embedded.embedded_origin = Some(origin.to_owned());
         let value = access::random_token().unwrap();
         sqlx::query("INSERT INTO sessions(digest,workspace_id,member_id,embedded_origin,embedded_token_id,embedded_grantor)
             VALUES($1,$2,$3,$4,$5,'unchanged-operator')")
             .bind(access::digest_token(&value).unwrap().as_slice()).bind(workspace).bind(target).bind(origin).bind(id)
             .execute(pool).await.unwrap();
-        sessions.push((embedded,format!("__Host-oc_embed={value}")));
+        sessions.push((embedded, format!("__Host-oc_embed={value}")));
     }
     sessions
 }
@@ -1072,8 +1081,14 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
                             route.method, route.path
                         ));
                     }
-                    if member.embedded_origin.is_some() && matches!(route.requirement, Requirement::DirectMembers(_)) {
-                        assert_eq!(answer.status, WRONG_ROLE, "{} {} embedded {who}", route.method, route.path);
+                    if member.embedded_origin.is_some()
+                        && matches!(route.requirement, Requirement::DirectMembers(_))
+                    {
+                        assert_eq!(
+                            answer.status, WRONG_ROLE,
+                            "{} {} embedded {who}",
+                            route.method, route.path
+                        );
                         assert_eq!(answer.body["error"], ROLE_NOT_ALLOWED);
                     } else if admits.admits(member) {
                         if turned_away(route, &answer) {

@@ -446,7 +446,9 @@ fn admitted(member: &Member, admission: Admission) -> Result<(), AppError> {
     if member.workspace_id == DEMO_WORKSPACE {
         return Err(errors::not_found());
     }
-    if (admission.direct_only && member.embedded_origin.is_some()) || !admission.admits.admits(member) {
+    if (admission.direct_only && member.embedded_origin.is_some())
+        || !admission.admits.admits(member)
+    {
         return Err(route_guard::wrong_role_error());
     }
     Ok(())

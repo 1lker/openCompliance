@@ -60,7 +60,9 @@ pub(crate) async fn serving<F: std::future::Future>(
         .find(|route| route.method == method && route.path == path)
         .map(|route| route.requirement)
         .expect("the route is declared");
-    let admission = requirement.admission(&method).expect("the route needs a session");
+    let admission = requirement
+        .admission(&method)
+        .expect("the route needs a session");
     ADMISSION.scope(admission, future).await
 }
 

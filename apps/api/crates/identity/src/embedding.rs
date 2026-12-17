@@ -247,7 +247,15 @@ pub async fn issue(
     if inserted.rows_affected() == 0 {
         return Err(refused(tx, &token).await?);
     }
-    record_target(&mut tx, w, token.id, &input.member_id, "embed_link_issued", &input.origin).await?;
+    record_target(
+        &mut tx,
+        w,
+        token.id,
+        &input.member_id,
+        "embed_link_issued",
+        &input.origin,
+    )
+    .await?;
     tx.commit().await.map_err(db)?;
     Ok(Json(EmbedLink { secret }))
 }
@@ -392,7 +400,15 @@ pub async fn finish(
         return Ok(StatusCode::ACCEPTED.into_response());
     };
     if !eligible(&mut tx, &state, w, id, &member, &browser.origin).await? {
-        record_target(&mut tx, w, id, &member, "embed_link_refused", &browser.origin).await?;
+        record_target(
+            &mut tx,
+            w,
+            id,
+            &member,
+            "embed_link_refused",
+            &browser.origin,
+        )
+        .await?;
         tx.commit().await.map_err(db)?;
         return Err(errors::not_found());
     }
