@@ -91,7 +91,7 @@ Findings, Program scope, Documents and the Engagements list lose their splits an
 Below 1024 px the peek fills the width, because beside it only a strip of the list would remain. From 1024 px the peek sits beside the page: while it is open, the page's centred column moves left out from under it, as far as the column fits without narrowing, so the list it was opened from stays readable (`usePeekReservesPage`; at 2560 px the whole list clears the peek, at 1728 px the titles do). Below 640 px a heavy record's title links straight to its page, so the user does not pass through two full screens.
 
 Public guidance agrees on the split of duties, with one difference we accept on purpose:
-- Primer: a right side sheet suits "quick previews in full-width pages"; it prefers a full page for create and edit forms. We keep forms in a drawer (approved pattern 2) because our forms are short and the list behind them is the context. https://primer.style/product/components/dialog/guidelines
+- Primer: a right side sheet suits "quick previews in full-width pages"; it prefers a full page for create and edit forms. We keep forms in a drawer (approved pattern 2) because our forms are short and the list behind them is the context. The one long form, the policy editor, opens the drawer at `size="page"` (§1.6). https://primer.style/product/components/dialog/guidelines
 - Atlassian: drawers suit secondary tasks while staying on the page, "should be used sparingly", and extended content should become a page. https://atlassian.design/components/drawer/usage
 
 ### 1.3 Peek anatomy
@@ -154,6 +154,7 @@ One component, `FormDrawer`, for every create and edit.
 | --- | --- | --- |
 | `wide` | `WIDE_DRAWER_WIDTH` = `clamp(40rem, 50%, var(--oc-panel-wide-max))`: half the viewport, pattern 9's "about half the viewport", never narrower than 40rem (`WIDE_DRAWER_MIN_WIDTH_REM`) and never wider than the cap of 760 px (47.5rem, `--oc-panel-wide-max` in `appearance.tsx`, set by the product owner on 12 Dec 2026), both in `src/ui/overlay/widths.ts` | Every record peek (`PeekPanel`, defaults to `wide`); every read-only info panel (`InfoDrawer`, defaults to `wide`); every `FormDrawer` with a table, a picker or checkbox list, a timeline, long text (policy body, evidence notes, summaries or rationales), a stepped form, or more than a few short fields |
 | `default` | prop omitted, so Astryx's default (`400`) applies and follows upgrades | `FormDrawer`s with only a few short fields (defaults to `default`) |
+| `page` (`FormDrawer` only) | `PAGE_DRAWER_WIDTH` = `100dvw`: the whole window | A form that is one long document: the policy editor (new policy, edit draft, new draft revision; issue #1413, 17 Dec 2026). The header bar holds the title at its start and, from 640 px, the reason and `Cancel` and the primary at its end, so they stay in view while the document scrolls; below 640 px it keeps the footer every drawer has. The content is one centred column (46rem, a 42rem line of text inside the document's 32 px inset) on the surface, with no card around the fields; the document grows with its text and the page scrolls, with the formatting bar held under the header bar from 640 px. It is the same `FormDrawer`, so discarding typed text is confirmed, focus returns to the opener and a refused save keeps what was typed |
 
 In short:
 - **Open `wide`:** `PeekPanel`, `InfoDrawer`, and any `FormDrawer` holding a table, picker or checkbox list, timeline, long text, stepped flow, or more than a few short fields.
@@ -226,7 +227,7 @@ A stepped drawer keeps every step's input when moving back, validates a step on 
 | Program scope | Add / Edit | Drawer 480 | `FormDrawer`. Retire keeps its reason dialog |
 | Applicability | New statement ★ | Inline builder | Stepped `FormDrawer size="wide"` with the record picker; then the statement page |
 | Policies | Open ★ | Body replaced, no URL | Peek; `Open full record` → `/policies/$policyId`, tabs in the URL |
-| Policies | New / Draft / Review | Drawer 520 | `FormDrawer size="wide"` (policy text) |
+| Policies | New / Draft / Review | Drawer 520 | New and Draft: `FormDrawer size="page"` (the policy editor, §1.6); Review: `FormDrawer size="wide"` |
 | Policies | Acknowledgements | Toggle inside a tab; one participant by ID | The tab shows the list; `Assign` opens `FormDrawer` with the multi-person picker |
 | Evidence | Open a check | Split, URL replaced | Split stays; URL **pushed** |
 | Evidence | Upload document ★ | Drawer 480 | `FormDrawer`; a document opens in a peek |

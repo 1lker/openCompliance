@@ -63,6 +63,13 @@ export function PolicyEditorStyles() {
 .pe-members button { display: flex; width: 100%; justify-content: start; text-align: start; }
 .pe-members > span { display: block; padding: var(--spacing-2); color: var(--color-text-secondary); }
 .pe-error { color: var(--color-text-error); margin-top: var(--spacing-2); }
+/* In a page drawer the document is as long as its text: the page scrolls, and the tools stay under the header bar. */
+.oc-panel-page .pe-body { max-height: none; overflow: visible; }
+.oc-panel-page .pe-body .tiptap { min-height: 60dvh; }
+@media (min-width: 40rem) {
+  .oc-panel-page .pe-bar { position: sticky; top: calc(var(--oc-panel-page-pad) * -1); z-index: 1; }
+  .oc-panel-page .pe-body .tiptap { padding: var(--spacing-8); }
+}
 @media (max-width: 40rem) {
   .pe-body .tiptap { padding: var(--spacing-3); }
   .pe-tools { gap: 0; }
