@@ -16684,6 +16684,8 @@ export interface components {
             implementedWithoutApproval: boolean;
             /** Format: date-time */
             importedAt: string | null;
+            /** @description Whether at least one eligible member could independently approve this request. */
+            independentApproverAvailable?: boolean | null;
             linkedTicketRef: string | null;
             outcome: components["schemas"]["ChangeOutcome"] | null;
             /** Format: date-time */
@@ -16709,6 +16711,8 @@ export interface components {
             title: string;
             /** Format: date-time */
             updatedAt: string;
+            /** @description Workspace view only. A service account's creator is not independent. */
+            viewerIsIndependent?: boolean | null;
         };
         ChangeRecordDetailResponse: {
             access: components["schemas"]["Member"];

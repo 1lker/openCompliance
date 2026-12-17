@@ -100109,6 +100109,13 @@
             ],
             "format": "date-time"
           },
+          "independentApproverAvailable": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether at least one eligible member could independently approve this request."
+          },
           "linkedTicketRef": {
             "type": [
               "string",
@@ -100227,6 +100234,13 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "viewerIsIndependent": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Workspace view only. A service account's creator is not independent."
           }
         }
       },
