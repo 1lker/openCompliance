@@ -94,6 +94,13 @@ http {
             proxy_pass http://open_compliance_app;
         }
 
+        # The AI provider may take up to 180 seconds, and the app answers only when the draft is
+        # complete. The other routes keep nginx's 60 seconds.
+        location ~ ^/api/ai-drafting/(policy|answer|test)$ {
+            proxy_read_timeout 210s;
+            proxy_pass http://open_compliance_app;
+        }
+
         location / {
             proxy_pass http://open_compliance_app;
         }

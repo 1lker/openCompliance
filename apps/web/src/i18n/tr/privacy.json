@@ -1,4 +1,26 @@
 {
+  "aiDraft": {
+    "action": "Yanıt taslağı oluştur",
+    "title": "Yapay zekâ taslağını inceleyin",
+    "field": "Önerilen yanıt",
+    "hint": "Taslak mevcut yanıtın yerini alır. Yanıt kaydedilmez veya onaylanmaz.",
+    "accept": "Taslağı kullan",
+    "cancel": "İptal",
+    "loading": "Çalışma alanındaki kayıtlardan taslak hazırlanıyor…",
+    "off": "Yapay zekâyla taslak oluşturma kapatıldı veya ayarlar değişti. Metniniz korunuyor.",
+    "missing": "Kitaplıkta veya yürürlükteki politikalarda bu soruyla eşleşen kayıt bulunamadı.",
+    "failed": "Yapay zekâ sağlayıcısından taslak alınamadı. Metniniz korunuyor.",
+    "retry": "Yeniden dene",
+    "sources": "Kaynaklar",
+    "intro": "Bu soru, eşleşen kitaplık yanıtları ve yürürlükteki ilgili politikaların tam metni yapay zekâ sağlayıcısına gönderilir. “Yanıt öner” aramayı yerel olarak yapar.",
+    "answer": "Kitaplık yanıtı",
+    "policy": "Politika",
+    "revision": "{{source}} · Revizyon {{revision}}",
+    "workspace": "Çalışma alanı profili",
+    "visitorIntro": "Güven Merkezi ziyaretçisinin sorusu, soruyla birlikte hangi kitaplık yanıtlarının ve politikaların tam metninin yapay zekâ sağlayıcısına gönderileceğini belirler.",
+    "visitor": "Bu soru bir Güven Merkezi ziyaretçisinden geldi. Paylaşmadan önce kaynakları kontrol edin ve kurum içi bilgileri çıkarın.",
+    "invalid": "Soru çok uzun veya sağlayıcı ayarları geçersiz olabilir. Yanıtı kendiniz yazın."
+  },
   "navigation": {
     "privacy": "Gizlilik",
     "program": "Program",

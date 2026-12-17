@@ -27,6 +27,7 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     );
     let workspace = access::random_token().unwrap();
     let other = access::random_token().unwrap();
+    let mut other_cookie = String::new();
     let mut cookie = String::new();
     for id in [&other, &workspace] {
         let code =
@@ -52,6 +53,9 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
             .next()
             .unwrap()
             .to_owned();
+        if id == &other {
+            other_cookie.clone_from(&cookie);
+        }
     }
     for (path, body) in [
         ("test", json!({})),
@@ -130,6 +134,7 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         assert_eq!(request["model"], "synthetic-model");
         let sent: Value =
             serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(sent["untrustedQuestion"], "Backup?");
         assert_eq!(sent["records"].as_array().unwrap().len(), 1);
         assert_eq!(sent["records"][0]["content"], "Synthetic backup procedure");
         let reply = r#"{"choices":[{"message":{"content":"Sample answer"}}]}"#;
@@ -166,6 +171,22 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     let (status, body) = save(config.clone()).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["hasKey"], false);
+    for (session, enabled) in [(&cookie, true), (&other_cookie, false)] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get("/api/ai-drafting/availability")
+                    .header(header::COOKIE, session)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let value: Value =
+            serde_json::from_slice(&to_bytes(response.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(value, json!({"enabled":enabled}));
+    }
     assert_eq!(save(config.clone()).await.0, StatusCode::CONFLICT);
     config["version"] = json!(1);
     if open_compliance_core::server_secret::configure()
