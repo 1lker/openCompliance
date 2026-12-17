@@ -84,7 +84,8 @@
   },
   "nav": {
     "label": "セクション",
-    "questions": "質問"
+    "questions": "質問",
+    "security": "セキュリティ"
   },
   "language": {
     "title": "言語",
@@ -99,5 +100,8 @@
     "light": "ライト",
     "dark": "ダーク",
     "system": "システム"
+  },
+  "commitments": {
+    "title": "セキュリティへの取り組み"
   }
 }

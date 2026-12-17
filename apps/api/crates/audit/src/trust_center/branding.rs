@@ -23,6 +23,12 @@ pub const FAQ_MAX: usize = 50;
 pub const FAQ_QUESTION_MAX: usize = 300;
 /// Longest answer, in characters.
 pub const FAQ_ANSWER_MAX: usize = 4_000;
+/// Security commitments one Trust Center shows at most.
+pub const COMMITMENT_MAX: usize = 12;
+/// Longest commitment title, in characters.
+pub const COMMITMENT_TITLE_MAX: usize = 120;
+/// Longest commitment description, in characters.
+pub const COMMITMENT_DESCRIPTION_MAX: usize = 600;
 /// Addresses and work domains whose grants skip the terms, at most.
 pub const NDA_EXEMPT_MAX: usize = 200;
 
@@ -107,6 +113,39 @@ pub(crate) fn logo_path(slug: &str, updated_at: chrono::DateTime<chrono::Utc>) -
     )
 }
 
+/// One security commitment the organisation states about itself, such as "Data is encrypted at
+/// rest". The organisation writes it; no check derives or confirms it.
+#[derive(Clone, Debug, Deserialize, Eq, FromRow, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TrustCenterCommitment {
+    /// Up to 120 characters, one line.
+    pub(crate) title: String,
+    /// Up to 600 characters; line breaks are kept.
+    pub(crate) description: String,
+}
+
+/// The security commitments, trimmed and checked, in order.
+pub(crate) fn commitments(
+    input: Vec<TrustCenterCommitment>,
+) -> Result<Vec<TrustCenterCommitment>, AppError> {
+    if input.len() > COMMITMENT_MAX {
+        return Err(invalid());
+    }
+    input
+        .into_iter()
+        .map(|commitment| {
+            let title =
+                single_line_text(&commitment.title, COMMITMENT_TITLE_MAX).ok_or_else(invalid)?;
+            let description = multiline_text(
+                &commitment.description,
+                COMMITMENT_DESCRIPTION_MAX,
+                ErrorCode::InvalidRequest,
+            )?;
+            Ok(TrustCenterCommitment { title, description })
+        })
+        .collect()
+}
+
 /// The questions and answers, trimmed and checked, in order.
 pub(crate) fn faqs(input: Vec<TrustCenterFaq>) -> Result<Vec<TrustCenterFaq>, AppError> {
     if input.len() > FAQ_MAX {
@@ -161,6 +200,49 @@ pub(crate) fn exempt_match<'a>(email: &str, exempt: &'a [String]) -> Option<&'a 
                 .find(|entry| !entry.contains('@') && entry.eq_ignore_ascii_case(domain))
         })
         .map(String::as_str)
+}
+
+pub(crate) async fn load_commitments(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+) -> Result<Vec<TrustCenterCommitment>, AppError> {
+    sqlx::query_as(
+        "SELECT title, description FROM trust_center_commitments
+         WHERE workspace_id = $1 ORDER BY position",
+    )
+    .bind(workspace_id)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
+}
+
+pub(crate) async fn store_commitments(
+    connection: &mut PgConnection,
+    workspace_id: &str,
+    commitments: &[TrustCenterCommitment],
+) -> Result<(), AppError> {
+    sqlx::query("DELETE FROM trust_center_commitments WHERE workspace_id = $1")
+        .bind(workspace_id)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_input)?;
+    let titles: Vec<&str> = commitments.iter().map(|item| item.title.as_str()).collect();
+    let descriptions: Vec<&str> = commitments
+        .iter()
+        .map(|item| item.description.as_str())
+        .collect();
+    sqlx::query(
+        "INSERT INTO trust_center_commitments (workspace_id, position, title, description)
+         SELECT $1, (row.n - 1)::integer, row.title, row.description
+         FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS row(title, description, n)",
+    )
+    .bind(workspace_id)
+    .bind(&titles)
+    .bind(&descriptions)
+    .execute(connection)
+    .await
+    .map_err(errors::database_input)?;
+    Ok(())
 }
 
 pub(crate) async fn load_faqs(

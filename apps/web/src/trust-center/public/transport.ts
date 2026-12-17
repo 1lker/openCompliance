@@ -17,6 +17,7 @@ import {
   type PublicTrustCenter,
   type PublicTrustCenterDocument,
   type PublicVendorStatus,
+  type TrustCenterCommitment,
   type TrustCenterFaq,
 } from "./types";
 
@@ -130,6 +131,17 @@ function isBrandAccent(value: unknown): value is BrandAccent {
   return typeof value === "string" && (BRAND_ACCENTS as readonly string[]).includes(value);
 }
 
+function decodeCommitment(value: unknown): TrustCenterCommitment {
+  if (
+    !isRecord(value)
+    || typeof value.title !== "string" || value.title.length === 0
+    || typeof value.description !== "string" || value.description.length === 0
+  ) {
+    throw new Error("Invalid public Trust Center commitment payload");
+  }
+  return { title: value.title, description: value.description };
+}
+
 function decodeFaq(value: unknown): TrustCenterFaq {
   if (
     !isRecord(value)
@@ -200,6 +212,7 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
       && !(typeof value.logoUrl === "string"
         && value.logoUrl.startsWith(`${publicTrustCenterPath(value.slug)}/logo?v=`)))
     || (value.faqs !== undefined && !Array.isArray(value.faqs))
+    || (value.commitments !== undefined && !Array.isArray(value.commitments))
   ) {
     throw new Error("Invalid public Trust Center payload");
   }
@@ -225,6 +238,7 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     faviconUrl: typeof value.faviconUrl === "string" ? value.faviconUrl : null,
     logoUrl: typeof value.logoUrl === "string" ? value.logoUrl : null,
     faqs: Array.isArray(value.faqs) ? value.faqs.map(decodeFaq) : [],
+    commitments: Array.isArray(value.commitments) ? value.commitments.map(decodeCommitment) : [],
   };
 }
 

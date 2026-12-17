@@ -84,7 +84,8 @@
   },
   "nav": {
     "label": "Bölümler",
-    "questions": "Sorular"
+    "questions": "Sorular",
+    "security": "Güvenlik"
   },
   "language": {
     "title": "Dil",
@@ -99,5 +100,8 @@
     "light": "Açık",
     "dark": "Koyu",
     "system": "Sistem"
+  },
+  "commitments": {
+    "title": "Güvenlik taahhütleri"
   }
 }
