@@ -1647,7 +1647,7 @@ async fn comment_file_scope(
         ("requestId" = String, Query, description = "Idempotency key for this upload"),
         ("fileName" = String, Query, description = "Original file name")
     ),
-    request_body(content = Vec<u8>, description = "The file's bytes, of a type private document storage accepts, up to the document size limit. The file name extension and leading bytes must match the Content-Type. The server computes the SHA-256.", content_type = "application/octet-stream"),
+    request_body(content = Vec<u8>, description = "The file's bytes, of a type private document storage accepts, up to the document size limit. The file name extension and contents must match the Content-Type. The server computes the SHA-256.", content_type = "application/octet-stream"),
     responses(
         (status = 200, description = "Original upload for the exact request", body = CommentFile),
         (status = 201, description = "The file is attached to the comment", body = CommentFile),
@@ -1657,7 +1657,7 @@ async fn comment_file_scope(
         (status = 404, description = "Comment unavailable in this scope, deleted, or written by another member", body = ApiError),
         (status = 409, description = "The comment's thread is resolved (comment_thread_resolved), or the request ID already belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the document size limit", body = ApiError),
-        (status = 415, description = "File type is not accepted, or the file name or leading bytes do not match it", body = ApiError),
+        (status = 415, description = "File type is not accepted, or the file name or contents do not match it", body = ApiError),
         (status = 500, description = "File could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )

@@ -385,9 +385,9 @@
         "drata": ".tar.gz oder .json",
         "ciso_assistant": ".tar.gz"
       },
-      "fileHint": "Zulässig: {{extensions}}. Nachweisdateien in PDF, PNG, JPEG, TXT oder CSV werden übernommen.",
-      "fileLimit": "Zulässig: {{extensions}}. Nachweisdateien bis {{fileLimit}} in PDF, PNG, JPEG, TXT oder CSV werden übernommen.",
-      "archiveLimit": "Zulässig: {{extensions}} bis {{archiveLimit}}. Nachweisdateien bis {{fileLimit}} in PDF, PNG, JPEG, TXT oder CSV werden übernommen.",
+      "fileHint": "Zulässig: {{extensions}}. Nachweisdateien werden gemäß den Dokumenteinstellungen übernommen.",
+      "fileLimit": "Zulässig: {{extensions}}. Nachweisdateien bis {{fileLimit}} werden gemäß den Dokumenteinstellungen übernommen.",
+      "archiveLimit": "Zulässig: {{extensions}} bis {{archiveLimit}}. Nachweisdateien bis {{fileLimit}} werden gemäß den Dokumenteinstellungen übernommen.",
       "period": {
         "all": "Alle Daten",
         "asOf": "Bis einschließlich {{date}}",
@@ -486,7 +486,7 @@
         "evidence_without_revision": "Nachweisdatensatz enthält keine importierbare Dateiversion",
         "evidence_not_imported_for_link": "Nachweis konnte nicht importiert werden. Verknüpfung zur Maßnahme übersprungen",
         "duplicate_source_record": "Doppelter Quelldatensatz im Archiv. Erster Eintrag beibehalten",
-        "unsupported_file_type": "Dateityp als Nachweis unzulässig (PDF, PNG, JPEG, TXT, CSV)",
+        "unsupported_file_type": "Dateityp ist gemäß den Dokumenteinstellungen nicht zulässig",
         "file_too_large": "Datei überschreitet das Größenlimit für Nachweise",
         "empty_file": "Datei ist leer (0 Byte)",
         "unsafe_file_name": "Dateiname enthält unzulässige Zeichen oder eine unpassende Erweiterung",

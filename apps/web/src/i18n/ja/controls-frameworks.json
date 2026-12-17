@@ -1842,6 +1842,7 @@
   "filters": "絞り込み",
   "moreFilters": "その他の絞り込み",
   "activeFilters": "絞り込み（{{value}}）",
+  "namedFilter": "{{facet}}：{{value}}",
   "sortBy": "並び順：{{order}}",
   "sort": "並べ替え",
   "allRows": "すべての行を選択",

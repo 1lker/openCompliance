@@ -385,9 +385,9 @@
         "drata": ".tar.gz of .json",
         "ciso_assistant": ".tar.gz"
       },
-      "fileHint": "Toegestaan: {{extensions}}. Bewijsbestanden in PDF, PNG, JPEG, TXT of CSV worden overgenomen.",
-      "fileLimit": "Toegestaan: {{extensions}}. Bewijsbestanden tot {{fileLimit}} in PDF, PNG, JPEG, TXT of CSV worden overgenomen.",
-      "archiveLimit": "Toegestaan: {{extensions}} tot {{archiveLimit}}. Bewijsbestanden tot {{fileLimit}} in PDF, PNG, JPEG, TXT of CSV worden overgenomen.",
+      "fileHint": "Toegestaan: {{extensions}}. Bewijsbestanden die de documentinstellingen toestaan worden overgenomen.",
+      "fileLimit": "Toegestaan: {{extensions}}. Bewijsbestanden tot {{fileLimit}} die de documentinstellingen toestaan worden overgenomen.",
+      "archiveLimit": "Toegestaan: {{extensions}} tot {{archiveLimit}}. Bewijsbestanden tot {{fileLimit}} die de documentinstellingen toestaan worden overgenomen.",
       "period": {
         "all": "Alle datums",
         "asOf": "Op of vóór {{date}}",
@@ -486,7 +486,7 @@
         "evidence_without_revision": "Het bewijsrecord heeft geen bestandsversie om te importeren",
         "evidence_not_imported_for_link": "Import van bewijs mislukt. De koppeling aan de maatregel is overgeslagen",
         "duplicate_source_record": "Dubbel bronrecord in archief. Eerste vermelding behouden",
-        "unsupported_file_type": "Bestandstype valt buiten de toegestane bewijsindelingen (PDF, PNG, JPEG, TXT, CSV)",
+        "unsupported_file_type": "Bestandstype is niet toegestaan door de documentinstellingen",
         "file_too_large": "Bestand overschrijdt de groottelimiet voor bewijs",
         "empty_file": "Bestand is leeg (0 bytes)",
         "unsafe_file_name": "Bestandsnaam bevat ongeldige tekens of een onjuiste extensie",

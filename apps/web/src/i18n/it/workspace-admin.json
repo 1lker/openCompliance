@@ -390,9 +390,9 @@
         "drata": ".tar.gz o .json",
         "ciso_assistant": ".tar.gz"
       },
-      "fileHint": "Formati accettati: {{extensions}}. Vengono trasferiti i file di evidenza PDF, PNG, JPEG, TXT o CSV.",
-      "fileLimit": "Formati accettati: {{extensions}}. Vengono trasferiti i file di evidenza PDF, PNG, JPEG, TXT o CSV fino a {{fileLimit}}.",
-      "archiveLimit": "Formati accettati: {{extensions}} fino a {{archiveLimit}}. Vengono trasferiti i file di evidenza PDF, PNG, JPEG, TXT o CSV fino a {{fileLimit}}.",
+      "fileHint": "Formati accettati: {{extensions}}. Vengono trasferiti i file di evidenza consentiti dalle impostazioni dei documenti.",
+      "fileLimit": "Formati accettati: {{extensions}}. Vengono trasferiti i file di evidenza consentiti fino a {{fileLimit}}.",
+      "archiveLimit": "Formati accettati: {{extensions}} fino a {{archiveLimit}}. Vengono trasferiti i file di evidenza consentiti fino a {{fileLimit}}.",
       "period": {
         "all": "Tutte le date",
         "asOf": "Fino al {{date}} incluso",
@@ -494,7 +494,7 @@
         "evidence_without_revision": "Il record di evidenza non contiene revisioni di file da importare",
         "evidence_not_imported_for_link": "Evidenza non importabile. Collegamento al controllo ignorato",
         "duplicate_source_record": "Record di origine duplicato nell’archivio. Conservata la prima voce",
-        "unsupported_file_type": "Formato non consentito per le evidenze (PDF, PNG, JPEG, TXT, CSV)",
+        "unsupported_file_type": "Tipo di file non consentito dalle impostazioni dei documenti",
         "file_too_large": "Il file supera il limite di dimensione delle evidenze",
         "empty_file": "File vuoto (0 byte)",
         "unsafe_file_name": "Il nome del file contiene caratteri non consentiti o un’estensione errata",

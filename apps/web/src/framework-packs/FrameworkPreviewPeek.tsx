@@ -35,6 +35,7 @@ import { ReadinessFigure, readinessWords } from "./Readiness";
 import { packAttributions } from "./packAttributions";
 import { previewGapsQuery } from "./queries";
 import { packKey, type PackSummary, type Requirement } from "./transport";
+import { PeekNotFound } from "../ui/states";
 
 function buildPreviewTreeItems(requirements: readonly Requirement[], query: string): {
   items: OutlineItem[];
@@ -168,12 +169,7 @@ export function InactivePackPreviewBody({
         {preview.isPending && !preview.data ? (
           <RegionSkeleton label={t("loadingRequirementsPreview")} rows={6} />
         ) : unavailable && !preview.data ? (
-          <AstryxEmptyState
-            headingLevel={3}
-            isCompact
-            title={t("frameworkUnavailable")}
-            description={t("thisFrameworkIsNotAvailableInTheCurrent")}
-          />
+          <PeekNotFound title={t("frameworkUnavailable")} description={t("thisFrameworkIsNotAvailableInTheCurrent")} />
         ) : preview.isError && !preview.data ? (
           <PageFailure
             kind="load"

@@ -598,4 +598,81 @@ fn automation_cli_does_not_replay_bearer_credentials() {
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());
     assert!(!String::from_utf8_lossy(&output.stderr).contains(&secret));
+
+    // The automation client sends Office formats to the server for its validation.
+    let files = tempfile::tempdir().unwrap();
+    for (extension, media) in [
+        (
+            "docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        ),
+        (
+            "pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        ),
+        (
+            "xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        ),
+    ] {
+        let file = files.path().join(format!("evidence.{extension}"));
+        fs::write(&file, b"synthetic bytes checked by the server").unwrap();
+        let mut child = Command::new(executable)
+            .env("OPEN_COMPLIANCE_URL", &origin)
+            .env("OPEN_COMPLIANCE_API_TOKEN", &secret)
+            .args([
+                "upload",
+                "controls",
+                "1",
+                file.to_str().unwrap(),
+                "2026-10-01",
+                "Evidence",
+                "office-test",
+                "internal",
+            ])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        let (mut stream, _) = loop {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "{extension} request timed out"
+            );
+            assert!(
+                child.try_wait().unwrap().is_none(),
+                "{extension} was refused before sending"
+            );
+            match listener.accept() {
+                Ok(connection) => break connection,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(10))
+                }
+                Err(e) => panic!("{e}"),
+            }
+        };
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        let headers = BufReader::new(&stream)
+            .lines()
+            .map(Result::unwrap)
+            .take_while(|line| !line.is_empty())
+            .collect::<Vec<_>>();
+        assert!(
+            headers
+                .iter()
+                .any(|line| line.eq_ignore_ascii_case(&format!("content-type: {media}"))),
+            "{extension}: {headers:?}"
+        );
+        write!(
+            stream,
+            "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let output = child.wait_with_output().unwrap();
+        assert!(!output.status.success());
+        assert!(!String::from_utf8_lossy(&output.stderr).contains(&secret));
+    }
 }

@@ -217,6 +217,37 @@
   font-weight: var(--font-weight-medium);
 }
 
+/* The same facet on a multi-value chip, whose value is plain text: an element in the control's start slot. */
+.oc-filter-chip-facet {
+  flex: none;
+  color: var(--color-text-secondary);
+  padding-inline-end: var(--spacing-2);
+  border-inline-end: 1px solid var(--color-border-emphasized);
+  white-space: nowrap;
+}
+
+/*
+ * The folded button that names its one filter gives way before it pushes anything off its line: it is never wider
+ * than its place in the row, and its text is cut with an ellipsis (the chevron stays).
+ */
+:has(> .oc-filter-overflow-trigger[data-named="true"]),
+.oc-filter-overflow-trigger[data-named="true"] {
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.oc-filter-overflow-trigger[data-named="true"] > span:first-child {
+  min-inline-size: 0;
+}
+
+.oc-filter-overflow-trigger[data-named="true"] > span:first-child > :first-child {
+  display: block;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /*
  * R2/R3: Pinned LayoutHeader shows no divider at rest (scrollTop === 0), and adds an opaque
  * canvas background plus a quiet 1 px bottom hairline only while scrolled (zero layout shift).
@@ -928,6 +959,66 @@ ol.oc-rows {
   }
 
   /* The date takes its own line under the meta line, so neither is cut to a few letters. */
+  .oc-list-row-meta-line:has(> .oc-list-row-meta) {
+    flex-wrap: wrap;
+    row-gap: var(--spacing-0-5);
+  }
+
+  .oc-list-row-meta-line:has(> .oc-list-row-meta) > .oc-list-row-date {
+    flex-basis: 100%;
+  }
+}
+
+/*
+ * The same narrow row in a narrow pane: a list in a split view's list pane (`oc-pane`, `SplitView`) under 20rem wide
+ * puts the status under the title whatever the window's width, so a title beside an open reading pane keeps the whole
+ * line and is not broken a word at a time beside its status. A text-button action sits beside the status, and the
+ * date takes its own line, as above. The touch-target rules above stay with the window's width.
+ */
+@container oc-pane (width < 20rem) {
+  .oc-list-row-head {
+    flex-wrap: wrap;
+    row-gap: var(--spacing-0-5);
+  }
+
+  .oc-list-row-head > .oc-list-row-title {
+    flex: 1 1 0;
+  }
+
+  .oc-list-row-head > .oc-list-row-status {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .oc-list-row-head > .oc-list-row-status:has(> .oc-row-go-end) {
+    order: 0;
+    flex-basis: auto;
+  }
+
+  .oc-list-row-head > .oc-list-row-menu {
+    margin-inline-start: auto;
+  }
+
+  .oc-list-row-head:has(.oc-list-row-menu button:not([aria-haspopup])) > .oc-list-row-menu {
+    order: 2;
+  }
+
+  .oc-list-row-head:has(> .oc-list-row-action)::after {
+    content: "";
+    order: 1;
+    flex-basis: 100%;
+    margin-block-end: calc(var(--spacing-0-5) * -1);
+  }
+
+  .oc-list-row-head:has(> .oc-list-row-action) > .oc-list-row-status {
+    order: 2;
+    flex-basis: auto;
+  }
+
+  .oc-list-row-head > .oc-list-row-action {
+    order: 3;
+  }
+
   .oc-list-row-meta-line:has(> .oc-list-row-meta) {
     flex-wrap: wrap;
     row-gap: var(--spacing-0-5);

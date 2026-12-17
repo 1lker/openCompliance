@@ -38,6 +38,7 @@ const typeNames: Record<string, string> = {
   get "text/csv"() { return evidenceText("evidence.csv"); },
   get "application/vnd.openxmlformats-officedocument.presentationml.presentation"() { return evidenceText("evidence.powerPoint"); },
   get "application/vnd.openxmlformats-officedocument.wordprocessingml.document"() { return evidenceText("evidence.word"); },
+  get "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"() { return evidenceText("evidence.excel"); },
   get "video/mp4"() { return evidenceText("evidence.mp4Video"); },
 };
 

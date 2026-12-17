@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -16,6 +15,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { riskRecordHref, type RiskList } from "./route";
 import { formatRatingPair, RiskStatusCell, RiskTreatmentCell } from "./riskStatus";
 import type { Risk } from "./transport";
+import { PeekNotFound } from "../ui/states";
 
 export type RiskPeekStatus = "loading" | "ready" | "missing" | "error";
 
@@ -102,12 +102,7 @@ export default function RiskPeek({
     >
       {!risk ? (
         status === "missing" ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title={t("risks.missing")}
-            description={t("risks.missingHint")}
-          />
+          <PeekNotFound title={t("risks.missing")} description={t("risks.missingHint")} />
         ) : status === "error" ? (
           <PageFailure
             kind="load"

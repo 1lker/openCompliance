@@ -311,11 +311,28 @@ struct StoredPhase {
     ends_on: NaiveDate,
 }
 
-async fn plan(
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AuditPhaseChange {
+    kind: PhaseKind,
+    assurance_type: AssuranceType,
+    pub previous_starts_on: NaiveDate,
+    pub previous_ends_on: NaiveDate,
+    pub starts_on: NaiveDate,
+    pub ends_on: NaiveDate,
+}
+
+impl AuditPhaseChange {
+    pub fn phase(&self) -> &'static str {
+        self.kind.stored()
+    }
+}
+
+/// The same baseline for display and edits, including a legacy plan's first save.
+async fn current_dates(
     connection: &mut PgConnection,
-    member: Member,
     engagement: &AuditEngagement,
-) -> Result<EngagementPhases, AppError> {
+) -> Result<Vec<(PhaseKind, NaiveDate, NaiveDate)>, AppError> {
     let stored = sqlx::query_as::<_, StoredPhase>(
         "SELECT kind, starts_on, ends_on FROM audit_engagement_phases
          WHERE workspace_id = $1 AND engagement_id = $2 ORDER BY position",
@@ -325,14 +342,22 @@ async fn plan(
     .fetch_all(&mut *connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let dates = if stored.is_empty() {
+    Ok(if stored.is_empty() {
         planned_for(engagement)
     } else {
         stored
             .into_iter()
             .map(|phase| (phase.kind, phase.starts_on, phase.ends_on))
             .collect()
-    };
+    })
+}
+
+async fn plan(
+    connection: &mut PgConnection,
+    member: Member,
+    engagement: &AuditEngagement,
+) -> Result<EngagementPhases, AppError> {
+    let dates = current_dates(connection, engagement).await?;
     // A request counts as waiting until its answer is with the audit team; a withdrawn one is
     // not counted at all. `in_review` reads as waiting for both sides, so nothing here tells the
     // audit team that an answer is being prepared.
@@ -498,7 +523,37 @@ pub async fn save(
         .iter()
         .map(|phase| (phase.kind, phase.starts_on, phase.ends_on))
         .collect();
+    // The engagement row is locked for update through both writes.
+    let previous = current_dates(&mut tx, &engagement).await?;
     insert(&mut tx, &engagement, &dates, Some(&member)).await?;
+    for (kind, previous_starts_on, previous_ends_on) in previous {
+        let Some(&(_, starts_on, ends_on)) = dates.iter().find(|date| date.0 == kind) else {
+            continue;
+        };
+        if (starts_on, ends_on) == (previous_starts_on, previous_ends_on) {
+            continue;
+        }
+        let change = AuditPhaseChange {
+            kind,
+            assurance_type: engagement.assurance_type,
+            previous_starts_on,
+            previous_ends_on,
+            starts_on,
+            ends_on,
+        };
+        sqlx::query(
+            "INSERT INTO access_events
+                 (workspace_id, member_id, kind, audit_engagement_id, audit_phase_change)
+             VALUES ($1, $2, 'audit_phase_dates_changed', $3, $4)",
+        )
+        .bind(&member.workspace_id)
+        .bind(&member.member_id)
+        .bind(&engagement.id)
+        .bind(sqlx::types::Json(change))
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     let phases = plan(&mut tx, member, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(phases))

@@ -6,6 +6,7 @@
 
 use std::{fmt, io, sync::Arc};
 
+use aws_lc_rs::signature::{KeyPair as _, ML_DSA_65_SIGNING, PqdsaKeyPair};
 use chrono::{DateTime, Utc};
 use ring::{
     aead::LessSafeKey,
@@ -82,6 +83,10 @@ pub(crate) struct SigningKey {
     pub(crate) public_key: String,
     /// SHA-256 of the raw public key, in groups for reading aloud.
     pub(crate) fingerprint: String,
+    #[schema(required = true)]
+    pub(crate) ml_dsa_fingerprint: Option<String>,
+    #[schema(required = true)]
+    pub(crate) ml_dsa_public_key: Option<String>,
     /// When the key started signing.
     pub(crate) activated_at: DateTime<Utc>,
     /// When the key stopped signing; packages it signed still verify with its public key.
@@ -114,6 +119,7 @@ pub(crate) async fn list(
 ) -> Result<Vec<SigningKey>, sqlx::Error> {
     sqlx::query_as(concat!(
         "SELECT k.id::text AS id, encode(k.public_key, 'base64') AS public_key, k.fingerprint,
+                k.ml_dsa_fingerprint, replace(encode(k.ml_dsa_public_key, 'base64'), chr(10), '') AS ml_dsa_public_key,
                 k.activated_at, k.retired_at, ",
         person_sql!("k.workspace_id", "k.created_by_member_id"),
         " AS created_by, k.created_by_export_id::text AS created_for_export_id
@@ -194,6 +200,24 @@ impl From<sqlx::Error> for RotateError {
     }
 }
 
+struct MlDsaKey {
+    public: Vec<u8>,
+    sealed: Vec<u8>,
+}
+
+impl MlDsaKey {
+    fn generate(secret: &SigningSecret, workspace: &str) -> Result<Self, RotateError> {
+        let pair =
+            PqdsaKeyPair::generate(&ML_DSA_65_SIGNING).map_err(|_| RotateError::Unavailable)?;
+        let document = pair.to_pkcs8v1().map_err(|_| RotateError::Unavailable)?;
+        let public = pair.public_key().as_ref().to_vec();
+        let sealed = secret
+            .seal(&aad(workspace, &public), document.as_ref())
+            .map_err(|_| RotateError::Unavailable)?;
+        Ok(Self { public, sealed })
+    }
+}
+
 /// Inserts a new active key unless another one became active first. Returns its ID when it did.
 /// `operator` is the member and request ID of an operator's rotation; without it the server
 /// creates the key for an export.
@@ -211,10 +235,12 @@ async fn create(
     let sealed = secret
         .seal(&aad(workspace, &public_key), document.as_ref())
         .map_err(|_| RotateError::Unavailable)?;
+    let ml = MlDsaKey::generate(secret, workspace)?;
     let inserted = sqlx::query_scalar::<_, i64>(
         "INSERT INTO handoff_signing_keys
-         (workspace_id, public_key, fingerprint, sealed_private_key, created_by_member_id, request_id)
-         VALUES ($1, $2, $3, $4, $5, $6)
+         (workspace_id, public_key, fingerprint, sealed_private_key, created_by_member_id, request_id,
+          ml_dsa_public_key, ml_dsa_fingerprint, ml_dsa_sealed_private_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
          ON CONFLICT (workspace_id) WHERE retired_at IS NULL DO NOTHING
          RETURNING id",
     )
@@ -224,6 +250,9 @@ async fn create(
     .bind(&sealed)
     .bind(operator.map(|(member, _)| member))
     .bind(operator.map(|(_, request)| request))
+    .bind(&ml.public)
+    .bind(fingerprint(&ml.public))
+    .bind(ml.sealed)
     .fetch_optional(connection)
     .await
     .map_err(|error| {
@@ -274,19 +303,39 @@ pub(crate) async fn active(
     } else {
         create(connection, secret, workspace, None).await?
     };
-    let (id, public_key, sealed) = sqlx::query_as::<_, (i64, Vec<u8>, Vec<u8>)>(
-        "SELECT id, public_key, sealed_private_key FROM handoff_signing_keys
+    // Only the upgrade path needs an exclusive lock. A concurrent exporter
+    // rechecks the predicate after waiting and reads the winner's key below.
+    let legacy = sqlx::query_scalar::<_, i64>(
+        "SELECT id FROM handoff_signing_keys WHERE workspace_id = $1
+         AND retired_at IS NULL AND ml_dsa_public_key IS NULL FOR UPDATE",
+    )
+    .bind(workspace)
+    .fetch_optional(&mut *connection)
+    .await?;
+    if let Some(id) = legacy {
+        let ml = MlDsaKey::generate(secret, workspace)?;
+        sqlx::query(
+            "UPDATE handoff_signing_keys SET ml_dsa_public_key = $3, ml_dsa_fingerprint = $4,
+             ml_dsa_sealed_private_key = $5 WHERE workspace_id = $1 AND id = $2",
+        )
+        .bind(workspace)
+        .bind(id)
+        .bind(&ml.public)
+        .bind(fingerprint(&ml.public))
+        .bind(ml.sealed)
+        .execute(&mut *connection)
+        .await?;
+    }
+    let mut key = sqlx::query_as::<_, ActiveKey>(
+        "SELECT id, public_key, sealed_private_key AS sealed, ml_dsa_public_key,
+                ml_dsa_sealed_private_key FROM handoff_signing_keys
          WHERE workspace_id = $1 AND retired_at IS NULL FOR SHARE",
     )
     .bind(workspace)
     .fetch_one(connection)
     .await?;
-    Ok(ActiveKey {
-        id,
-        created_here: created == Some(id),
-        public_key,
-        sealed,
-    })
+    key.created_here = created == Some(key.id);
+    Ok(key)
 }
 
 /// Records which export the server created `key` for, in that export's transaction.
@@ -312,9 +361,13 @@ pub(crate) async fn record_created_for_export(
 }
 
 /// The key that signs the next package. Its private part stays sealed until [`ActiveKey::sign`].
+#[derive(FromRow)]
 pub struct ActiveKey {
+    pub ml_dsa_public_key: Vec<u8>,
+    ml_dsa_sealed_private_key: Vec<u8>,
     pub(crate) id: i64,
     /// Whether this transaction created the key for its export.
+    #[sqlx(skip)]
     created_here: bool,
     pub public_key: Vec<u8>,
     sealed: Vec<u8>,
@@ -330,6 +383,30 @@ impl fmt::Debug for ActiveKey {
 }
 
 impl ActiveKey {
+    pub fn sign_ml_dsa(
+        &self,
+        secret: &SigningSecret,
+        workspace: &str,
+        message: &[u8],
+    ) -> Result<Vec<u8>, SigningError> {
+        let pair = server_secret::open(
+            &secret.0,
+            &aad(workspace, &self.ml_dsa_public_key),
+            &self.ml_dsa_sealed_private_key,
+            |plain| PqdsaKeyPair::from_pkcs8(&ML_DSA_65_SIGNING, plain).ok(),
+        )
+        .ok_or(SigningError::Unreadable)?;
+        if pair.public_key().as_ref() != self.ml_dsa_public_key.as_slice() {
+            return Err(SigningError::Unreadable);
+        }
+        let mut signature = vec![0; pair.algorithm().signature_len()];
+        let len = pair
+            .sign(message, &mut signature)
+            .map_err(|_| SigningError::Unavailable)?;
+        signature.truncate(len);
+        Ok(signature)
+    }
+
     /// The detached signature over `message`.
     pub fn sign(
         &self,
@@ -351,7 +428,10 @@ pub fn test_key(secret: &SigningSecret, workspace: &str) -> ActiveKey {
     let document = Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).unwrap();
     let pair = Ed25519KeyPair::from_pkcs8(document.as_ref()).unwrap();
     let public_key = pair.public_key().as_ref().to_vec();
+    let ml = MlDsaKey::generate(secret, workspace).unwrap();
     ActiveKey {
+        ml_dsa_public_key: ml.public,
+        ml_dsa_sealed_private_key: ml.sealed,
         id: 1,
         created_here: false,
         sealed: secret
@@ -378,6 +458,25 @@ mod tests {
     fn a_sealed_key_signs_only_with_the_same_secret_and_workspace() {
         let secret = secret();
         let key = test_key(&secret, "northwind");
+        let signature = key.sign_ml_dsa(&secret, "northwind", b"manifest").unwrap();
+        aws_lc_rs::signature::UnparsedPublicKey::new(
+            &aws_lc_rs::signature::ML_DSA_65,
+            &key.ml_dsa_public_key,
+        )
+        .verify(b"manifest", &signature)
+        .unwrap();
+        assert_eq!(
+            key.sign_ml_dsa(&secret, "contoso", b"m"),
+            Err(SigningError::Unreadable)
+        );
+        assert_eq!(
+            key.sign_ml_dsa(
+                &SigningSecret::derive(&[4; SHA256_OUTPUT_LEN]),
+                "northwind",
+                b"m"
+            ),
+            Err(SigningError::Unreadable)
+        );
         let signature = key.sign(&secret, "northwind", b"manifest").unwrap();
         UnparsedPublicKey::new(&ED25519, &key.public_key)
             .verify(b"manifest", &signature)

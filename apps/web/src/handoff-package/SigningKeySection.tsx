@@ -10,7 +10,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { Fingerprint } from "../ui/Fingerprint";
+import { SigningFingerprints } from "./SigningFingerprints";
 import { ContentStack, Region, Rows, TightStack } from "../ui/layout";
 import { ServerCapabilityNotSetUp } from "../server-setup/ServerCapabilityNotSetUp";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
@@ -30,7 +30,7 @@ function KeyRow({ signingKey }: { signingKey: SigningKey }) {
   const retiredAt = signingKey.retiredAt;
   return (
     <ListItem
-      label={<Fingerprint value={signingKey.fingerprint} label={t("signingKeyFingerprint")} />}
+      label={<SigningFingerprints ed={signingKey.fingerprint} ml={signingKey.mlDsaFingerprint} active={!retiredAt} />}
       description={(
         <TightStack>
           {retiredAt

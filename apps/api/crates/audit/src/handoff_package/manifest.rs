@@ -14,6 +14,12 @@ pub struct Manifest {
     pub(crate) format: String,
     pub(crate) format_version: u32,
     pub signing_key: SigningKeyHeader,
+    #[serde(
+        default,
+        deserialize_with = "present_key",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub ml_dsa_signing_key: Option<SigningKeyHeader>,
     pub(crate) exported_at: DateTime<Utc>,
     pub exported_by: Exporter,
     pub engagement: EngagementHeader,
@@ -26,10 +32,17 @@ pub struct Manifest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SigningKeyHeader {
     pub(crate) algorithm: String,
-    /// The raw 32-byte Ed25519 public key, base64-encoded.
+    /// The raw public key, base64-encoded.
     pub(crate) public_key: String,
     /// SHA-256 of the raw public key in groups for reading aloud.
     pub fingerprint: String,
+}
+
+// Version 1 omits this field entirely. Explicit null is not a signing key.
+fn present_key<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<SigningKeyHeader>, D::Error> {
+    SigningKeyHeader::deserialize(d).map(Some)
 }
 
 #[derive(Debug, Deserialize, Serialize)]
