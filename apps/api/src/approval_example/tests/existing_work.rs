@@ -469,6 +469,15 @@ async fn the_example_program_resumes_when_its_document_storage_appears_later() {
         ).bind(WORKSPACE).fetch_one(&example.pool).await.unwrap();
         assert_eq!(retained, original);
         assert_eq!(example.count("SELECT count(*) FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-review-pin'").await, 1);
+        // Simulate a stop after the document was written but before its item pin was recorded.
+        sqlx::query("DELETE FROM control_evidence_item_documents WHERE workspace_id=$1 AND pin_id IN (SELECT id FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-review-pin')")
+            .bind(WORKSPACE).execute(&example.pool).await.unwrap();
+        sqlx::query("DELETE FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-review-pin'")
+            .bind(WORKSPACE).execute(&example.pool).await.unwrap();
+        let pending = Pending::read(&example.state).await.unwrap();
+        content::run_with_pack(&example.state, pending, Some(load())).await.unwrap();
+        assert_eq!(example.count("SELECT count(*) FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-review'").await, 1);
+        assert_eq!(example.count("SELECT count(*) FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-review-pin'").await, 1);
         fs::write(pack_dir.path().join("new.txt"), "New synthetic evidence.\n").unwrap();
         let new_entry = json!({"key":"new", "title":"New evidence", "source":"evidence/new.txt", "output":"new.txt", "render":"copy", "classification":"internal", "ownerRole":"operator", "kind":"evidence"});
         fs::write(&manifest_path, serde_json::to_vec(&json!({"files": [entry, new_entry]})).unwrap()).unwrap();
