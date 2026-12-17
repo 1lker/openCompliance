@@ -1,11 +1,41 @@
 //! The account readers available to access reviews. Only return an allowlisted identity
 //! projection. A failed or partial read never yields a snapshot, even for example data.
 use super::{ConnectedFence, Health, RunCoverage, connected_fence, example, health, store};
-use crate::{ReviewIdentity, access, connector_contract::Provider};
+use crate::{
+    ReviewIdentity, access,
+    connector_contract::{Provider, schedule::INTERVAL_HOURS},
+};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::PgConnection;
 use utoipa::ToSchema;
+
+mod receipt;
+
+/// Use the longest allowed schedule interval (168 hours, seven days) so even a
+/// weekly connector can supply a review until its next collection is due.
+const MAX_AGE: chrono::Duration = chrono::Duration::hours(*INTERVAL_HOURS.end() as i64);
+
+fn fresh(at: DateTime<Utc>) -> bool {
+    let age = Utc::now().signed_duration_since(at);
+    age >= chrono::Duration::zero() && age < MAX_AGE
+}
+
+/// The API assembles the enabled provider clients. A target is only returned
+/// for a configuration belonging to this workspace.
+pub trait Inventory: Send + Sync {
+    fn target(&self, workspace: &str, provider: Provider) -> Option<String>;
+    fn read<'a>(
+        &'a self,
+        pool: &'a sqlx::PgPool,
+        workspace: &'a str,
+        provider: Provider,
+    ) -> Read<'a>;
+}
+
+pub type Read<'a> =
+    std::pin::Pin<Box<dyn Future<Output = Option<Vec<ReviewIdentity>>> + Send + 'a>>;
+pub type Registry = fn(&axum::http::Extensions) -> Box<dyn Inventory>;
 
 pub const READERS: &[Provider] = &[
     Provider::GoogleWorkspace,
@@ -13,6 +43,22 @@ pub const READERS: &[Provider] = &[
     Provider::Entra,
     Provider::Github,
     Provider::Aws,
+    Provider::Onepassword,
+    Provider::AzureDevops,
+    Provider::Bitbucket,
+    Provider::Cloudflare,
+    Provider::Gitlab,
+    Provider::Heroku,
+    Provider::Jumpcloud,
+    Provider::Knowbe4,
+    Provider::MongodbAtlas,
+    Provider::Netlify,
+    Provider::Pagerduty,
+    Provider::Render,
+    Provider::Slack,
+    Provider::Snowflake,
+    Provider::Supabase,
+    Provider::Vercel,
 ];
 
 pub fn provider(key: &str) -> Option<Provider> {
@@ -26,11 +72,19 @@ pub struct AccountSource {
     pub health: Health,
     #[schema(required = true)]
     pub coverage: Option<RunCoverage>,
+    /// Latest stored run, including an incomplete attempt. Null for live readers.
+    #[schema(required = true)]
+    pub collected_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    pub expires_at: Option<DateTime<Utc>>,
+    pub expired: bool,
 }
 
 pub struct Reader {
     pub source: AccountSource,
-    pub fence: Option<DateTime<Utc>>,
+    fence: Option<DateTime<Utc>>,
+    binding: Option<Binding>,
+    target: Option<String>,
     pub example: bool,
 }
 
@@ -52,32 +106,90 @@ impl Reader {
         else {
             return Ok(None);
         };
-        let (health, coverage) = if example {
-            let item = example::connector(db, workspace, provider).await?;
-            (item.health, item.last_run_coverage)
+        let mut resources = configured.unwrap_or_default();
+        let binding = if example {
+            None
         } else {
-            let times =
-                store::run_times(db, workspace, provider, &configured.unwrap_or_default()).await?;
+            match binding(db, workspace, provider, false).await? {
+                Some(None) => return Ok(None),
+                Some(Some(binding)) => {
+                    if provider == Provider::Slack && resources.first() != Some(&binding.target) {
+                        return Ok(None);
+                    }
+                    resources = vec![binding.target.clone()];
+                    Some(binding)
+                }
+                None => None,
+            }
+        };
+        let stored = receipt::supported(provider);
+        let (health, coverage, collected_at) = if example {
+            let item = example::connector(db, workspace, provider).await?;
+            (
+                item.health,
+                item.last_run_coverage,
+                if stored { item.last_attempt_at } else { None },
+            )
+        } else {
             let health =
                 Health::from_recorded(health::latest(db, workspace, provider).await?.state);
+            let (complete, at) = if stored {
+                let run = receipt::latest(
+                    db,
+                    workspace,
+                    provider,
+                    resources.first().map(String::as_str),
+                    false,
+                )
+                .await?;
+                let since = fence.max(binding.as_ref().map(|b| b.connected_at));
+                (
+                    run.as_ref()
+                        .map(|r| r.complete && since.is_none_or(|change| r.started_at >= change)),
+                    run.map(|r| r.finished_at),
+                )
+            } else {
+                (
+                    store::run_times(db, workspace, provider, &resources)
+                        .await?
+                        .last_run_complete,
+                    None,
+                )
+            };
             (
                 health,
-                times.last_run_complete.map(|complete| {
-                    if complete {
+                complete.map(|ok| {
+                    if ok {
                         RunCoverage::Complete
                     } else {
                         RunCoverage::Incomplete
                     }
                 }),
+                at,
             )
+        };
+        // The approval example seeds its lists once. Keep their provenance
+        // without presenting a deadline that no collection can renew.
+        let expires_at = if !example
+            && coverage == Some(RunCoverage::Complete)
+            && !matches!(health, Health::Degraded | Health::Failing)
+        {
+            collected_at.and_then(|at| at.checked_add_signed(MAX_AGE))
+        } else {
+            None
         };
         Ok(Some(Self {
             source: AccountSource {
                 provider,
                 health,
                 coverage,
+                collected_at,
+                expires_at,
+                expired: expires_at.is_some_and(|deadline| deadline <= Utc::now()),
             },
             fence,
+            binding,
+            target: resources.into_iter().next(),
             example,
         }))
     }
@@ -105,4 +217,106 @@ impl Reader {
             .collect(),
         )
     }
+}
+
+impl Reader {
+    pub fn recorded(&self) -> bool {
+        !self.example && receipt::supported(self.source.provider)
+    }
+
+    pub async fn receipt(
+        &self,
+        db: &mut PgConnection,
+        workspace: &str,
+    ) -> Result<Option<receipt::Receipt>, sqlx::Error> {
+        if self.source.coverage != Some(RunCoverage::Complete)
+            || matches!(self.source.health, Health::Failing | Health::Degraded)
+        {
+            return Ok(None);
+        }
+        let since = self
+            .fence
+            .max(self.binding.as_ref().map(|b| b.connected_at));
+        let provider = self.source.provider;
+        Ok(
+            receipt::latest(db, workspace, provider, self.target.as_deref(), true)
+                .await?
+                .and_then(|run| run.snapshot(provider, since)),
+        )
+    }
+
+    pub async fn current(
+        &self,
+        db: &mut PgConnection,
+        workspace: &str,
+        at: DateTime<Utc>,
+    ) -> Result<bool, sqlx::Error> {
+        let provider = self.source.provider;
+        if !super::connected_since(db, workspace, provider, self.fence).await? {
+            return Ok(false);
+        }
+        if let Some(expected) = &self.binding
+            && binding(db, workspace, provider, true)
+                .await?
+                .flatten()
+                .as_ref()
+                != Some(expected)
+        {
+            return Ok(false);
+        }
+        if self.recorded() {
+            return Ok(self
+                .receipt(db, workspace)
+                .await?
+                .is_some_and(|r| r.fetched_at == at));
+        }
+        Ok(true)
+    }
+}
+
+#[derive(PartialEq, sqlx::FromRow)]
+struct Binding {
+    target: String,
+    connected_at: DateTime<Utc>,
+    selection: Vec<i64>,
+}
+
+// None means deployment-managed. Some(None) means no active stored connection.
+async fn binding(
+    db: &mut PgConnection,
+    workspace: &str,
+    provider: Provider,
+    lock: bool,
+) -> Result<Option<Option<Binding>>, sqlx::Error> {
+    use Provider::*;
+    let column = match provider {
+        Slack => "team_id",
+        Jumpcloud => "org_id",
+        Render | Heroku | MongodbAtlas => "target_id",
+        AzureDevops => "organization",
+        Gitlab => "base_url",
+        Bitbucket => "bb_workspace",
+        _ => return Ok(None),
+    };
+    let active = if matches!(provider, AzureDevops | Gitlab | Bitbucket) {
+        "AND disconnected_at IS NULL"
+    } else {
+        ""
+    };
+    let selection = if provider == Gitlab {
+        "ARRAY(SELECT project_id FROM gitlab_projects WHERE workspace_id = $1 AND decision = 'selected' ORDER BY project_id)"
+    } else {
+        "ARRAY[]::bigint[]"
+    };
+    let lock = if lock { "FOR SHARE" } else { "" };
+    let sql = format!(
+        "SELECT {column} AS target, connected_at, {selection} AS selection FROM {}_connections WHERE workspace_id = $1 {active} {lock}",
+        provider.as_str()
+    );
+    Ok(Some(
+        sqlx::query_as::<_, Binding>(sqlx::AssertSqlSafe(sql))
+            .bind(workspace)
+            .fetch_optional(db)
+            .await?,
+    ))
 }

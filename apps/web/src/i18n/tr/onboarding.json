@@ -32,6 +32,8 @@
     "lede": "Çerçeve önermek için bir ad ve birkaç cevap yeterli.",
     "name": "Şirket adı",
     "nameMissing": "Şirketin adını girin.",
+    "yourName": "Adınız",
+    "yourNameMissing": "Adınızı girin.",
     "namePlaceholder": "Şirketiniz",
     "addLogo": "Logo ekle",
     "changeLogo": "Logoyu değiştir",

@@ -69,15 +69,11 @@ export default function OperatorHome({
               <HomeFrameworks access={access} onAccessChange={onAccessChange} />
             </>
           )}
-          setup={!isDemoWorkspace && (
-            <>
-              {reachesSection(access, "setupChecklist") && (
-                <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-              )}
-              {!lacksViewCapability(access, "activity") && (
-                <HomeRecentActivity key={`activity:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
-              )}
-            </>
+          setup={!isDemoWorkspace && reachesSection(access, "setupChecklist") && (
+            <SetupChecklist key={`setup:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
+          )}
+          activity={!isDemoWorkspace && !lacksViewCapability(access, "activity") && (
+            <HomeRecentActivity key={`activity:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
           )}
         />
         {!embedded && guidesFirstRun(access) && <FirstRunGuide key={`first-run:${sessionKey}`} access={access} onOpen={onOpenSetup} />}

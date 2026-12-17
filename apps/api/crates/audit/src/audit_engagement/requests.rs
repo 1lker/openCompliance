@@ -896,6 +896,7 @@ pub async fn create(
     )
     .await?;
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(detail)))
 }
@@ -985,6 +986,7 @@ pub async fn import(
         )
         .await?;
     }
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ImportedAuditRequests {
         access: member,
@@ -1219,6 +1221,7 @@ pub async fn prepare_answer(
     )
     .await?;
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(detail)))
 }
@@ -1305,6 +1308,7 @@ pub async fn send_answer(
     )
     .await?;
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }
@@ -1362,6 +1366,7 @@ pub async fn discard_answer(
     }
     let request_key = request.to_string();
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }
@@ -1443,6 +1448,7 @@ pub async fn decide_answer(
     )
     .await?;
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }
@@ -1494,6 +1500,7 @@ pub async fn withdraw(
     )
     .await?;
     let detail = load_detail(&mut tx, member, &engagement, &request_key).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(detail))
 }

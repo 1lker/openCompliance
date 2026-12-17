@@ -454,3 +454,21 @@
     --oc-panel-page-pad-end: var(--spacing-12);
   }
 }
+
+/*
+ * Where an A4 sheet fits beside the padding, the column is the sheet's width and the page behind it is muted, so the
+ * document (a sheet of the surface, `ui/forms/PolicyEditorStyles.tsx`) reads as paper.
+ */
+@media (width >= 56rem) {
+  .oc-panel-page {
+    --oc-panel-page-column: 210mm;
+  }
+
+  .oc-panel-page .astryx-layout-content.oc-overlay-body {
+    background-color: var(--color-background-muted);
+  }
+
+  .oc-panel-page .oc-form-drawer-content > .astryx-form-layout:not(:has(.oc-form-section)) {
+    background-color: transparent;
+  }
+}

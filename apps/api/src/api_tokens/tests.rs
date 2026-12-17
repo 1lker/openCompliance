@@ -1784,7 +1784,13 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
         send(&app, Method::GET, HOOKS, auth, None).await.body,
         json!([])
     );
-    let created = send(&app, Method::POST, HOOKS, auth, Some(webhook_input())).await;
+    let mut subscription = webhook_input();
+    subscription["recordEvents"] = json!([
+        "task.completed",
+        "check.result_changed",
+        "audit.phase_changed"
+    ]);
+    let created = send(&app, Method::POST, HOOKS, auth, Some(subscription)).await;
     assert_eq!(created.status, StatusCode::CREATED);
     let secret = created.body["signingSecret"].as_str().unwrap();
     assert!(secret.starts_with("whsec_"));
@@ -1854,6 +1860,168 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
             .unwrap()
             .is_none()
     );
+    // Every source writes its subject after the check. A repeat advances time,
+    // a backfill cannot rewind it, and returning to an old result is a new version.
+    for (day, result) in [
+        (1, "passed"),
+        (3, "passed"),
+        (2, "failed"),
+        (4, "insufficient_evidence"),
+        (5, "passed"),
+    ] {
+        let mut tx = pool.begin().await.unwrap();
+        let id = format!("run-{day}");
+        sqlx::query("INSERT INTO checks (workspace_id,id,title,description,repository,checked_at,status,rule)
+            VALUES ($1,$2,'Private','Private','Private',date '2025-01-01' + $3::int,$4::text::check_status,'Private')")
+            .bind(workspace).bind(&id).bind(day).bind(result).execute(&mut *tx).await.unwrap();
+        sqlx::query("INSERT INTO connector_check_records
+            (workspace_id,check_id,provider,rule_id,rule_version,target_id,target_name,coverage,coverage_reasons,record)
+            VALUES ($1,$2,'github','github.change-approval','1','private','Private',
+                CASE WHEN $3 THEN 'partial' ELSE 'complete' END,
+                CASE WHEN $3 THEN ARRAY['pagination_gap'] ELSE '{}'::text[] END,
+                '{\"run\":{\"requestedScope\":[\"private#7\"]}}')")
+            .bind(workspace).bind(&id).bind(day == 4).execute(&mut *tx).await.unwrap();
+        tx.commit().await.unwrap();
+    }
+    let runs: Vec<Value> = sqlx::query_scalar(
+        "SELECT message FROM notification_deliveries
+         WHERE workspace_id=$1 AND event='check.result_changed' ORDER BY id",
+    )
+    .bind(workspace)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(runs.len(), 3);
+    for (i, run) in runs.iter().enumerate() {
+        assert_eq!(run["id"], runs[0]["id"]);
+        assert_eq!(run["version"], i + 1);
+        assert_eq!(
+            run["result"],
+            ["passed", "insufficient_evidence", "passed"][i]
+        );
+        assert!(!run.to_string().to_lowercase().contains("private"));
+    }
+    assert_eq!(runs[1]["coverage"], "partial");
+
+    let audit: String = sqlx::query_scalar(
+        "INSERT INTO audit_engagements
+           (workspace_id,title,period_from,period_until,created_by_member_id,request_id,request_digest)
+         VALUES ($1,'Private',current_date-2,current_date+2,'admin','webhook-plan',decode(repeat('a',64),'hex'))
+         RETURNING id",
+    )
+    .bind(workspace)
+    .fetch_one(pool)
+    .await
+    .unwrap();
+    // The subscription alone does not authorize engagement work.
+    sqlx::query(
+        "UPDATE workspace_members SET presets=$2 WHERE workspace_id=$1 AND member_id='admin'",
+    )
+    .bind(workspace)
+    .bind(&[Preset::Administrator, Preset::ComplianceManager][..])
+    .execute(pool)
+    .await
+    .unwrap();
+    let release = send(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{audit}/release"),
+        Credentials::Session(admin),
+        Some(json!({"workspaceId":workspace,"memberId":"admin"})),
+    )
+    .await;
+    assert_eq!(release.status, StatusCode::OK, "{}", release.text);
+    let changes = "SELECT message FROM notification_deliveries
+        WHERE workspace_id=$1 AND event='audit.phase_changed' ORDER BY id";
+    let first: Value = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    assert_eq!(first["phase"], "observation");
+    // Simulate crossing the period boundary without another API write.
+    sqlx::query(
+        "UPDATE audit_engagements SET period_until=current_date WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(workspace)
+    .bind(&audit)
+    .execute(pool)
+    .await
+    .unwrap();
+    use crate::audit_engagement::phases::reconcile;
+    tokio::try_join!(reconcile(pool, workspace), reconcile(pool, workspace)).unwrap();
+    let phases: Vec<Value> = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(phases.len(), 2);
+    assert_eq!(phases[0]["version"], 1);
+    assert_eq!(phases[1]["version"], 2);
+    assert_eq!(phases[1]["phase"], "evidence");
+    assert_eq!(phases[1]["id"], audit);
+
+    // Closing with unfinished work ends the live phase. A later period change
+    // must not move a closed engagement back into observation.
+    let actor = json!({"workspaceId":workspace,"memberId":"admin"});
+    let done = send(
+        &app,
+        Method::POST,
+        &format!("/api/audit-engagements/{audit}/complete"),
+        Credentials::Session(admin),
+        Some(actor.clone()),
+    )
+    .await;
+    assert_eq!(done.status, StatusCode::OK, "{}", done.text);
+    let closed: Vec<Value> = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(closed.len(), 3);
+    assert_eq!(closed[2]["version"], 3);
+    assert_eq!(closed[2]["phase"], "none");
+    sqlx::query(
+        "UPDATE audit_engagements SET period_until=current_date+2 WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(workspace)
+    .bind(&audit)
+    .execute(pool)
+    .await
+    .unwrap();
+    reconcile(pool, workspace).await.unwrap();
+    let after: Vec<Value> = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    assert_eq!(after, closed);
+
+    let mut reopen = actor.clone();
+    reopen["reason"] = json!("Resume the review");
+    for (action, input, phase, version) in [
+        ("reopen", reopen, "observation", 4_usize),
+        ("revoke", actor, "none", 5),
+    ] {
+        let response = send(
+            &app,
+            Method::POST,
+            &format!("/api/audit-engagements/{audit}/{action}"),
+            Credentials::Session(admin),
+            Some(input),
+        )
+        .await;
+        assert_eq!(response.status, StatusCode::OK, "{}", response.text);
+        let events: Vec<Value> = sqlx::query_scalar(changes)
+            .bind(workspace)
+            .fetch_all(pool)
+            .await
+            .unwrap();
+        assert_eq!(events.len(), version);
+        assert_eq!(events[version - 1]["version"], version);
+        assert_eq!(events[version - 1]["phase"], phase);
+    }
+
     assert_eq!(
         send(&app, Method::DELETE, &path, auth, None).await.status,
         StatusCode::NO_CONTENT

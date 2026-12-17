@@ -868,6 +868,7 @@ pub async fn withdraw(
         .map_err(errors::database_unavailable)?;
     }
     let mut selection = hydrate_selection(&mut tx, &engagement, row, false, false).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut selection]);
     Ok(Json(WithdrawnDocumentVersion {
