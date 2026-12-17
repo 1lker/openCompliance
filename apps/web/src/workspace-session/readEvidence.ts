@@ -32,6 +32,7 @@ export async function readEvidence(
           results: route.result ? [route.result] : undefined,
           providers: route.provider ? [route.provider] : undefined,
           repository: route.repository ?? undefined,
+          current: route.latest || undefined,
         },
         signal,
       );
@@ -48,6 +49,7 @@ export async function readEvidence(
       result: route.result,
       provider: route.provider,
       repository: route.repository,
+      latest: route.latest,
     });
   // Beside the list the newest check opens by itself; on a narrow screen the check replaces the list, so the list
   // shows first and no check is read until one is chosen.

@@ -251,7 +251,8 @@ impl Call {
             Scope::WritePolicies => "policy",
             Scope::WriteVendors => "vendor",
             Scope::WriteTasks => "task",
-            Scope::ManageWebhooks
+            Scope::EmbedSignIn
+            | Scope::ManageWebhooks
             | Scope::ReadStatus
             | Scope::PushResults
             | Scope::UploadEvidence

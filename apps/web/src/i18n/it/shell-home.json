@@ -309,7 +309,6 @@
     "nothingOverdue": "Nessuna scadenza superata",
     "dueTodayCount": "{{value}} in scadenza oggi",
     "ofTotal": "di {{total}}",
-    "ofRecordedResults": "di {{total}} esiti registrati",
     "waitingUnit": "in attesa",
     "loadingYourWork": "Caricamento del lavoro personale",
     "connections": "Connessioni",

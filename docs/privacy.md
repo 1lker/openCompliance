@@ -1,12 +1,14 @@
 # Privacy
 
-**Program → Privacy** has three tabs: **Data subject requests**, **Processing activities** and **Cookie consent**.
+**Program → Privacy** has five tabs: **Data subject requests**, **Processing activities**, **DPIAs**, **Transfer assessments** and **Cookie consent**.
 
 ## Locate the records
 
 Open **Processing activities** and identify which activities involve the requested data. Trace each activity to the relevant systems and recipients. Use this inventory to decide which teams need a task.
 
-Each activity shows whether a data protection impact assessment is needed: **Not screened**, **No DPIA needed**, **DPIA required** or **DPIA completed**. Record the assessment on the activity, with its linked risks, mitigating measures, the data protection officer's advice and the approval decision. A transfer impact assessment for a recipient in another country is recorded on the vendor's record in **Vendors**.
+Each activity shows whether a data protection impact assessment is needed: **Not screened**, **No DPIA needed**, **DPIA required** or **DPIA completed**. Record the assessment on the activity, with its linked risks, mitigating measures, the data protection officer's advice and the approval decision. The **DPIAs** tab lists every assessment with its workflow status: **Draft**, **In review**, **Approved** or **Needs update**. Choose **New DPIA** to start one for an activity whose screening calls for it. Each save is a new version, and an activity has one DPIA.
+
+A transfer impact assessment for a recipient in another country is recorded on the vendor's record in **Vendors**, or with **New transfer assessment** on the **Transfer assessments** tab, which lists them all. It names the exporter, the importer, the destination country, the transfer mechanism and the supplementary measures. A reviewer sees only the assessments shared with them.
 
 ## Assign and track a request
 

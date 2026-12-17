@@ -424,6 +424,8 @@ export function hrefForViewSearch(search: string): string {
  */
 export function viewSearchForLocation(pathname: string, search: string): string {
   const params = new URLSearchParams(search);
+  // The shell consumes this flag. Strict record parsers only receive the screen's own keys.
+  params.delete("embed");
   const path = trimTrailingSlash(pathname);
   const view = path === homePath ? undefined : canonicalOrLegacyViewForPath(path);
   if (view === undefined) {
@@ -524,10 +526,11 @@ export const publicTrustCenterAccessPath = "/trust/$slug/access/$token";
 
 /** Public page an email's "Turn off these emails" link opens (`/unsubscribe?token=`), outside sign-in. */
 export const unsubscribePath = "/unsubscribe";
+export const signupPath = "/signup";
 
-/** True when a pathname is a public page that renders without the workspace session: a Trust Center page or unsubscribe. */
+/** True when a pathname is a public page that renders without the workspace session: a Trust Center page, company registration or unsubscribe. */
 export function isPublicPagePath(pathname: string): boolean {
-  return isPublicTrustCenterPath(pathname) || trimTrailingSlash(pathname) === unsubscribePath;
+  return isPublicTrustCenterPath(pathname) || [unsubscribePath, signupPath].includes(trimTrailingSlash(pathname));
 }
 
 /**

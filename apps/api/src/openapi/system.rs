@@ -7,12 +7,15 @@ use crate::{
     ops_metrics, setup_check, vendors, workspace_activity, workspace_brand, workspace_name,
 };
 use open_compliance_identity::{
-    language_settings, my_name, platform, roles, saml, scim, website_profile,
+    embedding, language_settings, my_name, platform, roles, saml, scim, website_profile,
 };
 
 define_openapi! {
     pub(super) struct SystemApi("system");
     paths(
+        platform::signup::policy,
+        platform::signup::submit,
+        platform::signup::confirm,
         platform::list,
         platform::create,
         platform::suspend,
@@ -29,6 +32,13 @@ define_openapi! {
         ops_health::ready,
         ops_metrics::public_endpoint,
         access::current_session,
+        embedding::read_origins,
+        embedding::save_origins,
+        embedding::issue,
+        embedding::redeem,
+        embedding::start,
+        embedding::finish,
+
         approval_example::switch::roster_list,
         approval_example::switch::switch,
         assignment_members::list,
@@ -39,6 +49,7 @@ define_openapi! {
         workspace_name::rename,
         website_profile::read,
         workspace_brand::read,
+        workspace_brand::set_brand,
         workspace_brand::set_website,
         workspace_brand::read_logo,
         workspace_brand::read_favicon,

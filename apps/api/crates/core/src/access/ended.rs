@@ -93,7 +93,7 @@ pub(crate) fn access_ended_error(access_ended: AccessEnded) -> AppError {
 }
 
 /// Builds the `429 rate_limited` response with a `Retry-After` header.
-pub(crate) fn rate_limited_error(retry_after: u64) -> AppError {
+pub fn rate_limited_error(retry_after: u64) -> AppError {
     AppError::too_many_requests(ErrorCode::RateLimited)
         .with_header(header::RETRY_AFTER, HeaderValue::from(retry_after))
 }

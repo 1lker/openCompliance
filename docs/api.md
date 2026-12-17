@@ -8,7 +8,7 @@ A script or internal tool reads the workspace through the versioned API under `/
 curl -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" http://127.0.0.1:3000/api/v1/status
 ```
 
-The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's checks passed, failed or lack evidence, and when the latest was checked. A token reaches only the routes its scopes name, and no route that takes a session. A missing, unknown, expired or revoked token is refused with `401` and a scope the token lacks with `403 scope_not_granted`. Activity records each token's creation, use, refusal and revocation under its name, never its value.
+The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's current checks passed, failed or lack evidence, and when the latest was checked. A current check is the latest run of a rule on a target, or a self-reported check; earlier runs of the same rule on the same target stay on Evidence and are not counted, so the totals do not grow with every scheduled run. A token reaches only the routes its scopes name, and no route that takes a session. A missing, unknown, expired or revoked token is refused with `401` and a scope the token lacks with `403 scope_not_granted`. Activity records each token's creation, use, refusal and revocation under its name, never its value.
 
 Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form starts with, in days from today (30 when unset), and `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` to the latest expiry a new token may have (366 when unset); a later one is refused with `422 expiry_too_late`. The maximum applies separately to every replacement. A service account with `rotate_token` can renew indefinitely. A token stops working at the start of its expiry date, UTC. Set `OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE` to how many requests one token may make in a minute (60 when unset); past it the token is refused with `429 rate_limited` and a `Retry-After` header. Each is a whole number from 1 to 2147483647, the default no greater than the maximum, and the maximum short enough that today plus its days falls on or before 9999-12-31, the last date the API can write; any other value stops the server at startup. A revoked or expired token's refusals count in a minute of their own, so its first refusal is always recorded.
 
@@ -39,6 +39,15 @@ Send the current bearer token to `POST /api/v1/service-account/tokens` with `exp
 If the response is lost, repeat the same request with the **original bearer token**, identical request ID and expiry within five minutes, before the original expiry. Only the immediate, still-active replacement can be recovered. The server reconstructs the same secret using a separate key derived from `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` and verifies its digest without storing the value or the request ID. Replicas must share that key for recovery. If the file is unset, a random process key allows retries only on the same running server. Restarting that server or changing the configured key ends pending recovery but leaves issued tokens valid. Recovery does not rotate again. Without a request ID or after that window, revoke the account and provision another if the replacement is lost.
 
 For evidence uploads, custom rule results, record writes and change records, reuse the same `Idempotency-Key` and payload across a rotation to retrieve the original result.
+
+## Embedded sign-in
+
+A workspace administrator can grant `embed_sign_in` to a dedicated service account or personal token. This scope lets an integration sign in as an existing member, including an administrator. Keep it separate from routine automation. The original grantor still needs member administration rights.
+
+1. Obtain the public [browser challenge](embedding.md#embed-a-workspace-screen). From the backend, call `POST /api/v1/embed-links` with `memberId`, `origin` and `challenge`. Choose the member and origin from the signed-in customer’s server-side mapping. A missing member and a member outside this workspace give the same 404.
+2. Send the returned JSON object containing `secret` directly to `POST /api/v1/embed-links/redeem` with the same bearer token. Never send this object to a browser or put it in a URL, trace or log. Only its digest is stored. A 204 authorizes one browser exchange. Unknown, expired and reused links give the same 404. Start again with a new challenge after a failure.
+
+The whole exchange must finish within 60 seconds. Activity attributes issuance, redemption and refused link requests to the authenticated token or service account. Revocation and sign-in policy are checked again before creating the browser session.
 
 ## List and select frameworks
 
@@ -318,7 +327,7 @@ The guard accepts up to 60 calls per source address per minute on each server, a
 | `POST /workspaces/{id}/suspend` | Ends sessions and blocks sign-in and API tokens. Repeating the request preserves the original suspension time. |
 | `POST /workspaces/{id}/resume` | Restores sign-in and valid token use. People must sign in again. The waiting period resets. |
 | `POST /workspaces/{id}/service-accounts` | Issues the first service credential once with only `read_status` and `rotate_token`. The response includes `token` and `expiresAt`. Use the standard service account rotation route. |
-| `GET /signup-requests` | In approval mode, lists confirmed, unexpired applications with the applicant's name, company and email. |
+| `GET /signup-requests` | In approval mode, lists up to 100 confirmed applications in confirmation order. Pass the `X-Next-After` response header as `?after=…` for the next page. The last page omits the header. |
 | `POST /signup-requests/{id}/approve` | Creates the company with a server-generated ID and emails its first administrator a single-use invitation. A 204 means delivery succeeded. A 202 means the workspace is committed and the invitation is queued for retry. |
 | `POST /signup-requests/{id}/reject` | Removes the application without creating a workspace or membership. |
 | `DELETE /workspaces/{id}` | Permanently removes the company after 30 continuous days of suspension. An active evidence legal hold or an incomplete wait returns 409. |
@@ -341,3 +350,27 @@ Send JSON when creating a workspace. Choose a unique lowercase ID using letters,
 Deliver `invitationLink` privately to the named administrator. The fragment is a one-time credential. A duplicate ID returns 409 and never reissues a link. The platform key cannot read workspace records, evidence, member lists or Activity, or establish a member session.
 
 **Deletion is irreversible.** The deletion procedure removes signed documents and append-only history for that company. Ordinary edits and deletes remain forbidden on those records. Evidence objects shared with other workspaces are retained. There is no workspace export endpoint or pre-deletion export. [Workspace-scoped recovery is tracked separately in #1401](https://github.com/1lker/openCompliance/issues/1401). Installation backups contain all companies and must never be handed to a customer.
+
+## Company sign-up
+
+In a shared deployment, set `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` to `approval` or `open` and configure SMTP. Link to `/signup` on the app origin. In single mode or with the default `invite` policy, the page and its API paths return 404. No platform key goes to the browser.
+
+| Request | Behavior |
+| --- | --- |
+| `GET /api/signup` | Returns `approvalRequired` for the public form. |
+| `POST /api/signup` | Accepts JSON fields `company`, `name` and `email`. Sends a verification link and returns 202. |
+| `POST /api/signup/confirm` | Accepts the single-use `token` from the link fragment. Returns 202 for a valid confirmation and 400 for an invalid, expired or previously consumed link. |
+
+The two POST requests require the exact app Origin and a JSON body. Company and person names are limited to 160 characters. Control characters and bidirectional formatting marks are refused. Enter a single work address using an ASCII mailbox and domain. The server generates the workspace ID. It ignores the request host when building links and accepts no redirect destination.
+
+Verification links expire in 15 minutes. Only a digest is stored, and opening the page does not consume the link. The recipient must explicitly confirm. New and known values follow the same public path and receive the same responses. The worker checks the confirmed address after verification. Company names are display text and can be shared. In `open`, no entry in a member directory can block registration, because any workspace administrator can add an address there. A 202 response never guarantees a workspace or invitation.
+
+- In `approval`, a verified application waits up to seven days for the operator. A match with an earlier pending application, a company registered from the same address or a signed-in administrator is marked `possibleDuplicate`. The operator can still approve or reject it. Use the [platform API](#platform-api) to approve or reject it. Only approval creates a workspace, adds the administrator and sends the invitation.
+- In `open`, an unexpired pending application with the same address prevents a new company from being created. So does an active workspace that was registered from that address, once its sign-up invitation has been used and while that administrator is active. The verified mailbox receives a notice without any company or member details. Otherwise the server provisions the company and emails the invitation after verification. The server commits the workspace before sending the invitation. A delivery failure leaves the workspace intact and schedules a retry after five minutes for up to 24 hours.
+- Rejection removes the request. The worker clears expired requests, including unverified ones. A policy change cannot convert an approval request to automatic creation.
+
+Set `OPEN_COMPLIANCE_SIGNUP_CONFIRMATION_EMAILS_PER_HOUR` to a positive whole number. The default is 200. The rolling hour covers all API processes sharing the database, including across restarts. Each confirmation email attempt reserves a slot before delivery, including attempts the mail server refuses. An existing link can still be confirmed while the send limit is full. While it is full, the server refuses new registrations with 429 and writes a warning to its log at most once a minute, without any address.
+
+Each API process also limits policy reads to 60 per minute per source. In 15 minutes a source can submit eight applications and try 20 confirmations. Each source has separate limits of 20 requests and 20 confirmations per domain. IPv4 uses the address and IPv6 uses the /64 network. Each receiving inbox has three verification emails per 15 minutes across sources on that process. For this limit only, the server ignores `+tags`, and treats dotted Gmail addresses and their googlemail.com aliases as the same inbox. Delivery and duplicate review use the confirmed address including its tag.
+
+A 429 response includes `Retry-After`. Configure trusted proxy addresses and enforce additional limits at the edge on public deployments.

@@ -306,7 +306,6 @@
     "nothingOverdue": "期限超過なし",
     "dueTodayCount": "本日期限 {{value}} 件",
     "ofTotal": "/ {{total}}",
-    "ofRecordedResults": "/ 記録済み {{total}} 件",
     "waitingUnit": "待機中",
     "loadingYourWork": "作業を読み込み中",
     "connections": "接続",

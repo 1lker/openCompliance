@@ -10,7 +10,7 @@ use open_compliance_core::outbound_mail::Mailer;
 
 use crate::AppState;
 #[cfg(test)]
-use crate::route_guard::{ADMISSION, Admission, Requirement, writes};
+use crate::route_guard::ADMISSION;
 
 /// The application's router. Every API route in it comes from `api_routes`, so each one has a
 /// declared requirement; no other code builds a router.
@@ -60,11 +60,9 @@ pub(crate) async fn serving<F: std::future::Future>(
         .find(|route| route.method == method && route.path == path)
         .map(|route| route.requirement)
         .expect("the route is declared");
-    let admission = Admission {
-        admits: requirement.admits().expect("the route needs a session"),
-        write: writes(&method),
-        record_refusal: matches!(requirement, Requirement::MembersRecordingRefusals(_)),
-    };
+    let admission = requirement
+        .admission(&method)
+        .expect("the route needs a session");
     ADMISSION.scope(admission, future).await
 }
 

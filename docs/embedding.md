@@ -4,7 +4,7 @@
 
 Leave `OPEN_COMPLIANCE_DEPLOYMENT_MODE` unset or set it to `single` for one company. The first administrator uses the one-time setup link. Leave `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` unset.
 
-In `multi` mode the server requires a mounted platform key and disables first setup. See [deployment settings](self-hosting.md#deployment-mode). Use the [platform API](api.md#platform-api) from a trusted backend to provision, suspend, resume and delete companies. Public registration is still in development.
+In `multi` mode the server requires a mounted platform key and disables first setup. See [deployment settings](self-hosting.md#deployment-mode). Use the [platform API](api.md#platform-api) from a trusted backend to provision, suspend, resume and delete companies. For public [company sign-up](api.md#company-sign-up), link to `/signup` on the app origin. Choose `approval` for operator review or `open` for automatic creation after email verification.
 
 ## Connect a backend
 
@@ -132,6 +132,29 @@ If the response is lost, retry with the original token, request ID and expiry wi
 
 With program management access and `read_records`, call `GET /api/v1/frameworks`. Grant `manage_frameworks` separately to enable or disable a returned ID with `PUT /api/v1/frameworks/{id}`. Send an `Idempotency-Key` and `{"enabled":true}` or `{"enabled":false}`. See [framework selection and counts](api.md#list-and-select-frameworks).
 
+## Embed a workspace screen
+
+Use HTTPS on both sites. Under **Settings → Workspace → Embedded access**, add each trusted parent origin in canonical form, such as `https://portal.example.org` or `https://portal.example.org:8443`. Use lowercase hosts and omit the default port, paths, wildcards and trailing slashes. An empty list blocks all framing. Removing an origin ends its sessions and discards its outstanding links.
+
+1. In the signed-in platform, create an iframe pointing to `/api/embed/start?workspace=WORKSPACE&origin=https%3A%2F%2Fportal.example.org` on the installation. URL-encode each value. Register the parent listener before setting the frame URL.
+2. Accept an `embed-challenge` message only if `event.source === iframe.contentWindow`, `event.origin` equals the configured installation origin and the challenge is 64 lowercase hexadecimal characters. Forward only that challenge to your own authenticated, CSRF-protected backend. Never let a URL parameter or another window supply the challenge.
+3. Have the backend [issue and redeem the link](api.md#embedded-sign-in). Derive the workspace credential, parent origin and existing member from the customer session. Disable request and response body logging for both calls.
+4. The frame proves possession of the HttpOnly browser cookie and opens Home. No incoming message is needed. Browsers that block the partitioned cookie cannot complete sign-in. For WebKit with cross-site cookies blocked, serve the platform and installation on distinct HTTPS origins under the same site. Keep ordinary sign-in outside the frame.
+
+The embedded view shows the workspace screen alone. It leaves out the sidebar, the page header and its actions, the command menu, Settings, the account menu with sign-out and role switching, and first-run setup. Links inside the frame stay in the frame. Links to Settings are not shown.
+
+On each screen change the frame posts `{ type: "embed-navigation", path }` to the registered parent origin. `path` is the screen's path only, without the query string or fragment. Accept it under the same `event.source` and `event.origin` checks as the challenge, and use it to keep your own address bar or breadcrumb in step. The frame accepts no incoming messages.
+
+A direct tab uses its ordinary session. The frame uses its own cookie even on a same-site deployment where both cookies travel together. Signing out ends both sessions presented by the browser. Signing in directly clears the embedded cookie. Replacing an embedded session ends the prior embedded session. Revoking or rotating the issuing credential or changing the grantor’s role ends existing delegated sessions.
+
+Embedded sessions use the member’s role, record access and usual session lifetime. Deployment OIDC and enforced SAML for the member prevent link sign-in. Suspending a workspace ends its sessions and discards outstanding sign-in links.
+
+Embedded members can work on records within their permissions. All administrator-only changes require direct sign-in, including connector setup and collection, webhook destinations, notification settings, signing keys, installation identity and AI drafting settings.
+
+Sign in directly to invite audit reviewers or attach restore drills to controls. Trust Center settings, including automatic approval by domain and NDA exemptions, also require direct sign-in, as do approving access requests and reissuing access links. The same rule applies to managing members, roles, access codes, service accounts, API tokens, frame origins, SAML and SCIM, creating or revoking assistant tokens, and authorizing OAuth clients. Revoking a delegation ends its embedded sessions. It does not undo earlier work or affect independently issued credentials.
+
+The session cookie is Secure, HttpOnly, SameSite=None and Partitioned. Serve the application through a proxy that preserves the application’s response headers.
+
 ## Receive signed notifications and record events
 
 Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` on the server. In **Notifications**, add a **Signed webhook** with a public HTTPS address, choose events and save the one-time `whsec_` secret in your receiver. Send a test delivery. These [notifications](notifications.md) include failed checks and connector alerts.
@@ -154,11 +177,7 @@ Use the [subscription API](api.md#webhook-subscriptions) to list, update or remo
 - **Sign-in.** [OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) applies to the whole installation and takes precedence over SAML. With sign-in links and HTTPS, each workspace can configure its own [SAML provider](saml.md) under **Settings → Workspace**.
 - **Public site.** Give the [Trust Center its own address](self-hosting.md#publish-the-trust-center-on-its-own-address), such as `https://trust.example.com`. Route that host to the site listener. In [Trust Center](trust-center.md), publish a reviewed document version and choose **Anyone** or **On request**. Check the link signed out.
 
-## Not possible yet
-
-- [#1340](https://github.com/1lker/openCompliance/issues/1340) Embed screens with allowed frame origins and one-time sign-in.
-
-### Phase 2 features for multi-tenant hosting
+## Phase 2 features for multi-tenant hosting
 
 These features are for `multi` mode.
 

@@ -12,10 +12,10 @@ Every connector can be connected from its own page. An administrator opens the c
 
 - seals each key, token, password or private key with the [server encryption secret](self-hosting.md) and keeps it in the database; the browser never gets it back, and the form says only that one is saved;
 - fills in the connector's workspace setting with the administrator's workspace;
-- writes each key to a file only the app's own user can read, under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` (by default a directory under the system temporary directory), and points the connector's `_FILE` setting at it;
+- writes each key to a file only the app's own user can read, under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` (by default a directory under the system temporary directory; `compose.yaml` does not pass this setting, because another directory needs its own mount), and points the connector's `_FILE` setting at it;
 - loads its connectors again, without a restart. If it refuses the settings, the connector's page says why.
 
-A setting the server's environment sets (for example in `.env` or `settings.env`) keeps that value and cannot be changed in the app. Saving keys needs the server encryption secret; the cloud installer always sets one. Connectors no longer need shared sign-in to start, on a server set up either way; [shared sign-in with OIDC and MFA](sign-in-and-access.md#shared-sign-in-with-oidc) is still recommended for the administrators who connect them. The public demo refuses connectors. 
+A setting the server's environment sets (for example in `.env` or `settings.env`) keeps that value and cannot be changed in the app. Saving keys needs the server encryption secret; the cloud installer always sets one. Connectors no longer need shared sign-in to start, on a server set up either way, and an administrator can run them by hand; [shared sign-in with OIDC and MFA](sign-in-and-access.md#shared-sign-in-with-oidc) is still recommended for the administrators who connect them. Scheduled GitHub and Google Workspace collection runs only with shared sign-in (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings), and `check-deployment` without `--live` reports a connector set in the server's environment as failed until then. The public demo refuses connectors. 
 
 An administrator can also **Turn off** any connector. Its settings then read as unset, whether they were saved in the app or set in the environment, and its tests stop running until it is turned on again. Saving settings, turning a connector off and turning it on are recorded in **Activity**.
 
@@ -29,7 +29,7 @@ On a server installed with the [cloud installer](../deploy/cloud/README.md#setti
 
 ### Before either connector
 
-1. Set up [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](self-hosting.md#run-shared-deployments-over-https). Put those settings in `.env`.
+1. Set up [shared sign-in with OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) and, for an address other people use, [HTTPS](self-hosting.md#run-shared-deployments-over-https). Put those settings in `.env`. Connectors also start with invitation-link sign-in, and an administrator can run them by hand. Scheduled GitHub and Google Workspace collection runs only with shared sign-in (`OPEN_COMPLIANCE_AUTH_MODE=oidc` and its settings), and `check-deployment` without `--live` reports a connector set in the server's environment as failed until then.
 2. Start Open Compliance (`docker compose -p open-compliance-shared -f compose.yaml -f compose.https.yaml up --build -d`), link your identity as an operator of the `default` workspace with `link-oidc-identity`, and sign in.
 3. Add at least one system to **Program scope**: every repository you collect is mapped to a scope entry.
 4. Open **Connectors**. GitHub and Google Workspace both read **Not connected**.
@@ -1810,7 +1810,7 @@ Vercel enforces isolated per-endpoint rate limits (`GET /v2/teams/{teamId}`: 600
 
 ### Manual evidence items
 
-Vercel's public REST API omits current-state read endpoints for several security controls; track these through manual evidence uploads:
+Vercel's public REST API omits current-state read endpoints for several security controls; track these through manual evidence uploads. The names in backticks are suggested labels for that evidence, not tests in the catalogue:
 
 - **Team 2FA enforcement and per-member MFA (`vercel-team-2fa-enforcement-and-member-mfa`):** Neither `GET /v2/teams/{teamId}` nor `GET /v3/teams/{teamId}/members` returns team 2FA enforcement status or per-member 2FA enrollment. Capture screenshots of **Team Settings > Security & Privacy > Two-Factor Authentication Enforcement** and **Team Settings > Members** filtered by disabled 2FA (or export **Security Dashboard > Export CSV** for `members-no-mfa`), or rely on enforced SAML SSO paired with a connected identity provider's MFA check while reviewing any non-SSO service accounts.
 - **Enterprise Audit Log CSV exports:** Vercel provides no public REST endpoint to pull Enterprise Audit Logs, and dashboard CSV exports under **Team Settings > Security & Privacy > Audit Log** cover only the trailing 90 days. Teams without an active Audit Log Drain exporting to external storage or a SIEM should export CSV logs at least every 90 days and attach them as manual evidence.
@@ -2273,7 +2273,7 @@ Unsubscribed paid add-ons always evaluate to `insufficient_evidence` with `Cover
 
 ### 6. Manual-Only Team & Access Checks (Excluded from Automated Rules)
 
-While DigitalOcean's REST API v2 exposes organization-level team list/create endpoints (`GET /v2/organizations/teams` and `POST /v2/organizations/team`), it exposes **0 endpoints** for team membership, RBAC roles, per-member 2FA/Secure Sign-In, OIDC SSO configuration, PAT inventory, or Team Security History. Keep these 6 checks as manual Control Panel evidence:
+While DigitalOcean's REST API v2 exposes organization-level team list/create endpoints (`GET /v2/organizations/teams` and `POST /v2/organizations/team`), it exposes **0 endpoints** for team membership, RBAC roles, per-member 2FA/Secure Sign-In, OIDC SSO configuration, PAT inventory, or Team Security History. Keep these 6 checks as manual Control Panel evidence. The names below are suggested labels for that evidence, not tests in the catalogue:
 
 1. `digitalocean-team-secure-sign-in-and-mfa` — Control Panel -> **Settings -> Team -> Secure sign-in & Team Members** (viewed as Team Owner; pair upstream IdP 2FA evidence for Google/GitHub sign-ins).
 2. `digitalocean-team-sso-enforced` — Control Panel -> **Settings -> Team -> Single sign-on (OIDC) -> Edit SSO -> Secure Settings** ("Require sign-in via SSO only") and **Settings -> Team -> Single sign-on (OIDC) -> Show more -> View SSO Activity**.

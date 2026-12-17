@@ -5,6 +5,7 @@
 pub mod ai_assistant;
 pub mod api_tokens;
 pub mod assignment_members;
+pub mod embedding;
 pub mod first_setup;
 pub mod language_settings;
 pub mod members;
@@ -23,5 +24,5 @@ use open_compliance_core::{
 };
 
 pub mod platform;
-pub use routes::{platform_routes, routes};
+pub use routes::{platform_routes, routes, signup_routes};
 pub mod saml;

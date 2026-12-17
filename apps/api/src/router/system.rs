@@ -8,7 +8,7 @@ use crate::installation_identity;
 use crate::limits;
 use crate::ops_health;
 use crate::ops_metrics;
-use crate::route_guard::Requirement::{Members, Public};
+use crate::route_guard::Requirement::{DirectMembers, Members, Public};
 use crate::route_guard::{self, ADMINISTER, ApiRoutes};
 use crate::setup_check;
 
@@ -60,7 +60,7 @@ pub(super) fn routes(access: &AccessPolicy) -> ApiRoutes {
         .route(
             "/installation/identity",
             route_guard::get(Members(ADMINISTER), installation_identity::get_identity)
-                .post(Members(ADMINISTER), installation_identity::confirm_identity)
+                .post(DirectMembers(ADMINISTER), installation_identity::confirm_identity)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(

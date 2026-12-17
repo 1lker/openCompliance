@@ -86,11 +86,12 @@ pub enum Scope {
     WritePolicies,
     WriteVendors,
     WriteTasks,
+    EmbedSignIn,
     ManageWebhooks,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 19] = [
+pub const SCOPES: [Scope; 20] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
@@ -109,6 +110,7 @@ pub const SCOPES: [Scope; 19] = [
     Scope::WritePolicies,
     Scope::WriteVendors,
     Scope::WriteTasks,
+    Scope::EmbedSignIn,
     Scope::ManageWebhooks,
 ];
 
@@ -135,6 +137,7 @@ impl Scope {
             Self::ReadRecords
             | Self::RunConnectorCheck
             | Self::Scim
+            | Self::EmbedSignIn
             | Self::RotateToken
             | Self::ManageWebhooks => route_guard::ADMINISTER.admits(member),
             Self::ReadStatus | Self::PushResults | Self::UploadEvidence => true,
@@ -150,6 +153,7 @@ impl Scope {
             Self::WritePolicies => "write_policies",
             Self::WriteVendors => "write_vendors",
             Self::WriteTasks => "write_tasks",
+            Self::EmbedSignIn => "embed_sign_in",
             Self::ManageWebhooks => "manage_webhooks",
             Self::Scim => "scim",
             Self::RotateToken => "rotate_token",
@@ -568,6 +572,16 @@ async fn found(
     crate::platform::require_active(connection, &stored.workspace_id)
         .await
         .map_err(|_| invalid_token())?;
+    // Take the same lock order as membership administration, including for service accounts.
+    if lock
+        && ADMISSION
+            .try_with(|a| a.scope == Scope::EmbedSignIn)
+            .unwrap_or(false)
+    {
+        crate::access::lock_workspace(connection, &stored.workspace_id)
+            .await
+            .map_err(token_unavailable)?;
+    }
     if let Some(account) = stored.service_account_id {
         // Rotation and administrative changes take the workspace lock first.
         if lock

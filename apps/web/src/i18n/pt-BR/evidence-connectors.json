@@ -273,6 +273,8 @@
     "result": "Resultado",
     "connector": "Conector",
     "filterChecksByResultAndConnector": "Filtrar verificações por resultado e conector",
+    "runs": "Execuções",
+    "latestRuns": "Somente a última execução",
     "documents": "Documentos",
     "requests": "Solicitações",
     "evidenceSections": "Seções de evidências",
