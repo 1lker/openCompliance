@@ -1056,10 +1056,7 @@ pub async fn update_settings(
     };
     let links = input.links.map(extras::links).transpose()?;
     let faqs = input.faqs.map(branding::faqs).transpose()?;
-    let commitments = input
-        .commitments
-        .map(branding::commitments)
-        .transpose()?;
+    let commitments = input.commitments.map(branding::commitments).transpose()?;
     let nda_text = match input.nda_text {
         None => existing.nda_text.clone(),
         Some(None) => None,
