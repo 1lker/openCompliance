@@ -1,0 +1,9 @@
+Reference,Provider,Action,Owner,Due,Status
+SEC-26-014,GitHub,Obtain registry membership export for access decision,Caner,2026-12-15,Open
+VEN-26-001,GitHub,Document release interruption procedure,ilker,2026-12-20,Open
+OPS-26-008,Oracle Cloud Infrastructure,Clarify evidence-volume copy in restore procedure,ilker,2026-12-20,Open
+VEN-26-002,Vercel,Check DNS administrator list,ilker,2026-12-15,Overdue
+VEN-26-003,Vercel,Record DNS recovery sequence,Caner,2026-12-22,Open
+PRI-26-001,Oracle Cloud Infrastructure,Resolve visitor-log details and vendor record,Caner,2026-12-20,Open
+PRI-26-002,GitHub,Record applicable agreement version and terms,Caner,2026-12-22,Open
+Synthetic example

@@ -1,0 +1,5 @@
+Activity,Purpose,People and data,Role and basis,Recipients and transfers,Retention,Review
+Workspace member accounts,Sign in and record changes,Members and external auditors; name email sign-in times,Controller; legitimate interests,Project maintainers; United States for GitHub sign-in; EU Standard Contractual Clauses recorded,Membership plus 90 days,Reviewed; check settings annually
+Security vulnerability reports,Receive fix and credit reports,Reporters; name or handle email report content,Controller; legitimate interests,Project maintainers,Until publication then kept with advisory,Reviewed; annual interval
+Public demo visitors,Serve demo and prevent abuse,Visitors; IP address browser and device details,Controller; basis not recorded,Hosting provider; transfer not recorded,Not recorded,First review pending; PRI-26-001
+Synthetic example

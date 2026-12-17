@@ -1,0 +1,6 @@
+Area,Question,Example response,Evidence or gap,Owner,Follow-up
+Service,What is in scope?,DNS for the public example domain,No application hosting in this example,ilker,
+Access,Who can change records?,Maintainers with DNS administration access,Current admin list to be checked,ilker,VEN-26-002
+Availability,What if DNS changes unexpectedly?,Compare records with the approved change and restore,Record recovery steps in the runbook,Caner,VEN-26-003
+Data,What is listed as shared?,None in the example vendor record,Revisit if the service scope changes,ilker,
+Synthetic example

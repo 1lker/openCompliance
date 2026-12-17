@@ -1,0 +1,6 @@
+Area,Question,Example response,Evidence or gap,Owner,Follow-up
+Service,What does it host?,Public example VM; example data only,System register 2026-10-06,ilker,
+Access,Who manages the compartment?,OpenComplianceAdmins group,Quarterly membership review,ilker,Confirm next review date
+Recovery,How is service restored?,Restore database and evidence volume in a test environment,REST-26-03; copy step needs clarification,ilker,OPS-26-008
+Privacy,What visitor information may be in logs?,IP address and browser details,Retention and legal basis not yet recorded,Caner,PRI-26-001
+Synthetic example

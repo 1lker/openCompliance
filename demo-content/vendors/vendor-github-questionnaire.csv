@@ -1,0 +1,6 @@
+Area,Question,Example response,Evidence or gap,Owner,Follow-up
+Access,Who can change the repository?,Named maintainers; changes use pull requests,Repository review 2026-10-06,ilker,Registry export SEC-26-014 open
+Release,Who can publish images?,Maintainers publish through the registry,Membership export requested,Caner,SEC-26-014
+Personal data,What is shared?,Contributor accounts and security reports,DPA summary reviewed as an example,ilker,Confirm current terms before reliance
+Recovery,What if the service is unavailable?,Use a local source copy and defer releases,Recovery steps need review,ilker,VEN-26-001
+Synthetic example

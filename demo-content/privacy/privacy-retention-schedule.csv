@@ -1,0 +1,6 @@
+Record,Trigger,Recorded period or status,Owner,Disposal or review,Follow-up
+Workspace member accounts,Membership ends,90 days after membership,Caner,Confirm deletion in sign-in settings,Review annually
+Security vulnerability reports,Advisory published,Kept with the advisory after publication,ilker,Review content before publication; duration after publication not specified,PRI-26-003
+Public demo visitor logs,Log creation,Not recorded,Caner,Determine period and verify deletion,PRI-26-001
+Request exercise records,Exercise closes,Example review period not yet approved,Caner,Separate from real requester records,PRI-26-004
+Synthetic example
