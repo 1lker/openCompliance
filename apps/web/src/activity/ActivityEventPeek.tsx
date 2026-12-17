@@ -7,7 +7,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { DateText } from "../ui/DateText";
 import { Identifier } from "../ui/Identifier";
-import { EmptyState, Facts, MachineText } from "../ui/layout";
+import { Facts, MachineText } from "../ui/layout";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -26,6 +26,7 @@ import {
 } from "./filters";
 import { primaryRecordFilterTarget, primaryRecordOpenLink } from "./recordLinks";
 import type { ActivityEvent } from "./transport";
+import { PeekNotFound } from "../ui/states";
 
 export function ActivityEventPeek({
   peekId,
@@ -98,13 +99,7 @@ function ActivityEventPeekBody({
         onClose={onClose}
         focusKey={`missing-${peekId}`}
       >
-        <EmptyState
-          variant="first-use"
-          placement="region"
-          hint={t("missingEventHint")}
-        >
-          {t("missingEvent")}
-        </EmptyState>
+        <PeekNotFound title={t("missingEvent")} description={t("missingEventHint")} />
       </PeekPanel>
     );
   }
