@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { UNSAVED_MANAGED_ATTR, useTrackUnsavedChanges } from "../../shared/unsavedChanges";
 import { clearToasts } from "../feedback";
 import { FormErrorSummary, harvestFormErrors, sameErrorSummary, type FormErrorSummaryItem } from "../forms/FormErrorSummary";
+import { useIsNarrow } from "../breakpoints";
 import "../ui.css";
 import "./panel.css";
 import { DiscardChangesDialog } from "./Dialogs";
@@ -35,7 +36,7 @@ import {
 import { useDiscardOnClose } from "./useDiscardOnClose";
 import { useRestoreOverlayFocus } from "./useRestoreOverlayFocus";
 import { useScrollEdges } from "./useScrollEdges";
-import { WIDE_DRAWER_WIDTH } from "./widths";
+import { PAGE_DRAWER_WIDTH, WIDE_DRAWER_WIDTH } from "./widths";
 
 export { DRAWER_CLOSING_ATTR } from "./OverlayPresence";
 
@@ -87,6 +88,10 @@ export function FormDrawerHeaderContent({ children }: { children: ReactNode }) {
  * with the reason the primary is disabled at its start (secondary ink, wrapping in its own column) and the end-aligned
  * buttons: a ghost Cancel, any secondary actions, the one primary. Below 640 px the reason sits above the buttons.
  * The header and footer draw no rules; the body shows a hairline only where it scrolls under them (`useScrollEdges`).
+ *
+ * `page` fills the window for a form that is one long document (the policy editor): the content sits in a centred
+ * reading column, and from 640 px the reason and the buttons move to the end of the header bar, so they stay in view
+ * while the document scrolls. Below 640 px it keeps the footer every drawer has there.
  */
 export function FormDrawer({
   title, subtitle, size = "default", isOpen = true, onClose, onSubmit, submitLabel, cancelLabel = "Cancel", isSubmitting,
@@ -96,7 +101,7 @@ export function FormDrawer({
   title: string;
   /** The line under the title: a short phrase, or one line of facts (`InlineFacts`), such as a reference and its kind. */
   subtitle?: ReactNode;
-  size?: "default" | "wide";
+  size?: "default" | "wide" | "page";
   isOpen?: boolean;
   onClose: () => void;
   /** Absent when the drawer only shows a record and offers no single save. */
@@ -140,6 +145,7 @@ export function FormDrawer({
   children: ReactNode;
 }) {
   const { isOpen: effectiveOpen, presence } = useOverlayPresence(isOpen);
+  const isNarrow = useIsNarrow();
   const dialogElRef = useRef<HTMLDialogElement | null>(null);
   const formNodeRef = useRef<HTMLFormElement | null>(null);
   const summaryRef = useRef<HTMLDivElement | null>(null);
@@ -569,8 +575,37 @@ export function FormDrawer({
     onFormChange?.();
   }
 
+  const isPage = retained.size === "page";
+  /** A page keeps its actions in the header bar while there is room beside the title. */
+  const actionsInHeader = isPage && !isNarrow;
+  const actions = (
+    <VStack gap={2}>
+      <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
+      {backAction && refusalHeld && (
+        <Text id={BACK_HELD_NOTE_ID} type="supporting" role="status">
+          {`Back is unavailable while this save is refused. ${retained.submitLabel ?? "Saving"} tries again, and ${retained.cancelLabel} closes the drawer.`}
+        </Text>
+      )}
+      <div className="oc-overlay-footer-row">
+        {retained.disabledReason && (
+          <Text type="supporting" color="secondary" role="status" className="oc-overlay-footer-reason">{retained.disabledReason}</Text>
+        )}
+        <OverlayFooterActions
+          cancelAction={
+            <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
+          }
+          secondaryActions={backAction ? <>{backAction}{retained.secondaryActions}</> : retained.secondaryActions}
+          primaryAction={retained.hasSubmit && retained.submitLabel ? (
+            <Button type="submit" label={retained.submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
+          ) : undefined}
+        />
+      </div>
+    </VStack>
+  );
+  const drawerWidth = isPage ? PAGE_DRAWER_WIDTH : retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined;
+
   const drawerNode = (
-    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" className="oc-panel oc-panel-form" width={retained.size === "wide" ? WIDE_DRAWER_WIDTH : undefined}
+    <Drawer isOpen={effectiveOpen} label={retained.title} purpose="form" side="end" className={isPage ? "oc-panel oc-panel-form oc-panel-page" : "oc-panel oc-panel-form"} width={drawerWidth}
       experimental={{ isFullWidthOnMobile: true }} onOpenChange={(open) => { if (!open) requestClose(); }}>
       <OverlayPresenceReset>
         <VStack as="form" ref={setFormNode} height="100%" onSubmit={submit} onChange={handleFormChange} onClickCapture={handleClickCapture} {...noValidate}>
@@ -578,7 +613,14 @@ export function FormDrawer({
             <Layout
               header={(
                 <>
-                  <DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider={false} onOpenChange={isSubmitting ? undefined : requestClose} />
+                  {actionsInHeader ? (
+                    <div className="oc-panel-page-bar">
+                      <DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider={false} />
+                      {actions}
+                    </div>
+                  ) : (
+                    <DrawerHeader title={retained.title} subtitle={retained.subtitle} hasDivider={false} onOpenChange={isSubmitting ? undefined : requestClose} />
+                  )}
                   <div ref={setHeaderSlot} className="oc-drawer-header-slot" />
                 </>
               )}
@@ -607,32 +649,7 @@ export function FormDrawer({
                   </FormLayout>
                 </LayoutContent>
               )}
-              footer={(
-                <LayoutFooter hasDivider={false}>
-                  <VStack gap={2}>
-                    <div ref={setFooterSlot} className="oc-drawer-footer-slot" />
-                    {backAction && refusalHeld && (
-                      <Text id={BACK_HELD_NOTE_ID} type="supporting" role="status">
-                        {`Back is unavailable while this save is refused. ${retained.submitLabel ?? "Saving"} tries again, and ${retained.cancelLabel} closes the drawer.`}
-                      </Text>
-                    )}
-                    <div className="oc-overlay-footer-row">
-                      {retained.disabledReason && (
-                        <Text type="supporting" color="secondary" role="status" className="oc-overlay-footer-reason">{retained.disabledReason}</Text>
-                      )}
-                      <OverlayFooterActions
-                        cancelAction={
-                          <Button label={retained.cancelLabel} variant="ghost" isDisabled={isSubmitting} onClick={requestClose} />
-                        }
-                        secondaryActions={backAction ? <>{backAction}{retained.secondaryActions}</> : retained.secondaryActions}
-                        primaryAction={retained.hasSubmit && retained.submitLabel ? (
-                          <Button type="submit" label={retained.submitLabel} variant="primary" isLoading={isSubmitting} isDisabled={blocked} />
-                        ) : undefined}
-                      />
-                    </div>
-                  </VStack>
-                </LayoutFooter>
-              )}
+              footer={actionsInHeader ? undefined : <LayoutFooter hasDivider={false}>{actions}</LayoutFooter>}
             />
           </SizeProvider>
         </VStack>
