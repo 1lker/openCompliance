@@ -1651,6 +1651,7 @@
     "report": "Rapor",
     "done": "Tamamlandı",
     "notDone": "Tamamlanmadı",
+    "noRequests": "Talep yapılmadı",
     "late_one": "{{value}} gün gecikti",
     "late_other": "{{value}} gün gecikti",
     "left_one": "{{value}} gün kaldı",

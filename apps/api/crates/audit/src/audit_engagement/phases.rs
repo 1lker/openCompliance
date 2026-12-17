@@ -84,6 +84,8 @@ pub(crate) enum PhaseStatus {
     Late,
     /// Its first day is still ahead or, once the engagement is closed, its work was never done.
     Upcoming,
+    /// Evidence collection is over and the audit team made no request: neither work done nor late.
+    NoRequests,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -379,7 +381,7 @@ async fn plan(
                     Some(reviewable),
                 ),
                 PhaseKind::FollowUps => (
-                    fieldwork_done && open_follow_ups == 0,
+                    (fieldwork_done || closed) && open_follow_ups == 0,
                     Some(open_follow_ups),
                     None,
                 ),
@@ -388,6 +390,12 @@ async fn plan(
             // Closing the engagement finishes its report, not work that was left open.
             let status = if done {
                 PhaseStatus::Done
+            } else if kind == PhaseKind::Evidence
+                && released
+                && counts.requests == 0
+                && (!open || counts.today > ends_on)
+            {
+                PhaseStatus::NoRequests
             } else if !open || counts.today < starts_on {
                 PhaseStatus::Upcoming
             } else if counts.today > ends_on {
@@ -395,7 +403,7 @@ async fn plan(
             } else {
                 PhaseStatus::InProgress
             };
-            let counted = open && status != PhaseStatus::Done;
+            let counted = open && !matches!(status, PhaseStatus::Done | PhaseStatus::NoRequests);
             EngagementPhase {
                 kind,
                 starts_on,

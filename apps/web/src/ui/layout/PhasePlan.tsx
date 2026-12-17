@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import "./phase-plan.css";
 
-export type PlanPhaseStatus = "done" | "in_progress" | "late" | "upcoming";
+export type PlanPhaseStatus = "done" | "in_progress" | "late" | "upcoming" | "no_requests";
 
 export type PlanPhase = {
   key: string;
@@ -21,7 +21,7 @@ export type PlanPhase = {
  * A dated plan in phases (DESIGN.md "Phase plans"): where the page has room, one row of equal columns, each a bar over
  * the phase's name, dates and status; in a narrow container the same phases as a list on one rail with a node each.
  * A done phase's bar is filled, a phase in progress is filled as far as today, a late one is drawn in the danger
- * fill and an upcoming one is the empty track. The words under each bar say the same, so colour is never the only sign.
+ * fill and an upcoming one, or one that nothing was asked in, is the empty track. The words under each bar say the same, so colour is never the only sign.
  */
 export function PhasePlan({ label, phases }: { label: string; phases: readonly PlanPhase[] }) {
   return (

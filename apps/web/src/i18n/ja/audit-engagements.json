@@ -1651,6 +1651,7 @@
     "report": "報告",
     "done": "完了",
     "notDone": "未完了",
+    "noRequests": "依頼なし",
     "late_one": "{{value}}日遅延",
     "late_other": "{{value}}日遅延",
     "left_one": "残り{{value}}日",

@@ -14,7 +14,7 @@ export type PhaseDates = components["schemas"]["PhaseDates"];
 const KINDS: ReadonlySet<unknown> = new Set<PhaseKind>([
   "planning", "observation", "evidence", "fieldwork", "follow_ups", "report",
 ]);
-const STATUSES: ReadonlySet<unknown> = new Set<PhaseStatus>(["done", "in_progress", "late", "upcoming"]);
+const STATUSES: ReadonlySet<unknown> = new Set<PhaseStatus>(["done", "in_progress", "late", "upcoming", "no_requests"]);
 
 function isDay(value: unknown): value is string {
   return typeof value === "string" && isCalendarDate(value);

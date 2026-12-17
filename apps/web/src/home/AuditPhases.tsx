@@ -29,7 +29,7 @@ export function AuditPhases({ audit }: { audit: AuditEngagement }) {
   return <PhaseTrack steps={phases()} current={auditPhase(audit)} label={t("home.auditPhases")} />;
 }
 
-const TRACK_STATES = { done: "done", in_progress: "current", late: "late", upcoming: "next" } as const;
+const TRACK_STATES = { done: "done", in_progress: "current", late: "late", upcoming: "next", no_requests: "next" } as const;
 
 /**
  * The audit's own plan as the track (DESIGN.md pattern 4): each phase in its own state, the phase the tile counts to
@@ -51,9 +51,9 @@ export function AuditPlanTrack({ plan, assurance }: { plan: EngagementPhases; as
 
 /**
  * The phase Home counts to: a late one first, as the work that needs someone now, else the first whose work is still
- * open; -1 when every phase is done.
+ * open; -1 when none is. A phase in which nothing was asked for is over.
  */
 export function currentPhaseIndex(plan: EngagementPhases): number {
   const late = plan.phases.findIndex((phase) => phase.status === "late");
-  return late >= 0 ? late : plan.phases.findIndex((phase) => phase.status !== "done");
+  return late >= 0 ? late : plan.phases.findIndex((phase) => phase.status !== "done" && phase.status !== "no_requests");
 }

@@ -1651,6 +1651,7 @@
     "report": "Rapport",
     "done": "Klaar",
     "notDone": "Niet klaar",
+    "noRequests": "Geen verzoeken gedaan",
     "late_one": "{{value}} dag te laat",
     "late_other": "{{value}} dagen te laat",
     "left_one": "Nog {{value}} dag",

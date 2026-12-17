@@ -1651,6 +1651,7 @@
     "report": "Report",
     "done": "Done",
     "notDone": "Not done",
+    "noRequests": "No requests made",
     "late_one": "{{value}} day late",
     "late_other": "{{value}} days late",
     "left_one": "{{value}} day left",

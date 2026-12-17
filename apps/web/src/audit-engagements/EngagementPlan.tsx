@@ -61,7 +61,7 @@ export function phaseDays(phase: EngagementPhase, today: string): number {
 
 /** What an open phase still waits for, in one line; nothing for a phase that is done or has nothing counted. */
 function phaseNote(phase: EngagementPhase, released: boolean): string | undefined {
-  if (phase.status === "done" || phase.status === "upcoming") return undefined;
+  if (phase.status === "done" || phase.status === "upcoming" || phase.status === "no_requests") return undefined;
   const remaining = phase.remaining ?? 0;
   switch (phase.kind) {
     case "planning":

@@ -1705,6 +1705,7 @@
     "report": "Informe",
     "done": "Hecho",
     "notDone": "Sin hacer",
+    "noRequests": "No se hizo ninguna solicitud",
     "late_one": "{{value}} día de retraso",
     "late_other": "{{value}} días de retraso",
     "late_many": "{{value}} días de retraso",

@@ -2,7 +2,7 @@ import { i18n } from "../../i18n";
 import { formatCount } from "../format";
 import { StatusMark } from "./StatusMark";
 
-export type PhaseState = "done" | "in_progress" | "late" | "upcoming";
+export type PhaseState = "done" | "in_progress" | "late" | "upcoming" | "no_requests";
 
 const t = i18n.getFixedT(null, "audit-engagements");
 
@@ -22,6 +22,8 @@ export function PhaseStatusText({ state, days, isRunning = true }: { state: Phas
       return <StatusMark form="attention" label={t("plan.late", { count, value })} size="supporting" />;
     case "in_progress":
       return <StatusMark form="progress" label={count === 0 ? t("plan.endsToday") : t("plan.left", { count, value })} size="supporting" />;
+    case "no_requests":
+      return <StatusMark form="plain" appearance="plain" label={t("plan.noRequests")} size="supporting" />;
     case "upcoming":
       return (
         <StatusMark

@@ -1651,6 +1651,7 @@
     "report": "Bericht",
     "done": "Erledigt",
     "notDone": "Nicht erledigt",
+    "noRequests": "Keine Anfragen gestellt",
     "late_one": "{{value}} Tag überfällig",
     "late_other": "{{value}} Tage überfällig",
     "left_one": "Noch {{value}} Tag",

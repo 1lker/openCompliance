@@ -1705,6 +1705,7 @@
     "report": "Rapporto",
     "done": "Completata",
     "notDone": "Non completata",
+    "noRequests": "Nessuna richiesta inviata",
     "late_one": "{{value}} giorno di ritardo",
     "late_other": "{{value}} giorni di ritardo",
     "late_many": "{{value}} giorni di ritardo",
