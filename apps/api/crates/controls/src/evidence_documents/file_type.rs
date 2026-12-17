@@ -203,21 +203,39 @@ mod tests {
 
     #[test]
     fn signatures_and_names_decide_the_type() {
-        use crate::pdf_guard::{LoadError, load};
-        // The same valid table with a different trailer or final pointer.
-        let header = "%PDF-1.4\n";
-        let table = "xref\n0 1\n0000000000 65535 f \ntrailer\n";
+        use crate::pdf_guard::{LoadError, check_static};
+        let objects = [
+            "<< /Type /Catalog /Pages 2 0 R /Outlines 4 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
+            "<< /Type /Outlines /First 5 0 R /Last 6 0 R /Count 2 >>",
+            "<< /Title (First) /Parent 4 0 R /Next 6 0 R /Dest [3 0 R /Fit] >>",
+            "<< /Title (Second) /Parent 4 0 R /Prev 5 0 R /Dest [3 0 R /Fit] >>",
+        ];
+        let mut body = String::from("%PDF-1.4\n");
+        let mut table = String::from("xref\n0 7\n0000000000 65535 f \n");
+        for (index, object) in objects.iter().enumerate() {
+            table.push_str(&format!("{:010} 00000 n \n", body.len()));
+            body.push_str(&format!("{} 0 obj\n{object}\nendobj\n", index + 1));
+        }
+        let document = |entry: &str, offset: usize| {
+            format!(
+                "{body}{table}trailer\n<< /Root 1 0 R /Size 7 {entry} >>\nstartxref\n{offset}\n%%EOF\n"
+            )
+        };
+        let bookmarked = document("", body.len());
+        check_static(bookmarked.as_bytes(), bookmarked.len()).unwrap();
         for (entry, offset) in [
-            ("/Prev 0", 9),
-            ("/Pr#65v 0", 9),
-            ("/XRefStm 0", 9),
-            ("/XRef#53tm 0", 9),
+            ("/Prev 0", body.len()),
+            ("/Pr#65v 0", body.len()),
+            ("/XRefStm 0", body.len()),
+            ("/XRef#53tm 0", body.len()),
             ("", 0),
-            ("/Encr#79pt 1 0 R", 9),
+            ("/Encr#79pt 1 0 R", body.len()),
         ] {
-            let pdf = format!("{header}{table}<< /Size 1 {entry} >>\nstartxref\n{offset}\n%%EOF\n");
+            let pdf = document(entry, offset);
             assert!(matches!(
-                load(pdf.as_bytes(), pdf.len()),
+                check_static(pdf.as_bytes(), pdf.len()),
                 Err(LoadError::Encrypted | LoadError::Unsupported)
             ));
         }

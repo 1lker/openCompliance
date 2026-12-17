@@ -1,6 +1,12 @@
 //! Keep the source page tree intact, including inherited page boxes and resources.
 use super::{AppError, invalid, pdf, unavailable};
-use lopdf::{Document, Object};
+use crate::{
+    pdf_guard,
+    pdf_process::{self, Unstampable},
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use lopdf::{Document, LoadOptions, Object};
+use serde::{Deserialize, Serialize};
 
 use open_compliance_core::limits::{SIGNATURE_PAGES, SIGNATURE_SOURCE_BYTES as MAX_SOURCE};
 
@@ -64,7 +70,15 @@ fn passive(obj: &Object, depth: usize) -> bool {
 }
 
 fn parse(bytes: &[u8]) -> Result<Document, AppError> {
-    let doc = crate::pdf_guard::load(bytes, MAX_SOURCE).map_err(|_| invalid())?;
+    pdf_guard::check_static(bytes, MAX_SOURCE).map_err(|_| invalid())?;
+    let options = LoadOptions {
+        strict: true,
+        ..LoadOptions::with_max_decompressed_size(MAX_SOURCE)
+    };
+    let doc = Document::load_mem_with_options(bytes, options).map_err(|_| invalid())?;
+    if doc.is_encrypted() || doc.was_encrypted() || doc.trailer.has(b"Encrypt") {
+        return Err(invalid());
+    }
     if doc.max_id > MAX_OBJECT_ID
         || doc.objects.len() > MAX_OBJECTS
         || !doc.objects.values().all(|obj| passive(obj, 0))
@@ -102,12 +116,8 @@ fn pages(doc: &Document) -> lopdf::Result<lopdf::ObjectId> {
     doc.catalog()?.get(b"Pages")?.as_reference()
 }
 
-pub(super) fn check_source(bytes: &[u8]) -> Result<(), AppError> {
-    parse(bytes).map(|_| ())
-}
-
-pub(super) fn validate(bytes: Vec<u8>) -> Result<Vec<u8>, AppError> {
-    let mut doc = parse(&bytes)?;
+fn validate(bytes: &[u8]) -> Result<Vec<u8>, AppError> {
+    let mut doc = parse(bytes)?;
     // Rewrite only reachable, parsed objects. Never expose arbitrary upload bytes to a viewer.
     doc.prune_objects();
     let mut frozen = Vec::new();
@@ -116,11 +126,9 @@ pub(super) fn validate(bytes: Vec<u8>) -> Result<Vec<u8>, AppError> {
     Ok(frozen)
 }
 
-pub(super) fn append(source: &[u8], certificate: pdf::Document) -> Result<Vec<u8>, AppError> {
+fn append(source: &[u8], certificate: &[u8]) -> Result<Vec<u8>, AppError> {
     let mut doc = parse(source)?;
-    let bytes =
-        pdf::render("Completion certificate", &[certificate], None).map_err(|_| unavailable())?;
-    let mut cert = Document::load_mem(&bytes).map_err(|_| unavailable())?;
+    let mut cert = parse(certificate)?;
     cert.renumber_objects_with(doc.max_id + 1);
     join(&mut doc, cert).map_err(|_| unavailable())
 }
@@ -140,4 +148,120 @@ fn join(doc: &mut Document, cert: Document) -> lopdf::Result<Vec<u8>> {
     let mut out = Vec::new();
     doc.save_to(&mut out)?;
     Ok(out)
+}
+
+pub const PDF_COMMAND: &str = "signature-pdf";
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+enum Job {
+    Prepare,
+    CheckSource,
+    Seal {
+        certificate: String,
+    },
+    Verify {
+        file_hash: String,
+        key_id: String,
+        public_key: Vec<u8>,
+        signature: Vec<u8>,
+    },
+}
+
+/// CLI entry only. The shared command installs limits before reading any input.
+pub fn pdf_command() -> i32 {
+    pdf_process::run_command(process)
+}
+
+fn process(pdf: &[u8], metadata: &str) -> Result<Vec<u8>, Unstampable> {
+    let job: Job = serde_json::from_str(metadata).map_err(|_| Unstampable::Unreadable)?;
+    let result = match job {
+        Job::Prepare => validate(pdf),
+        Job::CheckSource => parse(pdf).map(|_| pdf.to_vec()),
+        Job::Seal { certificate } => {
+            let cert = STANDARD
+                .decode(certificate)
+                .map_err(|_| Unstampable::Unreadable)?;
+            append(pdf, &cert)
+        }
+        Job::Verify {
+            file_hash,
+            key_id,
+            public_key,
+            signature,
+        } => super::seal::verify(pdf, &file_hash, &key_id, &public_key, &signature)
+            .map(|()| pdf.to_vec()),
+    }
+    .map_err(|_| Unstampable::Unreadable)?;
+    if result.len() > open_compliance_core::evidence_store::MAX_OBJECT_BYTES {
+        return Err(Unstampable::TooLarge);
+    }
+    Ok(result)
+}
+
+async fn run(job: Job, bytes: Vec<u8>) -> Result<Vec<u8>, Unstampable> {
+    let metadata = serde_json::to_string(&job).map_err(|_| Unstampable::Unreadable)?;
+    if metadata.len() > open_compliance_core::evidence_store::MAX_OBJECT_BYTES {
+        return Err(Unstampable::TooLarge);
+    }
+    let permit = pdf_process::reserve().await;
+    // Keep the slot through child exit, even if the request has gone away.
+    let result = tokio::spawn(async move {
+        let _slot = permit;
+        pdf_process::run(PDF_COMMAND, &metadata, &bytes).await
+    })
+    .await
+    .map_err(|_| Unstampable::Unreadable)??;
+    pdf_guard::check_header(
+        &result,
+        open_compliance_core::evidence_store::MAX_OBJECT_BYTES,
+    )?;
+    Ok(result)
+}
+
+pub(super) async fn prepare(bytes: Vec<u8>) -> Result<Vec<u8>, AppError> {
+    pdf_guard::check_static(&bytes, MAX_SOURCE).map_err(|_| invalid())?;
+    run(Job::Prepare, bytes).await.map_err(|error| match error {
+        Unstampable::InsufficientMemory => unavailable(),
+        _ => invalid(),
+    })
+}
+
+pub(super) async fn check_source(bytes: Vec<u8>) -> Result<Vec<u8>, AppError> {
+    pdf_guard::check_static(&bytes, MAX_SOURCE).map_err(|_| invalid())?;
+    run(Job::CheckSource, bytes)
+        .await
+        .map_err(|_| unavailable())
+}
+
+pub(super) async fn seal(source: Vec<u8>, certificate: pdf::Document) -> Result<Vec<u8>, AppError> {
+    pdf_guard::check_static(&source, MAX_SOURCE).map_err(|_| unavailable())?;
+    let certificate = tokio::task::spawn_blocking(move || {
+        pdf::render("Completion certificate", &[certificate], None)
+    })
+    .await
+    .map_err(|_| unavailable())?
+    .map_err(|_| unavailable())?;
+    run(
+        Job::Seal {
+            certificate: STANDARD.encode(certificate),
+        },
+        source,
+    )
+    .await
+    .map_err(|_| unavailable())
+}
+
+pub(super) async fn verify(bytes: Vec<u8>, seal: &super::Seal) -> Result<Vec<u8>, AppError> {
+    let job = Job::Verify {
+        file_hash: seal.file_hash.clone(),
+        key_id: seal.key_id.clone(),
+        public_key: seal.public_key.clone(),
+        signature: seal.signature.clone(),
+    };
+    let verified = run(job, bytes).await.map_err(|_| unavailable())?;
+    if open_compliance_core::canonical_json::sha256_hex(&verified) != seal.file_hash {
+        return Err(unavailable());
+    }
+    Ok(verified)
 }

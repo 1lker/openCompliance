@@ -1,5 +1,5 @@
-//! Strict loading of static PDFs with traditional cross-reference tables.
-use lopdf::{Document, LoadOptions};
+//! Byte-level preflight only. These checks do not limit parser memory, CPU or
+//! stack use. Full document processing belongs in the bounded PDF command.
 
 #[derive(Debug)]
 pub enum LoadError {
@@ -15,6 +15,9 @@ fn after_name<'a>(mut input: &'a [u8], name: &[u8]) -> Option<&'a [u8]> {
         let (&first, rest) = input.split_first()?;
         let byte = if first == b'#' {
             let (hex, tail) = rest.split_at_checked(2)?;
+            if !hex.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
             input = tail;
             u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?
         } else {
@@ -58,22 +61,98 @@ fn table_at(pdf: &[u8], value: &[u8]) -> bool {
         .is_some_and(whitespace)
 }
 
-fn check_tables(pdf: &[u8]) -> Result<(), LoadError> {
-    if !pdf.starts_with(b"%PDF-") || !pdf.trim_ascii_end().ends_with(b"%%EOF") {
+/// Cheap common check for both traditional and modern PDFs.
+pub fn check_header(pdf: &[u8], limit: usize) -> Result<(), LoadError> {
+    if pdf.len() > limit {
+        return Err(LoadError::TooLarge);
+    }
+    if !pdf.starts_with(b"%PDF-") {
         return Err(LoadError::Unsupported);
     }
-    // Check all named pointers, including those in earlier trailers. This is
-    // conservative even for unreachable objects and never follows a cycle.
+    Ok(())
+}
+
+fn skip_layout(mut bytes: &[u8]) -> &[u8] {
+    loop {
+        bytes = skip_space(bytes);
+        if !bytes.starts_with(b"%") {
+            return bytes;
+        }
+        let end = bytes
+            .iter()
+            .position(|b| matches!(b, b'\n' | b'\r'))
+            .unwrap_or(bytes.len());
+        bytes = &bytes[end..];
+    }
+}
+
+// Read just the top-level names of the dictionary following a trailer keyword.
+// A /Prev elsewhere (in particular in an outline) is not a table pointer.
+fn trailer<'a>(pdf: &[u8], mut rest: &'a [u8]) -> Result<&'a [u8], LoadError> {
+    let Some(start) = skip_layout(rest).strip_prefix(b"<<") else {
+        return Ok(rest);
+    };
+    rest = start;
+    let mut depth = 1usize;
+    let mut string = 0usize;
+    while let Some((&byte, tail)) = rest.split_first() {
+        let current = rest;
+        rest = tail;
+        if string != 0 {
+            match byte {
+                b'\\' => rest = rest.get(1..).ok_or(LoadError::Unsupported)?,
+                b'(' => string += 1,
+                b')' => string -= 1,
+                _ => {}
+            }
+            continue;
+        }
+        match byte {
+            b'(' => string = 1,
+            b'%' => rest = skip_layout(current),
+            b'<' if rest.starts_with(b"<") => {
+                depth += 1;
+                rest = &rest[1..];
+            }
+            b'<' => {
+                let end = rest
+                    .iter()
+                    .position(|b| *b == b'>')
+                    .ok_or(LoadError::Unsupported)?;
+                rest = &rest[end + 1..];
+            }
+            b'>' if rest.starts_with(b">") => {
+                rest = &rest[1..];
+                depth -= 1;
+                if depth == 0 {
+                    return Ok(rest);
+                }
+            }
+            b'/' if depth == 1 => {
+                if let Some(offset) =
+                    after_name(rest, b"Prev").or_else(|| after_name(rest, b"XRefStm"))
+                    && !table_at(pdf, skip_layout(offset))
+                {
+                    return Err(LoadError::Unsupported);
+                }
+            }
+            _ => {}
+        }
+    }
+    Err(LoadError::Unsupported)
+}
+
+/// Static PDFs use a traditional table in each revision.
+pub fn check_static(pdf: &[u8], limit: usize) -> Result<(), LoadError> {
+    check_header(pdf, limit)?;
+    if !pdf.trim_ascii_end().ends_with(b"%%EOF") {
+        return Err(LoadError::Unsupported);
+    }
     for name in pdf.split(|b| *b == b'/').skip(1) {
         if after_name(name, b"Encrypt").is_some() {
             return Err(LoadError::Encrypted);
         }
         if after_name(name, b"ObjStm").is_some() {
-            return Err(LoadError::Unsupported);
-        }
-        if let Some(offset) = after_name(name, b"Prev").or_else(|| after_name(name, b"XRefStm"))
-            && !table_at(pdf, offset)
-        {
             return Err(LoadError::Unsupported);
         }
     }
@@ -85,28 +164,14 @@ fn check_tables(pdf: &[u8]) -> Result<(), LoadError> {
     if !table_at(pdf, &pdf[marker + START.len()..]) {
         return Err(LoadError::Unsupported);
     }
-    Ok(())
-}
-
-/// Check the file before the reader resolves any indirect objects. Strict mode
-/// keeps the reader on the same offsets, without nearby-offset recovery.
-pub fn load(pdf: &[u8], limit: usize) -> Result<Document, LoadError> {
-    if pdf.len() > limit {
-        return Err(LoadError::TooLarge);
-    }
-    check_tables(pdf)?;
-    let options = LoadOptions {
-        strict: true,
-        ..LoadOptions::with_max_decompressed_size(limit)
-    };
-    let doc = Document::load_mem_with_options(pdf, options).map_err(|error| match error {
-        lopdf::Error::Decompress(lopdf::DecompressError::MemoryLimitExceeded { .. }) => {
-            LoadError::TooLarge
+    const TRAILER: &[u8] = b"trailer";
+    let mut rest = pdf;
+    while let Some(index) = rest.windows(TRAILER.len()).position(|w| w == TRAILER) {
+        let boundary = index == 0 || whitespace(&rest[index - 1]);
+        rest = &rest[index + TRAILER.len()..];
+        if boundary {
+            rest = trailer(pdf, rest)?;
         }
-        _ => LoadError::Unsupported,
-    })?;
-    if doc.is_encrypted() || doc.was_encrypted() || doc.trailer.has(b"Encrypt") {
-        return Err(LoadError::Encrypted);
     }
-    Ok(doc)
+    Ok(())
 }

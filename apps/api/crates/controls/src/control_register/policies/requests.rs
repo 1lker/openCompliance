@@ -1,6 +1,7 @@
 //! Multi-party signatures on a frozen published revision or uploaded agreement.
 mod files;
 mod seal;
+pub use files::{PDF_COMMAND, pdf_command};
 
 use axum::{
     Extension, Json,
@@ -207,17 +208,8 @@ pub async fn create(
         {
             return Err(invalid());
         }
-        // Keep concurrent agreement parsing bounded even if the caller disconnects.
-        static UPLOAD_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
-        let slot = UPLOAD_SLOT.acquire().await.map_err(|_| unavailable())?;
-        Some(
-            tokio::task::spawn_blocking(move || {
-                let _slot = slot;
-                files::validate(STANDARD.decode(data).map_err(|_| invalid())?)
-            })
-            .await
-            .map_err(|_| invalid())??,
-        )
+        let bytes = STANDARD.decode(data).map_err(|_| invalid())?;
+        Some(files::prepare(bytes).await?)
     } else {
         None
     };
@@ -241,13 +233,12 @@ pub async fn create(
             }
             let owner = summary(&mut tx, &m, id).await?.owner;
             let document = pdf::revision_document(&owner, &saved);
-            let bytes = tokio::task::spawn_blocking(move || {
-                let bytes = pdf::render("Policy", &[document], None).map_err(|_| unavailable())?;
-                files::check_source(&bytes)?;
-                Ok::<_, AppError>(bytes)
-            })
-            .await
-            .map_err(|_| unavailable())??;
+            let bytes =
+                tokio::task::spawn_blocking(move || pdf::render("Policy", &[document], None))
+                    .await
+                    .map_err(|_| unavailable())?
+                    .map_err(|_| unavailable())?;
+            let bytes = files::check_source(bytes).await?;
             (Some(id), saved.title, bytes)
         }
         (None, None, Some(title), Some(bytes)) => (None, title.trim().to_owned(), bytes),
@@ -448,9 +439,9 @@ async fn finish(
         .read(&doc.source_hash)
         .await
         .map_err(|_| unavailable())?;
-    let bytes = tokio::task::spawn_blocking(move || files::append(&source, certificate))
-        .await
-        .map_err(|_| unavailable())??;
+    // Only the public document and completion certificate enter the PDF worker.
+    // The signing key remains with the server that commits the sealed digest.
+    let bytes = files::seal(source, certificate).await?;
     let pair = seal::key(&mut tx, &m.workspace_id, secret).await?;
     let public = pair.public_key().as_ref();
     let signature = pair.sign(&Sha256::digest(&bytes));
@@ -517,7 +508,7 @@ pub async fn download(
                 .read(&s.file_hash)
                 .await
                 .map_err(|_| unavailable())?;
-            seal::verify(&bytes, &s.file_hash, &s.key_id, &s.public_key, &s.signature)?;
+            let bytes = files::verify(bytes, &s).await?;
             if file == "signed" {
                 attachment::response("application/pdf", "signed.pdf", bytes)
             } else {
