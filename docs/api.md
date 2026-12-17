@@ -1,6 +1,6 @@
 # API tokens
 
-Use the [oc command-line client](cli.md) to read records, submit evidence, run connector checks and export signed audit handoffs. Its four additional scopes require a newly issued token.
+Use the [oc command-line client](cli.md) to read and create records, submit evidence, run connector checks and export signed audit handoffs.
 
 A script or internal tool reads the workspace through the versioned API under `/api/v1` with an API token instead of a session. A member with workspace administration creates tokens under **API tokens**: each has a name, one or more scopes and a required expiry date, and is listed with when it was last used until it is revoked. Settings shows a new value once. The server stores its public start and a keyed SHA-256 digest of the secret, plus a random salt for retryable rotations. Send it as a bearer token:
 
@@ -56,6 +56,21 @@ curl -X PUT "$BASE_URL/api/v1/frameworks/aicpa-soc2" \
 ```
 
 The receipt is `{"id":"aicpa-soc2","enabled":true}`. SOC 2 appears once. Enabling includes Security and keeps optional categories already selected on Frameworks. Send `{"enabled":false}` with a new key to turn off the whole framework. Retry the same request with the original key within 30 days to recover its receipt without changing the selection again. Reusing a key for a different request returns `409`. Unknown and unavailable IDs return the same `404`. Activity identifies the framework and the token or service account on each change. An unchanged selection keeps its receipt without adding a change to Activity.
+
+## Record commands with oc
+
+Set `OPEN_COMPLIANCE_URL` to your server origin and supply `OPEN_COMPLIANCE_API_TOKEN` from a secret store. The [CLI guide](cli.md#create-a-record) has sample JSON bodies. The examples below use synthetic IDs and files. Add `--json` before the command for compact API output.
+
+| Record | List | Show | Create |
+| --- | --- | --- | --- |
+| Controls | `oc list controls --limit 10` | `oc show controls 42` | `oc create controls control.json --idempotency-key access-1` |
+| Risks | `oc list risks --all` | `oc show risks 17` | `oc create risks risk.json --idempotency-key restore-1` |
+| Policies | `oc list policies --after 35` | `oc show policies 31` | `oc create policies policy.json --idempotency-key backup-1` |
+| Vendors | `oc list vendors` | `oc show vendors 8` | `oc create vendors vendor.json --idempotency-key hosting-1` |
+| Tasks | — | — | `oc create tasks task.json --idempotency-key accounts-1` |
+| Manual evidence | — | — | `oc create evidence review.json` |
+
+List and show use `read_records` on `GET /api/v1/records?kind=controls`, adding `&id=42` for a single control. Pass `nextBefore` as `--after` to continue these registers. Manual evidence uses `create_evidence` on `POST /api/v1/evidence` and a stable `requestId` in the body. For files use `oc upload controls 42 review.pdf 2026-12-01 Review review-42 internal` or `oc upload evidence-requests 9 review.pdf 2026-12-01 Review request-9 internal 2026-12-01 2026-12-31`. Neither upload creates a request.
 
 ## Create and update records
 
