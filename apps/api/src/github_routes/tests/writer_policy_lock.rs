@@ -64,11 +64,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-<<<<<<< HEAD
-fn writers() -> [Writer; 233] {
-=======
-fn writers() -> [Writer; 234] {
->>>>>>> refs/pr/main
+fn writers() -> [Writer; 235] {
     [
         Writer {
             name: "decline a visitor questionnaire",
