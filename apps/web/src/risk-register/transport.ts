@@ -719,6 +719,25 @@ export async function readRisk(access: WorkspaceAccess, riskId: string, signal: 
   return latest;
 }
 
+export async function listRiskVendorFindings(
+  access: WorkspaceAccess,
+  riskId: string,
+  signal: AbortSignal,
+): Promise<components["schemas"]["RiskVendorFinding"][]> {
+  if (!isProgramRecordId(riskId)) throw new ControlScopeError();
+  const { payload, status } = await requestControlResponse(`${riskPath(riskId)}/vendor-findings`, access, { signal });
+  if (status !== 200 || !Array.isArray(payload.findings)) throw new ControlScopeError();
+  return payload.findings.map((finding: unknown) => {
+    if (!isRecord(finding)) throw new ControlScopeError();
+    const { id, title, vendorId, vendorName, reviewId, reviewedOn } = finding;
+    if (!isProgramRecordId(id) || !isProgramRecordId(vendorId) || !isProgramRecordId(reviewId)
+      || !isTrimmedText(title, TITLE_MAX) || !isTrimmedText(vendorName, TITLE_MAX) || !isControlDate(reviewedOn)) {
+      throw new ControlScopeError();
+    }
+    return { id, title, vendorId, vendorName, reviewId, reviewedOn };
+  });
+}
+
 function revisionsPath(id: string) {
   return `${risksPath}/${encodeURIComponent(id)}/revisions`;
 }
