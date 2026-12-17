@@ -43,7 +43,52 @@ em conformidade, certificada ou pronta para uma auditoria.
 | statement of applicability | declaração de aplicabilidade |
 | readiness | preparação |
 | policy | política |
-| acknowledgement roster | lista de confirmações de leitura |
+| acknowledgement (policy) | ciência |
+| acknowledge a policy | confirmar ciência de uma política |
+| acknowledged | ciência confirmada |
+| acknowledgement roster | lista de ciência |
+| roster | lista |
+| people roster | lista de pessoas |
+| HR roster | lista do RH |
+| offboarding | desligamento |
+| training tool records | registros da ferramenta de treinamento |
+| training completion | conclusão de treinamento |
+| proof | comprovante |
+| work email | e-mail profissional |
+| completed / not completed | concluído / não concluído |
+| past due | em atraso |
+| cancelled / unknown | cancelado / desconhecido |
+| in progress | em andamento |
+| missing | ausente |
+| expired | expirado (com data, “expirou em”) |
+| not checked / unverified | sem verificação / não verificado |
+| read-only | somente leitura |
+| passed / failed | passou / falhou |
+| passed (count) | passaram |
+| passing run | execução bem-sucedida |
+| insufficient evidence | evidência insuficiente |
+| override (setting) | substituição |
+| due date override | alteração do prazo |
+| legal hold | retenção legal |
+| background screening | verificação de antecedentes |
+| review due (status) | análise pendente |
+| objection | oposição |
+| automated decision review | análise de decisão automatizada |
+| open (action / status) | abrir / em aberto |
+| done (action / status) | concluir / concluído |
+| archive | arquivar |
+| revoke | revogar |
+| cancel | cancelar |
+| close | fechar (janela), encerrar (registro) |
+| delete | excluir |
+| remove | remover |
+| withdraw | retirar |
+| dismiss | descartar |
+| reject | rejeitar |
+| decline | recusar |
+| restore | restaurar |
+| reopen | reabrir |
+| expire | expirar |
 | public breach notices | Avisos públicos de vazamento de dados |
 | audit | auditoria |
 | auditor | auditor |
