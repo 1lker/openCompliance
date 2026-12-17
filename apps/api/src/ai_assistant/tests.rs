@@ -343,6 +343,474 @@ async fn an_assistant_reads_what_its_member_reads_and_every_call_is_recorded() {
             .all(|(member, _)| member == "participant")
     );
 
+    // Each new read must still go through the browser guard. Participants can read
+    // changes and testers can read findings, so use the opposite role in those rows.
+    let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
+    let (_, testers) = token(&app, &tester, "tester").await;
+    let (_, admins) = token(&app, &admin, "admin").await;
+    let other = access::random_token().unwrap();
+    let outsider = sign_in(
+        &pool,
+        &app,
+        &other,
+        "outsider",
+        Role::Operator,
+        &[Preset::Administrator, Preset::ComplianceManager],
+    )
+    .await;
+    assert_eq!(turn(&app, &outsider, true).await.status, StatusCode::OK);
+    let (_, outsiders) = token(&app, &outsider, "other").await;
+    let mut failures = Vec::new();
+    for (name, args, denied, allowed) in [
+        ("list_assets", json!({}), &participants, &managers),
+        (
+            "get_asset",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_changes", json!({}), &testers, &managers),
+        (
+            "get_change",
+            json!({"id": "987654321"}),
+            &testers,
+            &managers,
+        ),
+        ("list_findings", json!({}), &participants, &managers),
+        (
+            "get_finding",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_internal_audits", json!({}), &participants, &managers),
+        (
+            "get_internal_audit",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_management_reviews",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_management_review",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_processing_activities",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_processing_activity",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_data_subject_requests",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_data_subject_request",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_questionnaires", json!({}), &participants, &managers),
+        (
+            "get_questionnaire",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_remediations", json!({}), &participants, &managers),
+        (
+            "get_remediation",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_offboardings", json!({}), &participants, &managers),
+        (
+            "get_offboarding",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_scope_entries", json!({}), &participants, &managers),
+        (
+            "get_scope_entry",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_applicability_statements",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_applicability_statement",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_risk_snapshots", json!({}), &participants, &managers),
+        (
+            "get_risk_snapshot",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_hipaa_assessments",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_hipaa_assessment",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_soa_versions", json!({}), &participants, &managers),
+        (
+            "get_soa_version",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_restore_drills", json!({}), &participants, &admins),
+        (
+            "get_restore_drill",
+            json!({"id": "987654321"}),
+            &participants,
+            &admins,
+        ),
+        ("list_custom_rules", json!({}), &participants, &managers),
+        (
+            "get_custom_rule",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_prowler_scans", json!({}), &participants, &managers),
+        (
+            "get_prowler_scan",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_audit_request_lists",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_audit_request_list",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_trainings", json!({}), &participants, &managers),
+        (
+            "get_training",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_evidence_document",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_people", json!({}), &participants, &managers),
+        (
+            "get_person",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_devices", json!({}), &participants, &managers),
+        (
+            "get_device",
+            json!({"id": "987654321", "provider": "intune"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_incident_follow_ups",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_incident_follow_up",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_questionnaire_answers",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_questionnaire_answer",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_trust_center_documents",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_trust_center_document",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_trust_center_updates",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_trust_center_update",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_trust_center_access_requests",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_trust_center_access_request",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_security_objectives",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_security_objective",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_responsibilities", json!({}), &participants, &managers),
+        (
+            "get_responsibility",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_legal_holds", json!({}), &participants, &managers),
+        (
+            "get_legal_hold",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_change_systems", json!({}), &testers, &managers),
+        (
+            "get_change_system",
+            json!({"id": "987654321"}),
+            &testers,
+            &managers,
+        ),
+        ("list_policy_groups", json!({}), &participants, &managers),
+        (
+            "get_policy_group",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_custom_roles", json!({}), &participants, &admins),
+        (
+            "get_custom_role",
+            json!({"id": "987654321"}),
+            &participants,
+            &admins,
+        ),
+        (
+            "list_offboarding_systems",
+            json!({}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_offboarding_system",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_exceptions", json!({}), &participants, &managers),
+        (
+            "get_exception",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_obligations", json!({}), &participants, &managers),
+        (
+            "get_obligation",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        ("list_ai_systems", json!({}), &participants, &managers),
+        (
+            "get_ai_system",
+            json!({"id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_isms_records",
+            json!({"kind": "context"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_isms_record",
+            json!({"id": "987654321", "kind": "context"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_audit_requests",
+            json!({"audit_id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_audit_request",
+            json!({"audit_id": "987654321", "id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_audit_populations",
+            json!({"audit_id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_audit_population",
+            json!({"audit_id": "987654321", "id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_audit_follow_ups",
+            json!({"audit_id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_audit_follow_up",
+            json!({"audit_id": "987654321", "id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_dpias",
+            json!({"activity_id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_dpia",
+            json!({"activity_id": "987654321", "id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_dpia_screenings",
+            json!({"activity_id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_dpia_screening",
+            json!({"activity_id": "987654321", "id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_transfer_assessments",
+            json!({"vendor_id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_transfer_assessment",
+            json!({"vendor_id": "987654321", "id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "list_risk_treatment_items",
+            json!({"risk_id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+        (
+            "get_risk_treatment_item",
+            json!({"risk_id": "987654321", "id": "987654321"}),
+            &participants,
+            &managers,
+        ),
+    ] {
+        let (failed, text) = call(&app, denied, name, args.clone()).await;
+        if !failed || !text.contains("role") || !text.contains("Nothing was read") {
+            failures.push(format!("{name} wrong role: {text}"));
+        }
+        let scoped = args
+            .as_object()
+            .unwrap()
+            .keys()
+            .any(|key| key.ends_with("id"));
+        let (failed, text) = call(&app, allowed, name, args.clone()).await;
+        let (foreign_failed, foreign) = call(&app, &outsiders, name, args).await;
+        if scoped {
+            if !failed || !text.starts_with("Not found") || !foreign_failed || text != foreign {
+                failures.push(format!("{name} missing or foreign: {text} / {foreign}"));
+            }
+        } else if failed || foreign_failed || text.contains(&other) || foreign.contains(&workspace)
+        {
+            failures.push(format!("{name} workspace scope: {text} / {foreign}"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+
     // A member revokes only their own token; a revoked token is refused.
     let path = format!("{TOKENS}/{participant_token}/revoke");
     let foreign = send(
