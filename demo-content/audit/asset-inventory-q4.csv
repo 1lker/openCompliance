@@ -1,0 +1,9 @@
+Status: Synthetic example
+Snapshot: 2026-12-17
+asset_id,asset,purpose,owner,location_or_service,reviewed_on,follow_up
+AST-26-01,Repository,Source and change review,ilker,GitHub,2026-10-06,Review access quarterly
+AST-26-02,Package registry,Published release images,ilker,GitHub package registry,2026-10-06,SEC-26-014 registry membership export missing
+AST-26-03,Public example,Synthetic product demonstration,ilker,Oracle Cloud Infrastructure,2026-10-06,Separate from maintainer workspace
+AST-26-04,Example database,Example records,ilker,Public example,2026-09-22,REST-26-03 restored
+AST-26-05,Evidence volume,Synthetic uploaded files,ilker,Public example,2026-09-22,OPS-26-008 copy step open
+Synthetic example
