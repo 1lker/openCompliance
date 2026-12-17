@@ -74313,6 +74313,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid grant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "A current session is required",
             "content": {
@@ -74324,7 +74334,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Origin or role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -74335,6 +74345,16 @@
           },
           "404": {
             "description": "Account or grant not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revocation unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -74385,7 +74405,7 @@
             }
           },
           "403": {
-            "description": "The route does not admit the member's role",
+            "description": "Origin or role refused; or the route does not admit the member's role",
             "content": {
               "application/json": {
                 "schema": {
@@ -74396,6 +74416,16 @@
           },
           "404": {
             "description": "Account not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Revocation unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -79202,7 +79232,7 @@
             }
           },
           "400": {
-            "description": "Invalid expiry",
+            "description": "Invalid expiry or request ID",
             "content": {
               "application/json": {
                 "schema": {
@@ -79231,6 +79261,16 @@
               }
             }
           },
+          "404": {
+            "description": "Unavailable in demo mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
           "422": {
             "description": "Expiry exceeds deployment limit",
             "content": {
@@ -79243,6 +79283,16 @@
           },
           "429": {
             "description": "Token rate limit exceeded; or the token made more requests this minute than the server allows; retry-after says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Token rotation unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -91129,7 +91179,8 @@
           },
           "createdAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Original issue time, preserved when a service account rotates."
           },
           "createdBy": {
             "$ref": "#/components/schemas/PersonRef"
@@ -91159,6 +91210,13 @@
           },
           "id": {
             "type": "string"
+          },
+          "lastRotatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "lastUsedAt": {
             "type": [
@@ -172749,6 +172807,13 @@
           "expiresOn": {
             "type": "string",
             "format": "date"
+          },
+          "requestId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Optional random UUID v4 or 32 lowercase hex digits. Reuse with the\noriginal bearer and expiry within five minutes to recover a lost response."
           }
         },
         "additionalProperties": false

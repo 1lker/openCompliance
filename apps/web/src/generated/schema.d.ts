@@ -14116,7 +14116,10 @@ export interface components {
              *     without it.
              */
             controls: components["schemas"]["ApiTokenControl"][];
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Original issue time, preserved when a service account rotates.
+             */
             createdAt: string;
             createdBy: components["schemas"]["PersonRef"];
             /**
@@ -14137,6 +14140,8 @@ export interface components {
             /** @description The start of the token's value, which may be shown: `oct_` and its public part. */
             hint: string;
             id: string;
+            /** Format: date-time */
+            lastRotatedAt?: string | null;
             /**
              * Format: date-time
              * @description The latest request the token proved itself on while it was current; null before the first.
@@ -37262,6 +37267,11 @@ export interface components {
         RotateServiceToken: {
             /** Format: date */
             expiresOn: string;
+            /**
+             * @description Optional random UUID v4 or 32 lowercase hex digits. Reuse with the
+             *     original bearer and expiry within five minutes to recover a lost response.
+             */
+            requestId?: string | null;
         };
         RotatedNotificationDestinationSecret: {
             access: components["schemas"]["Member"];
@@ -101963,6 +101973,15 @@ export interface operations {
                     "application/json": components["schemas"]["RevokedApiToken"];
                 };
             };
+            /** @description Invalid grant */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description A current session is required */
             401: {
                 headers: {
@@ -101972,7 +101991,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Origin or role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -101983,6 +102002,15 @@ export interface operations {
             };
             /** @description Account or grant not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revocation unavailable */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -102021,7 +102049,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description The route does not admit the member's role */
+            /** @description Origin or role refused; or the route does not admit the member's role */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -102032,6 +102060,15 @@ export interface operations {
             };
             /** @description Account not found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Revocation unavailable */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -106195,7 +106232,7 @@ export interface operations {
                     "application/json": components["schemas"]["ServiceCredential"];
                 };
             };
-            /** @description Invalid expiry */
+            /** @description Invalid expiry or request ID */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -106222,6 +106259,15 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
+            /** @description Unavailable in demo mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
             /** @description Expiry exceeds deployment limit */
             422: {
                 headers: {
@@ -106233,6 +106279,15 @@ export interface operations {
             };
             /** @description Token rate limit exceeded; or the token made more requests this minute than the server allows; retry-after says when to try again */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Token rotation unavailable */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
