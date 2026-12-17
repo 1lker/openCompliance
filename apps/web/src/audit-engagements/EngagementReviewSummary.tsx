@@ -1,8 +1,7 @@
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
-import { Text } from "@astryxdesign/core/Text";
-import { InlineFacts, InlineRow, TightStack } from "../ui/layout";
-import { StackedBar, type HomeSwatch } from "../ui/layout/HomeCards";
+import { ContentStack, InlineFacts } from "../ui/layout";
+import { StackedBar, StatLegend, type HomeSwatch } from "../ui/layout/HomeCards";
 import { Region } from "../ui/Region";
 import type { ReviewKindSummary, ReviewSummary } from "./types";
 
@@ -31,20 +30,13 @@ export function EngagementReviewSummary({ summary }: { summary: ReviewSummary })
   ];
   return (
     <Region title={auditT("reviewSummary")} headingId="engagement-review-summary-heading" level={2}>
-      <TightStack>
+      <ContentStack>
         <StackedBar parts={parts.map(({ key, count, swatch }) => ({ key, count, swatch }))} />
-        <InlineRow role="group" aria-label={auditT("reviewSummary")}>
-          {parts.map((part) => (
-            <span key={part.key} className="oc-home-stat-line">
-              <span className="oc-home-swatch" data-swatch={part.swatch} aria-hidden />
-              <Text hasTabularNumbers>{part.label} {inlineCount(part.count)}</Text>
-            </span>
-          ))}
-        </InlineRow>
+        <StatLegend label={auditT("reviewSummary")} items={parts} />
         {byKind.length > 0 && (
           <InlineFacts items={byKind.map(formatKindSummary)} />
         )}
-      </TightStack>
+      </ContentStack>
     </Region>
   );
 }

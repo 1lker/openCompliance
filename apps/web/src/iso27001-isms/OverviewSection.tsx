@@ -8,6 +8,7 @@ import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
   Actions,
+  BreakdownTile,
   EmptyState,
   InlineFact,
   InlineFacts,
@@ -31,18 +32,10 @@ function TileLabel({ children }: { children: string }) {
   return <Text type="supporting" color="secondary">{children}</Text>;
 }
 
-/** The requirements of one part of the standard met, as a bar of the applicable ones. */
-function SubsetTile({ label, summary }: { label: string; summary: RequirementSubsetSummary }) {
-  const { t } = useTranslation("incidents-actions-registers");
+/** One part of the standard as a meter inside the readiness tile: its requirements met, of the applicable ones. */
+function subsetPart(key: string, name: string, summary: RequirementSubsetSummary, barLabel: string, figure: string) {
   const applicable = summary.total - summary.notApplicable;
-  return (
-    <StatTile
-      label={<TileLabel>{label}</TileLabel>}
-      value={`${applicable > 0 ? Math.round((summary.met / applicable) * 100) : 0}%`}
-      unit={t("ofMet", { met: formatCount(summary.met), applicable: formatCount(applicable) })}
-      progress={{ label: t("met", { label }), value: summary.met, max: Math.max(applicable, 1), isLabelHidden: true }}
-    />
-  );
+  return { key, name, figure, progress: { label: barLabel, value: summary.met, max: Math.max(applicable, 1) } };
 }
 
 export default function OverviewSection({
@@ -66,11 +59,16 @@ export default function OverviewSection({
       value={<Text color="secondary">{readinessFigure ? t("noRequirementApplies") : t("packNotActive")}</Text>}
     />
   ) : (
-    <StatTile
+    <BreakdownTile
       label={readinessLabel}
       value={`${readinessFigure.percent}%`}
       unit={t("ofMet", { met: formatCount(readinessFigure.met), applicable: formatCount(readinessFigure.applicable) })}
-      progress={{ label: t("readiness"), value: readinessFigure.met, max: Math.max(readinessFigure.applicable, 1), isLabelHidden: true }}
+      progress={{ label: t("readiness"), value: readinessFigure.met, max: Math.max(readinessFigure.applicable, 1) }}
+      parts={activeReadiness ? [activeReadiness.clausesSummary, activeReadiness.annexASummary].map((summary, index) => {
+        const name = index === 0 ? t("clauses410") : t("annexA");
+        const applicable = summary.total - summary.notApplicable;
+        return subsetPart(index === 0 ? "clauses" : "annex", name, summary, t("met", { label: name }), t("ofMet", { met: formatCount(summary.met), applicable: formatCount(applicable) }));
+      }) : []}
     />
   );
 
@@ -174,8 +172,6 @@ export default function OverviewSection({
     <>
       <TileGrid maxColumns={packActivated ? 3 : 2} aria-label={t("iso27001ISMSSummary")}>
         {readinessTile}
-        {activeReadiness && <SubsetTile label={t("clauses410")} summary={activeReadiness.clausesSummary} />}
-        {activeReadiness && <SubsetTile label={t("annexA")} summary={activeReadiness.annexASummary} />}
         {soaTile}
         <StatTile
           label={<TileLabel>{t("riskSnapshots")}</TileLabel>}

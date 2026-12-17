@@ -2501,6 +2501,49 @@ a:has(.oc-break-at-separators) {
   padding-block: var(--spacing-0-5);
 }
 
+/* BreakdownTile: the parts of the tile's share, under a hairline; side by side from 40rem, stacked on a phone. */
+.oc-breakdown-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--spacing-4) var(--spacing-8);
+  margin-block-start: var(--spacing-2);
+  padding-block-start: var(--spacing-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-breakdown-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1-5);
+  min-inline-size: 0;
+}
+
+.oc-breakdown-part-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+}
+
+.oc-breakdown-part-name {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.oc-breakdown-part-figure {
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Two tiles to a row on a phone: an odd last stat tile takes the whole row instead of sitting beside an empty cell. */
+@media (width < 40rem) {
+  .oc-tile-grid:not(:has(> :not(.oc-stat-tile, .oc-wide-tile))) > .oc-stat-tile:nth-child(odd of .oc-stat-tile):nth-last-child(1 of .oc-stat-tile) {
+    grid-column: 1 / -1;
+  }
+}
+
 /* WideTile: one tile across every column of its TileGrid, its label, value and facts on one wrapping line. */
 .oc-wide-tile {
   grid-column: 1 / -1;
