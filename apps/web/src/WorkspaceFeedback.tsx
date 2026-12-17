@@ -13,6 +13,9 @@ import {
   type RegisterToolbarSkeleton,
   type SettingsSkeletonLayout,
 } from "./ui/states/PageSkeleton";
+import { useOptionalWorkspaceRoute } from "./routes/workspaceRouteContext";
+import { MANAGE_INCIDENTS_REQUIRES, meets } from "./workspace-session/capabilities";
+import { signedInHint } from "./workspace-session/sessionHint";
 import type { WorkspaceView } from "./workspace-session/types";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -123,8 +126,11 @@ type SkeletonLayout = {
   settings?: SettingsSkeletonLayout;
   /** Its records open with a summary line (a control's objective, an incident's summary). */
   recordSummary?: boolean;
-  /** The header actions its screen adds itself once loaded, in order; the shell's own actions need no placeholder. */
-  headerActions?: readonly HeaderActionSkeleton[];
+  /**
+   * The header actions its screen adds itself once loaded, in order; the shell's own actions need no placeholder.
+   * `manager` holds what a member who manages the programme gets, `everyone` what any other member gets (nothing when absent).
+   */
+  headerActions?: { manager: readonly HeaderActionSkeleton[]; everyone?: readonly HeaderActionSkeleton[] };
 };
 
 /** Each view's companion skeleton: its page type, and the filter row and rows its loaded page draws (DESIGN.md 4.5). */
@@ -142,19 +148,19 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   responsibilities: { kind: "register", toolbar: "none" },
   "program-profile": { kind: "settings", settings: "steps" },
   governance: { kind: "register" },
-  "risk-register": { kind: "register", filters: 4, headerActions: ["secondary", "icon", "primary"] },
+  "risk-register": { kind: "register", filters: 4, headerActions: { manager: ["secondary", "icon", "primary"] } },
   people: { kind: "register", toolbar: "tabs" },
-  incidents: { kind: "register", recordSummary: true, headerActions: ["icon", "primary"] },
+  incidents: { kind: "register", recordSummary: true, headerActions: { manager: ["icon", "primary"] } },
   vendors: { kind: "register" },
   changes: { kind: "register", toolbar: "filters" },
   "applicability-statements": { kind: "register" },
-  policies: { kind: "register", headerActions: ["secondary", "icon", "primary"] },
+  policies: { kind: "register", headerActions: { manager: ["secondary", "icon", "primary"], everyone: ["icon"] } },
   "assigned-policies": { kind: "register" },
   members: { kind: "register", toolbar: "filters", filters: 0 },
   scim: { kind: "register", rows: 3, toolbar: "none" },
   "api-tokens": { kind: "register", rows: 3, toolbar: "none" },
   "ai-assistants": { kind: "register", rows: 2, toolbar: "none" },
-  "my-work": { kind: "register", headerActions: ["primary"] },
+  "my-work": { kind: "register", headerActions: { manager: ["primary"] } },
   inbox: { kind: "register", toolbar: "none" },
   activity: { kind: "register", filters: 2, toolbar: "filters" },
   github: { kind: "connection" },
@@ -241,9 +247,15 @@ export function CheckDetailPending() {
  * view (`/controls/12`), which loads as a record page, not as the list it belongs to.
  */
 export function WorkspacePending({ view, record = false }: { view?: WorkspaceView; record?: boolean }) {
+  const access = useOptionalWorkspaceRoute()?.access;
   if (!view) return <PageSkeleton kind="record" label={t("loading.loadingPage")} />;
   const { kind, rows, toolbar, filters, overview, settings, recordSummary = false, headerActions } = skeletonKind[view];
   if (record) return <PageSkeleton kind="record" label={labels[view]} hasSummary={recordSummary} />;
+  // The placeholders follow the screen's own rule (`manageRisks`, `managePolicies`, `MANAGE_INCIDENTS_REQUIRES`, My work's
+  // team queue all need programme management), so a member who gets no button sees no placeholder for one. Before the
+  // session is known, the first paint goes by the role this browser signed in with last time.
+  const manager = access ? meets(access, MANAGE_INCIDENTS_REQUIRES) : signedInHint() === "operator";
+  const pendingActions = manager ? headerActions?.manager : headerActions?.everyone;
   return (
     <PageSkeleton
       kind={kind}
@@ -253,7 +265,7 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
       filters={filters}
       overview={overview}
       settings={settings}
-      headerActions={headerActions}
+      headerActions={pendingActions}
     />
   );
 }
