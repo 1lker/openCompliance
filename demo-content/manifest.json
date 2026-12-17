@@ -541,6 +541,206 @@
       "classification": "internal",
       "ownerRole": "operator",
       "kind": "deck"
+    },
+    {
+      "key": "internal-audit-plan",
+      "title": "Annual change and access internal audit plan",
+      "source": "audit/internal-audit-plan.md",
+      "output": "internal-audit-plan.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "internal-audit-report",
+      "title": "Annual change and access internal audit report",
+      "source": "audit/internal-audit-report.md",
+      "output": "internal-audit-report.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "management-review-minutes",
+      "title": "Q4 project security review minutes",
+      "source": "audit/management-review-minutes.md",
+      "output": "management-review-minutes.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "scope-statement",
+      "title": "Security programme scope statement",
+      "source": "audit/scope-statement.md",
+      "output": "scope-statement.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "applicability-notes",
+      "title": "Statement of applicability working notes",
+      "source": "audit/applicability-notes.md",
+      "output": "applicability-notes.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "risk-assessment-method",
+      "title": "Risk assessment method",
+      "source": "audit/risk-assessment-method.md",
+      "output": "risk-assessment-method.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "risk-treatment-plan",
+      "title": "Q4 risk treatment plan",
+      "source": "audit/risk-treatment-plan.md",
+      "output": "risk-treatment-plan.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "access-corrective-action",
+      "title": "Corrective action: late access review",
+      "source": "audit/access-corrective-action.md",
+      "output": "access-corrective-action.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "registry-follow-up",
+      "title": "Registry access evidence follow-up",
+      "source": "audit/registry-follow-up.md",
+      "output": "registry-follow-up.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "recovery-corrective-action",
+      "title": "Corrective action: evidence-volume recovery step",
+      "source": "audit/recovery-corrective-action.md",
+      "output": "recovery-corrective-action.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "audit-evidence-index",
+      "title": "Change and access audit evidence index",
+      "source": "audit/audit-evidence-index.md",
+      "output": "audit-evidence-index.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "audit-follow-up-register",
+      "title": "Internal audit follow-up register",
+      "source": "audit/audit-follow-up-register.md",
+      "output": "audit-follow-up-register.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "management-review-agenda",
+      "title": "Q4 project security review agenda",
+      "source": "audit/management-review-agenda.md",
+      "output": "management-review-agenda.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "management-action-log",
+      "title": "Q4 management action log",
+      "source": "audit/management-action-log.md",
+      "output": "management-action-log.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "audit-sampling-note",
+      "title": "Audit sampling and limitations note",
+      "source": "audit/audit-sampling-note.md",
+      "output": "audit-sampling-note.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "asset-inventory-q4",
+      "title": "Q4 information asset inventory",
+      "source": "audit/asset-inventory-q4.csv",
+      "output": "asset-inventory-q4.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "risk-register-q4",
+      "title": "Q4 security risk register",
+      "source": "audit/risk-register-q4.csv",
+      "output": "risk-register-q4.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "board-security-update",
+      "title": "Board security update: Q4 2026",
+      "source": "slides/board-security-update.md",
+      "output": "board-security-update.pptx",
+      "render": "pptx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "deck"
+    },
+    {
+      "key": "audit-fieldwork-briefing",
+      "title": "Internal audit fieldwork briefing",
+      "source": "slides/audit-fieldwork-briefing.md",
+      "output": "audit-fieldwork-briefing.pptx",
+      "render": "pptx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "deck"
+    },
+    {
+      "key": "recovery-exercise-briefing",
+      "title": "Recovery exercise briefing",
+      "source": "slides/recovery-exercise-briefing.md",
+      "output": "recovery-exercise-briefing.pptx",
+      "render": "pptx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "deck"
     }
   ]
 }
