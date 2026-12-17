@@ -5,6 +5,8 @@ author: Open Compliance
 
 # Personal data incident notification runbook
 
+**Status:** Synthetic example
+
 **Owner:** Caner  
 **Reviewed:** 2026-11-25  
 **Use:** Suspected loss, exposure or alteration of personal data.

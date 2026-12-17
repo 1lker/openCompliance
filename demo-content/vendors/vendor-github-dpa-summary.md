@@ -5,6 +5,8 @@ author: Open Compliance
 
 # GitHub data processing arrangement review
 
+**Status:** Synthetic example
+
 **Owner:** Caner  
 **Reviewed:** 2026-11-03  
 **Document type:** Internal summary for discussion, not the signed agreement.

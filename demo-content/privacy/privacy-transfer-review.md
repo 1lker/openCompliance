@@ -5,6 +5,8 @@ author: Open Compliance
 
 # Member account transfer review
 
+**Status:** Synthetic example
+
 **Owner:** Caner  
 **Recorded:** 2026-11-04
 

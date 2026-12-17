@@ -5,6 +5,8 @@ author: Open Compliance
 
 # Personal data incident tabletop notes
 
+**Status:** Synthetic example
+
 **Facilitator:** Caner  
 **Date:** 2026-11-27  
 **Scenario:** PRI-EX-26-01, hypothetical exposure of a visitor log.

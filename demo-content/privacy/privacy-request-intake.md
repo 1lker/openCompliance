@@ -5,6 +5,8 @@ author: Open Compliance
 
 # Data subject request handling procedure
 
+**Status:** Synthetic example
+
 **Owner:** Caner  
 **Reviewed:** 2026-11-20
 

@@ -5,6 +5,8 @@ author: Open Compliance
 
 # Privacy notice review notes
 
+**Status:** Synthetic example
+
 **Reviewer:** Caner  
 **Recorded:** 2026-12-03
 

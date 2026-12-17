@@ -5,6 +5,8 @@ author: Open Compliance
 
 # GitHub vendor review notes Q4 2026
 
+**Status:** Synthetic example
+
 **Reviewer:** ilker  
 **Recorded:** 2026-10-09  
 **Scope:** Source, pull requests, Actions and release images.
@@ -15,6 +17,6 @@ The repository review on 6 October retained ilker and Caner for their recorded r
 
 ## Open decisions
 
-The package registry membership export has not been provided. Caner will obtain it for ilker to review under SEC-26-014. VEN-26-001 tracks documenting a release interruption procedure; ilker will review it by 2026-12-20. The vendor remains in use while those actions are open.
+The registry access decisions were recorded as retain; the supporting membership export has not yet been attached. Under SEC-26-014, Caner will provide it and ilker will attach it. VEN-26-001 tracks documenting a release interruption procedure; ilker will review it by 2026-12-20. The vendor remains in use while those actions are open.
 
 Synthetic example

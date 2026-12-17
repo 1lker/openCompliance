@@ -5,6 +5,8 @@ author: Open Compliance
 
 # Retention schedule review notes
 
+**Status:** Synthetic example
+
 **Reviewer:** Caner  
 **Recorded:** 2026-12-01
 

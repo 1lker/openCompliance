@@ -5,6 +5,8 @@ author: Open Compliance
 
 # Request exercise response checklist
 
+**Status:** Synthetic example
+
 **Owner:** Caner  
 **Recorded:** 2026-11-20  
 **Reference:** DSR-EX-26-01, a fictional access request.

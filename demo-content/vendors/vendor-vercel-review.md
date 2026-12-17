@@ -5,8 +5,10 @@ author: Open Compliance
 
 # Vercel DNS vendor review notes Q4 2026
 
+**Status:** Synthetic example
+
 **Reviewer:** ilker  
-**Recorded:** 2026-10-13  
+**Recorded:** 2026-12-17  
 **Scope:** DNS for the public example.
 
 ## Review

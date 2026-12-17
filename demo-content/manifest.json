@@ -124,7 +124,7 @@
     },
     {
       "key": "vendor-github-questionnaire",
-      "title": "GitHub security questionnaire Q4 2026",
+      "title": "GitHub vendor questionnaire, project's own answers Q4 2026",
       "source": "vendors/vendor-github-questionnaire.csv",
       "output": "vendor-github-questionnaire.xlsx",
       "render": "xlsx",
@@ -134,7 +134,7 @@
     },
     {
       "key": "vendor-oracle-questionnaire",
-      "title": "Oracle Cloud Infrastructure questionnaire Q4 2026",
+      "title": "Oracle Cloud Infrastructure vendor questionnaire, project's own answers Q4 2026",
       "source": "vendors/vendor-oracle-questionnaire.csv",
       "output": "vendor-oracle-questionnaire.xlsx",
       "render": "xlsx",
@@ -144,7 +144,7 @@
     },
     {
       "key": "vendor-vercel-questionnaire",
-      "title": "Vercel DNS questionnaire Q4 2026",
+      "title": "Vercel DNS vendor questionnaire, project's own answers Q4 2026",
       "source": "vendors/vendor-vercel-questionnaire.csv",
       "output": "vendor-vercel-questionnaire.xlsx",
       "render": "xlsx",
@@ -194,7 +194,7 @@
     },
     {
       "key": "vendor-follow-up-register",
-      "title": "Vendor follow-up register Q4 2026",
+      "title": "Vendor and privacy follow-up register Q4 2026",
       "source": "vendors/vendor-follow-up-register.csv",
       "output": "vendor-follow-up-register.xlsx",
       "render": "xlsx",

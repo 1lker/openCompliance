@@ -5,10 +5,12 @@ author: Open Compliance
 
 # Public example visitor data impact assessment
 
+**Status:** Synthetic example
+
 **Owner:** Caner  
 **Assessment date:** 2026-11-18  
 **Scope:** Public example service and associated server logs.  
-**Status:** Draft for review.
+**Review state:** Draft for review.
 
 ## Purpose and data flow
 
@@ -19,7 +21,7 @@ The public example serves a read-only demonstration containing synthetic records
 | Scenario | Potential effect | Existing or proposed response |
 |---|---|---|
 | Logs kept longer than needed | Visitor activity remains available unnecessarily | Establish a retention period and verify deletion. |
-| Real evidence entered in the public example | Sensitive information could be visible to visitors | Keep the example separate and reset it on rebuild; provide clear guidance. |
+| Real evidence reaches the public example | Sensitive information could be visible to visitors | Keep the example separate; its read-only mode rejects evidence changes. |
 | Broad access to logs | Visitor details could be viewed by unneeded users | ilker to document who can access logs and review the list. |
 
 ## Decisions and remaining work

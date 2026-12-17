@@ -5,6 +5,8 @@ author: Open Compliance
 
 # Oracle Cloud Infrastructure vendor review notes Q4 2026
 
+**Status:** Synthetic example
+
 **Reviewer:** ilker  
 **Recorded:** 2026-10-12  
 **Scope:** Public example hosting.

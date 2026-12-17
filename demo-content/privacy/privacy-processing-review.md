@@ -5,6 +5,8 @@ author: Open Compliance
 
 # Processing activity review notes Q4 2026
 
+**Status:** Synthetic example
+
 **Reviewer:** Caner  
 **Recorded:** 2026-12-02
 
