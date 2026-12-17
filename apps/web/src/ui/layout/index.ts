@@ -14,6 +14,7 @@ export {
   StackedBar, StatLines, UrgencyText,
   type HomeStat, type HomeSwatch, type HomeTone,
 } from "./HomeCards";
+export { FactAction } from "./FactAction";
 export { InlineFact, InlineFacts, InlineRow, TokenList, type InlineFactsProps } from "./InlineFacts";
 export { ItemLines, type ItemLinesProps } from "./ItemLines";
 export { NestedWorkItemRow, type NestedWorkItemRowProps } from "./NestedWorkItemRow";

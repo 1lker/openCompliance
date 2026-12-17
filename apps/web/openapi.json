@@ -49417,6 +49417,97 @@
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
+    "/api/me/name": {
+      "put": {
+        "tags": [
+          "my_name"
+        ],
+        "operationId": "setMyName",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMyName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The signed-in member's own display name saved. The member's contact email and every other member's name stay as they are. Saving the name they already have changes nothing and records no activity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyName"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is empty, longer than 160 characters, on more than one line, or holds a bidirectional control, zero-width or separator character",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`name_managed_by_directory`: the identity provider provisions this member and sets their name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The name could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/me/notifications/preferences": {
       "get": {
         "tags": [
@@ -123904,6 +123995,7 @@
           "mongodb_atlas_run_unavailable",
           "mongodb_atlas_seal_unavailable",
           "mongodb_atlas_unavailable",
+          "name_managed_by_directory",
           "nda_acceptance_required",
           "netlify_run_in_progress",
           "no_access_window",
@@ -143740,7 +143832,8 @@
         "required": [
           "access",
           "language",
-          "workspaceDefault"
+          "workspaceDefault",
+          "nameManagedByDirectory"
         ],
         "properties": {
           "access": {
@@ -143749,6 +143842,10 @@
           "language": {
             "type": "string",
             "description": "The member's choice, or `auto` to follow the browser."
+          },
+          "nameManagedByDirectory": {
+            "type": "boolean",
+            "description": "The identity provider provisions the member (SCIM) and sets their name, so the account\nshows it without a way to change it."
           },
           "workspaceDefault": {
             "type": "string",
@@ -150946,6 +151043,22 @@
               "$ref": "#/components/schemas/PostureDevice"
             },
             "description": "The devices assigned to the signed-in member's work email."
+          }
+        }
+      },
+      "MyName": {
+        "type": "object",
+        "required": [
+          "access",
+          "displayName"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The name saved, as stored."
           }
         }
       },
@@ -180761,6 +180874,21 @@
           "workspaceId": {
             "type": "string",
             "description": "The workspace and member expected by the caller, checked against the current session."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetMyName": {
+        "type": "object",
+        "required": [
+          "displayName"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "description": "What people call the member: one line of 1 to 160 characters, surrounding spaces dropped.",
+            "maxLength": 160,
+            "minLength": 1
           }
         },
         "additionalProperties": false

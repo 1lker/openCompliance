@@ -9,7 +9,7 @@ import type { ApiError, WorkspaceAccess } from "../api";
 import { requestControlResponse } from "../controls/transport";
 import { MemberPerson } from "../people/useMemberPeople";
 import { withRequestTimeout } from "../shared/timeouts";
-import { InlineRow, TightStack } from "../ui/layout";
+import { FactAction, InlineRow, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { PersonPicker } from "../ui/pickers/PersonPicker";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -72,7 +72,7 @@ export function ParticipantField({ duty, access, revision, editable, onRefresh, 
       {editable && (
         <>
           {!participants.length && (
-            <Button variant="ghost" icon={<Icon icon="oc:add" />} label={t(approval ? "policies.addApprover" : "policies.addSignatory")} onClick={edit} />
+            <FactAction variant="ghost" icon={<Icon icon="oc:add" />} label={t(approval ? "policies.addApprover" : "policies.addSignatory")} onClick={edit} />
           )}
           <FormDialog isOpen={open} title={manage} onClose={() => setOpen(false)}
             submitLabel={t(approval ? "policies.addApprover" : "policies.addSignatory")} isSubmitting={change.isPending} isSubmitDisabled={!target}
