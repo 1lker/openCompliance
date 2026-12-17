@@ -76,6 +76,7 @@ export function PolicyToolbar({ editor }: { editor: Editor }) {
   );
   return (
     <>
+      <div className="pe-bar">
       <div className="pe-tools" role="group" aria-label={t("policies.editorTextFormatting")}>
         {inTable ? <TableTools editor={editor} /> : (
           <DropdownMenu button={{ label: level ? t("policies.editorHeading", { level: formatInlineCount(level) }) : t("policies.editorText"), size: "sm", variant: "ghost" }}>
@@ -122,6 +123,7 @@ export function PolicyToolbar({ editor }: { editor: Editor }) {
           <Tool label={t("policies.editorCancelLink")} icon={X} action={closeLink} />
         </div>
       ) : null}
+      </div>
       {link === undefined && <BubbleMenu editor={editor} className="pe-tools pe-bubble" options={bubbleOptions}>
         {marks}
       </BubbleMenu>}
