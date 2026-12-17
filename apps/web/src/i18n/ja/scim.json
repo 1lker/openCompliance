@@ -1,0 +1,82 @@
+{
+  "loading": "SCIMプロビジョニングを読み込み中",
+  "scope": "SCIM 2.0でプロビジョニング済みユーザーとグループの所属を管理します。",
+  "scim_sync": "SCIMディレクトリの変更",
+  "scim_contact_changed": "SCIM連絡先メールアドレスを変更",
+  "scim_mapping_changed": "SCIMグループのマッピングを変更",
+  "events": {
+    "User created": "ユーザーを作成",
+    "User updated": "ユーザーを更新",
+    "User deleted": "ユーザーを削除",
+    "User deactivated": "ユーザーを無効化",
+    "User reactivated": "ユーザーを再有効化",
+    "Group created": "グループを作成",
+    "Group updated": "グループを更新",
+    "Group deleted": "グループを削除",
+    "Group mapping changed": "グループのマッピングを変更",
+    "Contact email changed": "連絡先メールアドレスを変更",
+    "Member access changed": "メンバーのアクセス権を変更"
+  },
+  "presets": {
+    "compliance_manager": {
+      "label": "コンプライアンス管理者",
+      "description": "フレームワーク、管理策、方針、ベンダー、監査、承認を管理します。"
+    },
+    "control_owner": {
+      "label": "管理策の責任者",
+      "description": "担当する管理策を管理し、他の管理策を閲覧します。"
+    },
+    "contributor": {
+      "label": "協力者",
+      "description": "自分に割り当てられた証拠の提出依頼とタスクのみ扱います。"
+    },
+    "approver": {
+      "label": "承認者",
+      "description": "方針、ベンダー、チェックの例外、リスク受容を承認します。"
+    }
+  },
+  "groupAccess": "グループのアクセス権",
+  "save": "マッピングを保存",
+  "mapError": "アクセス権を更新できませんでした。グループ一覧を更新して再試行してください。",
+  "permissions": "ワークスペースの権限",
+  "none": "追加のアクセス権なし",
+  "noneHint": "このグループに付与する権限はありません。",
+  "applies": "このグループの現在と今後のメンバーに適用します。アクセス権が変わるメンバーはサインアウトされます。",
+  "participant": "参加者",
+  "byYou": "自分が変更",
+  "saveError": "変更を保存できませんでした。トークン一覧を更新して再試行してください。",
+  "loadError": "プロビジョニングを読み込めませんでした",
+  "nameRequired": "トークン名を入力してください。",
+  "dateRequired": "許容範囲内の有効期限を選択してください。",
+  "createTitle": "SCIMトークンを作成",
+  "create": "トークンを作成",
+  "name": "トークン名",
+  "provider": "IDプロバイダー",
+  "expiry": "有効期限",
+  "tokenHint": "このトークンではユーザーのプロビジョニングと無効化、グループの所属の同期ができます。グループと権限のマッピングはワークスペース管理者のみが行えます。",
+  "revokeHint": "このトークンによるプロビジョニングは直ちに停止します。既存ユーザーのアクセス権は維持されます。",
+  "revokeToken": "トークンを失効",
+  "url": "SCIM 2.0のベースURL",
+  "copy": "ベースURLをコピー",
+  "copied": "ベースURLをコピーしました",
+  "copyFailed": "URLを選択して手動でコピーしてください。",
+  "tokens": "Bearerトークン",
+  "unused": "未使用",
+  "revoke": "取り消し",
+  "emptyTokens": "トークンを作成してIDプロバイダーに接続してください。",
+  "groupHint": "新規ユーザーの初期ロールは参加者です。マッピングされたグループに応じて権限が追加されます。手動で割り当てたロールが優先されます。",
+  "edit": "マッピングを編集",
+  "map": "グループをマッピング",
+  "emptyGroups": "アクセス権を割り当てるには、IDプロバイダーからグループを同期してください。",
+  "recent": "最近の変更",
+  "refresh": "更新",
+  "activity": "プロビジョニング履歴",
+  "emptyEvents": "プロビジョニングの変更はまだありません。",
+  "cancel": "キャンセル",
+  "token": "トークン <name/>",
+  "by": "変更者 <actor/>",
+  "expires": "有効期限",
+  "lastUsed": "最終使用",
+  "revokeTitle": "{{name}}を失効させますか？",
+  "actions": "{{name}}の操作"
+}
