@@ -36,7 +36,7 @@ import {
   CHANGE_TYPE_LABEL_KEYS,
   effectiveChecklist,
 } from "./constants";
-import { useChangeRecordQuery, useChangeSystemsQuery, useHasOtherChangeApprover } from "./queries";
+import { useChangeRecordQuery, useChangeSystemsQuery, otherChangeApproverStatus } from "./queries";
 import { changeRecordHref, type ChangeRegisterRoute } from "./route";
 import type { ChangeRecord } from "./types";
 import { PeekNotFound } from "../ui/states";
@@ -82,9 +82,9 @@ export function ChangeRecordPeek({
       || (record.changeType === "emergency" && record.state === "implemented" && record.approvedAt === null)
     ),
   );
-  const otherApprover = useHasOtherChangeApprover(
+  const otherApprover = otherChangeApproverStatus(
     access,
-    record?.requesterMemberId ?? null,
+    record,
     needsApproverCheck,
   );
   const systemsQuery = useChangeSystemsQuery(

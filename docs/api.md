@@ -20,7 +20,7 @@ An administrator can grant only their own reach at creation. For `upload_evidenc
 
 The administration API uses the existing session endpoints. Send `serviceAccount: true` to `POST /api/api-tokens` and use the stable `serviceAccountId` from the response or `GET /api/api-tokens`. Only the initial creation returns the credential. Send `{"kind":"request","id":"42"}` to `POST /api/service-accounts/{account_id}/grants/revoke` to withdraw one grant. The other kinds are `control` and `rule`. Use `POST /api/service-accounts/{account_id}/revoke` to stop the account.
 
-Activity attributes work to the account. For independent review, the creator also counts as the submitter or requester, even after rotation. The creator cannot approve the account’s changes or reject its implemented emergency changes. The existing single-reviewer exception for evidence still applies and is reported as non-independent.
+Activity attributes work to the account. For independent review, the creator also counts as the submitter or requester, even after rotation. The creator cannot approve the account’s changes or reject its implemented emergency changes. The existing single-reviewer exception for evidence still applies and is reported as non-independent. When no independent approver exists, a program manager can close an implemented emergency change without approval. The service account and its creator do not count as independent approvers. The server checks again at closure and records the change as implemented without approval.
 
 ### Rotation and recovery
 
@@ -28,7 +28,7 @@ Activity attributes work to the account. For independent review, the creator als
 
 Send the current bearer token to `POST /api/v1/service-account/tokens` with `expiresOn` (a future UTC date in YYYY-MM-DD) and an optional `requestId`. Generate a fresh random UUID v4 in lowercase or 16 random bytes encoded as 32 lowercase hexadecimal digits for each rotation. Keep it private until you save the response. Rotation immediately revokes the old token, preserving scopes, grants and rate limits. The returned `value` is the new bearer token.
 
-If the response is lost, repeat the same request with the **original bearer token**, identical request ID and expiry within five minutes, before the original expiry. Only the immediate, still-active replacement can be recovered. The server reconstructs the same secret and verifies its digest without storing the value or the request ID. Recovery does not rotate again. Without a request ID or after that window, revoke the account and provision another if the replacement is lost.
+If the response is lost, repeat the same request with the **original bearer token**, identical request ID and expiry within five minutes, before the original expiry. Only the immediate, still-active replacement can be recovered. The server reconstructs the same secret using a separate key derived from `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` and verifies its digest without storing the value or the request ID. Replicas must share that key for recovery. If the file is unset, a random process key allows retries only on the same running server. Restarting that server or changing the configured key ends pending recovery but leaves issued tokens valid. Recovery does not rotate again. Without a request ID or after that window, revoke the account and provision another if the replacement is lost.
 
 For evidence uploads, custom rule results and change records, reuse the same `Idempotency-Key` and payload across a rotation to retrieve the original result.
 
