@@ -64,5 +64,33 @@
 | due date | 期限 |
 | rule | ルール |
 | severity | 重大度 |
+| vendor tier | ベンダーのランク |
+| vendor register | ベンダー台帳 |
+| vendor review questionnaire | ベンダーレビュー質問票 |
+| public signals | 公開情報 |
+| subprocessor list | 再委託先一覧 |
+| data processing agreement | データ処理契約 |
+| data subject request | データ主体の請求 |
+| personal data breach | 個人データ侵害 |
+| incident timeline | インシデントの時系列 |
+| access review | アクセス権レビュー |
+| sign off (access review) | 最終承認 |
+| SCIM provisioning | SCIMプロビジョニング |
+| SAML single sign-on | SAML シングルサインオン |
+| identity provider | IDプロバイダー |
+| break-glass administrator | 緊急アクセス用管理者 |
+| API token | APIトークン |
+| activity log | アクティビティログ |
+| Trust Center update | トラストセンターの更新情報 |
+| email subscription | メール購読 |
+| subscribe / unsubscribe | 購読 / 購読を解除 |
+| onboarding | 初期設定 |
+| audit handoff | 監査引き継ぎ資料 |
+| follow-up request | 追加依頼 |
+| redacted copy | マスキング済みのコピー |
+| management review | マネジメントレビュー |
+| risk owner | リスク所有者 |
+| inherent risk | 固有リスク |
+| Annex A | 附属書 A |
 
 チェックに必要な情報を取得できなかった場合は、未確認であることを明示します。チェック結果と監査人の判断を区別します。

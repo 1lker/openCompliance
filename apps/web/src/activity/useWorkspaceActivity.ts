@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
@@ -6,14 +7,11 @@ import { listMembers } from "../members/transport";
 import { sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
-import { UNKNOWN_MEMBER_LABEL } from "../ui/Person";
-import { UNNAMED_PERSON_LABEL } from "../ui/personName";
 import { meets, sectionRequirements, viewRequirements } from "../workspace-session/capabilities";
 import {
   eventActor,
   isSystemActor,
   SYSTEM_RETENTION_ACTOR,
-  SYSTEM_RETENTION_ACTOR_LABEL,
   systemActorLabel,
 } from "./eventLabels";
 import {
@@ -165,6 +163,7 @@ export function useActivityActors(
   selectedActors: readonly string[],
   enabled: boolean,
 ): FilterChoice[] {
+  const { t, i18n } = useTranslation("activity-tokens");
   const membersRequires = viewRequirements.members?.requires;
   const canReadMembers = membersRequires !== undefined && meets(access, membersRequires);
   const membersQuery = useQuery({
@@ -185,7 +184,7 @@ export function useActivityActors(
         } while (after !== null);
         return members.map((member) => ({
           value: member.memberId,
-          label: member.displayName?.trim() || UNNAMED_PERSON_LABEL,
+          label: member.displayName?.trim() ?? "",
         }));
       } catch (error) {
         if (error instanceof ControlScopeError || isAuthError(error)) {
@@ -199,29 +198,29 @@ export function useActivityActors(
   return useMemo(() => {
     const byId = new Map<string, string>();
     for (const member of membersQuery.data ?? []) {
-      byId.set(member.value, member.label);
+      byId.set(member.value, member.label || t("unnamed"));
     }
     for (const event of events) {
       const actor = eventActor(event);
       if (isSystemActor(actor)) {
-        byId.set("system", "System");
+        byId.set("system", t("system"));
       } else if (typeof actor === "string") {
-        if (!byId.has(actor)) byId.set(actor, UNKNOWN_MEMBER_LABEL);
+        if (!byId.has(actor)) byId.set(actor, t("unknownMember"));
       } else {
         const name = actor.displayName.trim();
         if (name) byId.set(actor.id, name);
-        else if (!byId.has(actor.id)) byId.set(actor.id, UNNAMED_PERSON_LABEL);
+        else if (!byId.has(actor.id)) byId.set(actor.id, t("unnamed"));
       }
     }
-    byId.set("system", "System");
-    byId.set(SYSTEM_RETENTION_ACTOR, SYSTEM_RETENTION_ACTOR_LABEL);
+    byId.set("system", t("system"));
+    byId.set(SYSTEM_RETENTION_ACTOR, systemActorLabel(SYSTEM_RETENTION_ACTOR)!);
     for (const id of selectedActors) {
-      if (!byId.has(id)) byId.set(id, systemActorLabel(id) ?? UNKNOWN_MEMBER_LABEL);
+      if (!byId.has(id)) byId.set(id, systemActorLabel(id) ?? t("unknownMember"));
     }
     return [...byId.entries()]
       .map(([value, label]) => ({ value, label }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  }, [events, membersQuery.data, selectedActors]);
+      .sort((a, b) => a.label.localeCompare(b.label, i18n.language));
+  }, [events, membersQuery.data, selectedActors, t, i18n.language]);
 }
 
 const RECORD_TYPE_CAPABILITY: Partial<Record<ActivityRecordType, string>> = {

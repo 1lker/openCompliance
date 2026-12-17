@@ -12,10 +12,11 @@
 - [Scope and controls](controls.md)
 - [Risks and treatment](risks.md)
 - [Policies and acknowledgements](policies.md)
-- [People and access reviews](access-reviews.md)
-- [Incidents and findings](response.md)
-- [Privacy requests](privacy.md)
-- [Trust Center and questionnaires](trust-center.md)
+- [People and access reviews](access-reviews.md): reviews from connected accounts or an exported list
+- [Incidents, exercises and findings](response.md)
+- [Privacy](privacy.md): processing activities, impact assessments, requests and the cookie banner
+- [Trust Center and questionnaires](trust-center.md): public documents, updates, email subscriptions and privacy requests
+- [Languages](languages.md): the nine interface languages and where to change yours
 - [Concepts](concepts.md) and [glossary](glossary.md)
 
 ## Run it
@@ -32,6 +33,8 @@
 ## Sign-in and people
 
 - [Sign-in, members and access](sign-in-and-access.md): invitations, sign-in codes, auditor access and single sign-on with OIDC
+- [SAML single sign-on](saml.md): one identity provider per workspace, with a recovery administrator
+- [SCIM 2.0 provisioning](api.md#scim-20-provisioning): create and deactivate members and map groups to access from your identity provider
 - [Permissions](permissions.md): what each role can see and do
 
 ## Connectors
@@ -46,7 +49,9 @@
 - [Evidence documents](evidence-documents.md)
 - [Vendor register](vendor-register.md)
 - [Notifications](notifications.md): email digests, Slack, Teams and signed webhooks
-- [API tokens](api.md): the versioned API, custom rules and evidence uploads
+- [API tokens](api.md): the versioned API, custom rules, evidence uploads and the MCP server for AI assistants
+- [The oc command-line client](cli.md): read records, submit evidence, run connector checks and export an audit handoff from scripts and CI
+- [Task sync and Slack commands](task-sync.md): Linear issues and Asana tasks that follow a task's owner and completion state
 - [Verify evidence offline](offline-verification.md): evidence bundles and signed audit handoff packages
 - [Change approval example](approval-example.md): a synthetic workspace with one member per role
 
@@ -55,6 +60,7 @@
 - [Contributing guide](../CONTRIBUTING.md)
 - [Development](development.md): build and test commands, Windows, CI
 - [Glossary](glossary.md): the compliance terms used in the code and the interface
+- [Translations](languages.md#add-or-improve-a-translation): add a language or improve one, with a glossary per language in [translation](translation)
 - [Accessibility](../ACCESSIBILITY.md): our target, what we check and how to report a barrier
 - [Design language](../DESIGN.md) and the [Astryx workflow audit](astryx-workflow-and-theme-audit.md)
 - [Connector and check plan](connector-and-check-plan.md)

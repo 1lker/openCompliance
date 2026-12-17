@@ -219,6 +219,8 @@
     "cookie-banner": "Sign in to manage cookies"
   },
   "saml": {
+    "urlPlaceholder": "https://idp.example.com/metadata",
+    "domainsPlaceholder": "example.com, example.org",
     "title": "SAML single sign-on",
     "connect": "Connect your identity provider and require SSO for selected email domains.",
     "testRequired": "Test your connection to enable SAML sign-in.",

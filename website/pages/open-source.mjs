@@ -62,7 +62,7 @@ export default {
   </ul>
 
   <h2>What you get</h2>
-  <p>The full platform, with nothing held back for a paid edition: 22 framework packs, 40 read-only connectors, controls, tests and evidence, policies with acknowledgements, risks, vendors, incidents, changes, vulnerabilities, access reviews, privacy records, audits with scoped auditor access, a public Trust Center, a versioned API and a read-only MCP server for AI assistants.</p>
+  <p>The full platform, with nothing held back for a paid edition: 29 framework packs, 42 read-only connectors, controls, tests and evidence, policies with acknowledgements, risks, vendors, incidents, changes, vulnerabilities, access reviews, privacy records, audits with scoped auditor access, a public Trust Center, a versioned API and a read-only MCP server for AI assistants.</p>
 
   <h2>Questions</h2>
   ${faq(questions)}

@@ -14,7 +14,8 @@ export type EvidenceRead =
 /**
  * Reads what Evidence shows for `route`: its page and the detail of the check it opens. `held` is a
  * page already read for the same cursor; with it, opening another check reads only that check.
- * A check is unavailable only when its own detail read answers 404.
+ * A check is unavailable only when its own detail read answers 404, and then a held page is read
+ * again: it may list a check the reader's narrowed access no longer reaches.
  */
 export async function readEvidence(
   route: EvidenceRoute,
@@ -67,6 +68,8 @@ export async function readEvidence(
       if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) throw failure;
       if (!(failure instanceof ApiError && failure.status === 404)) {
         detailFailed = true;
+      } else if (held) {
+        return readEvidence(route, undefined, signal);
       }
     }
     if (detail) {

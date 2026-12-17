@@ -1,4 +1,20 @@
 {
+  "taskSync": {
+    "linear_sync": "Bijgewerkt vanuit Linear",
+    "asana_sync": "Bijgewerkt vanuit Asana",
+    "linear_conflict": "Synchronisatieconflict met Linear",
+    "asana_conflict": "Synchronisatieconflict met Asana",
+    "slack_conflict": "Synchronisatieconflict met Slack",
+    "slack_completed": "Taak voltooid in Slack",
+    "slack_acknowledged": "Kennisname van beleid bevestigd in Slack",
+    "task": "Taak",
+    "action": "Corrigerende maatregel",
+    "policy": "Beleidstoewijzing",
+    "identity": "Accountkoppeling"
+  },
+  "myWork": {
+    "vendorAgreementRenewal": "Leveranciersovereenkomst verlengen"
+  },
   "impact": {
     "title": "Effectbeoordelingen bij doorgifte",
     "new": "Nieuwe TIA",
@@ -30,14 +46,70 @@
     "revision": "Leveranciersgegevens, versie {{number}}",
     "loading": "Beoordelingen van doorgiften laden",
     "missing": "Niet vastgelegd in deze versie",
-    "signHint": "Je naam en de datum worden bij dit besluit opgeslagen."
+    "signHint": "Je naam en de datum worden bij dit besluit opgeslagen.",
+    "sectionTransfer": "Doorgifte",
+    "sectionAssessment": "Beoordeling",
+    "sectionDecision": "Beslissing"
+  },
+  "automation": {
+    "scopes": "Kies alleen de toegang die dit script nodig heeft. Maximaal {{count}} verzoeken per minuut. Je ziet het token maar één keer.",
+    "read_records": {
+      "label": "Records lezen",
+      "description": "Records weergeven en openen waartoe je toegang hebt, inclusief bewijs in controleresultaten."
+    },
+    "create_evidence": {
+      "label": "Bewijs aanmaken",
+      "description": "Documentverwijzingen toevoegen aan maatregelen die je kunt bijwerken."
+    },
+    "run_connector_check": {
+      "label": "Connectorcontroles uitvoeren",
+      "description": "Controles starten op ingestelde verbindingen. Voor resultaten heb je aparte leesrechten nodig."
+    },
+    "export_audit_handoff": {
+      "label": "Auditpakketten exporteren",
+      "description": "Ondertekende archieven met het geselecteerde bewijs en de documenten downloaden."
+    },
+    "events": {
+      "api_token_records_read": "Records opgevraagd met een API-token",
+      "api_token_evidence_requested": "Indiening van bewijs aangevraagd met een API-token",
+      "api_token_connector_requested": "Uitvoering van connector aangevraagd met een API-token",
+      "api_token_handoff_requested": "Auditpakket aangevraagd met een API-token"
+    }
+  },
+  "trustCenter": {
+    "publishChanged": "Tijdens de controle van de pdf is een nieuwere versie toegevoegd. Controleer de versie en probeer het opnieuw.",
+    "publishMemory": "De server heeft onvoldoende geheugen om deze pdf van een watermerk te voorzien. Probeer het later opnieuw."
   },
   "account": {
     "language": "Interfacetaal",
+    "scope": "Je keuze geldt op al je apparaten.",
     "local": "Geldt alleen voor deze browser.",
     "temporary": "Deze browser kon je keuze niet opslaan. Je keuze geldt totdat je de pagina opnieuw laadt.",
-    "auto": "Browser ({{language}})",
-    "preview": "Datum- en getalnotatie"
+    "automatic": "Automatisch",
+    "unavailable": "Taal niet beschikbaar",
+    "follow": "Browsertaal volgen",
+    "browser": "Browsertaal · {{language}}",
+    "workspace": "Standaardtaal van de werkruimte · {{language}}",
+    "preview": "Datum- en getalnotatie",
+    "loading": "Je taal laden",
+    "loadError": "Kan je taal niet laden",
+    "refreshError": "Kan je taal niet vernieuwen",
+    "retry": "Opnieuw proberen",
+    "saved": "Taal opgeslagen in je account",
+    "saveError": "Kan je taal niet opslaan. Probeer het opnieuw.",
+    "changed": "Accounttaal gewijzigd"
+  },
+  "workspaceLanguage": {
+    "label": "Standaardtaal",
+    "hint": "Bij Automatisch wordt deze taal gebruikt als de browsertaal niet beschikbaar is.",
+    "part": "standaardtaal",
+    "loading": "Standaardtaal laden",
+    "unavailable": "Niet beschikbaar",
+    "loadError": "Kan de standaardtaal niet laden",
+    "refreshError": "Kan de standaardtaal niet vernieuwen",
+    "saved": "Standaardtaal opgeslagen",
+    "saveError": "Kan de standaardtaal niet opslaan. Probeer het opnieuw.",
+    "changed": "Taal van de werkruimte gewijzigd"
   },
   "scopeReturn": {
     "action": "Weer opnemen in het toepassingsgebied",
@@ -48,7 +120,8 @@
     "reasonHint": "Leg uit waarom dit onderdeel weer binnen het toepassingsgebied valt.",
     "reasonError": "Geef een reden op.",
     "length": "Gebruik maximaal {{limit}} tekens.",
-    "saved": "Nieuwe periode voor {{name}} opgeslagen."
+    "saved": "Nieuwe periode voor {{name}} opgeslagen.",
+    "descriptionTitle": "Beschrijving"
   },
   "setupCheck": {
     "result": "Server- en connectorcontroles",
@@ -76,6 +149,7 @@
     "policies": "Log in om beleidsdocumenten te bekijken",
     "assigned-policies": "Log in om toegewezen beleidsdocumenten te bekijken",
     "members": "Log in om leden te beheren",
+    "scim": "Meld je aan om SCIM-provisioning te beheren",
     "api-tokens": "Log in om API-tokens te beheren",
     "ai-assistants": "Log in om een AI-assistent te koppelen",
     "my-work": "Log in om je werk te bekijken",
@@ -144,7 +218,81 @@
     "governance": "Log in om governancerecords te beheren",
     "cookie-banner": "Log in om cookies te beheren"
   },
+  "saml": {
+    "title": "Eenmalige aanmelding via SAML",
+    "connect": "Koppel je identiteitsprovider en stel SSO verplicht voor de geselecteerde e-maildomeinen.",
+    "testRequired": "Test je verbinding om aanmelden via SAML in te schakelen.",
+    "requiredFor": "Verplicht voor {{domains}}",
+    "availableFor": "Beschikbaar voor {{domains}}",
+    "loading": "SAML laden",
+    "retry": "SAML opnieuw proberen",
+    "manage": "SAML beheren",
+    "setup": "SAML instellen",
+    "actions": "SAML-acties",
+    "test": "Verbinding testen",
+    "testFailed": "Kan de test niet starten",
+    "testRetry": "Controleer de instellingen van de identiteitsprovider en probeer het opnieuw.",
+    "delete": "Verbinding verwijderen",
+    "deleteTitle": "SAML-verbinding verwijderen?",
+    "deleteWarning": "Hiermee beëindig je alle SAML-sessies, annuleer je lopende aanmeldingen en vervalt de SAML-plicht voor domeinen. Leden kunnen de bestaande aanmeldmethode van de server gebruiken.",
+    "deleteFailed": "Kan de verbinding niet verwijderen. Laad de instellingen opnieuw en probeer het nog eens.",
+    "deleted": "SAML-verbinding verwijderd",
+    "fileTooLarge": "Kies een XML-bestand kleiner dan 192 KB.",
+    "httpsRequired": "Gebruik een HTTPS-URL voor de metadata.",
+    "metadataRequired": "Voer een metadata-URL in of kies een XML-bestand.",
+    "distinctAttributes": "Voer twee verschillende attribuutnamen in.",
+    "invalidDomains": "Voer e-maildomeinen in zoals example.com.",
+    "chooseAdmin": "Kies een beheerder.",
+    "optionalFirst": "Maak aanmelden via SAML optioneel om deze verbinding op te slaan en te testen.",
+    "enforcementSaved": "SAML verplicht voor geselecteerde domeinen",
+    "saved": "SAML-verbinding opgeslagen",
+    "connection": "SAML-verbinding",
+    "identityAccess": "Identiteit en toegang",
+    "continue": "Doorgaan",
+    "save": "Instellingen opslaan",
+    "cancel": "Annuleren",
+    "saveFailed": "Kan SAML niet opslaan. Controleer de metadata, domeinnamen en aanmeldrechten van de beheerder en probeer het opnieuw.",
+    "serviceProvider": "Serviceprovider",
+    "entityId": "Entiteits-ID",
+    "copyEntity": "entiteits-ID",
+    "acs": "URL van de Assertion Consumer Service (ACS)",
+    "copyAcs": "ACS-URL",
+    "providerHint": "Gebruik deze waarden bij je identiteitsprovider. Stel ondertekende assertions en de HTTP POST-binding verplicht.",
+    "provider": "Identiteitsprovider",
+    "issuer": "Huidige uitgever",
+    "copyIssuer": "uitgever",
+    "source": "Metadatabron",
+    "url": "Metadata-URL",
+    "upload": "XML uploaden",
+    "replacement": "Vervangende metadata-URL",
+    "importOnce": "Eenmalig geïmporteerd bij het opslaan.",
+    "xml": "Metadata in XML",
+    "xmlHint": "Eén identiteitsprovider, maximaal 192 KB.",
+    "mapping": "Attribuutkoppeling",
+    "email": "E-mailattribuut",
+    "name": "Naamattribuut",
+    "matching": "Het e-mailadres moet overeenkomen met precies één actief lid van de werkruimte. Bij het aanmelden wordt nooit een nieuw account aangemaakt.",
+    "policy": "Aanmeldbeleid",
+    "domains": "E-maildomeinen",
+    "domainsHint": "Scheid de exacte domeinnamen met komma’s.",
+    "recoveryAdmin": "Beheerder met noodtoegang",
+    "unnamed": "Beheerder zonder naam",
+    "recoveryHint": "Als deze beheerder de SAML-plicht omzeilt, wordt dit vastgelegd in het activiteitenlogboek en krijgen andere beheerders een melding in hun inbox.",
+    "allowLaunch": "Aanmelden vanuit de identiteitsprovider toestaan",
+    "launchHint": "Leden kunnen deze werkruimte openen vanuit hun provider en hier hun account bevestigen.",
+    "signIn": "Aanmelden via SAML",
+    "optional": "Optioneel",
+    "required": "Vereist",
+    "testFirst": "Sla de instellingen op en test ze met je eigen account voordat je SAML verplicht stelt.",
+    "enforcedWarning": "Leden met deze domeinen moeten SAML gebruiken. Leden zonder contactadres voor e-mail kunnen zich alleen aanmelden als ze zijn aangewezen voor accountherstel.",
+    "recoveryEvent": "Aangemeld met noodtoegang",
+    "settingsEvent": "SAML-instellingen gewijzigd"
+  },
   "signIn": {
+    "workAccount": "Werkaccount",
+    "continueSaml": "Doorgaan met SAML",
+    "samlFailed": "Kan de aanmelding via SAML niet starten.",
+    "samlRetry": "Controleer je werkruimte samen met een beheerder en probeer het opnieuw.",
     "loading": "Inlogopties laden",
     "loadError": "Kan de inlogopties niet laden.",
     "sso": "Single sign-on",
@@ -252,6 +400,7 @@
       "audits": "Audits",
       "notifications": "Meldingen",
       "evidence-retention": "Bewaartermijn voor bewijs",
+      "scim": "SCIM-provisioning",
       "api-tokens": "API-tokens",
       "ai-assistants": "AI-assistenten",
       "company-profile": "Bedrijfsprofiel",
@@ -345,7 +494,9 @@
     "emptyList": "Voeg eerst een risico toe onder Risico’s.",
     "noMatch": "Geen overeenkomende risico’s.",
     "moreMatch": "Typ een groter deel van de risicotitel om de lijst te verfijnen.",
-    "loadFailed": "Kan risico’s niet laden."
+    "loadFailed": "Kan risico’s niet laden.",
+    "basics": "Basisgegevens",
+    "ownershipAndLinks": "Eigenaarschap en koppelingen"
   },
   "cookies": {
     "publicationEvent": "Cookiebanner gepubliceerd",

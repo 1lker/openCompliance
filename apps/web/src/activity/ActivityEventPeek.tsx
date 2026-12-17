@@ -1,3 +1,5 @@
+import { formatCount } from "../ui/format";
+import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -86,21 +88,22 @@ function ActivityEventPeekBody({
   onFilterActor: (actorId: string) => void;
   onFilterRecord: (recordType: ActivityRecordType, recordId: string | null) => void;
 }) {
+  const { t } = useTranslation("activity-tokens");
   if (event === null) {
     return (
       <PeekPanel
         isOpen
         size="default"
-        title="Activity event"
+        title={t("activityEvent")}
         onClose={onClose}
         focusKey={`missing-${peekId}`}
       >
         <EmptyState
           variant="first-use"
           placement="region"
-          hint="The event may be on another page or outside the current filters."
+          hint={t("missingEventHint")}
         >
-          This event is not on this page
+          {t("missingEvent")}
         </EmptyState>
       </PeekPanel>
     );
@@ -111,15 +114,15 @@ function ActivityEventPeekBody({
   const recordTarget = primaryRecordFilterTarget(event);
   const primaryLink = primaryRecordOpenLink(event);
   const filterItems = [
-    { label: "Filter by this actor", onClick: () => onFilterActor(actorId) },
+    { label: t("filterByThisActor"), onClick: () => onFilterActor(actorId) },
     ...(recordTarget ? [{
       label: recordTarget.recordId !== null
-        ? `Filter by this ${activityRecordTypeSingular(recordTarget.recordType)}`
-        : `Filter by ${activityRecordTypePlural(recordTarget.recordType)}`,
+        ? t("filterRecord", { record: activityRecordTypeSingular(recordTarget.recordType) })
+        : t("filterRecords", { records: activityRecordTypePlural(recordTarget.recordType) }),
       onClick: () => onFilterRecord(recordTarget.recordType, recordTarget.recordId),
     }] : []),
     ...(event.auditEngagementId !== null && recordTarget?.recordType !== "engagement" ? [{
-      label: "Filter by this audit engagement",
+      label: t("filterEngagement"),
       onClick: () => onFilterRecord("engagement", event.auditEngagementId),
     }] : []),
   ];
@@ -139,7 +142,7 @@ function ActivityEventPeekBody({
       )}
       headerEndContent={(
         <MoreMenu
-          label="Filter the log"
+          label={t("filterTheLog")}
           alignment="end"
           items={filterItems}
         />
@@ -152,20 +155,20 @@ function ActivityEventPeekBody({
         <Button label={primaryLink.label} variant="secondary" href={primaryLink.href} />
       ) : undefined}
     >
-      <PeekBlock title="Event">
+      <PeekBlock title={t("event")}>
         <Facts placement="peek">
-          <MetadataListItem label="Actor">
-            {isSystemActor(actor) ? <Text>System</Text> : renderPerson(actor)}
+          <MetadataListItem label={t("actor")}>
+            {isSystemActor(actor) ? <Text>{t("system")}</Text> : renderPerson(actor)}
           </MetadataListItem>
         </Facts>
       </PeekBlock>
 
-      <PeekBlock title="Record and details">
+      <PeekBlock title={t("recordAndDetails")}>
         <ActivityIdsCopyable.Provider value>
           <ActivityRecordDetails
             event={event}
             renderPerson={renderPerson}
-            empty={<Text color="secondary">Workspace</Text>}
+            empty={<Text color="secondary">{t("workspace")}</Text>}
             showExpandableDetails={false}
             omitLinkHref={primaryLink?.href ?? null}
           />
@@ -173,19 +176,19 @@ function ActivityEventPeekBody({
       </PeekBlock>
 
       {event.signInThrottle !== null && (
-        <PeekBlock title="Sign-in throttling">
+        <PeekBlock title={t("signInThrottling")}>
           <Facts placement="peek">
-            <MetadataListItem label="Scope">
-              <Text>{event.signInThrottle.scope === "member" ? "Member" : "Source"}</Text>
+            <MetadataListItem label={t("scope")}>
+              <Text>{event.signInThrottle.scope === "member" ? t("member") : t("source")}</Text>
             </MetadataListItem>
-            <MetadataListItem label="Failed attempts">
-              <Text hasTabularNumbers>{event.signInThrottle.attempts}</Text>
+            <MetadataListItem label={t("failedAttempts")}>
+              <Text hasTabularNumbers>{formatCount(event.signInThrottle.attempts)}</Text>
             </MetadataListItem>
-            <MetadataListItem label="Window">
+            <MetadataListItem label={t("window")}>
               <Text>{formatThrottleWindow(event.signInThrottle.windowSeconds)}</Text>
             </MetadataListItem>
             {event.signInThrottle.source && (
-              <MetadataListItem label="Source">
+              <MetadataListItem label={t("source")}>
                 <MachineText>{event.signInThrottle.source}</MachineText>
               </MetadataListItem>
             )}
@@ -194,22 +197,22 @@ function ActivityEventPeekBody({
       )}
 
       {event.testSettingBefore !== null && event.testSettingAfter !== null && (
-        <PeekBlock title="Changed setting">
+        <PeekBlock title={t("changedSetting")}>
           <Facts placement="peek">
             {event.testTitle && (
-              <MetadataListItem label="Test">
+              <MetadataListItem label={t("test")}>
                 <Text>{event.testTitle}</Text>
               </MetadataListItem>
             )}
             {event.testSettingLabel && (
-              <MetadataListItem label="Setting">
+              <MetadataListItem label={t("setting")}>
                 <Text>{event.testSettingLabel}</Text>
               </MetadataListItem>
             )}
-            <MetadataListItem label="Before">
+            <MetadataListItem label={t("before")}>
               <Text>{settingStateText(event.testSettingBefore)}</Text>
             </MetadataListItem>
-            <MetadataListItem label="After">
+            <MetadataListItem label={t("after")}>
               <Text>{settingStateText(event.testSettingAfter)}</Text>
             </MetadataListItem>
           </Facts>
@@ -217,24 +220,24 @@ function ActivityEventPeekBody({
       )}
 
       {event.restoreDrill !== null && (
-        <PeekBlock title="Restore drill">
+        <PeekBlock title={t("restoreDrill")}>
           <Facts placement="peek">
-            <MetadataListItem label="Performed">
+            <MetadataListItem label={t("performed")}>
               <DateText value={event.restoreDrill.performedAt} withTime />
             </MetadataListItem>
-            <MetadataListItem label="Verification">
-              <Text>{event.restoreDrill.verifyRecoveryPassed ? "Passed" : "Failed"}</Text>
+            <MetadataListItem label={t("verification")}>
+              <Text>{event.restoreDrill.verifyRecoveryPassed ? t("passed") : t("failed")}</Text>
             </MetadataListItem>
-            <MetadataListItem label="Duration">
+            <MetadataListItem label={t("duration")}>
               <Text hasTabularNumbers>
-                {event.restoreDrill.durationSeconds} {event.restoreDrill.durationSeconds === 1 ? "second" : "seconds"}
+                {t("seconds", { count: event.restoreDrill.durationSeconds, total: formatCount(event.restoreDrill.durationSeconds) })}
               </Text>
             </MetadataListItem>
-            <MetadataListItem label="Backup digest">
-              <Identifier value={event.restoreDrill.sourceBackupDigest} label="backup digest" />
+            <MetadataListItem label={t("backupDigest")}>
+              <Identifier value={event.restoreDrill.sourceBackupDigest} label={t("backupDigestLower")} />
             </MetadataListItem>
             {event.restoreDrill.notes && (
-              <MetadataListItem label="Notes">
+              <MetadataListItem label={t("notes")}>
                 <Text>{event.restoreDrill.notes}</Text>
               </MetadataListItem>
             )}

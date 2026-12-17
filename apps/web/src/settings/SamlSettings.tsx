@@ -137,7 +137,7 @@ function SamlDrawer({ settings, access, close, saved }: {
           </RadioList>
           {source === "url"
             ? <TextInput label={c ? t("saml.replacement") : t("saml.url")} type="url" value={url} onChange={setUrl}
-                placeholder="https://idp.example.com/metadata" isOptional={!!c} description={t("saml.importOnce")} />
+                placeholder={t("saml.urlPlaceholder")} isOptional={!!c} description={t("saml.importOnce")} />
             : <FileInput label={t("saml.xml")} accept=".xml,application/xml,text/xml" value={file}
                 description={t("saml.xmlHint")} onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)} />}
         </SettingsGroup>
@@ -151,7 +151,7 @@ function SamlDrawer({ settings, access, close, saved }: {
         </SettingsGroup>
         <SettingsGroup title={t("saml.policy")}>
           <FormLayout defaultOptionality="required">
-            <TextInput label={t("saml.domains")} placeholder="example.com, example.org" value={domains} onChange={setDomains}
+            <TextInput label={t("saml.domains")} placeholder={t("saml.domainsPlaceholder")} value={domains} onChange={setDomains}
               description={t("saml.domainsHint")} isRequired />
             <Selector label={t("saml.recoveryAdmin")} value={recovery} isRequired
               options={settings.administrators.map((a) => ({ value: a.memberId, label: a.displayName ?? t("saml.unnamed") }))}

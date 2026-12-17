@@ -1,0 +1,31 @@
+{
+  "title": "Sugerencias del sitio web",
+  "check": "Consultar sitio web",
+  "refresh": "Volver a comprobar",
+  "start": "Busque información de seguridad en {{domain}}. Confirme cada respuesta antes de incorporarla al borrador.",
+  "list": "Al consultar {{domain}}, se añade a Señales públicas. Confirme cada respuesta antes de incorporarla al borrador.",
+  "limit": "Elimine un dominio de Señales públicas antes de añadir {{domain}}.",
+  "failed": "No se pudo consultar el sitio web. Inténtelo más tarde.",
+  "load": "No se pudieron cargar las sugerencias del sitio web.",
+  "none": "No se encontraron enlaces ni menciones de certificaciones que coincidan.",
+  "unavailable": "No hay resultados del sitio web.",
+  "review": "Verifique la fuente, el alcance del servicio y la vigencia antes de confirmar. Se conservan las respuestas existentes.",
+  "confirm": "Confirmar",
+  "confirmAnswer": "Confirmar {{answer}}",
+  "used": "En borrador",
+  "answered": "Ya se ha respondido",
+  "source": "Fuente",
+  "references": "Referencias del sitio web",
+  "domainHelp": "También buscamos información de seguridad en el sitio web para sugerir respuestas al cuestionario.",
+  "kinds": {
+    "security": "Resumen de seguridad",
+    "dpa": "Contrato de encargo del tratamiento",
+    "subprocessors": "Lista de subencargados del tratamiento",
+    "iso27001": "ISO/IEC 27001",
+    "iso27701": "ISO/IEC 27701",
+    "iso42001": "ISO/IEC 42001",
+    "soc2_type1": "SOC 2 Type I",
+    "soc2_type2": "SOC 2 Type II",
+    "pci_dss": "PCI DSS"
+  }
+}

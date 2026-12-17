@@ -1,0 +1,82 @@
+{
+  "loading": "SCIM-Bereitstellung wird geladen",
+  "scope": "Verwalten Sie bereitgestellte Benutzer und Gruppenmitgliedschaften über SCIM 2.0.",
+  "scim_sync": "Änderung im SCIM-Verzeichnis",
+  "scim_contact_changed": "SCIM-Kontaktadresse geändert",
+  "scim_mapping_changed": "SCIM-Gruppenzuordnung geändert",
+  "events": {
+    "User created": "Benutzer erstellt",
+    "User updated": "Benutzer aktualisiert",
+    "User deleted": "Benutzer gelöscht",
+    "User deactivated": "Benutzer deaktiviert",
+    "User reactivated": "Benutzer reaktiviert",
+    "Group created": "Gruppe erstellt",
+    "Group updated": "Gruppe aktualisiert",
+    "Group deleted": "Gruppe gelöscht",
+    "Group mapping changed": "Gruppenzuordnung geändert",
+    "Contact email changed": "Kontaktadresse geändert",
+    "Member access changed": "Mitgliederzugriff geändert"
+  },
+  "presets": {
+    "compliance_manager": {
+      "label": "Compliance-Manager",
+      "description": "Regelwerke, Maßnahmen, Richtlinien, Anbieter, Audits und Genehmigungen."
+    },
+    "control_owner": {
+      "label": "Verantwortlich für die Maßnahme",
+      "description": "Bearbeitet eigene Maßnahmen und liest die übrigen."
+    },
+    "contributor": {
+      "label": "Mitwirkender",
+      "description": "Nur zugewiesene Nachweisanfragen und Aufgaben."
+    },
+    "approver": {
+      "label": "Genehmigende Person",
+      "description": "Genehmigt Richtlinien, Anbieter, Prüfausnahmen und Risikoakzeptanzen."
+    }
+  },
+  "groupAccess": "Gruppenzugriff",
+  "save": "Zuordnung speichern",
+  "mapError": "Zugriff konnte nicht aktualisiert werden. Aktualisieren Sie die Gruppenliste und versuchen Sie es erneut.",
+  "permissions": "Berechtigungen im Arbeitsbereich",
+  "none": "Kein zusätzlicher Zugriff",
+  "noneHint": "Diese Gruppe gewährt keine Berechtigungen.",
+  "applies": "Gilt für aktuelle und künftige Gruppenmitglieder. Bei Zugriffsänderungen werden betroffene Mitglieder abgemeldet.",
+  "participant": "Teilnehmer",
+  "byYou": "Von Ihnen geändert",
+  "saveError": "Änderung konnte nicht gespeichert werden. Aktualisieren Sie die Tokenliste und versuchen Sie es erneut.",
+  "loadError": "Bereitstellung konnte nicht geladen werden",
+  "nameRequired": "Geben Sie einen Tokennamen ein.",
+  "dateRequired": "Wählen Sie ein Ablaufdatum im zulässigen Zeitraum.",
+  "createTitle": "SCIM-Token erstellen",
+  "create": "Token erstellen",
+  "name": "Tokenname",
+  "provider": "Identitätsanbieter",
+  "expiry": "Läuft ab am",
+  "tokenHint": "Mit diesem Token können Sie Benutzer bereitstellen und deaktivieren sowie Gruppenmitgliedschaften synchronisieren. Nur Administratoren des Arbeitsbereichs dürfen Gruppen Berechtigungen zuordnen.",
+  "revokeHint": "Die Bereitstellung mit diesem Token endet sofort. Bestehende Benutzer behalten ihren Zugriff.",
+  "revokeToken": "Token widerrufen",
+  "url": "Basis-URL für SCIM 2.0",
+  "copy": "Basis-URL kopieren",
+  "copied": "Basis-URL kopiert",
+  "copyFailed": "Markieren Sie die URL und kopieren Sie sie manuell.",
+  "tokens": "Bearer-Token",
+  "unused": "Noch nicht verwendet",
+  "revoke": "Entziehen",
+  "emptyTokens": "Erstellen Sie ein Token, um Ihren Identitätsanbieter zu verbinden.",
+  "groupHint": "Neue Benutzer beginnen als Teilnehmer. Zugeordnete Gruppen gewähren weitere Berechtigungen. Manuell zugewiesene Rollen haben Vorrang.",
+  "edit": "Zuordnung bearbeiten",
+  "map": "Gruppe zuordnen",
+  "emptyGroups": "Synchronisieren Sie Gruppen aus Ihrem Identitätsanbieter, um Zugriff zu gewähren.",
+  "recent": "Letzte Änderungen",
+  "refresh": "Aktualisieren",
+  "activity": "Bereitstellungsaktivität",
+  "emptyEvents": "Noch keine Änderungen an der Bereitstellung.",
+  "cancel": "Abbrechen",
+  "token": "Token <name/>",
+  "by": "Geändert von <actor/>",
+  "expires": "Läuft ab",
+  "lastUsed": "Zuletzt verwendet",
+  "revokeTitle": "{{name}} widerrufen?",
+  "actions": "Aktionen für {{name}}"
+}

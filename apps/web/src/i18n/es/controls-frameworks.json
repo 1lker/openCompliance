@@ -964,6 +964,12 @@
   "personalDataProtectionInTRkiye": "Protección de datos personales en Turquía",
   "ukBaselineCyberSafeguards": "Medidas básicas de ciberseguridad del Reino Unido",
   "ukPersonalDataProtection": "Protección de datos personales en el Reino Unido",
+  "fdaElectronicRecordsAndSignatures": "Registros y firmas electrónicas de la FDA",
+  "canadianPersonalDataProtection": "Protección de datos personales en Canadá",
+  "usStudentRecordPrivacy": "Privacidad de los expedientes académicos en EE. UU.",
+  "frenchHealthDataHosting": "Alojamiento de datos de salud en Francia",
+  "privacyInformationManagement": "Gestión de la información de privacidad",
+  "aiManagementSystem": "Sistema de gestión de la IA",
   "workspaceDefinedRequirements": "Requisitos definidos en el espacio de trabajo",
   "openComplianceIdentifiers": "Identificadores de Open Compliance",
   "add": "Añadir",
@@ -1910,5 +1916,14 @@
   "chooseScope": "Elija al menos una entrada de alcance.",
   "scopeEmpty": "Aún no hay entradas de alcance. Añada una en Alcance del programa.",
   "skippedEnded_many": "Toda la selección ({{value}} {{second}}) ha finalizado",
-  "skippedEnded_other": "Toda la selección ({{value}} {{second}}) ha finalizado"
+  "skippedEnded_other": "Toda la selección ({{value}} {{second}}) ha finalizado",
+  "basics": "Datos básicos",
+  "ownership": "Responsables",
+  "reviewSchedule": "Calendario de revisiones",
+  "followUpRequest": "Solicitud de seguimiento",
+  "request": "Solicitud",
+  "remediation": "Corrección",
+  "sourceAndLicence": "Fuente y licencia",
+  "outline": "Esquema",
+  "packFile": "Archivo del paquete"
 }

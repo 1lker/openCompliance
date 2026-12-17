@@ -1142,14 +1142,24 @@ export function createWorkspaceRouter(layout: RouteComponent) {
 
 export type WorkspaceRouter = ReturnType<typeof createWorkspaceRouter>;
 
+/** A route match its access check refused. */
+function refusedByAccessCheck(match: { status: string; error: unknown }): boolean {
+  return match.status === "error" && match.error instanceof ViewRestrictedError;
+}
+
 /**
  * Keeps the routes' access check on the session the shell verified. Routes check it on their
- * next navigation; the shell itself withholds a restricted view as soon as the session changes.
+ * next navigation, and a route refused under the previous session checks the new one at once, so
+ * a role that now reaches the view opens it; the shell itself withholds a restricted view as soon
+ * as the session changes.
  */
 export function useRouteSessionAccess(access: WorkspaceAccess | undefined) {
   const router = useRouter();
   useEffect(() => {
     router.options.context.session.access = access;
+    if (router.state.matches.some(refusedByAccessCheck)) {
+      void router.invalidate({ filter: refusedByAccessCheck });
+    }
   }, [access, router]);
 }
 

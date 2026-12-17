@@ -1,0 +1,31 @@
+{
+  "title": "Suggesties van de website",
+  "check": "Website controleren",
+  "refresh": "Opnieuw controleren",
+  "start": "Controleer {{domain}} op beveiligingsinformatie. Bevestig elk antwoord voordat het in het concept komt.",
+  "list": "Bij controle wordt {{domain}} toegevoegd aan Openbare signalen. Bevestig elk antwoord voordat het in het concept komt.",
+  "limit": "Verwijder een domein uit Openbare signalen voordat je {{domain}} toevoegt.",
+  "failed": "Kan de website niet controleren. Probeer het later opnieuw.",
+  "load": "Kan de websitesuggesties niet laden.",
+  "none": "Geen overeenkomende links of vermeldingen van certificeringen gevonden.",
+  "unavailable": "Geen websiteresultaten beschikbaar.",
+  "review": "Controleer de bron, het toepassingsgebied van de dienst en de geldigheid voordat je bevestigt. Bestaande antwoorden blijven bewaard.",
+  "confirm": "Bevestigen",
+  "confirmAnswer": "{{answer}} bevestigen",
+  "used": "In concept",
+  "answered": "Al beantwoord",
+  "source": "Bron",
+  "references": "Websiteverwijzingen",
+  "domainHelp": "We zoeken ook naar beveiligingsinformatie op de website om antwoorden op de vragenlijst voor te stellen.",
+  "kinds": {
+    "security": "Beveiligingsoverzicht",
+    "dpa": "Verwerkersovereenkomst",
+    "subprocessors": "Lijst met subverwerkers",
+    "iso27001": "ISO/IEC 27001",
+    "iso27701": "ISO/IEC 27701",
+    "iso42001": "ISO/IEC 42001",
+    "soc2_type1": "SOC 2 Type I",
+    "soc2_type2": "SOC 2 Type II",
+    "pci_dss": "PCI DSS"
+  }
+}

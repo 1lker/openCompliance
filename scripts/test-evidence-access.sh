@@ -62,7 +62,7 @@ curl -fsS --retry 15 --retry-all-errors --retry-delay 1 -H "Cookie: $fixture_coo
     .access == null and (.checks | map(.id) | sort) == ["demo-change-532", "demo-change-712", "demo-change-720"]
 ' >/dev/null
 test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Origin: $origin" -H "Cookie: $fixture_cookie" \
-    -H 'Content-Type: application/json' --data '{"workspaceId":"alpha"}' "$origin/api/checks/shared/export")" = 401
+    -H 'Content-Type: application/json' --data '{"workspaceId":"alpha"}' "$origin/api/checks/shared/export")" = 404
 test "$(curl -sS -o /dev/null -w '%{http_code}' -H "Origin: $origin" -H 'Content-Type: application/json' \
     --data "{\"code\":\"$pending_code\"}" "$origin/api/session")" = 404
 test "$(curl -sS -o /dev/null -w '%{http_code}' -X DELETE -H "Origin: $origin" -H "Cookie: $fixture_cookie" "$origin/api/session")" = 404

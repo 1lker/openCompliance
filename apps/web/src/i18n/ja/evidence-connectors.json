@@ -541,7 +541,14 @@
     "verifyCommand": "検証コマンド",
     "sha256": "SHA-256",
     "thisCheckHasNoConnectorRecord": "このチェックにはコネクタの記録がありません。",
-    "thisConnectorRecordCannotBeReplayed": "このコネクタの記録は再現できないため、ダウンロードしませんでした。"
+    "thisConnectorRecordCannotBeReplayed": "このコネクタの記録は再現できないため、ダウンロードしませんでした。",
+    "history": "履歴",
+    "basics": "基本情報",
+    "collection": "収集",
+    "answers": "回答",
+    "revisions": "版一覧",
+    "documentVersionReference": "{{documentTitle}} · 第{{version}}版",
+    "theOriginalStaysUnchanged": "原本は変更されません。"
   },
   "connectors": {
     "checked": "チェック済み",
@@ -2595,7 +2602,14 @@
       "whyThisEmergencyChangeWasApprovedRetrospectivelyUp": "緊急変更を事後承認した理由です（{{v0}}文字以内）。",
       "windows": "Windows",
       "withAnRSACertificateAndKeyThenRun": "で指定したファイルをRSA証明書と鍵に差し替え、もう一度実行してください。",
-      "workspace": "ワークスペース"
+      "workspace": "ワークスペース",
+      "app": "アプリ",
+      "credentials": "認証情報",
+      "exclusion": "除外",
+      "mergeRequest": "マージリクエスト",
+      "requirements": "要求事項",
+      "source": "取得元",
+      "thresholds": "しきい値"
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "CrowdStrike Falconはすでに実行中です。",
