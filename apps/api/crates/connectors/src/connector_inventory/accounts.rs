@@ -9,6 +9,14 @@ use utoipa::ToSchema;
 
 mod receipt;
 
+// One week is the longest supported connector schedule. No older list can start a review.
+const MAX_AGE: chrono::Duration = chrono::Duration::days(7);
+
+fn fresh(at: DateTime<Utc>) -> bool {
+    let age = Utc::now().signed_duration_since(at);
+    age >= chrono::Duration::zero() && age < MAX_AGE
+}
+
 /// The API assembles the enabled provider clients. A target is only returned
 /// for a configuration belonging to this workspace.
 pub trait Inventory: Send + Sync {
@@ -33,10 +41,8 @@ pub const READERS: &[Provider] = &[
     Provider::Aws,
     Provider::Onepassword,
     Provider::AzureDevops,
-    Provider::Bamboohr,
     Provider::Bitbucket,
     Provider::Cloudflare,
-    Provider::Deel,
     Provider::Gitlab,
     Provider::Heroku,
     Provider::Jumpcloud,
@@ -45,7 +51,6 @@ pub const READERS: &[Provider] = &[
     Provider::Netlify,
     Provider::Pagerduty,
     Provider::Render,
-    Provider::Rippling,
     Provider::Slack,
     Provider::Snowflake,
     Provider::Supabase,
@@ -63,6 +68,11 @@ pub struct AccountSource {
     pub health: Health,
     #[schema(required = true)]
     pub coverage: Option<RunCoverage>,
+    /// Latest stored run, including an incomplete attempt. Null for live readers.
+    #[schema(required = true)]
+    pub collected_at: Option<DateTime<Utc>>,
+    #[schema(required = true)]
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 pub struct Reader {
@@ -107,22 +117,45 @@ impl Reader {
                 None => None,
             }
         };
-        let (health, coverage) = if example {
+        let stored = receipt::supported(provider);
+        let (health, coverage, collected_at) = if example {
             let item = example::connector(db, workspace, provider).await?;
-            (item.health, item.last_run_coverage)
+            (
+                item.health,
+                item.last_run_coverage,
+                if stored { item.last_attempt_at } else { None },
+            )
         } else {
-            let times = store::run_times(db, workspace, provider, &resources).await?;
             let health =
                 Health::from_recorded(health::latest(db, workspace, provider).await?.state);
+            let (complete, at) = if stored {
+                let run = receipt::latest(
+                    db,
+                    workspace,
+                    provider,
+                    resources.first().map(String::as_str),
+                    false,
+                )
+                .await?;
+                (run.as_ref().map(|r| r.complete), run.map(|r| r.finished_at))
+            } else {
+                (
+                    store::run_times(db, workspace, provider, &resources)
+                        .await?
+                        .last_run_complete,
+                    None,
+                )
+            };
             (
                 health,
-                times.last_run_complete.map(|complete| {
-                    if complete {
+                complete.map(|ok| {
+                    if ok {
                         RunCoverage::Complete
                     } else {
                         RunCoverage::Incomplete
                     }
                 }),
+                at,
             )
         };
         Ok(Some(Self {
@@ -130,6 +163,8 @@ impl Reader {
                 provider,
                 health,
                 coverage,
+                collected_at,
+                expires_at: collected_at.and_then(|at| at.checked_add_signed(MAX_AGE)),
             },
             fence,
             binding,
@@ -142,6 +177,8 @@ impl Reader {
         if !self.example
             || self.source.coverage != Some(RunCoverage::Complete)
             || self.source.health != Health::Healthy
+            || (receipt::supported(self.source.provider)
+                && !self.source.collected_at.is_some_and(fresh))
         {
             return None;
         }
@@ -181,14 +218,12 @@ impl Reader {
         let since = self
             .fence
             .max(self.binding.as_ref().map(|b| b.connected_at));
-        receipt::latest(
-            db,
-            workspace,
-            self.source.provider,
-            self.target.as_deref(),
-            since,
+        let provider = self.source.provider;
+        Ok(
+            receipt::latest(db, workspace, provider, self.target.as_deref(), true)
+                .await?
+                .and_then(|run| run.snapshot(provider, since)),
         )
-        .await
     }
 
     pub async fn current(
@@ -208,6 +243,9 @@ impl Reader {
                 .as_ref()
                 != Some(expected)
         {
+            return Ok(false);
+        }
+        if self.example && self.source.collected_at.is_some_and(|date| !fresh(date)) {
             return Ok(false);
         }
         if self.recorded() {

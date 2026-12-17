@@ -1014,58 +1014,120 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
         "unused".into(),
     );
     let mut fixture = fixture;
-    fixture.app = fixture.app.layer(axum::Extension(config));
-    let request = json!({"source":"connected", "providers":["vercel"]});
-    let row = json!({"uid":"member_1","email":"dana@example.com","role":"OWNER"});
-    for (target, complete, inputs, expected) in [
+    let snowflake = crate::snowflake::Config::with_origin_for_test(
+        &fixture.workspace,
+        "EXAMPLE",
+        "READER",
+        "VIEWER",
+        "WH",
+        ORIGIN.parse().unwrap(),
+        "unused".into(),
+    );
+    fixture.app = fixture
+        .app
+        .layer(axum::Extension(config))
+        .layer(axum::Extension(snowflake.clone()));
+    let row = json!({"uid":"member_1","email":"dana@example.com","role":"OWNER","confirmed":true});
+    let invited = json!({"uid":"member_2","email":"invited@example.com","confirmed":false});
+    let replaced = json!({"collection":{"users":[
+        {"userId":"old","loginName":"dana@example.com","disabled":false,"deletedOn":"2026-01-01T00:00:00Z"},
+        {"userId":"new","loginName":"dana@example.com","disabled":false},
+        {"userId":"disabled","loginName":"former@example.com","disabled":true}
+    ]}});
+    for (provider, target, days, complete, inputs, expected) in [
         (
+            "vercel",
             "team_b",
+            1,
             true,
             json!({"members":[row]}),
             StatusCode::FAILED_DEPENDENCY,
         ),
         (
+            "vercel",
             "team_a",
+            1,
             true,
-            json!({"members":[row]}),
+            json!({"members":[row,invited]}),
             StatusCode::CREATED,
         ),
         (
+            "vercel",
             "team_a",
+            1,
             false,
             json!({"members":[row]}),
             StatusCode::FAILED_DEPENDENCY,
         ),
         (
+            "vercel",
             "team_a",
+            1,
             true,
             json!({"members":[row],"membersError":"rate_limit"}),
             StatusCode::FAILED_DEPENDENCY,
         ),
         (
+            "vercel",
             "team_a",
+            1,
             true,
-            json!({"members":[row, row]}),
+            json!({"members":[row,row]}),
             StatusCode::FAILED_DEPENDENCY,
         ),
+        (
+            "vercel",
+            "team_a",
+            8,
+            true,
+            json!({"members":[row]}),
+            StatusCode::FAILED_DEPENDENCY,
+        ),
+        (
+            "snowflake",
+            snowflake.account(),
+            1,
+            true,
+            replaced,
+            StatusCode::CREATED,
+        ),
     ] {
-        sqlx::query("INSERT INTO vercel_runs(workspace_id,target,trigger,started_at,finished_at,complete,checks,receipt)
-                     VALUES ($1,$2,'scheduled',now()-interval '2 days',now()-interval '1 day',$3,'[]',$4)")
-            .bind(&fixture.workspace).bind(target).bind(complete)
-            .bind(json!({"inputs":inputs})).execute(&fixture.pool).await.unwrap();
+        let finished = chrono::Utc::now() - chrono::Duration::days(days);
+        let insert = if provider == "snowflake" {
+            "INSERT INTO snowflake_runs(workspace_id,account,warehouse,trigger,started_at,finished_at,
+             outcome,mfa_outcome,leavers_outcome,complete,mfa_check_id,leavers_check_id,receipt)
+             VALUES ($1,$2,'WH','scheduled',$5::timestamptz - interval '1 minute',$5,
+             'passed','passed','passed',$3,'mfa','leavers',$4)"
+        } else {
+            "INSERT INTO vercel_runs(workspace_id,target,trigger,started_at,finished_at,complete,checks,receipt)
+             VALUES ($1,$2,'scheduled',$5::timestamptz - interval '1 minute',$5,$3,'[]',$4)"
+        };
+        sqlx::query(insert)
+            .bind(&fixture.workspace)
+            .bind(target)
+            .bind(complete)
+            .bind(json!({"inputs":inputs}))
+            .bind(finished)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+        let request = json!({"source":"connected", "providers":[provider]});
         let (status, body) = fixture
-            .start(&access::random_token().unwrap(), request.clone())
+            .start(&access::random_token().unwrap(), request)
             .await;
-        assert_eq!(status, expected, "{body}");
+        assert_eq!(status, expected, "{provider}: {body}");
         if status == StatusCode::CREATED {
+            assert_eq!(body["accounts"].as_array().unwrap().len(), 1);
             assert_eq!(body["accounts"][0]["account"], "dana@example.com");
-            assert_eq!(body["accounts"][0]["groups"], json!(["OWNER"]));
+            if provider == "vercel" {
+                assert_eq!(body["accounts"][0]["groups"], json!(["OWNER"]));
+            }
             assert!(
                 body["accounts"][0]["fetchedAt"].as_str().unwrap()
                     < body["review"]["asOf"].as_str().unwrap()
             );
         } else {
-            assert_eq!(body["failedSources"], json!(["vercel"]));
+            assert_eq!(body["failedSources"], json!([provider]));
         }
     }
 }

@@ -21,6 +21,7 @@ import { codePointLength, isRecord, isValidText, trimProgramText } from "../shar
 import { EMAIL_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { DateText } from "../ui/DateText";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
 import { ContentStack, FilterBar, InlineRow, TightStack, Tile } from "../ui/layout";
@@ -279,7 +280,7 @@ export default function StartAccessReviewDrawer({
         <Text color="secondary">{t("noMatchingSystems")}</Text>
       ) : source === "connected" && (
         <CheckboxList
-          label={t("connected")} value={providers} isDisabled={busy}
+          label={t("connected")} hasDividers value={providers} isDisabled={busy}
           description={t("systemsHint")}
           status={status("accounts")}
           onChange={(ids) => {
@@ -293,9 +294,9 @@ export default function StartAccessReviewDrawer({
           {inventory.isPending && systems.map((id) => (
             <CheckboxListItem key={id} value={id} label={systemLabel(id)} isLoading />
           ))}
-          {visible?.map(({ provider: id, health, coverage }) => {
+          {visible?.map(({ provider: id, health, coverage, collectedAt, expiresAt }) => {
             const unhealthy = health === "degraded" || health === "failing";
-            const hasDetail = health !== "healthy" || coverage !== "complete" || failed.includes(id);
+            const hasDetail = collectedAt !== null || health !== "healthy" || coverage !== "complete" || failed.includes(id);
             return (
               <CheckboxListItem key={id} value={id} aria-label={systemLabel(id)}
                 label={<Mark kind="connector" id={id} inline>{systemLabel(id)}</Mark>}
@@ -308,6 +309,12 @@ export default function StartAccessReviewDrawer({
                     {coverage !== "complete" && (
                       <CoverageText coverage={coverage === "incomplete" ? "partly_collected" : "not_started"}
                         appearance={unhealthy ? "plain" : "badge"} />
+                    )}
+                    {collectedAt && expiresAt && (
+                      <>
+                        <Text type="supporting">{t("lastCollection")} <DateText value={collectedAt} /></Text>
+                        <Text type="supporting">{t("expires")} <DateText value={expiresAt} withTime /></Text>
+                      </>
                     )}
                     {failed.includes(id) && <Text type="supporting">{t("accountsFailed")}</Text>}
                   </InlineRow>

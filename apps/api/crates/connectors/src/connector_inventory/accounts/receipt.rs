@@ -12,7 +12,7 @@ pub struct Receipt {
 }
 
 struct Projection {
-    target: Option<&'static str>,
+    target: &'static str,
     list: &'static str,
     failure: &'static str,
 }
@@ -20,19 +20,16 @@ struct Projection {
 fn projection(provider: Provider) -> Option<Projection> {
     use Provider::*;
     let (target, list, failure) = match provider {
-        Supabase | Vercel | Cloudflare | Netlify => (Some("target"), "members", "membersError"),
-        Jumpcloud => (Some("org_id"), "users", "usersError"),
-        Render => (Some("target_id"), "members", "membersError"),
-        Heroku => (Some("target_id"), "teamMembers", "teamMembersErrors"),
-        MongodbAtlas => (Some("target_id"), "orgUsers", "orgUsersError"),
-        Bitbucket => (Some("bb_workspace"), "members", "membersFailure"),
-        Onepassword => (Some("account_id"), "users", "usersError"),
-        Knowbe4 => (Some("base_url"), "users", "sourceError"),
-        Pagerduty => (Some("target_id"), "users", "usersError"),
-        Snowflake => (Some("account"), "users", "usersError"),
-        Rippling => (None, "workers", "workersError"),
-        Bamboohr => (Some("subdomain"), "employees", "employeesError"),
-        Deel => (None, "people", "peopleError"),
+        Supabase | Vercel | Cloudflare | Netlify => ("target", "members", "membersError"),
+        Jumpcloud => ("org_id", "users", "usersError"),
+        Render => ("target_id", "members", "membersError"),
+        Heroku => ("target_id", "teamMembers", "teamMembersErrors"),
+        MongodbAtlas => ("target_id", "orgUsers", "orgUsersError"),
+        Bitbucket => ("bb_workspace", "members", "membersFailure"),
+        Onepassword => ("account_id", "users", "usersError"),
+        Knowbe4 => ("base_url", "users", "sourceError"),
+        Pagerduty => ("target_id", "users", "usersError"),
+        Snowflake => ("account", "users", "usersError"),
         _ => return None,
     };
     Some(Projection {
@@ -46,40 +43,60 @@ pub fn supported(provider: Provider) -> bool {
     projection(provider).is_some()
 }
 
-pub async fn latest(
+#[derive(sqlx::FromRow)]
+pub(super) struct Run {
+    pub started_at: DateTime<Utc>,
+    pub finished_at: DateTime<Utc>,
+    pub complete: bool,
+    inputs: Option<Value>,
+}
+
+// Discovery and capture must agree on the exact scoped run. Listing sources
+// needs just its metadata, even when the last attempt failed.
+pub(super) async fn latest(
     db: &mut PgConnection,
     workspace: &str,
     provider: Provider,
     target: Option<&str>,
-    since: Option<DateTime<Utc>>,
-) -> Result<Option<Receipt>, sqlx::Error> {
+    with_inputs: bool,
+) -> Result<Option<Run>, sqlx::Error> {
     let Some(spec) = projection(provider) else {
         return Ok(None);
     };
-    // All SQL identifiers come from the closed provider enum and the projection above.
-    let filter = spec
-        .target
-        .map(|key| format!("AND {key} = $2"))
-        .unwrap_or_default();
+    // Both identifiers are constants selected by the closed provider enum.
     let statement = format!(
-        "SELECT started_at, finished_at, complete AND failure IS NULL, receipt->'inputs'
-         FROM {}_runs WHERE workspace_id = $1 {filter} ORDER BY id DESC LIMIT 1",
-        provider.as_str()
+        "SELECT started_at, finished_at, complete AND failure IS NULL AS complete,
+                CASE WHEN $3 THEN receipt->'inputs' END AS inputs
+         FROM {}_runs WHERE workspace_id = $1 AND {} = $2 ORDER BY id DESC LIMIT 1",
+        provider.as_str(),
+        spec.target
     );
-    let mut query = sqlx::query_as::<_, (DateTime<Utc>, DateTime<Utc>, bool, Option<Value>)>(
-        sqlx::AssertSqlSafe(statement),
-    )
-    .bind(workspace);
-    if spec.target.is_some() {
-        query = query.bind(target);
+    sqlx::query_as(sqlx::AssertSqlSafe(statement))
+        .bind(workspace)
+        .bind(target)
+        .bind(with_inputs)
+        .fetch_optional(db)
+        .await
+}
+
+impl Run {
+    pub(super) fn snapshot(
+        self,
+        provider: Provider,
+        since: Option<DateTime<Utc>>,
+    ) -> Option<Receipt> {
+        if !self.complete
+            || since.is_some_and(|changed| self.started_at < changed)
+            || !super::fresh(self.finished_at)
+        {
+            return None;
+        }
+        let rows = project(provider, &projection(provider)?, self.inputs.as_ref()?)?;
+        Some(Receipt {
+            fetched_at: self.finished_at,
+            rows,
+        })
     }
-    let Some((started, fetched_at, true, Some(inputs))) = query.fetch_optional(db).await? else {
-        return Ok(None);
-    };
-    if since.is_some_and(|changed| started < changed) {
-        return Ok(None);
-    }
-    Ok(project(provider, &spec, &inputs).map(|rows| Receipt { fetched_at, rows }))
 }
 
 fn project(provider: Provider, spec: &Projection, inputs: &Value) -> Option<Vec<ReviewIdentity>> {
@@ -95,13 +112,70 @@ fn project(provider: Provider, spec: &Projection, inputs: &Value) -> Option<Vec<
         return None;
     }
     let entries = data[spec.list].as_array()?;
-    if entries.is_empty() {
-        return None;
+    let mut rows = Vec::new();
+    for item in entries {
+        if current(provider, item)? {
+            rows.push(identity(provider, item)?);
+        }
     }
-    entries.iter().map(identity).collect()
+    (!rows.is_empty()).then_some(rows)
 }
 
-fn identity(row: &Value) -> Option<ReviewIdentity> {
+// Filter before duplicate detection. Historical rows can reuse the same login.
+fn current(provider: Provider, row: &Value) -> Option<bool> {
+    use Provider::*;
+    let state =
+        |key: &str, expected: &str| Some(row[key].as_str()?.trim().eq_ignore_ascii_case(expected));
+    Some(match provider {
+        Snowflake => row["deletedOn"].is_null() && !row["disabled"].as_bool()?,
+        Knowbe4 => row["archivedAt"].is_null() && state("status", "active")?,
+        Jumpcloud => row["activated"].as_bool()? && !row["suspended"].as_bool()?,
+        Onepassword => state("state", "active")?,
+        Cloudflare => state("status", "accepted")?,
+        Vercel => row["confirmed"].as_bool()?,
+        Render => state("status", "active")?,
+        MongodbAtlas => state("orgMembershipStatus", "active")?,
+        _ => true,
+    })
+}
+
+fn roles(provider: Provider, row: &Value) -> Option<Vec<String>> {
+    let strings = |values: &Value| {
+        values
+            .as_array()?
+            .iter()
+            .map(|value| value.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()
+    };
+    match provider {
+        Provider::MongodbAtlas => strings(&row["orgRoles"]),
+        Provider::Supabase | Provider::Cloudflare => {
+            let mut result = Vec::new();
+            for role in row["roles"].as_array()? {
+                let name = role["name"].as_str()?;
+                if let Some(projects) = role["projects"].as_array().filter(|p| !p.is_empty()) {
+                    for project in projects {
+                        result.push(format!("{}: {name}", project["name"].as_str()?));
+                    }
+                } else {
+                    result.push(name.to_owned());
+                }
+            }
+            Some(result)
+        }
+        Provider::Heroku if !row["permissions"].is_null() => strings(&row["permissions"]),
+        _ => Some(
+            ["role", "teamRole", "workspaceRole", "memberRole"]
+                .iter()
+                .find_map(|key| row[*key].as_str().filter(|s| !s.trim().is_empty()))
+                .map(str::to_owned)
+                .into_iter()
+                .collect(),
+        ),
+    }
+}
+
+fn identity(provider: Provider, row: &Value) -> Option<ReviewIdentity> {
     let text = |keys: &[&str]| {
         keys.iter()
             .find_map(|key| row[*key].as_str().filter(|s| !s.trim().is_empty()))
@@ -109,7 +183,7 @@ fn identity(row: &Value) -> Option<ReviewIdentity> {
     };
     let subject = text(&["userId", "uid", "accountId", "uuid", "id"])
         .or_else(|| row["id"].as_i64().map(|id| id.to_string()))?;
-    let email = text(&["userEmail", "email", "primaryEmail", "workEmail"]);
+    let email = text(&["userEmail", "email", "primaryEmail"]);
     let account = text(&["loginName", "username"])
         .or_else(|| email.clone())
         .unwrap_or_else(|| subject.clone());
@@ -119,9 +193,7 @@ fn identity(row: &Value) -> Option<ReviewIdentity> {
         account,
         email,
         display_name: text(&["displayName", "fullName", "name"]),
-        roles: text(&["role", "teamRole", "workspaceRole", "memberRole"])
-            .into_iter()
-            .collect(),
+        roles: roles(provider, row)?,
         mfa: [
             "mfaEnabled",
             "twoFactorEnabled",
@@ -136,7 +208,10 @@ fn identity(row: &Value) -> Option<ReviewIdentity> {
 
 fn heroku(data: &Value) -> Option<Vec<ReviewIdentity>> {
     let mut users = BTreeMap::<String, ReviewIdentity>::new();
-    for key in ["enterpriseMembers", "teamMembers"] {
+    for (key, groups) in [
+        ("enterpriseMembers", "enterpriseAccounts"),
+        ("teamMembers", "teams"),
+    ] {
         if data[format!("{key}Errors")]
             .as_object()
             .is_some_and(|e| !e.is_empty())
@@ -144,14 +219,18 @@ fn heroku(data: &Value) -> Option<Vec<ReviewIdentity>> {
             return None;
         }
         for (group, members) in data[key].as_object()? {
+            let name = data[groups]
+                .as_array()?
+                .iter()
+                .find(|entry| entry["id"] == group.as_str())
+                .and_then(|entry| entry["name"].as_str())
+                .unwrap_or(group);
             for member in members.as_array()? {
-                let mut row = identity(member)?;
-                let user = users.entry(row.account.clone()).or_insert_with(|| {
-                    row.roles.clear();
-                    row
-                });
-                let role = member["memberRole"].as_str().unwrap_or("member");
-                user.roles.push(format!("{group}: {role}"));
+                let mut row = identity(Provider::Heroku, member)?;
+                let roles = std::mem::take(&mut row.roles);
+                let user = users.entry(row.account.clone()).or_insert(row);
+                user.roles
+                    .extend(roles.into_iter().map(|role| format!("{name}: {role}")));
             }
         }
     }

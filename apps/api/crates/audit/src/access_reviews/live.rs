@@ -144,7 +144,7 @@ impl Connections {
             let mut db = state.pool.acquire().await.ok()?;
             self.open(&mut db, state, workspace, source).await.ok()??
         };
-        let mut fetched_at = None;
+        let mut fetched_at = reader.source.collected_at;
         let rows = if reader.example {
             reader.example_accounts()?
         } else {
