@@ -135,7 +135,7 @@ fn parse(bytes: &[u8]) -> Result<Document, AppError> {
         .and_then(|d| d.get(b"Count"))
         .and_then(Object::as_i64)
         .map_err(|_| invalid())?;
-    if count == 0 || count != total {
+    if count == 0 || usize::try_from(total) != Ok(count) {
         return Err(invalid());
     }
     Ok(doc)
