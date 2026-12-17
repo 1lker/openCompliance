@@ -1,0 +1,27 @@
+# Example document pack
+
+These files are synthetic examples for the Open Compliance workspace. People are limited to the example roster, and the records use its Q3–Q4 2026 timeline. Do not add private people's details, customer information, credentials, internal hostnames, or a verdict of compliance, certification or audit readiness. Give actions owners and dates, and keep names, systems and ticket IDs consistent across files.
+
+Add one text source in the appropriate folder and one object to the `files` array in `manifest.json`. Keep each source at or below 40 KiB and the entire `demo-content` tree at or below 2 MiB. The builder refuses missing or oversized sources, unsupported renders and invalid entries. Output names and keys must be unique; use lowercase letters, numbers, hyphens and underscores in keys, and add an extension to an output name. A key is permanent: it determines the example upload's request ID.
+
+Each entry has:
+
+- `key`: stable lowercase identifier, at most 40 characters.
+- `title`: document title, at most 160 characters.
+- `source`: relative path under this directory.
+- `output`: a simple lowercase file name and extension, without a directory.
+- `render`: `pdf`, `docx`, `pptx`, `xlsx`, or `copy`.
+- `classification`: `internal`, `confidential`, or `restricted`.
+- `ownerRole`: `operator`, the example's active document owner.
+- `kind`: `policy`, `procedure`, `evidence`, `report`, `register`, or `deck`.
+- `starterEntry` and `libraryItemId`: optional starter control and evidence-item identifiers. When `libraryItemId` is present the loader pins the file to that adopted item; if both are given, the first component of `libraryItemId` must match `starterEntry`.
+
+Use Markdown sources for `pdf`, `docx` and `pptx`, and CSV sources for `xlsx`. `copy` outputs only `.csv` and `.txt`: CSV is copied as CSV; plain text, Markdown and JSON sources may be copied to `.txt`. Markdown and JSON are never uploaded with `.md` or `.json` extensions. The JSON manifest describes the pack and is read by the loader; it is not uploaded.
+
+On dev-build-2, run the builder through the scoped VM runner for the commit being checked. The underlying command there is:
+
+```sh
+scripts/build-demo-pack.sh 1.2.3
+```
+
+It uses versioned containers for Pandoc, its PDF engine and Python, writes `dist/open-compliance-demo-pack-1.2.3.tar.zst` and the matching `.sha256`, and leaves rendered files out of Git. It fixes archive and document timestamps and sorts entries so identical inputs have the same checksum. The app reads the unpacked directory only when `OPEN_COMPLIANCE_DEMO_PACK_DIRECTORY` is set in example mode. Without it, the example uses its original seed.

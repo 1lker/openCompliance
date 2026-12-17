@@ -1,0 +1,4 @@
+service,subject,role,decision,reviewed_on,reviewer,follow_up
+Repository,ilker,maintainer,retain,2026-10-06,ilker,
+Repository,Caner,contributor,retain,2026-10-06,ilker,
+Registry,maintainers,publisher,pending export,,ilker,SEC-26-014

@@ -14,7 +14,7 @@ jobs:
   release:
     name: Publish GitHub release
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 30
     permissions:
       contents: write
     steps:
@@ -61,6 +61,10 @@ jobs:
           version="${TAG#v}"
           helm package deploy/helm/open-compliance --destination dist \
             --version "$version" --app-version "$version"
+      - name: Build the example document pack
+        env:
+          TAG: ${{ github.ref_name }}
+        run: scripts/build-demo-pack.sh "${TAG#v}"
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}

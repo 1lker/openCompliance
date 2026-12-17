@@ -227,10 +227,10 @@ pub(super) async fn seed(
         HashMap::new()
     };
     for document in &pack.files {
-        if let Some(id) = &document.entry.library_item_id {
-            if !items.contains_key(id) {
-                return Err(invalid("a starter evidence item was not adopted").into());
-            }
+        if let Some(id) = &document.entry.library_item_id
+            && !items.contains_key(id)
+        {
+            return Err(invalid("a starter evidence item was not adopted").into());
         }
     }
     let evidence_on = if needs_pins {

@@ -1,6 +1,10 @@
 # The public demo: the approval example (Open Compliance's own synthetic program, with its sign-in
 # page and role switch) served read-only, so it may answer on an HTTPS address. Every change except
 # a role switch and sign-out is refused. Use it to show Open Compliance, never for real records.
+# To include the released document pack, also use compose.image.yaml and set
+# OPEN_COMPLIANCE_VERSION to the release's demo tag, for example 1.2.3-demo:
+#   OPEN_COMPLIANCE_VERSION=1.2.3-demo docker compose -f compose.yaml -f compose.image.yaml -f compose.public-example.yaml up -d
+# The plain image and source build keep the original example unless a pack directory is configured.
 services:
   app:
     environment:
