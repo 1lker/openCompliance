@@ -8,7 +8,7 @@
 
 ## Connect a backend
 
-Your backend calls the customer's installation at `/api/v1`. Keep the origin and credential together in your backend configuration. Select the pair from the authenticated customer’s account. Never send the token to a browser. For work that needs a person, link to the app.
+Your backend calls the customer's installation at `/api/v1`. See the [OpenAPI contract and client libraries](api.md#contract-and-client-libraries) for TypeScript and Python setup. Keep the origin and credential together in your backend configuration. Select the pair from the authenticated customer’s account. Never send the token to a browser. For work that needs a person, link to the app.
 
 ### Start a fresh installation
 
@@ -154,7 +154,6 @@ Use the [subscription API](api.md#webhook-subscriptions) to list, update or remo
 
 - [#1333](https://github.com/1lker/openCompliance/issues/1333) List and enable frameworks with a token.
 - [#1334](https://github.com/1lker/openCompliance/issues/1334) Subscribe to `check.result_changed` or `audit.phase_changed`. The other nine [record events](notifications.md#record-events) are available.
-- [#1335](https://github.com/1lker/openCompliance/issues/1335) Use a published `/api/v1` OpenAPI contract and generated TypeScript and Python clients.
 - [#1340](https://github.com/1lker/openCompliance/issues/1340) Embed screens with allowed frame origins and one-time sign-in.
 
 ### Phase 2 features for multi-tenant hosting

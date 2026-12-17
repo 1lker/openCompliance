@@ -77,3 +77,5 @@ After changing the Rust API contract, regenerate and commit both artifacts.
 cargo run --quiet --locked -p open-compliance-api -- --print-openapi > apps/web/openapi.json
 pnpm --dir apps/web generate:api
 ```
+
+To inspect the public token contract, run `cargo run --quiet --locked -p open-compliance-api -- --print-openapi-v1`. When adding a v1 operation, add its method, path, operation ID and scope to `apps/api/src/route_guard_app/v1-operations.txt` in sorted order.
