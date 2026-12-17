@@ -318,12 +318,7 @@ pub async fn update(
     }
     let next_owner = match input.owner_member_id.as_deref() {
         Some(owner) => {
-            match access::require_workspace_role(
-                &mut tx,
-                &member.workspace_id,
-                owner,
-                Role::Operator,
-            )
+            match require_owner(&mut tx, &member.workspace_id, owner)
             .await
             {
                 Err(error) if error.is_not_found() => return Err(invalid()),
@@ -660,6 +655,7 @@ pub async fn retire(
         }
     };
     let policy = summary(&mut tx, &member, id).await?;
+    open_compliance_core::route_guard::record_writes::finish(&mut tx, &policy.id, policy.current_revision).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
@@ -955,4 +951,10 @@ pub async fn bulk_reassign_owner(
     .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, policy_owner_outcome(member, result)))
+}
+
+pub(super) async fn require_owner(
+    connection: &mut sqlx::PgConnection, workspace: &str, owner: &str,
+) -> Result<(), AppError> {
+    access::require_workspace_role(connection, workspace, owner, Role::Operator).await
 }

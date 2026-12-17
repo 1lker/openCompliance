@@ -6,6 +6,7 @@
 //! application's router is built.
 
 pub mod automation;
+pub mod record_writes;
 
 use std::path::Path;
 

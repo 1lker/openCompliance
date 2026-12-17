@@ -303,6 +303,7 @@ async fn apply_transition(
             return Err(conflict(ErrorCode::RequestIdReused));
         }
         let risk = read_current_risk(state, &mut tx, &member, id).await?;
+        open_compliance_core::route_guard::record_writes::finish(&mut tx, &risk.id, risk.revision).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok(Json(ProgramRiskResponse {
             access: member,
@@ -403,6 +404,7 @@ async fn apply_transition(
     .map_err(errors::database_unavailable)?;
 
     let risk = read_current_risk(state, &mut tx, &member, id).await?;
+    open_compliance_core::route_guard::record_writes::finish(&mut tx, &risk.id, risk.revision).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(ProgramRiskResponse {
         access: member,

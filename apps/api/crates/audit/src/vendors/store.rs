@@ -305,6 +305,7 @@ pub(super) async fn revise(
             }
         };
     let vendor = at_revision(&mut tx, &member, id, Some(revision), due).await?;
+    open_compliance_core::route_guard::record_writes::finish(&mut tx, &vendor.id, vendor.revision).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
