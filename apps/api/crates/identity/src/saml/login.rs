@@ -406,12 +406,15 @@ pub async fn consume(
         return Err(refused());
     };
     let id = &member.member_id;
-    // Every sign-in path holds the membership row before it touches the member's access codes.
-    // A first sign-in writes the row (`first_signed_in_at`, set by the `signed_in` event), and the
-    // access-code sign-in holds it before it consumes its code: deleting the codes first would
-    // let each wait for the row the other holds, and one would fail as a deadlock.
+    // A first sign-in writes the membership row (`first_signed_in_at`, set by the `signed_in`
+    // event), and the access-code sign-in holds it before it consumes its code: deleting the codes
+    // first would let each wait for the row the other holds, and one would fail as a deadlock.
+    // A member who has signed in before is not locked: their own requests hold the row shared, and
+    // some then wait for the workspace row this sign-in already holds.
     sqlx::query(
-        "SELECT 1 FROM workspace_members WHERE workspace_id=$1 AND member_id=$2 FOR NO KEY UPDATE",
+        "SELECT 1 FROM workspace_members
+         WHERE workspace_id=$1 AND member_id=$2 AND first_signed_in_at IS NULL
+         FOR NO KEY UPDATE",
     )
     .bind(&w)
     .bind(id)
