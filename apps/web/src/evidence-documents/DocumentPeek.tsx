@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -44,6 +43,7 @@ import {
   type DocumentVersion,
 } from "./transport";
 import type { DetailState } from "./useEvidenceDocuments";
+import { PeekNotFound } from "../ui/states";
 
 function DocumentVersionRow({
   access,
@@ -534,12 +534,7 @@ export function DocumentPeek({
           />
         )}
         {detail.kind === "missing" && (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title={t("evidence.documentNotFound")}
-            description={t("evidence.thisDocumentMayHaveBeenRemovedOr")}
-          />
+          <PeekNotFound title={t("evidence.documentNotFound")} description={t("evidence.thisDocumentMayHaveBeenRemovedOr")} />
         )}
         {detail.kind === "error" && (
           <PageFailure

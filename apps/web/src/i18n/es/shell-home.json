@@ -239,7 +239,7 @@
     "exampleWorkspaceReadOnly": "Espacio de trabajo de ejemplo, solo lectura",
     "signOutError": "No se pudo cerrar la sesión. Inténtelo de nuevo.",
     "failedRole": "No se pudo cambiar de rol. Inténtelo de nuevo.",
-    "readOnly": "Esta demo pública es de solo lectura. Los cambios no se guardan. Instale Open Compliance para probarlos.",
+    "readOnly": "Demo de solo lectura: instale Open Compliance para guardar cambios.",
     "back": "Volver a {{label}}",
     "previous": "Volver a la ubicación anterior",
     "location": "Ubicación de la página",

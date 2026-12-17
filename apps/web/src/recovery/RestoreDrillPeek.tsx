@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
@@ -21,6 +20,7 @@ import {
   TRANSIENT_SIGN_IN_KEYS,
 } from "./format";
 import type { RestoreDrill } from "./transport";
+import { PeekNotFound } from "../ui/states";
 
 /**
  * Non-modal side peek for a recorded restore drill showing who ran it, when, source backup digest,
@@ -127,12 +127,7 @@ function RestoreDrillPeekBody({
             onRetry={onRetry}
           />
         ) : (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title={notFound ? t("recovery.unavailable") : t("recovery.notOnPage")}
-            description={t("recovery.notFound")}
-          />
+          <PeekNotFound title={notFound ? t("recovery.unavailable") : t("recovery.notOnPage")} description={t("recovery.notFound")} />
         )}
       </PeekPanel>
     );

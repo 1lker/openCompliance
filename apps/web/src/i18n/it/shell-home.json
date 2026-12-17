@@ -239,7 +239,7 @@
     "exampleWorkspaceReadOnly": "Area di lavoro di esempio, in sola lettura",
     "signOutError": "Impossibile disconnettersi. Riprovare.",
     "failedRole": "Impossibile cambiare ruolo. Riprovare.",
-    "readOnly": "La demo pubblica è in sola lettura e le modifiche non vengono salvate. Installare Open Compliance per provarle.",
+    "readOnly": "Demo in sola lettura: installare Open Compliance per salvare.",
     "back": "Torna a {{label}}",
     "previous": "Torna alla posizione precedente",
     "location": "Posizione della pagina",

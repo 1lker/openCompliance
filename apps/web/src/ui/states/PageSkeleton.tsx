@@ -10,7 +10,7 @@ import { useIsNarrow } from "../breakpoints";
 import { TileGrid } from "../layout/Grids";
 import { HomeFocus } from "../layout/HomeCards";
 import { Page, type PageType } from "../layout/Page";
-import { useIsInsidePage } from "../layout/PageContext";
+import { useIsInsidePage, useShellPageContext } from "../layout/PageContext";
 import { usePageHostContext } from "../layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../layout/WayfindingBreadcrumbs";
 import "../ui.css";
@@ -733,6 +733,9 @@ export function PendingBox({ label, children }: { label: string; children: React
   );
 }
 
+/** One header action as a placeholder: an icon button (`⋯`), a secondary button or the primary. */
+export type HeaderActionSkeleton = "icon" | "secondary" | "primary";
+
 export type SettingsSkeletonLayout = "rows" | "steps";
 
 export type PageSkeletonKind = "register" | "record" | "connection" | "overview" | "dashboard" | "split" | "settings" | "form";
@@ -765,6 +768,7 @@ export function PageSkeleton({
   settings = "rows",
   tiles = 6,
   hideHeader = false,
+  headerActions,
   hasProperties = true,
   recordBody = "regions",
   isTitleShort = false,
@@ -789,6 +793,11 @@ export function PageSkeleton({
   /** How many count tiles an `overview` shows. */
   tiles?: number;
   hideHeader?: boolean;
+  /**
+   * The header actions the screen itself adds once it has loaded (`New policy`, `⋯`), in their order, as placeholders
+   * level with the title. Only where the shell draws no action for the view; a record's header has its own.
+   */
+  headerActions?: readonly HeaderActionSkeleton[];
   /** Whether the record has the Properties panel beside its content (1200 frame); without it the frame is 960. */
   hasProperties?: boolean;
   /** A record's content: section cards, or the count tiles of a record that opens on its overview (ISO 27001). */
@@ -804,6 +813,18 @@ export function PageSkeleton({
   // A view inside an area shell (Connectors, Audits, Privacy) has its tab row, with the filters on it, from the shell.
   const hasAreaTabs = Boolean(usePageHostContext()?.areaTabs);
   const fillRows = useFillRows(rows);
+  const shellActions = useShellPageContext()?.header?.actions;
+  // Below 640 px the header rearranges its actions by what they are (a menu, a lone primary on the title line, the
+  // rest under it), which a placeholder cannot know: the narrow skeleton keeps the title line alone, as before.
+  const narrowHeader = useIsNarrow();
+  const shownActions = narrowHeader ? [] : headerActions ?? [];
+  const pendingActions = shownActions.length > 0 && shellActions === undefined ? (
+    <span className="oc-skeleton-header-actions oc-skeleton-pulse" aria-hidden="true">
+      {shownActions.map((action, index) => (
+        <Control key={index} width={action === "icon" ? "var(--size-element-sm)" : action === "primary" ? "7.5rem" : "6.5rem"} />
+      ))}
+    </span>
+  ) : undefined;
   const pageType: PageType = kind === "split" ? "register" : kind;
   const body = (
     <PendingBox label={label}>
@@ -860,6 +881,7 @@ export function PageSkeleton({
         ? <RegisterToolbarSkeleton variant={toolbar} filters={filters} hasSearch={hasSearch} />
         : undefined}
       hideHeader={hideHeader}
+      actions={pendingActions}
       overlays={overlays}
     >
       {body}
