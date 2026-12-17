@@ -219,6 +219,8 @@
     "cookie-banner": "Log in om cookies te beheren"
   },
   "saml": {
+    "urlPlaceholder": "https://idp.example.com/metadata",
+    "domainsPlaceholder": "example.com, example.org",
     "title": "Eenmalige aanmelding via SAML",
     "connect": "Koppel je identiteitsprovider en stel SSO verplicht voor de geselecteerde e-maildomeinen.",
     "testRequired": "Test je verbinding om aanmelden via SAML in te schakelen.",
