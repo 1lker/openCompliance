@@ -746,8 +746,9 @@ The sidebar has a fixed order. An operator with full access reaches 20 pages: Ho
 | `Program` | visible | `frameworks` | `Frameworks` | `/frameworks` | `frameworks`, `iso27001-isms`, `applicability-statements` |
 | `Program` | visible | `policies` | `Policies` | `/policies` | `policies` |
 | `Program` | visible | `assigned-policies` *(participant only)* | `Assigned policies` | `/assigned-policies` | `assigned-policies` |
-| `Program` | visible | `people` | `People` | `/people` | `people` (its `People`, `Devices`, `Org chart`, `Trainings` and `Leavers` tabs) |
+| `Program` | visible | `people` | `People` | `/people` | `people` (its `People`, `Devices`, `Organisation chart`, `Trainings` and `Leavers` tabs) |
 | `Program` | visible | `risk-register` | `Risks` | `/risk-register` | `risk-register` |
+| `Program` | visible | `governance` | `Governance` | `/governance` | `governance` |
 | `Program` | visible | `vendors` | `Vendors` | `/vendors` | `vendors` |
 | `Program` | visible | `incidents` | `Incidents` | `/incidents` | `incidents` |
 | `Program` | visible | `changes` | `Changes` | `/changes` | `changes` |

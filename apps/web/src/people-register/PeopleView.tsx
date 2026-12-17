@@ -32,7 +32,7 @@ const TABS: readonly { id: PeopleTab; label: string }[] = [
 ];
 
 /**
- * DESIGN.md pattern 5 (people tables) inside pattern 1 (register), under the Policies rail item: everyone the program
+ * DESIGN.md pattern 5 (people tables) inside pattern 1 (register), under its own People rail item: everyone the program
  * covers, from the identity
  * provider, the HR roster and manual entries, with their policies, trainings and screening; and the trainings
  * assigned to them, each with who has completed it; and everyone who left, with the proof that their access was removed
