@@ -405,7 +405,7 @@
   "notMeasured": "Não medido",
   "noResultYet": "Nenhum resultado ainda",
   "neededToClose": "Necessário para encerrar",
-  "theExerciseCannotCloseWithoutItsRecord": "Para encerrar o exercício, registre o tipo, o cenário e o resultado de cada meta.",
+  "theExerciseCannotCloseWithoutItsRecord": "O exercício só pode ser encerrado com o registro do tipo, do cenário e do resultado de cada meta.",
   "noExerciseRecordYet": "Ainda não há registro do exercício",
   "exerciseTypeLabel": "Tipo",
   "exerciseType_tabletop": "Simulação de mesa",

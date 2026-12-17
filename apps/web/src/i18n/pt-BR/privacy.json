@@ -1615,7 +1615,7 @@
         },
         "164_308(a)(3)(i)": {
           "standard": "Segurança da força de trabalho",
-          "summary": "Restrinja o acesso às ePHI aos profissionais autorizados."
+          "summary": "Permita o acesso às ePHI apenas aos profissionais autorizados e bloqueie o acesso dos demais."
         },
         "164_308(a)(3)(ii)(A)": {
           "standard": "Segurança da força de trabalho",

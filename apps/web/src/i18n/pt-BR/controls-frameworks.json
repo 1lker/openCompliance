@@ -1898,7 +1898,7 @@
   "selectShown": "Selecionar todos os itens exibidos ({{value}})",
   "moreRecordsToLoad": "Carregar mais {{noun}}",
   "limitReached": "Limite de {{limit}} atingido. Remova um item para adicionar outro.",
-  "roomRemaining": "Itens que ainda cabem no limite de {{limit}}: {{room}}.",
+  "roomRemaining": "O limite de {{limit}} permite apenas mais {{room}} itens.",
   "scopeEntry": "Item de escopo",
   "scopeEntries": "Itens de escopo",
   "dateAdded": "Adicionado em",

@@ -625,7 +625,7 @@
         "duplicateAudit": "A auditoria do Drata apareceu novamente na captura."
       }
     },
-    "boundary": "Testes aprovados, avaliações em conformidade e indicadores de preparação na origem servem apenas para registrar a procedência. Nunca geram verificações bem-sucedidas ou evidências vinculadas a verificações."
+    "boundary": "Testes que passaram, avaliações em conformidade e indicadores de preparação na origem servem apenas para registrar a procedência. Nunca geram verificações bem-sucedidas ou evidências vinculadas a verificações."
   },
   "connections": {
     "unavailable": "Indisponível",
