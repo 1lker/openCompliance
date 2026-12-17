@@ -45,6 +45,9 @@ Rules: DESIGN.md §4.5, "Skeletons and loading states", "Loading and refresh". C
 - Text lines are `Line` (a 12 px bar in a 20 px line box), alternating widths; no full-width slab; one slow pulse after
   `--duration-medium`. Never Astryx `Skeleton` in a screen (lint).
 - `Spinner` only in a busy button or an unknown-size area.
+- A page's own list loads as `PageSkeleton kind="register"` inside its `Page` (rows at real height); `RegionSkeleton` is for a region or card.
+- First paint of a full load: `WorkspaceShellPending` (frame, sidebar placeholders, the view's skeleton) for a browser signed in last time (`sessionHint.ts`); otherwise the quiet canvas. Never a blank window, never a workspace frame before the sign-in.
+- A focus ring is never cut: a clipping container leaves room, or the control rings on its own edge (`outline-offset: -2px`).
 - The skeleton has the loaded page's shape, so nothing jumps (DESIGN.md 4.5): same page type and width, the header's
   title bar and actions, a record's tabs and Properties panel, a register's filter row, rows at real height filling the
   window, tiles in `TileGrid`, Home's two columns. Pick the shape per view in `skeletonKind` (`WorkspaceFeedback.tsx`):

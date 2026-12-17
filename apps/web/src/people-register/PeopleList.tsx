@@ -36,7 +36,7 @@ import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { PageSkeleton, RegionSkeleton } from "../ui/states/PageSkeleton";
 import { PeopleStatus } from "./PeopleStatus";
 import { StatusMark } from "../ui/status/StatusMark";
 import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
@@ -289,7 +289,7 @@ export default function PeopleList({
       </FilterBar>
 
       {query.isPending ? (
-        <RegionSkeleton label={t("peopleList.loadingPeople")} rows={6} />
+        <PageSkeleton kind="register" label={t("peopleList.loadingPeople")} />
       ) : query.isError && !data ? (
         <PageFailure kind="load" title={t("peopleList.couldNotLoadPeople")} isRetrying={query.isRefetching}
           onRetry={() => void query.refetch()} />
