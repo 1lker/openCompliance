@@ -57,7 +57,7 @@ pub(super) struct Pending {
 }
 
 impl Pending {
-    async fn read(state: &AppState) -> Result<Self, sqlx::Error> {
+    pub(super) async fn read(state: &AppState) -> Result<Self, sqlx::Error> {
         Ok(Self {
             roles: !seeded(state).await?,
             program: !program::seeded(&state.pool).await?,
@@ -108,7 +108,7 @@ pub(super) async fn run(state: &AppState, pending: Pending) -> Result<(), Box<dy
     run_with_pack(state, pending, None).await
 }
 
-async fn run_with_pack(
+pub(super) async fn run_with_pack(
     state: &AppState,
     pending: Pending,
     pack: Option<demo_pack::Pack>,

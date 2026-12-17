@@ -3,7 +3,7 @@
 //! every later one. Each test starts from the example as it was before the program existed (the
 //! role content only), does one thing a person does in the example, and starts the app twice.
 
-use std::{future::Future, path::Path};
+use std::{fs, future::Future, path::Path};
 
 use axum::{Router, http::StatusCode};
 use chrono::{Days, Utc};
@@ -15,7 +15,7 @@ use super::{
     super::{
         WORKSPACE,
         content::{self, Pending},
-        evidence_readiness, program, program_content as text, roster,
+        demo_pack, evidence_readiness, program, program_content as text, roster,
     },
     get, items, member_call, seeded_counts, state, switch_to,
 };
@@ -435,6 +435,56 @@ async fn the_example_program_resumes_when_its_document_storage_appears_later() {
 
         example.start_twice().await;
         example.assert_program_complete().await;
+
+        // A later pack can change bytes and metadata without replaying a conflicting request.
+        let pack_dir = tempfile::tempdir().unwrap();
+        let file = pack_dir.path().join("review.txt");
+        let manifest_path = pack_dir.path().join("manifest.json");
+        let mut entry = json!({
+            "key": "review", "title": "Original review", "source": "evidence/review.txt",
+            "output": "review.txt", "render": "copy", "classification": "internal",
+            "ownerRole": "operator", "kind": "evidence", "starterEntry": "access-review",
+            "libraryItemId": "access-review/access-review-records"
+        });
+        fs::write(&file, "Original synthetic review.\n").unwrap();
+        fs::write(&manifest_path, serde_json::to_vec(&json!({"files": [entry.clone()]})).unwrap()).unwrap();
+        let limits = open_compliance_controls::evidence_documents::settings::DocumentLimits::default();
+        let load = || demo_pack::load(pack_dir.path(), &limits).unwrap();
+        let pending = Pending::read(&example.state).await.unwrap();
+        content::run_with_pack(&example.state, pending, Some(load())).await.unwrap();
+        let first = seeded_counts(&example.pool).await;
+        let original: (String, String) = sqlx::query_as(
+            "SELECT id::text, title FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-review'"
+        ).bind(WORKSPACE).fetch_one(&example.pool).await.unwrap();
+        let pin_count = example.count("SELECT count(*) FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-review-pin'").await;
+        assert_eq!(pin_count, 1);
+        fs::write(&file, "Changed synthetic review.\n").unwrap();
+        entry["title"] = json!("Changed review");
+        fs::write(&manifest_path, serde_json::to_vec(&json!({"files": [entry.clone()]})).unwrap()).unwrap();
+        let pending = Pending::read(&example.state).await.unwrap();
+        content::run_with_pack(&example.state, pending, Some(load())).await.unwrap();
+        assert_eq!(seeded_counts(&example.pool).await, first);
+        let retained: (String, String) = sqlx::query_as(
+            "SELECT id::text, title FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-review'"
+        ).bind(WORKSPACE).fetch_one(&example.pool).await.unwrap();
+        assert_eq!(retained, original);
+        assert_eq!(example.count("SELECT count(*) FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-review-pin'").await, 1);
+        // Simulate a stop after the document was written but before its item pin was recorded.
+        sqlx::query("DELETE FROM control_evidence_item_documents WHERE workspace_id=$1 AND pin_id IN (SELECT id FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-review-pin')")
+            .bind(WORKSPACE).execute(&example.pool).await.unwrap();
+        sqlx::query("DELETE FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-review-pin'")
+            .bind(WORKSPACE).execute(&example.pool).await.unwrap();
+        let pending = Pending::read(&example.state).await.unwrap();
+        content::run_with_pack(&example.state, pending, Some(load())).await.unwrap();
+        assert_eq!(example.count("SELECT count(*) FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-review'").await, 1);
+        assert_eq!(example.count("SELECT count(*) FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-review-pin'").await, 1);
+        fs::write(pack_dir.path().join("new.txt"), "New synthetic evidence.\n").unwrap();
+        let new_entry = json!({"key":"new", "title":"New evidence", "source":"evidence/new.txt", "output":"new.txt", "render":"copy", "classification":"internal", "ownerRole":"operator", "kind":"evidence"});
+        fs::write(&manifest_path, serde_json::to_vec(&json!({"files": [entry, new_entry]})).unwrap()).unwrap();
+        let pending = Pending::read(&example.state).await.unwrap();
+        content::run_with_pack(&example.state, pending, Some(load())).await.unwrap();
+        assert_eq!(example.count("SELECT count(*) FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-review'").await, 1);
+        assert_eq!(example.count("SELECT count(*) FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-new'").await, 1);
     })
     .await;
 }
