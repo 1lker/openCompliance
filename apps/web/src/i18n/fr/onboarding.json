@@ -32,6 +32,8 @@
     "lede": "Un nom et quelques réponses suffisent pour suggérer des référentiels.",
     "name": "Nom de l’entreprise",
     "nameMissing": "Saisissez le nom de l’entreprise.",
+    "yourName": "Votre nom",
+    "yourNameMissing": "Saisissez votre nom.",
     "namePlaceholder": "Votre entreprise",
     "addLogo": "Ajouter un logo",
     "changeLogo": "Changer de logo",

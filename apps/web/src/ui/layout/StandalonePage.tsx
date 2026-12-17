@@ -262,6 +262,22 @@ export function PublicFrameworkTile({ emblem, name, status, proof }: {
   );
 }
 
+/** The security commitments: as many cards to a row as fit, one to a row on a phone. */
+export function PublicCardGrid({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
+  return <ul className="oc-portal-cards" aria-label={ariaLabel}>{children}</ul>;
+}
+
+/** One statement the organisation makes about itself: an icon tile, a title and a few lines under it. */
+export function PublicCard({ icon, title, children }: { icon: ReactNode; title: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="oc-portal-card">
+      <span className="oc-portal-row-icon" aria-hidden="true">{icon}</span>
+      <Text weight="medium">{title}</Text>
+      {children}
+    </li>
+  );
+}
+
 /** The rows of a document list: a list with a hairline between rows, inside a `PublicPanel`. */
 export function PublicRows({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
   return <ul className="oc-portal-rows" aria-label={ariaLabel}>{children}</ul>;

@@ -820,6 +820,7 @@ pub async fn release(
     {
         emit_release_invites(&mut tx, &member, &engagement, release_event_id).await?;
     }
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
 }
@@ -933,6 +934,7 @@ pub async fn extend(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
 }
@@ -1009,6 +1011,7 @@ pub async fn complete(
         &UNCHANGED_INTERNAL_MEMBER,
     );
     let engagement = engagement_in_scope(&mut tx, &operator_view, &id, false).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
 }
@@ -1073,6 +1076,7 @@ pub async fn reopen(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(engagement))
 }

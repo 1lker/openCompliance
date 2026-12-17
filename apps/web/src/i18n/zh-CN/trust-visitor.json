@@ -84,7 +84,8 @@
   },
   "nav": {
     "label": "栏目",
-    "questions": "常见问题"
+    "questions": "常见问题",
+    "security": "安全"
   },
   "language": {
     "title": "语言",
@@ -99,5 +100,8 @@
     "light": "浅色",
     "dark": "深色",
     "system": "跟随系统"
+  },
+  "commitments": {
+    "title": "安全承诺"
   }
 }

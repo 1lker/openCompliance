@@ -32,6 +32,8 @@
     "lede": "Bastam o nome e algumas respostas para sugerirmos referenciais.",
     "name": "Nome da empresa",
     "nameMissing": "Digite o nome da empresa.",
+    "yourName": "Seu nome",
+    "yourNameMissing": "Digite seu nome.",
     "namePlaceholder": "Sua empresa",
     "addLogo": "Adicionar logotipo",
     "changeLogo": "Alterar logotipo",

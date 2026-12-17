@@ -131,7 +131,8 @@ async fn setup_full_fake_gitlab(token_str: &str) -> FakeGitLab {
             user_basic(20, "bob", "Bob Reviewer"),
             user_basic(30, "carol", "Carol Reviewer"),
             user_basic(40, "dave", "Dave Reviewer"),
-            user_basic(50, "elena", "Elena Operator")
+            user_basic(50, "elena", "Elena Operator"),
+            {"id":60,"username":"former","name":"Former User","state":"blocked"}
         ])),
     );
     fake.set(
@@ -487,7 +488,7 @@ async fn gitlab_router_end_to_end_runs_schedule_retro_target_switch_inventory_di
     let token_file = write_token_file(token);
     let token_path = token_file.path().to_path_buf();
     let config = Config::fixture(&workspace, token_path.clone());
-    let app = router(&pool, false, Some(config));
+    let app = router(&pool, false, Some(config.clone()));
     let op = sign_in(&pool, &app, &workspace, "op-e2e", Role::Operator).await;
 
     sqlx::query(
@@ -556,6 +557,10 @@ async fn gitlab_router_end_to_end_runs_schedule_retro_target_switch_inventory_di
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+
+    let accounts = super::store::review_accounts(&config, &pool).await.unwrap();
+    assert_eq!(accounts.len(), 5);
+    assert!(accounts.iter().all(|actor| actor.account != "former"));
 
     // 325-22 & 325-44: PUT /api/test-catalog/.../settings/required_approvals refuses 0..=0 and
     // 1..=101 with 400 invalid_required_approvals, and accepts 1..=100.

@@ -667,6 +667,7 @@ pub async fn add(
     )
     .await?;
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((StatusCode::CREATED, Json(engagement)))
 }
