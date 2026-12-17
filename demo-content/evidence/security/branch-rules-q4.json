@@ -1,0 +1,15 @@
+{
+  "documentStatus": "Status: Synthetic example",
+  "snapshotDate": "2026-12-17",
+  "record": "CFG-26-012",
+  "observedOn": "2026-12-15",
+  "system": "Repository",
+  "branch": "main",
+  "settings": {
+    "pullRequestRequired": true,
+    "codeOwnerApproval": "required on latest commit",
+    "independentReviewer": true,
+    "requiredChecks": "configured"
+  },
+  "note": "Snapshot of settings; no credential values are included.",
+  "footer": "Synthetic example"}

@@ -1,0 +1,14 @@
+{
+  "documentStatus": "Status: Synthetic example",
+  "snapshotDate": "2026-12-17",
+  "record": "CFG-26-014",
+  "observedOn": "2026-10-20",
+  "system": "Public example",
+  "settings": {
+    "database": "daily synthetic backup",
+    "evidenceVolume": "daily synthetic backup",
+    "retention": "seven daily copies",
+    "restoreVerification": "periodic isolated test"
+  },
+  "note": "The evidence-volume restore sequence is tracked by OPS-26-008.",
+  "footer": "Synthetic example"}
