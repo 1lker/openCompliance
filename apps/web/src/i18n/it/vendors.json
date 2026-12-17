@@ -39,7 +39,7 @@
   "moreActionsForTheRemediationItem": "Altre azioni per l’intervento correttivo",
   "changeOwner": "Cambia responsabile",
   "closeItem": "Chiudi elemento",
-  "verifyFix": "Correzione registrata. Verificarla o rinviarla da «Il mio lavoro».",
+  "verifyFix": "Correzione registrata. Verificarla o restituirla da «Il mio lavoro».",
   "managementVerifies": "La direzione del programma verifica la correzione.",
   "remediationItemClosed": "Intervento correttivo chiuso.",
   "closureRequired": "Indicare perché è possibile chiudere l’elemento.",

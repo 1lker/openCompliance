@@ -297,7 +297,7 @@
     "samlRetry": "Controleer je werkruimte samen met een beheerder en probeer het opnieuw.",
     "loading": "Inlogopties laden",
     "loadError": "Kan de inlogopties niet laden.",
-    "sso": "Single sign-on",
+    "sso": "Eenmalige aanmelding",
     "invite": "Ga verder met je werkaccount om de uitnodiging te accepteren. Als je voor het eerst inlogt, wordt dat account aan deze werkruimte gekoppeld.",
     "workspace": "Je logt bij deze werkruimte in via de identiteitsprovider van je organisatie. Vul de werkruimte-ID van je beheerder in en log daar in met je werkaccount.",
     "known": "Je logt bij deze werkruimte in via de identiteitsprovider van je organisatie. Ga verder en log daar in met je werkaccount.",

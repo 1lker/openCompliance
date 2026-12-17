@@ -25,7 +25,40 @@ AVG terminology in prose and retain GDPR when naming the framework.
 | finding | bevinding |
 | nonconformity | afwijking |
 | policy | beleid (individual document *beleidsdocument*) |
-| acknowledgement roster | lijst met bevestigingen |
+| acknowledgement roster | bevestigingslijst |
+| acknowledgement | bevestiging |
+| roster | lijst (personeelslijst, apparatenlijst of beheerderslijst) |
+| override | afwijkende waarde (datum: afwijkende uiterste datum) |
+| readiness | voorbereiding |
+| open (action / state) | openen / open |
+| close / closed | sluiten / gesloten |
+| complete / completed | voltooien / voltooid |
+| passed / failed (check) | geslaagd / mislukt |
+| revoke / revoked | intrekken / ingetrokken |
+| cancel / cancelled | annuleren / geannuleerd |
+| delete / deleted | wissen / gewist |
+| remove | verwijderen (koppeling: loskoppelen, selectie: uit selectie halen, lijst: van de lijst halen) |
+| withdraw / withdrawn | terugtrekken / teruggetrokken |
+| dismiss / dismissed | negeren / genegeerd |
+| reject / rejected | afwijzen / afgewezen |
+| decline / declined (access request) | weigeren / geweigerd |
+| restore / reopen | herstellen / heropenen |
+| expired | verlopen |
+| archive (action) | archiveren |
+| retire / retired (policy, rule, scope) | uitfaseren / uitgefaseerd |
+| exercise record | oefenrecord |
+| training tool records | records uit trainingstools |
+| training completion | voltooiing van een training |
+| proof (training) | bewijs |
+| past due / not completed (training) | te laat / niet voltooid |
+| API-only user | gebruiker met alleen API-toegang |
+| read-only | alleen-lezen |
+| last approved | laatst goedgekeurd |
+| vendor offboarding | beëindiging van de samenwerking |
+| people joins | persoonskoppelingen |
+| OAuth scope | OAuth-scope |
+| ownership | eigenaarschap |
+| sign off (access review) | aftekenen |
 | public breach notices | Openbare meldingen van datalekken |
 | audit | audit |
 | auditor | auditor |
@@ -46,7 +79,7 @@ AVG terminology in prose and retain GDPR when naming the framework.
 | framework | normenkader |
 | standard | norm |
 | requirement | eis |
-| scope | toepassingsgebied (technical filters *bereik*, named OAuth scope *scope*) |
+| scope | toepassingsgebied (technical filters *bereik*, named OAuth scope *OAuth-scope*) |
 | applicability | toepasselijkheid |
 | statement of applicability | verklaring van toepasselijkheid |
 | owner | eigenaar |

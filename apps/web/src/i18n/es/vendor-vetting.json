@@ -4,7 +4,7 @@
   "refresh": "Volver a comprobar",
   "start": "Busque información de seguridad en {{domain}}. Confirme cada respuesta antes de incorporarla al borrador.",
   "list": "Al consultar {{domain}}, se añade a Señales públicas. Confirme cada respuesta antes de incorporarla al borrador.",
-  "limit": "Elimine un dominio de Señales públicas antes de añadir {{domain}}.",
+  "limit": "Quite un dominio de Señales públicas antes de añadir {{domain}}.",
   "failed": "No se pudo consultar el sitio web. Inténtelo más tarde.",
   "load": "No se pudieron cargar las sugerencias del sitio web.",
   "none": "No se encontraron enlaces ni menciones de certificaciones que coincidan.",

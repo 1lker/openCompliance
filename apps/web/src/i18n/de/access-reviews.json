@@ -168,7 +168,7 @@
   "accountCount_one": "{{formattedCount}} Konto",
   "accountCount_other": "{{formattedCount}} Konten",
   "scope": "Geltungsbereich",
-  "reviewSection": "Überprüfen",
+  "reviewSection": "Überprüfung",
   "listLabel": "Zugriffsüberprüfungen",
   "inReview": "In Überprüfung",
   "overdue": "Überfällig",
