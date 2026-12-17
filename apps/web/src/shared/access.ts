@@ -7,7 +7,7 @@ import type { WorkspaceAccess } from "../api";
 export function sessionScopeKey(access: WorkspaceAccess) {
   const presets = (access.presets ?? []).join(",");
   const capabilities = (access.capabilities ?? []).map((grant) => `${grant.capability}:${grant.reach}`).join(",");
-  return [access.workspaceId, access.memberId, access.role, presets, capabilities] as const;
+  return [access.workspaceId, access.memberId, access.role, presets, capabilities, access.embeddedOrigin] as const;
 }
 
 /**

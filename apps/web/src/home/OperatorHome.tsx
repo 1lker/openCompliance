@@ -1,3 +1,4 @@
+import { useShellPageContext } from "../ui/layout/PageContext";
 import { useTranslation } from "react-i18next";
 import type { ApiError, Overview, WorkspaceAccess } from "../api";
 import RecordedGitHubCoverage from "../github-connection/RecordedGitHubCoverage";
@@ -38,6 +39,7 @@ export default function OperatorHome({
   onOpenSetup: () => void;
 }) {
   const { t } = useTranslation("shell-home");
+  const embedded = useShellPageContext()?.embedded;
   const isDemoWorkspace = access.workspaceId === "demo";
   return (
     <HomeReads>
@@ -78,7 +80,7 @@ export default function OperatorHome({
             </>
           )}
         />
-        {guidesFirstRun(access) && <FirstRunGuide key={`first-run:${sessionKey}`} access={access} onOpen={onOpenSetup} />}
+        {!embedded && guidesFirstRun(access) && <FirstRunGuide key={`first-run:${sessionKey}`} access={access} onOpen={onOpenSetup} />}
         {!isDemoWorkspace && reachesSection(access, "githubCoverage") && lacksViewCapability(access, "github") && (
           <RecordedGitHubCoverage key={`coverage:${sessionKey}`} access={access} onAccessChange={onAccessChange} />
         )}

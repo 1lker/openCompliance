@@ -490,6 +490,7 @@ export function Page({
   );
 
   const pendingHeader = pending && (isRecord || resolvedTitle === undefined) ? pending.header : undefined;
+  const embedded = shell?.embedded && !insidePage;
   const showHeader = !hideHeader && (resolvedTitle !== undefined || pendingHeader !== undefined);
   const shellHeader = !isRecord ? shell?.header : undefined;
   const shellHeadingId =
@@ -507,7 +508,7 @@ export function Page({
     shellHeadingId !== undefined && headingId && headingId !== shellHeadingId ? headingId : undefined;
   const { headingId: resolvedHeadingId, areas, areaRefs } = useHeaderAreasController(
     effectiveHeadingId,
-    showHeader,
+    showHeader && !embedded,
     aliasedHeadingId,
   );
   // A record's facts live in the Properties panel (product owner, 16 Dec 2026): beside the content while the page
@@ -538,7 +539,7 @@ export function Page({
     isScrolled ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
-  const headerSlot = showHeader ? (
+  const headerSlot = showHeader && (!embedded || toolbar || resolvedAreaTabs || resolvedTabs) ? (
     <LayoutHeader
       padding={6}
       paddingBlockEnd={3}
@@ -546,7 +547,7 @@ export function Page({
       data-oc-scrolled={isScrolled ? "true" : undefined}
     >
       <VStack gap={4}>
-        {pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
+        {!embedded && (pendingHeader ?? (resolvedTitle !== undefined && <PageHeader
           title={resolvedTitle}
           mark={resolvedMark}
           status={status ?? (slotClaims.status > 0 ? <span ref={setStatusSlot} className="oc-portal-slot" /> : undefined)}
@@ -559,7 +560,7 @@ export function Page({
           headingRef={headingRef}
           titleSize={activeHost?.titleSize}
           areaRefs={areaRefs}
-        />)}
+        />))}
         {resolvedAreaTabs && resolvedTabs ? (
           <VStack gap={2}>
             <div ref={setAreaTabsContainer} className="oc-page-tabs">{resolvedAreaTabs}</div>
@@ -641,7 +642,7 @@ export function Page({
     <div
       id={id}
       role="region"
-      aria-labelledby={resolvedHeadingId}
+      aria-labelledby={embedded ? undefined : resolvedHeadingId}
       className={isAutoHeight ? "oc-page-region oc-page-region-auto" : "oc-page-region"}
     >
       {layout}

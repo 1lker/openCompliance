@@ -39,8 +39,9 @@ export function stringifyUrlSearch(search: Record<string, unknown>): string {
  * reject it. Screens apply their own stricter checks to the values.
  */
 export function searchParams<const Key extends string>(...keys: Key[]) {
-  return (search: Record<string, unknown>): Partial<Record<Key, UrlSearchValue>> => {
-    const result: Partial<Record<Key, UrlSearchValue>> = {};
+  return (search: Record<string, unknown>): Partial<Record<Key | "embed", UrlSearchValue>> => {
+    const result: Partial<Record<Key | "embed", UrlSearchValue>> = {};
+    if (search.embed === "1") result.embed = "1";
     for (const key of keys) {
       const value = search[key];
       if (typeof value === "string") result[key] = value;
