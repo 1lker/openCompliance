@@ -4,7 +4,6 @@ import { Button } from "@astryxdesign/core/Button";
 import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
-import { readinessFigureFacts } from "../framework-packs/Readiness";
 import { workspaceHref } from "../routes/paths";
 import { DateText } from "../ui/DateText";
 import {
@@ -39,8 +38,9 @@ function SubsetTile({ label, summary }: { label: string; summary: RequirementSub
   return (
     <StatTile
       label={<TileLabel>{label}</TileLabel>}
+      value={`${applicable > 0 ? Math.round((summary.met / applicable) * 100) : 0}%`}
+      unit={t("ofMet", { met: formatCount(summary.met), applicable: formatCount(applicable) })}
       progress={{ label: t("met", { label }), value: summary.met, max: Math.max(applicable, 1), isLabelHidden: true }}
-      facts={[<Text key="met" type="supporting" color="secondary" hasTabularNumbers>{t("ofMet", { met: formatCount(summary.met), applicable: formatCount(applicable) })}</Text>]}
     />
   );
 }
@@ -68,8 +68,9 @@ export default function OverviewSection({
   ) : (
     <StatTile
       label={readinessLabel}
+      value={`${readinessFigure.percent}%`}
+      unit={t("ofMet", { met: formatCount(readinessFigure.met), applicable: formatCount(readinessFigure.applicable) })}
       progress={{ label: t("readiness"), value: readinessFigure.met, max: Math.max(readinessFigure.applicable, 1), isLabelHidden: true }}
-      facts={readinessFigureFacts(readinessFigure)}
     />
   );
 
