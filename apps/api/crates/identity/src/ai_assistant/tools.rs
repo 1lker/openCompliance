@@ -137,29 +137,37 @@ pub(crate) fn limit_fields(
     if !answer.status.is_success() || answer.too_large {
         return;
     }
-    let page = || serde_json::from_slice::<Value>(&answer.body).unwrap_or_default();
+    if answer.body.is_empty() {
+        return;
+    }
+    let mut data = serde_json::from_slice::<Value>(&answer.body).unwrap_or_default();
+    // Only the three dedicated directory responses below may include
+    // active status or standing. Everywhere else, even on a new path,
+    // project embedded people to identifiers before any row selection.
+    if !matches!(
+        path,
+        "/program/people" | "/members" | "/program/policy-audience/people"
+    ) {
+        project_people(&mut data, "");
+    }
     let result = match path {
-        "/trust-center" => json!({"documents": page()["documents"]}),
+        "/trust-center" => json!({"documents": data["documents"]}),
         "/cookie-banner" => {
-            let data = page();
             json!({"observations": summaries(&data["observations"], &["name", "seen_at"])})
         }
         "/trust-center/access-requests" => {
-            let data = page();
             json!({
                 "requests": summaries(&data["requests"], &["id", "status", "downloadCount"]),
                 "pendingCount": data["pendingCount"],
             })
         }
         "/program/people" => {
-            let data = page();
             json!({
                 "people": summaries(&data["people"], &["id", "active"]),
                 "page": data["page"], "pageSize": data["pageSize"], "total": data["total"],
             })
         }
         "/members" => {
-            let data = page();
             json!({
                 "members": summaries(&data["members"], &["memberId", "standing"]),
                 "totals": fields(&data["totals"], &["active", "needsAction", "deactivated"]),
@@ -167,13 +175,12 @@ pub(crate) fn limit_fields(
             })
         }
         "/program/policy-audience/people" => {
-            json!({"person": fields(&page()["person"], &["id", "active"])})
+            json!({"person": fields(&data["person"], &["id", "active"])})
         }
         "/program/trainings/{training_id}/completions" => {
-            json!({"person": fields(&page()["person"], &["personId"])})
+            json!({"person": fields(&data["person"], &["personId"])})
         }
         "/program/trainings" | "/program/trainings/{id}" | "/program/trainings/{training_id}" => {
-            let mut data = page();
             // Keep course details and overall counts, never individual progress or events.
             if let Some(rows) = data.get_mut("trainings").and_then(Value::as_array_mut) {
                 for course in rows.iter_mut() {
@@ -190,7 +197,6 @@ pub(crate) fn limit_fields(
         "/security-questionnaires"
         | "/security-questionnaires/{id}"
         | "/security-questionnaires/{questionnaire_id}/questions/{position}" => {
-            let mut data = page();
             if let Some(rows) = data.get_mut("questionnaires").and_then(Value::as_array_mut) {
                 for row in rows {
                     remove_requester(row);
@@ -201,9 +207,58 @@ pub(crate) fn limit_fields(
             }
             data
         }
-        _ => return,
+        _ => data,
     };
     answer.body = result.to_string().into();
+}
+
+// Directory rows can occur inside unrelated records (a device owner, a
+// leaver, a policy audience or an assignment). Keep identifiers only, even
+// when the browser adds fields. A flattened exclusion also has its own ID.
+fn project_people(value: &mut Value, field: &str) {
+    match value {
+        Value::Array(items) => {
+            for item in items {
+                project_people(item, field);
+            }
+        }
+        Value::Object(row) => {
+            let person = matches!(
+                field,
+                "person"
+                    | "people"
+                    | "owner"
+                    | "members"
+                    | "recipients"
+                    | "recipient"
+                    | "manager"
+                    | "member"
+                    | "assignee"
+                    | "reviewer"
+                    | "actor"
+                    | "author"
+                    | "exclusions"
+                    | "exclusion"
+            ) || row.contains_key("displayName")
+                || row.contains_key("personDisplayName")
+                || row.contains_key("personEmail")
+                || row.contains_key("contactEmail")
+                || row.contains_key("email");
+            if person {
+                row.retain(|key, value| {
+                    matches!(
+                        key.as_str(),
+                        "id" | "memberId" | "personId" | "workspaceId" | "policyId"
+                    ) && (value.is_string() || value.is_number() || value.is_null())
+                });
+            } else {
+                for (key, child) in row {
+                    project_people(child, key);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 fn remove_requester(row: &mut Value) {
@@ -264,6 +319,11 @@ pub(crate) fn select_record(
         return;
     }
     limit_fields(tool.path, read);
+    if tool.name == "list_offboarding_systems" {
+        let page: Value = serde_json::from_slice(&read.body).unwrap_or_default();
+        read.body = json!({"systems":page["systems"]}).to_string().into();
+        return;
+    }
     let mut selectors = tool
         .arguments
         .iter()
@@ -1252,7 +1312,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: "Devices",
         description: "Device posture by provider, including ownership, encryption and last contact.",
         path: "/program/devices",
-        arguments: &[text("query", "q", "Search the register."), PAGE],
+        arguments: &[PAGE],
     },
     Tool {
         name: "get_device",
@@ -1260,7 +1320,6 @@ pub(crate) const TOOLS: &[Tool] = &[
         description: "Device details. Use the ID from list_devices.",
         path: "/program/devices",
         arguments: &[
-            text("query", "q", "Search the register."),
             PAGE,
             select("devices", "deviceId"),
             Argument {
@@ -2186,6 +2245,67 @@ mod tests {
             }
         }
 
+        let person = json!({"id":"1","displayName":"Private","department":"Private","email":"private@example.test","future":"Private"});
+        let member = json!({"personId":"1","memberId":"m","displayName":"Private","email":"private@example.test","future":"Private"});
+        for (path, raw, expected) in [
+            (
+                "/program/offboarding",
+                json!({"records":[{"person":person}]}),
+                json!({"records":[{"person":{"id":"1"}}]}),
+            ),
+            (
+                "/program/offboarding/{id}",
+                json!({"record":{"person":person}}),
+                json!({"record":{"person":{"id":"1"}}}),
+            ),
+            (
+                "/program/devices",
+                json!({"devices":[{"owner":person}]}),
+                json!({"devices":[{"owner":{"id":"1"}}]}),
+            ),
+            (
+                "/program/policy-audience/groups",
+                json!({"groups":[{"members":[member]}]}),
+                json!({"groups":[{"members":[{"personId":"1","memberId":"m"}]}]}),
+            ),
+            (
+                "/program/policy-audience/groups",
+                json!({"group":{"members":[member]}}),
+                json!({"group":{"members":[{"personId":"1","memberId":"m"}]}}),
+            ),
+            (
+                "/program/policy-audience/exclusions",
+                json!({"exclusion":{"personId":"1","personDisplayName":"Private","personEmail":"Private"}}),
+                json!({"exclusion":{"personId":"1"}}),
+            ),
+            (
+                "/program/policies/{policy_id}/distribution",
+                json!({"audienceRules":{"people":[person]}}),
+                json!({"audienceRules":{"people":[{"id":"1"}]}}),
+            ),
+            (
+                "/program/policies/{policy_id}/distribution/rounds",
+                json!({"recipients":[member]}),
+                json!({"recipients":[{"personId":"1","memberId":"m"}]}),
+            ),
+            (
+                "/future",
+                json!({"unexpected":[person]}),
+                json!({"unexpected":[{"id":"1"}]}),
+            ),
+        ] {
+            let mut answer = open_compliance_core::route_guard::InternalAnswer {
+                status: axum::http::StatusCode::OK,
+                body: raw.to_string().into(),
+                too_large: false,
+            };
+            limit_fields(path, &mut answer);
+            assert_eq!(
+                serde_json::from_slice::<Value>(&answer.body).unwrap(),
+                expected,
+                "{path}"
+            );
+        }
         let controls = find("list_controls").unwrap();
         assert_eq!(address(controls, None).unwrap(), "/controls");
         assert_eq!(

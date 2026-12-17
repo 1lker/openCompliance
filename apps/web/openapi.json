@@ -94049,7 +94049,8 @@
             "description": "Whether an AI assistant token may also change the workspace through the MCP server, as its\nmember allowed when it was made; false for every other token."
           },
           "allowsExtendedRecords": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Present and true only for an assistant connection granted access to additional registers."
           },
           "allowsRecordChanges": {
             "type": "boolean",

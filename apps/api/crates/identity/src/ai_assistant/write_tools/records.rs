@@ -2545,14 +2545,14 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "create_questionnaire",
         title: "Create questionnaire",
-        description: "Create questionnaire. Pass the CSV or XLSX file as base64.",
+        description: "Create a questionnaire from a base64 CSV or XLSX file. Maximum 60 KiB of base64 (45 KiB decoded). The entire JSON-RPC request must fit in 64 KiB.",
         put: false,
         record_change: true,
         extended: true,
         path: "/security-questionnaires",
         arguments: &[
             optional("due_on", "dueOn", Date),
-            required("file", "file", Line(1024 * 1024)),
+            required("file", "file", Line(60 * 1024)),
             required("requester", "requester", Text(TEXT_MAX)),
             required("title", "title", Line(TITLE_MAX)),
         ],
@@ -2947,22 +2947,6 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         admits: &route_guard::ADMINISTER,
     },
     WriteTool {
-        name: "publish_trust_center_update",
-        title: "Publish Trust Center update",
-        description: "Publish a public Trust Center update. This may notify subscribers.",
-        put: false,
-        record_change: true,
-        extended: true,
-        path: "/trust-center/updates",
-        arguments: &[
-            required("body", "body", Text(TEXT_MAX)),
-            required("title", "title", Line(TITLE_MAX)),
-        ],
-        filled: &[Filled::Workspace, Filled::Member, Filled::Request],
-        idempotent: false,
-        admits: &route_guard::MANAGE_PROGRAM,
-    },
-    WriteTool {
         name: "update_audit_phases",
         title: "Update audit phases",
         description: "Update audit phases.",
@@ -3090,38 +3074,6 @@ pub(super) const EXTENDED: &[WriteTool] = &[
         ],
         filled: &[Filled::Workspace, Filled::Member, Filled::Request],
         idempotent: false,
-        admits: &route_guard::MANAGE_PROGRAM,
-    },
-    WriteTool {
-        name: "publish_cookie_notice",
-        title: "Publish cookie notice",
-        description: "Publish cookie notice.",
-        put: true,
-        record_change: true,
-        extended: true,
-        path: "/cookie-banner",
-        arguments: &[
-            required(
-                "settings",
-                "settings",
-                Object(&[
-                    required("categories", "categories", Array(&Text(TEXT_MAX))),
-                    required("origin", "origin", Text(TEXT_MAX)),
-                    required(
-                        "texts",
-                        "texts",
-                        Array(&Object(&[
-                            required("language", "language", Text(TEXT_MAX)),
-                            required("message", "message", Text(TEXT_MAX)),
-                            required("title", "title", Line(TITLE_MAX)),
-                        ])),
-                    ),
-                ]),
-            ),
-            required("version", "version", Integer),
-        ],
-        filled: &[Filled::Workspace, Filled::Member],
-        idempotent: true,
         admits: &route_guard::MANAGE_PROGRAM,
     },
     WriteTool {

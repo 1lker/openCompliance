@@ -626,7 +626,7 @@ async fn a_client_changes_the_workspace_only_when_it_asks_and_the_member_allows_
         2,
         "tools/call",
         json!({"name": "add_comment", "arguments": {
-            "record_kind": "test", "record_id": "github.change-approval", "body": "From Claude",
+            "idempotency_key":"oauth-comment", "record_kind": "test", "record_id": "github.change-approval", "body": "From Claude",
         }}),
     )
     .await;

@@ -56,6 +56,7 @@ pub struct ApiTokenRow {
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     allows_record_changes: bool,
+    /// Present and true only for an assistant connection granted access to additional registers.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     #[schema(required = false)]
     allows_extended_records: bool,

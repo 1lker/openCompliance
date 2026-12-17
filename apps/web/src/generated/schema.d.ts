@@ -14499,6 +14499,7 @@ export interface components {
              *     member allowed when it was made; false for every other token.
              */
             allowsChanges: boolean;
+            /** @description Present and true only for an assistant connection granted access to additional registers. */
             allowsExtendedRecords?: boolean;
             /** @description Present and true when the member explicitly allowed MCP record changes. */
             allowsRecordChanges?: boolean;

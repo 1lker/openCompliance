@@ -250,6 +250,32 @@ pub(crate) fn find(name: &str) -> Option<&'static WriteTool> {
 }
 
 impl WriteTool {
+    // Require a stable operation identity for creates, submissions and sends.
+    // A route without a request ID uses a receipt inside its own transaction.
+    fn requires_key(&self) -> bool {
+        self.name.starts_with("create_")
+            || self.name.starts_with("record_")
+            || self.name.starts_with("submit_")
+            || self.name.starts_with("respond_")
+            || matches!(
+                self.name,
+                "add_comment"
+                    | "add_evidence_item"
+                    | "append_incident_timeline_entry"
+                    | "propose_exception"
+                    | "place_legal_hold"
+                    | "assign_remediation"
+                    | "assign_audit_request"
+                    | "update_trust_center_document"
+                    | "update_training"
+                    | "set_framework_activation"
+            )
+    }
+
+    fn accepts_key(&self) -> bool {
+        self.requires_key() || self.filled.contains(&Filled::Request)
+    }
+
     pub(super) fn permits(&self, member: &Member) -> bool {
         may_change(member) && self.admits.admits(member)
     }
@@ -319,12 +345,20 @@ fn object_schema(arguments: &[Argument]) -> Value {
 /// The tool as tools/list describes it.
 pub(crate) fn describe(tool: &WriteTool) -> Value {
     let mut schema = object_schema(tool.arguments);
-    if tool.extended && tool.filled.contains(&Filled::Request) {
+    if tool.requires_key() {
+        schema["required"]
+            .as_array_mut()
+            .expect("object schema")
+            .push(json!("idempotency_key"));
+    }
+    if tool.accepts_key() {
         schema["properties"]["idempotency_key"] = json!({
             "type": "string", "minLength": 1, "maxLength": LINE_MAX,
             "description": "Repeat the same key for retries of this change only."
         });
     }
+    // Webhook destinations and notification settings vary per workspace.
+    // Never promise that a write is confined to the caller's local session.
     json!({
         "name": tool.name,
         "title": tool.title,
@@ -335,7 +369,7 @@ pub(crate) fn describe(tool: &WriteTool) -> Value {
             "readOnlyHint": false,
             "destructiveHint": tool.record_change,
             "idempotentHint": tool.idempotent,
-            "openWorldHint": false,
+            "openWorldHint": true,
         },
     })
 }
@@ -447,6 +481,7 @@ pub(crate) struct Caller<'a> {
 pub(crate) struct Sent {
     pub path: String,
     pub body: Value,
+    pub receipt_key: Option<String>,
 }
 
 /// The request the call sends, from its arguments and its caller. An unknown argument, a missing
@@ -465,7 +500,7 @@ pub(crate) fn request(
     };
     // Scope retries to the authenticated connection and tool. The workspace API
     // still owns payload comparisons, replay semantics and transactions.
-    let retry = tool.extended && tool.filled.contains(&Filled::Request);
+    let retry = tool.accepts_key();
     let key = if retry {
         given
             .get("idempotency_key")
@@ -511,6 +546,14 @@ pub(crate) fn request(
             None => {}
         }
     }
+    if key.is_none() && tool.requires_key() {
+        return Err(ArgumentError("idempotency_key: required".into()));
+    }
+    let request_id = key.map(|key| {
+        let material = format!("{}:{}:{key}", caller.token_id, tool.name);
+        let hash = open_compliance_core::canonical_json::sha256_hex(material.as_bytes());
+        format!("mcp-{}", &hash[..48])
+    });
     for filled in tool.filled {
         let value = match filled {
             Filled::Workspace => caller.workspace_id,
@@ -519,25 +562,14 @@ pub(crate) fn request(
                 body.insert(filled.field().to_owned(), Value::Bool(false));
                 continue;
             }
-            Filled::Request => {
-                if let Some(key) = &key {
-                    let material = format!("{}:{}:{key}", caller.token_id, tool.name);
-                    let hash =
-                        open_compliance_core::canonical_json::sha256_hex(material.as_bytes());
-                    body.insert(
-                        filled.field().to_owned(),
-                        Value::from(format!("mcp-{}", &hash[..48])),
-                    );
-                    continue;
-                }
-                caller.request_id
-            }
+            Filled::Request => request_id.as_deref().unwrap_or(caller.request_id),
         };
         body.insert(filled.field().to_owned(), Value::from(value));
     }
     Ok(Sent {
         path,
         body: Value::Object(body),
+        receipt_key: request_id.filter(|_| !tool.filled.contains(&Filled::Request)),
     })
 }
 
@@ -586,6 +618,23 @@ mod tests {
             }
             assert_eq!(tool.path.matches('{').count(), placed, "{}", tool.name);
             let described = describe(tool);
+            if tool.name.starts_with("create_") || tool.name == "update_trust_center_document" {
+                assert!(
+                    described["inputSchema"]["required"]
+                        .as_array()
+                        .unwrap()
+                        .contains(&json!("idempotency_key")),
+                    "{}",
+                    tool.name
+                );
+            }
+            if tool.name == "create_questionnaire" {
+                assert_eq!(
+                    described["inputSchema"]["properties"]["file"]["maxLength"],
+                    61440
+                );
+            }
+            assert_eq!(described["annotations"]["openWorldHint"], true);
             assert_eq!(described["annotations"]["readOnlyHint"], false);
             assert_eq!(
                 described["annotations"]["destructiveHint"],
@@ -624,6 +673,7 @@ mod tests {
     fn a_task_is_sent_with_the_fields_a_person_fills_in_and_the_server_fills_the_rest() {
         let create = find("create_task").unwrap();
         let task = json!({
+            "idempotency_key": "task-retry",
             "title": " Rotate the deploy keys ",
             "details": "Two\nlines",
             "owner_member_id": "owner",
@@ -632,6 +682,8 @@ mod tests {
         });
         let sent = request(create, Some(&task), &CALLER).unwrap();
         assert_eq!(sent.path, "/work-items/ad-hoc");
+        assert!(sent.body["requestId"].as_str().unwrap().starts_with("mcp-"));
+        assert_eq!(sent, request(create, Some(&task), &CALLER).unwrap());
         assert_eq!(
             sent.body,
             json!({
@@ -642,7 +694,7 @@ mod tests {
                 "repeat": "monthly",
                 "workspaceId": "w",
                 "memberId": "m",
-                "requestId": "mcp-0123456789abcdef",
+                "requestId": sent.body["requestId"],
             })
         );
         let mut without_details = task.clone();
@@ -681,7 +733,13 @@ mod tests {
         assert!(
             refused("details", json!("x".repeat(TEXT_MAX + 1))).contains(&TEXT_MAX.to_string())
         );
-        for field in ["title", "owner_member_id", "due_on", "repeat"] {
+        for field in [
+            "title",
+            "owner_member_id",
+            "due_on",
+            "repeat",
+            "idempotency_key",
+        ] {
             let mut missing = task.clone();
             missing.as_object_mut().unwrap().remove(field);
             assert!(
@@ -695,7 +753,13 @@ mod tests {
         let described = describe(create);
         assert_eq!(
             described["inputSchema"]["required"],
-            json!(["title", "owner_member_id", "due_on", "repeat"])
+            json!([
+                "title",
+                "owner_member_id",
+                "due_on",
+                "repeat",
+                "idempotency_key"
+            ])
         );
         assert_eq!(
             described["inputSchema"]["properties"]["due_on"]["format"],
@@ -708,7 +772,7 @@ mod tests {
         let add = find("add_comment").unwrap();
         let sent = request(
             add,
-            Some(&json!({"record_kind": "risk", "record_id": " 12 ", "body": "Two\nlines "})),
+            Some(&json!({"idempotency_key":"comment", "record_kind": "risk", "record_id": " 12 ", "body": "Two\nlines "})),
             &CALLER,
         )
         .unwrap();
@@ -721,11 +785,11 @@ mod tests {
                 "body": "Two\nlines",
                 "workspaceId": "w",
                 "memberId": "m",
-                "requestId": "mcp-0123456789abcdef",
+                "requestId": sent.body["requestId"],
             })
         );
         let refused = |arguments: Value| request(add, Some(&arguments), &CALLER).unwrap_err().0;
-        let comment = json!({"record_kind": "risk", "record_id": "12", "body": "x"});
+        let comment = json!({"idempotency_key":"comment", "record_kind": "risk", "record_id": "12", "body": "x"});
         for field in [
             "workspaceId",
             "memberId",
@@ -737,32 +801,35 @@ mod tests {
             smuggled[field] = json!("other");
             assert!(refused(smuggled).contains("not an argument"), "{field}");
         }
-        assert!(refused(json!({"record_kind": "risk", "body": "x"})).contains("required"));
+        assert!(
+            refused(json!({"idempotency_key":"comment", "record_kind": "risk", "body": "x"}))
+                .contains("required")
+        );
         assert!(
             refused(json!({"record_kind": "member", "record_id": "1", "body": "x"}))
                 .contains("one of")
         );
         assert!(
-            refused(json!({"record_kind": "risk", "record_id": "1", "body": " "}))
+            refused(json!({"idempotency_key":"comment", "record_kind": "risk", "record_id": "1", "body": " "}))
                 .contains("empty")
         );
         let longest = "x".repeat(COMMENT_MAX);
         assert!(
             request(
                 add,
-                Some(&json!({"record_kind": "risk", "record_id": "1", "body": longest})),
+                Some(&json!({"idempotency_key":"comment", "record_kind": "risk", "record_id": "1", "body": longest})),
                 &CALLER
             )
             .is_ok()
         );
         assert!(
             refused(
-                json!({"record_kind": "risk", "record_id": "1", "body": format!("{longest}x")})
+                json!({"idempotency_key":"comment", "record_kind": "risk", "record_id": "1", "body": format!("{longest}x")})
             )
             .contains("4000")
         );
         assert!(
-            refused(json!({"record_kind": "risk", "record_id": "1\n2", "body": "x"}))
+            refused(json!({"idempotency_key":"comment", "record_kind": "risk", "record_id": "1\n2", "body": "x"}))
                 .contains("one line")
         );
         assert!(request(add, Some(&json!(["x"])), &CALLER).is_err());

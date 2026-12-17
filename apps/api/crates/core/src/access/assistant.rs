@@ -8,7 +8,13 @@
 //! whose member allowed changes. The guard records the call of such a tool in the route's own
 //! transaction (`mark_change`), so the call and the change commit together or not at all.
 
-use std::future::Future;
+use std::{
+    future::Future,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use sqlx::PgConnection;
 
@@ -32,6 +38,20 @@ pub struct Assistant {
     allows_extended_records: bool,
     /// The tool whose call changes the workspace, when the token allows it.
     changing: Option<&'static str>,
+    receipt: Option<Arc<Receipt>>,
+}
+
+#[derive(Debug)]
+pub struct Receipt {
+    key_digest: String,
+    request_digest: String,
+    replayed: AtomicBool,
+}
+
+impl Receipt {
+    pub fn replayed(&self) -> bool {
+        self.replayed.load(Ordering::Relaxed)
+    }
 }
 
 tokio::task_local! {
@@ -50,7 +70,27 @@ impl Assistant {
             allows_record_changes: token.allows_record_changes,
             allows_extended_records: token.allows_extended_records,
             changing: None,
+            receipt: None,
         })
+    }
+
+    /// Attach a retry identity to this call only. The key is already scoped to
+    /// the token and tool. Bind it to the resolved path and validated request.
+    pub fn protect_retry(
+        &mut self,
+        key_digest: String,
+        path: &str,
+        body: &serde_json::Value,
+    ) -> Arc<Receipt> {
+        let request_digest =
+            crate::canonical_json::sha256_hex(format!("{path}\n{body}").as_bytes());
+        let receipt = Arc::new(Receipt {
+            key_digest,
+            request_digest,
+            replayed: AtomicBool::new(false),
+        });
+        self.receipt = Some(receipt.clone());
+        receipt
     }
 
     /// Whether the token's member allowed it to change the workspace.
@@ -168,6 +208,38 @@ pub(super) async fn mark_change(connection: &mut PgConnection) -> Result<(), App
     let Some(tool) = assistant.changing else {
         return Ok(());
     };
+    if let Some(receipt) = &assistant.receipt {
+        // A concurrent retry waits for commit or rollback. A failed mutation
+        // rolls back its reservation too. Never replay a stored browser body.
+        let inserted = sqlx::query(
+            "INSERT INTO ai_assistant_write_receipts
+                (workspace_id, api_token_id, key_digest, request_digest)
+             VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+        )
+        .bind(&assistant.workspace_id)
+        .bind(assistant.token_id)
+        .bind(&receipt.key_digest)
+        .bind(&receipt.request_digest)
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        if inserted.rows_affected() == 0 {
+            let saved: String = sqlx::query_scalar(
+                "SELECT request_digest FROM ai_assistant_write_receipts
+                 WHERE workspace_id=$1 AND api_token_id=$2 AND key_digest=$3",
+            )
+            .bind(&assistant.workspace_id)
+            .bind(assistant.token_id)
+            .bind(&receipt.key_digest)
+            .fetch_one(&mut *connection)
+            .await
+            .map_err(errors::database_unavailable)?;
+            receipt
+                .replayed
+                .store(saved == receipt.request_digest, Ordering::Relaxed);
+            return Err(errors::conflict(crate::ErrorCode::IdempotencyKeyReused));
+        }
+    }
     sqlx::query(
         "WITH call AS (
              INSERT INTO access_events

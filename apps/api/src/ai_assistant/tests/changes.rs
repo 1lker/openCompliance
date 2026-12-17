@@ -136,7 +136,7 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     .await;
     assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
     let (_, legacy) = changing_token(&app, &manager, "legacy").await;
-    let policy = json!({"title": "Access", "content": "Review access quarterly."});
+    let policy = json!({"idempotency_key":"policy", "title": "Access", "content": "Review access quarterly."});
     let names = tool_names(&app, &legacy).await;
     assert!(names.iter().any(|name| name == "create_task"));
     assert!(!names.iter().any(|name| name == "create_policy"));
@@ -207,6 +207,12 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         expanded.status
     );
     let writer = expanded.body["value"].as_str().unwrap();
+    let extended_names = tool_names(&app, writer).await;
+    for name in ["publish_cookie_notice", "publish_trust_center_update"] {
+        assert!(!extended_names.iter().any(|n| n == name));
+        let denied = rpc(&app, writer, 3, "tools/call", json!({"name":name})).await;
+        assert_eq!(denied.body["error"]["code"], -32602);
+    }
     let approver = sign_in(
         &pool,
         &app,
@@ -288,13 +294,11 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         "update_incident_exercise",
         "create_message_template",
         "update_message_template",
-        "publish_trust_center_update",
         "update_audit_phases",
         "respond_audit_follow_up",
         "create_policy_round",
         "create_policy_exclusion",
         "respond_check_follow_up",
-        "publish_cookie_notice",
         "replace_vendor_services",
         "replace_vendor_stakeholders",
         "replace_vendor_subprocessors",
@@ -331,7 +335,10 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     }
 
     for (name, args) in [
-        ("submit_change", json!({"change_id":"systems"})),
+        (
+            "submit_change",
+            json!({"change_id":"systems","idempotency_key":"reserved"}),
+        ),
         ("retire_policy", json!({"policy_id":"templates"})),
         (
             "update_change",
@@ -344,6 +351,39 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
             "{name}: {text}"
         );
     }
+
+    let attempts = events(&pool, &workspace, "ai_assistant_write_refused").await;
+    assert!(
+        attempts.iter().any(
+            |(member, tool, _)| member == "manager" && tool.as_deref() == Some("submit_change")
+        )
+    );
+    // A route without a native request ID reserves the key in its mutation transaction.
+    let create = "create_offboarding_system";
+    let mut args = json!({"name":"Example system", "kind":"system"});
+    let (failed, text) = call(&app, writer, create, args.clone()).await;
+    assert!(failed && text.contains("idempotency_key"), "{text}");
+    args["idempotency_key"] = json!("system-retry");
+    let (a, b) = tokio::join!(
+        call(&app, writer, create, args.clone()),
+        call(&app, writer, create, args.clone()),
+    );
+    assert!(!a.0 && !b.0, "{a:?} {b:?}");
+    let results = [a.1, b.1].map(|text| serde_json::from_str::<Value>(&text).unwrap());
+    assert_eq!(
+        results.iter().filter(|row| row["replayed"] == true).count(),
+        1
+    );
+    assert_eq!(
+        results
+            .iter()
+            .filter(|row| row["system"]["id"].is_string())
+            .count(),
+        1
+    );
+    args["name"] = json!("Different system");
+    let (failed, text) = call(&app, writer, create, args).await;
+    assert!(failed && text.contains("idempotency_key_reused"), "{text}");
 
     // Repeating a create with the same key uses the route's receipt. A second
     // workspace cannot see or edit that ID, even with the new grant.
@@ -394,7 +434,7 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         writer,
         "record_remediation_fix",
         json!({
-            "remediation_id":"9223372036854775807","document_id":"1","document_version":1
+            "idempotency_key":"fix","remediation_id":"9223372036854775807","document_id":"1","document_version":1
         }),
     )
     .await;
@@ -430,7 +470,12 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         "due_on": (chrono::Utc::now().date_naive() + chrono::Days::new(14)).to_string(),
         "repeat": "none",
     });
-    let (failed, text) = call(&app, &legacy, "create_task", task.clone()).await;
+    let (failed, text) = call(&app, &legacy, "create_task", {
+        let mut args = task.clone();
+        args["idempotency_key"] = json!("review-accounts");
+        args
+    })
+    .await;
     assert!(!failed, "{text}");
     let saved: Value = serde_json::from_str(&text).unwrap();
     task["task_id"] = saved["id"].clone();
@@ -470,7 +515,12 @@ async fn record_writes_hide_foreign_tasks_and_evidence_requests_as_missing() {
     let mut task = json!({
         "title": "Review accounts", "owner_member_id": "manager", "due_on": due, "repeat": "none"
     });
-    let (failed, text) = call(&app, owner, "create_task", task.clone()).await;
+    let (failed, text) = call(&app, owner, "create_task", {
+        let mut args = task.clone();
+        args["idempotency_key"] = json!("review-accounts");
+        args
+    })
+    .await;
     assert!(!failed, "{text}");
     let saved: Value = serde_json::from_str(&text).unwrap();
     task["task_id"] = saved["id"].clone();
@@ -483,7 +533,7 @@ async fn record_writes_hide_foreign_tasks_and_evidence_requests_as_missing() {
         owner,
         "create_evidence_request",
         json!({
-            "control_id": control, "expected_revision": 1, "assignee_member_id": "manager",
+            "idempotency_key":"request", "control_id": control, "expected_revision": 1, "assignee_member_id": "manager",
             "due_on": due, "prompt": "Provide the access review."
         }),
     )
@@ -538,11 +588,11 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     )
     .await;
     assert_eq!(turn(&app, &manager, true).await.status, StatusCode::OK);
-    let comment = |body: &str| json!({"record_kind": "test", "record_id": RULE, "body": body});
+    let comment = |body: &str| json!({"idempotency_key":body,"record_kind": "test", "record_id": RULE, "body": body});
 
     // A token made without the grant is offered no tool that changes the workspace, and its call
-    // of one is refused before anything is recorded.
-    let (_, reader) = token(&app, &manager, "reader").await;
+    // of one is recorded as refused without making a change.
+    let (reader_id, reader) = token(&app, &manager, "reader").await;
     let names = tool_names(&app, &reader).await;
     assert!(names.iter().any(|name| name == "list_controls"));
     assert!(!names.iter().any(|name| name == "add_comment"), "{names:?}");
@@ -556,9 +606,20 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     .await;
     assert_eq!(refused.status, StatusCode::OK, "{}", refused.text);
     assert_eq!(refused.body["error"]["code"], -32602, "{}", refused.text);
-    for kind in ["ai_assistant_write", "ai_assistant_write_refused"] {
-        assert!(events(&pool, &workspace, kind).await.is_empty(), "{kind}");
-    }
+    assert!(
+        events(&pool, &workspace, "ai_assistant_write")
+            .await
+            .is_empty()
+    );
+    let reader_refusal = (
+        "manager".to_owned(),
+        Some("add_comment".to_owned()),
+        Some(reader_id.parse().unwrap()),
+    );
+    assert_eq!(
+        events(&pool, &workspace, "ai_assistant_write_refused").await,
+        std::slice::from_ref(&reader_refusal)
+    );
 
     // A token the member allowed to change lists the reads and the changes.
     let (writer_id, writer) = changing_token(&app, &manager, "writer").await;
@@ -700,6 +761,8 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
     assert_eq!(
         refusals,
         [
+            reader_refusal,
+            marked("add_comment"),
             (
                 "manager".to_owned(),
                 Some("add_comment".to_owned()),
@@ -773,7 +836,7 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
         events(&pool, &workspace, "ai_assistant_write_refused")
             .await
             .len(),
-        refusals.len()
+        refusals.len() + 1
     );
 }
 
@@ -915,6 +978,7 @@ async fn an_assistant_creates_a_task_only_for_a_member_who_manages_the_program()
     let due_on = (today + chrono::Days::new(14)).to_string();
     let task = |title: &str| {
         json!({
+            "idempotency_key":title,
             "title": title,
             "details": "Both keys.\nThen the runbook.",
             "owner_member_id": "owner",
@@ -924,8 +988,8 @@ async fn an_assistant_creates_a_task_only_for_a_member_who_manages_the_program()
     };
 
     // Without the grant, no tool that changes the workspace is offered, and a call of one is
-    // refused before anything is recorded.
-    let (_, reader) = token(&app, &manager, "reader").await;
+    // recorded as refused without making a change.
+    let (reader_id, reader) = token(&app, &manager, "reader").await;
     let names = tool_names(&app, &reader).await;
     assert!(
         names.iter().any(|name| name == "list_comments"),
@@ -946,7 +1010,7 @@ async fn an_assistant_creates_a_task_only_for_a_member_who_manages_the_program()
 
     // A member who comments but does not manage the program is offered add_comment and not
     // create_task, and a call of it is refused the same way.
-    let (_, owners) = changing_token(&app, &owner, "owner-writer").await;
+    let (owner_id, owners) = changing_token(&app, &owner, "owner-writer").await;
     let names = tool_names(&app, &owners).await;
     assert!(names.iter().any(|name| name == "add_comment"), "{names:?}");
     assert!(!names.iter().any(|name| name == "create_task"), "{names:?}");
@@ -959,9 +1023,27 @@ async fn an_assistant_creates_a_task_only_for_a_member_who_manages_the_program()
     )
     .await;
     assert_eq!(refused.body["error"]["code"], -32602, "{}", refused.text);
-    for kind in ["ai_assistant_write", "ai_assistant_write_refused"] {
-        assert!(events(&pool, &workspace, kind).await.is_empty(), "{kind}");
-    }
+    assert!(
+        events(&pool, &workspace, "ai_assistant_write")
+            .await
+            .is_empty()
+    );
+    let rejected = [
+        (
+            "manager".to_owned(),
+            Some("create_task".to_owned()),
+            Some(reader_id.parse().unwrap()),
+        ),
+        (
+            "owner".to_owned(),
+            Some("create_task".to_owned()),
+            Some(owner_id.parse().unwrap()),
+        ),
+    ];
+    assert_eq!(
+        events(&pool, &workspace, "ai_assistant_write_refused").await,
+        rejected
+    );
 
     // A program manager's connection with the grant creates the task as the member.
     let (writer_id, writer) = changing_token(&app, &manager, "writer").await;
@@ -1014,13 +1096,15 @@ async fn an_assistant_creates_a_task_only_for_a_member_who_manages_the_program()
         Some("create_task".to_owned()),
         Some(writer_id),
     );
-    for kind in ["ad_hoc_task_recorded", "ai_assistant_write_refused"] {
-        assert_eq!(
-            events(&pool, &workspace, kind).await,
-            std::slice::from_ref(&call),
-            "{kind}"
-        );
-    }
+    assert_eq!(
+        events(&pool, &workspace, "ad_hoc_task_recorded").await,
+        std::slice::from_ref(&call)
+    );
+    let [reader, owner] = rejected;
+    assert_eq!(
+        events(&pool, &workspace, "ai_assistant_write_refused").await,
+        [reader, owner, call.clone(), call]
+    );
     assert!(
         events(&pool, &workspace, "ai_assistant_write")
             .await
@@ -1045,7 +1129,7 @@ async fn an_assistant_reads_the_comment_threads_of_its_own_workspace_only() {
             &app,
             &writer,
             "add_comment",
-            json!({"record_kind": kind, "record_id": id, "body": "Checked the failing runs."}),
+            json!({"idempotency_key":kind,"record_kind": kind, "record_id": id, "body": "Checked the failing runs."}),
         )
         .await;
         assert!(!failed, "{text}");
@@ -1131,7 +1215,7 @@ async fn another_workspaces_record_answers_a_change_exactly_like_a_missing_one()
         &app,
         &writer,
         "add_comment",
-        json!({"record_kind": "control", "record_id": control, "body": "Checked the runs."}),
+        json!({"idempotency_key":"note","record_kind": "control", "record_id": control, "body": "Checked the runs."}),
     )
     .await;
     assert!(!failed, "{text}");
@@ -1147,7 +1231,7 @@ async fn another_workspaces_record_answers_a_change_exactly_like_a_missing_one()
         StatusCode::OK
     );
     let (others_id, others) = changing_token(&app, &other_manager, "writer").await;
-    let comment = |record_id: &str| json!({"record_kind": "control", "record_id": record_id, "body": "From elsewhere"});
+    let comment = |record_id: &str| json!({"idempotency_key":record_id,"record_kind": "control", "record_id": record_id, "body": "From elsewhere"});
 
     // Through the MCP server, a comment on the other workspace's control and the resolution of its
     // thread answer exactly as for a control and a comment that do not exist.
