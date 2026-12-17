@@ -357,15 +357,45 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
     assert_eq!(turn(&app, &outside, true).await.status, StatusCode::OK);
     let other_grant = record_grant(&app, &outside, "registers", true).await;
     let foreign = other_grant.body["value"].as_str().unwrap();
-    for (tool, field, mut args) in [
-        ("get_questionnaire_answer", "id", json!({})),
+    // Browser calls still require an origin. MCP calls have no browser and
+    // must reach the record checks through the same authenticated guard.
+    let review = (chrono::Utc::now().date_naive() + chrono::Days::new(30)).to_string();
+    let input =
+        json!({"name":"Example inventory","review_due_on":review,"idempotency_key":"stock"});
+    let (failed, text) = call(&app, writer, "create_asset", input.clone()).await;
+    assert!(!failed, "{text}");
+    let asset = serde_json::from_str::<Value>(&text).unwrap()["asset"]["id"].clone();
+    let (failed, text) = call(&app, writer, "create_asset", input).await;
+    assert!(!failed, "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap()["asset"]["id"],
+        asset
+    );
+    let update = json!({"asset_id":asset,"classification":[],"review_due_on":review,"description":"Tracked"});
+    let (failed, text) = call(&app, writer, "update_asset", update.clone()).await;
+    assert!(!failed, "{text}");
+    let (failed, text) = call(
+        &app,
+        writer,
+        "record_remediation_fix",
+        json!({
+            "remediation_id":"9223372036854775807","document_id":"1","document_version":1
+        }),
+    )
+    .await;
+    assert!(failed && text.starts_with("Not found"), "{text}");
+    for (tool, field, record, mut args) in [
+        ("get_asset", "id", &asset, json!({})),
+        ("update_asset", "asset_id", &asset, update),
+        ("get_questionnaire_answer", "id", id, json!({})),
         (
             "update_questionnaire_answer",
             "questionnaire_answer_id",
+            id,
             json!({"question":"Who reviews changes?", "answer":"Different", "revision":1}),
         ),
     ] {
-        args[field] = id.clone();
+        args[field] = record.clone();
         let result = call(&app, foreign, tool, args.clone()).await;
         assert!(
             result.0 && result.1.starts_with("Not found"),
