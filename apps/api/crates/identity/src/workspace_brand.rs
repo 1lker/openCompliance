@@ -413,7 +413,7 @@ fn readable_palette(name: &str) -> bool {
         "pink" => (0x950457, 0xffc0d7),
         "orange" => (0x833a00, 0xffc7a1),
         "amber" => (0x664f00, 0xefd284),
-        "monochrome" => (0x1a1d26, 0xeceef2),
+        "monochrome" => (0x1b1b1b, 0xf1f1f1),
         // Indigo has separate text tokens and white button text in both modes.
         "indigo" => {
             return contrast(0x5753c9, 0xffffff)
@@ -423,7 +423,10 @@ fn readable_palette(name: &str) -> bool {
         }
         _ => return false,
     };
-    contrast(light, 0xf0f1f4) && contrast(dark, 0x1c1e24)
+    contrast(light, 0xf0f1f4)
+        && contrast(dark, 0x1c1e24)
+        && contrast(light, 0xffffff)
+        && contrast(dark, 0x111111)
 }
 
 fn contrast(foreground: u32, background: u32) -> bool {
