@@ -79,31 +79,48 @@ export function SettingControlPair({ first, second }: { first: ReactNode; second
   );
 }
 
-/**
- * A single switch uses the same frame and text as the rest of workspace settings. Its border stays the plain
- * hairline whether the switch is on or off: the switch itself shows the state, so the frame does not repeat it.
- */
-export function ToggleCard({ title, description, checked, disabled, onChange }: {
+type ToggleProps = {
   title: string;
   description: string;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
-}) {
+};
+
+/**
+ * One switch as a row of a `ToggleRows` list: its name and one supporting sentence at the start, the switch at the
+ * end. The switch itself shows the state, so the row never changes its frame or fill with it.
+ */
+export function ToggleRow({ title, description, checked, disabled, onChange }: ToggleProps) {
   return (
-    <SettingRows aria-label={title}>
-      <li className="oc-setting-row">
-        <Switch
-          label={title}
-          description={description}
-          labelPosition="start"
-          labelSpacing="spread"
-          width="100%"
-          value={checked}
-          isDisabled={disabled}
-          onChange={onChange}
-        />
-      </li>
-    </SettingRows>
+    <li className="oc-setting-row">
+      <Switch
+        label={title}
+        description={description}
+        labelPosition="start"
+        labelSpacing="spread"
+        width="100%"
+        value={checked}
+        isDisabled={disabled}
+        onChange={onChange}
+      />
+    </li>
+  );
+}
+
+/**
+ * Several switches of one subject (a page's visibility settings) as one framed list with a hairline between them,
+ * the way workspace settings groups its rows: never one framed box per switch.
+ */
+export function ToggleRows({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
+  return <SettingRows aria-label={ariaLabel}>{children}</SettingRows>;
+}
+
+/** A switch that stands alone, in the same frame and text as the rest of workspace settings. */
+export function ToggleCard(props: ToggleProps) {
+  return (
+    <ToggleRows aria-label={props.title}>
+      <ToggleRow {...props} />
+    </ToggleRows>
   );
 }

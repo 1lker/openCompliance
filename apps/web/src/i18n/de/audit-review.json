@@ -596,7 +596,6 @@
   "governanceReviewCadences": "Überprüfungsintervalle für Governance",
   "managementReviewCadence": "Intervall für Managementbewertungen",
   "nextManagementReview": "Nächste Managementbewertung",
-  "noReviewCadence": "Kein Überprüfungsintervall",
   "internalAuditCadence": "Intervall für interne Audits",
   "nextInternalAudit": "Nächstes internes Audit",
   "moreManagementReviewActions": "Weitere Aktionen zur Managementbewertung",

@@ -10,7 +10,7 @@ import { useEffect, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { withRequestTimeout } from "../requestTimeout";
 import { useActionToast } from "../ui/feedback";
-import { Actions, InlineRow, PageFailure, Region, SettingControlPair, SettingRow, SettingRows } from "../ui/layout";
+import { Actions, InlineRow, Notice, PageFailure, Region, SettingControlPair, SettingRow, SettingRows } from "../ui/layout";
 import { DiscardChangesDialog } from "../ui/overlay/Dialogs";
 import { InlineTextSkeleton } from "../ui/states/PageSkeleton";
 import {
@@ -98,6 +98,7 @@ function digestDescription(preferences: MyNotificationPreferences, cadence: Dige
   return t("notifications.digestOff");
 }
 
+/** What stops email from reaching this member, said as the section's one notice; nothing when email works. */
 function emailNote(preferences: MyNotificationPreferences) {
   if (!preferences.emailConfigured) {
     return t("notifications.emailNotConfigured");
@@ -105,7 +106,7 @@ function emailNote(preferences: MyNotificationPreferences) {
   if (!preferences.hasContactEmail) {
     return t("notifications.noContact");
   }
-  return t("notifications.preferencesHelp");
+  return null;
 }
 
 function sameChoices(a: ChoiceInput[], b: ChoiceInput[]) {
@@ -270,7 +271,8 @@ export function MyNotificationChoices({ access }: { access: WorkspaceAccess }) {
 
   return (
     <>
-      <Region title={t("notifications.yourNotifications")} description={emailNote(saved)}>
+      <Region title={t("notifications.yourNotifications")}>
+        {emailNote(saved) && <Notice status="info" title={emailNote(saved)} />}
         <SettingRows aria-label={t("notifications.yourNotifications")} controls="paired">
           {saved.categories.map((entry) => {
             const edited = current.categories.find((item) => item.category === entry.category) ?? entry;
@@ -363,17 +365,16 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
   }, [draft, isDirty]);
 
   const title = t("notifications.defaultsForMembers");
-  const description = t("notifications.defaultsHelp");
   if (query.isPending) {
     return (
-      <Region title={title} description={description}>
+      <Region title={title}>
         <InlineTextSkeleton label={t("notifications.loadingNotificationDefaults")} />
       </Region>
     );
   }
   if (!saved || !current) {
     return (
-      <Region title={title} description={description}>
+      <Region title={title}>
         <PageFailure
           kind="load"
           headingLevel={3}
@@ -385,7 +386,7 @@ export function WorkspaceNotificationDefaults({ access }: { access: WorkspaceAcc
     );
   }
   return (
-    <Region title={title} description={description}>
+    <Region title={title}>
       <SettingRows aria-label={title} controls="paired">
         {saved.map((entry) => {
           const edited = current.find((item) => item.category === entry.category) ?? entry;
