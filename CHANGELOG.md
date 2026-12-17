@@ -7,6 +7,8 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Sign-in: a SAML sign-in and an access-code sign-in that arrive at the same moment for a member who has
+  never signed in no longer end one of them with a server error.
 - Audits: four more frozen populations (policy acknowledgements, check exceptions, remediation tasks and
   Google Workspace administrators), and each sample the audit team draws opens an evidence request unless the
   row is its own evidence. Upgrade applies migration `0433_audit_population_kinds`.
