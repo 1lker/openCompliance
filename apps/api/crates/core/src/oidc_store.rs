@@ -340,6 +340,9 @@ pub async fn link(
     Ok(())
 }
 
+/// The member an identity signs in as, holding the membership row until the transaction ends.
+/// The row is held for update: a member's first sign-in writes it (`first_signed_in_at`), and
+/// two sign-ins that both held it shared and then both wrote it would deadlock.
 pub async fn member(
     connection: &mut PgConnection,
     workspace: &str,
@@ -351,7 +354,7 @@ pub async fn member(
          FROM oidc_identities identity
          JOIN effective_workspace_members m USING (workspace_id, member_id)
          WHERE identity.workspace_id = $1 AND identity.issuer = $2 AND identity.subject = $3
-         FOR SHARE OF m",
+         FOR NO KEY UPDATE OF m",
     )
     .bind(workspace)
     .bind(issuer)

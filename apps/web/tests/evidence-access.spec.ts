@@ -283,11 +283,13 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   const sidebar = page.getByRole("navigation", { name: "Workspace navigation", exact: true });
   let overviewGets = 0;
   let checksGets = 0;
+  let sharedCheckGets = 0;
   page.on("request", (request) => {
     if (request.method() !== "GET") return;
     const pathname = new URL(request.url()).pathname;
     if (pathname === "/api/overview") overviewGets += 1;
     if (pathname === "/api/check-summaries") checksGets += 1;
+    if (pathname === "/api/checks/shared") sharedCheckGets += 1;
   });
 
   const startLeakWatch = (targetSearch: string, forbidden: string[]) => page.evaluate(({ expectedSearch, terms }) => {
@@ -375,13 +377,14 @@ test("refreshes authorized checks when re-issued access for the same reviewer na
   await expect(page.getByRole("heading", { name: "Check not found", exact: true })).toBeVisible();
   expect(await readLeaks()).toEqual([]);
 
-  const checksBeforeForward = checksGets;
+  // Forward opens a check on the page read after the 404 above, so only that check is read again.
+  const sharedReadsBeforeForward = sharedCheckGets;
   await startLeakWatch("/evidence", ["Alpha internal check"]);
   await page.goForward();
   await expect(page).toHaveURL("/evidence");
   await expect(page.getByRole("link", { name: /Alpha shared check/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Alpha internal check/ })).toHaveCount(0);
-  expect(checksGets).toBeGreaterThan(checksBeforeForward);
+  await expect.poll(() => sharedCheckGets).toBeGreaterThan(sharedReadsBeforeForward);
   expect(overviewGets).toBe(0);
   expect(await readLeaks()).toEqual([]);
   expect(await page.evaluate(() => (window as unknown as { __spaMarker?: string }).__spaMarker)).toBe(spaMarker);

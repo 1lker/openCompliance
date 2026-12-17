@@ -143,13 +143,16 @@ pub async fn sign_in(
     {
         return Err(errors::not_found());
     }
-    // Issuance and revocation lock the membership before the dependent rows.
+    // Issuance and revocation lock the membership before the dependent rows. A member's first
+    // sign-in also writes the membership row (`first_signed_in_at`, set by the `signed_in`
+    // event), so the row is held for that write from the start: two sign-ins that both held it
+    // shared and then both wrote it would deadlock, and one of them would fail.
     let matched = sqlx::query_as::<_, (String, String, bool)>(
         "SELECT c.workspace_id, c.member_id, c.expires_at > statement_timestamp()
          FROM access_codes c
          JOIN workspace_members m USING (workspace_id, member_id)
          WHERE c.digest = $1
-         FOR SHARE OF m",
+         FOR NO KEY UPDATE OF m",
     )
     .bind(code.as_slice())
     .fetch_optional(&mut *transaction)
