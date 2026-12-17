@@ -27,6 +27,7 @@ fn state(pool: PgPool) -> AppState {
     let mut access = AccessPolicy::new(ORIGIN, false, false).unwrap();
     // The approval example's routes exist only in its mode; declare and walk them too.
     access.approval_example = true;
+    access.multi_workspace = true;
     AppState {
         pool,
         evidence_store: None,
@@ -499,6 +500,7 @@ async fn every_route_states_a_requirement_and_public_routes_say_why() {
                 route.method,
                 route.path
             ),
+            Requirement::Platform(_) => assert!(route.path.starts_with("/platform/v1/")),
             Requirement::Token(_) => assert!(
                 route.path.starts_with("/v1/"),
                 "{} {} takes an API token outside /api/v1",
@@ -1091,6 +1093,7 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 
     saml::check_saml_routes().await;
+    platform::exercise(&pool).await;
 }
 
 async fn capture_pool() -> PgPool {
@@ -2880,4 +2883,5 @@ fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import
     }
 }
 
+mod platform;
 mod saml;

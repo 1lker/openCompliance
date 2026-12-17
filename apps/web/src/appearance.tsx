@@ -24,13 +24,25 @@ import { startThemeTransition, watchThemeRevealOrigin } from "./ui/motion/themeT
 import { OverlayPresence } from "./ui/overlay/OverlayPresence";
 import { AppearanceGlyph } from "./ui/nav-icons";
 
-/** `v2` since the Indigo default (Dec 2026): a choice saved under an older key keeps its mode and any colour accent. */
-const storageKey = "open-compliance.appearance.v2";
+/**
+ * `v3` since the Green default (17 Dec 2026): a choice saved under an older key keeps its mode and any colour accent
+ * that was the reader's own pick.
+ */
+const storageKey = "open-compliance.appearance.v3";
+const indigoStorageKey = "open-compliance.appearance.v2";
 const legacyStorageKeys = ["open-compliance.appearance", "portable-compliance.appearance"] as const;
 const publicThemeStorageKey = "open-compliance.public-theme";
 const modeLabels = { light: "Light", dark: "Dark", system: "System" } as const;
 /**
- * Indigo is the product's accent and the default. Its stops are the iris scale's: 35 and 85 the solid in each mode, 90
+ * Green is the product's accent and the default (product owner, 17 Dec 2026): the logo's own green. 35 and 85 are the
+ * solid in each mode, 90 and 25 the tint, 20 a selected row in dark mode.
+ */
+const greenPalette = {
+  light: { "35": "#1d6b45", "90": "#e2eee5" },
+  dark: { "20": "#14291f", "25": "#193626", "85": "#2a7f57" },
+} as const;
+/**
+ * Indigo was the default before Green and stays a choice. Its stops are the iris scale's: 35 and 85 the solid in each mode, 90
  * and 25 the tint, 20 a selected row in dark mode. Violet stays a theme for public pages whose organisation chose it
  * (`BrandAccent`); the workspace picker leaves it out, beside Indigo it is the same choice twice.
  */
@@ -39,6 +51,7 @@ const indigoPalette = {
   dark: { "20": "#202248", "25": "#262a65", "85": "#6562d8" },
 } as const;
 const accents = {
+  green: { label: "Green", palette: greenPalette },
   indigo: { label: "Indigo", palette: indigoPalette },
   monochrome: { label: "Monochrome", palette: neutralPalettes.neutral },
   blue: { label: "Blue", palette: neutralPalettes.blue },
@@ -56,9 +69,9 @@ export type Appearance = { mode: Mode; accent: Accent };
 export type ThemeMode = Mode;
 
 // A first visit follows the device (prefers-color-scheme) until the reader picks a mode.
-const defaultAppearance: Appearance = { mode: "system", accent: "indigo" };
+const defaultAppearance: Appearance = { mode: "system", accent: "green" };
 /** The accents the workspace's Appearance picker offers, a 4 x 2 grid. */
-const pickerAccents = ["indigo", "monochrome", "blue", "teal", "cyan", "pink", "orange", "amber"] as const satisfies readonly Accent[];
+const pickerAccents = ["green", "indigo", "monochrome", "blue", "cyan", "pink", "orange", "amber"] as const satisfies readonly Accent[];
 const defaultPublicMode: Mode = "system";
 
 function isMode(value: unknown): value is Mode {
@@ -90,12 +103,14 @@ function readPublicMode(): Mode {
 function readAppearance(): Appearance {
   try {
     const current = window.localStorage.getItem(storageKey);
+    const indigoEra = window.localStorage.getItem(indigoStorageKey);
     const legacy = legacyStorageKeys.map((key) => window.localStorage.getItem(key)).find((value) => value !== null);
-    const saved = JSON.parse(current ?? legacy ?? "null") as Partial<Appearance> | null;
-    // Before Indigo every visit saved "monochrome" without anyone choosing it, so an older key's monochrome (and
-    // violet, which Indigo replaces in the picker) becomes the default; a colour someone picked stays.
-    const keepsAccent = isAccent(saved?.accent)
-      && (current !== null ? saved.accent !== "violet" : saved.accent !== "monochrome" && saved.accent !== "violet");
+    const saved = JSON.parse(current ?? indigoEra ?? legacy ?? "null") as Partial<Appearance> | null;
+    // An older key saved its day's default without anyone choosing it (Indigo under `v2`, monochrome before it), and
+    // teal and violet have left the picker (Green and Indigo stand in their places): those become the default; a
+    // colour someone picked stays. Under the current key every accent is the reader's own choice.
+    const superseded = ["violet", "teal", ...(current !== null ? [] : indigoEra !== null ? ["indigo"] : ["monochrome"])];
+    const keepsAccent = isAccent(saved?.accent) && !superseded.includes(saved.accent);
     const appearance: Appearance = {
       mode: isMode(saved?.mode) ? saved.mode : defaultAppearance.mode,
       accent: keepsAccent && isAccent(saved?.accent) ? saved.accent : defaultAppearance.accent,
@@ -611,9 +626,17 @@ function selectedRowComponents(palette: (typeof accents)[Accent]["palette"]) {
 }
 
 /**
- * Indigo's inks. Its solid carries white text in both modes (6.0:1 light, 4.9:1 dark); accent text and icons take the
+ * Green's and Indigo's inks. Green's solid carries white text in both modes (6.5:1 light, 4.9:1 dark) and its accent
+ * text and icons are the logo's greens (5.4:1 on the tint, 9.0:1 on the dark page). Indigo's solid carries white text
+ * in both modes (6.0:1 light, 4.9:1 dark); accent text and icons take the
  * scale's step 11 (5.6:1 on the muted step 3, 7.9:1 in dark mode), which the solid does not reach on a dark page.
  */
+const greenInkTokens = {
+  "--color-on-accent": ["#ffffff", "#ffffff"],
+  "--color-text-accent": ["#1d6b45", "#6cc896"],
+  "--color-icon-accent": ["#1d6b45", "#6cc896"],
+} satisfies Record<string, [string, string]>;
+
 const indigoInkTokens = {
   "--color-on-accent": ["#ffffff", "#ffffff"],
   "--color-text-accent": ["#5450c4", "#b1a9ff"],
@@ -622,12 +645,16 @@ const indigoInkTokens = {
 
 /**
  * The current marker (the current tab, the current page in the sidebar): a soft fill with strong ink, one pair per
- * accent. Indigo: the tint with the scale's step 12 ink (7.4:1 light, 8.0:1 dark). Monochrome: the neutral step 5 with
+ * accent. Green: the tint with a deep green ink (8.6:1 light, 9.6:1 dark). Indigo: the tint with the scale's step 12
+ * ink (7.4:1 light, 8.0:1 dark). Monochrome: the neutral step 5 with
  * primary ink. The other accents: their tint with primary ink.
  */
 function currentMarkerTokens(value: Accent): Record<string, string | [string, string]> {
   if (value === "monochrome") {
     return { "--oc-current-bg": pick(grayScale, 5), "--oc-current-ink": pick(grayScale, 12) };
+  }
+  if (value === "green") {
+    return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": ["#0f4a2e", "#b4e8cc"] };
   }
   if (value === "indigo") {
     return { "--oc-current-bg": "var(--color-accent-muted)", "--oc-current-ink": ["#3f3c9a", "#c9c4ff"] };
@@ -677,7 +704,7 @@ function accentTheme(value: Exclude<Accent, "monochrome">) {
       "--color-accent-muted": [palette.light["90"], palette.dark["25"]],
       "--color-text-accent": accent,
       "--color-icon-accent": accent,
-      ...(value === "indigo" ? indigoInkTokens : {}),
+      ...(value === "green" ? greenInkTokens : value === "indigo" ? indigoInkTokens : {}),
       ...foundationTokens,
       ...controlRadiusTokens,
     },

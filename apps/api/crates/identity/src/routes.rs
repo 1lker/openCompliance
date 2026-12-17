@@ -274,3 +274,43 @@ pub fn routes() -> ApiRoutes {
             .layer(axum::middleware::from_fn(oidc_routes::no_referrer)),
         )
 }
+
+pub fn platform_routes() -> ApiRoutes {
+    use crate::platform;
+    use route_guard::Requirement::Platform;
+    ApiRoutes::new()
+        .route(
+            "/platform/v1/workspaces",
+            route_guard::get(Platform("list"), platform::list)
+                .post(Platform("create"), platform::create)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/platform/v1/workspaces/{id}/suspend",
+            route_guard::post(Platform("suspend"), platform::suspend),
+        )
+        .route(
+            "/platform/v1/workspaces/{id}/resume",
+            route_guard::post(Platform("resume"), platform::resume),
+        )
+        .route(
+            "/platform/v1/workspaces/{id}",
+            route_guard::delete(Platform("delete"), platform::delete),
+        )
+        .route(
+            "/platform/v1/workspaces/{id}/service-accounts",
+            route_guard::post(Platform("first_service"), platform::first_service),
+        )
+        .route(
+            "/platform/v1/signup-requests",
+            route_guard::get(Platform("pending"), platform::pending),
+        )
+        .route(
+            "/platform/v1/signup-requests/{id}/approve",
+            route_guard::post(Platform("approve"), platform::approve),
+        )
+        .route(
+            "/platform/v1/signup-requests/{id}/reject",
+            route_guard::post(Platform("reject"), platform::reject),
+        )
+}

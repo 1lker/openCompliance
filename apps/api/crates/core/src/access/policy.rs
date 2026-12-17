@@ -18,6 +18,8 @@ pub const SESSION_MAX_AGE_SECONDS: u32 = 8 * 60 * 60;
 pub struct AccessPolicy {
     origin: HeaderValue,
     secure: bool,
+    pub platform: Option<crate::platform::Platform>,
+    pub signup_approval: bool,
     pub multi_workspace: bool,
     pub public_demo: bool,
     pub approval_example: bool,
@@ -93,6 +95,8 @@ impl AccessPolicy {
             origin: HeaderValue::from_str(&url.origin().ascii_serialization())
                 .map_err(|_| valid_origin())?,
             secure,
+            platform: None,
+            signup_approval: false,
             multi_workspace: false,
             public_demo,
             approval_example: false,
