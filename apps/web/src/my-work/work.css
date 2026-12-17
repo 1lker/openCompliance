@@ -219,7 +219,8 @@
 }
 
 .work-detail {
-  flex: 0 100 auto;
+  /* The detail gives up its width first, so a title wraps only when it cannot fit on its own. */
+  flex: 0 1000000 auto;
   color: var(--color-text-secondary);
   font-size: var(--oc-text-meta-size);
   font-weight: var(--font-weight-regular, 400);
