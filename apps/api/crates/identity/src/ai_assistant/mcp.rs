@@ -288,7 +288,7 @@ pub async fn serve(
         return Ok(StatusCode::ACCEPTED.into_response());
     };
     let records = token.allows_record_changes;
-    let extended = assistant.extended();
+    let extended = assistant.extended() && write_tools::may_change(&token.creator);
     let params = message.get("params");
     let answer = match method {
         "initialize" => result(&id, initialize(params)),

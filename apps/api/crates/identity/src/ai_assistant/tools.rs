@@ -151,6 +151,29 @@ pub(crate) fn limit_fields(
         project_people(&mut data, "");
     }
     let result = match path {
+        "/audit-engagements/{audit_id}/populations"
+        | "/audit-engagements/{audit_id}/populations/{id}" => {
+            // A label can be a name or an account email. Facts vary with the
+            // source and may include a department or other personal details.
+            if let Some(rows) = data.get_mut("rows") {
+                *rows = summaries(
+                    rows,
+                    &[
+                        "ordinal",
+                        "itemKey",
+                        "occurredAt",
+                        "drawId",
+                        "requestId",
+                        "requestNumber",
+                        "offboardingRecord",
+                    ],
+                );
+            }
+            if let Some(sources) = data.get_mut("sources") {
+                *sources = summaries(sources, &["kind", "repositoryId", "rosterId"]);
+            }
+            data
+        }
         "/trust-center" => json!({"documents": data["documents"]}),
         "/cookie-banner" => {
             json!({"observations": summaries(&data["observations"], &["name", "seen_at"])})
@@ -252,6 +275,25 @@ fn project_people(value: &mut Value, field: &str) {
                     ) && (value.is_string() || value.is_number() || value.is_null())
                 });
             } else {
+                // Some records keep a name alongside a PersonRef or as a
+                // standalone field. Keep the record and its non-personal data.
+                row.retain(|key, _| {
+                    !key.ends_with("ByName")
+                        && !key.ends_with("Email")
+                        && !key.ends_with("email")
+                        && !matches!(
+                            key.as_str(),
+                            "auditorName"
+                                | "auditorAffiliation"
+                                | "managerName"
+                                | "personName"
+                                | "requesterName"
+                                | "ndaAcceptedName"
+                                | "phone"
+                                | "userPrincipalName"
+                                | "login"
+                        )
+                });
                 for (key, child) in row {
                     project_people(child, key);
                 }
@@ -2293,7 +2335,54 @@ mod tests {
 
         let person = json!({"id":"1","displayName":"Private","department":"Private","email":"private@example.test","future":"Private"});
         let member = json!({"personId":"1","memberId":"m","displayName":"Private","email":"private@example.test","future":"Private"});
+        let audit = json!({"id":"a","auditor":person,"auditorName":"Private","auditorAffiliation":"Private","title":"Audit"});
+        let safe_audit = json!({"id":"a","auditor":{"id":"1"},"title":"Audit"});
+        let sample = json!({"ordinal":1,"itemKey":"person:1","occurredAt":"today","drawId":"3","requestId":"4","requestNumber":5,"offboardingRecord":true});
+        let mut private_sample = sample.clone();
+        private_sample["label"] = json!("private@example.test");
+        private_sample["facts"] = json!({"department":"Private","future":"Private"});
+        let observations = json!([{"label":"account@example.test","detail":"source account"}]);
         for (path, raw, expected) in [
+            (
+                "/audit-engagements/{audit_id}/populations",
+                json!({"populations":[{"id":"p","kind":"people_left","generatedBy":person}],"sources":[{"kind":"people_left","label":"Private"}]}),
+                json!({"populations":[{"id":"p","kind":"people_left","generatedBy":{"id":"1"}}],"sources":[{"kind":"people_left"}]}),
+            ),
+            (
+                "/audit-engagements/{audit_id}/populations/{id}",
+                json!({"population":{"id":"p"},"rows":[private_sample],"nextAfter":1}),
+                json!({"population":{"id":"p"},"rows":[sample],"nextAfter":1}),
+            ),
+            (
+                "/audit-engagements/{audit_id}",
+                json!({"selections":[{"withdrawnBy":person,"withdrawnByName":"Private"}],"documentVersions":[{"id":"d","withdrawnByName":"Private"}],"internalAudits":[audit]}),
+                json!({"selections":[{"withdrawnBy":{"id":"1"}}],"documentVersions":[{"id":"d"}],"internalAudits":[safe_audit]}),
+            ),
+            (
+                "/internal-audits",
+                json!({"audits":[audit]}),
+                json!({"audits":[safe_audit]}),
+            ),
+            (
+                "/internal-audits/{id}",
+                json!({"audit":audit}),
+                json!({"audit":safe_audit}),
+            ),
+            (
+                "/future",
+                json!({"id":"1","title":"Keep","recordedByName":"Private","workEmail":"Private","managerName":"Private","personName":"Private","requesterName":"Private","ndaAcceptedName":"Private","phone":"Private","userPrincipalName":"Private","login":"Private"}),
+                json!({"id":"1","title":"Keep"}),
+            ),
+            (
+                "/checks/{id}",
+                json!({"check":{"observations":observations}}),
+                json!({"check":{"observations":observations}}),
+            ),
+            (
+                "/custom-rules/{id}",
+                json!({"results":[{"subject":"account@example.test"}]}),
+                json!({"results":[{"subject":"account@example.test"}]}),
+            ),
             (
                 "/program/offboarding",
                 json!({"records":[{"person":person}]}),
@@ -2345,7 +2434,23 @@ mod tests {
                 body: raw.to_string().into(),
                 too_large: false,
             };
-            limit_fields(path, &mut answer);
+            if let Some(tool) = TOOLS.iter().find(|tool| {
+                tool.path == path
+                    && !tool
+                        .arguments
+                        .iter()
+                        .any(|argument| matches!(argument.place, Place::Select(..)))
+            }) {
+                select_record(tool, None, &mut answer, true);
+                assert_eq!(
+                    serde_json::from_slice::<Value>(&answer.body).unwrap(),
+                    raw,
+                    "{path}"
+                );
+                select_record(tool, None, &mut answer, false);
+            } else {
+                limit_fields(path, &mut answer);
+            }
             assert_eq!(
                 serde_json::from_slice::<Value>(&answer.body).unwrap(),
                 expected,

@@ -218,12 +218,16 @@ pub(super) async fn mark_change(connection: &mut PgConnection) -> Result<(), App
         return Ok(());
     };
     if let Some(receipt) = &assistant.receipt {
-        // A concurrent retry waits for commit or rollback. A failed mutation
-        // rolls back its reservation too. Never replay a stored browser body.
+        // Reclaim an expired key atomically, even before the hourly cleanup.
+        // A live conflict locks the receipt through the digest check. A failed
+        // mutation rolls back its reservation, including any expiry refresh.
         let inserted = sqlx::query(
             "INSERT INTO ai_assistant_write_receipts
                 (workspace_id, api_token_id, key_digest, request_digest)
-             VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING",
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (workspace_id, api_token_id, key_digest) DO UPDATE
+             SET request_digest = EXCLUDED.request_digest, expires_at = EXCLUDED.expires_at
+             WHERE ai_assistant_write_receipts.expires_at <= statement_timestamp()",
         )
         .bind(&assistant.workspace_id)
         .bind(assistant.token_id)

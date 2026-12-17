@@ -15,6 +15,8 @@ CREATE TABLE ai_assistant_write_receipts (
     api_token_id bigint NOT NULL,
     key_digest text NOT NULL,
     request_digest text NOT NULL,
+    expires_at timestamptz NOT NULL DEFAULT (statement_timestamp() + interval '720 hours'),
     PRIMARY KEY (workspace_id, api_token_id, key_digest),
     FOREIGN KEY (workspace_id, api_token_id) REFERENCES api_tokens (workspace_id, id) ON DELETE CASCADE
 );
+CREATE INDEX ai_assistant_write_receipts_expiry ON ai_assistant_write_receipts (expires_at);

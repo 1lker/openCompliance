@@ -407,8 +407,56 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         1
     );
     args["name"] = json!("Different system");
-    let (failed, text) = call(&app, writer, create, args).await;
+    let (failed, text) = call(&app, writer, create, args.clone()).await;
     assert!(failed && text.contains("idempotency_key_reused"), "{text}");
+
+    // The live receipt blocks changed input for 30 days. Expiry permits
+    // reuse before the sweeper runs, and the replacement has its own window.
+    let expire = "UPDATE ai_assistant_write_receipts
+        SET expires_at = statement_timestamp() - interval '1 minute'
+        WHERE workspace_id = $1 AND expires_at BETWEEN
+            statement_timestamp() + interval '719 hours' AND statement_timestamp() + interval '720 hours'";
+    assert_eq!(
+        sqlx::query(expire)
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected(),
+        1
+    );
+    let (failed, text) = call(&app, writer, create, args.clone()).await;
+    assert!(!failed, "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap()["system"]["name"],
+        "Different system"
+    );
+    let (failed, text) = call(&app, writer, create, args).await;
+    assert!(!failed, "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap(),
+        json!({"replayed":true})
+    );
+    assert_eq!(
+        sqlx::query(expire)
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected(),
+        1
+    );
+    open_compliance_core::route_guard::record_writes::purge_expired(&pool)
+        .await
+        .unwrap();
+    let remaining: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM ai_assistant_write_receipts WHERE workspace_id=$1",
+    )
+    .bind(&workspace)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(remaining, 0);
 
     let person = json!({"idempotency_key":"person","display_name":"Example Person","email":"person@example.test"});
     let (failed, text) = call(&app, writer, "create_person", person).await;
@@ -868,6 +916,25 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
             .iter()
             .any(|name| name == "add_comment")
     );
+    // Inbox reads remain permitted after the demotion. Only the extended
+    // projection should change, even though the token flags are unchanged.
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id, member_id, display_name)
+         VALUES ($1, 'participant', 'Example Participant')
+         ON CONFLICT (workspace_id, member_id) DO UPDATE SET display_name = EXCLUDED.display_name",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let extended = record_grant(&app, &participant, "before-demotion", true).await;
+    let extended = extended.body["value"].as_str().unwrap();
+    let (failed, text) = call(&app, extended, "list_inbox_items", json!({})).await;
+    assert!(!failed, "{text}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&text).unwrap()["access"]["displayName"],
+        "Example Participant"
+    );
     sqlx::query(
         "UPDATE workspace_members SET role = 'tester'
          WHERE workspace_id = $1 AND member_id = 'participant'",
@@ -882,6 +949,11 @@ async fn an_assistant_changes_the_workspace_only_with_its_members_grant_and_as_t
             .iter()
             .any(|name| name == "add_comment")
     );
+    let (failed, text) = call(&app, extended, "list_inbox_items", json!({})).await;
+    assert!(!failed, "{text}");
+    let inbox = serde_json::from_str::<Value>(&text).unwrap();
+    assert_eq!(inbox["access"]["memberId"], "participant");
+    assert!(inbox["access"].get("displayName").is_none());
     let demoted = rpc(
         &app,
         &participants,
