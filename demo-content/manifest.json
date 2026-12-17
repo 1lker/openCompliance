@@ -200,7 +200,7 @@
     },
     {
       "key": "branch-rules-q4",
-      "title": "Main branch protection snapshot October 2026",
+      "title": "Main branch protection snapshot December 2026",
       "source": "evidence/security/branch-rules-q4.json",
       "output": "branch-rules-q4.txt",
       "render": "copy",
@@ -254,9 +254,7 @@
       "render": "pdf",
       "classification": "internal",
       "ownerRole": "operator",
-      "kind": "report",
-      "starterEntry": "vulnerability-management",
-      "libraryItemId": "vulnerability-management/scan-results"
+      "kind": "report"
     },
     {
       "key": "scan-image-oct",
@@ -266,9 +264,7 @@
       "render": "pdf",
       "classification": "internal",
       "ownerRole": "operator",
-      "kind": "report",
-      "starterEntry": "vulnerability-management",
-      "libraryItemId": "vulnerability-management/scan-results"
+      "kind": "report"
     },
     {
       "key": "scan-deps-nov",
@@ -278,9 +274,7 @@
       "render": "pdf",
       "classification": "internal",
       "ownerRole": "operator",
-      "kind": "report",
-      "starterEntry": "vulnerability-management",
-      "libraryItemId": "vulnerability-management/scan-results"
+      "kind": "report"
     },
     {
       "key": "pentest-q4",
