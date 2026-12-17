@@ -83,6 +83,12 @@ export default function TrainingList({
           </Link>
         )}
         status={<TrainingState training={training} />}
+        columns={[
+          { key: "material", size: "short", content: materialLabels[training.materialKind] },
+          { key: "renewal", size: "short", content: renewalText(training.renewalMonths) },
+          { key: "audience", size: "text", content: audienceText(training) },
+          { key: "progress", size: "text", content: progressText(training) },
+        ]}
         meta={<InlineFacts items={[materialLabels[training.materialKind], renewalText(training.renewalMonths), audienceText(training)]} />}
         date={progressText(training)}
       />

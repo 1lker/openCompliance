@@ -30,6 +30,10 @@ export function VersionsTab({ versions, shownVersion, hrefFor }: {
         status={<VersionStateText state={version.state} />}
         meta={<InlineFacts items={progressFacts(version)} />}
         date={versionDateFact(version)}
+        columns={[
+          { key: "progress", size: "time", content: <InlineFacts items={progressFacts(version)} /> },
+          { key: "date", size: "date", content: versionDateFact(version) },
+        ]}
       />
     ),
   }];

@@ -102,6 +102,11 @@ export default function AccessReviewList({
         date={review.status === "completed" && review.signedOffAt
           ? <>{t("signed")} <DateText value={review.signedOffAt} /></>
           : <>{t("due")} <DateText value={review.dueOn} /></>}
+        columns={[
+          { key: "reviewer", size: "text", content: t("reviewerName", { name: personFact(review.reviewer) }) },
+          { key: "progress", size: "text", content: progress(review) },
+          { key: "date", size: "date", content: review.status === "completed" && review.signedOffAt ? <>{t("signed")} <DateText value={review.signedOffAt} /></> : <>{t("due")} <DateText value={review.dueOn} /></> },
+        ]}
       />
     ),
   }];

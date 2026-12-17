@@ -620,6 +620,12 @@ export default function VulnerabilitiesView({
       <RowSummary
         title={titleLink(item)}
         status={<VulnerabilityStatusText status={item.status} />}
+        columns={[
+          { key: "owner", size: "person", content: canChangeOwner(item) ? ownerField(item, "supporting") : personFact(item.owner, [], item.ownerActive) },
+          { key: "severity", size: "short", content: <VulnerabilitySeverityFact severity={item.severity} /> },
+          { key: "source", size: "text", content: foundIn(item) },
+          { key: "deadline", size: "time", content: <VulnerabilityDeadlineFact vulnerability={item} /> },
+        ]}
         meta={canChangeOwner(item) ? (
           // The owner selector is a control, not phrasing text, so it leads the line beside the facts (as the row did
           // before) instead of inside their sentence.
