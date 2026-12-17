@@ -21,6 +21,7 @@ import {
 import { createPortal } from "react-dom";
 import { useIsNarrow } from "./breakpoints";
 import { Actions } from "./layout/Actions";
+import { TopBarTrail } from "./layout/TopBarTrail";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
 import { arrangeActions, foldIntoMenu, type ActionNode } from "./pageHeaderActions";
@@ -203,7 +204,7 @@ export function PageHeader({
   return (
     <VStack as="header" role="none" gap={2} className="oc-page-header">
       {arrivalBack}
-      {breadcrumbs}
+      <TopBarTrail>{breadcrumbs}</TopBarTrail>
       {row}
     </VStack>
   );

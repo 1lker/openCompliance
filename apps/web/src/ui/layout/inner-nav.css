@@ -1,6 +1,7 @@
 /*
  * Shared styles for area tabs, the tabs row, the cross-area arrival back link, the page header's wayfinding line,
- * and portal-safe origin tagging.
+ * and portal-safe origin tagging. In the workspace shell the trail is drawn in the shell's top row (`.oc-inset-trail`,
+ * `TopBarTrail`), with the same ink and separators.
  * Uses only defined Astryx CSS tokens, zero @import, and zero astryx-* selectors.
  */
 
@@ -33,7 +34,8 @@
 }
 
 .oc-page-header > .oc-arrival-back,
-.oc-page-header > .oc-breadcrumbs {
+.oc-page-header > .oc-breadcrumbs,
+.oc-inset-trail > .oc-breadcrumbs {
   display: flex;
   align-items: center;
   min-block-size: var(--size-element-sm);
@@ -50,14 +52,16 @@
 }
 
 .oc-arrival-back a,
-.oc-page-header > .oc-breadcrumbs a {
+.oc-page-header > .oc-breadcrumbs a,
+.oc-inset-trail > .oc-breadcrumbs a {
   color: var(--color-text-secondary);
   text-decoration: none;
   transition: color var(--duration-fast) var(--ease-standard);
 }
 
 .oc-arrival-back a:hover,
-.oc-page-header > .oc-breadcrumbs a:hover {
+.oc-page-header > .oc-breadcrumbs a:hover,
+.oc-inset-trail > .oc-breadcrumbs a:hover {
   color: var(--color-text-primary);
   text-decoration: none;
 }
@@ -66,25 +70,29 @@
  * The trail is one centred row that wraps between crumbs, so the "›" sits on the middle of the labels and never on
  * their baseline. The breadcrumb's "/" becomes a quiet "›"; the first crumb has none.
  */
-.oc-page-header > .oc-breadcrumbs > ol {
+.oc-page-header > .oc-breadcrumbs > ol,
+.oc-inset-trail > .oc-breadcrumbs > ol {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
 }
 
-.oc-page-header > .oc-breadcrumbs > ol > li {
+.oc-page-header > .oc-breadcrumbs > ol > li,
+.oc-inset-trail > .oc-breadcrumbs > ol > li {
   display: inline-flex;
   align-items: center;
   min-inline-size: 0;
 }
 
-.oc-page-header > .oc-breadcrumbs li > span[aria-hidden="true"] {
+.oc-page-header > .oc-breadcrumbs li > span[aria-hidden="true"],
+.oc-inset-trail > .oc-breadcrumbs li > span[aria-hidden="true"] {
   display: inline-flex;
   align-items: center;
   font-size: 0;
 }
 
-.oc-page-header > .oc-breadcrumbs li > span[aria-hidden="true"]::after {
+.oc-page-header > .oc-breadcrumbs li > span[aria-hidden="true"]::after,
+.oc-inset-trail > .oc-breadcrumbs li > span[aria-hidden="true"]::after {
   content: "›";
   font-size: calc(var(--text-body-size) + 1px);
   line-height: 1;
@@ -92,7 +100,8 @@
   padding-inline: var(--spacing-0-5);
 }
 
-.oc-page-header > .oc-breadcrumbs li:first-child > span[aria-hidden="true"] {
+.oc-page-header > .oc-breadcrumbs li:first-child > span[aria-hidden="true"],
+.oc-inset-trail > .oc-breadcrumbs li:first-child > span[aria-hidden="true"] {
   display: none;
 }
 

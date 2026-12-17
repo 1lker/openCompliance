@@ -3,7 +3,7 @@ import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { TabList, type TabListOverflow, type TabListSize } from "@astryxdesign/core/TabList";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { cloneElement, Fragment, isValidElement, useCallback, useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, useCallback, useContext, useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import { useIsAutoHeightViewport, useMediaQuery } from "../breakpoints";
 import {
   HeaderAreasContext,
@@ -21,6 +21,7 @@ import { usePageHostContext } from "./PageHostContext";
 import { PageSlotsContext, type PageSlotName, type PageSlotsValue } from "./PageSlot";
 import { RowColumnsScope } from "./Rows";
 import { TabPanel } from "./TextHelpers";
+import { TopBarTrailSlotContext, TrailTargetProvider } from "./TopBarTrail";
 import { WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -358,6 +359,7 @@ export function Page({
   const shell = useShellPageContext();
   const host = usePageHostContext();
   const insidePage = useIsInsidePage();
+  const topBarTrailSlot = useContext(TopBarTrailSlotContext);
   const activeHost = insidePage ? undefined : host;
   const effectiveType = activeHost?.pageType ?? type;
   const isAutoHeightViewport = useIsAutoHeightViewport();
@@ -540,7 +542,11 @@ export function Page({
     isScrolled ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
+  // The shell's own page hands its breadcrumb trail to the shell's top row; a page in a dialog, a pane or another page,
+  // and a page outside the shell, keeps it above its title.
+  const trailTarget = insidePage || embedded || activeHost?.titleSize === "section" ? undefined : topBarTrailSlot;
   const headerSlot = showHeader && (!embedded || hasTools) ? (
+    <TrailTargetProvider target={trailTarget}>
     <LayoutHeader
       padding={6}
       paddingBlockEnd={3}
@@ -575,6 +581,7 @@ export function Page({
         {toolbar}
       </VStack>
     </LayoutHeader>
+    </TrailTargetProvider>
   ) : undefined;
 
   const bodyClassName = isAutoHeight ? "oc-page-body-narrow" : undefined;
