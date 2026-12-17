@@ -256,14 +256,26 @@ dialog.oc-command-menu {
 
 .oc-inset-trail > .oc-breadcrumbs > ol {
   flex-wrap: nowrap;
-  column-gap: 6px;
+  /* 6 px between crumbs, plus the end padding a crumb takes back with its margin (below). */
+  column-gap: calc(6px + var(--spacing-1));
   min-inline-size: 0;
 }
 
+/*
+ * A crumb clips its own long label. It clips at its padding edge, so the padding (taken back by the margin) leaves
+ * the link's focus ring its room.
+ */
 .oc-inset-trail > .oc-breadcrumbs > ol > li {
   flex: 0 1 auto;
   column-gap: 6px;
   overflow: hidden;
+  padding: var(--spacing-1);
+  margin: calc(-1 * var(--spacing-1));
+}
+
+.oc-inset-trail > .oc-breadcrumbs > ol > li + li {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
 }
 
 .oc-inset-trail > .oc-breadcrumbs > ol > li > :not([aria-hidden="true"]) {
