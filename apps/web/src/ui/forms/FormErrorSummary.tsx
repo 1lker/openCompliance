@@ -1,5 +1,6 @@
 import { List, ListItem } from "@astryxdesign/core/List";
 import { useId, type RefObject } from "react";
+import { useTranslation } from "react-i18next";
 import { Notice } from "../states/Notice";
 import "./fields.css";
 import { TextLink } from "../layout/TextLink";
@@ -208,11 +209,10 @@ export function FormErrorSummary({
   items: readonly FormErrorSummaryItem[];
   summaryRef?: RefObject<HTMLDivElement | null>;
 }) {
+  const { t } = useTranslation("shell-home");
   const titleId = useId();
   if (items.length === 0) return null;
-  const heading = items.length === 1
-    ? "1 field needs attention"
-    : `${items.length} fields need attention`;
+  const heading = t("formErrors", { count: items.length });
 
   return (
     <div ref={summaryRef} tabIndex={-1} role="region" aria-labelledby={titleId}>

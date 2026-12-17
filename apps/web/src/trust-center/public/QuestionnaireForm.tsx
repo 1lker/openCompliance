@@ -1,9 +1,10 @@
 import { FileInput } from "@astryxdesign/core/FileInput";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStableRequestId } from "../../audit-engagements/useStableRequestId";
+import { withRegisterLocale } from "../../i18n/RegisterLocale";
 import { base64Of } from "../../security-questionnaires/transport";
 import { ApiError } from "../../shared/apiError";
 import { codePointLength } from "../../shared/decoders";
@@ -18,7 +19,6 @@ type Field = "name" | "email" | "file";
 export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: () => void }) {
   const { t } = useTranslation("trust-visitor");
   const toast = useActionToast();
-  const form = useRef<HTMLFormElement>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -52,10 +52,7 @@ export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: ()
   function submit() {
     if (send.isPending) return;
     setSubmitted(true);
-    if (!file || hasFieldProblems(problems)) {
-      requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
-      return;
-    }
+    if (!file || hasFieldProblems(problems)) return;
     send.mutate(file);
   }
 
@@ -70,9 +67,8 @@ export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: ()
     return t("upload.failure");
   }
 
-  return (
+  return withRegisterLocale(
     <FormDrawer
-      formRef={form}
       title={t("upload.title")}
       submitLabel={t("upload.submit")}
       cancelLabel={t("cancel")}

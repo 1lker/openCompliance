@@ -1,4 +1,6 @@
 {
+  "formErrors_one": "1 field needs attention",
+  "formErrors_other": "{{count}} fields need attention",
   "nav": {
     "operator": "Operator",
     "reviewer": "Reviewer",
