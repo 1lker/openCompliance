@@ -15,3 +15,5 @@ author: Open Compliance
 5. Save the review and attach it to the access review evidence item.
 
 For Q4 2026, the repository list was checked on 2026-10-06. The registry export is due under SEC-26-014 and remains open.
+
+*Synthetic example*

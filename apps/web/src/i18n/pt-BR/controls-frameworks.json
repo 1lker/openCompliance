@@ -1883,6 +1883,7 @@
   "filters": "Filtros",
   "moreFilters": "Mais filtros",
   "activeFilters": "Filtros ({{value}})",
+  "namedFilter": "{{facet}}: {{value}}",
   "sortBy": "Ordenar por: {{order}}",
   "sort": "Ordenar",
   "allRows": "Selecionar todas as linhas",

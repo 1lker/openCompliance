@@ -42,7 +42,7 @@
     },
     {
       "key": "repository-review",
-      "title": "Repository access review Q4 2026",
+      "title": "Q4 access review decision log",
       "source": "evidence/access/repository-review.csv",
       "output": "repository-review.csv",
       "render": "copy",

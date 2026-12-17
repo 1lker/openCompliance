@@ -60,6 +60,8 @@ export type ChangeRecord = {
   state: ChangeState;
   implementedWithoutApproval: boolean;
   requesterMemberId: string;
+  viewerIsIndependent?: boolean;
+  independentApproverAvailable?: boolean;
   requester: PersonRecord | null;
   plannedAt: string | null;
   actualAt: string | null;

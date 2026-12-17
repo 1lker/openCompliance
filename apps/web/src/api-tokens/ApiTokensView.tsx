@@ -14,6 +14,7 @@ import { REGISTER_PAGE_SIZE, TITLE_MAX } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import {
+  ActionLink,
   ContentStack,
   FilterBar,
   InlineFacts,
@@ -24,6 +25,8 @@ import {
   PageFailure,
   RegisterTable,
   RowHoverActions,
+  SettingRow,
+  SettingRows,
 } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { focusAfterClosingModals, OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -32,6 +35,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import { WrittenText } from "../ui/WrittenText";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
+import ServiceAccess from "./ServiceAccess";
 import ApiTokenValueDialog from "./ApiTokenValueDialog";
 import CreateApiTokenDrawer, { type CreateApiTokenPreset } from "./CreateApiTokenDrawer";
 import { apiTokenScopes, type ApiTokenRow, type NewApiToken } from "./transport";
@@ -45,9 +49,10 @@ type Task =
   | { kind: "value"; token: ApiTokenRow; value: string };
 
 /** Where keyboard focus goes once a dialog closes: a row's action menu, the create button or the page heading. */
-type FocusTarget = { kind: "menu"; id: string } | { kind: "create" } | { kind: "heading" };
+type FocusTarget = { kind: "menu"; id: string } | { kind: "create" | "service" } | { kind: "heading" };
 
 function focusElement(target: FocusTarget) {
+  if (target.kind === "service") return document.getElementById("create-service-account");
   if (target.kind === "create") return document.getElementById(CREATE_API_TOKEN_BUTTON_ID);
   if (target.kind === "menu") {
     const menu = document.querySelector<HTMLElement>(`button[data-api-token-actions="${CSS.escape(target.id)}"]`);
@@ -106,6 +111,7 @@ function tokenMatchesSearch(token: ApiTokenRow, rawQuery: string): boolean {
   if (!needle) return true;
   return (
     token.name.toLowerCase().includes(needle)
+    || (Boolean(token.serviceAccountId) && translate("serviceAccount").toLowerCase().includes(needle))
     || token.hint.toLowerCase().includes(needle)
     || scopeLabels(token).toLowerCase().includes(needle)
     || (token.createdBy.displayName.trim() || translate("unnamed")).toLowerCase().includes(needle)
@@ -118,7 +124,8 @@ function tokenMatchesSearch(token: ApiTokenRow, rawQuery: string): boolean {
  * The token's entry: its name, then one supporting line with the start of its value, its scopes and who created it
  * and when; stacked, the state with its dates last, and the row's menu at the end of the first line.
  */
-function TokenIdentity({ token, selfId, stacked, menu }: {
+function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
+  onInspect: (token: ApiTokenRow) => void;
   token: ApiTokenRow;
   selfId: string;
   stacked: boolean;
@@ -130,18 +137,27 @@ function TokenIdentity({ token, selfId, stacked, menu }: {
       <WrittenText><bdi>{token.name}</bdi></WrittenText>
       <InlineFacts
         items={[
+          token.serviceAccountId && translate("serviceAccount"),
           <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
           scopeLabels(token),
           <>
-            <Trans ns="activity-tokens" i18nKey="createdBy" components={{
-              date: <DateText value={token.createdAt} />,
+            <Trans ns="activity-tokens" i18nKey={token.serviceAccountId ? "firstCreated" : "createdBy"} components={{
+              date: <DateText value={token.createdAt} withTime={Boolean(token.serviceAccountId)} />,
               person: <bdi>{token.createdBy.displayName.trim() || translate("unnamed")}</bdi>,
             }} />
             {isSelf && translate("self")}
           </>,
+          token.serviceAccountId && (token.lastRotatedAt
+            ? <Trans ns="activity-tokens" i18nKey="lastRotated" components={{
+              date: <DateText value={token.lastRotatedAt} withTime />,
+            }} />
+            : translate("neverRotated")),
         ]}
       />
       {stacked && <TokenState token={token} />}
+      {token.serviceAccountId && token.state !== "revoked" && (
+        <ActionLink isFlush label={translate("manageAccess")} onClick={() => onInspect(token)} />
+      )}
     </ItemLines>
   );
   if (!menu) return lines;
@@ -164,11 +180,12 @@ function sharedNames(tokens: readonly ApiTokenRow[]) {
   return shared;
 }
 
-function TokenTable({ tokens, selfId, isFetching, pagination, onRevoke }: {
+function TokenTable({ tokens, selfId, isFetching, pagination, onRevoke, onInspect }: {
   tokens: ApiTokenRow[];
   selfId: string;
   isFetching: boolean;
   pagination?: ReactNode;
+  onInspect: (token: ApiTokenRow) => void;
   onRevoke: (token: ApiTokenRow) => void;
 }) {
   const shared = sharedNames(tokens);
@@ -178,7 +195,8 @@ function TokenTable({ tokens, selfId, isFetching, pagination, onRevoke }: {
         data-api-token-actions={token.id}
         alignment="end"
         label={translate(shared.has(token.name) ? "tokenActionsHint" : "tokenActions", { name: token.name, hint: token.hint })}
-        items={[{ label: translate("revoke"), variant: "destructive" as const, onClick: () => onRevoke(token) }]}
+        items={[{ label: translate(token.serviceAccountId ? "revokeService" : "revoke"),
+          variant: "destructive" as const, onClick: () => onRevoke(token) }]}
       />
     </RowHoverActions>
   );
@@ -188,7 +206,7 @@ function TokenTable({ tokens, selfId, isFetching, pagination, onRevoke }: {
       key: "token",
       header: translate("apiToken"),
       width: proportional(2, { minWidth: 0 }),
-      renderCell: (token) => <TokenIdentity token={token} selfId={selfId} stacked={false} />,
+      renderCell: (token) => <TokenIdentity onInspect={onInspect} token={token} selfId={selfId} stacked={false} />,
     },
     {
       key: "state",
@@ -211,7 +229,7 @@ function TokenTable({ tokens, selfId, isFetching, pagination, onRevoke }: {
       header: translate("apiToken"),
       width: proportional(1, { minWidth: 0 }),
       renderCell: (token) => (
-        <TokenIdentity token={token} selfId={selfId} stacked menu={rowMenu(token) || undefined} />
+        <TokenIdentity onInspect={onInspect} token={token} selfId={selfId} stacked menu={rowMenu(token) || undefined} />
       ),
     },
   ];
@@ -248,6 +266,9 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   const { t } = useTranslation("activity-tokens");
   const vm = useApiTokens(access, onAccessChange);
   const toast = useActionToast();
+  const [service, setService] = useState(false);
+  const createFocus: FocusTarget = { kind: service ? "service" : "create" };
+  const [inspected, setInspected] = useState<string>();
   const [creating, setCreating] = useState(false);
   const [preset, setPreset] = useState<CreateApiTokenPreset>();
   const [createError, setCreateError] = useState<ApiTokenFailure>();
@@ -275,6 +296,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     toast.clearFailures();
     setCreateError(undefined);
     setPreset(undefined);
+    setService(false);
     setCreating(true);
   }, [createRequest]);
 
@@ -296,6 +318,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     toast.clearFailures();
     setCreateError(undefined);
     setPreset(linked.preset);
+    setService(false);
     setCreating(true);
     onNavigateSearchRef.current?.(linked.rest, { replace: true, settled: true });
   }, [linked, canCreate]);
@@ -328,7 +351,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     if (isFailure(result)) {
       if (result.changed) {
         setCreating(false);
-        setFocusTarget({ kind: "create" });
+        setFocusTarget(createFocus);
         toast.failed(result.message);
       } else if (result.message) {
         setCreateError(result);
@@ -339,13 +362,13 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
     if (trimmedSearch && !tokenMatchesSearch(result.token, trimmedSearch)) {
       setSearch("");
     }
-    toast.done(t("apiTokenCreated"));
+    toast.done(t(service ? "serviceCreated" : "apiTokenCreated"));
     if (result.value) setTask({ kind: "value", token: result.token, value: result.value });
     else setFocusTarget({ kind: "menu", id: result.token.id });
   }
 
   async function revoke(token: ApiTokenRow) {
-    const result = await vm.revoke(token.id);
+    const result = token.serviceAccountId ? await vm.revokeService(token.serviceAccountId) : await vm.revoke(token.id);
     if (isFailure(result)) {
       if (result.changed) {
         closeTask({ kind: "heading" });
@@ -355,7 +378,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
       }
       return;
     }
-    toast.done(t("apiTokenRevoked"));
+    toast.done(t(token.serviceAccountId ? "serviceRevoked" : "apiTokenRevoked"));
     closeTask({ kind: "heading" });
   }
 
@@ -417,15 +440,21 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
   const valueTask = task?.kind === "value" ? task : null;
   const overlays = (
     <>
+      <OverlayPresence value={tokens?.find((token) => inspected && token.serviceAccountId === inspected) ?? null}>
+        {(token) => <ServiceAccess token={token} busy={vm.busy} onClose={() => {
+          setInspected(undefined);
+        }} onRevoke={vm.revokeService} />}
+      </OverlayPresence>
       <OverlayPresence value={creating}>
         <CreateApiTokenDrawer
+          service={service}
           access={access}
           expiry={register.expiry}
           requestsPerMinute={register.requestsPerMinute}
           busy={vm.busy}
           error={createError}
           preset={preset}
-          onClose={() => { setCreating(false); setCreateError(undefined); setFocusTarget({ kind: "create" }); }}
+          onClose={() => { setCreating(false); setCreateError(undefined); setFocusTarget(createFocus); }}
           onSubmit={(input) => void create(input)}
           onAccessChange={onAccessChange}
         />
@@ -436,9 +465,9 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
             cancelLabel={t("cancel")}
             onClose={() => closeTask({ kind: "menu", id: active.token.id })}
             title={t("revokeTitle", { name: active.token.name })}
-            description={t("revokeHint")}
+            description={t(active.token.serviceAccountId ? "revokeServiceHint" : "revokeHint")}
             error={active.error}
-            actionLabel={active.error ? t("retry") : t("revokeAPIToken")}
+            actionLabel={active.error ? t("retry") : t(active.token.serviceAccountId ? "revokeService" : "revokeAPIToken")}
             isBusy={vm.busy}
             onConfirm={() => void revoke(active.token)}
           />
@@ -449,7 +478,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
           <ApiTokenValueDialog
             token={active.token}
             value={active.value}
-            onClose={() => closeTask({ kind: "create" })}
+            onClose={() => closeTask(createFocus)}
           />
         )}
       </OverlayPresence>
@@ -458,6 +487,16 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
 
   return (
     <Page type="register" notice={notice} overlays={overlays}>
+      <SettingRows aria-label={t("services")}>
+        <SettingRow label={t("services")} description={t("servicesHint")}
+          value={<Button id="create-service-account" label={t("createService")} variant="secondary" isDisabled={!canCreate} onClick={() => {
+            toast.clearFailures();
+            setPreset(undefined);
+            setCreateError(undefined);
+            setService(true);
+            setCreating(true);
+          }} />} />
+      </SettingRows>
       {count === 0 && vm.page === 1 ? (
         <EmptyState
           title={t("noAPITokensYet")}
@@ -488,6 +527,7 @@ export default function ApiTokensView({ access, createRequest, search: routeSear
                   selfId={access.memberId}
                   isFetching={vm.isFetching}
                   pagination={pagination}
+                  onInspect={(token) => setInspected(token.serviceAccountId ?? undefined)}
                   onRevoke={(token) => { toast.clearFailures(); setTask({ kind: "revoke", token }); }}
                 />
               ) : (

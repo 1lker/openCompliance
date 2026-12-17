@@ -24,8 +24,11 @@
   z-index: 0;
 }
 
-/* The shell's header row is stacked over the page it sticks to; under Settings it goes below the layer's dim. */
-.astryx-layout-content:has(> .oc-settings-layer) > .oc-inset-header {
+/*
+ * The shell's header row is stacked over the page it sticks to; under Settings it goes below the layer's dim. The
+ * layer is matched wherever it sits in the shell: it mounts inside the page body, not beside the header row.
+ */
+:root:has(.oc-settings-layer) .oc-inset-header {
   z-index: 1;
 }
 

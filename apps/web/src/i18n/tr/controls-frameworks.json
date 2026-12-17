@@ -1844,6 +1844,7 @@
   "filters": "Filtre",
   "moreFilters": "Diğer filtreler",
   "activeFilters": "Filtre ({{value}})",
+  "namedFilter": "{{facet}}: {{value}}",
   "sortBy": "Sıralama: {{order}}",
   "sort": "Sırala",
   "allRows": "Tüm satırları seç",

@@ -6,6 +6,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -27,6 +28,7 @@ import {
 } from "../wholeUnits";
 import { usePageHostContext } from "./PageHostContext";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
+import { RowColumnsProvider, useRowColumnsScope } from "./Rows";
 import "../ui.css";
 
 export const SELECTION_COLUMN_KEY = "__xds_selection";
@@ -167,6 +169,14 @@ function alignNarrowColumnKeys<T extends Record<string, unknown>>(
 
   return changed ? aligned : narrowColumns;
 }
+
+/**
+ * Below this box width a row never puts its facts in columns (`RowSummary columns`). From it up the register shows
+ * them only while every fact fits its place whole: a register with more or longer facts (a vendor's certificate, a
+ * long name, a date in another language) keeps two-line rows until its box is wide enough for them. A 1440 px window
+ * with the sidebar open gives 1128 px, a 1366 px one 1054 px.
+ */
+const ROW_COLUMNS_MIN_PX = 1040;
 
 /** Content width of the box the register sits in: its parent, which the table container stretches to fill. */
 function boxWidth(container: HTMLElement): number {
@@ -502,6 +512,73 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const seenSavedIdRef = useRef<string | number | null>(null);
   const onRecentlySavedEndRef = useRef(onRecentlySavedEnd);
   onRecentlySavedEndRef.current = onRecentlySavedEnd;
+
+  // Whether the rows' facts stand in columns: the box is wide enough, and no fact of this table (or of another table
+  // of the page, `RowColumnsScope`) is cut in its place. Measured before the first paint and on every resize of the
+  // box; the first guess, from the window, is right for a page with the sidebar open. A table whose facts were cut
+  // keeps two-line rows and tries its columns again in a wider box or once it holds other records.
+  const [boxFitsColumns, setBoxFitsColumns] = useState(() => typeof window !== "undefined" && window.innerWidth >= ROW_COLUMNS_MIN_PX + 320);
+  const [columnsCutAt, setColumnsCutAt] = useState<number | null>(null);
+  const columnsCutTitlesRef = useRef("");
+  const columnsScope = useRowColumnsScope();
+  const columnsScopeId = useId();
+  const reportColumns = columnsScope?.report;
+  const showsRowColumns = boxFitsColumns && !forcedNarrow && columnsCutAt === null && !columnsScope?.isBlocked;
+  const hasPagination = Boolean(pagination);
+  const checkRowColumnsRef = useRef<() => void>(() => {});
+  useLayoutEffect(() => {
+    checkRowColumnsRef.current = () => {
+      const container = containerRef.current;
+      if (!container) return;
+      const width = boxWidth(container);
+      if (width <= 0) return;
+      const wide = width >= ROW_COLUMNS_MIN_PX;
+      if (wide !== boxFitsColumns) setBoxFitsColumns(wide);
+      // The rows' titles are the same in both layouts, so they say when the table holds other records. No titles
+      // (the rows are loading, or the table is between two renders) says nothing.
+      const titles = Array.from(container.querySelectorAll(".oc-list-row-title"), (title) => title.textContent).join("\n");
+      if (columnsCutAt !== null) {
+        if (!wide || width > columnsCutAt || (titles !== "" && titles !== columnsCutTitlesRef.current)) {
+          setColumnsCutAt(null);
+        }
+        return;
+      }
+      if (!wide || !showsRowColumns) return;
+      const isCut = (fact: HTMLElement) => {
+        if (fact.classList.contains("oc-list-row-status")) {
+          // The status ends on the row's end, so what does not fit leaves its place at the start: measure its content.
+          const first = fact.firstElementChild?.getBoundingClientRect();
+          const last = fact.lastElementChild?.getBoundingClientRect();
+          return first !== undefined && last !== undefined
+            && Math.max(first.right, last.right) - Math.min(first.left, last.left) > fact.clientWidth + 1;
+        }
+        return fact.scrollWidth > fact.clientWidth + 1;
+      };
+      const places = ".oc-list-row-column > *, .oc-list-row-head[data-oc-row-columns] > .oc-list-row-status";
+      if (Array.from(container.querySelectorAll<HTMLElement>(places)).some(isCut)) {
+        columnsCutTitlesRef.current = titles;
+        setColumnsCutAt(width);
+      }
+    };
+    checkRowColumnsRef.current();
+  });
+  useLayoutEffect(() => {
+    reportColumns?.(columnsScopeId, columnsCutAt === null);
+  }, [reportColumns, columnsScopeId, columnsCutAt]);
+  useLayoutEffect(() => () => reportColumns?.(columnsScopeId, true), [reportColumns, columnsScopeId]);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container || typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(() => checkRowColumnsRef.current());
+    observer.observe(container.parentElement ?? container);
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    const onFonts = () => checkRowColumnsRef.current();
+    fonts?.addEventListener("loadingdone", onFonts);
+    return () => {
+      observer.disconnect();
+      fonts?.removeEventListener("loadingdone", onFonts);
+    };
+  }, [hasPagination]);
 
   const narrow = forcedNarrow || (canStack && stackedAt !== null);
   const keepsWholeWords = canStack && !narrow && textOverflow !== "truncate";
@@ -847,6 +924,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         data-oc-empty={data.length === 0 && emptyState ? "true" : undefined}
       >
         <WideRegisterProvider value={keepsWholeWords}>
+          <RowColumnsProvider value={showsRowColumns}>
           <Table<T>
             ref={tableRef}
             tabIndex={tableRef ? -1 : undefined}
@@ -867,6 +945,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
             rowCount={rowCount}
             emptyState={emptyState}
           />
+          </RowColumnsProvider>
         </WideRegisterProvider>
       </div>
     </SizeProvider>

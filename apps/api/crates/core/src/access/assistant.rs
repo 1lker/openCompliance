@@ -43,7 +43,7 @@ impl Assistant {
         let allows_changes = api_tokens::ai_assistant_allows_changes(&token.scopes)?;
         Some(Self {
             workspace_id: token.workspace_id.clone(),
-            member_id: token.created_by_member_id.clone(),
+            member_id: token.actor_id.clone(),
             token_id: token.id,
             allows_changes,
             allows_record_changes: token.allows_record_changes,

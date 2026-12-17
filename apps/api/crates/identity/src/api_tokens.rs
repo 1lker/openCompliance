@@ -2,6 +2,8 @@
 //! workspace's API tokens. A new token's value is in the response that created it and nowhere
 //! else: not in a later response, a log or an Activity event.
 
+pub mod service;
+
 use axum::{
     Extension, Json,
     extract::{
@@ -42,6 +44,8 @@ pub enum TokenState {
 #[serde(rename_all = "camelCase")]
 pub struct ApiTokenRow {
     pub(crate) id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    service_account_id: Option<String>,
     name: String,
     /// What the token may do, least first.
     scopes: Vec<Scope>,
@@ -65,7 +69,10 @@ pub struct ApiTokenRow {
     hint: String,
     state: TokenState,
     created_by: PersonRef,
+    /// Original issue time, preserved when a service account rotates.
     created_at: DateTime<Utc>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_rotated_at: Option<DateTime<Utc>>,
     /// When the token stops working: the start of its expiry date, UTC.
     expires_at: DateTime<Utc>,
     /// The latest request the token proved itself on while it was current; null before the first.
@@ -106,6 +113,7 @@ fn current_control_owner(control: &str) -> String {
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct StoredRow {
+    service_account_id: Option<String>,
     id: String,
     name: String,
     scopes: Vec<String>,
@@ -121,6 +129,7 @@ pub(crate) struct StoredRow {
     #[sqlx(json)]
     created_by: PersonRef,
     created_at: DateTime<Utc>,
+    last_rotated_at: Option<DateTime<Utc>>,
     expires_at: DateTime<Utc>,
     last_used_at: Option<DateTime<Utc>>,
     revoked_at: Option<DateTime<Utc>>,
@@ -136,6 +145,7 @@ impl From<StoredRow> for ApiTokenRow {
         scopes.retain(|scope| *scope != Scope::AiAssistantWrite);
         Self {
             id: row.id,
+            service_account_id: row.service_account_id,
             name: row.name,
             scopes,
             allows_changes,
@@ -147,6 +157,7 @@ impl From<StoredRow> for ApiTokenRow {
             state: row.state,
             created_by: row.created_by,
             created_at: row.created_at,
+            last_rotated_at: row.last_rotated_at,
             expires_at: row.expires_at,
             last_used_at: row.last_used_at,
             revoked_at: row.revoked_at,
@@ -191,6 +202,9 @@ pub struct RegisterQuery {
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateApiToken {
+    /// Create a workspace service account. Its credential is never reissued on replay.
+    #[serde(default)]
+    service_account: bool,
     request_id: String,
     /// What the token is for, as people will recognise it in Activity.
     name: String,
@@ -219,7 +233,7 @@ pub struct CreatedApiToken {
     access: Member,
     token: ApiTokenRow,
     /// The token's value, present once. Repeating the request ID with the same request replaces it
-    /// with a new value while the token has never been used and is not revoked; after that, it is
+    /// with a new value only for unused, unrevoked personal tokens. Otherwise it is
     /// null and the value cannot be shown again.
     #[schema(required = true)]
     value: Option<String>,
@@ -234,13 +248,13 @@ pub struct RevokedApiToken {
 
 pub(crate) fn row_statement(filter: &str) -> String {
     format!(
-        "SELECT t.id::text AS id, t.name, t.scopes, t.allows_record_changes, t.public_id,
+        "SELECT t.id::text AS id, t.service_account_id::text AS service_account_id, t.name, t.scopes, t.allows_record_changes, t.public_id,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object('id', rule.id, 'title', rule.title)
                                            ORDER BY rule.id)
                           FROM api_token_custom_rules granted
                           JOIN custom_rules rule
                             ON (rule.workspace_id, rule.id) = (granted.workspace_id, granted.rule_id)
-                          WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)),
+                          WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, COALESCE(t.service_account_id,t.id))),
                          '[]'::jsonb) AS custom_rules,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object('id', control.id::text,
                                                               'title', {control_title})
@@ -248,7 +262,7 @@ pub(crate) fn row_statement(filter: &str) -> String {
                           FROM api_token_controls granted
                           JOIN program_controls control
                             ON (control.workspace_id, control.id) = (granted.workspace_id, granted.control_id)
-                          WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)),
+                          WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, COALESCE(t.service_account_id,t.id))),
                          '[]'::jsonb) AS controls,
                 COALESCE((SELECT jsonb_agg(jsonb_build_object('id', request.id::text,
                                                               'controlId', control.id::text,
@@ -261,14 +275,18 @@ pub(crate) fn row_statement(filter: &str) -> String {
                              = (granted.workspace_id, granted.control_id, granted.evidence_request_id)
                           JOIN program_controls control
                             ON (control.workspace_id, control.id) = (request.workspace_id, request.control_id)
-                          WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)),
+                          WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, COALESCE(t.service_account_id,t.id))),
                          '[]'::jsonb) AS evidence_requests,
                 CASE WHEN t.revoked_at IS NOT NULL THEN 'revoked'
                      WHEN t.expires_at <= statement_timestamp() THEN 'expired'
                      ELSE 'active' END AS state,
-                {created_by} AS created_by, t.created_at, t.expires_at, t.last_used_at,
+                {created_by} AS created_by,
+                COALESCE(original.created_at,t.created_at) AS created_at,
+                CASE WHEN t.service_account_id <> t.id THEN t.created_at END AS last_rotated_at,
+                t.expires_at, t.last_used_at,
                 t.revoked_at, {revoked_by} AS revoked_by
          FROM api_tokens t
+         LEFT JOIN api_tokens original ON (original.workspace_id,original.id)=(t.workspace_id,t.service_account_id)
          WHERE t.workspace_id = $1 {filter}",
         created_by = person_json("t.workspace_id", "t.created_by_member_id"),
         revoked_by = person_json("t.workspace_id", "t.revoked_by_member_id"),
@@ -359,7 +377,9 @@ pub async fn list(
         .transpose()?;
     let settings = settings(extension);
     let mut tokens: Vec<ApiTokenRow> = sqlx::query_as::<_, StoredRow>(sqlx::AssertSqlSafe(
-        &(row_statement("AND ($2::bigint IS NULL OR t.id < $2) ORDER BY t.id DESC LIMIT $3"))[..],
+        &(row_statement(
+            "AND NOT t.replaced AND ($2::bigint IS NULL OR t.id < $2) ORDER BY t.id DESC LIMIT $3",
+        ))[..],
     ))
     .bind(&actor.workspace_id)
     .bind(after)
@@ -393,6 +413,7 @@ pub async fn list(
 /// A create request that passed validation: the name trimmed and the scopes once each, least
 /// first.
 struct ValidCreate {
+    service_account: bool,
     request_id: String,
     name: String,
     scopes: Vec<Scope>,
@@ -429,6 +450,8 @@ impl CreateApiToken {
         // An AI assistant token reads as its creator: each member creates their own, alone, in
         // AI assistants (`ai_assistant::create_token`), never here.
         if scopes.is_empty()
+            || (!self.service_account && scopes.contains(&Scope::RotateToken))
+            || (self.service_account && scopes.contains(&Scope::Scim))
             || (scopes.contains(&Scope::Scim) && scopes.len() != 1)
             || scopes.contains(&Scope::AiAssistant)
             || scopes.contains(&Scope::AiAssistantWrite)
@@ -454,6 +477,7 @@ impl CreateApiToken {
             return Err(invalid_targets());
         }
         Ok(ValidCreate {
+            service_account: self.service_account,
             request_id: self.request_id,
             name,
             scopes,
@@ -473,7 +497,7 @@ fn scope_names(scopes: &[Scope]) -> Vec<&'static str> {
     post, path = "/api/api-tokens", operation_id = "createApiToken",
     request_body = CreateApiToken,
     responses(
-        (status = 200, description = "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned", body = CreatedApiToken),
+        (status = 200, description = "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; only an unused, unrevoked personal token can receive a new value on replay", body = CreatedApiToken),
         (status = 400, description = "Invalid name, scopes, custom rules, evidence targets, request ID or expiry: the expiry must be after today, a token names custom rules exactly when it has the push scope, and controls or evidence requests exactly when it has the upload scope", body = ApiError),
         (status = 403, description = "Request origin is not allowed", body = ApiError),
         (status = 404, description = "API tokens are unavailable in this mode", body = ApiError),
@@ -524,6 +548,22 @@ pub async fn create(
     if !input.evidence_requests.is_empty() && !route_guard::ASSIGNED_WORK.admits(&actor) {
         return Err(route_guard::wrong_role_error());
     }
+    // Keep the grant decision and its target under the same lock used by
+    // control edits and request reassignment. Acquire locks in control order.
+    if input.service_account && (!input.controls.is_empty() || !input.evidence_requests.is_empty())
+    {
+        sqlx::query(
+            "SELECT id FROM program_controls WHERE workspace_id=$1 AND
+            (id=ANY($2) OR id IN (SELECT control_id FROM control_evidence_requests
+              WHERE workspace_id=$1 AND id=ANY($3))) ORDER BY id FOR SHARE",
+        )
+        .bind(&actor.workspace_id)
+        .bind(&input.controls)
+        .bind(&input.evidence_requests)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
     let known_controls = if input.controls.is_empty() {
         0
     } else if let Some(own) = actor.contribution_scope() {
@@ -573,7 +613,7 @@ pub async fn create(
     }
     let earlier = sqlx::query_as::<_, (i64, bool, bool)>(
         "SELECT t.id,
-                t.name = $4 AND t.scopes = $5::text[]
+                (t.service_account_id IS NOT NULL) = $10 AND t.name = $4 AND t.scopes = $5::text[]
                     AND t.expires_at = ($6::date)::timestamp AT TIME ZONE 'UTC'
                     AND ARRAY(SELECT granted.rule_id FROM api_token_custom_rules granted
                               WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)
@@ -584,7 +624,7 @@ pub async fn create(
                     AND ARRAY(SELECT granted.evidence_request_id FROM api_token_evidence_requests granted
                               WHERE (granted.workspace_id, granted.token_id) = (t.workspace_id, t.id)
                               ORDER BY granted.evidence_request_id) = $9::bigint[],
-                t.last_used_at IS NULL AND t.revoked_at IS NULL
+                t.service_account_id IS NULL AND t.last_used_at IS NULL AND t.revoked_at IS NULL
          FROM api_tokens t
          WHERE t.workspace_id = $1 AND t.created_by_member_id = $2 AND t.request_id = $3
          FOR UPDATE OF t",
@@ -598,6 +638,7 @@ pub async fn create(
     .bind(&input.custom_rules)
     .bind(&input.controls)
     .bind(&input.evidence_requests)
+    .bind(input.service_account)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -620,6 +661,10 @@ pub async fn create(
             .map_err(errors::database_unavailable)?;
             (id, Some(minted.value))
         }
+        Some((id, true, false)) if input.service_account => (
+            service::current(&mut tx, &actor.workspace_id, id).await?,
+            None,
+        ),
         Some((id, true, false)) => (id, None),
         None => {
             let minted = api_tokens::mint()?;
@@ -675,6 +720,9 @@ pub async fn create(
             .execute(&mut *tx)
             .await
             .map_err(errors::database_input)?;
+            if input.service_account {
+                service::register(&mut tx, &actor, id, &input).await?;
+            }
             record(&mut tx, &actor, id, "api_token_created")
                 .await
                 .map_err(errors::database_unavailable)?;
@@ -732,7 +780,7 @@ pub async fn revoke(
     let id = token_id(&id)?;
     let revoked = sqlx::query_scalar::<_, i64>(
         "UPDATE api_tokens SET revoked_at = statement_timestamp(), revoked_by_member_id = $3
-         WHERE workspace_id = $1 AND id = $2 AND revoked_at IS NULL
+         WHERE workspace_id = $1 AND id = $2 AND service_account_id IS NULL AND revoked_at IS NULL
          RETURNING id",
     )
     .bind(&actor.workspace_id)
@@ -750,6 +798,9 @@ pub async fn revoke(
         .await
         .map_err(errors::database_unavailable)?
         .ok_or_else(errors::not_found)?;
+    if token.service_account_id.is_some() {
+        return Err(errors::not_found());
+    }
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(RevokedApiToken {
         access: actor,

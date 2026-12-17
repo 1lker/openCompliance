@@ -41,7 +41,7 @@ import { DateText } from "../ui/DateText";
 import { useRecordTitle } from "../ui/documentTitle";
 import { clearToasts, useActionToast } from "../ui/feedback";
 import { formatCount, isOpenEnded } from "../ui/format";
-import { ContentStack, Facts, InlineFacts, InlineRow, Page, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, InlineRow, ListRow, Page, PageFailure, Rows, TightStack, TruncatedMachineValue } from "../ui/layout";
 import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostContext";
 import { WayfindingBreadcrumbs } from "../ui/layout/WayfindingBreadcrumbs";
 import { Mark } from "../ui/marks/Mark";
@@ -2041,32 +2041,15 @@ export function EngagementDetailSheet({
                     : blocker.form === "progress"
                       ? auditT("inProgress")
                       : null;
+                  // One anatomy for every open point: what it is, its state at the end of the title line, why under it.
                   return (
-                    <ListItem
+                    <ListRow
                       key={blocker.id}
-                      label={blocker.section ? (
-                        <InlineRow>
-                          <StatusMark form={blocker.form} label={statusBadgeLabel ?? blocker.label} />
-                          <Link
-                            href={engagementHref({ engagementId: engagement.id, section: blocker.section })}
-                            onClick={(event) => {
-                              if (!isPlainLinkClick(event)) return;
-                              event.preventDefault();
-                              selectSection(blocker.section!);
-                            }}
-                          >
-                            {blocker.label}
-                          </Link>
-                        </InlineRow>
-                      ) : statusBadgeLabel ? (
-                        <InlineRow>
-                          <StatusMark form={blocker.form} label={statusBadgeLabel} />
-                          <Text>{blocker.label}</Text>
-                        </InlineRow>
-                      ) : (
-                        <StatusMark form={blocker.form} label={blocker.label} />
-                      )}
-                      description={blocker.detail}
+                      title={statusBadgeLabel ? blocker.label : <StatusMark form={blocker.form} label={blocker.label} />}
+                      status={statusBadgeLabel ? <StatusMark form={blocker.form} label={statusBadgeLabel} /> : undefined}
+                      meta={<Text type="supporting" color="secondary">{blocker.detail}</Text>}
+                      href={blocker.section ? engagementHref({ engagementId: engagement.id, section: blocker.section }) : undefined}
+                      onActivate={blocker.section ? () => selectSection(blocker.section!) : undefined}
                     />
                   );
                 })}

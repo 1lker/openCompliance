@@ -6,6 +6,7 @@ use std::{
     error::Error,
     fs::File,
     io::{self, Read},
+    os::unix::fs::MetadataExt,
     path::{Component, Path},
 };
 
@@ -87,8 +88,10 @@ fn read_file(root: &impl std::os::fd::AsFd, name: &str, limit: u64) -> io::Resul
     .map_err(io::Error::from)?;
     let file = File::from(fd);
     let metadata = file.metadata()?;
-    if !metadata.is_file() || metadata.len() > limit {
-        return Err(invalid("file is not regular or exceeds its size limit"));
+    if !metadata.is_file() || metadata.nlink() != 1 || metadata.len() > limit {
+        return Err(invalid(
+            "file is not a single-link regular file or exceeds its size limit",
+        ));
     }
     let mut bytes = Vec::new();
     file.take(limit + 1).read_to_end(&mut bytes)?;
@@ -126,14 +129,20 @@ fn expected_media(entry: &Entry) -> Option<&'static str> {
 }
 
 pub(super) fn load(directory: &Path, limits: &DocumentLimits) -> io::Result<Pack> {
-    let directory = directory.canonicalize()?;
+    let directory = directory.canonicalize().map_err(|error| {
+        io::Error::new(
+            error.kind(),
+            format!("demo pack directory {}: {error}", directory.display()),
+        )
+    })?;
     let root = rustix::fs::open(
         &directory,
         OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
         Mode::empty(),
     )
     .map_err(io::Error::from)?;
-    let manifest = read_file(&root, "manifest.json", MAX_MANIFEST)?;
+    let manifest = read_file(&root, "manifest.json", MAX_MANIFEST)
+        .map_err(|error| invalid(&format!("manifest.json: {error}")))?;
     let manifest: Manifest =
         serde_json::from_slice(&manifest).map_err(|_| invalid("invalid manifest schema"))?;
     if manifest.files.is_empty() || manifest.files.len() > MAX_FILES {
@@ -144,8 +153,13 @@ pub(super) fn load(directory: &Path, limits: &DocumentLimits) -> io::Result<Pack
     let mut total = 0usize;
     let mut files = Vec::new();
     for entry in manifest.files {
+        let label = if valid_id(&entry.key) {
+            entry.key.as_str()
+        } else {
+            "<invalid key>"
+        };
         let expected = expected_media(&entry)
-            .ok_or_else(|| invalid("unsupported render or output extension"))?;
+            .ok_or_else(|| invalid(&format!("{label}: unsupported render or output extension")))?;
         let file_name_safe = !entry.output.is_empty()
             && entry.output.len() <= 120
             && entry.output.bytes().all(|c| {
@@ -172,7 +186,10 @@ pub(super) fn load(directory: &Path, limits: &DocumentLimits) -> io::Result<Pack
             || entry.title.trim() != entry.title
             || entry.title.is_empty()
             || entry.title.chars().count() > 160
-            || entry.title.chars().any(char::is_control)
+            || entry
+                .title
+                .chars()
+                .any(evidence_documents::unsafe_file_name_char)
             || !matches!(
                 entry.classification.as_str(),
                 "internal" | "confidential" | "restricted"
@@ -188,19 +205,30 @@ pub(super) fn load(directory: &Path, limits: &DocumentLimits) -> io::Result<Pack
                 .is_some_and(|id| !valid_id(id))
             || !library_safe
         {
-            return Err(invalid("invalid or duplicate manifest entry"));
+            return Err(invalid(&format!(
+                "{label}: invalid or duplicate manifest entry"
+            )));
         }
-        let bytes = read_file(&root, &entry.output, limits.max_bytes() as u64)?;
+        let bytes = read_file(&root, &entry.output, limits.max_bytes() as u64)
+            .map_err(|error| invalid(&format!("{label} ({}): {error}", entry.output)))?;
         total = total
             .checked_add(bytes.len())
-            .ok_or_else(|| invalid("total size overflow"))?;
+            .ok_or_else(|| invalid(&format!("{label}: total size overflow")))?;
         if total > MAX_TOTAL {
-            return Err(invalid("total size limit exceeded"));
+            return Err(invalid(&format!("{label}: total size limit exceeded")));
         }
         let verified = evidence_documents::verify_import_file(limits, &entry.output, &bytes)
-            .map_err(|_| invalid("file does not match an allowed document type"))?;
+            .map_err(|_| {
+                invalid(&format!(
+                    "{label} ({}): file does not match an allowed document type",
+                    entry.output
+                ))
+            })?;
         if verified.content_type != expected {
-            return Err(invalid("file media type does not match its render"));
+            return Err(invalid(&format!(
+                "{label} ({}): file media type does not match its render",
+                entry.output
+            )));
         }
         files.push(Document {
             entry,
@@ -217,10 +245,41 @@ pub(super) async fn seed(
     actor: &Actor,
     pack: Pack,
 ) -> Result<(), Box<dyn Error>> {
-    let needs_pins = pack
+    let requests: Vec<String> = pack
         .files
         .iter()
-        .any(|file| file.entry.library_item_id.is_some());
+        .map(|file| format!("{REQUEST_PREFIX}{}", file.entry.key))
+        .collect();
+    let pin_requests: Vec<String> = requests
+        .iter()
+        .map(|request| format!("{request}-pin"))
+        .collect();
+    let existing: HashMap<String, String> = sqlx::query_as(
+        "SELECT request_id, id::text FROM evidence_documents
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = ANY($3)",
+    )
+    .bind(WORKSPACE)
+    .bind(actor.member_id)
+    .bind(&requests)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
+    let pins: HashSet<String> = sqlx::query_scalar(
+        "SELECT request_id FROM control_document_pins
+         WHERE workspace_id = $1 AND pinned_by_member_id = $2 AND request_id = ANY($3)",
+    )
+    .bind(WORKSPACE)
+    .bind(actor.member_id)
+    .bind(&pin_requests)
+    .fetch_all(pool)
+    .await?
+    .into_iter()
+    .collect();
+    let needs_pins = pack.files.iter().any(|file| {
+        file.entry.library_item_id.is_some()
+            && !pins.contains(&format!("{REQUEST_PREFIX}{}-pin", file.entry.key))
+    });
     let items = if needs_pins {
         evidence_readiness::adopted_items(app, actor).await?
     } else {
@@ -228,9 +287,14 @@ pub(super) async fn seed(
     };
     for document in &pack.files {
         if let Some(id) = &document.entry.library_item_id
+            && !pins.contains(&format!("{REQUEST_PREFIX}{}-pin", document.entry.key))
             && !items.contains_key(id)
         {
-            return Err(invalid("a starter evidence item was not adopted").into());
+            return Err(invalid(&format!(
+                "{}: starter evidence item {id} was not adopted",
+                document.entry.key
+            ))
+            .into());
         }
     }
     let evidence_on = if needs_pins {
@@ -240,36 +304,59 @@ pub(super) async fn seed(
     };
     for document in pack.files {
         let entry = document.entry;
-        let mut location = url::Url::parse("http://localhost/api/documents")?;
-        location
-            .query_pairs_mut()
-            .append_pair("workspaceId", WORKSPACE)
-            .append_pair("memberId", actor.member_id)
-            .append_pair("requestId", &format!("{REQUEST_PREFIX}{}", entry.key))
-            .append_pair("title", &entry.title)
-            .append_pair("classification", &entry.classification)
-            .append_pair("ownerMemberId", roster::OPERATOR)
-            .append_pair("fileName", &entry.output)
-            .append_pair(
-                "sha256",
-                &format!("sha256:{}", evidence_store::sha256(&document.bytes)),
-            );
-        let uploaded = upload(
-            app,
-            actor,
-            &format!(
-                "{}?{}",
-                location.path(),
-                location.query().unwrap_or_default()
-            ),
-            &document.media,
-            document.bytes,
-        )
-        .await?;
-        if let Some(id) = entry.library_item_id {
+        let request_id = format!("{REQUEST_PREFIX}{}", entry.key);
+        let pin_request = format!("{request_id}-pin");
+        let pin_missing = entry.library_item_id.is_some() && !pins.contains(&pin_request);
+        if existing.contains_key(&request_id) && !pin_missing {
+            continue;
+        }
+        let document_id = if let Some(id) = existing.get(&request_id) {
+            id.clone()
+        } else {
+            let mut location = url::Url::parse("http://localhost/api/documents")?;
+            location
+                .query_pairs_mut()
+                .append_pair("workspaceId", WORKSPACE)
+                .append_pair("memberId", actor.member_id)
+                .append_pair("requestId", &request_id)
+                .append_pair("title", &entry.title)
+                .append_pair("classification", &entry.classification)
+                .append_pair("ownerMemberId", roster::OPERATOR)
+                .append_pair("fileName", &entry.output)
+                .append_pair(
+                    "sha256",
+                    &format!("sha256:{}", evidence_store::sha256(&document.bytes)),
+                );
+            let uploaded = upload(
+                app,
+                actor,
+                &format!(
+                    "{}?{}",
+                    location.path(),
+                    location.query().unwrap_or_default()
+                ),
+                &document.media,
+                document.bytes,
+            )
+            .await?;
+            string(&uploaded["document"], "id")?.to_owned()
+        };
+        if let Some(id) = entry.library_item_id.filter(|_| pin_missing) {
             let (control, item) = &items[&id];
-            send(app, actor, &format!("/api/controls/{control}/evidence-items/{}/documents", string(item, "id")?),
-                write(actor, &format!("{REQUEST_PREFIX}{}-pin", entry.key), json!({"documentId": string(&uploaded["document"], "id")?, "version": uploaded["version"]["version"], "evidenceOn": evidence_on}))).await?;
+            let path = format!(
+                "/api/controls/{control}/evidence-items/{}/documents",
+                string(item, "id")?
+            );
+            let body = write(
+                actor,
+                &pin_request,
+                json!({
+                    "documentId": document_id,
+                    "version": 1,
+                    "evidenceOn": evidence_on,
+                }),
+            );
+            send(app, actor, &path, body).await?;
         }
     }
     Ok(())

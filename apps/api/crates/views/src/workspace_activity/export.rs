@@ -762,6 +762,9 @@ fn event_summary(event: &ActivityEvent) -> String {
     {
         parts.push(format!("Treatment plan item: {item_title}"));
     }
+    if let Some(grant) = &event.service_grant {
+        parts.push(format!("Grant: {grant}"));
+    }
     if let Some(refusal) = &event.api_token_refusal {
         parts.push(format!("Refusal: {refusal}"));
     }
@@ -946,6 +949,7 @@ mod tests {
             document_title: None,
             statement_title: None,
             github_repository_name: None,
+            service_grant: None,
             api_token_name: None,
             api_token_refusal: None,
             ai_assistant_tool: None,

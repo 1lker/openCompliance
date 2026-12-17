@@ -268,7 +268,8 @@ function readSingle(params: URLSearchParams, key: string): string | null {
 }
 
 export function isActivityMemberId(value: unknown): value is string {
-  return value === SYSTEM_RETENTION_ACTOR || value === TRUST_CENTER_ACTOR || isValidId(value);
+  return (typeof value === "string" && /^service:[1-9][0-9]{0,18}$/.test(value))
+    || value === SYSTEM_RETENTION_ACTOR || value === TRUST_CENTER_ACTOR || isValidId(value);
 }
 
 export function parseActivitySearch(search: string, knownKinds: ReadonlySet<string>): ActivityFilters {

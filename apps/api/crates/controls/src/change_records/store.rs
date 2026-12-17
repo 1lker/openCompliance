@@ -204,9 +204,8 @@ const CHANGE_SELECT_SUFFIX: &str = " AS evidence_document_count,
      LEFT JOIN program_scope_current_entries scope
        ON (scope.workspace_id, scope.id) = (c.workspace_id, c.system_scope_entry_id)";
 
-/// Builds the change-record `SELECT ... FROM ...` clause with `evidence_document_count` filtered to
-/// the caller's visibility scope (`reviewer_param` is used only for `ViewerScope::Reviewer`).
-pub(crate) fn change_select_sql(scope: ViewerScope<'_>, reviewer_param: &str) -> String {
+/// The viewer parameter binds the workspace member or external reviewer, or NULL for automation.
+pub(crate) fn change_select_sql(scope: ViewerScope<'_>, viewer_param: &str) -> String {
     let count_sql = match scope {
         ViewerScope::Workspace => "(SELECT count(*) FROM change_record_evidence_documents ev
              WHERE (ev.workspace_id, ev.change_id) = (c.workspace_id, c.id))"
@@ -216,10 +215,20 @@ pub(crate) fn change_select_sql(scope: ViewerScope<'_>, reviewer_param: &str) ->
             "(SELECT count(*) FROM change_record_evidence_documents ev
              WHERE (ev.workspace_id, ev.change_id) = (c.workspace_id, c.id)
                AND {})",
-            reviewer_document_visible_sql("ev", reviewer_param)
+            reviewer_document_visible_sql("ev", viewer_param)
         ),
     };
-    format!("{CHANGE_SELECT_PREFIX}{count_sql}{CHANGE_SELECT_SUFFIX}")
+    // Avoid disclosing membership or service ownership to automation and external viewers.
+    let approval = match scope {
+        ViewerScope::Workspace => {
+            let independent = crate::independence::predicate("c.workspace_id", "c.requester_member_id", viewer_param);
+            let available = independent_approver_sql("c.workspace_id", "c.requester_member_id");
+            format!("CASE WHEN {viewer_param}::text IS NOT NULL THEN {independent} END AS viewer_is_independent,
+                     CASE WHEN {viewer_param}::text IS NOT NULL THEN {available} END AS independent_approver_available")
+        }
+        _ => "NULL::boolean AS viewer_is_independent, NULL::boolean AS independent_approver_available".to_owned(),
+    };
+    format!("{CHANGE_SELECT_PREFIX}{approval}, {count_sql}{CHANGE_SELECT_SUFFIX}")
 }
 
 const EVIDENCE_DOCUMENT_SELECT: &str = concat!(
@@ -274,13 +283,15 @@ pub(crate) async fn fetch_change(
     connection: &mut PgConnection,
     workspace_id: &str,
     change_id: i64,
+    viewer: Option<&str>,
 ) -> Result<Option<ChangeRecord>, AppError> {
-    let select = change_select_sql(ViewerScope::Workspace, "$0");
+    let select = change_select_sql(ViewerScope::Workspace, "$3");
     sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(format!(
         "{select} WHERE c.workspace_id = $1 AND c.id = $2"
     )))
     .bind(workspace_id)
     .bind(change_id)
+    .bind(viewer)
     .fetch_optional(connection)
     .await
     .map_err(database_unavailable)
@@ -293,9 +304,14 @@ pub(crate) async fn fetch_change_for_member(
 ) -> Result<ChangeRecord, AppError> {
     let scope = viewer_scope(member);
     let mut record = match scope {
-        ViewerScope::Workspace => fetch_change(connection, &member.workspace_id, change_id)
-            .await?
-            .ok_or_else(not_found)?,
+        ViewerScope::Workspace => fetch_change(
+            connection,
+            &member.workspace_id,
+            change_id,
+            Some(&member.member_id),
+        )
+        .await?
+        .ok_or_else(not_found)?,
         ViewerScope::Participant(participant_id) => {
             let select = change_select_sql(scope, "$3");
             sqlx::query_as::<_, ChangeRecord>(sqlx::AssertSqlSafe(format!(
@@ -785,7 +801,17 @@ pub(crate) fn parse_cursor_id(raw: &str) -> Result<i64, AppError> {
     positive_id(raw)
 }
 
-/// Returns true when the workspace has at least one active member other than `requester_member_id`
+/// The register, detail view and close transaction must agree on who can decide.
+fn independent_approver_sql(workspace: &str, requester: &str) -> String {
+    let eligible = crate::route_guard::APPROVE.member_sql("m");
+    let independent = crate::independence::predicate(workspace, requester, "m.member_id");
+    format!(
+        "EXISTS (SELECT 1 FROM workspace_members m
+                     WHERE m.workspace_id = {workspace} AND {eligible} AND {independent})"
+    )
+}
+
+/// Returns true when the workspace has at least one independent active member
 /// who holds workspace approval rights (`APPROVE`), so independent review of an emergency change is
 /// possible without deadlocking a sole-operator workspace.
 pub(crate) async fn has_other_active_approver(
@@ -793,20 +819,13 @@ pub(crate) async fn has_other_active_approver(
     workspace_id: &str,
     requester_member_id: &str,
 ) -> Result<bool, AppError> {
-    let eligible = crate::route_guard::APPROVE.member_sql("m");
-    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!(
-        "SELECT EXISTS (
-             SELECT 1 FROM workspace_members m
-             WHERE m.workspace_id = $1
-               AND m.member_id <> $2
-               AND {eligible}
-         )"
-    )))
-    .bind(workspace_id)
-    .bind(requester_member_id)
-    .fetch_one(connection)
-    .await
-    .map_err(database_unavailable)
+    let available = independent_approver_sql("$1", "$2::text");
+    sqlx::query_scalar::<_, bool>(sqlx::AssertSqlSafe(format!("SELECT {available}")))
+        .bind(workspace_id)
+        .bind(requester_member_id)
+        .fetch_one(connection)
+        .await
+        .map_err(database_unavailable)
 }
 
 pub(crate) fn self_approval_refused() -> AppError {

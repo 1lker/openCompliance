@@ -60,10 +60,31 @@ fn an_unusable_example_directory_is_named_by_its_absolute_path() {
     assert!(demo_pack::load(pack.path(), &limits).is_err());
     save(serde_json::json!(vec![entry.clone(); 101]));
     assert!(demo_pack::load(pack.path(), &limits).is_err());
+    let mut deceptive = entry.clone();
+    deceptive["title"] = "Review\u{202e}txt".into();
+    save(serde_json::json!([deceptive]));
+    assert!(demo_pack::load(pack.path(), &limits).is_err());
     save(serde_json::json!([entry]));
     fs::remove_file(pack.path().join("note.txt")).unwrap();
+    assert!(
+        demo_pack::load(pack.path(), &limits)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("note.txt")
+    );
     let outside = tempfile::NamedTempFile::new().unwrap();
     symlink(outside.path(), pack.path().join("note.txt")).unwrap();
+    assert!(
+        demo_pack::load(pack.path(), &limits)
+            .err()
+            .unwrap()
+            .to_string()
+            .contains("note.txt")
+    );
+    fs::remove_file(pack.path().join("note.txt")).unwrap();
+    fs::write(outside.path(), "Valid text, but linked outside.\n").unwrap();
+    fs::hard_link(outside.path(), pack.path().join("note.txt")).unwrap();
     assert!(demo_pack::load(pack.path(), &limits).is_err());
     fs::remove_file(pack.path().join("note.txt")).unwrap();
     fs::write(

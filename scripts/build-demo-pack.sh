@@ -23,7 +23,7 @@ while IFS=$'\t' read -r source output render; do
       docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
         -e SOURCE_DATE_EPOCH=1790812800 -e FORCE_SOURCE_DATE=1 -e TZ=UTC -e LANG=C.UTF-8 \
         -v "$root/demo-content:/source:ro" -v "$root/scripts/demo-pack-pdf.tex:/header.tex:ro" -v "$stage:/work" \
-        "$pandoc_image" "/source/$source" "${args[@]}" -o "/work/pack/$output"
+        "$pandoc_image" --from=markdown-raw_tex-raw_html-raw_attribute "/source/$source" ${args[@]+"${args[@]}"} -o "/work/pack/$output"
       ;;
   esac
 done < "$stage/plan.tsv"

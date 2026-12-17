@@ -200,7 +200,7 @@ impl<'a> From<&'a ApiToken> for Source<'a> {
     fn from(t: &'a ApiToken) -> Self {
         Self {
             workspace: &t.workspace_id,
-            actor: &t.created_by_member_id,
+            actor: &t.actor_id,
             token: Some(t.id),
         }
     }

@@ -1,6 +1,6 @@
 //! The signed audit handoff package: a stored ZIP archive with a manifest listing every file's
-//! size and SHA-256, a detached Ed25519 signature over the manifest made with the workspace's
-//! signing key, and an offline verifier that needs no database and no network.
+//! size and SHA-256, detached Ed25519 and ML-DSA-65 signatures over the manifest, and an
+//! offline verifier that needs no database and no network.
 
 pub mod format;
 pub mod manifest;
