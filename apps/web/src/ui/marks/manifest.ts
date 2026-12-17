@@ -17,7 +17,7 @@ type Provenance = {
 
 /**
  * A framework shows its owner's logo (`file`, listed in `markAssets`) where the owner publishes one, and our
- * own text tile (`monogram`) where it does not. `text` is always the tile's text, so withdrawing a file is one
+ * own text tile (`monogram`) where it does not; every framework on this release has a file. `text` is always the tile's text, so withdrawing a file is one
  * word.
  */
 export type FrameworkMark = Provenance & { decision: "file" | "monogram"; text: string };
@@ -107,14 +107,6 @@ const nistLogo = {
   checkedOn: "2026-12-08",
 } as const;
 
-/**
- * The tile of a framework no pack on this release covers. Each entry keeps the owner pages and `checkedOn` date
- * from the 2026-12-04 audit and was not re-read for a logo file on 2026-12-06.
- */
-const noPackYet = "No pack ships for this framework yet, so the text tile is shown until one does.";
-/** A pack whose owner was not asked for a logo file: its usage terms were not read, so nothing of the owner's is shown. */
-const noLogoSought = "No logo file of the owner was looked for and its usage terms were not read, so the pack uses a plain text tile.";
-
 export const frameworkMarks: Record<string, FrameworkMark> = {
   "aicpa-soc2-security": { ...soc2Logo, text: "SOC 2" },
   "aicpa-soc2-availability": { ...soc2Logo, text: "SOC 2" },
@@ -154,67 +146,67 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     checkedOn: "2026-12-07",
   },
   "cis-controls": {
-    decision: "monogram",
+    decision: "file",
     text: "CIS Controls",
     owner: "Center for Internet Security, Inc. (CIS)",
-    sourceUrl: "not_found (logo files are not offered publicly)",
+    sourceUrl: "https://www.cisecurity.org/-/jssmedia/project/cisecurity/cisecurity/data/media/img/cis-logo-rgb-light-mode.svg",
     guidelinesUrl: "https://www.cisecurity.org/cis-logos-and-trademark-use-policy",
-    rule: noPackYet,
-    checkedOn: "2026-12-04",
+    rule: "The CIS symbol, the symbol's own paths kept from the logo file of cisecurity.org: in colour on light, and on dark the site's one-colour pinned-tab symbol with its ink set to white.",
+    checkedOn: "2026-12-17",
   },
   "csa-ccm": {
-    decision: "monogram",
+    decision: "file",
     text: "CSA CCM",
     owner: "Cloud Security Alliance (CSA)",
-    sourceUrl: "not_found",
+    sourceUrl: "https://cloudsecurityalliance.org/",
     guidelinesUrl: "not_found",
-    rule: noPackYet,
-    checkedOn: "2026-12-04",
+    rule: "The CSA letters of the Cloud Security Alliance logo, cut from the logo files of cloudsecurityalliance.org: the blue file on light, the white file on dark.",
+    checkedOn: "2026-12-17",
   },
   "ca-pipeda": {
-    decision: "monogram",
+    decision: "file",
     text: "PIPEDA",
-    owner: "Government of Canada",
-    sourceUrl: "https://laws-lois.justice.gc.ca/eng/acts/p-8.6/",
-    guidelinesUrl: "https://www.canada.ca/en/canadian-heritage/services/commercial-use-symbols-canada.html",
-    rule: "Canada reserves its wordmark for government use, so the pack uses a plain text tile.",
-    checkedOn: "2026-12-15",
+    owner: "Office of the Privacy Commissioner of Canada (OPC)",
+    sourceUrl: "https://www.priv.gc.ca/en/",
+    guidelinesUrl: "https://www.priv.gc.ca/en/privacy-and-transparency-at-the-opc/terms-and-conditions-of-use/",
+    rule: "The arms of the Office of the Privacy Commissioner of Canada's own signature, cut from the logo files of priv.gc.ca: black on light, white on dark.",
+    checkedOn: "2026-12-17",
   },
   "21-cfr-part-11": {
-    decision: "monogram",
+    decision: "file",
     text: "21 CFR 11",
     owner: "U.S. Food and Drug Administration (FDA)",
-    sourceUrl: "https://www.ecfr.gov/current/title-21/chapter-I/subchapter-A/part-11",
-    guidelinesUrl: "not_found",
-    rule: noLogoSought,
-    checkedOn: "2026-12-16",
+    sourceUrl: "https://www.fda.gov/themes/custom/preview/assets/images/FDA_Logo_Icon_Blue.svg",
+    guidelinesUrl: "https://www.fda.gov/about-fda/website-policies/fda-name-and-logo-policy",
+    rule: "The FDA logo's blue monogram block from fda.gov, one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-17",
   },
   ferpa: {
-    decision: "monogram",
+    decision: "file",
     text: "FERPA",
     owner: "U.S. Department of Education",
-    sourceUrl: "https://studentprivacy.ed.gov/ferpa",
-    guidelinesUrl: "not_found",
-    rule: noLogoSought,
-    checkedOn: "2026-12-16",
+    sourceUrl: "https://studentprivacy.ed.gov/themes/custom/edu27/logo.png",
+    guidelinesUrl: "https://www.ecfr.gov/current/title-34/subtitle-A/part-3",
+    rule: "The official U.S. Department of Education seal from the department's Student Privacy site (studentprivacy.ed.gov), one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-17",
   },
   "fr-hds": {
-    decision: "monogram",
+    decision: "file",
     text: "HDS",
     owner: "Agence du Numérique en Santé (ANS), France",
-    sourceUrl: "https://esante.gouv.fr/produits-services/hds",
-    guidelinesUrl: "not_found",
-    rule: noLogoSought,
-    checkedOn: "2026-12-16",
+    sourceUrl: "https://smt.esante.gouv.fr/wp-content/themes/ans/design-system/img/logo-ANS.svg",
+    guidelinesUrl: "https://www.info.gouv.fr/marque-de-letat",
+    rule: "The ANS symbol, the symbol's own paths kept from the agency's logo file on smt.esante.gouv.fr (ANS publishes no HDS logo of its own), one colour file that reads on both light and dark.",
+    checkedOn: "2026-12-17",
   },
   "pci-dss": {
-    decision: "monogram",
+    decision: "file",
     text: "PCI DSS",
     owner: "PCI Security Standards Council, LLC (PCI SSC)",
-    sourceUrl: "https://www.pcisecuritystandards.org/brand-style-guide/",
+    sourceUrl: "https://www.pcisecuritystandards.org/",
     guidelinesUrl: "https://www.pcisecuritystandards.org/wp-content/uploads/2024/06/PCI_SSC_Public_Brand_Style_Guide.pdf",
-    rule: "The PCI SSC brand guide offers the Council's logo only to its own programmes and licensees, so the PCI DSS pack keeps our text tile.",
-    checkedOn: "2026-12-15",
+    rule: "The PCI Security Standards Council symbol, the symbol's own paths kept from the logo files of pcisecuritystandards.org: teal on light, white on dark.",
+    checkedOn: "2026-12-17",
   },
   "hipaa-security-rule": {
     decision: "file",
@@ -271,13 +263,13 @@ export const frameworkMarks: Record<string, FrameworkMark> = {
     checkedOn: "2026-12-06",
   },
   "enx-tisax": {
-    decision: "monogram",
+    decision: "file",
     text: "TISAX",
     owner: "ENX Association",
-    sourceUrl: "not_found",
+    sourceUrl: "https://portal.enx.com/en-US/",
     guidelinesUrl: "https://www.enx.com/tisaxgtcen.pdf",
-    rule: noPackYet,
-    checkedOn: "2026-12-04",
+    rule: "ENX Association's own files: the TISAX logo from portal.enx.com on light, and on dark the white ENX logo from enx.com, the only file ENX publishes for a dark ground.",
+    checkedOn: "2026-12-17",
   },
   "tr-kvkk": {
     decision: "file",
@@ -2473,6 +2465,19 @@ export const markAssets: MarkAsset[] = [
   assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-light.svg", "light", 69.28, 55.01, "https://designsystem.ny.gov/components/unavheader/"),
   assetOf("framework", "nydfs-500", frameworkMarks["nydfs-500"]!, "nys-dark.svg", "dark", 69.28, 55.01, "https://designsystem.ny.gov/components/unavfooter/"),
   assetOf("framework", "ftc-safeguards", frameworkMarks["ftc-safeguards"]!, "ftc.svg", "any", 104, 104),
+  assetOf("framework", "pci-dss", frameworkMarks["pci-dss"]!, "pci-ssc-light.svg", "light", 87.7, 57.83, "https://www.pcisecuritystandards.org/wp-content/uploads/2022/03/pci-logo-teal.svg"),
+  assetOf("framework", "pci-dss", frameworkMarks["pci-dss"]!, "pci-ssc-dark.svg", "dark", 82, 54, "https://www.pcisecuritystandards.org/wp-content/uploads/2022/03/pci-logo-teal-2.svg"),
+  assetOf("framework", "fr-hds", frameworkMarks["fr-hds"]!, "ans.svg", "any", 70, 32.87),
+  assetOf("framework", "ca-pipeda", frameworkMarks["ca-pipeda"]!, "opc-light.png", "light", 162, 220, "https://www.priv.gc.ca/wet/gcweb-opc/assets/opc-blk-en.png"),
+  assetOf("framework", "ca-pipeda", frameworkMarks["ca-pipeda"]!, "opc-dark.png", "dark", 162, 220, "https://www.priv.gc.ca/wet/gcweb-opc/assets/opc-wht-en.png"),
+  assetOf("framework", "ferpa", frameworkMarks.ferpa!, "ed-seal.png", "any", 94, 94),
+  assetOf("framework", "21-cfr-part-11", frameworkMarks["21-cfr-part-11"]!, "fda.svg", "any", 66.07, 79.28),
+  assetOf("framework", "cis-controls", frameworkMarks["cis-controls"]!, "cis-light.svg", "light", 320, 320),
+  assetOf("framework", "cis-controls", frameworkMarks["cis-controls"]!, "cis-dark.svg", "dark", 440, 470, "https://www.cisecurity.org/dist/cisecurity/img/icons/safari-pinned-tab.svg"),
+  assetOf("framework", "csa-ccm", frameworkMarks["csa-ccm"]!, "csa-light.svg", "light", 225.7, 86.7, "https://cloudsecurityalliance.org/assets/CSA-logo-RGB-a0a3855889ad836fa585d60f6caf8d619f241d43904c304c2f64284127fe9bf3.svg"),
+  assetOf("framework", "csa-ccm", frameworkMarks["csa-ccm"]!, "csa-dark.png", "dark", 192, 74, "https://cloudsecurityalliance.org/assets/csa-logo-white-33c6ce89081b4488f9fe480c8e4f5e662f8a9723e5467d30359ff832c269b7d6.png"),
+  assetOf("framework", "enx-tisax", frameworkMarks["enx-tisax"]!, "tisax-light.png", "light", 476, 215, "https://portal.enx.com/img/tisax.png"),
+  assetOf("framework", "enx-tisax", frameworkMarks["enx-tisax"]!, "enx-dark.png", "dark", 569, 249, "https://enx.com/ENX_logo.png"),
   assetOf("vendor", "ada", vendorMarks.ada!, "ada-light.svg", "light", 132.8, 135.5, "https://docs.ada.cx/_fern-files/ada.docs.buildwithfern.com/18ced57497ab03356f152627c1067c7fd36ed1fc73facfb0c41f16d4889bb4ed/assets/logo-light.svg"),
   assetOf("vendor", "ada", vendorMarks.ada!, "ada-dark.svg", "dark", 132.8, 135.5, "https://docs.ada.cx/_fern-files/ada.docs.buildwithfern.com/a44e7afcea0909e9593d48730585eb9ef2ff724f7544ad2f581c49af0db49228/assets/logo-dark.svg"),
   assetOf("vendor", "adobe-acrobat-sign", vendorMarks["adobe-acrobat-sign"]!, "adobe-acrobat-sign.svg", "any", 240, 234, "https://raw.githubusercontent.com/adobecom/dc/main/acrobat/img/icons/acro_reader.svg"),
