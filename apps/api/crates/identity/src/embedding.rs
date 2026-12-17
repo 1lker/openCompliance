@@ -128,6 +128,7 @@ async fn eligible(
  LEFT JOIN workspace_saml s ON s.workspace_id=t.workspace_id
  LEFT JOIN workspace_member_profiles p ON p.workspace_id=t.workspace_id AND p.member_id=$3
  WHERE t.workspace_id=$1 AND t.id=$2 AND t.revoked_at IS NULL AND t.expires_at>clock_timestamp()
+ AND (t.secret_expires_at IS NULL OR t.secret_expires_at>clock_timestamp())
  AND 'embed_sign_in'=ANY(t.scopes) AND $4=ANY(w.frame_origins)
  AND (s.enforced IS NOT TRUE OR NOT saml_domain_matches(p.contact_email,s.domains))
  FOR SHARE OF t, target").bind(w).bind(id).bind(member).bind(origin).fetch_optional(&mut *conn).await.map_err(db)?;
@@ -164,7 +165,6 @@ pub async fn issue(
     let Ok(Json(input)) = body else {
         return Err(refused(tx, &token).await?);
     };
-    access::lock_workspace(&mut tx, w).await.map_err(db)?;
     if access::digest_token(&input.challenge).is_none()
         || !eligible(
             &mut tx,
@@ -206,9 +206,6 @@ pub async fn redeem(
     let digest = body
         .ok()
         .and_then(|Json(link)| access::digest_token(&link.secret));
-    access::lock_workspace(&mut tx, &token.workspace_id)
-        .await
-        .map_err(db)?;
     let row=sqlx::query_as::<_,(String,String,String)>("UPDATE embed_links SET digest=NULL WHERE digest=$1 AND workspace_id=$2 AND token_id=$3 AND expires_at>clock_timestamp() RETURNING member_id,origin,challenge")
  .bind(digest.as_ref().map(|v|v.as_slice())).bind(&token.workspace_id).bind(token.id).fetch_optional(&mut *tx).await.map_err(db)?;
     let Some((member, origin, challenge)) = row else {
@@ -290,12 +287,12 @@ pub async fn finish(
     let w = &browser.workspace;
     let mut tx = state.pool.begin().await.map_err(db)?;
     let challenge = browser.challenge(proof);
+    access::lock_workspace(&mut tx, w).await.map_err(db)?;
     let row=sqlx::query_as::<_,(String,i64)>("DELETE FROM embed_links WHERE workspace_id=$1 AND challenge=$2 AND origin=$3 AND digest IS NULL AND expires_at>clock_timestamp() RETURNING member_id,token_id")
  .bind(w).bind(challenge).bind(&browser.origin).fetch_optional(&mut *tx).await.map_err(db)?;
     let Some((member, id)) = row else {
         return Ok(StatusCode::ACCEPTED.into_response());
     };
-    access::lock_workspace(&mut tx, w).await.map_err(db)?;
     if !eligible(&mut tx, &state, w, id, &member, &browser.origin).await? {
         return Err(errors::not_found());
     }

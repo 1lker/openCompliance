@@ -40,6 +40,15 @@ If the response is lost, repeat the same request with the **original bearer toke
 
 For evidence uploads, custom rule results, record writes and change records, reuse the same `Idempotency-Key` and payload across a rotation to retrieve the original result.
 
+## Embedded sign-in
+
+A workspace administrator can grant `embed_sign_in` to a dedicated service account or personal token. This scope lets an integration sign in as an existing member, including an administrator. Keep it separate from routine automation. The original grantor still needs member administration rights.
+
+1. Obtain the public [browser challenge](embedding.md#embed-a-workspace-screen). From the backend, call `POST /api/v1/embed-links` with `memberId`, `origin` and `challenge`. Choose the member and origin from the signed-in customer’s server-side mapping. A missing member and a member outside this workspace give the same 404.
+2. Send the returned JSON object containing `secret` directly to `POST /api/v1/embed-links/redeem` with the same bearer token. Never send this object to a browser or put it in a URL, trace or log. Only its digest is stored. A 204 authorizes one browser exchange. Unknown, expired and reused links give the same 404. Start again with a new challenge after a failure.
+
+The whole exchange must finish within 60 seconds. Activity attributes issuance, redemption and refused link requests to the authenticated token or service account. Revocation and sign-in policy are checked again before creating the browser session.
+
 ## List and select frameworks
 
 Use `GET /api/v1/frameworks` with `read_records` and program management access. The response lists shipped packs and the workspace's available custom editions in `frameworks`. Pass `nextBefore` as `?before=…` until it is null. Each entry has an `id`, `name`, `edition`, `origin` and `enabled` flag. Use the returned ID unchanged.

@@ -38884,6 +38884,100 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/embed/finish": {
+      "post": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "finishEmbedChallenge",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Awaiting redemption"
+          },
+          "204": {
+            "description": "Embedded session started"
+          },
+          "404": {
+            "description": "Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/embed/start": {
+      "get": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "startEmbedChallenge",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Browser challenge",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/evidence-forms": {
       "post": {
         "tags": [
@@ -78359,6 +78453,151 @@
         "x-required-capability": "api_token:push_results"
       }
     },
+    "/api/v1/embed-links": {
+      "post": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "issueEmbedLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Single-use backend secret, valid for at most sixty seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member or origin unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:embed_sign_in"
+      }
+    },
+    "/api/v1/embed-links/redeem": {
+      "post": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "redeemEmbedLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbedLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Authorized the bound browser"
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:embed_sign_in"
+      }
+    },
     "/api/v1/evidence": {
       "post": {
         "tags": [
@@ -89121,6 +89360,106 @@
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
+    "/api/workspace/frame-origins": {
+      "get": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "getFrameOrigins",
+        "responses": {
+          "200": {
+            "description": "Allowed HTTPS origins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameSettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "setFrameOrigins",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrameSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved origins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameSettingsView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Expected exact HTTPS origins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      }
+    },
     "/api/workspace/language": {
       "put": {
         "tags": [
@@ -93833,7 +94172,8 @@
           "write_risks",
           "write_policies",
           "write_vendors",
-          "write_tasks"
+          "write_tasks",
+          "embed_sign_in"
         ]
       },
       "ApiTokenState": {
@@ -120272,6 +120612,38 @@
           }
         }
       },
+      "EmbedLink": {
+        "type": "object",
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EmbedRequest": {
+        "type": "object",
+        "required": [
+          "memberId",
+          "origin",
+          "challenge"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "EmergencyApprovalStatus": {
         "type": "string",
         "enum": [
@@ -127086,6 +127458,39 @@
           }
         },
         "additionalProperties": false
+      },
+      "FrameSettings": {
+        "type": "object",
+        "required": [
+          "origins"
+        ],
+        "properties": {
+          "origins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "FrameSettingsView": {
+        "type": "object",
+        "required": [
+          "access",
+          "origins"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
       },
       "Framework": {
         "type": "string",
@@ -144579,6 +144984,9 @@
           "displayName": {
             "type": "string",
             "description": "The member's display name, else their contact email; left out when they have neither."
+          },
+          "embeddedOrigin": {
+            "type": "string"
           },
           "memberId": {
             "type": "string"

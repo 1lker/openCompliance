@@ -126,6 +126,17 @@ If the response is lost, retry with the original token, request ID and expiry wi
 
 With program management access and `read_records`, call `GET /api/v1/frameworks`. Grant `manage_frameworks` separately to enable or disable a returned ID with `PUT /api/v1/frameworks/{id}`. Send an `Idempotency-Key` and `{"enabled":true}` or `{"enabled":false}`. See [framework selection and counts](api.md#list-and-select-frameworks).
 
+## Embed a workspace screen
+
+Use HTTPS on both sites. Under **Settings → Workspace → Embedded access**, add each trusted parent origin in canonical form, such as `https://portal.example.org` or `https://portal.example.org:8443`. Use lowercase hosts and omit the default port, paths, wildcards and trailing slashes. An empty list blocks all framing. Removing an origin ends its sessions and discards its outstanding links.
+
+1. In the signed-in platform, create an iframe pointing to `/api/embed/start?workspace=WORKSPACE&origin=https%3A%2F%2Fportal.example.org` on the installation. URL-encode each value. Register the parent listener before setting the frame URL.
+2. Accept an `embed-challenge` message only if `event.source === iframe.contentWindow`, `event.origin` equals the configured installation origin and the challenge is 64 lowercase hexadecimal characters. Forward only that challenge to your own authenticated, CSRF-protected backend. Never let a URL parameter or another window supply the challenge.
+3. Have the backend [issue and redeem the link](api.md#embedded-sign-in). Derive the workspace credential, parent origin and existing member from the customer session. Disable request and response body logging for both calls.
+4. The frame proves possession of the HttpOnly browser cookie and opens Home. No incoming message is needed. Browsers that block the partitioned cookie cannot complete sign-in. Keep ordinary sign-in outside the frame.
+
+The member retains their own access and normal session lifetime. Deployment OIDC and enforced SAML for the member prevent link sign-in. The link cannot create members or change roles. The session cookie is Secure, HttpOnly, SameSite=None and Partitioned. Serve the application through a proxy that preserves the application’s response headers.
+
 ## Receive signed notifications
 
 Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` on the server. In **Notifications**, add a **Signed webhook** with a public HTTPS address, choose events and save the one-time `whsec_` secret in your receiver. Send a test delivery. These [notifications](notifications.md) include failed checks and connector alerts.
@@ -143,7 +154,6 @@ Configure `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` on the server. In **Notificat
 ## Not possible yet
 
 - [#1334](https://github.com/1lker/openCompliance/issues/1334) Subscribe to record events through an API.
-- [#1340](https://github.com/1lker/openCompliance/issues/1340) Embed screens with allowed frame origins and one-time sign-in.
 
 ### Phase 2 features for multi-tenant hosting
 

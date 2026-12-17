@@ -99,19 +99,7 @@ impl FrameOrigins {
         {
             return None;
         }
-        let mut conn = state.pool.acquire().await.ok()?;
-        let member = crate::access::session_member(&mut conn, &state.access, headers)
-            .await
-            .ok()??;
-        let origin = member.embedded_origin?;
-        let origins: Vec<String> = sqlx::query_scalar(
-            "SELECT frame_origins FROM workspaces WHERE id=$1 AND $2=ANY(frame_origins)",
-        )
-        .bind(member.workspace_id)
-        .bind(origin)
-        .fetch_optional(&mut *conn)
-        .await
-        .ok()??;
+        let origins = crate::access::embedded_frame_origins(state, headers).await?;
         Some(Self(origins))
     }
 }
