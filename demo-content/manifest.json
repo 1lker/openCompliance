@@ -1,0 +1,126 @@
+{
+  "files": [
+    {
+      "key": "information-security",
+      "title": "Information security policy",
+      "source": "policies/information-security.md",
+      "output": "information-security.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "access-control",
+      "title": "Access control policy",
+      "source": "policies/access-control.md",
+      "output": "access-control.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "policy"
+    },
+    {
+      "key": "access-procedure",
+      "title": "Quarterly access review procedure",
+      "source": "procedures/access-review.md",
+      "output": "access-review-procedure.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "restore-procedure",
+      "title": "Backup restore procedure",
+      "source": "procedures/restore.md",
+      "output": "backup-restore-procedure.docx",
+      "render": "docx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "procedure"
+    },
+    {
+      "key": "repository-review",
+      "title": "Q4 access review decision log",
+      "source": "evidence/access/repository-review.csv",
+      "output": "repository-review.csv",
+      "render": "copy",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register",
+      "starterEntry": "access-review",
+      "libraryItemId": "access-review/access-review-records"
+    },
+    {
+      "key": "system-register",
+      "title": "System register Q4 2026",
+      "source": "evidence/operations/system-register.csv",
+      "output": "system-register.xlsx",
+      "render": "xlsx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "register"
+    },
+    {
+      "key": "access-summary",
+      "title": "Q4 access review summary",
+      "source": "audit/access-review-summary.md",
+      "output": "access-review-summary.pdf",
+      "render": "pdf",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "report"
+    },
+    {
+      "key": "restore-log",
+      "title": "Restore exercise log",
+      "source": "evidence/operations/restore-log.csv",
+      "output": "restore-log.csv",
+      "render": "copy",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "evidence"
+    },
+    {
+      "key": "settings-export",
+      "title": "Repository settings export",
+      "source": "evidence/security/settings-export.json",
+      "output": "settings-export.txt",
+      "render": "copy",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "evidence"
+    },
+    {
+      "key": "incident-notes",
+      "title": "Incident INC-26-004 notes",
+      "source": "evidence/security/incident-notes.txt",
+      "output": "incident-notes.txt",
+      "render": "copy",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "evidence"
+    },
+    {
+      "key": "awareness",
+      "title": "Security awareness briefing",
+      "source": "slides/awareness.md",
+      "output": "security-awareness.pptx",
+      "render": "pptx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "deck"
+    },
+    {
+      "key": "management-review",
+      "title": "Q4 management review",
+      "source": "slides/management-review.md",
+      "output": "management-review.pptx",
+      "render": "pptx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "deck"
+    }
+  ]
+}

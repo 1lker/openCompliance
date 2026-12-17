@@ -4,6 +4,7 @@ name: Image
 # Rust on the server. It never runs for pull requests.
 #   main     -> main, sha-<commit>
 #   vX.Y.Z   -> X.Y.Z, X.Y, latest (a pre-release such as v1.0.0-rc.1 gets only its own tag)
+#   vX.Y.Z   -> X.Y.Z-demo for the public example, built from the attested release digest
 on:
   push:
     branches: [main]
@@ -108,6 +109,8 @@ jobs:
 
   publish:
     needs: build
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -160,4 +163,61 @@ jobs:
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+
+  demo:
+    name: Publish example image
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:v0.23.2
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: version
+        name: Name the release
+        env:
+          TAG: ${{ github.ref_name }}
+        run: echo "name=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - name: Build and unpack the pack
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          scripts/build-demo-pack.sh "$version"
+          mkdir -p dist/image-context/demo-pack
+          docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
+            -v "$PWD/dist:/dist" mirror.gcr.io/library/python:3.14.0-bookworm@sha256:ec171bc30122c014f83f7756fe21c4ab26d33e7c4610a63a18da2728f9ed33f8 \
+            python3 -c 'import sys, tarfile; tarfile.open(sys.argv[1], "r:zst").extractall(sys.argv[2], filter="data")' \
+            "/dist/open-compliance-demo-pack-$version.tar.zst" /dist/image-context/demo-pack
+      - name: Publish the demo image
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: dist/image-context
+          file: deploy/docker/demo/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: |
+            RELEASE_IMAGE=${{ env.IMAGE }}@${{ needs.publish.outputs.digest }}
+          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.name }}-demo
+          push: true
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true

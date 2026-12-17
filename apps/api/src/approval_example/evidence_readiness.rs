@@ -240,7 +240,7 @@ pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
 }
 
 /// Every adopted item from the shipped set, by its shipped ID: the control and the item.
-async fn adopted_items(
+pub(super) async fn adopted_items(
     app: &Router,
     operator: &Actor,
 ) -> Result<HashMap<String, (String, Value)>, Box<dyn Error>> {
