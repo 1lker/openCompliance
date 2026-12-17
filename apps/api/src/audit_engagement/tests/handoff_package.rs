@@ -225,6 +225,9 @@ async fn exports_are_signed_listed_and_still_verify_after_rotation() {
     assert_eq!(status, StatusCode::OK, "{history}");
     let fingerprint = history["signingFingerprint"].as_str().unwrap().to_owned();
     assert_eq!(fingerprint, first_manifest.signing_key.fingerprint);
+    let ml = &first_manifest.ml_dsa_signing_key.unwrap().fingerprint;
+    assert_eq!(history["mlDsaFingerprint"], *ml);
+    assert_eq!(history["exports"][0]["mlDsaFingerprint"], *ml);
     assert!(verify(&mut std::io::Cursor::new(&first), Some(&fingerprint)).passed());
     assert_eq!(history["exports"][0]["packageDigest"], json!(first_digest));
     assert_eq!(
@@ -262,6 +265,8 @@ async fn exports_are_signed_listed_and_still_verify_after_rotation() {
     assert_eq!(listed.len(), 2);
     assert!(listed[0]["retiredAt"].is_null());
     assert_eq!(listed[1]["fingerprint"], json!(fingerprint));
+    assert_eq!(listed[1]["mlDsaFingerprint"], *ml);
+    assert_ne!(listed[0]["mlDsaFingerprint"], *ml);
     assert!(listed[1]["retiredAt"].is_string());
     assert_eq!(f.events(KEY_ROTATED).await, 1);
 
@@ -282,6 +287,10 @@ async fn exports_are_signed_listed_and_still_verify_after_rotation() {
     assert_eq!(second_manifest.engagement.state_at_export, "revoked");
     let new_fingerprint = listed[0]["fingerprint"].as_str().unwrap();
     assert_eq!(second_manifest.signing_key.fingerprint, new_fingerprint);
+    assert_eq!(
+        listed[0]["mlDsaFingerprint"],
+        second_manifest.ml_dsa_signing_key.unwrap().fingerprint
+    );
     assert!(verify(&mut std::io::Cursor::new(&second), Some(new_fingerprint)).passed());
     assert!(!verify(&mut std::io::Cursor::new(&second), Some(&fingerprint)).passed());
 
@@ -300,7 +309,8 @@ async fn exports_are_signed_listed_and_still_verify_after_rotation() {
 
     // No response ever carries the sealed private key.
     let sealed: Vec<Vec<u8>> = sqlx::query_scalar(
-        "SELECT sealed_private_key FROM handoff_signing_keys WHERE workspace_id = $1",
+        "SELECT sealed_private_key FROM handoff_signing_keys WHERE workspace_id = $1
+         UNION ALL SELECT ml_dsa_sealed_private_key FROM handoff_signing_keys WHERE workspace_id = $1",
     )
     .bind(&f.workspace)
     .fetch_all(&f.pool)
@@ -315,6 +325,23 @@ async fn exports_are_signed_listed_and_still_verify_after_rotation() {
             assert!(!package.windows(key.len()).any(|window| window == key));
         }
     }
+    // Simulate the active row left by the migration of an Ed25519-only workspace.
+    sqlx::query(
+        "UPDATE handoff_signing_keys SET ml_dsa_public_key = NULL, ml_dsa_fingerprint = NULL,
+        ml_dsa_sealed_private_key = NULL WHERE workspace_id = $1 AND retired_at IS NULL",
+    )
+    .bind(&f.workspace)
+    .execute(&f.pool)
+    .await
+    .unwrap();
+    let (_, upgraded, _) = f.export(&f.operator, "operator").await;
+    assert!(verify(&mut std::io::Cursor::new(&upgraded), Some(new_fingerprint)).passed());
+    let upgraded_ml = manifest(&upgraded).ml_dsa_signing_key.unwrap().fingerprint;
+    let (_, again, _) = f.export(&f.operator, "operator").await;
+    assert_eq!(
+        manifest(&again).ml_dsa_signing_key.unwrap().fingerprint,
+        upgraded_ml
+    );
 }
 
 #[tokio::test]
@@ -2359,7 +2386,19 @@ fn resign_exported_package(
         json!(base64::engine::general_purpose::STANDARD.encode(&key.public_key));
     manifest_json["signingKey"]["fingerprint"] = json!(fp);
 
+    manifest_json["mlDsaSigningKey"]["publicKey"] =
+        json!(base64::engine::general_purpose::STANDARD.encode(&key.ml_dsa_public_key));
+    manifest_json["mlDsaSigningKey"]["fingerprint"] = json!(
+        open_compliance_audit::handoff_package::manifest::fingerprint(&key.ml_dsa_public_key)
+    );
     let new_manifest = serde_json::to_vec_pretty(&manifest_json).unwrap();
+    entries
+        .iter_mut()
+        .find(|(name, _)| name == "manifest.ml-dsa-65.sig")
+        .unwrap()
+        .1 = key
+        .sign_ml_dsa(&signing_secret, workspace, &new_manifest)
+        .unwrap();
     let new_signature = key.sign(&signing_secret, workspace, &new_manifest).unwrap();
     let manifest_pos = entries
         .iter()

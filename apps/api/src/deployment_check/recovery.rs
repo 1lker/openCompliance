@@ -147,6 +147,12 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
                FROM handoff_signing_keys
               WHERE retired_at IS NULL
              UNION ALL
+             SELECT 'handoff_signing_key',
+                    convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || ml_dsa_public_key,
+                    ml_dsa_sealed_private_key
+               FROM handoff_signing_keys
+              WHERE retired_at IS NULL AND ml_dsa_public_key IS NOT NULL
+             UNION ALL
              SELECT 'google_refresh_token',
                     convert_to(workspace_id, 'UTF8') || E'\\\\x00'::bytea || convert_to(connection_id, 'UTF8'),
                     sealed_refresh_token

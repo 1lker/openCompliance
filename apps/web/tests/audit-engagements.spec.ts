@@ -275,12 +275,14 @@ test("operator creates engagement with period checks, stable requestId retry, im
     return route.fulfill({ json: target });
   });
   const fingerprint = "9f86 d081 884c 7d65 9a2f eaa0 c55a d015 a3bf 4f1b 2b0b 822c d15d 6c15 b0f0 0a08";
+  const mlDsaFingerprint = "c823 d366 cb45 126b d89c c27d 381f de1f 86a4 753a 14cd a6be 4d31 8311 a637 a00b";
   const exported: Array<Record<string, unknown>> = [];
   await page.route("**/api/audit-engagements/eng-new/exports", (route) => route.fulfill({
     json: {
       access: operatorAccess,
       signingConfigured: true,
       signingFingerprint: exported.length ? fingerprint : null,
+      mlDsaFingerprint: exported.length ? mlDsaFingerprint : null,
       exports: exported,
       nextAfter: null,
     },
@@ -299,6 +301,7 @@ test("operator creates engagement with period checks, stable requestId retry, im
       packageDigest: digestB,
       packageSize: 4_096,
       keyFingerprint: fingerprint,
+      mlDsaFingerprint,
       engagementState: "open",
     });
     return route.fulfill({
@@ -380,7 +383,9 @@ test("operator creates engagement with period checks, stable requestId retry, im
   expect(download.suggestedFilename()).toBe("open-compliance-audit-handoff.zip");
   await expect(page.getByLabel("Notifications").getByText("Package exported")).toBeVisible();
   await expect(panel.getByRole("list", { name: "Past exports" }).getByText("Priya Shah")).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Copy signing key fingerprint" })).toBeVisible();
+  for (const algorithm of ["Ed25519", "ML-DSA-65"]) {
+    await expect(panel.getByRole("button", { name: `Copy ${algorithm} key fingerprint` }).first()).toBeVisible();
+  }
   await page.keyboard.press("Escape");
   await expect(panel).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Export handoff" })).toBeFocused();

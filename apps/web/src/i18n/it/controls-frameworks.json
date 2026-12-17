@@ -1877,6 +1877,7 @@
   "filters": "Filtri",
   "moreFilters": "Altri filtri",
   "activeFilters": "Filtri ({{value}})",
+  "namedFilter": "{{facet}}: {{value}}",
   "sortBy": "Ordina per: {{order}}",
   "sort": "Ordina",
   "allRows": "Seleziona tutte le righe",
