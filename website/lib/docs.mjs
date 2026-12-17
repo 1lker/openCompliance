@@ -2,6 +2,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import GithubSlugger from "github-slugger";
 import MarkdownIt from "markdown-it";
+import { basePath, mount, outputFile, route } from "./paths.mjs";
 import { site } from "../site.config.mjs";
 import { icon, logo, markup, raw } from "./html.mjs";
 
@@ -113,7 +114,7 @@ function render(page, source, index, dist) {
       previous.attrSet("id", id);
       if (previous.tag === "h1") title = text;
       if (previous.tag === "h2") outline.push({ id, text });
-      section = { title, heading: text, url: page.path + (text === title ? "" : `#${id}`), text: "" };
+      section = { title, heading: text, url: basePath + route(page.path) + (text === title ? "" : `#${id}`), text: "" };
       index.push(section);
     } else {
       section.text += ` ${text}`;
@@ -143,7 +144,7 @@ function layout(page, { title, outline, body }, previous, next, assets) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} · Open Compliance</title>
 <meta name="description" content="${description}">
-<link rel="canonical" href="${site.url}${page.path}">
+<link rel="canonical" href="${site.url}${route(page.path)}">
 <meta property="og:image" content="${site.url}/og.png">
 <link rel="icon" href="/favicon.svg">
 <link rel="stylesheet" href="${assets.css}">
@@ -191,12 +192,12 @@ export function buildDocs(root, dist, assets) {
   for (const [i, page] of pages.entries()) {
     const source = join(root, "..", page.file);
     const download = join(dist, "assets", page.file);
-    const output = join(dist, page.path + ".html");
+    const output = join(dist, outputFile(page.path));
     mkdirSync(dirname(download), { recursive: true });
     mkdirSync(dirname(output), { recursive: true });
     copyFileSync(source, download);
     const content = render(page, readFileSync(source, "utf8"), index, dist);
-    writeFileSync(output, String(layout(page, content, pages[i - 1], pages[i + 1], assets)));
+    writeFileSync(output, mount(layout(page, content, pages[i - 1], pages[i + 1], assets)));
   }
   for (const section of index) section.text = section.text.replace(/\s+/g, " ").trim();
   writeFileSync(join(dist, "assets", "search.json"), JSON.stringify(index));

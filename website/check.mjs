@@ -1,6 +1,7 @@
 // Checks the built website in website/dist: titles, descriptions, headings, links and images.
 // Run after the build: node website/check.mjs
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { basePath, directories } from "./lib/paths.mjs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,9 +18,10 @@ function unescape(value) {
 
 function exists(href) {
   const path = href.split("#")[0].split("?")[0];
-  if (path === "/" || path === "") return true;
-  const plain = join(dist, path);
-  return existsSync(plain) || existsSync(`${plain}.html`);
+  if (!path.startsWith(basePath + "/")) return false;
+  const plain = join(dist, path.slice(basePath.length));
+  if (path.endsWith("/")) return existsSync(join(plain, "index.html"));
+  return (existsSync(plain) && statSync(plain).isFile()) || (!directories && existsSync(`${plain}.html`));
 }
 
 const pages = readdirSync(dist, { recursive: true }).filter((f) => f.endsWith(".html"));
@@ -48,9 +50,15 @@ for (const file of pages) {
     if (!/\balt="[^"]+"/.test(img)) say(`image without alt text: ${img.slice(0, 80)}`);
     if (!/\bwidth="\d+"/.test(img) || !/\bheight="\d+"/.test(img)) say(`image without width and height: ${img.slice(0, 80)}`);
   }
-  for (const [, href] of text.matchAll(/\s(?:href|src)="(\/[^"]*)"/g)) {
+  for (const [, href] of text.matchAll(/\s(?:href|src|data-source)="(\/[^"]*)"/g)) {
     // Vercel serves its Web Analytics and Speed Insights scripts under /_vercel/ itself.
     if (!href.startsWith("/_vercel/") && !exists(href)) say(`broken internal link ${href}`);
+  }
+  for (const [, srcset] of text.matchAll(/\ssrcset="([^"]+)"/g)) {
+    for (const candidate of srcset.split(",")) {
+      const src = candidate.trim().split(/\s+/)[0];
+      if (src.startsWith("/") && !exists(src)) say(`broken image candidate ${src}`);
+    }
   }
   for (const [, id] of text.matchAll(/href="#([^"]+)"/g)) {
     if (!text.includes(`id="${id}"`)) say(`link to missing anchor #${id}`);
@@ -69,7 +77,7 @@ const sitemap = readFileSync(join(dist, "sitemap.xml"), "utf8");
 const listed = new Set([...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map(([, loc]) => new URL(unescape(loc)).pathname));
 for (const file of pages) {
   if (file === "404.html") continue;
-  const path = file === "index.html" ? "/" : `/${file.replace(/\.html$/, "")}`;
+  const path = basePath + "/" + file.replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "");
   if (!listed.has(path)) problems.push(`sitemap.xml: missing ${path}`);
 }
 

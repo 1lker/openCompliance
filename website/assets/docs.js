@@ -1,4 +1,5 @@
 document.documentElement.classList.add("enhanced");
+const searchIndex = new URL("search.json", document.currentScript.src);
 const dialog = document.querySelector("dialog");
 const messages = JSON.parse(dialog.dataset.messages);
 const t = (key) => messages[key];
@@ -117,7 +118,7 @@ search.onclick = async () => {
   renderResults();
   if (!sections) {
     try {
-      const response = await fetch("/assets/search.json");
+      const response = await fetch(searchIndex);
       if (!response.ok) throw new Error();
       sections = await response.json();
       renderResults();

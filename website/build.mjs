@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { mount, outputFile } from "./lib/paths.mjs";
 import { buildDocs } from "./lib/docs.mjs";
 import { site } from "./site.config.mjs";
 import { markup } from "./lib/html.mjs";
@@ -54,8 +55,9 @@ for (const file of readdirSync(join(root, "pages")).sort()) {
   if (!file.endsWith(".mjs")) continue;
   const page = (await import(pathToFileURL(join(root, "pages", file)).href)).default;
   pages.push(page);
-  const output = page.output ?? (page.path === "/" ? "index.html" : `${page.path.slice(1)}.html`);
-  writeFileSync(join(dist, output), String(layout(page, { stars, cssHref: css.href, jsHref: js.href })));
+  const output = page.output ?? outputFile(page.path);
+  mkdirSync(dirname(join(dist, output)), { recursive: true });
+  writeFileSync(join(dist, output), mount(layout(page, { stars, cssHref: css.href, jsHref: js.href })));
 }
 
 const today = new Date().toISOString().slice(0, 10);

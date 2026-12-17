@@ -41,6 +41,20 @@ The documentation interface uses `apps/web/src/i18n/{en,tr}/docs.json`. Set `OC_
 
 Keep guides accurate, plain and useful on their own: a reader who never installs Open Compliance should still learn what the framework asks for. Link the official source, say when something is general information and not legal advice, and update `updated` when you review a page. Do not reproduce copyrighted standard text. `check.mjs` fails the build on a missing or duplicate title or description, more than one `h1`, a broken internal link, an image without alt text or size, or an inline `style` (the content security policy blocks it).
 
+## GitHub Pages
+
+The GitHub Pages workflow publishes the checked site on pushes to `main` in the upstream repository. In Settings → Pages, select **GitHub Actions** as the source, then run the workflow on `main` for the first deployment. The workflow reads the origin and base path from Pages, including after a custom domain is configured.
+
+To reproduce the project site with a plain directory-index server, build and check with the same environment, then mount `website/dist/` at `/openCompliance/`.
+
+```sh
+export OC_SITE_OFFLINE=1 OC_SITE_ORIGIN=https://1lker.github.io OC_SITE_BASE_PATH=/openCompliance
+node website/build.mjs
+node website/check.mjs
+```
+
+An empty `OC_SITE_BASE_PATH` selects directory indexes at the domain root. Leave the variable unset for Vercel’s clean URLs.
+
 ## Analytics and consent
 
 Analytics stay off unless the operator's name and privacy contact and at least one analytics key are set, in `site.config.mjs` or as environment variables in the Vercel project:
