@@ -193,6 +193,7 @@ The docs are published at [secoa.ai/docs](https://secoa.ai/docs) and live in [`d
 - [Kubernetes with Helm](docs/helm.md)
 - [Sign-in and access](docs/sign-in-and-access.md): members, roles, invitations and OpenID Connect, with [SAML](docs/saml.md) and [SCIM provisioning](docs/api.md#scim-20-provisioning)
 - [Connector setup](docs/connector-setup.md): credentials and permissions for each integration
+- [Embed Open Compliance in another platform](docs/embedding.md)
 - [API tokens](docs/api.md), the [`oc` command-line client](docs/cli.md) and [AI assistants](docs/api.md#ai-assistants-mcp-server)
 - [Languages](docs/languages.md)
 - [Backup, restore and upgrade](docs/workspace-recovery.md)
