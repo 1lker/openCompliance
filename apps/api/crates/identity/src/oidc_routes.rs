@@ -312,7 +312,8 @@ pub async fn options(State(state): State<AppState>) -> Json<AuthOptions> {
         .fetch_one(&state.pool)
         .await
         .unwrap_or(false);
-    let workspace_id = if state.oidc.is_some() || saml {
+    // Even the first company on a shared installation must not be identified to visitors.
+    let workspace_id = if !state.access.multi_workspace && (state.oidc.is_some() || saml) {
         only_workspace(&state.pool).await
     } else {
         None

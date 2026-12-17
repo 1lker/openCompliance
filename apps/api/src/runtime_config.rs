@@ -34,6 +34,19 @@ pub(crate) fn runtime_access_configuration() -> io::Result<RuntimeAccess> {
             "the public demo serves no Trust Center site; unset OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN",
         ));
     }
+    policy.multi_workspace = crate::deployment::Settings::read().mode == "multi";
+    if policy.multi_workspace {
+        if seed_demo || seed_example {
+            return Err(io::Error::other("multi mode requires a private deployment"));
+        }
+        if trust_center.site.is_some()
+            && !config::set_in_environment("OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE")
+        {
+            return Err(io::Error::other(
+                "multi mode requires an explicit OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE for the site",
+            ));
+        }
+    }
     policy.trust_center = trust_center.site;
     let public_example = approval_example::public_requested();
     if public_example && !seed_example {

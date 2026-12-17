@@ -18,6 +18,7 @@ pub const SESSION_MAX_AGE_SECONDS: u32 = 8 * 60 * 60;
 pub struct AccessPolicy {
     origin: HeaderValue,
     secure: bool,
+    pub multi_workspace: bool,
     pub public_demo: bool,
     pub approval_example: bool,
     /// The approval example served to the public (`PUBLIC_EXAMPLE`): every route that changes
@@ -92,6 +93,7 @@ impl AccessPolicy {
             origin: HeaderValue::from_str(&url.origin().ascii_serialization())
                 .map_err(|_| valid_origin())?,
             secure,
+            multi_workspace: false,
             public_demo,
             approval_example: false,
             read_only: false,
