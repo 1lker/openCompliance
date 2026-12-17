@@ -1111,6 +1111,22 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
             .execute(&fixture.pool)
             .await
             .unwrap();
+        if days == 8 {
+            let (_, sources) = call(
+                &fixture.app,
+                "/api/access-reviews/sources",
+                Some(&fixture.priya),
+                None,
+            )
+            .await;
+            let source = sources["systems"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["provider"] == provider)
+                .unwrap();
+            assert_eq!(source["expired"], true);
+        }
         let request = json!({"source":"connected", "providers":[provider]});
         let (status, body) = fixture
             .start(&access::random_token().unwrap(), request)
@@ -1322,11 +1338,21 @@ async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
                 .is_none()
         );
     }
-    let mut example = Reader::open(&mut db, access::WORKSPACE, Provider::Okta, None, true)
+    let mut example = Reader::open(&mut db, access::WORKSPACE, Provider::Vercel, None, true)
         .await
         .unwrap()
         .unwrap();
     assert!(example.example);
+    assert!(example.source.expires_at.is_none());
+    assert!(!example.source.expired);
+    let seeded = chrono::Utc::now() - chrono::Duration::days(8);
+    example.source.collected_at = Some(seeded);
+    assert!(
+        example
+            .current(&mut db, access::WORKSPACE, seeded)
+            .await
+            .unwrap()
+    );
     for (health, coverage, available) in [
         (Health::Healthy, Some(RunCoverage::Complete), true),
         (Health::Healthy, Some(RunCoverage::Incomplete), false),

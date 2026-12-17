@@ -92178,7 +92178,8 @@
           "health",
           "coverage",
           "collectedAt",
-          "expiresAt"
+          "expiresAt",
+          "expired"
         ],
         "properties": {
           "collectedAt": {
@@ -92198,6 +92199,9 @@
                 "type": "null"
               }
             ]
+          },
+          "expired": {
+            "type": "boolean"
           },
           "expiresAt": {
             "type": [

@@ -1,7 +1,10 @@
 //! The account readers available to access reviews. Only return an allowlisted identity
 //! projection. A failed or partial read never yields a snapshot, even for example data.
 use super::{ConnectedFence, Health, RunCoverage, connected_fence, example, health, store};
-use crate::{ReviewIdentity, access, connector_contract::Provider};
+use crate::{
+    ReviewIdentity, access,
+    connector_contract::{Provider, schedule::INTERVAL_HOURS},
+};
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use sqlx::PgConnection;
@@ -9,8 +12,9 @@ use utoipa::ToSchema;
 
 mod receipt;
 
-// One week is the longest supported connector schedule. No older list can start a review.
-const MAX_AGE: chrono::Duration = chrono::Duration::days(7);
+/// Use the longest allowed schedule interval (168 hours, seven days) so even a
+/// weekly connector can supply a review until its next collection is due.
+const MAX_AGE: chrono::Duration = chrono::Duration::hours(*INTERVAL_HOURS.end() as i64);
 
 fn fresh(at: DateTime<Utc>) -> bool {
     let age = Utc::now().signed_duration_since(at);
@@ -73,6 +77,7 @@ pub struct AccountSource {
     pub collected_at: Option<DateTime<Utc>>,
     #[schema(required = true)]
     pub expires_at: Option<DateTime<Utc>>,
+    pub expired: bool,
 }
 
 pub struct Reader {
@@ -137,7 +142,12 @@ impl Reader {
                     false,
                 )
                 .await?;
-                (run.as_ref().map(|r| r.complete), run.map(|r| r.finished_at))
+                let since = fence.max(binding.as_ref().map(|b| b.connected_at));
+                (
+                    run.as_ref()
+                        .map(|r| r.complete && since.is_none_or(|change| r.started_at >= change)),
+                    run.map(|r| r.finished_at),
+                )
             } else {
                 (
                     store::run_times(db, workspace, provider, &resources)
@@ -158,13 +168,24 @@ impl Reader {
                 at,
             )
         };
+        // The approval example seeds its lists once. Keep their provenance
+        // without presenting a deadline that no collection can renew.
+        let expires_at = if !example
+            && coverage == Some(RunCoverage::Complete)
+            && !matches!(health, Health::Degraded | Health::Failing)
+        {
+            collected_at.and_then(|at| at.checked_add_signed(MAX_AGE))
+        } else {
+            None
+        };
         Ok(Some(Self {
             source: AccountSource {
                 provider,
                 health,
                 coverage,
                 collected_at,
-                expires_at: collected_at.and_then(|at| at.checked_add_signed(MAX_AGE)),
+                expires_at,
+                expired: expires_at.is_some_and(|deadline| deadline <= Utc::now()),
             },
             fence,
             binding,
@@ -177,8 +198,6 @@ impl Reader {
         if !self.example
             || self.source.coverage != Some(RunCoverage::Complete)
             || self.source.health != Health::Healthy
-            || (receipt::supported(self.source.provider)
-                && !self.source.collected_at.is_some_and(fresh))
         {
             return None;
         }
@@ -243,9 +262,6 @@ impl Reader {
                 .as_ref()
                 != Some(expected)
         {
-            return Ok(false);
-        }
-        if self.example && self.source.collected_at.is_some_and(|date| !fresh(date)) {
             return Ok(false);
         }
         if self.recorded() {

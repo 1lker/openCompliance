@@ -13854,6 +13854,7 @@ export interface components {
              */
             collectedAt: string | null;
             coverage: components["schemas"]["ConnectorRunCoverage"] | null;
+            expired: boolean;
             /** Format: date-time */
             expiresAt: string | null;
             health: components["schemas"]["ConnectorInventoryHealth"];

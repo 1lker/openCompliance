@@ -3349,13 +3349,10 @@ pub async fn review_accounts(
     let deadline = Instant::now() + Duration::from_secs(45);
     let mut users = BTreeMap::new();
     for project in projects {
-        let listing = client
-            .list_project_members(&token, project.project_id, Some(deadline))
-            .await;
-        if listing.error.is_some() {
-            return None;
-        }
-        for actor in listing.items {
+        let members = client
+            .active_project_members(&token, project.project_id, deadline)
+            .await?;
+        for actor in members {
             let row = users.entry(actor.id).or_insert_with(|| ReviewIdentity {
                 subject: Some(actor.id.to_string()),
                 account: actor.username.clone(),

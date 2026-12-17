@@ -7,7 +7,7 @@ Start in **People** to check who works on the team. For an access decision, comp
 In **Program → Access reviews**, choose **Start review**. Name the review and choose the **Account source**.
 
 - **Members** covers access to Open Compliance: everyone who can sign in to this workspace.
-- **Systems** captures access when the review starts. Google Workspace, Okta, Microsoft Entra ID, GitHub, AWS, Azure DevOps, GitLab and Slack read accounts at that point. For other supported systems, the picker shows the collection date and expiry of the stored list. The latest collection must be complete and less than seven days old. If it is missing, incomplete or expired, run the connector again. The review never substitutes an older successful list. Employee rosters from BambooHR, Deel and Rippling remain available in People.
+- **Systems** captures access when the review starts. Google Workspace, Okta, Microsoft Entra ID, GitHub, AWS, Azure DevOps, GitLab and Slack read accounts at that point. For other supported systems, the picker shows the collection date and expiry of the stored list. The latest collection must be complete and less than seven days old. If it is missing, incomplete or expired, run the connector again. The review never substitutes an older successful list. The approval example shows the original collection date for synthetic lists. These lists are seeded once and do not expire. The same seven-day limit applies to any real connector configured in that workspace. Employee rosters from BambooHR, Deel and Rippling remain available in People.
 - **Import** covers a service without a connector. Upload a CSV or paste the account list, and record where the list came from and when it was taken. Leave passwords and tokens out.
 
 ## Review and remove access

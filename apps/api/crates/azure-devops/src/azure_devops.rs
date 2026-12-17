@@ -2412,6 +2412,7 @@ pub async fn review_accounts(
         listing
             .users
             .into_iter()
+            .filter(|user| rules::user_is_active(user.access_level_status.as_deref()))
             .map(|user| ReviewIdentity {
                 account: user
                     .principal_name
