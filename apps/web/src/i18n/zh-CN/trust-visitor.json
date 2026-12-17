@@ -1,0 +1,103 @@
+{
+  "upload": {
+    "title": "发送问卷",
+    "contact": "联系方式",
+    "name": "姓名",
+    "emailHint": "团队会保留您的姓名和邮箱用于回复，直到将其删除或拒绝您的问卷。",
+    "file": "安全问卷",
+    "format": "CSV 或 XLSX，最大 {{size}} MB",
+    "hint": "请使用标题为“Question”的列，或每行填写一个问题。最多 {{limit}} 个问题。",
+    "submit": "发送问卷",
+    "sent": "问卷已发送给团队。",
+    "invalidName": "请输入姓名，不超过 160 个字符。",
+    "invalidFile": "请选择非空的 CSV 或 XLSX 文件，文件名不超过 160 个字符。",
+    "large": "请选择不超过 {{size}} MB 的文件。",
+    "unavailable": "此信任中心不再接收问卷。",
+    "invalid": "请检查联系方式和文件。请使用问题列，或每行填写一个问题。",
+    "failure": "无法发送问卷，请重试。"
+  },
+  "trustCenter": "信任中心",
+  "notFound": "未找到信任中心",
+  "notFoundHint": "请向分享此链接的组织确认链接。",
+  "loadError": "无法加载信任中心",
+  "loadHint": "无法获取信任中心，请重试。",
+  "refreshError": "无法刷新信任中心",
+  "refreshHint": "正在显示上次加载的结果。",
+  "requestSent": "请求已发送",
+  "updates": {
+    "title": "动态",
+    "subscribe": "订阅",
+    "empty": "暂无动态。",
+    "read": "阅读动态"
+  },
+  "email": "邮箱地址",
+  "cancel": "取消",
+  "close": "关闭",
+  "invalidEmail": "请输入有效的邮箱地址。",
+  "invalidInput": "请检查填写内容后重试。",
+  "rateLimited": "请求过多，请稍后再试。",
+  "invalidLink": "此链接已失效",
+  "linkFailure": "无法更改您的订阅，请重试。",
+  "subscribe": {
+    "title": "订阅动态",
+    "emailHint": "我们会发送一个链接来确认您的地址。您可以在任意一封动态邮件中退订。",
+    "submit": "发送确认邮件",
+    "sent": "请查看收件箱以确认订阅。",
+    "unavailable": "邮件订阅暂时不可用。",
+    "failure": "无法发送确认邮件，请重试。"
+  },
+  "confirm": {
+    "title": "确认订阅",
+    "description": "此信任中心每次发布动态时，您都会收到邮件。",
+    "submit": "确认订阅",
+    "done": "您已订阅动态。",
+    "invalid": "请重新订阅以获取新的确认链接。"
+  },
+  "unsubscribe": {
+    "title": "退订动态",
+    "description": "您将不再收到此信任中心的动态邮件。",
+    "submit": "退订",
+    "done": "您已退订动态。",
+    "invalid": "请使用最近一封动态邮件中的退订链接。"
+  },
+  "privacy": {
+    "title": "隐私请求",
+    "emailHint": "隐私团队将通过此地址回复，并可能要求您验证身份。",
+    "type": "请求类型",
+    "chooseType": "选择请求类型",
+    "details": "详情",
+    "detailsHint": "请说明您希望团队做什么。请勿填写密码和证件号码。",
+    "missingDetails": "请说明您的请求。",
+    "submit": "发送请求",
+    "sent": "您的请求已转交隐私团队。",
+    "unavailable": "此信任中心目前无法接收隐私请求。",
+    "failure": "无法发送您的隐私请求，请重试。"
+  },
+  "rights": {
+    "access": "访问我的数据",
+    "rectification": "更正我的数据",
+    "erasure": "删除我的数据",
+    "restriction": "限制使用我的数据",
+    "portability": "转移我的数据",
+    "objection": "反对使用我的数据",
+    "automated_decision_review": "复核自动化决策"
+  },
+  "nav": {
+    "label": "栏目",
+    "questions": "常见问题"
+  },
+  "language": {
+    "title": "语言",
+    "label": "语言：{{language}}"
+  },
+  "links": {
+    "title": "链接"
+  },
+  "poweredBy": "由 <product>Open Compliance</product> 提供支持",
+  "theme": {
+    "label": "主题",
+    "light": "浅色",
+    "dark": "深色",
+    "system": "跟随系统"
+  }
+}

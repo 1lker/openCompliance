@@ -64,5 +64,40 @@
     "portability": "Meine Daten übertragen",
     "objection": "Der Verarbeitung meiner Daten widersprechen",
     "automated_decision_review": "Automatisierte Entscheidung überprüfen"
+  },
+  "upload": {
+    "title": "Fragebogen senden",
+    "contact": "Kontaktdaten",
+    "name": "Vollständiger Name",
+    "emailHint": "Das Team speichert Ihren Namen und Ihre E-Mail-Adresse für die Antwort, bis es sie löscht oder Ihren Fragebogen ablehnt.",
+    "file": "Sicherheitsfragebogen",
+    "format": "CSV oder XLSX, bis zu {{size}} MB",
+    "hint": "Verwenden Sie eine Spalte mit der Überschrift „Question“ oder führen Sie eine Frage pro Zeile auf. Bis zu {{limit}} Fragen.",
+    "submit": "Fragebogen senden",
+    "sent": "Fragebogen an das Team gesendet.",
+    "invalidName": "Geben Sie Ihren Namen mit höchstens 160 Zeichen ein.",
+    "invalidFile": "Wählen Sie eine nicht leere CSV- oder XLSX-Datei mit einem Namen von höchstens 160 Zeichen.",
+    "large": "Wählen Sie eine Datei mit höchstens {{size}} MB.",
+    "unavailable": "Dieses Trust Center nimmt keine Fragebögen mehr an.",
+    "invalid": "Prüfen Sie Ihre Kontaktdaten und die Datei. Verwenden Sie eine Fragenspalte oder eine Frage pro Zeile.",
+    "failure": "Der Fragebogen konnte nicht gesendet werden. Versuchen Sie es erneut."
+  },
+  "nav": {
+    "label": "Abschnitte",
+    "questions": "Fragen"
+  },
+  "language": {
+    "title": "Sprache",
+    "label": "Sprache: {{language}}"
+  },
+  "links": {
+    "title": "Links"
+  },
+  "poweredBy": "Bereitgestellt mit <product>Open Compliance</product>",
+  "theme": {
+    "label": "Design",
+    "light": "Hell",
+    "dark": "Dunkel",
+    "system": "System"
   }
 }

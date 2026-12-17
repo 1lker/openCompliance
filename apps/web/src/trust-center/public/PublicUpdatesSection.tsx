@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useTranslation } from "react-i18next";
-import { EmptyState, Region } from "../../ui/layout";
+import { EmptyState, PublicPanel, Region } from "../../ui/layout";
+import { PUBLIC_SECTIONS } from "./sections";
 import { UpdateTimeline } from "../UpdateTimeline";
 import type { TrustCenterUpdate } from "../types";
 
@@ -17,7 +18,7 @@ export function PublicUpdatesSection({
   return (
     <Region
       title={t("updates.title")}
-      headingId="updates"
+      headingId={PUBLIC_SECTIONS.updates}
       actions={onSubscribe && (
         <Button label={t("updates.subscribe")} variant="secondary" onClick={onSubscribe} />
       )}
@@ -25,7 +26,7 @@ export function PublicUpdatesSection({
       {updates.length === 0 ? (
         <EmptyState placement="region" variant="first-use">{t("updates.empty")}</EmptyState>
       ) : (
-        <UpdateTimeline updates={updates} label={t("updates.title")} />
+        <PublicPanel><UpdateTimeline updates={updates} label={t("updates.title")} /></PublicPanel>
       )}
     </Region>
   );
