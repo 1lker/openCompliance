@@ -344,28 +344,8 @@ pub async fn review(
         }
         if input.decision == PolicyReviewDecision::Approved {
             refuse_placeholders(&current.title, &current.content)?;
-            let authored_by_reviewer: bool = sqlx::query_scalar(
-                "WITH services AS (
-                     SELECT 'service:' || id AS actor FROM api_tokens
-                     WHERE workspace_id=$1 AND id=service_account_id AND created_by_member_id=$4
-                 )
-                 SELECT EXISTS (
-                     SELECT 1 FROM program_policy_draft_edits
-                     WHERE workspace_id = $1
-                       AND policy_id = $2
-                       AND revision = $3
-                       AND (edited_by_member_id = $4 OR edited_by_member_id IN (SELECT actor FROM services))
-                 ) OR $5 = $4 OR $5 IN (SELECT actor FROM services)",
-            )
-            .bind(&member.workspace_id)
-            .bind(id)
-            .bind(number)
-            .bind(&member.member_id)
-            .bind(&current.created_by_member_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
-            let own = authored_by_reviewer;
+            let own = current.created_by_member_id == member.member_id
+                || current.edited_by_member_ids.contains(&member.member_id);
             if own && !input.single_operator {
                 return Err(errors::forbidden(ErrorCode::IndependentApproverRequired));
             }

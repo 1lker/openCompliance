@@ -204,7 +204,7 @@ fn engagement_id(value: &str) -> Result<&str, AppError> {
     valid.then_some(value).ok_or_else(errors::invalid)
 }
 
-pub(super) fn positive(value: &str) -> Result<i64, AppError> {
+fn positive(value: &str) -> Result<i64, AppError> {
     value
         .parse::<i64>()
         .ok()

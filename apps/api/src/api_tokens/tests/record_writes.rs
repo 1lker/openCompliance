@@ -37,7 +37,7 @@ pub(super) async fn exercise(
     ];
     let mut tokens = Vec::new();
     for (session, service) in [(cookie, true), (other_cookie, false)] {
-        let created=send(app,Method::POST,TOKENS,Credentials::Session(session),Some(json!({
+        let created = send(app, Method::POST, TOKENS, Credentials::Session(session), Some(json!({
             "requestId":"records","name":"Integration","scopes":scopes,"expiresOn":expiry,"serviceAccount":service
         }))).await;
         assert_eq!(created.status, StatusCode::OK, "{}", created.text);
@@ -73,6 +73,27 @@ pub(super) async fn exercise(
         let id = created.body["id"].as_str().unwrap();
         assert_eq!(created.body, json!({"id":id,"version":1}));
         let path = format!("{kind}/{id}");
+        if kind == "policies" {
+            let owner:String = sqlx::query_scalar("SELECT owner_member_id FROM program_policies WHERE workspace_id=$1 AND id::text=$2")
+                .bind(workspace).bind(id).fetch_one(pool).await.unwrap();
+            assert_eq!(owner, "admin");
+        } else {
+            let saved = write(app, service, Method::POST, kind, kind, body.clone()).await;
+            assert!(saved.status.is_success(), "service {kind}: {}", saved.text);
+            if kind == "tasks" {
+                let task = saved.body["id"].as_str().unwrap();
+                let denied = write(
+                    app,
+                    service,
+                    Method::POST,
+                    &format!("tasks/{task}/complete"),
+                    "complete",
+                    json!({}),
+                )
+                .await;
+                assert_eq!(denied.error(), "remediation_not_assignee");
+            }
+        }
         let mut edit = body.clone();
         edit["expectedVersion"] = json!(1);
         edit[if kind == "vendors" { "name" } else { "title" }] = json!("Revised");
@@ -148,6 +169,33 @@ pub(super) async fn exercise(
             )
             .await;
             assert_eq!(denied.status, StatusCode::CONFLICT, "{}", denied.text);
+            let approved = send(app,Method::POST,&format!("/api/vendors/{id}/approval"), Credentials::Session(cookie),
+                Some(json!({"workspaceId":workspace,"memberId":"admin","requestId":"approve","expectedRevision":2,"approvedOn":"2026-11-01"}))).await;
+            assert_eq!(approved.status, StatusCode::CREATED, "{}", approved.text);
+            for (action, input) in [
+                ("use", json!({"expectedVersion":3})),
+                (
+                    "offboarding",
+                    json!({"expectedVersion":4,"endedOn":"2026-11-30","dataDisposition":"deleted","confirmation":"Confirmed by supplier"}),
+                ),
+                ("reopen", json!({"expectedVersion":5,"reason":"Renewal"})),
+            ] {
+                let saved = write(
+                    app,
+                    token,
+                    Method::POST,
+                    &format!("{path}/{action}"),
+                    action,
+                    input,
+                )
+                .await;
+                assert_eq!(
+                    saved.status,
+                    StatusCode::CREATED,
+                    "{action}: {}",
+                    saved.text
+                );
+            }
         }
     }
 
@@ -165,9 +213,27 @@ pub(super) async fn exercise(
     )
     .await;
     assert_eq!(absent.error(), "idempotency_key_required");
-    for owner in [None, Some("guest"), Some("service:1"), Some("missing")] {
+    let foreign_owner = access::random_token().unwrap();
+    let other_workspace: String =
+        sqlx::query_scalar("SELECT workspace_id FROM api_tokens WHERE public_id=$1")
+            .bind(foreign.split('_').nth(1).unwrap())
+            .fetch_one(pool)
+            .await
+            .unwrap();
+    let _ = sign_in(pool, app, &other_workspace, &foreign_owner).await;
+    for owner in [
+        None,
+        Some("guest"),
+        Some("service:1"),
+        Some("missing"),
+        Some(foreign_owner.as_str()),
+    ] {
         let mut invalid = policy.clone();
-        invalid["ownerMemberId"] = json!(owner);
+        if let Some(owner) = owner {
+            invalid["ownerMemberId"] = json!(owner);
+        } else {
+            invalid.as_object_mut().unwrap().remove("ownerMemberId");
+        }
         let denied = write(app, service, Method::POST, "policies", "policy", invalid).await;
         assert_eq!(denied.error(), "invalid_policy_owner", "{}", denied.text);
     }
@@ -182,11 +248,11 @@ pub(super) async fn exercise(
     .await;
     assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
     let id = created.body["id"].as_str().unwrap();
-    let (owner,author):(String,String)=sqlx::query_as("SELECT owner_member_id,created_by_member_id FROM program_policies WHERE workspace_id=$1 AND id::text=$2")
+    let (owner, author): (String, String) = sqlx::query_as("SELECT owner_member_id,created_by_member_id FROM program_policies WHERE workspace_id=$1 AND id::text=$2")
         .bind(workspace).bind(id).fetch_one(pool).await.unwrap();
     assert_eq!(owner, "owner");
     assert!(author.starts_with("service:"));
-    let review=send(app,Method::POST,&format!("/api/program/policies/{id}/revisions/1/review"),Credentials::Session(cookie),
+    let review = send(app, Method::POST, &format!("/api/program/policies/{id}/revisions/1/review"),Credentials::Session(cookie),
         Some(json!({"workspaceId":workspace,"memberId":"admin","requestId":"review","decision":"approved","reason":"Checked"}))).await;
     assert_eq!(
         review.error(),

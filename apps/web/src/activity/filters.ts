@@ -3,7 +3,7 @@ import { isControlDate } from "../controls/transport";
 import { SYSTEM_RETENTION_ACTOR } from "../evidence-retention/types";
 import { isProgramRecordId } from "../program-scope/transport";
 import { workspaceHref } from "../routes/paths";
-import { isValidId } from "../shared/decoders";
+import { isRecordActorId, isValidId } from "../shared/decoders";
 import { CUSTOM_RULE_ID_MAX, TITLE_MAX } from "../shared/limits";
 import { TRUST_CENTER_ACTOR } from "../trust-center/privacyActor";
 
@@ -268,8 +268,7 @@ function readSingle(params: URLSearchParams, key: string): string | null {
 }
 
 export function isActivityMemberId(value: unknown): value is string {
-  return (typeof value === "string" && /^service:[1-9][0-9]{0,18}$/.test(value))
-    || value === SYSTEM_RETENTION_ACTOR || value === TRUST_CENTER_ACTOR || isValidId(value);
+  return value === SYSTEM_RETENTION_ACTOR || value === TRUST_CENTER_ACTOR || isRecordActorId(value);
 }
 
 export function parseActivitySearch(search: string, knownKinds: ReadonlySet<string>): ActivityFilters {

@@ -15,12 +15,13 @@ use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 use utoipa::ToSchema;
 
-use super::{InternalApi, automation::positive};
+use super::InternalApi;
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     api_tokens::{self, ApiToken, Scope},
     errors::{self, database_unavailable as db},
     valid_id,
+    validation::positive_id,
 };
 
 #[derive(Clone, Serialize, ToSchema)]
@@ -197,11 +198,17 @@ impl Call {
             self.headers[header::AUTHORIZATION].clone(),
         );
         let method = if edit_task { Method::PUT } else { Method::POST };
+        // Axum also stores the outer path captures in Extensions. Forward only
+        // the configuration the record routes use, never a second record ID.
+        let mut settings = Extensions::new();
+        if let Some(window) = self.extensions.get::<crate::config::DueSoonWindow>() {
+            settings.insert(*window);
+        }
         let call = self.internal.dispatch(
             method,
             &path,
             Some(&body),
-            &self.extensions,
+            &settings,
             Some(self.state.access.origin()),
         );
         let response = WRITE
@@ -223,32 +230,34 @@ impl Call {
 
 // The allow-list is independent of future browser fields. Pass the original
 // JSON on after validation: omitted vendor risk fields differ from nulls.
-macro_rules! input {
-    ($name:ident { $($field:ident: $ty:ty),* $(,)? }) => {
-        #[derive(Deserialize, Serialize, ToSchema)]
-        #[serde(rename_all = "camelCase", deny_unknown_fields)]
-        pub struct $name {
-            $($field: $ty,)*
-        }
-    };
-}
 
-input!(TokenTreatment {
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenTreatment {
     strategy: String,
     rationale: String,
-});
-input!(TokenScores {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenScores {
     impact: i16,
     likelihood: i16,
-});
-input!(TokenVendorRisk {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenVendorRisk {
     inherent: Option<String>,
     residual: Option<String>,
     treatment: Option<String>,
     inherent_scores: Option<TokenScores>,
     residual_scores: Option<TokenScores>,
-});
-input!(TokenCreateControl {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenCreateControl {
     title: String,
     objective: String,
     scope: String,
@@ -262,8 +271,11 @@ input!(TokenCreateControl {
     automated_rule: Option<String>,
     evidence_assignee_member_id: Option<String>,
     review_interval_months: Option<i32>,
-});
-input!(TokenUpdateControl {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenUpdateControl {
     expected_version: i32,
     title: String,
     objective: String,
@@ -277,8 +289,11 @@ input!(TokenUpdateControl {
     evidence_grace_days: Option<i32>,
     automated_rule: Option<String>,
     evidence_assignee_member_id: Option<String>,
-});
-input!(TokenCreateRisk {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenCreateRisk {
     title: String,
     risk_statement: String,
     owner_member_id: String,
@@ -293,8 +308,11 @@ input!(TokenCreateRisk {
     treatment: Option<TokenTreatment>,
     scope_entry_ids: Option<Vec<String>>,
     annex_a_codes: Option<Vec<String>>,
-});
-input!(TokenUpdateRisk {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenUpdateRisk {
     expected_version: i32,
     title: String,
     risk_statement: String,
@@ -310,21 +328,32 @@ input!(TokenUpdateRisk {
     treatment: Option<TokenTreatment>,
     scope_entry_ids: Option<Vec<String>>,
     annex_a_codes: Option<Vec<String>>,
-});
-input!(TokenCreatePolicy {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenCreatePolicy {
     title: String,
     content: String,
+    /// Required for a service account. Omit for a personal token.
     owner_member_id: Option<String>,
-});
-input!(TokenUpdatePolicy {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenUpdatePolicy {
     expected_version: i32,
     title: String,
     content: String,
     change_class: Option<String>,
     change_reason: Option<String>,
+    /// Edit an unpublished draft without incrementing its revision.
     in_place: Option<bool>,
-});
-input!(TokenCreateVendor {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenCreateVendor {
     name: String,
     service: String,
     owner_member_id: String,
@@ -343,8 +372,11 @@ input!(TokenCreateVendor {
     trust_page_url: Option<String>,
     risk: Option<TokenVendorRisk>,
     catalog_vendor_id: Option<String>,
-});
-input!(TokenUpdateVendor {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenUpdateVendor {
     expected_version: i32,
     name: String,
     service: String,
@@ -364,45 +396,72 @@ input!(TokenUpdateVendor {
     trust_page_url: Option<String>,
     risk: Option<TokenVendorRisk>,
     dpa_exemption_reason: Option<String>,
-});
-input!(TokenCreateTask {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenCreateTask {
     title: String,
     details: Option<String>,
     due_on: String,
     owner_member_id: String,
     repeat: String,
-});
-input!(TokenUpdateTask {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenUpdateTask {
     expected_version: i32,
     title: String,
     details: Option<String>,
     due_on: String,
     owner_member_id: String,
     repeat: String,
-});
-input!(TokenRetireControl {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenRetireControl {
     reason: Option<String>,
-});
-input!(TokenReason {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenReason {
     expected_version: i32,
     reason: String,
-});
-input!(TokenSubmitPolicy {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenSubmitPolicy {
     expected_version: i32,
-});
-input!(TokenRetirePolicy {});
-input!(TokenStartVendor {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenRetirePolicy {}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenStartVendor {
     expected_version: i32,
-});
-input!(TokenOffboardVendor {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenOffboardVendor {
     expected_version: i32,
     ended_on: String,
     confirmation: String,
     data_disposition: String,
-});
-input!(TokenCompleteTask {
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct TokenCompleteTask {
     note: Option<String>,
-});
+}
 
 macro_rules! write {
     ($handler:ident, $operation:literal, $method:ident, $route:literal, $scope:ident,
@@ -431,7 +490,7 @@ macro_rules! write {
         ) -> Result<Response, AppError> {
             let Json(body) = payload.map_err(|_| errors::invalid())?;
             serde_json::from_value::<$input>(body.clone()).map_err(|_| errors::invalid())?;
-            let path = format!($target $(, positive(&$id)?)?);
+            let path = format!($target $(, positive_id(&$id)?)?);
             Call { state, internal, extensions, headers }.send(Scope::$scope, path, body).await
         }
     };
