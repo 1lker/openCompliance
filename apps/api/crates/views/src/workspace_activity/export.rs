@@ -418,6 +418,7 @@ fn primary_record(event: &ActivityEvent) -> (&'static str, String, String) {
     if let Some((kind, id)) = event.sync_record.as_deref().and_then(|s| s.split_once(' ')) {
         if event.kind == "api_token_record_written" {
             let record = match kind {
+                "framework" => "framework",
                 "control" => "control",
                 "policy" => "policy",
                 "risk" => "risk",
@@ -1089,6 +1090,7 @@ mod tests {
         let mut written = sample_event("1", "api_token_record_written", "owner", "Priya Shah");
         written.api_token_name = Some("Integration".into());
         for (kind, exported) in [
+            ("framework", "framework"),
             ("control", "control"),
             ("policy", "policy"),
             ("risk", "risk"),

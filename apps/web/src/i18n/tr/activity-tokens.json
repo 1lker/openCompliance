@@ -1,5 +1,6 @@
 {
   "recordWritten": "API anahtarıyla kayıt değiştirildi",
+  "framework": "Çerçeve",
   "manageFrameworks": "Çerçeveleri yönet",
   "manageFrameworksHint": "Bu çalışma alanındaki çerçeveleri etkinleştirin veya devre dışı bırakın.",
   "writeControls": "Kontrolleri yönet",
