@@ -141,12 +141,17 @@ function TokenIdentity({ token, selfId, stacked, menu, onInspect }: {
           <MachineText key="hint" type="supporting" color="secondary">{token.hint}…</MachineText>,
           scopeLabels(token),
           <>
-            <Trans ns="activity-tokens" i18nKey="createdBy" components={{
-              date: <DateText value={token.createdAt} />,
+            <Trans ns="activity-tokens" i18nKey={token.serviceAccountId ? "firstCreated" : "createdBy"} components={{
+              date: <DateText value={token.createdAt} withTime={Boolean(token.serviceAccountId)} />,
               person: <bdi>{token.createdBy.displayName.trim() || translate("unnamed")}</bdi>,
             }} />
             {isSelf && translate("self")}
           </>,
+          token.serviceAccountId && (token.lastRotatedAt
+            ? <Trans ns="activity-tokens" i18nKey="lastRotated" components={{
+              date: <DateText value={token.lastRotatedAt} withTime />,
+            }} />
+            : translate("neverRotated")),
         ]}
       />
       {stacked && <TokenState token={token} />}

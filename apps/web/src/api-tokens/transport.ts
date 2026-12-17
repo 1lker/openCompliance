@@ -106,6 +106,7 @@ export function isApiTokenRow(value: unknown): value is ApiTokenRow {
     && typeof value.hint === "string" && /^oct_[0-9a-f]{16}$/.test(value.hint)
     && typeof value.state === "string" && states.has(value.state)
     && isPerson(value.createdBy) && isTimestamp(value.createdAt) && isTimestamp(value.expiresAt)
+    && (value.lastRotatedAt == null || isTimestamp(value.lastRotatedAt))
     && (value.lastUsedAt === null || isTimestamp(value.lastUsedAt))
     && (value.revokedAt === null || isTimestamp(value.revokedAt))
     && (value.revokedBy === null || isPerson(value.revokedBy))
