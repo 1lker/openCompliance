@@ -103,6 +103,7 @@
     "system": "System"
   },
   "commitments": {
-    "title": "Security commitments"
+    "title": "Security commitments",
+    "other": "Other"
   }
 }

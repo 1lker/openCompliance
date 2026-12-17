@@ -103,6 +103,7 @@
     "system": "Sistem"
   },
   "commitments": {
-    "title": "Güvenlik taahhütleri"
+    "title": "Güvenlik taahhütleri",
+    "other": "Diğer"
   }
 }

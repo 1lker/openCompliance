@@ -103,6 +103,7 @@
     "system": "시스템"
   },
   "commitments": {
-    "title": "보안 약속"
+    "title": "보안 약속",
+    "other": "기타"
   }
 }

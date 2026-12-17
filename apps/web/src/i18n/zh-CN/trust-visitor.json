@@ -103,6 +103,7 @@
     "system": "跟随系统"
   },
   "commitments": {
-    "title": "安全承诺"
+    "title": "安全承诺",
+    "other": "其他"
   }
 }

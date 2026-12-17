@@ -103,6 +103,7 @@
     "system": "Systemowy"
   },
   "commitments": {
-    "title": "Zobowiązania dotyczące bezpieczeństwa"
+    "title": "Zobowiązania dotyczące bezpieczeństwa",
+    "other": "Pozostałe"
   }
 }

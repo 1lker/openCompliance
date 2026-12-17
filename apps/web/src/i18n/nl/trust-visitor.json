@@ -103,6 +103,7 @@
     "system": "Systeem"
   },
   "commitments": {
-    "title": "Beveiligingstoezeggingen"
+    "title": "Beveiligingstoezeggingen",
+    "other": "Overig"
   }
 }
