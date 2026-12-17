@@ -96,7 +96,8 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
   const [apiKey, setApiKey] = useState("");
   const cache = useQueryClient();
   const toast = useActionToast();
-  const changedEndpoint = baseUrl.trim().replace(/\/+$/, "") !== saved.baseUrl;
+  // The server saves a pasted full address without the path it adds to each call.
+  const changedEndpoint = baseUrl.trim().replace(/\/+$/, "").replace(/\/chat\/completions$/, "").replace(/\/+$/, "") !== saved.baseUrl;
   const dirty = enabled !== saved.enabled || changedEndpoint || model.trim() !== saved.model || !!apiKey;
 
   // Keep the key out of mutation variables, which the query cache retains.
