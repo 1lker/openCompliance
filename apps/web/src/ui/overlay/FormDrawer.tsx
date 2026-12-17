@@ -45,6 +45,20 @@ const noValidate: Record<string, unknown> = { noValidate: true, [UNSAVED_MANAGED
 
 const BACK_HELD_NOTE_ID = "form-drawer-back-held";
 
+/** The close request of each open form drawer, the topmost last. */
+const openDrawerCloseRequests: (() => void)[] = [];
+
+/**
+ * Asks the topmost open form drawer to close, as its `Cancel` does: with typed input it asks before discarding it.
+ * For a drawer whose address a screen keeps (the policy editor), when Back leaves that address. False when no form
+ * drawer is open.
+ */
+export function requestOpenFormDrawerClose(): boolean {
+  const request = openDrawerCloseRequests[openDrawerCloseRequests.length - 1];
+  request?.();
+  return request !== undefined;
+}
+
 /** The footer's slot above the reason and the buttons, which a screen inside the drawer fills with `FormDrawerFooterContent`. */
 const FooterSlot = createContext<HTMLElement | null>(null);
 
@@ -534,6 +548,16 @@ export function FormDrawer({
 
   const requestCloseRef = useRef(requestClose);
   requestCloseRef.current = requestClose;
+
+  useEffect(() => {
+    if (!effectiveOpen) return;
+    const request = () => requestCloseRef.current();
+    openDrawerCloseRequests.push(request);
+    return () => {
+      const index = openDrawerCloseRequests.indexOf(request);
+      if (index >= 0) openDrawerCloseRequests.splice(index, 1);
+    };
+  }, [effectiveOpen]);
 
   // Safety net if focus falls outside this modal FormDrawer (e.g. to document.body after a child
   // field swaps on open): Escape still requests close unless another active modal or popup is open.

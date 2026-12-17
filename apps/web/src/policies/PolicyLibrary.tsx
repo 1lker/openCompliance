@@ -60,7 +60,8 @@ import {
 } from "./policyHandoff";
 import PolicyPeek from "./PolicyPeek";
 import PolicyRegister, { PolicyFilterBar, type PolicyOwnerOption, type PolicySectionView } from "./PolicyRegister";
-import { NO_POLICY_FACETS, parsePoliciesRoute, policyListSearch, policyRecordSearch, type PolicyFacets, type PolicyListTab } from "./policyRoute";
+import { NO_POLICY_FACETS, parsePoliciesRoute, policyListSearch, policyRecordSearch, withNewPolicyEditor, type PolicyFacets, type PolicyListTab } from "./policyRoute";
+import { usePolicyEditorRoute } from "./usePolicyEditorRoute";
 import { policySections, policySection, useRemainingPolicyPages, wholeLibrary, type PolicySectionKey } from "./policySections";
 import { policyLinkKeys, useLinkQuery } from "./queries";
 import { shippedPlaceholders } from "./templatePlaceholders";
@@ -155,6 +156,28 @@ export default function PolicyLibrary({
   }, paging);
   const { records } = vm;
   const canManagePolicies = reachesSection(access, "managePolicies");
+  // The new policy editor has an address of its own (`/policies?new=policy`): Back closes it, a reload and a link open it.
+  const leftForNewPolicy = useRef(false);
+  const openNewPolicy = () => {
+    if (vm.canChoose && !vm.creating) onNavigateSearch(withNewPolicyEditor(search, true), { replace: false, settled: true });
+  };
+  usePolicyEditorRoute<"policy">({
+    wanted: route.kind === "list" && route.creating ? "policy" : undefined,
+    open: vm.creating ? "policy" : undefined,
+    ready: vm.canChoose && !vm.creating,
+    busy: vm.writing,
+    allowed: () => canManagePolicies,
+    start: vm.create,
+    cancel: vm.cancel,
+    navigate: (editor, unwind) => {
+      // A saved new policy opens its record in place of the editor's entry; there is nothing left here to drop.
+      if (leftForNewPolicy.current) return;
+      onNavigateSearch(
+        withNewPolicyEditor(search, editor !== undefined),
+        editor === undefined ? (unwind ? { back: true, settled: true } : { replace: true, settled: true }) : { replace: false, settled: true },
+      );
+    },
+  });
   /** The Required view is the policy manager's; anyone else sees every policy. */
   const tab: PolicyListTab = canManagePolicies ? routeTab : "all";
   const canBulkReassign = reachesSection(access, "reassignPolicyOwners");
@@ -610,7 +633,7 @@ export default function PolicyLibrary({
           ref={newButton}
           isDisabled={!vm.canChoose}
           aria-describedby={policiesLoadFailed ? actionsUnavailableId : undefined}
-          onClick={() => { setPeekId(null); vm.create(); }}
+          onClick={() => { setPeekId(null); openNewPolicy(); }}
         />
       )}
       <PageHeaderMenu
@@ -850,7 +873,8 @@ export default function PolicyLibrary({
                     receipt: { revision, message: t("policies.draftSaved", { value: formatInlineCount(revision.revision) }) },
                   });
                   rememberOpenedPolicy(sessionKey, revision.policyId, activeQuery);
-                  onNavigateSearch(policyRecordSearch(revision.policyId), { replace: false, settled: true });
+                  leftForNewPolicy.current = true;
+                  onNavigateSearch(policyRecordSearch(revision.policyId), { replace: true, settled: true });
                 });
               }}
             />
@@ -910,7 +934,7 @@ export default function PolicyLibrary({
       {tab === "required" ? (
         <RequiredPolicies state={requiredState} actionLabel={hasPolicies ? t("policies.linkPolicy") : t("policies.newPolicy")}
           canAct={vm.canChoose && records.page !== undefined && vm.hasPolicies !== undefined}
-          onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : vm.create())}
+          onAct={(row) => (hasPolicies ? setLinkStart({ controls: [{ id: row.controlId, title: row.controlTitle }] }) : openNewPolicy())}
           createdFromRow={createdFromRow}
           templateOf={canUseTemplates ? templateOf : () => undefined}
           onUseTemplate={(id, opener) => openTemplates(opener, id)}
