@@ -10,7 +10,7 @@ use super::format::{
     self, Field, IDENTIFIER_MAX, PackProblem, Place, ProblemCode, REQUIRED_POLICIES, Shape,
     ValidPack,
 };
-use crate::control_register::{policies::TITLE_MAX as POLICY_TITLE_MAX, starter_controls::library};
+use crate::{control_register::starter_controls::library, limits::TITLE_MAX as POLICY_TITLE_MAX};
 
 /// Why a framework lists a policy.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
@@ -259,7 +259,7 @@ fn startup_check(catalogue: &Catalogue) -> io::Result<()> {
 const ASSIGNED_IDENTIFIERS: [&str; 1] = ["uk-cyber-essentials"];
 
 /// Whether a shipped framework's identifiers were assigned by this project rather than its source.
-pub(crate) fn assigns_identifiers(framework: &str) -> bool {
+pub fn assigns_identifiers(framework: &str) -> bool {
     ASSIGNED_IDENTIFIERS.contains(&framework)
 }
 

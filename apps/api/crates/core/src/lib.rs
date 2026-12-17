@@ -20,6 +20,7 @@ pub mod notification_events;
 pub mod oidc_provider;
 pub mod oidc_store;
 pub mod outbound_mail;
+pub mod outcome;
 pub mod page_cursor;
 pub mod people;
 pub mod platform;

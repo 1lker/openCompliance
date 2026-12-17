@@ -47,13 +47,16 @@ jobs:
           cp Cargo.lock "$RUNNER_TEMP/fuzz/Cargo.lock"
       - name: Build the fuzz targets
         working-directory: ${{ runner.temp }}/fuzz
-        # cargo-fuzz builds every crate in one codegen unit by default, and so built aws-sdk-ec2 alone needs
-        # about 29 GB. Sixteen units bring it to about 10.6 GB; one compiler at a time keeps the build inside
-        # the runner's 16 GB (measured under a 14 GB cap). Slower to run, not to build: the parsers are what
-        # the fuzzer exercises, and the cost is in the SDK it never calls.
         env:
-          CARGO_BUILD_JOBS: "1"
+          CARGO_BUILD_JOBS: "4"
         run: cargo +"$NIGHTLY" fuzz build --fuzz-dir . --codegen-units 16
+      - name: Restore parser corpora and save new inputs after a successful run
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/fuzz/corpus
+          # Each cache is immutable. Start with the latest corpus and save under a fresh key.
+          key: parser-corpus-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: parser-corpus-v1-
       - name: Fuzz each target
         id: fuzz
         working-directory: ${{ runner.temp }}/fuzz
