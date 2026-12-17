@@ -69214,7 +69214,7 @@
             }
           },
           "400": {
-            "description": "Invalid training: a title, a material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown)",
+            "description": "Invalid training: a title, a lesson, file or valid material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown)",
             "content": {
               "application/json": {
                 "schema": {
@@ -113482,7 +113482,7 @@
               "string",
               "null"
             ],
-            "description": "An `https://` (or `http://`) address of the material; leave out for a file."
+            "description": "An `https://` (or `http://`) address of the material; leave out for files and inline text."
           },
           "memberId": {
             "type": "string"
@@ -190991,7 +190991,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/TrainingMaterialFile",
-                "description": "The uploaded material; null when the material is a link or a video address."
+                "description": "The uploaded material; null unless the material is a file."
               },
               {
                 "type": "null"
@@ -191006,7 +191006,7 @@
               "string",
               "null"
             ],
-            "description": "The material's address; null when the material is an uploaded file."
+            "description": "The material's address; null for files and inline text."
           },
           "renewalMonths": {
             "type": [
@@ -191370,11 +191370,12 @@
       },
       "TrainingMaterialKind": {
         "type": "string",
-        "description": "Where a training's material is.",
+        "description": "Where a training's material is. For text, description holds the required lesson.",
         "enum": [
           "link",
           "video",
-          "file"
+          "file",
+          "text"
         ]
       },
       "TrainingPersonStatus": {
