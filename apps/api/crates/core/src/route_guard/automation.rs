@@ -43,6 +43,7 @@ impl Call {
             | Scope::RecordChanges
             | Scope::AiAssistant
             | Scope::AiAssistantWrite
+            | Scope::RotateToken
             | Scope::Scim => return Err(errors::invalid()),
         };
         if !token.scopes.contains(&scope) {
@@ -56,7 +57,7 @@ impl Call {
         tx.commit().await.map_err(errors::database_unavailable)?;
         let method = if let Some(input) = &mut body {
             input["workspaceId"] = json!(token.workspace_id);
-            input["memberId"] = json!(token.created_by_member_id);
+            input["memberId"] = json!(token.actor_id);
             Method::POST
         } else {
             Method::GET

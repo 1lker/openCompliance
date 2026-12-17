@@ -64,8 +64,29 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 235] {
+fn writers() -> [Writer; 238] {
     [
+        Writer {
+            name: "api-tokens",
+            method: Method::POST,
+            path: "/api/api-tokens",
+            body: |_, _| json!({"serviceAccount":true,"name":"Sync","scopes":["read_status"],"requestId":"sync","expiresOn":"2027-01-01"}),
+            event: None,
+        },
+        Writer {
+            name: "service-accounts/1/grants/revoke",
+            method: Method::POST,
+            path: "/api/service-accounts/1/grants/revoke",
+            body: |_, _| json!({"kind":"rule","id":"test"}),
+            event: None,
+        },
+        Writer {
+            name: "service-accounts/1/revoke",
+            method: Method::POST,
+            path: "/api/service-accounts/1/revoke",
+            body: |_, _| json!({}),
+            event: None,
+        },
         Writer {
             name: "decline a visitor questionnaire",
             method: Method::POST,

@@ -935,6 +935,132 @@ async fn another_workspace_neither_sees_nor_revokes_a_token_and_each_token_reads
     assert!(events.iter().all(|event| event["apiTokenName"] == "Second"));
 
     scim::directory_access_requires_workspace_scope_and_an_active_admin().await;
+    service_lifecycle().await;
+}
+
+async fn service_lifecycle() {
+    let pool = database().await;
+    let app = app(&pool, None);
+    let workspace = access::random_token().unwrap();
+    let creator = sign_in(&pool, &app, &workspace, "creator").await;
+    let admin = sign_in(&pool, &app, &workspace, "admin").await;
+    let other = sign_in(&pool, &app, &access::random_token().unwrap(), "admin").await;
+    let expiry = register(&app, &admin).await.body["expiry"]["defaultExpiresOn"].clone();
+    let session = Credentials::Session(&creator);
+    let rotate = "/api/v1/service-account/tokens";
+    let mut body = json!({"name":"Build reports","requestId":"build","expiresOn":expiry,"serviceAccount":true});
+    for (service, scope, status) in [
+        (true, "ai_assistant", 400),
+        (true, "ai_assistant_write", 400),
+        (true, "scim", 400),
+        (false, "rotate_token", 400),
+        (true, "record_changes", 403),
+        (true, "create_evidence", 403),
+    ] {
+        body["serviceAccount"] = json!(service);
+        body["scopes"] = json!([scope]);
+        assert_eq!(
+            send(&app, Method::POST, TOKENS, session, Some(body.clone()))
+                .await
+                .status
+                .as_u16(),
+            status
+        );
+    }
+    body["scopes"] = json!(["read_status", "rotate_token"]);
+    let created = send(&app, Method::POST, TOKENS, session, Some(body)).await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.error());
+    let account = created.body["token"]["serviceAccountId"].as_str().unwrap();
+    let value = created.body["value"].as_str().unwrap();
+    let bearer = Credentials::Token(value);
+    assert!(!stored(&pool, &workspace, secret(value)).await);
+    assert_eq!(
+        send(&app, Method::GET, TOKENS, bearer, None).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    for suffix in ["revoke", "grants/revoke"] {
+        let mut answers = vec![];
+        for id in [account, "9007199254740991"] {
+            let r = send(
+                &app,
+                Method::POST,
+                &format!("/api/service-accounts/{id}/{suffix}"),
+                Credentials::Session(&other),
+                Some(json!({"kind":"rule","id":"other"})),
+            )
+            .await;
+            assert_eq!(r.status, StatusCode::NOT_FOUND);
+            answers.push(r.text);
+        }
+        assert_eq!(answers[0], answers[1]);
+    }
+    sqlx::query("DELETE FROM workspace_members WHERE workspace_id=$1 AND member_id='creator'")
+        .bind(&workspace)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        send(&app, Method::GET, STATUS, bearer, None).await.status,
+        StatusCode::OK
+    );
+    let replacement = json!({"expiresOn":expiry});
+    assert_eq!(
+        send(
+            &app,
+            Method::POST,
+            rotate,
+            bearer,
+            Some(json!({"expiresOn":expiry,"scopes":["scim"]}))
+        )
+        .await
+        .status,
+        StatusCode::BAD_REQUEST
+    );
+    let (one, two) = tokio::join!(
+        send(
+            &app,
+            Method::POST,
+            rotate,
+            bearer,
+            Some(replacement.clone())
+        ),
+        send(&app, Method::POST, rotate, bearer, Some(replacement))
+    );
+    let (winner, loser) = if one.status == StatusCode::OK {
+        (one, two)
+    } else {
+        (two, one)
+    };
+    assert_eq!(winner.status, StatusCode::OK, "{}", winner.error());
+    assert_eq!(loser.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        send(&app, Method::GET, STATUS, bearer, None).await.error(),
+        "api_token_revoked"
+    );
+    let next = Credentials::Token(winner.body["value"].as_str().unwrap());
+    assert_eq!(
+        send(&app, Method::GET, STATUS, next, None).await.status,
+        StatusCode::OK
+    );
+    let listed = register(&app, &admin).await;
+    assert_eq!(listed.body["tokens"].as_array().unwrap().len(), 1);
+    assert_eq!(listed.body["tokens"][0]["createdBy"]["id"], "creator");
+    assert_eq!(listed.body["tokens"][0]["serviceAccountId"], account);
+    let revoked = send(
+        &app,
+        Method::POST,
+        &format!("/api/service-accounts/{account}/revoke"),
+        Credentials::Session(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(revoked.status, StatusCode::OK);
+    assert_eq!(
+        send(&app, Method::GET, STATUS, next, None).await.error(),
+        "api_token_revoked"
+    );
+    let (_, events) = token_events(&app, &admin).await;
+    assert!(events.contains("service_token_rotated") && events.contains("Build reports"));
 }
 
 #[tokio::test]

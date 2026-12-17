@@ -755,7 +755,7 @@ fn select_prefix() -> String {
                 COALESCE(tc_doc.public_title, document.title) AS document_title,
                 statement.title AS statement_title,
                 resolved.github_repository_name,
-                api_token.name AS api_token_name, a.api_token_refusal, a.ai_assistant_tool,
+                api_token.name || COALESCE(' · ' || a.service_grant, '') AS api_token_name, a.api_token_refusal, a.ai_assistant_tool,
                 a.test_rule_id, a.test_setting, a.test_setting_before, a.test_setting_after,
                 a.custom_rule_id, custom_rule.title AS custom_rule_title,
                 due_change.from_due_on AS previous_due_on, due_change.to_due_on AS due_on,

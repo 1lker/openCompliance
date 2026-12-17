@@ -919,7 +919,7 @@ pub async fn push(
          FOR SHARE OF rule",
     )
     .bind(&token.workspace_id)
-    .bind(token.id)
+    .bind(token.service_account_id.unwrap_or(token.id))
     .bind(&rule_id)
     .fetch_optional(&mut *tx)
     .await
@@ -1065,7 +1065,7 @@ pub async fn push(
              VALUES ($1, $2, 'api_token_result_pushed', $3, $4, $5)",
         )
         .bind(&token.workspace_id)
-        .bind(&token.created_by_member_id)
+        .bind(&token.actor_id)
         .bind(token.id)
         .bind(&rule_id)
         .bind(&check_id)

@@ -78,10 +78,12 @@ pub enum Scope {
     #[serde(skip)]
     AiAssistantWrite,
     Scim,
+    /// Replace only this service account’s credential.
+    RotateToken,
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 11] = [
+pub const SCOPES: [Scope; 12] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
@@ -93,6 +95,7 @@ pub const SCOPES: [Scope; 11] = [
     Scope::AiAssistant,
     Scope::AiAssistantWrite,
     Scope::Scim,
+    Scope::RotateToken,
 ];
 
 impl Scope {
@@ -104,7 +107,7 @@ impl Scope {
             Self::RecordChanges | Self::ExportAuditHandoff => {
                 route_guard::MANAGE_PROGRAM.admits(member)
             }
-            Self::ReadRecords | Self::RunConnectorCheck | Self::Scim => {
+            Self::ReadRecords | Self::RunConnectorCheck | Self::Scim | Self::RotateToken => {
                 route_guard::ADMINISTER.admits(member)
             }
             Self::ReadStatus | Self::PushResults | Self::UploadEvidence => true,
@@ -115,6 +118,7 @@ impl Scope {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Scim => "scim",
+            Self::RotateToken => "rotate_token",
             Self::ReadStatus => "read_status",
             Self::PushResults => "push_results",
             Self::UploadEvidence => "upload_evidence",
@@ -389,8 +393,9 @@ pub struct ApiToken {
     pub workspace_id: String,
     pub id: i64,
     pub name: String,
-    /// The administrator who created the token, who answers for what it does.
-    pub created_by_member_id: String,
+    pub service_account_id: Option<i64>,
+    /// The acting principal, distinct from the administrator recorded on a service account.
+    pub actor_id: String,
     /// The creator's current membership and presets, read alongside the token.
     pub creator: Member,
     pub scopes: Vec<Scope>,
@@ -404,6 +409,7 @@ struct Stored {
     id: i64,
     name: String,
     created_by_member_id: String,
+    service_account_id: Option<i64>,
     scopes: Vec<String>,
     secret_digest: Vec<u8>,
     revoked: bool,
@@ -435,7 +441,8 @@ impl Stored {
             workspace_id: self.workspace_id,
             id: self.id,
             name: self.name,
-            created_by_member_id: self.created_by_member_id,
+            service_account_id: self.service_account_id,
+            actor_id: creator.member_id.clone(),
             creator,
             allows_record_changes: self.allows_record_changes,
         }
@@ -483,7 +490,7 @@ async fn found(
     presented: &Presented<'_>,
     lock: bool,
 ) -> Result<(Stored, Member), AppError> {
-    let read_token = "SELECT workspace_id, id, name, created_by_member_id, scopes, secret_digest,
+    let read_token = "SELECT workspace_id, id, name, created_by_member_id, service_account_id, scopes, secret_digest,
                              allows_record_changes,
                              revoked_at IS NOT NULL AS revoked, expires_at <= statement_timestamp() AS expired,
                              COALESCE(secret_expires_at <= statement_timestamp(), false) AS secret_lapsed
@@ -513,6 +520,50 @@ async fn found(
             return Err(invalid_token());
         }
     };
+    if let Some(account) = stored.service_account_id {
+        // Rotation and administrative changes take the workspace lock first.
+        if lock
+            && ADMISSION
+                .try_with(|a| a.scope == Scope::RotateToken)
+                .unwrap_or(false)
+        {
+            crate::access::lock_workspace(connection, &stored.workspace_id)
+                .await
+                .map_err(token_unavailable)?;
+        }
+        let stored = if lock {
+            sqlx::query_as::<_, Stored>(sqlx::AssertSqlSafe(format!("{read_token} FOR SHARE")))
+                .bind(presented.public_id)
+                .fetch_optional(&mut *connection)
+                .await
+                .map_err(token_unavailable)?
+                .filter(|current| {
+                    current.id == stored.id
+                        && current.service_account_id == Some(account)
+                        && current.proves(presented)
+                })
+                .ok_or_else(invalid_token)?
+        } else {
+            stored
+        };
+        if stored.allows_record_changes
+            || stored.scopes.iter().any(|s| {
+                matches!(
+                    Scope::parse(s),
+                    None | Some(Scope::AiAssistant | Scope::AiAssistantWrite | Scope::Scim)
+                )
+            })
+        {
+            return Err(invalid_token());
+        }
+        let actor = sqlx::query_as::<_, Member>(
+            "SELECT workspace_id, 'service:' || id AS member_id, 'operator'::workspace_role AS role,
+                    ARRAY[]::member_preset[] AS presets, NULL::text AS custom_role_name,
+                    capabilities AS custom_grants, name AS display_name
+             FROM service_accounts WHERE workspace_id=$1 AND id=$2")
+            .bind(&stored.workspace_id).bind(account).fetch_one(connection).await.map_err(token_unavailable)?;
+        return Ok((stored, actor));
+    }
     if lock && stored.scopes.iter().any(|s| s == Scope::Scim.as_str()) {
         // Membership administration takes the workspace lock before the creator row.
         crate::access::lock_workspace(connection, &stored.workspace_id)
@@ -561,7 +612,7 @@ async fn found(
         .iter()
         .filter_map(|scope| Scope::parse(scope))
         .collect();
-    if !creator_holds_rights(&creator, &scopes) {
+    if scopes.contains(&Scope::RotateToken) || !creator_holds_rights(&creator, &scopes) {
         tracing::warn!(
             workspace = %stored.workspace_id,
             token = stored.id,
@@ -690,7 +741,7 @@ async fn record_refusal(connection: &mut PgConnection, token: &ApiToken, lapse: 
          VALUES ($1, $2, 'api_token_refused', $3, $4)",
     )
     .bind(&token.workspace_id)
-    .bind(&token.created_by_member_id)
+    .bind(&token.actor_id)
     .bind(token.id)
     .bind(lapse.recorded())
     .execute(connection)
@@ -729,6 +780,12 @@ pub(crate) async fn admit(
             record_refusal(&mut connection, &token, lapse).await;
         }
         return Err(lapse.refusal());
+    }
+    if token.service_account_id.is_some() && counted.requests == limit.saturating_add(1) {
+        // Bound Activity amplification to one rate-limit event per window.
+        event(&mut connection, &token, "service_token_limited")
+            .await
+            .map_err(token_unavailable)?;
     }
     if !within_limit {
         return Err(token_rate_limited(counted.retry_after));
@@ -801,7 +858,7 @@ pub async fn event(
          VALUES ($1, $2, $3, $4)",
     )
     .bind(&token.workspace_id)
-    .bind(&token.created_by_member_id)
+    .bind(&token.actor_id)
     .bind(kind)
     .bind(token.id)
     .execute(connection)
@@ -851,6 +908,7 @@ mod tests {
             id: 1,
             name: "n".to_owned(),
             created_by_member_id: "m".to_owned(),
+            service_account_id: None,
             scopes: vec!["read_status".to_owned()],
             secret_digest: digest,
             revoked: false,

@@ -346,7 +346,7 @@ async fn scoped_control(
     };
     sqlx::query_scalar::<_, i64>(statement)
         .bind(&token.workspace_id)
-        .bind(token.id)
+        .bind(token.service_account_id.unwrap_or(token.id))
         .bind(id)
         .fetch_optional(connection)
         .await
@@ -428,7 +428,9 @@ async fn admitted(
     if lock_control {
         require_control(&mut tx, &token.creator, control, true).await?;
     }
-    if !creator_may_upload_to_target(&mut tx, &token.creator, target, control).await? {
+    if token.service_account_id.is_none()
+        && !creator_may_upload_to_target(&mut tx, &token.creator, target, control).await?
+    {
         return Err(api_tokens::invalid_token());
     }
     Ok((tx, token, control))
@@ -625,7 +627,7 @@ async fn upload(
         .fetch_one(&mut *tx)
         .await
         .map_err(database_unavailable)?,
-        None => token.created_by_member_id.clone(),
+        None => token.actor_id.clone(),
     };
     let request_digest = Sha256::digest(
         serde_json::to_vec(&(

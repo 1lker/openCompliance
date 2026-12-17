@@ -218,10 +218,9 @@ pub async fn record(
         };
 
     let implemented_at = input.outcome.map(|_| now);
-    let implemented_by = input.outcome.map(|_| token.created_by_member_id.as_str());
+    let implemented_by = input.outcome.map(|_| token.actor_id.as_str());
     let submitted_at = (input.outcome.is_none() && input.submit).then_some(now);
-    let submitted_by =
-        (input.outcome.is_none() && input.submit).then_some(token.created_by_member_id.as_str());
+    let submitted_by = (input.outcome.is_none() && input.submit).then_some(token.actor_id.as_str());
 
     let change_id = sqlx::query_scalar::<_, i64>(
         "INSERT INTO change_records (
@@ -252,7 +251,7 @@ pub async fn record(
     .bind(fields.change_type)
     .bind(state)
     .bind(without_approval)
-    .bind(&token.created_by_member_id)
+    .bind(&token.actor_id)
     .bind(fields.planned_at)
     .bind(recorded_actual_at)
     .bind(&fields.risk_impact_note)
@@ -299,7 +298,7 @@ pub async fn record(
                 &token.workspace_id,
                 id,
                 ChangeHistoryAction::ApiRecorded,
-                &token.created_by_member_id,
+                &token.actor_id,
                 None,
                 state,
                 Some(&format!("Recorded through API token {}", token.name)),
@@ -307,13 +306,8 @@ pub async fn record(
                 None,
             )
             .await?;
-            record_api_token_activity(
-                &mut tx,
-                &token.workspace_id,
-                &token.created_by_member_id,
-                token.id,
-            )
-            .await?;
+            record_api_token_activity(&mut tx, &token.workspace_id, &token.actor_id, token.id)
+                .await?;
             (StatusCode::CREATED, id)
         }
         None => {

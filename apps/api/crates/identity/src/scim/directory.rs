@@ -184,7 +184,7 @@ pub(super) async fn write(
             .await?;
         return Ok((id, verb));
     }
-    let actor = &token.created_by_member_id;
+    let actor = &token.actor_id;
     let active = match data.get("active") {
         None => old["active"].as_bool().unwrap_or(true),
         Some(Value::Bool(v)) => *v,

@@ -153,6 +153,21 @@ pub fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/service-accounts/{account_id}/revoke",
+            route_guard::post(Members(ADMINISTER), api_tokens::service::revoke_account)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/service-accounts/{account_id}/grants/revoke",
+            route_guard::post(Members(ADMINISTER), api_tokens::service::revoke_grant)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/v1/service-account/tokens",
+            route_guard::post(Token(Scope::RotateToken), api_tokens::service::rotate)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/api-tokens",
             route_guard::get(Members(ADMINISTER), api_tokens::list)
                 .post(Members(ADMINISTER), api_tokens::create)
