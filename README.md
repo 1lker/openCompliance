@@ -68,7 +68,7 @@ Nothing for the software. Open Compliance is Apache 2.0, with no paid edition, n
 | Software | A yearly subscription, usually quoted by sales. Vanta's AWS Marketplace listing starts at $14,000 for 12 months, and the median Vanta contract reported by Vendr is $21,000 a year ([figures collected by soc2auditors.org](https://soc2auditors.org/insights/vanta-pricing/), checked 17 December 2026). | $0 |
 | Where it runs | The vendor's cloud | Your own server: a small VM is enough, and the Oracle Cloud Always Free tier costs $0 |
 | Your evidence and credentials | Held by the vendor | Stay with you |
-| Single sign-on, SCIM, API, Trust Center | Often tied to a higher plan | Included |
+| Single sign-on, SCIM, API, Trust Center | Depends on the plan | Included |
 | The audit itself | Paid to an independent auditor | Paid to an independent auditor |
 
 Open Compliance prepares you for the audit; it does not replace the auditor, and the audit opinion is theirs. What it replaces is the subscription. Side-by-side comparisons: [Vanta](https://secoa.ai/vanta-alternative), [Drata](https://secoa.ai/drata-alternative), [Secureframe](https://secoa.ai/secureframe-alternative).
@@ -162,7 +162,7 @@ Open [http://127.0.0.1:3000](http://127.0.0.1:3000). The first start prints a on
 docker compose logs app | grep -A1 "no administrator yet"
 ```
 
-Want to look around first? Open the [live demo](https://compliance.secoa.ai): a read-only workspace with fictional records where you pick a role and click through every page. Or start the demo workspace with synthetic data on port 3001:
+Want to look around first? Open the [live demo](https://compliance.secoa.ai): a read-only workspace with fictional records where you pick a role and click through every page. Or start the demo workspace with synthetic data on port 3001, with the same password variable set:
 
 ```sh
 OPEN_COMPLIANCE_PORT=3001 docker compose -f compose.yaml -f compose.image.yaml -f compose.demo.yaml up -d
