@@ -191,6 +191,8 @@
     "audit_population_sample_drawn": "Audit samples drawn",
     "audit_processing_export_read": "Processing register export viewed",
     "audit_processing_export_removed": "Processing register export removed from an audit engagement",
+    "audit_privacy_assessment_selected": "Privacy assessment version shared with an audit engagement",
+    "audit_privacy_assessment_withdrawn": "Privacy assessment version withdrawn from an audit engagement",
     "audit_processing_export_selected": "Processing register export shared with an audit engagement",
     "audit_record_access_denied": "Audit record access refused",
     "audit_record_withdrawn": "Shared audit record withdrawn",

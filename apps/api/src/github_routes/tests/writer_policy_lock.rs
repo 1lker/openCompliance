@@ -64,7 +64,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 245] {
+fn writers() -> [Writer; 247] {
     [
         Writer {
             name: "workspace/frame-origins",
@@ -1463,6 +1463,20 @@ fn writers() -> [Writer; 245] {
             method: Method::POST,
             path: "/api/migrations/uploads",
             body: |_, _| json!({"sourcePlatform": "ciso_assistant", "fileName": "lock.tar.gz"}),
+            event: None,
+        },
+        Writer {
+            name: "save an assessment",
+            method: Method::POST,
+            path: "/api/privacy-assessments",
+            body: |_, _| json!({}),
+            event: None,
+        },
+        Writer {
+            name: "select an assessment",
+            method: Method::PUT,
+            path: "/api/privacy-assessments/selection",
+            body: |_, _| json!({}),
             event: None,
         },
         Writer {

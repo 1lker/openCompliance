@@ -191,6 +191,8 @@
     "audit_population_sample_drawn": "Denetim örnekleri seçildi",
     "audit_processing_export_read": "Dışa aktarılan veri işleme sicili görüntülendi",
     "audit_processing_export_removed": "Dışa aktarılan veri işleme sicili denetimden çıkarıldı",
+    "audit_privacy_assessment_selected": "Gizlilik değerlendirmesinin bir sürümü denetim ekibiyle paylaşıldı",
+    "audit_privacy_assessment_withdrawn": "Denetim ekibinin gizlilik değerlendirmesi sürümüne erişimi kaldırıldı",
     "audit_processing_export_selected": "Dışa aktarılan veri işleme sicili denetimle paylaşıldı",
     "audit_record_access_denied": "Denetim kaydına erişim reddedildi",
     "audit_record_withdrawn": "Paylaşılan denetim kaydı geri çekildi",
