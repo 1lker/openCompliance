@@ -1914,7 +1914,6 @@
     "accountableHint": "App-rollen bepalen wat leden mogen doen. Een verantwoordelijkheid bepaalt wie voor een deel van het programma instaat. Nieuwe basismaatregelen in dat gebied gaan naar die persoon.",
     "title": "Programmaverantwoordelijkheden",
     "history": "Geschiedenis",
-    "historyHint": "Alle wijzigingen van verantwoordelijke, naam of beschrijving, nieuwste eerst.",
     "historyTable": "Geschiedenis van de verantwoordelijkheid",
     "historyEmptyHint": "Wijs hierboven een verantwoordelijke aan. Elke wijziging wordt hier met datum bewaard voor je auditor.",
     "historyEmpty": "Nog geen wijzigingen",

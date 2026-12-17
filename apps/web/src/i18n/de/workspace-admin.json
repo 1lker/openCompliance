@@ -1914,7 +1914,6 @@
     "accountableHint": "App-Rollen legen fest, was Mitglieder tun dürfen. Die Zuständigkeit bestimmt, wer einen Programmbereich verantwortet und neue erste Maßnahmen in diesem Bereich erhält.",
     "title": "Zuständigkeiten im Programm",
     "history": "Verlauf",
-    "historyHint": "Alle Änderungen an zuständiger Person, Name oder Beschreibung, neueste zuerst.",
     "historyTable": "Verlauf der Zuständigkeiten",
     "historyEmptyHint": "Benennen Sie oben eine zuständige Person. Jede Änderung wird hier mit Datum für Ihren Auditor festgehalten.",
     "historyEmpty": "Noch keine Änderungen",

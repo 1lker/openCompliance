@@ -23,7 +23,7 @@ import { useIsNarrow } from "./breakpoints";
 import { Actions } from "./layout/Actions";
 import { Mark } from "./marks/Mark";
 import type { MarkRef } from "./marks/manifest";
-import { arrangeActions, type ActionNode } from "./pageHeaderActions";
+import { arrangeActions, foldIntoMenu, type ActionNode } from "./pageHeaderActions";
 import "./ui.css";
 
 export { PageHeaderMenu } from "./pageHeaderActions";
@@ -264,6 +264,10 @@ export function useResolvedPageHeadingId(labelledBy?: string): string | undefine
 /** Draws a view's actions in the action area of its page header, wherever the screen renders it. */
 export function PageHeaderActions({ children }: { children: ReactNode }) {
   const areas = useContext(HeaderAreasContext);
-  if (!areas) return <>{children}</>;
-  return areas.actions ? createPortal(children, areas.actions) : null;
+  const narrow = useIsNarrow();
+  const menuTrigger = useRef<HTMLButtonElement | null>(null);
+  // Under 640 px the buttons join the "..." they sit beside, as the header's own actions do (`arrangeActions`).
+  const shown = narrow ? foldIntoMenu(children, menuTrigger) : children;
+  if (!areas) return <>{shown}</>;
+  return areas.actions ? createPortal(shown, areas.actions) : null;
 }

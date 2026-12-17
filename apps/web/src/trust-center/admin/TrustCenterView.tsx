@@ -14,7 +14,7 @@ import { BreakAtSeparators } from "../../ui/BreakAtSeparators";
 import { CopyInline, Identifier } from "../../ui/Identifier";
 import { DateText } from "../../ui/DateText";
 import { TrustStatus } from "../TrustStatus";
-import { AccentSwatch, Actions, DividerRows, Facts, FaviconPreview, InlineRow, ItemLines, Page, PageFailure, ProseMeasure, ListRow, Rows } from "../../ui/layout";
+import { AccentSwatch, Actions, DividerRows, Facts, FaviconPreview, InlineRow, ItemLines, Page, PageFailure, ProseMeasure, ListRow, Rows, TextLink } from "../../ui/layout";
 import { useRecentlySavedRow } from "../../ui/motion/useRecentlySavedRow";
 import { ConfirmDialog, ReasonDialog } from "../../ui/overlay/Dialogs";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
@@ -55,7 +55,7 @@ import PublishNewerVersionDialog from "./PublishNewerVersionDialog";
 import PublishedDocumentPeek, { TRUST_CENTER_PEEK_ID } from "./PublishedDocumentPeek";
 import PublishedDocumentsSection from "./PublishedDocumentsSection";
 import { AreaNav } from "../../ui/layout";
-import { ToggleCard } from "../../ui/layout/SettingRow";
+import { SettingRow, ToggleRow, ToggleRows } from "../../ui/layout/SettingRow";
 import UpdatesPage from "./UpdatesPage";
 import { parseTrustCenterSearch, sections, trustCenterHref, trustCenterSearch } from "./route";
 import SubprocessorsSection from "./SubprocessorsSection";
@@ -681,22 +681,6 @@ export default function TrustCenterView({
         />
       ) : undefined}
       notice={notice}
-      facts={route.section === "overview" && overview.settings.publicVisible && (
-        <Facts placement="page">
-          <MetadataListItem label={tc("page.title")}>
-            <CopyInline
-              value={fullPublicUrl}
-              label={tc("page.link")}
-              announce={tc("feedback.copied")}
-              onCopyFailed={() => toast.failed(tc("feedback.failed"))}
-            >
-              <Link href={fullPublicUrl} target="_blank" rel="noopener noreferrer">
-                <BreakAtSeparators value={fullPublicUrl} />
-              </Link>
-            </CopyInline>
-          </MetadataListItem>
-        </Facts>
-      )}
       overlays={(
         <>
           <PublishDocumentDrawer
@@ -1026,41 +1010,60 @@ export default function TrustCenterView({
           />
 
           <Region title={tc("visibility.title")}>
-            <ToggleCard
-              title={tc("visibility.public")}
-              description={tc("visibility.hidden")}
-              checked={overview.settings.publicVisible}
-              disabled={vm.isUpdatingSettings}
-              onChange={(next) => void changePublication("publicVisible", next)}
-            />
-            <ToggleCard
-              title={tc("visibility.index")}
-              description={tc("visibility.indexHint")}
-              checked={overview.settings.indexingEnabled}
-              disabled={vm.isUpdatingSettings}
-              onChange={(next) => void changePublication("indexingEnabled", next)}
-            />
-            <ToggleCard
-              title={tc("visibility.frameworks")}
-              description={tc("visibility.frameworksHint")}
-              checked={overview.settings.frameworksEnabled}
-              disabled={vm.isUpdatingSettings}
-              onChange={(next) => void handleFrameworks(next)}
-            />
-            <ToggleCard
-              title={t("privacyRequests")}
-              description={canManageIntake ? t("privacyDescription") : t("privacyAdminOnly")}
-              checked={overview.settings.privacyRequestsEnabled}
-              disabled={!canManageIntake || vm.isUpdatingSettings}
-              onChange={(next) => void changePublication("privacyRequestsEnabled", next)}
-            />
-            <ToggleCard
-              title={t("uploads")}
-              description={canManageIntake ? t("uploadsHint") : t("uploadsAdmin")}
-              checked={overview.settings.questionnaireUploadsEnabled}
-              disabled={!canManageIntake || vm.isUpdatingSettings}
-              onChange={(next) => void changePublication("questionnaireUploadsEnabled", next)}
-            />
+            <ToggleRows aria-label={tc("visibility.title")}>
+              <ToggleRow
+                title={tc("visibility.public")}
+                description={tc("visibility.hidden")}
+                checked={overview.settings.publicVisible}
+                disabled={vm.isUpdatingSettings}
+                onChange={(next) => void changePublication("publicVisible", next)}
+              />
+              {overview.settings.publicVisible && (
+                <SettingRow
+                  label={tc("page.title")}
+                  value={(
+                    <CopyInline
+                      value={fullPublicUrl}
+                      label={tc("page.link")}
+                      announce={tc("feedback.copied")}
+                      onCopyFailed={() => toast.failed(tc("feedback.failed"))}
+                    >
+                      <TextLink href={fullPublicUrl} target="_blank" rel="noopener noreferrer">
+                        <BreakAtSeparators value={fullPublicUrl} />
+                      </TextLink>
+                    </CopyInline>
+                  )}
+                />
+              )}
+              <ToggleRow
+                title={tc("visibility.index")}
+                description={tc("visibility.indexHint")}
+                checked={overview.settings.indexingEnabled}
+                disabled={vm.isUpdatingSettings}
+                onChange={(next) => void changePublication("indexingEnabled", next)}
+              />
+              <ToggleRow
+                title={tc("visibility.frameworks")}
+                description={tc("visibility.frameworksHint")}
+                checked={overview.settings.frameworksEnabled}
+                disabled={vm.isUpdatingSettings}
+                onChange={(next) => void handleFrameworks(next)}
+              />
+              <ToggleRow
+                title={t("privacyRequests")}
+                description={canManageIntake ? t("privacyDescription") : t("privacyAdminOnly")}
+                checked={overview.settings.privacyRequestsEnabled}
+                disabled={!canManageIntake || vm.isUpdatingSettings}
+                onChange={(next) => void changePublication("privacyRequestsEnabled", next)}
+              />
+              <ToggleRow
+                title={t("uploads")}
+                description={canManageIntake ? t("uploadsHint") : t("uploadsAdmin")}
+                checked={overview.settings.questionnaireUploadsEnabled}
+                disabled={!canManageIntake || vm.isUpdatingSettings}
+                onChange={(next) => void changePublication("questionnaireUploadsEnabled", next)}
+              />
+            </ToggleRows>
           </Region>
 
           <FrameworksSection

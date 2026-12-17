@@ -1966,7 +1966,6 @@
     "accountableHint": "Los roles de la aplicación determinan qué pueden hacer los miembros. Una responsabilidad indica quién responde por un área del programa. Los nuevos controles iniciales de esa área se asignan al titular.",
     "title": "Responsabilidades del programa",
     "history": "Historial",
-    "historyHint": "Todos los cambios de titular, nombre o descripción, del más reciente al más antiguo.",
     "historyTable": "Historial de responsabilidades",
     "historyEmptyHint": "Designe un titular arriba. Cada cambio se conserva aquí con su fecha para el auditor.",
     "historyEmpty": "Aún no hay cambios",

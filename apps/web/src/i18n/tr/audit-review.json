@@ -596,7 +596,6 @@
   "governanceReviewCadences": "Yönetişim süreçlerinin gözden geçirme sıklıkları",
   "managementReviewCadence": "Yönetimin gözden geçirme sıklığı",
   "nextManagementReview": "Yönetimin sonraki gözden geçirmesi",
-  "noReviewCadence": "Gözden geçirme sıklığı belirlenmedi",
   "internalAuditCadence": "İç denetim sıklığı",
   "nextInternalAudit": "Sonraki iç denetim",
   "moreManagementReviewActions": "Yönetimin gözden geçirmesi için diğer işlemler",
