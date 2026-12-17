@@ -196,11 +196,20 @@ pub async fn list(
     let owners = if record.is_some() {
         vec![]
     } else {
-        sqlx::query_scalar::<_,sqlx::types::Json<PersonRef>>(concat!(
+        sqlx::query_scalar::<_, sqlx::types::Json<PersonRef>>(concat!(
             visible_revisions!(), " SELECT (",person_sql!("r.workspace_id","r.owner_member_id"),") - 'active'
              FROM (SELECT DISTINCT workspace_id,owner_member_id FROM latest) r ORDER BY owner_member_id"
-        )).bind(&member.workspace_id).bind(query.kind).bind(record).bind(member.reviewer_scope()).bind(query.engagement.as_deref())
-        .fetch_all(&mut *tx).await.map_err(database_unavailable)?.into_iter().map(|owner|owner.0).collect()
+        ))
+    .bind(&member.workspace_id)
+    .bind(query.kind)
+    .bind(record)
+    .bind(member.reviewer_scope())
+    .bind(query.engagement.as_deref())
+
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(database_unavailable)?
+    .into_iter().map(|owner|owner.0).collect()
     };
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(GovernancePage {
@@ -510,7 +519,7 @@ async fn load(
 ) -> Result<Vec<GovernanceRevision>, AppError> {
     // Restrict revisions before taking the latest or searching. A newer private revision must
     // never change a reviewer's search results. Mirrors audit_engagement::team_open.
-    let mut rows=sqlx::query_as::<_,GovernanceRevision>(concat!(
+    let mut rows = sqlx::query_as::<_, GovernanceRevision>(concat!(
         visible_revisions!(),
         "SELECT r.record_id::text AS id,r.revision,r.kind,r.title,r.source,r.requirement,r.details,
           r.provider,r.purpose,r.risk_category,r.data_used,r.links,r.related,r.recorded_at,
@@ -526,9 +535,23 @@ async fn load(
           AND ($9::text IS NULL OR ($9='overdue' AND due_on<today) OR ($9='upcoming' AND due_on BETWEEN today AND today+30)
             OR ($9='unscheduled' AND due_on IS NULL AND details->>'status' IS DISTINCT FROM 'retired'))
         ORDER BY record_id DESC LIMIT $10 OFFSET $11"
-    )).bind(workspace).bind(filter.kind).bind(filter.record).bind(reviewer).bind(filter.engagement)
-      .bind(filter.search).bind(filter.owner).bind(filter.status).bind(filter.due).bind(filter.limit).bind(filter.offset)
-      .fetch_all(db).await.map_err(database_unavailable)?;
+    ))
+    .bind(workspace)
+    .bind(filter.kind)
+    .bind(filter.record)
+    .bind(reviewer)
+    .bind(filter.engagement)
+
+    .bind(filter.search)
+    .bind(filter.owner)
+    .bind(filter.status)
+    .bind(filter.due)
+    .bind(filter.limit)
+    .bind(filter.offset)
+
+    .fetch_all(db)
+    .await
+    .map_err(database_unavailable)?;
     if reviewer.is_some() || filter.engagement.is_some() {
         for row in &mut rows {
             row.links.clear();

@@ -1,5 +1,5 @@
 use super::*;
-use chrono::NaiveDate;
+use chrono::{Datelike, NaiveDate};
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -62,10 +62,10 @@ impl GovernanceDetails {
             })
             || self
                 .next_review
-                .is_some_and(|date| self.status == "retired" || date.to_string().len() != 10)
+                .is_some_and(|date| self.status == "retired" || !(1..=9999).contains(&date.year()))
             || self
                 .last_reviewed
-                .is_some_and(|date| date.to_string().len() != 10)
+                .is_some_and(|date| !(1..=9999).contains(&date.year()))
         {
             return Err(invalid());
         }
@@ -161,12 +161,30 @@ impl Target {
             .collect::<Result<Vec<_>, _>>()?;
         ids.sort_unstable();
         ids.dedup();
-        let sql=match self{
-            Self::Control=>format!("SELECT c.id::text AS id, c.definition->>'title' AS title FROM ({}) c WHERE c.id=ANY($2) ORDER BY c.id",current_control_definitions_including_retired()),
-            Self::Risk=>"SELECT DISTINCT ON (risk_id) risk_id::text AS id,title FROM program_risk_snapshots WHERE workspace_id=$1 AND risk_id=ANY($2) ORDER BY risk_id,revision DESC".to_owned(),
-            Self::Policy=>"SELECT DISTINCT ON (policy_id) policy_id::text AS id,title FROM program_policy_revisions WHERE workspace_id=$1 AND policy_id=ANY($2) ORDER BY policy_id,revision DESC".to_owned(),
-            Self::Vendor=>"SELECT DISTINCT ON (vendor_id) vendor_id::text AS id,name AS title FROM vendor_revisions WHERE workspace_id=$1 AND vendor_id=ANY($2) ORDER BY vendor_id,revision DESC".to_owned(),
-            Self::Activity=>"SELECT DISTINCT ON (activity_id) activity_id::text AS id,name AS title FROM processing_activity_revisions WHERE workspace_id=$1 AND activity_id=ANY($2) ORDER BY activity_id,revision DESC".to_owned(),
+        let sql = match self {
+            Self::Control => format!(
+                "SELECT c.id::text AS id, c.definition->>'title' AS title
+                 FROM ({}) c WHERE c.id = ANY($2) ORDER BY c.id",
+                current_control_definitions_including_retired()
+            ),
+            Self::Risk => "SELECT DISTINCT ON (risk_id) risk_id::text AS id, title
+                FROM program_risk_snapshots WHERE workspace_id = $1 AND risk_id = ANY($2)
+                ORDER BY risk_id, revision DESC"
+                .to_owned(),
+            Self::Policy => "SELECT DISTINCT ON (policy_id) policy_id::text AS id, title
+                FROM program_policy_revisions WHERE workspace_id = $1 AND policy_id = ANY($2)
+                ORDER BY policy_id, revision DESC"
+                .to_owned(),
+            Self::Vendor => "SELECT DISTINCT ON (vendor_id) vendor_id::text AS id, name AS title
+                FROM vendor_revisions WHERE workspace_id = $1 AND vendor_id = ANY($2)
+                ORDER BY vendor_id, revision DESC"
+                .to_owned(),
+            Self::Activity => {
+                "SELECT DISTINCT ON (activity_id) activity_id::text AS id, name AS title
+                FROM processing_activity_revisions WHERE workspace_id = $1 AND activity_id = ANY($2)
+                ORDER BY activity_id, revision DESC"
+                    .to_owned()
+            }
         };
         let links = sqlx::query_as::<_, GovernanceLink>(sqlx::AssertSqlSafe(sql))
             .bind(workspace)

@@ -441,8 +441,15 @@ pub async fn add(
         .filter(|risk| !held_risks.contains(risk))
         .collect();
     if !input.governance_pins.is_empty() {
-        let held:Vec<(String,i32)>=sqlx::query_as("SELECT record_id::text,revision FROM audit_engagement_governance WHERE workspace_id=$1 AND engagement_id=$2")
-        .bind(&engagement.workspace_id).bind(&engagement.id).fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
+        let held: Vec<(String, i32)> = sqlx::query_as(
+            "SELECT record_id::text, revision FROM audit_engagement_governance
+             WHERE workspace_id = $1 AND engagement_id = $2",
+        )
+        .bind(&engagement.workspace_id)
+        .bind(&engagement.id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
         for (id, revision) in held {
             if input
                 .governance_pins

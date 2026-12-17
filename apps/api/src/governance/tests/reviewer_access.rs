@@ -175,6 +175,19 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
     assert_eq!(page["records"][0]["title"], "Routing");
     assert_eq!(page["records"][0]["revision"], 1);
     assert_no_active_key(&page["records"], "shared governance");
+    let (status, visible) = get(
+        &app,
+        "/api/governance?kind=ai_system&owner=op-a&status=in_use&due=upcoming",
+        &reviewer_a,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{visible}");
+    assert_eq!(visible["records"], page["records"]);
+    assert_eq!(visible["owners"].as_array().unwrap().len(), 1);
+    assert_no_active_key(&visible["owners"], "reviewer owner choices");
+    let (status, pinned) = get(&app, &format!("{shared}&engagement={eng_id}"), &reviewer_a).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(pinned["records"][0]["revision"], 1);
     let (_, filtered) = get(
         &app,
         "/api/governance?kind=ai_system&q=Confidential",
