@@ -372,6 +372,20 @@ export function FormDrawer({
     return () => window.cancelAnimationFrame(frame);
   }, [authErrorTick, effectiveOpen, authError]);
 
+  /**
+   * A page keeps its buttons in view anywhere in a long document, so a save that fails while the reader is far down
+   * brings its banner into view, as a refused save does.
+   */
+  useEffect(() => {
+    if (size !== "page" || !effectiveOpen || !error || isSubmitting) return;
+    const frame = window.requestAnimationFrame(() => {
+      formNodeRef.current
+        ?.querySelector<HTMLElement>('[role="alert"]:not([data-astryx-modal-live-region])')
+        ?.scrollIntoView({ block: "center" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [size, effectiveOpen, error, isSubmitting]);
+
   useEffect(() => {
     if (!isSubmitting) return;
     awaitingErrorsRef.current = 0;

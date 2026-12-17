@@ -66,6 +66,10 @@ export function PolicyEditorStyles() {
 /* In a page drawer the document is as long as its text: the page scrolls, and the tools stay under the header bar. */
 .oc-panel-page .pe-body { max-height: none; overflow: visible; }
 .oc-panel-page .pe-body .tiptap { min-height: 60dvh; }
+.oc-panel-page .pe-members {
+  position: sticky; left: auto; bottom: var(--spacing-2);
+  width: fit-content; margin: 0 var(--spacing-2) var(--spacing-2);
+}
 @media (min-width: 40rem) {
   .oc-panel-page .pe-bar { position: sticky; top: calc(var(--oc-panel-page-pad) * -1); z-index: 1; }
   .oc-panel-page .pe-body .tiptap { padding: var(--spacing-8); }
