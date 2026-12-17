@@ -1,13 +1,13 @@
 //! Rehearse and run platform migrations from CISO Assistant `clica.py backup-full` archives
 //! (single-request and chunked uploads) and Drata API v2 snapshots.
 
-pub mod archive;
+pub use open_compliance_parsers::platform_migration::{archive, html};
+
 pub mod constants;
 pub mod drata_fetch;
 pub mod drata_plan;
 pub mod drata_snapshot;
 mod execute;
-pub mod html;
 pub mod plan;
 pub mod routes;
 pub mod types;
