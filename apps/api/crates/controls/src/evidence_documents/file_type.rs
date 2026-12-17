@@ -316,11 +316,12 @@ mod tests {
                 false,
             );
             assert!(!content_matches(media, &duplicate));
+            let alternate_case = main.to_ascii_uppercase();
             let duplicate = package(
                 &[
                     ("[Content_Types].xml", types.as_bytes()),
                     (main, b"<root/>"),
-                    (main, b"<root/>"),
+                    (&alternate_case, b"<root/>"),
                 ],
                 false,
             );

@@ -139,11 +139,12 @@ fn valid_types(bytes: &[u8], main_part: &str, main_type: &str) -> bool {
                 }
                 depth += 1;
             }
-            Ok(Event::Empty(e)) if depth == 1 => {
-                if !check_type(&e, main_part, main_type, &mut found) {
-                    return false;
-                }
+            Ok(Event::Empty(e))
+                if depth == 1 && !check_type(&e, main_part, main_type, &mut found) =>
+            {
+                return false;
             }
+            Ok(Event::Empty(_)) if depth == 1 => {}
             Ok(Event::Empty(_)) => return false,
             Ok(Event::End(_)) => {
                 if depth == 0 {
