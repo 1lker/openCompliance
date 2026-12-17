@@ -199,6 +199,16 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       throw redirect({ href: target, replace: true });
     },
   });
+  /** The account section's address is `/settings?section=account`; the path people guess for it leads there. */
+  const settingsAccountRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: `${viewPaths.settings}/account`,
+    beforeLoad: ({ location }) => {
+      const params = new URLSearchParams(location.searchStr);
+      params.set("section", "account");
+      throw redirect({ href: workspaceHref("settings", params) + hashSuffix(location.hash), replace: true });
+    },
+  });
   const privacyRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.privacy,
@@ -1006,6 +1016,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       overviewRoute,
       inboxRoute,
       settingsRoute,
+      settingsAccountRoute,
       privacyRoute,
       auditsRoute,
       evidenceRoute,

@@ -1,6 +1,6 @@
 //! Live reads run outside the write transaction. No credential or provider response leaves here.
 use super::*;
-use axum::Extension;
+use axum::{extract::FromRequestParts, http::request::Parts};
 use open_compliance_aws::aws_connector;
 use open_compliance_connectors::{
     ReviewIdentity, connector_contract::Provider, connector_inventory,
@@ -14,11 +14,31 @@ use open_compliance_google::google_routes;
 use open_compliance_okta::okta_connector;
 use std::{sync::Arc, time::Duration};
 
-pub(super) struct Connections {
-    pub(super) google: Option<Extension<Arc<google_routes::Config>>>,
-    pub(super) aws: Option<Extension<Arc<aws_connector::Config>>>,
-    pub(super) okta: Option<Extension<Arc<okta_connector::Config>>>,
-    pub(super) entra: Option<Extension<Arc<entra::Config>>>,
+pub struct Connections {
+    inventory: Box<dyn accounts::Inventory>,
+    google: Option<Arc<google_routes::Config>>,
+    aws: Option<Arc<aws_connector::Config>>,
+    okta: Option<Arc<okta_connector::Config>>,
+    entra: Option<Arc<entra::Config>>,
+}
+
+impl FromRequestParts<AppState> for Connections {
+    type Rejection = <axum::Extension<accounts::Registry> as FromRequestParts<AppState>>::Rejection;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        let axum::Extension(registry) =
+            axum::Extension::<accounts::Registry>::from_request_parts(parts, state).await?;
+        Ok(Self {
+            inventory: registry(&parts.extensions),
+            google: parts.extensions.get().cloned(),
+            aws: parts.extensions.get().cloned(),
+            okta: parts.extensions.get().cloned(),
+            entra: parts.extensions.get().cloned(),
+        })
+    }
 }
 
 async fn github(state: &AppState, workspace: &str) -> Option<Vec<ReviewIdentity>> {
@@ -58,7 +78,7 @@ async fn github(state: &AppState, workspace: &str) -> Option<Vec<ReviewIdentity>
 
 pub(super) struct Snapshot {
     provider: Provider,
-    fence: Option<DateTime<Utc>>,
+    reader: accounts::Reader,
     fetched_at: DateTime<Utc>,
     rows: Vec<ReviewIdentity>,
 }
@@ -104,7 +124,10 @@ impl Connections {
                 .await?
                 .then(Vec::new)
             }
-            _ => None,
+            _ => self
+                .inventory
+                .target(workspace, provider)
+                .map(|target| vec![target]),
         };
         accounts::Reader::open(
             db,
@@ -121,7 +144,7 @@ impl Connections {
             let mut db = state.pool.acquire().await.ok()?;
             self.open(&mut db, state, workspace, source).await.ok()??
         };
-        let fence = reader.fence;
+        let mut fetched_at = reader.source.collected_at;
         let rows = if reader.example {
             reader.example_accounts()?
         } else {
@@ -154,7 +177,13 @@ impl Connections {
                     )
                     .await?
                 }
-                _ => return None,
+                _ if reader.recorded() => {
+                    let mut db = state.pool.acquire().await.ok()?;
+                    let stored = reader.receipt(&mut db, workspace).await.ok()??;
+                    fetched_at = Some(stored.fetched_at);
+                    stored.rows
+                }
+                _ => self.inventory.read(&state.pool, workspace, source).await?,
             }
         };
         let mut seen = BTreeSet::new();
@@ -176,8 +205,8 @@ impl Connections {
         }
         Some(Snapshot {
             provider: source,
-            fence,
-            fetched_at: Utc::now(),
+            reader,
+            fetched_at: fetched_at.unwrap_or_else(Utc::now),
             rows,
         })
     }
@@ -220,7 +249,9 @@ impl Snapshot {
         connector_inventory::lock_provider(db, workspace, self.provider)
             .await
             .map_err(errors::database_unavailable)?;
-        if !connector_inventory::connected_since(db, workspace, self.provider, self.fence)
+        if !self
+            .reader
+            .current(db, workspace, self.fetched_at)
             .await
             .map_err(errors::database_unavailable)?
         {

@@ -1,0 +1,96 @@
+//! Bind the platform's review contract to the same typed configurations installed
+//! for the connector routes. No credential, resource or raw receipt reaches the browser.
+use axum::http::Extensions;
+use open_compliance_connectors::{
+    ReviewIdentity,
+    connector_contract::Provider,
+    connector_inventory::accounts::{Inventory, Read},
+};
+use sqlx::PgPool;
+use std::sync::Arc;
+
+struct Configs(Extensions);
+
+pub(super) fn registry(extensions: &Extensions) -> Box<dyn Inventory> {
+    Box::new(Configs(extensions.clone()))
+}
+
+impl Inventory for Configs {
+    fn target(&self, workspace: &str, provider: Provider) -> Option<String> {
+        macro_rules! bound {
+            ($name:ident) => {{
+                let c = self.0.get::<Arc<crate::$name::Config>>()?;
+                if c.workspace() != workspace {
+                    return None;
+                }
+                c
+            }};
+        }
+        macro_rules! installed {
+            ($name:ident) => {{
+                bound!($name);
+                String::new()
+            }};
+        }
+        // For a database-managed target the platform binds the current connection
+        // under the workspace key. An empty filter never selects another workspace.
+        Some(match provider {
+            Provider::Supabase => bound!(supabase).target().to_owned(),
+            Provider::Vercel => bound!(vercel).target().to_owned(),
+            Provider::Netlify => bound!(netlify).target().to_owned(),
+            Provider::Cloudflare => bound!(cloudflare).target().to_owned(),
+            Provider::Knowbe4 => bound!(knowbe4).base_url().to_owned(),
+            Provider::Onepassword => bound!(onepassword).account_id().to_owned(),
+            Provider::Snowflake => bound!(snowflake).account().to_owned(),
+            Provider::Pagerduty => bound!(pagerduty_connector).target_id(),
+            Provider::Slack => bound!(slack_connector).team_id().to_owned(),
+            Provider::Heroku => installed!(heroku_connector),
+            Provider::Jumpcloud => installed!(jumpcloud_connector),
+            Provider::Render => installed!(render_connector),
+            Provider::MongodbAtlas => installed!(mongodb_atlas_connector),
+            Provider::Bitbucket => installed!(bitbucket),
+            Provider::Gitlab => installed!(gitlab),
+            Provider::AzureDevops => installed!(azure_devops),
+            _ => return None,
+        })
+    }
+
+    fn read<'a>(&'a self, pool: &'a PgPool, workspace: &'a str, provider: Provider) -> Read<'a> {
+        Box::pin(self.live(pool, workspace, provider))
+    }
+}
+
+impl Configs {
+    async fn live(
+        &self,
+        pool: &PgPool,
+        workspace: &str,
+        provider: Provider,
+    ) -> Option<Vec<ReviewIdentity>> {
+        self.target(workspace, provider)?;
+        match provider {
+            Provider::Slack => {
+                crate::slack_connector::schedule::review_accounts(
+                    self.0.get::<Arc<crate::slack_connector::Config>>()?,
+                    pool,
+                )
+                .await
+            }
+            Provider::Gitlab => {
+                crate::gitlab::store::review_accounts(
+                    self.0.get::<Arc<crate::gitlab::Config>>()?,
+                    pool,
+                )
+                .await
+            }
+            Provider::AzureDevops => {
+                crate::azure_devops::review_accounts(
+                    self.0.get::<Arc<crate::azure_devops::Config>>()?,
+                    pool,
+                )
+                .await
+            }
+            _ => None,
+        }
+    }
+}

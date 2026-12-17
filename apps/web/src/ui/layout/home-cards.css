@@ -513,12 +513,14 @@
   background: var(--color-background-gray);
 }
 
+/* A phase is time passing, not a result: the track is neutral (gray 11 done, half of it under way), so it never reads
+   as the passed green of the checks beside it, whatever the accent. Only a late phase takes a status fill. */
 .oc-home-phase[data-state="done"] .oc-home-phase-bar {
-  background: var(--color-accent);
+  background: var(--oc-gray-11);
 }
 
 .oc-home-phase[data-state="current"] .oc-home-phase-bar {
-  background: linear-gradient(90deg, var(--color-accent) 0 50%, var(--color-accent-muted) 50% 100%);
+  background: linear-gradient(90deg, var(--oc-gray-11) 0 50%, var(--oc-gray-7) 50% 100%);
 }
 
 .oc-home-phase-name {

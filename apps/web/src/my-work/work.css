@@ -154,7 +154,7 @@
 .work-list .oc-list-row-head {
   display: grid;
   /* The owner column holds the "No owner" mark of a record that needs one, so it is as wide as that mark. */
-  grid-template-columns: minmax(0, 1fr) 10.5rem 12.5rem 6rem var(--size-element-md);
+  grid-template-columns: minmax(0, 1fr) 9rem 12.5rem 6rem var(--size-element-md);
   gap: var(--spacing-3);
   align-items: center;
   color: var(--color-text-secondary);
@@ -177,7 +177,8 @@
 
 .work-title {
   display: flex;
-  align-items: center;
+  /* The glyph stays level with the first line of a title that wraps. */
+  align-items: flex-start;
   gap: var(--spacing-2);
   min-inline-size: 0;
 }
@@ -197,10 +198,15 @@
   color: var(--color-text-secondary);
 }
 
+/* A title and its kind are shown whole: they wrap onto a second line where their column is too narrow, never cut. */
 .work-name,
 .work-title .oc-mark-name,
-.work-detail,
 .work-kind {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
+.work-detail {
   min-inline-size: 0;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -213,7 +219,8 @@
 }
 
 .work-detail {
-  flex: 0 100 auto;
+  /* The detail gives up its width first, so a title wraps only when it cannot fit on its own. */
+  flex: 0 1000000 auto;
   color: var(--color-text-secondary);
   font-size: var(--oc-text-meta-size);
   font-weight: var(--font-weight-regular, 400);
@@ -318,10 +325,21 @@
     font-size: var(--text-supporting-size);
   }
 
+  /* The kind keeps its own width, so it is shown whole; the date takes the rest and puts "late" above the day when both do not fit. */
   .work-list .oc-list-row-head {
-    grid-template-columns: minmax(0, 1fr) auto var(--size-element-md);
+    grid-template-columns: auto minmax(0, 1fr) var(--size-element-md);
     grid-template-areas: "title title menu" "kind date owner";
     gap: var(--spacing-0-5) var(--spacing-2);
+  }
+
+  .work-date {
+    white-space: normal;
+  }
+
+  .work-date .oc-urgency {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    row-gap: 0;
   }
 
   .work-list .oc-list-row-head > .oc-list-row-title {

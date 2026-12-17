@@ -162,6 +162,7 @@ pub async fn update_export_restrictions(
     .await
     .map_err(database_unavailable)?;
 
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(database_unavailable)?;
 
     Ok(Json(EngagementExportRestrictionsResponse {

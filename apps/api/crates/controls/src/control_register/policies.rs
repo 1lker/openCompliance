@@ -1464,3 +1464,14 @@ pub(crate) fn validate_calendar_date(date: NaiveDate) -> Result<NaiveDate, AppEr
     }
     Ok(date)
 }
+
+type PolicyPhaseCallback =
+    for<'a> fn(
+        &'a mut PgConnection,
+        &'a str,
+        i64,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), AppError>> + Send + 'a>>;
+
+/// Recompute the current phase of engagements with a dynamic policy selection.
+#[derive(Clone, Copy)]
+pub struct PolicyAuditPhases(pub PolicyPhaseCallback);

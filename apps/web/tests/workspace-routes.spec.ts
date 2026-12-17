@@ -462,7 +462,9 @@ test("opens every workspace view at its own path", async () => {
       expect(redirected.replace, `legacy redirect ${routePath} must use replace: true`).toBe(true);
       const dest = new URL(redirected.href, "http://localhost");
       // The old setup-check address opens Server health, where its probes now live.
-      const expectedSearch = routePath === "/setup-check" ? "?probe=1&section=server-health" : "?probe=1";
+      // The address people guess for the account section opens that section of Settings.
+      const expectedSearch = routePath === "/setup-check" ? "?probe=1&section=server-health"
+        : routePath === "/settings/account" ? "?probe=1&section=account" : "?probe=1";
       expect(dest.search, `legacy redirect ${routePath} search`).toBe(expectedSearch);
       expect(dest.hash, `legacy redirect ${routePath} hash`).toBe("#sec");
       expect(

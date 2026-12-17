@@ -103,6 +103,12 @@ pub enum Message {
         id: String,
         version: i64,
         link: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        result: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        coverage: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        phase: Option<String>,
     },
     Test,
 }
@@ -438,15 +444,22 @@ impl Message {
             kind,
             id,
             version,
+            result,
+            coverage,
+            phase,
             ..
         } = self
         {
-            return json!({
+            let mut payload = json!({
                 "event": topic, "workspaceId": workspace, "deliveryId": delivery, "kind": kind,
                 "id": id, "version": version, "link": self.link(origin)
-            })
-            .to_string()
-            .into_bytes();
+            });
+            for (key, value) in [("result", result), ("coverage", coverage), ("phase", phase)] {
+                if let Some(value) = value {
+                    payload[key] = json!(value);
+                }
+            }
+            return payload.to_string().into_bytes();
         }
         let mut payload = json!({
             "version": WEBHOOK_VERSION,

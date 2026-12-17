@@ -32,6 +32,8 @@
     "lede": "Basta con un nombre y unas pocas respuestas para sugerirle marcos.",
     "name": "Nombre de la empresa",
     "nameMissing": "Introduzca el nombre de la empresa.",
+    "yourName": "Su nombre",
+    "yourNameMissing": "Introduzca su nombre.",
     "namePlaceholder": "Su empresa",
     "addLogo": "Añadir logotipo",
     "changeLogo": "Cambiar logotipo",
