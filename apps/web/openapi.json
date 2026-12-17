@@ -11299,6 +11299,15 @@
             }
           },
           {
+            "name": "current",
+            "in": "query",
+            "description": "true keeps only current checks, which the overview totals count: the latest run of each rule on each target and every self-reported check. Absent or false keeps earlier runs too.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "afterCheckedAt",
             "in": "query",
             "description": "Copy checkedAt verbatim from nextCursor. Requires afterId.",
@@ -54169,7 +54178,7 @@
         "operationId": "getWorkspaceOverview",
         "responses": {
           "200": {
-            "description": "Totals for all authorized checks, up to five recent check summaries, and the nearest open audit engagement milestone",
+            "description": "Totals for the authorized current checks (the latest run of each rule on each target and every self-reported check), up to five recent check summaries, and the nearest open audit engagement milestone",
             "content": {
               "application/json": {
                 "schema": {
@@ -81842,7 +81851,7 @@
         "operationId": "getWorkspaceStatus",
         "responses": {
           "200": {
-            "description": "How many of the token's workspace's checks have each result, and when the latest was checked. Recorded in Activity under the token's name",
+            "description": "How many of the token's workspace's current checks (the latest run of each rule on each target and every self-reported check) have each result, and when the latest was checked. Recorded in Activity under the token's name",
             "content": {
               "application/json": {
                 "schema": {
@@ -105617,7 +105626,7 @@
           "total": {
             "type": "integer",
             "format": "int64",
-            "description": "Every check, whatever its result, not applicable included."
+            "description": "Every current check, whatever its result, not applicable included: the latest run of\neach rule on each target, and every self-reported check. Earlier runs are not counted."
           }
         }
       },
@@ -155551,11 +155560,13 @@
           },
           "failed": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Current checks that failed."
           },
           "insufficientEvidence": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Current checks that lack evidence."
           },
           "latestCheckedAt": {
             "type": [
@@ -155577,7 +155588,8 @@
           },
           "passed": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Current checks that passed."
           },
           "recentChecks": {
             "type": "array",
@@ -155597,7 +155609,8 @@
           },
           "total": {
             "type": "integer",
-            "format": "int64"
+            "format": "int64",
+            "description": "Current checks, whatever their result: the latest run of each rule on each target and\nevery self-reported check. An earlier run of the same rule on the same target stays on\nEvidence and is not counted here, so the totals do not grow with each scheduled run."
           }
         }
       },
@@ -197321,7 +197334,7 @@
         "properties": {
           "checks": {
             "$ref": "#/components/schemas/CheckTotals",
-            "description": "The workspace's checks by their latest recorded result."
+            "description": "The workspace's current checks by their result."
           }
         }
       },
