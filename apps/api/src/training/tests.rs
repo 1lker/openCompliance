@@ -520,16 +520,69 @@ async fn a_lapsed_completion_is_due_again_then_overdue_and_an_exclusion_takes_a_
     assert_eq!(recorded["person"]["completion"]["selfAttested"], false);
     assert_eq!(recorded["person"]["completion"]["reference"], "CERT-1");
 
+    // Proof is an evidence document of this workspace: another workspace's reads like none.
+    let elsewhere = access::random_token().unwrap();
+    member(
+        &fixture.pool,
+        &fixture.app,
+        &elsewhere,
+        "omar",
+        "Omar Haddad",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let mut documents = Vec::new();
+    for (workspace, owner) in [(&fixture.workspace, "priya"), (&elsewhere, "omar")] {
+        let document: i64 = sqlx::query_scalar(
+            "INSERT INTO evidence_documents
+                 (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+             VALUES ($1, 'Awareness certificate', 'confidential', $2, $2, 'certificate-1')
+             RETURNING id",
+        )
+        .bind(workspace)
+        .bind(owner)
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+        documents.push(document.to_string());
+    }
+    let lee_completed = |document: &str| json!({ "personId": lee, "completedOn": days_ago(380), "documentId": document });
+    let foreign = fixture
+        .post(
+            &completions,
+            &fixture.priya,
+            "priya",
+            lee_completed(&documents[1]),
+        )
+        .await;
+    assert_eq!(foreign.0, StatusCode::NOT_FOUND);
+    assert_eq!(
+        foreign,
+        fixture
+            .post(
+                &completions,
+                &fixture.priya,
+                "priya",
+                lee_completed("999999999")
+            )
+            .await
+    );
+
     // Lee completed it 380 days ago: lapsed, still within the 30 days.
     let (_, lee_recorded) = fixture
         .post(
             &completions,
             &fixture.priya,
             "priya",
-            json!({ "personId": lee, "completedOn": days_ago(380) }),
+            lee_completed(&documents[0]),
         )
         .await;
     assert_eq!(lee_recorded["person"]["state"], "due");
+    assert_eq!(
+        lee_recorded["person"]["completion"]["document"]["id"],
+        documents[0]
+    );
 
     // A recent completion of Sam stands; withdrawn, Sam is overdue again.
     let (_, recent) = fixture
@@ -557,6 +610,24 @@ async fn a_lapsed_completion_is_due_again_then_overdue_and_an_exclusion_takes_a_
     assert_eq!(state_of(&detail, "Sam Ito"), "overdue");
     // Overdue people come first.
     assert_eq!(detail["people"][0]["displayName"], "Sam Ito");
+    // Every change is in the training's activity, newest first; a refused completion is not.
+    let activity: Vec<&str> = detail["activity"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|event| event["kind"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        activity,
+        [
+            "completion_withdrawn",
+            "completion_recorded",
+            "completion_recorded",
+            "completion_recorded",
+            "created"
+        ]
+    );
+    assert_eq!(detail["activity"][0]["personName"], "Sam Ito");
 
     // An exclusion takes Sam out of the counts; ended, Sam counts again.
     let exclusion: i64 = sqlx::query_scalar(

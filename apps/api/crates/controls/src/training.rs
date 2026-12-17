@@ -13,6 +13,10 @@
 //! Material can also be a file a program manager uploads: a PDF, slides, a Word document, an
 //! image or a short MP4 video. It is stored in private document storage like evidence files, and
 //! each assigned person downloads it from their own work list.
+//!
+//! A completion a program manager records can name one evidence document as its proof. Every
+//! change (created, changed, archived, a completion recorded or withdrawn) adds a row to
+//! `training_events`, which the training's detail lists newest first.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,6 +42,7 @@ use crate::{
     errors,
     evidence_documents::{self, Received, settings::DocumentLimits},
     limits::{TEXT_MAX, TITLE_MAX},
+    offboarding,
     people::{self, NamesPeople, PersonRef, person_sql},
     valid_id, validation,
 };
@@ -186,6 +191,50 @@ pub struct TrainingList {
     pub file_limits: Option<DocumentLimits>,
 }
 
+/// The evidence document a completion names as its proof.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingProof {
+    pub id: String,
+    pub title: String,
+}
+
+/// What happened to a training.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, ToSchema, sqlx::Type, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum TrainingEventKind {
+    Created,
+    Changed,
+    Archived,
+    CompletionRecorded,
+    CompletionWithdrawn,
+}
+
+/// One entry of a training's activity.
+#[derive(Clone, Debug, Serialize, ToSchema, FromRow)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingEvent {
+    pub id: String,
+    pub kind: TrainingEventKind,
+    /// Who did it.
+    #[sqlx(json)]
+    pub by: PersonRef,
+    /// Whose completion it was; null for a change to the training itself.
+    #[schema(required = true)]
+    pub person_name: Option<String>,
+    pub occurred_at: DateTime<Utc>,
+}
+
+impl NamesPeople for TrainingEvent {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        vec![&mut self.by]
+    }
+}
+
+/// The most activity entries a training's detail lists.
+const MAX_TRAINING_EVENTS: i64 = 50;
+
 /// A recorded completion.
 #[derive(Clone, Debug, Serialize, ToSchema, FromRow)]
 #[serde(rename_all = "camelCase")]
@@ -199,6 +248,10 @@ pub struct TrainingCompletion {
     #[sqlx(json)]
     pub recorded_by: PersonRef,
     pub recorded_at: DateTime<Utc>,
+    /// The evidence document recorded as proof.
+    #[sqlx(json(nullable))]
+    #[schema(required = true)]
+    pub document: Option<TrainingProof>,
 }
 
 /// One assigned person of a training.
@@ -236,6 +289,8 @@ pub struct TrainingDetail {
     pub access: Member,
     pub training: Training,
     pub people: Vec<TrainingPersonStatus>,
+    /// The latest changes to the training and its completions, newest first, up to 50.
+    pub activity: Vec<TrainingEvent>,
 }
 
 /// A training assigned to the signed-in member.
@@ -356,6 +411,10 @@ pub struct RecordTrainingCompletion {
     #[serde(default)]
     #[schema(required = false)]
     pub reference: Option<String>,
+    /// An evidence document of the workspace that proves it, for example an uploaded certificate.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub document_id: Option<String>,
 }
 
 /// The signed-in member's own completion.
@@ -676,6 +735,8 @@ struct StatusRow {
     #[sqlx(json(nullable))]
     recorded_by: Option<PersonRef>,
     recorded_at: Option<DateTime<Utc>>,
+    #[sqlx(json(nullable))]
+    document: Option<TrainingProof>,
 }
 
 impl From<StatusRow> for TrainingPersonStatus {
@@ -695,6 +756,7 @@ impl From<StatusRow> for TrainingPersonStatus {
                     self_attested,
                     recorded_by,
                     recorded_at: at,
+                    document: row.document,
                 })
             }
             _ => None,
@@ -720,13 +782,17 @@ const STATUS_SELECT: &str = concat!(
         "completion.workspace_id",
         "completion.recorded_by_member_id"
     ),
-    " AS recorded_by, completion.recorded_at
+    " AS recorded_by, completion.recorded_at,
+            (SELECT jsonb_build_object('id', document.id::text, 'title', document.title)
+             FROM evidence_documents document
+             WHERE (document.workspace_id, document.id)
+                   = (completion.workspace_id, completion.document_id)) AS document
      FROM training_person_status status
      JOIN policy_directory_people person
        ON (person.workspace_id, person.id) = (status.workspace_id, status.person_id)
      LEFT JOIN LATERAL (
          SELECT done.id, done.workspace_id, done.completed_on, done.reference, done.self_attested,
-                done.recorded_by_member_id, done.recorded_at
+                done.recorded_by_member_id, done.recorded_at, done.document_id
          FROM training_completions done
          WHERE (done.workspace_id, done.training_id, done.person_id)
                = (status.workspace_id, status.training_id, status.person_id)
@@ -923,13 +989,14 @@ async fn insert_completion(
     person: i64,
     completed_on: NaiveDate,
     reference: Option<&str>,
+    document: Option<i64>,
     self_attested: bool,
 ) -> Result<(), AppError> {
-    sqlx::query(
+    let inserted = sqlx::query(
         "INSERT INTO training_completions
              (workspace_id, training_id, person_id, completed_on, reference, self_attested,
-              recorded_by_member_id)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+              recorded_by_member_id, document_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (workspace_id, training_id, person_id, completed_on)
              WHERE withdrawn_at IS NULL
          DO NOTHING",
@@ -941,10 +1008,69 @@ async fn insert_completion(
     .bind(reference)
     .bind(self_attested)
     .bind(&member.member_id)
-    .execute(connection)
+    .bind(document)
+    .execute(&mut *connection)
     .await
     .map_err(errors::database_input)?;
+    if inserted.rows_affected() > 0 {
+        record_event(
+            connection,
+            member,
+            training,
+            TrainingEventKind::CompletionRecorded,
+            Some(person),
+        )
+        .await?;
+    }
     Ok(())
+}
+
+/// Adds one entry to the training's activity, in the caller's transaction.
+async fn record_event(
+    connection: &mut PgConnection,
+    member: &Member,
+    training: i64,
+    kind: TrainingEventKind,
+    person: Option<i64>,
+) -> Result<(), AppError> {
+    sqlx::query(
+        "INSERT INTO training_events (workspace_id, training_id, kind, member_id, person_id)
+         VALUES ($1, $2, $3, $4, $5)",
+    )
+    .bind(&member.workspace_id)
+    .bind(training)
+    .bind(kind)
+    .bind(&member.member_id)
+    .bind(person)
+    .execute(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    Ok(())
+}
+
+async fn read_activity(
+    connection: &mut PgConnection,
+    member: &Member,
+    training: i64,
+) -> Result<Vec<TrainingEvent>, AppError> {
+    let mut events = sqlx::query_as::<_, TrainingEvent>(concat!(
+        "SELECT event.id::text AS id, event.kind, ",
+        person_sql!("event.workspace_id", "event.member_id"),
+        " AS by, person.display_name AS person_name, event.occurred_at
+         FROM training_events event
+         LEFT JOIN policy_directory_people person
+           ON (person.workspace_id, person.id) = (event.workspace_id, event.person_id)
+         WHERE event.workspace_id = $1 AND event.training_id = $2
+         ORDER BY event.id DESC LIMIT $3"
+    ))
+    .bind(&member.workspace_id)
+    .bind(training)
+    .bind(MAX_TRAINING_EVENTS)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    people::as_seen_by(member.role, &mut events);
+    Ok(events)
 }
 
 #[utoipa::path(
@@ -997,11 +1123,13 @@ pub async fn detail(
     let id = validation::positive_id(&id)?;
     let training = read_training(&mut tx, &member, id).await?;
     let people = read_people(&mut tx, &member, id).await?;
+    let activity = read_activity(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TrainingDetail {
         access: member,
         training,
         people,
+        activity,
     }))
 }
 
@@ -1065,6 +1193,7 @@ pub async fn create(
         }
         let training = read_training(&mut tx, &member, id).await?;
         let people = read_people(&mut tx, &member, id).await?;
+        let activity = read_activity(&mut tx, &member, id).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
         return Ok((
             StatusCode::OK,
@@ -1072,6 +1201,7 @@ pub async fn create(
                 access: member,
                 training,
                 people,
+                activity,
             }),
         ));
     }
@@ -1116,8 +1246,10 @@ pub async fn create(
     .await
     .map_err(title_conflict)?;
     replace_audience(&mut tx, &member, id, &valid).await?;
+    record_event(&mut tx, &member, id, TrainingEventKind::Created, None).await?;
     let training = read_training(&mut tx, &member, id).await?;
     let people = read_people(&mut tx, &member, id).await?;
+    let activity = read_activity(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
@@ -1125,6 +1257,7 @@ pub async fn create(
             access: member,
             training,
             people,
+            activity,
         }),
     ))
 }
@@ -1202,13 +1335,16 @@ pub async fn update(
     .await
     .map_err(title_conflict)?;
     replace_audience(&mut tx, &member, id, &valid).await?;
+    record_event(&mut tx, &member, id, TrainingEventKind::Changed, None).await?;
     let training = read_training(&mut tx, &member, id).await?;
     let people = read_people(&mut tx, &member, id).await?;
+    let activity = read_activity(&mut tx, &member, id).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(TrainingDetail {
         access: member,
         training,
         people,
+        activity,
     }))
 }
 
@@ -1249,6 +1385,7 @@ pub async fn archive(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
+    record_event(&mut tx, &member, id, TrainingEventKind::Archived, None).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1285,6 +1422,13 @@ pub async fn record_completion(
     if read_person(&mut tx, &member, id, person).await?.is_none() {
         return Err(errors::not_found());
     }
+    let document = match input.document_id {
+        Some(document) => offboarding::proof_documents(&mut tx, &member, &[document])
+            .await?
+            .first()
+            .copied(),
+        None => None,
+    };
     insert_completion(
         &mut tx,
         &member,
@@ -1292,6 +1436,7 @@ pub async fn record_completion(
         person,
         completed_on,
         reference.as_deref(),
+        document,
         false,
     )
     .await?;
@@ -1338,21 +1483,28 @@ pub async fn withdraw_completion(
     let Json(input) = payload.map_err(|_| errors::invalid())?;
     bound_to_session(&input.workspace_id, &input.member_id, &member)?;
     lock_training(&mut tx, &member, id).await?;
-    let withdrawn = sqlx::query(
+    let person = sqlx::query_scalar::<_, i64>(
         "UPDATE training_completions
          SET withdrawn_at = statement_timestamp(), withdrawn_by_member_id = $4
-         WHERE workspace_id = $1 AND training_id = $2 AND id = $3 AND withdrawn_at IS NULL",
+         WHERE workspace_id = $1 AND training_id = $2 AND id = $3 AND withdrawn_at IS NULL
+         RETURNING person_id",
     )
     .bind(&member.workspace_id)
     .bind(id)
     .bind(completion)
     .bind(&member.member_id)
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
-    .map_err(errors::database_unavailable)?;
-    if withdrawn.rows_affected() == 0 {
-        return Err(errors::not_found());
-    }
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    record_event(
+        &mut tx,
+        &member,
+        id,
+        TrainingEventKind::CompletionWithdrawn,
+        Some(person),
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(StatusCode::NO_CONTENT)
 }
@@ -1507,7 +1659,7 @@ pub async fn complete_mine(
     if !assigned {
         return Err(errors::not_found());
     }
-    insert_completion(&mut tx, &member, id, person, completed_on, None, true).await?;
+    insert_completion(&mut tx, &member, id, person, completed_on, None, None, true).await?;
     let training = sqlx::query_as::<_, MyTrainingRow>(sqlx::AssertSqlSafe(format!(
         "{MY_TRAINING_SELECT} AND status.training_id = $3"
     )))

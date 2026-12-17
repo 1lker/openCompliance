@@ -23,6 +23,7 @@ function person(id: string, name: string, extra: Partial<Schemas["RegisterPerson
     excludedReason: null,
     policies: { assigned: 2, done: 2, overdue: 0 },
     trainings: { assigned: 1, done: 0, overdue: 0 },
+    connectorTrainings: [],
     screening: "not_recorded",
     screeningCompletedOn: null,
     section: "inProgress",
@@ -118,13 +119,13 @@ test("adds a training for everyone, then records a completion made elsewhere", a
       if (path === "/api/program/trainings") {
         return route.fulfill({ json: { access: operator, trainings: created ? [training()] : [], fileLimits: null } });
       }
-      return route.fulfill({ json: { access: operator, training: training(), people: [ada] } });
+      return route.fulfill({ json: { access: operator, training: training(), people: [ada], activity: [] } });
     }
     const body = request.postDataJSON() as Record<string, unknown>;
     writes.push({ path, body });
     if (path === "/api/program/trainings") {
       created = true;
-      return route.fulfill({ status: 201, json: { access: operator, training: training(), people: [ada] } });
+      return route.fulfill({ status: 201, json: { access: operator, training: training(), people: [ada], activity: [] } });
     }
     ada = {
       ...ada,
@@ -132,7 +133,7 @@ test("adds a training for everyone, then records a completion made elsewhere", a
       dueOn: "2027-12-01",
       completion: {
         id: "9", completedOn: String(body.completedOn), reference: String(body.reference), selfAttested: false,
-        recordedBy: priya, recordedAt: "2026-12-14T09:05:00Z",
+        recordedBy: priya, recordedAt: "2026-12-14T09:05:00Z", document: null,
       },
     };
     return route.fulfill({ status: 201, json: { access: operator, person: ada } });

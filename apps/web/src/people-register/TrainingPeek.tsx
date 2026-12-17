@@ -1,23 +1,31 @@
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import { Button } from "@astryxdesign/core/Button";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { Link } from "@astryxdesign/core/Link";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { canUploadDocuments } from "../controls/DocumentVersionPicker";
 import { ControlScopeError } from "../controls/transport";
+import { documentSearch } from "../evidence-documents/route";
+import { acceptedFiles, formatBytes, listDocuments, uploadDocument } from "../evidence-documents/transport";
+import { hrefForViewSearch } from "../routes/paths";
 import { apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { TRAINING_REFERENCE_MAX } from "../shared/limits";
+import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, InlineFacts, PageFailure, Rows, RowSummary } from "../ui/layout";
-import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -26,7 +34,7 @@ import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { PeopleStatus } from "./PeopleStatus";
 import { WrittenText } from "../ui/WrittenText";
 import { MaterialLink, materialLabels, renewalText } from "./MyTrainingPeek";
-import { refreshTraining, rememberTraining, trainingQuery } from "./queries";
+import { peopleKeys, refreshTraining, rememberTraining, trainingQuery } from "./queries";
 import TrainingDrawer from "./TrainingDrawer";
 import { audienceText, progressText } from "./TrainingList";
 import {
@@ -34,6 +42,7 @@ import {
   recordTrainingCompletion,
   trainingMaterialHref,
   withdrawTrainingCompletion,
+  type TrainingEvent,
   type TrainingPersonStatus,
 } from "./transport";
 
@@ -55,6 +64,12 @@ function personFacts(person: TrainingPersonStatus) {
       <Fragment key="done">{translate("trainingPeek.completed")} <DateText value={completion.completedOn} /></Fragment>,
       completion.selfAttested ? translate("trainingPeek.markedByThem") : translate("trainingPeek.recordedBy", { person: personFact(completion.recordedBy) }),
       completion.reference ? translate("trainingPeek.referenceNumber", { reference: completion.reference }) : null,
+      completion.document ? (
+        <Fragment key="proof">
+          {translate("trainingPeek.proof")}{" "}
+          <Link href={hrefForViewSearch(documentSearch(completion.document.id))} color="inherit"><bdi>{completion.document.title}</bdi></Link>
+        </Fragment>
+      ) : null,
     ];
   }
   if (person.state === "excluded") return [translate("trainingPeek.excludedFromTheDirectorySCounts")];
@@ -62,9 +77,21 @@ function personFacts(person: TrainingPersonStatus) {
     <Fragment key="assigned">{translate("trainingPeek.assigned")} <DateText value={person.assignedOn} /></Fragment>];
 }
 
+/** What an activity entry says happened, naming the person whose completion it was. */
+function eventText(event: TrainingEvent): string {
+  switch (event.kind) {
+    case "created": return translate("trainingPeek.activityCreated");
+    case "changed": return translate("trainingPeek.activityChanged");
+    case "archived": return translate("trainingPeek.activityArchived");
+    case "completion_recorded": return translate("trainingPeek.activityCompletionRecorded", { person: event.personName ?? "" });
+    case "completion_withdrawn": return translate("trainingPeek.activityCompletionWithdrawn", { person: event.personName ?? "" });
+  }
+}
+
 /**
  * A training over the Trainings tab (DESIGN.md section 1.2): its material, schedule and audience, then every assigned
- * person, overdue first, each with a way to record a completion they made elsewhere or withdraw a wrong one.
+ * person, overdue first, each with a way to record a completion they made elsewhere (with a certificate or another
+ * file as proof, stored as an evidence document) or withdraw a wrong one, then who changed what, newest first.
  * Edit and archive are in the footer.
  */
 export default function TrainingPeek({
@@ -93,7 +120,22 @@ export default function TrainingPeek({
   const [opened, setOpened] = useState<Opened | null>(null);
   const [completedOn, setCompletedOn] = useState<ISODateString | undefined>(todayUtc());
   const [reference, setReference] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const stored = useRef<{ file: File; documentId: string } | null>(null);
+  const uploadRequest = useRef<{ file: File; requestId: string } | null>(null);
   const [error, setError] = useState("");
+  const offersProof = canUploadDocuments(access);
+  // What the workspace's document storage accepts; no limits means it is not set up, and no file is asked for.
+  const storage = useQuery({
+    queryKey: [...peopleKeys.all(access), "proof-storage"],
+    queryFn: ({ signal }) => listDocuments({ search: "", classification: null }, null, signal),
+    enabled: opened?.kind === "record" && offersProof,
+    staleTime: 60_000,
+  });
+  const limits = offersProof ? storage.data?.limits ?? null : null;
+  const fileProblem = file && limits && file.size > limits.maxBytes
+    ? t("trainingPeek.proofTooLarge", { size: formatBytes(limits.maxBytes) })
+    : undefined;
 
   const fail = (failure: unknown, fallback: string) => {
     if (failure instanceof ControlScopeError || isAuthError(failure)) {
@@ -104,16 +146,32 @@ export default function TrainingPeek({
     const code = apiErrorCode(failure);
     setError(code === "training_completion_date_invalid"
       ? t("trainingPeek.invalidDate")
+      : code === "document_type_not_allowed" || code === "document_too_large" ? t("trainingPeek.proofRefused")
       : isNotFoundError(failure) ? t("trainingPeek.assignmentRemoved") : fallback);
   };
-  const close = () => { setOpened(null); setError(""); };
+  const close = () => { setOpened(null); setError(""); setFile(null); stored.current = null; uploadRequest.current = null; };
 
   const record = useMutation({
-    mutationFn: ({ person, signal }: { person: TrainingPersonStatus; signal: AbortSignal }) => recordTrainingCompletion(
-      access, trainingId,
-      { personId: person.personId, completedOn: completedOn ?? todayUtc(), reference: reference.trim() || undefined },
-      withRequestTimeout(signal),
-    ),
+    mutationFn: async ({ person, signal }: { person: TrainingPersonStatus; signal: AbortSignal }) => {
+      let documentId: string | undefined;
+      if (file && limits) {
+        // A retry after a refused completion names the document already stored, not a second copy.
+        if (stored.current?.file !== file) {
+          if (uploadRequest.current?.file !== file) uploadRequest.current = { file, requestId: createRequestId("document") };
+          const title = t("trainingPeek.proofTitle", { person: person.displayName, title: query.data?.training.title ?? "" }).slice(0, 160);
+          const upload = await uploadDocument(access, file,
+            { kind: "new", input: { title, classification: "confidential", ownerMemberId: access.memberId } },
+            uploadRequest.current.requestId, signal);
+          stored.current = { file, documentId: upload.document.id };
+        }
+        documentId = stored.current.documentId;
+      }
+      return recordTrainingCompletion(
+        access, trainingId,
+        { personId: person.personId, completedOn: completedOn ?? todayUtc(), reference: reference.trim() || undefined, documentId },
+        withRequestTimeout(signal),
+      );
+    },
     onSuccess: (_, { person }) => {
       refreshTraining(queryClient, access, trainingId);
       toast.done(t("trainingPeek.recorded", { person: person.displayName }));
@@ -227,22 +285,37 @@ export default function TrainingPeek({
                 </Rows>
               )}
             </PeekBlock>
+            {detail.activity.length > 0 && (
+              <PeekBlock title={t("trainingPeek.activity")}>
+                <Rows aria-label={t("trainingPeek.activity")}>
+                  {detail.activity.map((event) => (
+                    <RowSummary
+                      key={event.id}
+                      title={<Text><bdi>{eventText(event)}</bdi></Text>}
+                      meta={<InlineFacts items={[personFact(event.by), <DateText key="at" value={event.occurredAt} withTime />]} />}
+                    />
+                  ))}
+                </Rows>
+              </PeekBlock>
+            )}
           </>
         )}
       </PeekPanel>
 
       <OverlayPresence value={opened?.kind === "record" ? opened.person : null}>
         {(person) => (
-          <FormDialog
+          <FormDrawer
             title={t("trainingPeek.recordCompletion")}
             subtitle={t("trainingPeek.completionTitle", { person: person.displayName, title: training?.title ?? "" })}
             onClose={close}
             onSubmit={() => record.mutate({ person, signal: new AbortController().signal })}
             submitLabel={t("trainingPeek.recordCompletion")}
             isSubmitting={record.isPending}
+            isDirty={Boolean(reference.trim() || file)}
             disabledReason={!completedOn ? t("trainingPeek.enterTheDayItWasCompleted")
               : reference.trim().length > TRAINING_REFERENCE_MAX
-                ? t("trainingPeek.referenceLimit", { value: inlineCount(TRAINING_REFERENCE_MAX) }) : undefined}
+                ? t("trainingPeek.referenceLimit", { value: inlineCount(TRAINING_REFERENCE_MAX) })
+                : fileProblem ? t("trainingPeek.chooseASmallerFile") : undefined}
             error={error || undefined}
           >
             <DateField label={t("trainingPeek.completedOn")} value={completedOn} onChange={setCompletedOn} isDisabled={record.isPending} />
@@ -254,7 +327,18 @@ export default function TrainingPeek({
               onChange={setReference}
               isDisabled={record.isPending}
             />
-          </FormDialog>
+            {limits && (
+              <FileInput
+                label={t("trainingPeek.proofOptional")}
+                description={t("trainingPeek.proofHint", { size: formatBytes(limits.maxBytes) })}
+                value={file}
+                onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)}
+                accept={acceptedFiles(limits)}
+                status={fileProblem ? { type: "error", message: fileProblem } : undefined}
+                isDisabled={record.isPending}
+              />
+            )}
+          </FormDrawer>
         )}
       </OverlayPresence>
 

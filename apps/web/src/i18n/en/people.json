@@ -384,7 +384,17 @@
     "groups": "Groups",
     "excludedFromPoliciesAndTrainings": "Excluded from policies and trainings",
     "seeTrainingsAndRecordCompletions": "See trainings and record completions",
-    "devices": "Devices"
+    "devices": "Devices",
+    "group": "Group",
+    "anyGroup": "Any group",
+    "trainingToolRecords": "Training tool records",
+    "connectorTraining": {
+      "completed": "Completed",
+      "past_due": "Past due",
+      "incomplete": "Not completed",
+      "cancelled": "Cancelled",
+      "unknown": "Unknown"
+    }
   },
   "peopleView": {
     "people": "People",
@@ -519,7 +529,20 @@
     "withdrawDescription": "{{person}}'s completion stays on record but no longer counts. The training is due again.",
     "archiveQuestion": "Archive training?",
     "archiveHint": "Nobody is asked to take it any more and it leaves My work. Completions already recorded are kept.",
-    "archiveTraining": "Archive training"
+    "archiveTraining": "Archive training",
+    "proof": "Proof",
+    "proofOptional": "Proof (optional)",
+    "proofHint": "A certificate or an export from the training tool, up to {{size}}. It is stored as a confidential evidence document.",
+    "proofTooLarge": "This file is larger than {{size}}.",
+    "chooseASmallerFile": "Choose a smaller file.",
+    "proofRefused": "This file type or size is not accepted. Choose another file.",
+    "proofTitle": "Training completion: {{person}}, {{title}}",
+    "activity": "Activity",
+    "activityCreated": "Training created",
+    "activityChanged": "Training changed",
+    "activityArchived": "Training archived",
+    "activityCompletionRecorded": "Completion recorded for {{person}}",
+    "activityCompletionWithdrawn": "Completion withdrawn for {{person}}"
   },
   "hrRosterRegion": {
     "missingStart": "start date",

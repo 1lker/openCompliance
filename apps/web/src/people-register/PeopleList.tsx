@@ -28,8 +28,10 @@ import {
   PageFailure,
   RecordPages,
   RegisterTable,
+  Rows,
   RowSummary,
 } from "../ui/layout";
+import { listAudienceGroupsPage } from "../policy-acknowledgements/transport";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -39,12 +41,24 @@ import { PeopleStatus } from "./PeopleStatus";
 import { StatusMark } from "../ui/status/StatusMark";
 import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
 import { deviceKey } from "./devicesTransport";
-import { devicesPageQuery, peoplePageQuery } from "./queries";
+import { devicesPageQuery, peopleKeys, peoplePageQuery } from "./queries";
 import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
-import { PEOPLE_SECTIONS, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
+import { PEOPLE_SECTIONS, type ConnectorTraining, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
 
 const FIRST_PAGE = { page: 1, peek: null } as const;
+const ANY_GROUP = "any";
+
+/** How a training tool's record stands, in the shared status forms. */
+function ConnectorTrainingState({ record }: { record: ConnectorTraining }) {
+  const label = translate(`peopleList.connectorTraining.${record.status}`);
+  switch (record.status) {
+    case "completed": return <StatusMark form="done" label={label} />;
+    case "past_due": return <StatusMark form="attention" label={label} />;
+    case "incomplete": return <StatusMark form="progress" label={label} />;
+    default: return <StatusMark form="badge" tone="neutral" label={label} />;
+  }
+}
 
 const STATUS_OPTIONS = [
   { value: "active", get label() { return translate("peopleList.active"); } },
@@ -143,6 +157,22 @@ export default function PeopleList({
     discardOn: String(route.page),
   });
 
+  // The directory's groups for the filter: the newest page of them, and the chosen one even when it is older.
+  const groupsQuery = useQuery({
+    queryKey: [...peopleKeys.all(access), "filter-groups"],
+    queryFn: ({ signal }) => listAudienceGroupsPage(access, {}, signal),
+    staleTime: 60_000,
+  });
+  const listedGroups = (groupsQuery.data?.groups ?? []).map((group) => ({ value: group.id, label: group.name }));
+  const chosenGroup = route.group && !listedGroups.some((group) => group.value === route.group)
+    ? [{
+      value: route.group,
+      label: people.flatMap((person) => person.groups).find((group) => group.id === route.group)?.name ?? t("peopleList.group"),
+    }]
+    : [];
+  const groupOptions = [{ value: ANY_GROUP, label: t("peopleList.anyGroup") }, ...chosenGroup, ...listedGroups]
+    .sort((a, b) => (a.value === ANY_GROUP ? -1 : b.value === ANY_GROUP ? 1 : a.label.localeCompare(b.label)));
+
   const hasFilters = Boolean(route.q.trim()) || route.status !== "active" || route.overdue || Boolean(route.group);
   const peeked = route.peek ? people.find((person) => person.id === route.peek) : undefined;
   const peekIndex = peeked ? people.indexOf(peeked) : -1;
@@ -164,7 +194,7 @@ export default function PeopleList({
     isOpen: entry.rows.some((person) => person.id === route.peek)
       || (toggled[entry.section] ?? (SECTIONS[entry.section].open || entry === firstOpen)),
   }));
-  const narrowedBy = (route.status !== "active" ? 1 : 0) + (route.overdue ? 1 : 0);
+  const narrowedBy = (route.status !== "active" ? 1 : 0) + (route.overdue ? 1 : 0) + (route.group ? 1 : 0);
   const filters = (
     <>
       <FilterSelector
@@ -183,6 +213,16 @@ export default function PeopleList({
         defaultValue="everyone"
         onChange={(value) => onNavigate({ overdue: value === "overdue", ...FIRST_PAGE })}
       />
+      {groupOptions.length > 1 && (
+        <FilterSelector
+          label={t("peopleList.group")}
+          isLabelHidden
+          options={groupOptions}
+          value={route.group ?? ANY_GROUP}
+          defaultValue={ANY_GROUP}
+          onChange={(value) => onNavigate({ group: value === ANY_GROUP ? null : value, ...FIRST_PAGE })}
+        />
+      )}
     </>
   );
   const pages = (
@@ -390,6 +430,23 @@ function PersonPeek({
             </PeekBlock>
           )}
           {person.active && <PersonDevices access={access} personId={person.id} />}
+          {person.connectorTrainings.length > 0 && (
+            <PeekBlock title={t("peopleList.trainingToolRecords")}>
+              <Rows aria-label={t("peopleList.trainingToolRecords")}>
+                {person.connectorTrainings.map((record, index) => (
+                  <RowSummary
+                    key={`${record.source}-${record.contentName ?? ""}-${record.completedOn ?? ""}-${index}`}
+                    title={<Text><bdi>{record.contentName ?? record.source}</bdi></Text>}
+                    status={<ConnectorTrainingState record={record} />}
+                    meta={<InlineFacts items={[
+                      record.contentName ? record.source : null,
+                      record.completedOn ? <DateText key="on" value={record.completedOn} /> : null,
+                    ]} />}
+                  />
+                ))}
+              </Rows>
+            </PeekBlock>
+          )}
           {person.groups.length > 0 && (
             <PeekBlock title={t("peopleList.groups")}>
               <Text>{person.groups.map((group) => group.name).join(", ")}</Text>

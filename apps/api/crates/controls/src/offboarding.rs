@@ -1477,8 +1477,8 @@ fn completion_reference(value: &str, required: bool) -> Result<String, AppError>
 
 /// The evidence documents a confirmation names, checked: at most five, each a document of the
 /// workspace, and only from a member who reads uploaded documents. A document of another
-/// workspace reads exactly like a missing one.
-async fn proof_documents(
+/// workspace reads exactly like a missing one. A training completion checks its proof here too.
+pub(crate) async fn proof_documents(
     connection: &mut PgConnection,
     member: &Member,
     raw: &[String],

@@ -36,7 +36,7 @@ use open_compliance_azure::azure;
 use open_compliance_azure_devops::azure_devops;
 use open_compliance_bitbucket::bitbucket;
 use open_compliance_cloudflare::cloudflare;
-use open_compliance_connectors::{checks, connector_contract, test_settings};
+use open_compliance_connectors::{checks, connector_contract, test_settings, training_roster};
 use open_compliance_core::{
     ApiError, AppError, AppState, ErrorCode, access, capabilities, config, errors, evidence_store,
     installation_identity, limits, notification_events, oidc_provider, page_cursor, people,
