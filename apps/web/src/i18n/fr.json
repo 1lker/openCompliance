@@ -307,7 +307,7 @@
     "vulnerability": "Vulnérabilité",
     "asset": "Actif",
     "add": "Ajouter un scénario",
-    "remove": "Supprimer le scénario {{number}}",
+    "remove": "Retirer le scénario {{number}}",
     "invalid": "Saisissez 160 caractères maximum.",
     "past": "Cotations antérieures",
     "date": "Cotations au",
