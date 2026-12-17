@@ -343,8 +343,14 @@ pub(crate) async fn store_commitments(
         .iter()
         .map(|item| item.description.as_str())
         .collect();
-    let groups: Vec<Option<&str>> = commitments.iter().map(|item| item.group.as_deref()).collect();
-    let labels: Vec<Option<&str>> = commitments.iter().map(|item| item.label.as_deref()).collect();
+    let groups: Vec<Option<&str>> = commitments
+        .iter()
+        .map(|item| item.group.as_deref())
+        .collect();
+    let labels: Vec<Option<&str>> = commitments
+        .iter()
+        .map(|item| item.label.as_deref())
+        .collect();
     let icons: Vec<&str> = commitments.iter().map(|item| item.icon.name()).collect();
     sqlx::query(
         "INSERT INTO trust_center_commitments
