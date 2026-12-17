@@ -31,12 +31,13 @@ function useCanvas(visible: boolean) {
   const tree = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const [zoom, setZoom] = useState(1);
-  const fit = useCallback(() => {
+  const fit = useCallback((minimum = 0) => {
     const box = canvas.current;
     const graph = tree.current;
     if (!box || !graph) return;
     // Phones use the page's vertical scroll and fit one column across.
-    setZoom(box.clientWidth < 640 ? 1 : Math.min(1, box.clientWidth / graph.offsetWidth, box.clientHeight / graph.offsetHeight));
+    const fitted = Math.min(1, box.clientWidth / graph.offsetWidth, box.clientHeight / graph.offsetHeight);
+    setZoom(box.clientWidth < 640 ? 1 : Math.max(minimum, fitted));
     box.scrollTo(0, 0);
   }, []);
   useEffect(() => {
@@ -45,7 +46,8 @@ function useCanvas(visible: boolean) {
     const observer = new ResizeObserver(([entry]) => {
       if (!entry || entry.contentRect.width === width) return;
       width = entry.contentRect.width;
-      fit();
+      // Keep names readable on entry. Only explicit Fit may shrink a large tree further.
+      fit(0.75);
     });
     observer.observe(canvas.current);
     return () => observer.disconnect();
@@ -61,8 +63,10 @@ export function ReportingTree<T extends Entry>({
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   const active = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (selected) setClosed(new Set());
-  }, [selected, search]);
+    if (!selected) return;
+    setClosed(new Set());
+    setZoom(value => Math.max(value, 1));
+  }, [selected, search, setZoom]);
   useEffect(() => {
     if (!active.current) return;
     active.current.scrollIntoView({ block: "nearest", inline: "center" });
@@ -126,7 +130,7 @@ export function ReportingTree<T extends Entry>({
             <output>{t("orgChart.zoom", { value: formatCount(Math.round(zoom * 100)) })}</output>
             <IconButton variant="ghost" icon={<Plus />} label={t("orgChart.zoomIn")} tooltip={t("orgChart.zoomIn")}
               onClick={() => setZoom(Math.min(zoom * 1.25, 3))} isDisabled={zoom >= 3} />
-            <IconButton variant="ghost" icon={<Maximize />} label={t("orgChart.fit")} tooltip={t("orgChart.fit")} onClick={fit} />
+            <IconButton variant="ghost" icon={<Maximize />} label={t("orgChart.fit")} tooltip={t("orgChart.fit")} onClick={() => fit()} />
           </div>
         )}
       </div>
