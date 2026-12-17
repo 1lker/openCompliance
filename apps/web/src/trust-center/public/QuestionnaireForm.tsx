@@ -4,7 +4,6 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useStableRequestId } from "../../audit-engagements/useStableRequestId";
-import { withRegisterLocale } from "../../i18n/RegisterLocale";
 import { base64Of } from "../../security-questionnaires/transport";
 import { ApiError } from "../../shared/apiError";
 import { codePointLength } from "../../shared/decoders";
@@ -78,7 +77,7 @@ export function QuestionnaireForm({ slug, onClose }: { slug: string; onClose: ()
     return t("upload.failure");
   }
 
-  return withRegisterLocale(
+  return (
     <FormDrawer
       title={t("upload.title")}
       submitLabel={t("upload.submit")}

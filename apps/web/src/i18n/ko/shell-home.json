@@ -1,0 +1,19 @@
+{
+  "formErrors_other": "{{count}}개 항목을 확인해 주세요",
+  "setup": {
+    "notAvailable": "사용할 수 없음"
+  },
+  "shell": {
+    "justNow": "방금",
+    "retry": "다시 시도"
+  },
+  "states": {
+    "noResults": "결과 없음",
+    "showingDataFrom": "다음 시점의 데이터 표시:"
+  },
+  "time": {
+    "min": "{{value}}분 전",
+    "h": "{{value}}시간 전",
+    "d": "{{value}}일 전"
+  }
+}
