@@ -43,6 +43,11 @@ Rules: DESIGN.md §4.1 (frames), §4.10 "Cards", §4.9 (rhythm, count tiles), "S
 - A percentage is never alone: `value="77%"` with `unit="24 of 31 met"` and the bar.
 - Empty register list: `Nothing recorded`; a tile whose answer is zero shows `0`. On a new screen prefer a fact to a tile for a count of artefacts (snapshots, versions). Never change the GDPR or ISO 27001 overview tiles' content without showing the product owner first.
 - `WideTile` for one fact across a row; `RingStatCard` is legacy (lint refuses it in screens).
+- `BreakdownTile` for one share and the parts it is made of (ISO 27001 readiness with Clauses 4–10 and Annex A): one
+  wide tile with the share large, a full-width bar and each part as a small meter under a hairline. Never three
+  bar-only tiles side by side for one measure. On a phone an odd last stat tile takes the whole row.
+- Counts of one whole inside a record card (an engagement's review summary): `StackedBar` with `StatLegend`
+  (`HomeCards.tsx`), every count kept, zero included; never a table of labels and numbers.
 
 ## Facts
 

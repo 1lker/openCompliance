@@ -430,6 +430,38 @@
   background: var(--oc-home-fill);
 }
 
+.oc-stat-legend {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));
+  gap: var(--spacing-2) var(--spacing-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-stat-legend-item {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--spacing-2);
+  min-inline-size: 0;
+}
+
+.oc-stat-legend-item > .oc-home-swatch {
+  align-self: center;
+}
+
+.oc-stat-legend-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold, 600);
+  color: var(--color-text-primary);
+}
+
+.oc-stat-legend-label {
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+}
+
 /* ── Stacked bar ── */
 .oc-home-stacked {
   display: block;

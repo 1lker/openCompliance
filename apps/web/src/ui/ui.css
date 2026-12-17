@@ -347,6 +347,34 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 /*
+ * When the primary does not fit beside the title it wraps under it. There it takes the whole line, as the primary of a
+ * record page does on a phone, with the header's gap above it, instead of hanging at the end of the line against the
+ * title. Nothing can ask whether a flex item wrapped, so growth does it: the title out-grows the actions on a shared
+ * line (the primary keeps its own width there), and alone on a line the actions and the primary take all of it.
+ * `row-gap` exists only between wrapped lines; its second term makes up for the overhang above.
+ */
+.oc-page-header-row[data-title-primary="true"] {
+  row-gap: calc(var(--spacing-3) + var(--spacing-2));
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
+  flex-grow: 999;
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions {
+  flex-grow: 1;
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions > .oc-actions {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions > .oc-actions > button:last-child {
+  flex: 1 1 auto;
+}
+
+/*
  * A header, region or action-row button narrower than its label (large text on a narrow screen) wraps the label onto
  * another line, between words, instead of cutting it with an ellipsis (WCAG 1.4.4, 1.4.10). At the default text size
  * the label fits and the button keeps the one-line height Astryx gives each size (`max(size, 1lh)`). Lines of a wrapped
@@ -2499,6 +2527,51 @@ a:has(.oc-break-at-separators) {
 
 .oc-stat-tile-bar {
   padding-block: var(--spacing-0-5);
+}
+
+/* BreakdownTile: the parts of the tile's share, under a hairline; side by side from 40rem, stacked on a phone. */
+.oc-breakdown-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--spacing-4) var(--spacing-8);
+  margin-block-start: var(--spacing-2);
+  padding-block-start: var(--spacing-4);
+  border-block-start: 1px solid var(--color-border);
+}
+
+.oc-breakdown-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1-5);
+  min-inline-size: 0;
+}
+
+/* A long count (Turkish) or large text moves the figure under the name instead of out of the tile. */
+.oc-breakdown-part-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: var(--spacing-3);
+}
+
+.oc-breakdown-part-name {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-text-primary);
+}
+
+.oc-breakdown-part-figure {
+  font-size: var(--text-supporting-size);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: auto;
+  text-align: end;
+}
+
+/* Two tiles to a row on a phone: an odd last stat tile takes the whole row instead of sitting beside an empty cell. */
+@media (width < 40rem) {
+  .oc-tile-grid:not(:has(> :not(.oc-stat-tile, .oc-wide-tile))) > .oc-stat-tile:nth-child(odd of .oc-stat-tile):nth-last-child(1 of .oc-stat-tile) {
+    grid-column: 1 / -1;
+  }
 }
 
 /* WideTile: one tile across every column of its TileGrid, its label, value and facts on one wrapping line. */
