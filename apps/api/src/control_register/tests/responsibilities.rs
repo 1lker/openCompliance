@@ -98,6 +98,18 @@ async fn control_owner(pool: &PgPool, workspace: &str, entry: &str) -> String {
     .unwrap()
 }
 
+async fn control_id(pool: &PgPool, workspace: &str, entry: &str) -> i64 {
+    sqlx::query_scalar(
+        "SELECT control_id FROM control_adoption_entries
+         WHERE workspace_id = $1 AND library_entry_id = $2",
+    )
+    .bind(workspace)
+    .bind(entry)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
 fn step_count(checklist: &Value, key: &str) -> (i64, i64) {
     let step = checklist["stages"]
         .as_array()
@@ -301,6 +313,85 @@ async fn a_holder_owns_new_starter_controls_and_a_handover_moves_their_open_item
     assert_eq!(history[1]["holderMemberId"], "infra");
     assert!(history[1]["changedAt"].is_string());
 
+    // A new evidence request is offered the holder of the control's responsibility before the
+    // control's owner (backups: held by infra_next, still owned by infra), a participant who
+    // holds one (privacy notices), and the owner where nobody holds it (access review).
+    for (entry, member, source) in [
+        ("backups", "infra_next", "responsibility"),
+        ("privacy-notices", "staff", "responsibility"),
+        ("access-review", "operator", "control_owner"),
+    ] {
+        let id = control_id(&pool, &workspace, entry).await;
+        let (status, offered) = call(
+            &app,
+            &format!("/api/controls/{id}/evidence-request-default"),
+            Some(&operator),
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{entry}: {offered}");
+        assert_eq!(offered["assignee"]["memberId"], member, "{entry}");
+        assert_eq!(offered["assignee"]["source"], source, "{entry}");
+    }
+
+    // A policy drafted from a template goes to the holder of its main control's responsibility
+    // when that holder is an operator; a participant holder, and a policy without a template,
+    // leave it with whoever drafts it.
+    for (request, template, owner) in [
+        ("policy-backup", Some("backup-policy"), "infra_next"),
+        ("policy-privacy", Some("data-protection-policy"), "operator"),
+        ("policy-own", None, "operator"),
+    ] {
+        let mut body = json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": request,
+            "title": format!("Policy {request}"), "content": "Policy text."
+        });
+        if let Some(id) = template {
+            body["template"] = json!({"id": id, "version": 1});
+        }
+        let (status, created) =
+            call(&app, "/api/program/policies", Some(&operator), Some(body)).await;
+        assert_eq!(status, StatusCode::CREATED, "{request}: {created}");
+        let stored: String = sqlx::query_scalar(
+            "SELECT owner_member_id FROM program_policies
+             WHERE workspace_id = $1 AND request_id = $2",
+        )
+        .bind(&workspace)
+        .bind(request)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stored, owner, "{request}");
+    }
+
+    // Each change of holder is one activity event that names its change: two assignments and
+    // the hand-over. The replayed request and the refused ones recorded none.
+    let holder_events: Vec<String> = sqlx::query_scalar(
+        "SELECT change.holder_member_id
+         FROM access_events event
+         JOIN program_responsibility_changes change
+           ON (change.workspace_id, change.id::text) = (event.workspace_id, event.audit_item_id)
+         WHERE event.workspace_id = $1 AND event.kind = 'program_responsibility_holder_changed'
+         ORDER BY event.id",
+    )
+    .bind(&workspace)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(holder_events, ["infra", "staff", "infra_next"]);
+    let (status, activity) = call(
+        &app,
+        "/api/workspace/activity?kind=program_responsibility_holder_changed",
+        Some(&operator),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{activity}");
+    let latest = &activity["events"][0]["responsibility"];
+    assert_eq!(latest["name"], "Infrastructure", "{activity}");
+    assert_eq!(latest["holder"]["id"], "infra_next");
+    assert_eq!(latest["previousHolder"]["id"], "infra");
+
     // The member handover moves the listed item to the new holder.
     let assignments: Vec<Value> = items
         .iter()
@@ -328,4 +419,22 @@ async fn a_holder_owns_new_starter_controls_and_a_handover_moves_their_open_item
     let (_, theirs) = call(&app, RESPONSIBILITIES, Some(&foreign), None).await;
     assert_eq!(responsibility(&theirs, "infrastructure")["revision"], 0);
     assert_eq!(theirs["history"], json!([]));
+    // Another workspace's control answers its evidence request default exactly like no control.
+    let backups = control_id(&pool, &workspace, "backups").await;
+    let (status, hidden) = call(
+        &app,
+        &format!("/api/controls/{backups}/evidence-request-default"),
+        Some(&foreign),
+        None,
+    )
+    .await;
+    let (missing_status, missing) = call(
+        &app,
+        "/api/controls/9223372036854775806/evidence-request-default",
+        Some(&foreign),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{hidden}");
+    assert_eq!((status, hidden), (missing_status, missing));
 }

@@ -22,7 +22,7 @@ server {
     # No includeSubDomains or preload: the organization's other host names are not ours to bind.
     add_header Strict-Transport-Security "max-age=31536000" always;
 
-    # The site answers reads, plus two small forms: an access request and accepting the terms.
+    # Keep ordinary visitor forms small.
     client_max_body_size 8k;
 
     proxy_http_version 1.1;
@@ -34,6 +34,13 @@ server {
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header Forwarded "";
     proxy_buffering off;
+
+    # One MiB in base64 plus the same 16 KiB of JSON overhead as the API.
+    location ~ ^/api/public/trust-center/[a-z0-9_-]+/questionnaires$ {
+        client_max_body_size 1414488;
+        proxy_request_buffering off;
+        proxy_pass http://open_compliance_trust_center;
+    }
 
     location / {
         proxy_pass http://open_compliance_trust_center;

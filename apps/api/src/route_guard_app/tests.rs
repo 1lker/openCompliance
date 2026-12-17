@@ -1473,6 +1473,8 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
         "POST",
         "/public/trust-center/{slug}/subscriptions/unsubscribe",
     ),
+    // Visitors can submit questions to an opted-in public page without reading answers.
+    ("POST", "/public/trust-center/{slug}/questionnaires"),
     // Visitors can file a privacy request but cannot read the register.
     ("POST", "/public/trust-center/{slug}/privacy-requests"),
     // Serves the workspace's logo for the header of its public Trust Center page, only while that

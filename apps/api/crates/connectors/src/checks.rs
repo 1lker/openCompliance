@@ -259,6 +259,8 @@ pub enum AuditMilestoneKind {
     AccessStarts,
     /// Last day of audit team access (`access_ends_on`, excluding the open-ended `9999-12-31` sentinel).
     AccessEnds,
+    /// Last day of a phase of the engagement's plan whose work is still open (`phase` names it).
+    PhaseEnds,
 }
 
 impl TryFrom<String> for AuditMilestoneKind {
@@ -271,6 +273,7 @@ impl TryFrom<String> for AuditMilestoneKind {
             "period_ends" => Ok(Self::PeriodEnds),
             "access_starts" => Ok(Self::AccessStarts),
             "access_ends" => Ok(Self::AccessEnds),
+            "phase_ends" => Ok(Self::PhaseEnds),
             _ => Err("unknown audit milestone kind"),
         }
     }
@@ -286,6 +289,10 @@ pub struct NextAuditMilestone {
     #[sqlx(try_from = "String")]
     pub kind: AuditMilestoneKind,
     pub date: NaiveDate,
+    /// The phase a `phase_ends` milestone names: `planning`, `observation`, `evidence`,
+    /// `fieldwork`, `follow_ups` or `report`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<String>,
 }
 
 /// Paused-collection state exposed to internal workspace members on Home so non-administrators can

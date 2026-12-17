@@ -23,6 +23,7 @@ import {
   numberedTargets,
   oidcPolicySummary,
   restoreDrillSummary,
+  responsibilitySummary,
   riskDecisionRule,
   settingStateText,
   signInThrottleSummary,
@@ -631,6 +632,7 @@ export function ActivityRecordDetails({
   const throttleText = signInThrottleSummary(event);
   const oidcText = oidcPolicySummary(event);
   const drillText = restoreDrillSummary(event);
+  const responsibilityText = responsibilitySummary(event);
   const fallbackLink = named.length === 0 && ids.length === 0 && feedbackItemTitle === null ? registerFallbackLink(event) : null;
   const oktaRoster: TimedRosterFields = {
     administrator: event.oktaAdministrator,
@@ -651,6 +653,7 @@ export function ActivityRecordDetails({
     || throttleText !== null
     || oidcText !== null
     || drillText !== null
+    || responsibilityText !== null
     || event.actorMemberId !== null
     || event.previousMemberId !== null
     || hasReviewer
@@ -710,6 +713,9 @@ export function ActivityRecordDetails({
     }
     if (drillText !== null) {
       primaryFacts.push({ key: "drill", content: <bdi>{drillText}</bdi> });
+    }
+    if (responsibilityText !== null) {
+      primaryFacts.push({ key: "responsibility", content: <bdi>{responsibilityText}</bdi> });
     }
     const orderedNamed = event.lifecycleEvent !== null
       ? [
@@ -921,6 +927,7 @@ export function ActivityRecordDetails({
       {throttleText !== null && <WrittenText><bdi>{throttleText}</bdi></WrittenText>}
       {oidcText !== null && <WrittenText color="secondary"><bdi>{oidcText}</bdi></WrittenText>}
       {drillText !== null && <WrittenText><bdi>{drillText}</bdi></WrittenText>}
+      {responsibilityText !== null && <WrittenText><bdi>{responsibilityText}</bdi></WrittenText>}
       {fallbackLink && (
         <WrittenText>
           {fallbackLink.href === omitLinkHref

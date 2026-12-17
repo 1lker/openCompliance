@@ -409,7 +409,13 @@
     "inProgress": "Bezig",
     "ready": "{{percent}}% gereed · aan {{met}} van {{total}} eisen voldaan",
     "readyDue": "{{percent}}% gereed · aan {{met}} van {{total}} eisen voldaan · {{due}} binnenkort aan de beurt",
-    "logoHelp": "Het optionele logo verschijnt in de zijbalk en in het openbare Trust Center."
+    "logoHelp": "Het optionele logo verschijnt in de zijbalk en in het openbare Trust Center.",
+    "daysLate_one": "dag te laat",
+    "daysLate_other": "dagen te laat",
+    "phaseEnds": "{{phase}} eindigt op {{date}}",
+    "phaseStarts": "{{phase}} begint op {{date}}",
+    "phaseWasDue": "{{phase}} liep af op {{date}}",
+    "nextPhase": "Daarna: {{phase}} vanaf {{date}}"
   },
   "notifications": {
     "digest": "Overzicht",
@@ -1186,7 +1192,11 @@
     "policy_signatory_removed": "verwijderde een beleidsondertekenaar",
     "policy_approval_recorded": "legde beleidsgoedkeuring vast",
     "policy_signature_viewed": "bekeek een beleidsdocument ter ondertekening",
-    "policy_revision_signed": "ondertekende een beleidsversie"
+    "policy_revision_signed": "ondertekende een beleidsversie",
+    "program_responsibility_holder_changed": "wijzigde de houder van een verantwoordelijkheid",
+    "audit_responsibilities_selected": "deelde de verantwoordelijkheden met het auditteam",
+    "audit_responsibilities_removed": "stopte met het delen van de verantwoordelijkheden met het auditteam",
+    "audit_responsibilities_read": "bekeek de gedeelde verantwoordelijkheden"
   },
   "targeted": {
     "policy_revision_recorded": "legde een concept van <target/> vast",
@@ -1550,7 +1560,11 @@
     "policy_signatory_removed": "verwijderde een beleidsondertekenaar: <target/>",
     "policy_approval_recorded": "legde beleidsgoedkeuring vast: <target/>",
     "policy_signature_viewed": "bekeek een beleidsdocument ter ondertekening: <target/>",
-    "policy_revision_signed": "ondertekende een beleidsversie: <target/>"
+    "policy_revision_signed": "ondertekende een beleidsversie: <target/>",
+    "program_responsibility_holder_changed": "wijzigde de houder van <target/>",
+    "audit_responsibilities_selected": "deelde de verantwoordelijkheden met het auditteam: <target/>",
+    "audit_responsibilities_removed": "stopte met het delen van de verantwoordelijkheden met het auditteam: <target/>",
+    "audit_responsibilities_read": "bekeek de gedeelde verantwoordelijkheden: <target/>"
   },
   "activity": {
     "setup": "stelde de werkruimte in",
@@ -1598,7 +1612,10 @@
     "accessEndsTitle": "Audittoegang voor {{title}} eindigt op {{date}}",
     "accessEnds": "Audittoegang eindigt op {{date}}",
     "next": "Volgende auditmijlpaal: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}"
+    "workspace": "{{workspace}} · {{description}}",
+    "phase": "Fase",
+    "phaseEnds": "{{phase}} eindigt op {{date}}",
+    "phaseEndsTitle": "{{title}} · {{phase}} eindigt op {{date}}"
   },
   "roles": {
     "administrator": "Beheerder",

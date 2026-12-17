@@ -17,7 +17,9 @@ pub(crate) const DOCX: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 pub(crate) const MP4: &str = "video/mp4";
 
-const FORMATS: [Format; 8] = [
+pub(crate) const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+const FORMATS: [Format; 9] = [
     Format {
         media_type: "application/pdf",
         extensions: &["pdf"],
@@ -47,6 +49,12 @@ const FORMATS: [Format; 8] = [
         extensions: &["csv"],
         matches: plain_text,
         evidence: true,
+    },
+    Format {
+        media_type: XLSX,
+        extensions: &["xlsx"],
+        matches: |bytes| office_package(bytes, b"xl/"),
+        evidence: false,
     },
     Format {
         media_type: PPTX,

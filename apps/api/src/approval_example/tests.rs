@@ -782,7 +782,7 @@ async fn the_example_workspace_has_its_name_that_a_restart_keeps_changed() {
 }
 
 /// Every table the example content writes, so a repeated seed can be compared with the first.
-const SEEDED_TABLES: [&str; 58] = [
+const SEEDED_TABLES: [&str; 59] = [
     "vulnerabilities",
     "incidents",
     "change_records",
@@ -840,6 +840,7 @@ const SEEDED_TABLES: [&str; 58] = [
     "audit_engagement_requests",
     "audit_engagement_request_messages",
     "audit_engagement_request_answers",
+    "audit_engagement_phases",
     "test_owners",
 ];
 

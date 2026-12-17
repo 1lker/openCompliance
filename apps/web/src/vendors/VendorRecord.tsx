@@ -76,6 +76,8 @@ import {
 import { History } from "./VendorHistory";
 import { RecordNotFound } from "../ui/states";
 import { TransferAssessments } from "./TransferAssessments";
+import { isSection, sectionNames } from "./sections";
+import { VendorSection } from "./VendorSection";
 import { VendorSignals } from "./VendorSignals";
 import { TextLink } from "../ui/layout/TextLink";
 
@@ -267,7 +269,7 @@ export function VendorRecord({
     </Actions>
   ) : (questionnaireLink ?? headerMenu ?? undefined);
   // Public signals are read for those who manage vendors; anyone else opening that tab sees the reviews.
-  const tab: VendorTab = route.tab === "signals" && !canManage ? "reviews" : route.tab;
+  const tab: VendorTab = (route.tab === "signals" || isSection(route.tab)) && !canManage ? "reviews" : route.tab;
 
   const summaryFacts = (
     <ContentStack as="section" aria-label={tVendor("vendorSummary")}>
@@ -312,6 +314,7 @@ export function VendorRecord({
       id: "signals" as const, label: t("signals"),
       endContent: <TabCount value={signals.data?.domains.length} />,
     }] : []),
+    ...(canManage ? sectionNames.map(id => ({ id, label: tVendor(`records.${id}.title`) })) : []),
     { id: "history", label: t("history") },
     { id: "comments", label: t("comments"),
       endContent: <CommentCount access={access} kind="vendor" recordId={vendor.id} /> },
@@ -395,6 +398,9 @@ export function VendorRecord({
       )}
       {tab === "signals" && (
         <VendorSignals key={`signals:${vendor.id}`} access={access} vendor={vendor} onAccessChange={onAccessChange} />
+      )}
+      {isSection(tab) && (
+        <VendorSection key={`${vendor.id}:${tab}`} section={tab} vendor={vendor} access={access} onAccessChange={onAccessChange} />
       )}
       {tab === "history" && (
         <History key={`${vendor.id}:${vendor.revision}`} vendorId={vendor.id} revisions={detail.revisions}

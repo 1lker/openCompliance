@@ -430,6 +430,9 @@ pub struct AuditEngagementDetail {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub(super) iso27001_soa: Option<Iso27001SoaHeader>,
+    /// Whether the engagement shows the program responsibilities (holders and holder changes for
+    /// its period) to the audit team. Read them at `/api/audit-engagements/{id}/responsibilities`.
+    pub(super) responsibilities_shared: bool,
     /// Selected frozen Risk Assessment Snapshot headers, newest first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]

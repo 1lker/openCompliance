@@ -80,6 +80,8 @@ pub struct SecurityQuestionnaire {
     /// The customer or prospect who sent it.
     pub requester: String,
     #[schema(required = true)]
+    pub requester_email: Option<String>,
+    #[schema(required = true)]
     pub due_on: Option<NaiveDate>,
     #[sqlx(json)]
     pub created_by: PersonRef,
@@ -243,6 +245,7 @@ const QUESTIONNAIRE_SELECT: &str = concat!(
     "SELECT questionnaire.id::text AS id,
             questionnaire.title,
             questionnaire.requester,
+            questionnaire.requester_email,
             questionnaire.due_on, ",
     person_sql!(
         "questionnaire.workspace_id",
@@ -386,6 +389,111 @@ async fn lock_open(
         return Err(errors::conflict(ErrorCode::QuestionnaireCompleted));
     }
     Ok(())
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VisitorAction {
+    Decline,
+    EraseContact,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct VisitorQuestionnaireAction {
+    workspace_id: String,
+    member_id: String,
+    action: VisitorAction,
+}
+
+#[derive(Serialize, ToSchema)]
+pub struct VisitorQuestionnaireResult {
+    access: Member,
+    questionnaire: Option<SecurityQuestionnaire>,
+}
+
+#[utoipa::path(
+    post, path = "/api/security-questionnaires/{id}/visitor-action",
+    operation_id = "manageVisitorQuestionnaire",
+    params(("id" = String, Path, description = "Visitor questionnaire ID")),
+    request_body = VisitorQuestionnaireAction,
+    responses(
+        (status = 200, description = "Declined, or completed record with contact removed", body = VisitorQuestionnaireResult),
+        (status = 400, description = "Invalid action", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management and matching session required", body = ApiError),
+        (status = 404, description = "Visitor submission not found", body = ApiError),
+        (status = 409, description = "Questionnaire state changed", body = ApiError)
+    )
+)]
+pub async fn visitor_action(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<VisitorQuestionnaireAction>, JsonRejection>,
+) -> Result<Json<VisitorQuestionnaireResult>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| errors::invalid())?;
+    bound_to_session(&input.workspace_id, &input.member_id, &member)?;
+    let id = validation::positive_id(&id)?;
+    // Serialize with editing and completion. A stale decline must never erase a completed record.
+    let completed: bool = sqlx::query_scalar(
+        "SELECT completed_at IS NOT NULL FROM security_questionnaires
+         WHERE workspace_id = $1 AND id = $2 AND created_by_member_id = 'system:trust-center'
+         FOR UPDATE",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    let questionnaire = match input.action {
+        VisitorAction::Decline => {
+            if completed {
+                return Err(errors::conflict(ErrorCode::QuestionnaireCompleted));
+            }
+            sqlx::query(
+                "DELETE FROM in_app_notifications WHERE workspace_id = $1 AND dedupe_key = $2",
+            )
+            .bind(&member.workspace_id)
+            .bind(format!("trust-questionnaire:{id}"))
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            sqlx::query("DELETE FROM security_questionnaire_questions WHERE workspace_id = $1 AND questionnaire_id = $2")
+                .bind(&member.workspace_id)
+                .bind(id)
+                .execute(&mut *tx).await.map_err(errors::database_unavailable)?;
+            sqlx::query("DELETE FROM security_questionnaires WHERE workspace_id = $1 AND id = $2")
+                .bind(&member.workspace_id)
+                .bind(id)
+                .execute(&mut *tx)
+                .await
+                .map_err(errors::database_unavailable)?;
+            None
+        }
+        VisitorAction::EraseContact => {
+            if !completed {
+                return Err(errors::conflict(ErrorCode::QuestionnaireNotReady));
+            }
+            sqlx::query(
+                "UPDATE security_questionnaires SET requester = '—', requester_email = NULL
+                         WHERE workspace_id = $1 AND id = $2 AND requester_email IS NOT NULL",
+            )
+            .bind(&member.workspace_id)
+            .bind(id)
+            .execute(&mut *tx)
+            .await
+            .map_err(errors::database_unavailable)?;
+            Some(read_questionnaire(&mut tx, &member, id).await?)
+        }
+    };
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(VisitorQuestionnaireResult {
+        access: member,
+        questionnaire,
+    }))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -580,8 +688,19 @@ pub async fn create(
     .await
     .map_err(errors::database_input)?;
 
-    let (sections, texts): (Vec<Option<String>>, Vec<String>) = valid
-        .questions
+    insert_questions(&mut tx, &member.workspace_id, id, valid.questions).await?;
+    let detail = read_detail(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((StatusCode::CREATED, Json(detail)))
+}
+
+pub async fn insert_questions(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+    questions: Vec<parse::ParsedQuestion>,
+) -> Result<(), AppError> {
+    let (sections, texts): (Vec<Option<String>>, Vec<String>) = questions
         .into_iter()
         .map(|question| (question.section, question.question))
         .unzip();
@@ -591,17 +710,15 @@ pub async fn create(
          SELECT $1, $2, parsed.position, parsed.section, parsed.question
          FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS parsed(section, question, position)",
     )
-    .bind(&member.workspace_id)
+    .bind(workspace)
     .bind(id)
     .bind(&sections)
     .bind(&texts)
-    .execute(&mut *tx)
+    .execute(connection)
     .await
     .map_err(errors::database_input)?;
 
-    let detail = read_detail(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((StatusCode::CREATED, Json(detail)))
+    Ok(())
 }
 
 #[derive(FromRow)]
