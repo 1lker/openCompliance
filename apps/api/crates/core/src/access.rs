@@ -349,6 +349,9 @@ async fn session_member(
         }
         None => session_holder(connection, policy, headers).await?,
     };
+    if let Some(member) = &member {
+        crate::platform::require_active(connection, &member.workspace_id).await?;
+    }
     if let Some(member) = &member
         && member.role == Role::Reviewer
         && ended::has_ended(connection, &member.workspace_id, &member.member_id)
@@ -400,6 +403,7 @@ async fn session_holder(
          JOIN workspaces w ON w.id = m.workspace_id
          LEFT JOIN workspace_saml saml ON saml.workspace_id=m.workspace_id
          WHERE s.digest = $1 AND s.expires_at > statement_timestamp()
+           AND EXISTS (SELECT 1 FROM workspace_lifecycle l WHERE l.workspace_id = s.workspace_id AND l.suspended_at IS NULL)
            AND (
                (s.authentication_method = 'oidc' AND s.identity_issuer = $2 AND s.identity_acr = $3
                 AND s.oidc_generation = $4 AND EXISTS (

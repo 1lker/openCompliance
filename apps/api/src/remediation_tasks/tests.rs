@@ -1810,7 +1810,9 @@ async fn migration_0217_moves_github_scheduled_tasks_to_connector_check_preservi
 
     let url = std::env::var(DATABASE).unwrap();
     let schema = format!("mig0217_{}", &access::random_token().unwrap()[..16]);
-    let admin = crate::test_support::connect_test_pool(&url).await;
+    // The current sign-in handler reads SAML policy from public while the scratch
+    // schema is at 0216. Initialize that fallback even when this test runs alone.
+    let admin = crate::test_support::connect_and_migrate_env(DATABASE).await;
     sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
         .await
@@ -2821,7 +2823,9 @@ async fn migration_0217_deduplicates_open_pr_tasks_realigns_first_failure_and_su
 
     let url = std::env::var(DATABASE).unwrap();
     let schema = format!("mig0217d_{}", &access::random_token().unwrap()[..16]);
-    let admin = crate::test_support::connect_test_pool(&url).await;
+    // The current sign-in handler reads SAML policy from public while the scratch
+    // schema is at 0216. Initialize that fallback even when this test runs alone.
+    let admin = crate::test_support::connect_and_migrate_env(DATABASE).await;
     sqlx::query(sqlx::AssertSqlSafe(format!("CREATE SCHEMA {schema}")))
         .execute(&admin)
         .await
