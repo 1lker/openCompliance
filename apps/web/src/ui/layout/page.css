@@ -1043,7 +1043,9 @@ ol.oc-rows {
 /* The status keeps one width down the list, so the facts before it line up: two words by default. */
 .oc-list-row-head[data-oc-row-columns] > .oc-list-row-status {
   inline-size: 9rem;
+  flex-wrap: nowrap;
   justify-content: flex-end;
+  white-space: nowrap;
 }
 
 /* The longest chip a register shows, `Required evidence missing`, on one line. */

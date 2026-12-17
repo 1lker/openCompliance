@@ -8,7 +8,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useRef, type MouseEvent, type ReactElement, type ReactNode, type Ref } from "react";
+import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type Ref } from "react";
 import { formatCount } from "../format";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
@@ -285,8 +285,39 @@ export type RowColumn = {
 
 const RowColumnsContext = createContext(false);
 
-/** Set by `RegisterTable` while its box is wide enough for a row's facts to stand in columns. */
+/** Set by `RegisterTable` while its box is wide enough for a row's facts to stand in columns and none of them is cut. */
 export const RowColumnsProvider = RowColumnsContext.Provider;
+
+type RowColumnsScopeValue = {
+  /** A table of the page has a fact that does not fit its place: every table of the page keeps two-line rows. */
+  isBlocked: boolean;
+  report: (id: string, fits: boolean) => void;
+};
+
+const RowColumnsScopeContext = createContext<RowColumnsScopeValue | null>(null);
+
+/**
+ * One page's registers agree on their rows: a list drawn as several tables (one per `RowSection`) shows columns in all
+ * of them or in none, so a group whose facts are cut never stands in two lines between groups in one. `Page` sets it.
+ */
+export function RowColumnsScope({ children }: { children: ReactNode }) {
+  const [cut, setCut] = useState<ReadonlySet<string>>(() => new Set());
+  const report = useCallback((id: string, fits: boolean) => {
+    setCut((current) => {
+      if (fits !== current.has(id)) return current;
+      const next = new Set(current);
+      if (fits) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+  const value = useMemo(() => ({ isBlocked: cut.size > 0, report }), [cut, report]);
+  return <RowColumnsScopeContext.Provider value={value}>{children}</RowColumnsScopeContext.Provider>;
+}
+
+export function useRowColumnsScope(): RowColumnsScopeValue | null {
+  return useContext(RowColumnsScopeContext);
+}
 
 export type RowSummaryProps = {
   /**

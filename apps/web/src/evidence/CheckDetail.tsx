@@ -62,7 +62,7 @@ type ExportAction = "export" | "bundle" | "record";
 function redactionTime(value: string) {
   const date = parseInstant(value);
   if (!date || i18n.language === "en") return formatDateTime(value);
-  const day = formatDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: displayTimeZone(value) });
+  const day = formatDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: displayTimeZone(value, true) });
   return evidenceText("evidence.redactionTime", { day, time: formatTime(value) });
 }
 

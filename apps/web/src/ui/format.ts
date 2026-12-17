@@ -58,12 +58,24 @@ export function viewerTimeZone(): string {
   }
 }
 
+const UTC_MIDNIGHT = /T00:00(:00(\.0+)?)?(Z|[+-]00:?00)?$/;
+
 /**
- * The zone a value is read in: a calendar date belongs to no zone and is read as written (UTC), an instant is read in
- * the viewer's zone. Pass it as `timeZone` wherever a date is formatted outside this file.
+ * Whether a value names a day, not a moment: a calendar date, or an instant at exactly midnight UTC shown without its
+ * time. The second is how a date someone picked is stored where the column holds an instant (a token's expiry "at the
+ * start of 20 Dec (UTC)", an exception's last day): its day is the UTC day for every viewer, never the day before.
  */
-export function displayTimeZone(value: string): string {
-  return isCalendarDate(value) ? UTC : viewerTimeZone();
+function namesUtcDay(value: string, withTime: boolean): boolean {
+  return isCalendarDate(value) || (!withTime && UTC_MIDNIGHT.test(value));
+}
+
+/**
+ * The zone a value is read in: a value that names a day is read as written (UTC), any other instant in the viewer's
+ * zone. `withTime` says the time is shown beside the day, so the day must be the one that time falls on. Pass the
+ * result as `timeZone` wherever a date is formatted outside this file.
+ */
+export function displayTimeZone(value: string, withTime = false): string {
+  return namesUtcDay(value, withTime) ? UTC : viewerTimeZone();
 }
 
 type ClockParts = { year: number; month: number; day: number; hour: number; minute: number; zone: string };
@@ -130,10 +142,13 @@ function twoDigits(value: number): string {
   return String(value).padStart(2, "0");
 }
 
-/** "3 Dec 2026" */
-export function formatDate(value: string): string {
+/**
+ * "3 Dec 2026". A moment reads as the viewer's day; a value that names a day (a calendar date, or midnight UTC shown
+ * without its time) as that UTC day. Pass `withTime` when the time is printed beside it.
+ */
+export function formatDate(value: string, withTime = false): string {
   const date = parseInstant(value);
-  return date ? dayText(date, displayTimeZone(value)) : UNAVAILABLE_DATE_TEXT;
+  return date ? dayText(date, displayTimeZone(value, withTime)) : UNAVAILABLE_DATE_TEXT;
 }
 
 /** "3 Dec 2026, 12:00 GMT+3" in the viewer's zone; a calendar date with no time reads "3 Dec 2026". */
@@ -155,11 +170,11 @@ export function formatTime(value: string): string {
 
 /**
  * The same instant in UTC, "3 Dec 2026, 09:00 UTC", for the tooltip of a time shown in another zone. Null for a
- * calendar date, an unreadable value, and a viewer whose zone already reads UTC at that instant.
+ * value that names a day, an unreadable value, and a viewer whose zone already reads UTC at that instant.
  */
-export function utcTooltip(value: string): string | null {
+export function utcTooltip(value: string, withTime = true): string | null {
   const date = parseInstant(value);
-  if (!date || isCalendarDate(value)) return null;
+  if (!date || namesUtcDay(value, withTime)) return null;
   if (clockParts(date, viewerTimeZone()).zone === UTC) return null;
   return `${dayText(date, UTC)}, ${clockText(date, UTC)}`;
 }

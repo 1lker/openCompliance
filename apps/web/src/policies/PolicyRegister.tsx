@@ -210,6 +210,8 @@ function PolicyRow({ policy, openThreads, hasThreadsColumn, disabled, isCurrent,
       )}
       metaId={factsId}
       columns={columns}
+      // A draft's status names its revision beside the chip.
+      statusSize="long"
       // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
       date={openThreadsFact(openThreads)}
     />

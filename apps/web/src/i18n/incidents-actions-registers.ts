@@ -5,15 +5,15 @@ import { formatDate as localizedDate, formatNumber, i18n } from "./index";
 export const translate = i18n.getFixedT(null, "incidents-actions-registers");
 
 // Plain strings in selectors and field hints follow DateText's UTC presentation.
-export function formatDate(value: string) {
+export function formatDate(value: string, withTime = false) {
   const date = parseInstant(value);
   if (!date) return i18n.t("date.unavailable");
-  return i18n.language === "en" ? englishDate(value)
-    : localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: displayTimeZone(value) });
+  return i18n.language === "en" ? englishDate(value, withTime)
+    : localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: displayTimeZone(value, withTime) });
 }
 
 export function formatDateTime(value: string) {
-  const date = formatDate(value);
+  const date = formatDate(value, true);
   return isCalendarDate(value) || !parseInstant(value) ? date
     : translate("timeWithDate", { date, time: formatTime(value) });
 }

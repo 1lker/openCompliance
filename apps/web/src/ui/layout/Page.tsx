@@ -19,6 +19,7 @@ import { RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { PageSlotsContext, type PageSlotName, type PageSlotsValue } from "./PageSlot";
+import { RowColumnsScope } from "./Rows";
 import { TabPanel } from "./TextHelpers";
 import { WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
 
@@ -653,7 +654,7 @@ export function Page({
     <InsidePageContext.Provider value={true}>
       <HeaderAreasContext.Provider value={areas}>
         <PageSlotsContext.Provider value={slots}>
-          {wrapped}
+          <RowColumnsScope>{wrapped}</RowColumnsScope>
           {overlays}
         </PageSlotsContext.Provider>
       </HeaderAreasContext.Provider>

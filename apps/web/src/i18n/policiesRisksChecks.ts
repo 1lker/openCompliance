@@ -14,6 +14,6 @@ export function formatInlineDate(value: string, withTime = false) {
   const instant = parseInstant(value);
   if (!instant) return i18n.t("date.unavailable");
   if (i18n.language === "en") return withTime ? formatDateTime(value) : formatDate(value);
-  const date = localizedDate(instant, { day: "numeric", month: "short", year: "numeric", timeZone: displayTimeZone(value) });
+  const date = localizedDate(instant, { day: "numeric", month: "short", year: "numeric", timeZone: displayTimeZone(value, withTime) });
   return withTime && !isCalendarDate(value) ? translate("dateTime", { date, time: formatTime(value) }) : date;
 }

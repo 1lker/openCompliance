@@ -23,9 +23,9 @@ export function DateText({
   const { t } = useTranslation();
   const instant = parseInstant(value);
   if (!instant) return <>{t("date.unavailable")}</>;
-  const date = formatDate(value);
   const clock = (timeOnly || withTime) && !isCalendarDate(value) ? formatTime(value) : undefined;
-  const inUtc = utcTooltip(value) ?? undefined;
+  const date = formatDate(value, clock !== undefined);
+  const inUtc = utcTooltip(value, clock !== undefined) ?? undefined;
   if (!clock || timeOnly) {
     return <time dateTime={value} title={inUtc} className="oc-date-part">{clock ?? date}</time>;
   }

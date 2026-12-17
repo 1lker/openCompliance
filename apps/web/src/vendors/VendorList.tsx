@@ -155,7 +155,7 @@ export function VendorList({
     { key: "review", size: "date", content: <ReviewFact vendor={vendor} /> },
     // A count of public facts, never a rating; vendors without a listed domain say nothing.
     { key: "signals", size: "short", content: vendor.publicSignals ? signalCount(vendor.publicSignals) : undefined },
-    { key: "certificate", size: "text", content: <CertificateFact vendor={vendor} /> },
+    { key: "certificate", size: "time", content: <CertificateFact vendor={vendor} /> },
     // A place for open threads only while a row of the list has one, so no register carries an empty column.
     ...(openThreads && openThreads.size > 0
       ? [{ key: "threads", size: "text" as const, content: openThreadsFact(openThreads.get(vendor.id)) }]
