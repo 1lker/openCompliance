@@ -18,6 +18,7 @@ import AiDraftingSettings from "./AiDraftingSettings";
 import { ToggleCard } from "../ui/layout/SettingRow";
 import { firstRunHidden, guidesFirstRun, hideFirstRun, showFirstRunAgain } from "../home/FirstRunGuide";
 import { useActionToast } from "../ui/feedback";
+import { SamlRow } from "./SamlSettings";
 import RolesSection from "./RolesSection";
 import WorkspaceLogoDialog from "./WorkspaceLogoDialog";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
@@ -169,6 +170,7 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           {showsBrand && (canRename || brand?.logo) && logoRow}
           {access.workspaceId !== "demo" && reachesSection(access, "workspaceLanguage") && <WorkspaceLanguageRow access={access} />}
           <SettingRow label={t("settings.signIn")} description={t("settings.serverNote")} value={signInValue} />
+          {showsBrand && meets(access, "workspace_administration:workspace") && <SamlRow access={access} />}
         </SettingRows>
         {guideRow}
       </ContentStack>

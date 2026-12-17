@@ -43,7 +43,7 @@ const REVIEWER_START: &str = "/my-work";
 
 /// Where a member lands once an identity sign-in has started their session: the validated
 /// same-origin workspace path they opened, or the role's default start screen otherwise.
-fn landing(member: &access::Member, return_to: Option<&str>) -> String {
+pub(crate) fn landing(member: &access::Member, return_to: Option<&str>) -> String {
     if let Some(target) = return_to.and_then(oidc_provider::safe_return_to) {
         return target;
     }
@@ -58,6 +58,8 @@ fn landing(member: &access::Member, return_to: Option<&str>) -> String {
 #[serde(rename_all = "camelCase")]
 pub struct AuthOptions {
     oidc: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    saml: bool,
     /// With identity sign-in, the workspace's ID when the deployment holds exactly one, so the
     /// sign-in screen need not ask for it.
     #[schema(required = true)]
@@ -300,13 +302,24 @@ fn flow_cookie(
     responses((status = 200, description = "Available sign-in method", body = AuthOptions))
 )]
 pub async fn options(State(state): State<AppState>) -> Json<AuthOptions> {
-    let workspace_id = if state.oidc.is_some() {
+    let saml = !state.access.public_demo
+        && state.oidc.is_none()
+        && state.access.oidc.is_none()
+        && sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM workspace_saml WHERE tested_at IS NOT NULL)
+                AND EXISTS(SELECT 1 FROM oidc_session_policy WHERE id AND fingerprint IS NULL)",
+        )
+        .fetch_one(&state.pool)
+        .await
+        .unwrap_or(false);
+    let workspace_id = if state.oidc.is_some() || saml {
         only_workspace(&state.pool).await
     } else {
         None
     };
     Json(AuthOptions {
         oidc: state.oidc.is_some(),
+        saml,
         workspace_id,
     })
 }
@@ -641,8 +654,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_identity_sign_in_refuses_unsafe_return_paths_and_falls_back_to_start_screen() {
+    #[tokio::test]
+    async fn an_identity_sign_in_refuses_unsafe_return_paths_and_falls_back_to_start_screen() {
         let overlong = format!("/controls?control={}", "a".repeat(1024));
         let refused = [
             "",
@@ -703,5 +716,7 @@ mod tests {
                 assert_eq!(landing(&member, Some(path)), expected, "{role:?} {path:?}");
             }
         }
+
+        crate::saml::check_saml_assertions().await;
     }
 }

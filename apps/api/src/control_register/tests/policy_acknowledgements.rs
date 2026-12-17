@@ -133,6 +133,11 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
             if method == "get" && template == "/api/ai-assistant" {
                 continue;
             }
+            // An identity provider reads the service provider metadata without a session; see
+            // PUBLIC_ROUTES in route_guard_app/tests.rs.
+            if method == "get" && template == "/api/saml/{workspace}/metadata" {
+                continue;
+            }
             // Every member sees the workspace's website and logo, as they see its name.
             if method == "get"
                 && (template == "/api/workspace/brand" || template == "/api/workspace/logo")

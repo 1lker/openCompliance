@@ -327,6 +327,8 @@ const labels = new Map<string, string | (() => string)>([
   ["audit_record_withdrawn", "Shared audit record withdrawn"],
   ["audit_record_access_denied", "Audit record access refused"],
   ["dsr_erasure_executed", "DSR erasure executed"],
+  ["break_glass_sign_in", () => i18n.t("saml.recoveryEvent")],
+  ["saml_settings_changed", () => i18n.t("saml.settingsEvent")],
   ["signed_in", "Signed in"],
   ["signed_out", "Signed out"],
   [exampleRoleSwitched, "Example role switched"],

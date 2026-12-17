@@ -15,6 +15,7 @@ pub mod assistant;
 pub mod ended;
 mod guard;
 mod policy;
+pub mod saml;
 mod sessions;
 #[cfg(test)]
 mod tests;
@@ -397,14 +398,23 @@ async fn session_holder(
          LEFT JOIN workspace_member_profiles p
            ON p.workspace_id = m.workspace_id AND p.member_id = m.member_id
          JOIN workspaces w ON w.id = m.workspace_id
+         LEFT JOIN workspace_saml saml ON saml.workspace_id=m.workspace_id
          WHERE s.digest = $1 AND s.expires_at > statement_timestamp()
            AND (
-               ($2::text IS NULL AND s.authentication_method = 'preview'
-                AND NOT EXISTS (SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL))
-               OR (s.authentication_method = 'oidc' AND s.identity_issuer = $2 AND s.identity_acr = $3
-                   AND s.oidc_generation = $4 AND EXISTS (
-                       SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL AND generation = $4
-                   ))
+               (s.authentication_method = 'oidc' AND s.identity_issuer = $2 AND s.identity_acr = $3
+                AND s.oidc_generation = $4 AND EXISTS (
+                    SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL AND generation = $4
+                ))
+               OR ($2::text IS NULL AND s.authentication_method = 'saml' AND EXISTS (
+                    SELECT 1 FROM oidc_session_policy pcy
+                    WHERE pcy.id AND pcy.fingerprint IS NULL
+                      AND s.saml_revision = saml.revision || ':' || pcy.generation::text
+                ))
+               OR ($2::text IS NULL AND s.authentication_method = 'preview'
+                   AND NOT EXISTS (SELECT 1 FROM oidc_session_policy WHERE fingerprint IS NOT NULL)
+                   AND (saml.enforced IS NOT TRUE OR (saml.recovery_member=m.member_id
+                        AND 'administrator' = ANY(m.presets))
+                        OR NOT saml_domain_matches(p.contact_email,saml.domains)))
            )"
         ),
     )
