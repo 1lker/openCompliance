@@ -29,6 +29,7 @@ use lopdf::{
     dictionary,
     xref::XrefRecovery,
 };
+use open_compliance_controls::pdf_guard;
 use tokio::sync::Semaphore;
 
 use super::MAX_WATERMARK_BYTES;
@@ -230,11 +231,26 @@ async fn off_the_workers(
     .unwrap_or(Err(Unstampable::Unreadable))
 }
 
+/// The in-process path uses the static document loader.
 fn stamp(pdf: &[u8], line: &str) -> Result<Vec<u8>, Unstampable> {
+    let previous = pdf_guard::load(pdf, MAX_WATERMARK_BYTES).map_err(|reason| match reason {
+        pdf_guard::LoadError::Encrypted => Unstampable::Encrypted,
+        pdf_guard::LoadError::TooLarge => Unstampable::TooLarge,
+        pdf_guard::LoadError::Unsupported => Unstampable::Unreadable,
+    })?;
+    stamp_document(pdf, line, previous)
+}
+
+/// The stamp command installs its process limits before using the full reader.
+fn stamp_in_child(pdf: &[u8], line: &str) -> Result<Vec<u8>, Unstampable> {
     if pdf.len() > MAX_WATERMARK_BYTES {
         return Err(Unstampable::TooLarge);
     }
-    let previous = load(pdf)?;
+    let previous = load_in_child(pdf)?;
+    stamp_document(pdf, line, previous)
+}
+
+fn stamp_document(pdf: &[u8], line: &str, previous: Document) -> Result<Vec<u8>, Unstampable> {
     // lopdf opens a file encrypted for an empty password, and the copy must keep its protection.
     if previous.is_encrypted() || previous.was_encrypted() {
         return Err(Unstampable::Encrypted);
@@ -298,7 +314,7 @@ fn pages(document: &Document) -> Result<Vec<ObjectId>, Unstampable> {
 /// Reads the PDF. Every stream that loading inflates stays within the evidence store's object
 /// limit, and so do its object streams all together; an object stream is read only when its
 /// members cannot overlap, so that reading it costs no more than its size.
-fn load(pdf: &[u8]) -> Result<Document, Unstampable> {
+fn load_in_child(pdf: &[u8]) -> Result<Document, Unstampable> {
     OBJECT_STREAM_ROOM.set(Ok(MAX_WATERMARK_BYTES));
     let options = LoadOptions {
         filter: Some(bounded_object_streams),

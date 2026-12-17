@@ -3534,6 +3534,7 @@ dependencies = [
  "chrono",
  "csv",
  "flate2",
+ "lopdf",
  "open-compliance-aws",
  "open-compliance-azure",
  "open-compliance-azure-devops",

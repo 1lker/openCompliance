@@ -19,6 +19,7 @@ flate2.workspace = true
 quick-xml.workspace = true
 yaml-rust2.workspace = true
 zip.workspace = true
+lopdf.workspace = true
 pdf-writer.workspace = true
 subsetter.workspace = true
 ttf-parser.workspace = true

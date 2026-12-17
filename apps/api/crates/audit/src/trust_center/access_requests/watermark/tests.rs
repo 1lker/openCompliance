@@ -59,6 +59,7 @@ fn pdf(pages: usize, modern: bool) -> Vec<u8> {
     if modern {
         document.save_modern(&mut bytes).unwrap();
     } else {
+        document.reference_table.cross_reference_type = lopdf::xref::XrefType::CrossReferenceTable;
         document.save_to(&mut bytes).unwrap();
     }
     bytes
@@ -163,7 +164,14 @@ fn alone() -> std::sync::MutexGuard<'static, ()> {
 #[test]
 fn every_page_shows_the_line_and_keeps_its_own_content() {
     for modern in [false, true] {
-        let texts = page_texts(&stamp(&pdf(3, modern), LINE).unwrap());
+        let stored = pdf(3, modern);
+        let stamped = if modern {
+            assert_eq!(stamp(&stored, LINE), Err(Unstampable::Unreadable));
+            stamp_in_child(&stored, LINE)
+        } else {
+            stamp(&stored, LINE)
+        };
+        let texts = page_texts(&stamped.unwrap());
         assert_eq!(texts.len(), 3);
         for (number, text) in texts.iter().enumerate() {
             assert!(text.contains(LINE), "page {number} reads {text:?}");
@@ -176,7 +184,7 @@ fn every_page_shows_the_line_and_keeps_its_own_content() {
 fn the_stored_file_starts_the_copy_byte_for_byte() {
     for modern in [false, true] {
         let stored = pdf(2, modern);
-        let stamped = stamp(&stored, LINE).unwrap();
+        let stamped = stamp_in_child(&stored, LINE).unwrap();
         assert!(stamped.len() > stored.len());
         assert!(stamped.starts_with(&stored));
     }
@@ -369,14 +377,14 @@ fn an_object_stream_whose_members_overlap_is_refused_before_it_is_read() {
     objects.push(object_stream(&format!("{index}\n"), &members));
     let stored = written(&objects);
     assert!(stored.len() < 8192);
-    assert_eq!(stamp(&stored, LINE), Err(Unstampable::Unreadable));
+    assert_eq!(stamp_in_child(&stored, LINE), Err(Unstampable::Unreadable));
 
     // Members nested in one another overlap too.
     let nested = b"[[[0 0 0]]]";
     let mut objects = one_page("3 0 R", "", PAGE_TEXT);
     objects.push(object_stream("100 0 101 1 102 2\n", nested));
     assert_eq!(
-        stamp(&written(&objects), LINE),
+        stamp_in_child(&written(&objects), LINE),
         Err(Unstampable::Unreadable)
     );
 }
@@ -389,9 +397,12 @@ fn object_streams_that_inflate_past_the_limit_together_are_refused() {
     let mut objects = one_page("3 0 R", "", PAGE_TEXT);
     objects.push(object_stream("100 0\n", &member));
     let one = written(&objects);
-    assert!(stamp(&one, LINE).is_ok());
+    assert!(stamp_in_child(&one, LINE).is_ok());
     objects.push(object_stream("101 0\n", &member));
-    assert_eq!(stamp(&written(&objects), LINE), Err(Unstampable::TooLarge));
+    assert_eq!(
+        stamp_in_child(&written(&objects), LINE),
+        Err(Unstampable::TooLarge)
+    );
 }
 
 #[test]

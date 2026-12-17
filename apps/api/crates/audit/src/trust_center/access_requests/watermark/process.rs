@@ -28,7 +28,7 @@ use tokio::{
     process::Command,
 };
 
-use super::{MAX_WATERMARK_BYTES, Unstampable, stamp};
+use super::{MAX_WATERMARK_BYTES, Unstampable, stamp_in_child};
 
 /// The argument that runs the API's program as one stamp.
 pub const STAMP_COMMAND: &str = "stamp-pdf";
@@ -212,7 +212,8 @@ pub fn stamp_command() -> i32 {
             _ => 1,
         };
     }
-    let outcome = read_request(io::stdin().lock()).and_then(|(line, pdf)| stamp(&pdf, &line));
+    let outcome =
+        read_request(io::stdin().lock()).and_then(|(line, pdf)| stamp_in_child(&pdf, &line));
     let mut output = io::stdout().lock();
     let written = match &outcome {
         Ok(stamped) => output

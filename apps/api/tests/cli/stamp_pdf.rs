@@ -230,6 +230,18 @@ fn the_stamp_command_stamps_a_pdf_and_says_why_it_refuses_one() {
         1
     );
 
+    let mut modern = Vec::new();
+    lopdf::Document::load_mem(&pdf)
+        .unwrap()
+        .save_modern(&mut modern)
+        .unwrap();
+    let copy = stamp(&modern).0.unwrap();
+    assert!(copy.starts_with(&modern) && copy.len() > modern.len());
+    assert_eq!(
+        lopdf::Document::load_mem(&copy).unwrap().get_pages().len(),
+        1
+    );
+
     assert_eq!(stamp(b"not a pdf").0, Err(Unstampable::Unreadable));
     assert_eq!(
         stamp(&vec![b' '; MAX_OBJECT_BYTES + 1]).0,
