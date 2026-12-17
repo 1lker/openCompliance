@@ -1471,6 +1471,7 @@
   "couldNotLoadTheStarterSet": "Başlangıç kümesi yüklenemedi.",
   "loadingTheStarterSet": "Başlangıç kümesi yükleniyor",
   "selectAll": "Tümünü seç",
+  "selectColumn": "Seç",
   "everyControlIsAlreadySelected": "Tüm kontroller zaten seçili.",
   "clear": "Temizle",
   "noControlsAreSelected": "Kontrol seçilmedi.",

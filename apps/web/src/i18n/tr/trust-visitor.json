@@ -84,6 +84,7 @@
   },
   "nav": {
     "label": "Bölümler",
+    "skipToContent": "İçeriğe geç",
     "questions": "Sorular",
     "security": "Güvenlik"
   },

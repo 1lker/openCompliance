@@ -1469,6 +1469,7 @@
   "couldNotLoadTheStarterSet": "Kan de basisset niet laden.",
   "loadingTheStarterSet": "Basisset laden",
   "selectAll": "Alles selecteren",
+  "selectColumn": "Selecteren",
   "everyControlIsAlreadySelected": "Alle maatregelen zijn al geselecteerd.",
   "clear": "Wissen",
   "noControlsAreSelected": "Geen maatregelen geselecteerd.",

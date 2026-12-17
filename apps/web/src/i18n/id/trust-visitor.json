@@ -84,6 +84,7 @@
   },
   "nav": {
     "label": "Bagian",
+    "skipToContent": "Lewati ke konten",
     "questions": "Pertanyaan",
     "security": "Keamanan"
   },
