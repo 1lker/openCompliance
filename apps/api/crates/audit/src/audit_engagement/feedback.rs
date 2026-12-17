@@ -364,6 +364,7 @@ pub async fn record(
         emit_feedback_notification(&mut tx, &member, &engagement, kind, follow_up_id, &stored)
             .await?;
     }
+    super::phases::refresh(&mut tx, &engagement).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     people::as_seen_by(member.role, [&mut stored]);
     Ok((StatusCode::CREATED, Json(stored)))

@@ -84,7 +84,8 @@
   },
   "nav": {
     "label": "Bagian",
-    "questions": "Pertanyaan"
+    "questions": "Pertanyaan",
+    "security": "Keamanan"
   },
   "language": {
     "title": "Bahasa",
@@ -99,5 +100,8 @@
     "light": "Terang",
     "dark": "Gelap",
     "system": "Sistem"
+  },
+  "commitments": {
+    "title": "Komitmen keamanan"
   }
 }

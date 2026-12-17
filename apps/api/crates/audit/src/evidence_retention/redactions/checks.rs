@@ -259,6 +259,13 @@ pub async fn create_check_redaction(
         return Err(conflict(ErrorCode::RedactionUnchanged));
     }
 
+    crate::audit_engagement::phases::evidence_changed(
+        &mut tx,
+        &member.workspace_id,
+        Some(&id),
+        None,
+    )
+    .await?;
     let inserted: Option<RedactionRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO evidence_redactions (
              workspace_id, target_kind, check_id, evidence_revision_digest,
@@ -316,6 +323,13 @@ pub async fn create_check_redaction(
         ));
     };
 
+    crate::audit_engagement::phases::evidence_changed(
+        &mut tx,
+        &member.workspace_id,
+        Some(&id),
+        None,
+    )
+    .await?;
     let mut redaction: RedactionRecord = inserted.into();
     record_lifecycle_event(
         &mut tx,

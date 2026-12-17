@@ -27,7 +27,7 @@
 
 <p align="center">
   <a href="https://compliance.secoa.ai">
-    <img src="docs/images/demo.gif" alt="A 70-second tour of the live demo: install with Docker Compose, Home, adding a framework, controls, connectors, an AWS connector's tests, evidence and the public Trust Center." width="100%">
+    <img src="docs/images/demo.gif" alt="A 70-second tour of the live demo: install with Docker Compose, Home, previewing a framework, controls, connectors, an AWS connector's tests, evidence and the public Trust Center." width="100%">
   </a>
 </p>
 

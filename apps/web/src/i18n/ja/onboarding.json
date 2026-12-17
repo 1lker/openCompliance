@@ -32,6 +32,8 @@
     "lede": "会社名といくつかの回答を基にフレームワークを提案します。",
     "name": "会社名",
     "nameMissing": "会社名を入力してください。",
+    "yourName": "お名前",
+    "yourNameMissing": "名前を入力してください。",
     "namePlaceholder": "自社",
     "addLogo": "ロゴを追加",
     "changeLogo": "ロゴを変更",

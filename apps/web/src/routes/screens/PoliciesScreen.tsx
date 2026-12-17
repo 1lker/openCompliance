@@ -18,6 +18,7 @@ export default function PoliciesScreen() {
         access={access}
         sessionKey={scopeKey}
         target={route.target}
+        search={search}
         onNavigateSearch={onNavigateSearch}
         onAccessChange={onAccessChange}
       />

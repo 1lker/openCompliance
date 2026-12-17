@@ -21,9 +21,11 @@ import { codePointLength, isRecord, isValidText, trimProgramText } from "../shar
 import { EMAIL_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
+import { DueText } from "../ui/status/DueText";
+import { DateText } from "../ui/DateText";
 import { DateField } from "../ui/DateField";
 import { useActionToast, useServerError } from "../ui/feedback";
-import { ContentStack, InlineRow, TightStack, Tile } from "../ui/layout";
+import { ContentStack, FilterBar, InlineRow, TightStack, Tile } from "../ui/layout";
 import { ConnectorHealthText } from "../ui/status/ConnectorHealthText";
 import { CoverageText } from "../ui/status/CoverageText";
 import { Mark } from "../ui/marks/Mark";
@@ -73,6 +75,7 @@ export default function StartAccessReviewDrawer({
   const { t } = useTranslation("access-reviews");
   const [systemName, setSystemName] = useState("");
   const [source, setSource] = useState<AccessReviewSource>("connected");
+  const [systemQuery, setSystemQuery] = useState("");
   const [providers, setProviders] = useState<string[]>([]);
   const [failed, setFailed] = useState<string[]>([]);
   const [file, setFile] = useState<File | null>(null);
@@ -81,9 +84,18 @@ export default function StartAccessReviewDrawer({
     queryKey: [...accessReviewKeys.all(access), "sources"],
     queryFn: ({ signal }) => availableSystems(access, withRequestTimeout(signal)),
     enabled: source === "connected",
+    // Ask the server to refresh the status when a stored list expires while the drawer is open.
+    refetchInterval: ({ state }) => {
+      const deadlines = state.data?.flatMap((item) =>
+        item.expiresAt && !item.expired ? [Date.parse(item.expiresAt)] : []);
+      return deadlines?.length ? Math.max(1000, Math.min(...deadlines) - Date.now()) : false;
+    },
   });
   const empty = source === "connected" && !inventory.isError && inventory.data?.length === 0;
   const retryInventory = source === "connected" && inventory.isError;
+  const searchable = (inventory.data?.length ?? 0) > 8;
+  const query = searchable ? systemQuery.trim().toLocaleLowerCase() : "";
+  const visible = inventory.data?.filter(({ provider }) => systemLabel(provider).toLocaleLowerCase().includes(query));
   const [pasted, setPasted] = useState("");
   const [sourceNote, setSourceNote] = useState("");
   const [reviewer, setReviewer] = useState("");
@@ -179,6 +191,7 @@ export default function StartAccessReviewDrawer({
           const unavailable = failure.payload.failedSources.filter((id): id is string => selected.includes(id));
           setProviders(selected);
           setFailed(unavailable);
+          void inventory.refetch();
           setError(t("failedSystems", { systems: unavailable.map(systemLabel).join(", ") }));
         } else if (code === "collection_paused") {
           setError(t("paused"));
@@ -244,6 +257,14 @@ export default function StartAccessReviewDrawer({
       {source === "workspace_members" && (
         <Text color="secondary">{t("memberHint")}</Text>
       )}
+      {source === "connected" && searchable && !retryInventory && (
+        <FilterBar label={t("searchSystems")} count={providers.length ? t("selectedSystems", {
+          count: providers.length, formattedCount: formatCount(providers.length),
+        }) : undefined}>
+          <TextInput type="search" startIcon="search" label={t("searchSystems")} isLabelHidden
+            placeholder={t("searchSystems")} value={systemQuery} onChange={setSystemQuery} isDisabled={busy} />
+        </FilterBar>
+      )}
       {empty || retryInventory ? (
         <Tile>
           <ContentStack>
@@ -263,21 +284,29 @@ export default function StartAccessReviewDrawer({
             )}
           </ContentStack>
         </Tile>
+      ) : source === "connected" && visible?.length === 0 ? (
+        <Text color="secondary">{t("noMatchingSystems")}</Text>
       ) : source === "connected" && (
         <CheckboxList
-          label={t("connected")} value={providers} isDisabled={busy}
+          label={t("connected")} hasDividers value={providers} isDisabled={busy}
           description={t("systemsHint")}
           status={status("accounts")}
-          onChange={(ids) => { setProviders(ids); setFailed([]); setError(""); setProblems({}); }}
+          onChange={(ids) => {
+            const hidden = providers.filter((id) => !visible?.some((item) => item.provider === id));
+            setProviders([...new Set([...hidden, ...ids])]);
+            setFailed([]);
+            setError("");
+            setProblems({});
+          }}
         >
           {inventory.isPending && systems.map((id) => (
             <CheckboxListItem key={id} value={id} label={systemLabel(id)} isLoading />
           ))}
-          {inventory.data?.map(({ provider: id, health, coverage }) => {
+          {visible?.map(({ provider: id, health, coverage, collectedAt, expiresAt, expired }) => {
             const unhealthy = health === "degraded" || health === "failing";
-            const hasDetail = health !== "healthy" || coverage !== "complete" || failed.includes(id);
+            const hasDetail = collectedAt !== null || health !== "healthy" || coverage !== "complete" || failed.includes(id);
             return (
-              <CheckboxListItem key={id} value={id} aria-label={systemLabel(id)}
+              <CheckboxListItem key={id} value={id} aria-label={systemLabel(id)} isDisabled={expired && !providers.includes(id)}
                 label={<Mark kind="connector" id={id} inline>{systemLabel(id)}</Mark>}
                 description={hasDetail && (
                   <InlineRow>
@@ -289,7 +318,14 @@ export default function StartAccessReviewDrawer({
                       <CoverageText coverage={coverage === "incomplete" ? "partly_collected" : "not_started"}
                         appearance={unhealthy ? "plain" : "badge"} />
                     )}
-                    {failed.includes(id) && <Text type="supporting">{t("accountsFailed")}</Text>}
+                    {collectedAt && <Text type="supporting">{t("lastCollection")} <DateText value={collectedAt} /></Text>}
+                    {expiresAt && (expired ? (
+                      <DueText date={expiresAt} state="expired" size="supporting" isExact />
+                    ) : (
+                      <Text type="supporting">{t("expires")} <DateText value={expiresAt} withTime /></Text>
+                    ))}
+                    {expired && <Text type="supporting">{t("runAgain")}</Text>}
+                    {!expired && failed.includes(id) && <Text type="supporting">{t("accountsFailed")}</Text>}
                   </InlineRow>
                 )} />
             );

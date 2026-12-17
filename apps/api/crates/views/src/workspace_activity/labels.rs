@@ -69,6 +69,7 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("finding_template_updated", "Message template updated"),
     ("finding_template_deleted", "Message template deleted"),
     ("member_language_changed", "Account language changed"),
+    ("member_name_changed", "Member changed their name"),
     ("workspace_language_changed", "Workspace language changed"),
     ("workspace_name_changed", "Workspace name changed"),
     ("workspace_website_changed", "Workspace website changed"),
