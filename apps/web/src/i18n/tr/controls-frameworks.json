@@ -725,6 +725,8 @@
   "noActiveFrameworks": "Etkin çerçeve yok",
   "loadingFrameworks": "Çerçeveler yükleniyor",
   "chooseAnActiveFrameworkText": "Etkin bir çerçeve seçin",
+  "expandAll": "Tümünü genişlet",
+  "collapseAll": "Tümünü daralt",
   "requirements": "Gereksinimler",
   "searchRequirements": "Gereksinimlerde ara",
   "matchesCodeTitleOrSectionPressEnterTo": "Kod, başlık veya bölüme göre aramak için Enter tuşuna basın.",

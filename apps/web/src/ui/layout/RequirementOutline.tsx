@@ -1,6 +1,8 @@
+import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
 import { formatCount } from "../format";
 import { RequirementCode } from "./TextHelpers";
 import "./requirement-outline.css";
@@ -69,6 +71,10 @@ function OutlineLine({ item }: { item: OutlineItem }) {
       )}
     </li>
   );
+}
+
+function sectionIds(items: OutlineItem[]): string[] {
+  return items.flatMap((item) => item.children?.length ? [item.id, ...sectionIds(item.children)] : []);
 }
 
 /** The first section, and the first one inside it. */
@@ -142,6 +148,8 @@ function OutlineList({ items, depth, isSectionOpen, onToggle }: {
  * folds an open one.
  */
 export function RequirementOutline({ items, isFiltered = false, stateKey, ...rest }: RequirementOutlineProps) {
+  const { t } = useTranslation("controls-frameworks");
+  const sections = useMemo(() => sectionIds(items), [items]);
   const path = useMemo(() => selectedPath(items), [items]);
   const pathKey = path.join("\n");
   const [open, setOpen] = useState(() => new Set([...((stateKey && remembered.get(stateKey)) || defaultOpen(items)), ...path]));
@@ -158,6 +166,11 @@ export function RequirementOutline({ items, isFiltered = false, stateKey, ...res
     if (stateKey) remembered.set(stateKey, open);
   }, [stateKey, open]);
   const isSectionOpen = (id: string) => isFiltered ? !folded.has(id) : open.has(id);
+  const allOpen = sections.every(isSectionOpen);
+  const toggleAll = () => {
+    if (isFiltered) setFolded(new Set(allOpen ? sections : []));
+    else setOpen(new Set(allOpen ? [] : sections));
+  };
   const toggle = (id: string) => {
     const flip = (current: ReadonlySet<string>) => {
       const next = new Set(current);
@@ -189,6 +202,17 @@ export function RequirementOutline({ items, isFiltered = false, stateKey, ...res
   };
   return (
     <nav className="oc-outline" aria-label={rest["aria-label"]} onKeyDown={onKeyDown}>
+      {sections.length > 0 && (
+        <div className="oc-outline-actions">
+          <Button
+            variant="ghost"
+            icon={<Icon icon={allOpen ? "chevronUp" : "chevronDown"} />}
+            label={allOpen ? t("collapseAll") : t("expandAll")}
+            aria-expanded={allOpen}
+            onClick={toggleAll}
+          />
+        </div>
+      )}
       <OutlineList items={items} depth={0} isSectionOpen={isSectionOpen} onToggle={toggle} />
     </nav>
   );
