@@ -1,7 +1,7 @@
 import { connectorText } from "./connectorText";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
 import type { Connector, HealthReason, SecretProblem } from "./transport";
-import type { ConnectorRow } from "./useConnectorRows";
+import type { ConnectorListRow } from "./useConnectorRows";
 
 /** A connection's state as one status and, where one applies, the supporting phrase that says which state it is. */
 export type ConnectionState = { state: ConnectionHealthState; detail?: string };
@@ -76,8 +76,14 @@ export function connectionState({
  * filter so secret problems, disconnected inventory states, and revoked own-read connections never
  * disagree across the table.
  */
-export function connectorRowHealth(row: ConnectorRow): ConnectorRowHealth {
+export function connectorRowHealth(row: ConnectorListRow): ConnectorRowHealth {
   if (row.kind === "not_enabled") return "not_configured";
+  if (row.kind === "file_import") {
+    // A file-import source has no connection to check: it is listed with the connected ones once a file was imported,
+    // and the row shows "File import" in place of a health mark.
+    if (row.read.status !== "ready") return row.read.status;
+    return row.read.lastImportAt === null ? "not_configured" : "verified";
+  }
   if (row.kind === "inventory") return connectionState(row.connector).state;
   if (row.read.status === "loading") return "loading";
   if (row.read.status === "failed") return "failed";
@@ -97,7 +103,7 @@ export function lastRunIncomplete(connector: Connector): boolean {
  * A connection someone must look at: failing, degraded or revoked, one whose own read failed, or one whose last run was
  * incomplete. The Needs attention group and the Status filter of that name list the same rows.
  */
-export function needsAttention(row: ConnectorRow): boolean {
+export function needsAttention(row: ConnectorListRow): boolean {
   const health = connectorRowHealth(row);
   return health === "failing" || health === "degraded" || health === "revoked" || health === "failed"
     || (row.kind === "inventory" && lastRunIncomplete(row.connector));

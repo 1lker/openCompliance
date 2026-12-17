@@ -28,10 +28,9 @@ import {
   RegisterTable,
   RowSummary,
   TightStack,
+  ViewTabs,
 } from "../ui/layout";
 import { PageHostProvider } from "../ui/layout/PageHostContext";
-import { isPlainLinkClick } from "../ui/plainLinkClick";
-import { connectorsViewTabs } from "../connectors/ConnectorsShell";
 import { Pager } from "../ui/states";
 import { RegionSkeleton } from "../ui/states/PageSkeleton";
 import { LifecycleText } from "../ui/status/LifecycleText";
@@ -104,9 +103,9 @@ function accountSourceSummary(settings: ProwlerImportSettings): string {
 }
 
 /**
- * Prowler scans register (`/connectors/prowler-scans`): DESIGN.md pattern 1, as two link tabs: Scans, a newest-first
- * cursor-paged list of one-column rows with the import `FormDrawer`, and Import settings, frameless `Facts` edited in
- * a `FormDrawer`.
+ * Prowler's page (`/connectors/prowler-scans`), opened from its row on Connectors, where it is listed as a file-import
+ * connector: DESIGN.md pattern 1, as two link tabs: Imported scans, a newest-first cursor-paged list of one-column rows
+ * with the import `FormDrawer`, and Import settings, frameless `Facts` edited in a `FormDrawer`.
  */
 export function ProwlerScansPage({
   access,
@@ -435,35 +434,31 @@ export function ProwlerScansPage({
     },
   ] : [];
 
-  // The expected scope is a quiet link at the right end of the Connectors tabs row, at its own address (the Prowler
-  // scans tab leads back to the scans). The scan count, or the settings' facts and the edit action, sit beside it
-  // instead of in two region headings. The set-up state, before an account is set, has no link.
-  const settingsLink = (
-    <Link
-      href={registerTabHref("settings")}
-      color="secondary"
-      aria-current={route.tab === "settings" ? "page" : undefined}
-      onClick={(event) => {
-        if (!isPlainLinkClick(event)) return;
-        event.preventDefault();
-        onNavigateSearch(registerTabSearch("settings"));
-      }}
-    >
-      {t("prowler.importSettings")}
-    </Link>
-  );
-  const tabsEnd = showSetupEmptyState ? undefined : (
-    <InlineRow>
-      {route.tab === "settings" ? settingsMeta : scansMeta}
-      {settingsLink}
-      {route.tab === "settings" && canManage && (
-        <Button label={t("prowler.register.edit")} variant="secondary" onClick={() => setSettingsOpen(true)} />
+  // The page's two views are its own tabs, each at its address: the imported scans and the import settings. The scan
+  // count, or the settings' facts and the edit action, sit at the right end of the same row instead of in two region
+  // headings. The set-up state, before an account is set, has no tabs.
+  const tabsRow = showSetupEmptyState ? null : (
+    <ViewTabs
+      label={t("prowler.scans")}
+      tabs={[
+        { id: "scans", label: t("prowler.register.imported"), href: registerTabHref("scans") },
+        { id: "settings", label: t("prowler.importSettings"), href: registerTabHref("settings") },
+      ]}
+      currentId={route.tab}
+      onSelect={(id) => onNavigateSearch(registerTabSearch(id === "settings" ? "settings" : "scans"))}
+      end={(
+        <InlineRow>
+          {route.tab === "settings" ? settingsMeta : scansMeta}
+          {route.tab === "settings" && canManage && (
+            <Button label={t("prowler.register.edit")} variant="secondary" onClick={() => setSettingsOpen(true)} />
+          )}
+        </InlineRow>
       )}
-    </InlineRow>
+    />
   );
 
   return (
-    <PageHostProvider areaTabs={connectorsViewTabs(access, "prowler-scans", tabsEnd)}>
+    <PageHostProvider areaTabs={tabsRow}>
       <Page
         type="register"
         notice={notice}
