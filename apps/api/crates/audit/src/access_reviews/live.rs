@@ -1,6 +1,6 @@
 //! Live reads run outside the write transaction. No credential or provider response leaves here.
 use super::*;
-use axum::Extension;
+use axum::{extract::FromRequestParts, http::request::Parts};
 use open_compliance_aws::aws_connector;
 use open_compliance_connectors::{
     ReviewIdentity, connector_contract::Provider, connector_inventory,
@@ -14,12 +14,29 @@ use open_compliance_google::google_routes;
 use open_compliance_okta::okta_connector;
 use std::{sync::Arc, time::Duration};
 
-pub(super) struct Connections<I> {
-    pub(super) inventory: I,
-    pub(super) google: Option<Extension<Arc<google_routes::Config>>>,
-    pub(super) aws: Option<Extension<Arc<aws_connector::Config>>>,
-    pub(super) okta: Option<Extension<Arc<okta_connector::Config>>>,
-    pub(super) entra: Option<Extension<Arc<entra::Config>>>,
+pub struct Connections<I> {
+    inventory: I,
+    google: Option<Arc<google_routes::Config>>,
+    aws: Option<Arc<aws_connector::Config>>,
+    okta: Option<Arc<okta_connector::Config>>,
+    entra: Option<Arc<entra::Config>>,
+}
+
+impl<I: accounts::Inventory> FromRequestParts<AppState> for Connections<I> {
+    type Rejection = I::Rejection;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Self, Self::Rejection> {
+        Ok(Self {
+            inventory: I::from_request_parts(parts, state).await?,
+            google: parts.extensions.get().cloned(),
+            aws: parts.extensions.get().cloned(),
+            okta: parts.extensions.get().cloned(),
+            entra: parts.extensions.get().cloned(),
+        })
+    }
 }
 
 async fn github(state: &AppState, workspace: &str) -> Option<Vec<ReviewIdentity>> {

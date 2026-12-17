@@ -19,18 +19,19 @@ impl<S: Send + Sync> FromRequestParts<S> for Configs {
 
 impl Inventory for Configs {
     fn target(&self, workspace: &str, provider: Provider) -> Option<String> {
-        macro_rules! config {
-            ($name:ident) => {
-                self.0.get::<Arc<crate::$name::Config>>()?.as_ref()
-            };
-        }
         macro_rules! bound {
             ($name:ident) => {{
-                let c = config!($name);
+                let c = self.0.get::<Arc<crate::$name::Config>>()?;
                 if c.workspace() != workspace {
                     return None;
                 }
                 c
+            }};
+        }
+        macro_rules! installed {
+            ($name:ident) => {{
+                bound!($name);
+                String::new()
             }};
         }
         // For a database-managed target the platform binds the current connection
@@ -46,42 +47,15 @@ impl Inventory for Configs {
             Provider::Bamboohr => bound!(bamboohr).subdomain().to_owned(),
             Provider::Pagerduty => bound!(pagerduty_connector).target_id(),
             Provider::Slack => bound!(slack_connector).team_id().to_owned(),
-            Provider::Rippling => {
-                bound!(rippling);
-                String::new()
-            }
-            Provider::Deel => {
-                bound!(deel);
-                String::new()
-            }
-            Provider::Heroku => {
-                bound!(heroku_connector);
-                String::new()
-            }
-            Provider::Jumpcloud => {
-                bound!(jumpcloud_connector);
-                String::new()
-            }
-            Provider::Render => {
-                bound!(render_connector);
-                String::new()
-            }
-            Provider::MongodbAtlas => {
-                bound!(mongodb_atlas_connector);
-                String::new()
-            }
-            Provider::Bitbucket => {
-                bound!(bitbucket);
-                String::new()
-            }
-            Provider::Gitlab => {
-                bound!(gitlab);
-                String::new()
-            }
-            Provider::AzureDevops => {
-                bound!(azure_devops);
-                String::new()
-            }
+            Provider::Rippling => installed!(rippling),
+            Provider::Deel => installed!(deel),
+            Provider::Heroku => installed!(heroku_connector),
+            Provider::Jumpcloud => installed!(jumpcloud_connector),
+            Provider::Render => installed!(render_connector),
+            Provider::MongodbAtlas => installed!(mongodb_atlas_connector),
+            Provider::Bitbucket => installed!(bitbucket),
+            Provider::Gitlab => installed!(gitlab),
+            Provider::AzureDevops => installed!(azure_devops),
             _ => return None,
         })
     }

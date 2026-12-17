@@ -4,12 +4,9 @@
 //! independent manager and a removal record for every revocation.
 
 mod live;
-use axum::{
-    Extension,
-    response::{IntoResponse, Response},
-};
+use axum::response::{IntoResponse, Response};
 use open_compliance_connectors::connector_inventory::accounts;
-use std::{collections::BTreeSet, sync::Arc};
+use std::collections::BTreeSet;
 
 use axum::{
     Json,
@@ -738,22 +735,11 @@ pub struct AccessReviewSystems {
     )
 )]
 pub async fn sources<I: accounts::Inventory>(
-    inventory: I,
+    connections: live::Connections<I>,
     State(state): State<AppState>,
     headers: HeaderMap,
-    google: Option<Extension<Arc<open_compliance_google::google_routes::Config>>>,
-    aws: Option<Extension<Arc<open_compliance_aws::aws_connector::Config>>>,
-    okta: Option<Extension<Arc<open_compliance_okta::okta_connector::Config>>>,
-    entra: Option<Extension<Arc<open_compliance_entra::entra::Config>>>,
 ) -> Result<Json<AccessReviewSystems>, AppError> {
     let (mut tx, access) = access::guard(&state, &headers).await?;
-    let connections = live::Connections {
-        inventory,
-        google,
-        aws,
-        okta,
-        entra,
-    };
     let mut systems = Vec::new();
     for &provider in accounts::READERS {
         if let Some(reader) = connections
@@ -886,13 +872,9 @@ async fn replay_start(
     )
 )]
 pub async fn start<I: accounts::Inventory>(
-    inventory: I,
+    connections: live::Connections<I>,
     State(state): State<AppState>,
     headers: HeaderMap,
-    google: Option<Extension<Arc<open_compliance_google::google_routes::Config>>>,
-    aws: Option<Extension<Arc<open_compliance_aws::aws_connector::Config>>>,
-    okta: Option<Extension<Arc<open_compliance_okta::okta_connector::Config>>>,
-    entra: Option<Extension<Arc<open_compliance_entra::entra::Config>>>,
     payload: Result<Json<StartAccessReview>, JsonRejection>,
 ) -> Result<Response, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
@@ -907,13 +889,6 @@ pub async fn start<I: accounts::Inventory>(
     if !valid.providers.is_empty() {
         require_collection(&mut tx).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
-        let connections = live::Connections {
-            inventory,
-            google,
-            aws,
-            okta,
-            entra,
-        };
         let (reads, mut failed) = connections
             .fetch(&state, &member.workspace_id, &valid.providers)
             .await;
