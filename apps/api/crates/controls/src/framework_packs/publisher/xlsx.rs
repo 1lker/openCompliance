@@ -12,7 +12,12 @@ use super::archive::Archive;
 /// Most rows read from one sheet.
 pub(crate) const ROWS_MAX: u32 = 20_000;
 /// Most columns read from one row (A to CV).
-const COLUMNS_MAX: u32 = 100;
+pub(crate) const COLUMNS_MAX: u32 = 100;
+const VISITOR_ARCHIVE_BYTES: u64 = 8 * 1024 * 1024;
+const VISITOR_CELL_BYTES: usize = 4 * 1024 * 1024;
+const VISITOR_METADATA_BYTES: usize = 128 * 1024;
+const VISITOR_SHEETS: usize = 32;
+const VISITOR_TARGET_BYTES: usize = 512;
 
 /// Cells by row number, then by 0-based column index.
 pub(crate) type Cells = BTreeMap<u32, BTreeMap<u32, String>>;
@@ -32,12 +37,12 @@ impl Workbook {
 
     pub(crate) fn visitor(bytes: Vec<u8>) -> Option<Self> {
         let mut archive = Archive::open(bytes)?;
-        archive.restrict(8 * 1024 * 1024);
-        if archive
-            .names()
-            .iter()
-            .any(|name| name.to_ascii_lowercase().ends_with(".bin"))
-        {
+        archive.restrict(VISITOR_ARCHIVE_BYTES);
+        if archive.names().iter().any(|name| {
+            name.rsplit(['/', '\\'])
+                .next()
+                .is_some_and(|base| base.eq_ignore_ascii_case("vbaProject.bin"))
+        }) {
             return None;
         }
         let types = archive.text("[Content_Types].xml")?;
@@ -52,12 +57,19 @@ impl Workbook {
     fn read(mut archive: Archive, visitor: bool) -> Option<Self> {
         let workbook = archive.text("xl/workbook.xml")?;
         let relations = archive.text("xl/_rels/workbook.xml.rels")?;
-        if visitor && (workbook.len() > 128 * 1024 || relations.len() > 128 * 1024) {
+        if visitor
+            && (workbook.len() > VISITOR_METADATA_BYTES || relations.len() > VISITOR_METADATA_BYTES)
+        {
             return None;
         }
         let targets = relation_targets(&relations)?;
         let names = sheet_names(&workbook)?;
-        if visitor && (names.len() > 32 || targets.values().any(|path| path.len() > 512)) {
+        if visitor
+            && (names.len() > VISITOR_SHEETS
+                || targets
+                    .values()
+                    .any(|path| path.len() > VISITOR_TARGET_BYTES))
+        {
             return None;
         }
         let sheets = names
@@ -198,7 +210,7 @@ fn cell_position(reference: &str) -> Option<(u32, u32)> {
 }
 
 fn sheet_cells(text: &str, shared: &[String], visitor: bool) -> Option<Cells> {
-    let mut remaining = 4 * 1024 * 1024usize;
+    let mut remaining = VISITOR_CELL_BYTES;
     let mut reader = Reader::from_str(text);
     let mut cells = Cells::new();
     // The position of the cell being read, its type, and the value text gathered so far.

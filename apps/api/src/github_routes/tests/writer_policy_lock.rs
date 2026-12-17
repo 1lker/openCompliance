@@ -64,8 +64,15 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 232] {
+fn writers() -> [Writer; 233] {
     [
+        Writer {
+            name: "decline a visitor questionnaire",
+            method: Method::POST,
+            path: "/api/security-questionnaires/1/visitor-action",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"action":"decline"}),
+            event: None,
+        },
         Writer {
             name: "start an access review",
             method: Method::POST,

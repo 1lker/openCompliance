@@ -1,6 +1,7 @@
 //! Anonymous submissions can create open questions only. No file, answer or record ID is returned.
 use super::*;
 use crate::validation::{single_line_text, valid_email};
+use axum::extract::{FromRequest, Request};
 use base64::Engine;
 use evidence_documents::settings::DocumentLimits;
 use open_compliance_controls::security_questionnaires::{insert_questions, parse};
@@ -76,26 +77,36 @@ fn mailbox(value: &str) -> Option<String> {
 pub async fn create(
     State(state): State<AppState>,
     Path(slug): Path<String>,
-    limits: Option<Extension<DocumentLimits>>,
-    payload: Result<Json<SubmitQuestionnaire>, JsonRejection>,
+    request: Request,
 ) -> Result<StatusCode, AppError> {
-    let mut tx = intake(&state, &slug).await?;
-    let Json(input) = payload.map_err(super::json_rejection)?;
+    // Decide before polling the body. Never hold a transaction across a slow upload.
+    state.access.require_private_mode()?;
+    if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
+        return Err(not_found());
+    }
+    let enabled: Option<bool> = sqlx::query_scalar(
+        "SELECT public_visible AND questionnaire_uploads_enabled FROM trust_center_settings WHERE workspace_id = $1"
+    ).bind(&slug).fetch_optional(&state.pool).await.map_err(errors::database_unavailable)?;
+    if enabled != Some(true) {
+        return Err(not_found());
+    }
+    // Retain the route's DefaultBodyLimit and JSON content-type enforcement.
+    let Json(input) = Json::<SubmitQuestionnaire>::from_request(request, &state)
+        .await
+        .map_err(super::json_rejection)?;
     let name = single_line_text(&input.name, TITLE_MAX).ok_or_else(invalid)?;
     let email = mailbox(&input.email).ok_or_else(invalid)?;
     if !valid_id(&input.request_id) {
         return Err(invalid());
     }
     // Count malformed files too. Release settings locks and the connection before parsing.
+    let mut tx = intake(&state, &slug).await?;
     super::limit_intake(&mut tx, &slug, "questionnaire").await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     let permit = PARSERS
         .try_acquire()
         .map_err(|_| AppError::too_many_requests(ErrorCode::RateLimited))?;
-    let limits = limits
-        .map(|v| v.0)
-        .unwrap_or_default()
-        .for_questionnaire(MAX_BYTES);
+    let limits = DocumentLimits::default().for_questionnaire(MAX_BYTES);
     let (title, digest, questions) = tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let bytes = base64::engine::general_purpose::STANDARD
@@ -145,13 +156,14 @@ pub async fn create(
     }
     let pending: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM security_questionnaires
-         WHERE workspace_id = $1 AND requester_email IS NOT NULL AND completed_at IS NULL",
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND completed_at IS NULL",
     )
     .bind(&slug)
+    .bind(privacy::TRUST_CENTER_ACTOR)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    if pending >= 200 {
+    if pending >= access_requests::MAX_PENDING_REQUESTS {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
     let id: i64 = sqlx::query_scalar(

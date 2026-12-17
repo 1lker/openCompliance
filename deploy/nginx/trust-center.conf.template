@@ -38,6 +38,7 @@ server {
     # One MiB in base64 plus the same 16 KiB of JSON overhead as the API.
     location ~ ^/api/public/trust-center/[a-z0-9_-]+/questionnaires$ {
         client_max_body_size 1414488;
+        proxy_request_buffering off;
         proxy_pass http://open_compliance_trust_center;
     }
 

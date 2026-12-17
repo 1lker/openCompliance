@@ -630,8 +630,12 @@ async fn limit_intake(
     .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    let maximum = if kind == "questionnaire" { 30 } else { 100 };
-    if count > maximum {
+    let maximum = if kind == "questionnaire" {
+        access_requests::MAX_REQUESTS_PER_HOUR
+    } else {
+        100
+    };
+    if i64::from(count) > maximum {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
     Ok(())

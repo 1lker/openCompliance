@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::framework_packs::publisher::xlsx::{ROWS_MAX, Workbook};
+use crate::framework_packs::publisher::xlsx::{COLUMNS_MAX, ROWS_MAX, Workbook};
 use crate::limits::{TEXT_MAX, TITLE_MAX};
 
 /// One question as the file lists it.
@@ -38,6 +38,8 @@ pub fn parse(bytes: Vec<u8>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     parse_file(bytes, false)
 }
 
+const VISITOR_QUESTIONS_MAX: usize = 500;
+
 /// Bound both the source and the expanded data before creating public records.
 pub fn visitor(bytes: Vec<u8>, csv: bool) -> Option<Vec<ParsedQuestion>> {
     if csv == bytes.starts_with(b"PK\x03\x04")
@@ -46,7 +48,7 @@ pub fn visitor(bytes: Vec<u8>, csv: bool) -> Option<Vec<ParsedQuestion>> {
         return None;
     }
     let found = parse_file(bytes, true).ok()?;
-    (found.len() <= 500
+    (found.len() <= VISITOR_QUESTIONS_MAX
         && found.iter().all(|q| {
             !q.question.contains('\0') && !q.section.as_deref().unwrap_or_default().contains('\0')
         }))
@@ -95,7 +97,7 @@ fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, Pars
         .take(ROWS_MAX as usize + usize::from(visitor))
     {
         let record = record.map_err(|_| ParseFailure::Unreadable)?;
-        if visitor && (record.len() > 100 || rows.len() >= ROWS_MAX as usize) {
+        if visitor && (record.len() > COLUMNS_MAX as usize || rows.len() >= ROWS_MAX as usize) {
             return Err(ParseFailure::Unreadable);
         }
         let row: Row = record
@@ -200,5 +202,50 @@ mod tests {
         );
         let long = format!("Question\n{}\n", "a".repeat(TEXT_MAX + 1));
         assert_eq!(parse(long.into_bytes()), Err(ParseFailure::TextTooLong));
+        use crate::framework_packs::publisher::fixtures::zip;
+        let book = |extra: &str, shared: &str, sheet: &str| {
+            zip(&[
+                (
+                    "[Content_Types].xml",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+                ),
+                (
+                    "xl/workbook.xml",
+                    r#"<workbook><sheet name="Review" id="one"/></workbook>"#,
+                ),
+                (
+                    "xl/_rels/workbook.xml.rels",
+                    r#"<Relationships><Relationship Id="one" Target="worksheets/sheet1.xml"/></Relationships>"#,
+                ),
+                ("xl/sharedStrings.xml", shared),
+                ("xl/worksheets/sheet1.xml", sheet),
+                (extra, "ignored"),
+            ])
+        };
+        let sheet = r#"<worksheet><c r="A1"><v>Encrypted?</v></c></worksheet>"#;
+        let printer = "xl/printerSettings/printerSettings1.bin";
+        assert_eq!(
+            visitor(book(printer, "", sheet), false).unwrap()[0].question,
+            "Encrypted?"
+        );
+        let shared = format!("<sst><si><t>{}</t></si></sst>", "a".repeat(1024));
+        let cells = (1..=4096)
+            .map(|row| format!(r#"<c r="B{row}" t="s"><v>0</v></c>"#))
+            .collect::<Vec<_>>()
+            .join("");
+        let repeated = format!(
+            r#"<worksheet><c r="A1"><v>Question</v></c><c r="A2"><v>Encrypted?</v></c>{cells}</worksheet>"#
+        );
+        for invalid in [
+            book("xl/VbaProject.BIN", "", sheet),
+            book(
+                printer,
+                "",
+                &format!("{sheet}{}", " ".repeat(8 * 1024 * 1024)),
+            ),
+            book(printer, &shared, &repeated),
+        ] {
+            assert!(visitor(invalid, false).is_none());
+        }
     }
 }
