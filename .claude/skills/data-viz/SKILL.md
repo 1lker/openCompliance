@@ -52,6 +52,13 @@ verdict wording, a percentage only as an active framework's readiness and never 
 - `Stepper` with 3 to 6 steps of one or two words, horizontal only (lint); under 40rem one line
   `Step 2 of 4 · Frameworks`; a two-step flow shows `Step 1 of 2` as the header subtitle instead.
 
+## Phase plans
+
+- A dated plan in phases (an audit engagement's plan): `PhasePlan` with each phase's name, date range, `PhaseStatusText`
+  and at most one line of what it waits for; never a `Stepper`. Done comes from the record's own work, days from the
+  server's day. On Home the same plan is the `PhaseTrack` of the Next audit tile (`states` per phase, `note` for what
+  starts next).
+
 ## Check
 
 Light and dark at 1440 and 360: colour is never the only sign (words in the legend and accessible names), bars keep

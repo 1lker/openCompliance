@@ -72,6 +72,13 @@ export type SignInThrottleDetail = {
   source: string | null;
 };
 
+/** The responsibility a holder change is about: its name then, who holds it since and who held it before. */
+export type ResponsibilityChangeDetail = {
+  name: string;
+  holder: PersonRef | null;
+  previousHolder: PersonRef | null;
+};
+
 export type RestoreDrillDetail = {
   id: string;
   performedAt: string;
@@ -118,6 +125,7 @@ export type ActivityEvent = Omit<
   | "retentionDueAt"
   | "lifecycleEvent"
   | "restoreDrill"
+  | "responsibility"
   | "signInThrottle"
   | "disclosureAcknowledgement"
   | "trustCenterDocumentUpdate"
@@ -229,6 +237,8 @@ export type ActivityEvent = Omit<
   signInThrottle: SignInThrottleDetail | null;
   /** Restore drill details for `restore_drill_recorded`. */
   restoreDrill: RestoreDrillDetail | null;
+  /** The responsibility and its holders for `program_responsibility_holder_changed`. */
+  responsibility: ResponsibilityChangeDetail | null;
   /** Explicit non-public disclosure acknowledgement for `trust_center_document_published` or version-switching `trust_center_document_updated`. */
   disclosureAcknowledgement: DisclosureAcknowledgementDetail | null;
   /** Changed fields (and previous version when replaced) for `trust_center_document_updated`. */
@@ -593,6 +603,17 @@ function decodeSignInThrottle(kind: string, { signInThrottle }: Record<string, u
   };
 }
 
+function decodeResponsibility({ responsibility }: Record<string, unknown>): ResponsibilityChangeDetail | null {
+  if (responsibility === undefined || responsibility === null) return null;
+  if (!isRecord(responsibility) || !isNonBlankString(responsibility.name)) throw new Error("Invalid activity responsibility");
+  const person = (value: unknown): PersonRef | null => {
+    if (value === undefined || value === null) return null;
+    if (!isRecord(value) || !isValidId(value.id)) throw new Error("Invalid activity responsibility");
+    return decodePerson(value, value.id);
+  };
+  return { name: responsibility.name, holder: person(responsibility.holder), previousHolder: person(responsibility.previousHolder) };
+}
+
 function decodeRestoreDrill({ restoreDrill }: Record<string, unknown>): RestoreDrillDetail | null {
   if (restoreDrill === undefined || restoreDrill === null) return null;
   if (!isRecord(restoreDrill)) throw new Error("Invalid activity restore drill");
@@ -824,6 +845,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     lifecycleEvent: decodeLifecycleEvent(value.lifecycleEvent),
     signInThrottle: decodeSignInThrottle(kind, value),
     restoreDrill: decodeRestoreDrill(value),
+    responsibility: decodeResponsibility(value),
     disclosureAcknowledgement: decodeDisclosureAcknowledgement(kind, value),
     trustCenterDocumentUpdate: decodeTrustCenterDocumentUpdate(kind, value),
     ...decodeExtendedTargets(value),

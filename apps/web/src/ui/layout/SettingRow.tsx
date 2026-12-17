@@ -47,10 +47,9 @@ export function SettingRow({ label, description, value, keepValueWhole }: Settin
  * A list of `SettingRow`s, one hairline between each, with the list's own accessible name. `controls="paired"` is
  * for rows whose value is a `SettingControlPair`: every row's two controls then sit in the same two fixed columns.
  */
-export function SettingRows({ "aria-label": ariaLabel, controls, highlighted, children }: {
+export function SettingRows({ "aria-label": ariaLabel, controls, children }: {
   "aria-label": string;
   controls?: "paired";
-  highlighted?: boolean;
   children?: ReactNode;
 }) {
   const rows = Children.toArray(children);
@@ -58,7 +57,6 @@ export function SettingRows({ "aria-label": ariaLabel, controls, highlighted, ch
   return (
     <ul
       className="oc-setting-rows"
-      style={highlighted ? { borderColor: "color-mix(in srgb, var(--color-accent) 60%, var(--color-border))" } : undefined}
       data-controls={controls}
       aria-label={ariaLabel}
     >
@@ -81,7 +79,10 @@ export function SettingControlPair({ first, second }: { first: ReactNode; second
   );
 }
 
-/** A single switch uses the same frame and text as the rest of workspace settings. */
+/**
+ * A single switch uses the same frame and text as the rest of workspace settings. Its border stays the plain
+ * hairline whether the switch is on or off: the switch itself shows the state, so the frame does not repeat it.
+ */
 export function ToggleCard({ title, description, checked, disabled, onChange }: {
   title: string;
   description: string;
@@ -90,7 +91,7 @@ export function ToggleCard({ title, description, checked, disabled, onChange }: 
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <SettingRows aria-label={title} highlighted={checked}>
+    <SettingRows aria-label={title}>
       <li className="oc-setting-row">
         <Switch
           label={title}

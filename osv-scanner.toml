@@ -6,7 +6,7 @@
 # Reason: Accepted risk (A1-11, reviewed 2026-12-14). Same as deny.toml RUSTSEC-2023-0071.
 id = "RUSTSEC-2023-0071"
 effectiveUntil = 2027-06-30
-reason = "No fix upstream; RSA is used for signature verification and for signing connector JWT assertions the server sends on its own schedule, never for decryption, so the timing oracle is not reachable"
+reason = "The remaining rsa dependencies verify OIDC and SAML signatures with public keys in production. Connector JWT signing uses AWS-LC. No private-key decryption uses rsa."
 
 [[IgnoredVulns]]
 # Reason: Accepted risk (A1-12, reviewed 2026-12-10). Same as deny.toml RUSTSEC-2026-0543.

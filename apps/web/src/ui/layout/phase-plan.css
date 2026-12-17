@@ -1,0 +1,182 @@
+/*
+ * Phase plan (PhasePlan, ui/layout/PhasePlan.tsx; DESIGN.md "Phase plans"): a dated plan in phases. Wide: equal
+ * columns, a bar over each phase's words. Narrow: a list on one rail, a node per phase.
+ */
+.oc-plan {
+  container-type: inline-size;
+}
+
+.oc-plan-track {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.oc-plan-phase {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--spacing-4) minmax(0, 1fr);
+  column-gap: var(--spacing-3);
+  padding-block-end: var(--spacing-4);
+}
+
+.oc-plan-phase:last-child {
+  padding-block-end: 0;
+}
+
+.oc-plan-mark {
+  display: flex;
+  justify-content: center;
+}
+
+.oc-plan-bar {
+  display: none;
+  inline-size: 100%;
+  block-size: var(--spacing-1-5);
+  border-radius: var(--radius-full);
+  background: var(--color-background-gray);
+  overflow: hidden;
+}
+
+.oc-plan-bar-fill {
+  fill: var(--color-accent);
+}
+
+.oc-plan-phase[data-status="late"] .oc-plan-bar-fill {
+  fill: var(--color-error);
+}
+
+/* The node sits on the name's line; the rail runs from it to the next phase's node. */
+.oc-plan-node {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  inline-size: var(--spacing-2-5, 10px);
+  block-size: var(--spacing-2-5, 10px);
+  margin-block-start: var(--spacing-1-5);
+  border: 2px solid var(--color-border-strong, var(--color-border));
+  border-radius: var(--radius-full);
+  background: var(--color-background-surface);
+}
+
+.oc-plan-phase[data-status="done"] .oc-plan-node {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+}
+
+.oc-plan-phase[data-status="in_progress"] .oc-plan-node {
+  border-color: var(--color-accent);
+}
+
+.oc-plan-phase[data-status="late"] .oc-plan-node {
+  border-color: var(--color-error);
+  background: var(--color-error);
+}
+
+.oc-plan-phase:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-block: var(--spacing-3) calc(-1 * var(--spacing-1-5));
+  inset-inline-start: calc(var(--spacing-2) - 0.5px);
+  border-inline-start: 1px solid var(--color-border);
+}
+
+.oc-plan-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-0-5);
+  min-inline-size: 0;
+}
+
+.oc-plan-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: var(--spacing-3);
+  row-gap: var(--spacing-0-5);
+}
+
+.oc-plan-name {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  font-weight: var(--font-weight-medium, 500);
+  color: var(--color-text-primary);
+}
+
+.oc-plan-phase[data-status="upcoming"] .oc-plan-name {
+  color: var(--color-text-secondary);
+}
+
+.oc-plan-dates,
+.oc-plan-note {
+  font-size: var(--text-supporting-size);
+  line-height: var(--text-supporting-leading);
+  color: var(--color-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Room for the phases side by side: bars in one row, each over its own words. The phases share the rows of one grid,
+ * so a name that takes two lines keeps every phase's dates and status on one line with its neighbours'.
+ */
+@container (width >= 46rem) {
+  .oc-plan-track {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(5, auto);
+    column-gap: var(--spacing-2);
+  }
+
+  .oc-plan-phase {
+    grid-row: span 5;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: subgrid;
+    row-gap: var(--spacing-1);
+    padding-block-end: 0;
+    padding-inline-end: var(--spacing-2);
+  }
+
+  .oc-plan-phase:not(:last-child)::before {
+    content: none;
+  }
+
+  .oc-plan-body,
+  .oc-plan-head {
+    display: contents;
+  }
+
+  .oc-plan-mark {
+    grid-row: 1;
+    margin-block-end: var(--spacing-2);
+    margin-inline-end: calc(-1 * var(--spacing-2));
+  }
+
+  .oc-plan-bar {
+    display: block;
+  }
+
+  .oc-plan-node {
+    display: none;
+  }
+
+  .oc-plan-name {
+    grid-row: 2;
+  }
+
+  .oc-plan-dates {
+    grid-row: 3;
+  }
+
+  .oc-plan-status {
+    grid-row: 4;
+    margin-block-start: var(--spacing-1);
+  }
+
+  .oc-plan-note {
+    grid-row: 5;
+  }
+}

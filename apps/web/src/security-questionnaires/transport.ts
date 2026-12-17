@@ -40,6 +40,7 @@ function isAbsent(value: unknown): value is null | undefined {
 
 function isQuestionnaire(value: unknown): value is SecurityQuestionnaire {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.title) && isNonBlankString(value.requester)
+    && (value.requesterEmail === null || isNonBlankString(value.requesterEmail))
     && (isAbsent(value.dueOn) || isControlDate(value.dueOn))
     && isPerson(value.createdBy) && isTimestamp(value.createdAt) && isOneOf(STATUSES, value.status)
     && (isAbsent(value.completedBy) || isPerson(value.completedBy))
@@ -127,6 +128,16 @@ export async function completeQuestionnaire(access: WorkspaceAccess, id: string,
   return decodeDetail(await requestControlPayload(path, access, body(access, "POST", {}, signal)));
 }
 
+export async function manageVisitorQuestionnaire(access: WorkspaceAccess, id: string,
+  action: Schemas["VisitorAction"], signal: AbortSignal): Promise<SecurityQuestionnaire | null> {
+  const path = `${questionnairesPath}/${encodeURIComponent(id)}/visitor-action`;
+  const { questionnaire } = await requestControlPayload(path, access, body(access, "POST", { action }, signal));
+  if (action === "decline" && questionnaire === null) return null;
+  if (action === "erase_contact" && isQuestionnaire(questionnaire) && questionnaire.id === id
+    && questionnaire.status === "completed" && questionnaire.requesterEmail === null) return questionnaire;
+  throw new Error("Invalid visitor action result");
+}
+
 export async function exportQuestionnaire(access: WorkspaceAccess, id: string,
   signal: AbortSignal): Promise<{ blob: Blob; filename: string }> {
   if (access.role !== "operator") throw new ControlScopeError();
@@ -179,7 +190,7 @@ export async function archiveAnswer(access: WorkspaceAccess, id: string, revisio
 }
 
 /** Base64 of a file's bytes, in chunks small enough for String.fromCharCode. */
-export async function base64Of(file: File): Promise<string> {
+export async function base64Of(file: Blob): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = "";
   for (let start = 0; start < bytes.length; start += 0x8000) {

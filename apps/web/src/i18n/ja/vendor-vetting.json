@@ -33,5 +33,5 @@
   "breachesUnread": "データ漏えいカタログを読み取っていません。",
   "breachAccounts_one": "アカウント{{number}}件",
   "breachAccounts_other": "アカウント{{number}}件",
-  "breachUnverified": "情報源による確認なし"
+  "breachUnverified": "取得元による確認なし"
 }

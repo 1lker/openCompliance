@@ -1699,7 +1699,7 @@
   "tenableVMDeployment": "Tenable VM-implementatie",
   "qualysVMDRPlatform": "Qualys VMDR-platform",
   "fleetServer": "Fleet-server",
-  "peopleJoins": "People joins",
+  "peopleJoins": "Persoonskoppelingen",
   "openTestSettings": "Testinstellingen openen",
   "pinNewer": "Versie {{latest}} is nieuwer. Versie {{pinned}} blijft vastgezet.",
   "starterMappings": "Voegt de koppelingen voor {{frameworks}} uit de basisset toe aan eerder overgenomen maatregelen. Elke maatregel krijgt een nieuwe versie. De tekst, eigenaar en beoordelingsdatum blijven ongewijzigd.",
@@ -1857,7 +1857,7 @@
   "selectShown": "Alle {{value}} getoonde items selecteren",
   "moreRecordsToLoad": "Meer {{noun}} laden",
   "limitReached": "De limiet van {{limit}} is bereikt. Verwijder een item om een ander toe te voegen.",
-  "roomRemaining": "Binnen de limiet van {{limit}} is nog plaats voor {{room}}.",
+  "roomRemaining": "Binnen de limiet van {{limit}} is nog maar plaats voor {{room}}.",
   "scopeEntry": "Onderdeel van toepassingsgebied",
   "scopeEntries": "Onderdelen van toepassingsgebied",
   "dateAdded": "Toegevoegd",
@@ -1883,5 +1883,8 @@
   "remediation": "Herstel",
   "sourceAndLicence": "Bron en licentie",
   "outline": "Opzet",
-  "packFile": "Pakketbestand"
+  "packFile": "Pakketbestand",
+  "defaultAssigneeHoldsResponsibility": "Draagt de verantwoordelijkheid voor {{name}}",
+  "defaultAssigneeIsControlAssignee": "Verantwoordelijk voor het bewijs van deze beheersmaatregel",
+  "defaultAssigneeOwnsControl": "Eigenaar van deze beheersmaatregel"
 }

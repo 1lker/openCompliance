@@ -149,7 +149,7 @@
     "retired": "Stillgelegt",
     "boardMeetingMinutes": "Protokoll der Vorstandssitzung",
     "incidentResponseTabletopExercise": "Planspiel zur Vorfallreaktion",
-    "accessRequest": "Zugriffsantrag",
+    "accessRequest": "Zugriffsanfrage",
     "rBACAccessReviewMatrix": "RBAC- und Zugriffsprüfmatrix",
     "heldBy": "Löschung gesperrt durch",
     "version": "Version {{version}}",
@@ -574,20 +574,20 @@
     "accountAPIToken": "API-Token des Kontos",
     "apiKeyApplicationKey": "API-Schlüssel, Anwendungsschlüssel",
     "organizationAPIToken": "API-Token der Organisation",
-    "readOnlyToken": "Token mit Lesezugriff",
+    "readOnlyToken": "Token mit reinem Lesezugriff",
     "apiToken": "API-Token",
     "privateKey": "Privater Schlüssel",
     "accessToken": "Zugriffstoken",
     "serviceAccountKey": "Dienstkontoschlüssel",
     "oauthClientSecret": "OAuth-Clientgeheimnis",
-    "readOnlyOAuthToken": "OAuth-Token mit Lesezugriff",
+    "readOnlyOAuthToken": "OAuth-Token mit reinem Lesezugriff",
     "apiClientSecret": "API-Clientgeheimnis",
     "administratorAPIKey": "API-Schlüssel des Administrators",
     "reportingAPIKey": "API-Schlüssel für Berichte",
     "oauthClientSecretOptionalOAuthAccessToken": "OAuth-Clientgeheimnis (optional), OAuth-Zugriffstoken (optional)",
     "serviceAccountSecret": "Dienstkontogeheimnis",
     "personalAccessToken": "Persönliches Zugriffstoken",
-    "readOnlyAPIKeyOptionalOAuthClient": "API-Schlüssel mit Lesezugriff (optional), OAuth-Clientgeheimnis (optional)",
+    "readOnlyAPIKeyOptionalOAuthClient": "API-Schlüssel mit reinem Lesezugriff (optional), OAuth-Clientgeheimnis (optional)",
     "usernamePassword": "Benutzername, Passwort",
     "apiKeyAuditLogAPIKeyOptional": "API-Schlüssel, API-Schlüssel für das Auditprotokoll (optional)",
     "appClientSecretOptionalUserOAuthToken": "Clientgeheimnis der App (optional), OAuth-Token des Benutzers (optional)",
@@ -755,7 +755,7 @@
     "serviceAccountKeyFile": "Schlüsseldatei des Dienstkontos",
     "oauthAppClientSecret": "Clientgeheimnis der OAuth-App",
     "oauthAccessToken": "OAuth-Zugriffstoken",
-    "readOnlyAPIKey": "API-Schlüssel mit Lesezugriff",
+    "readOnlyAPIKey": "API-Schlüssel mit reinem Lesezugriff",
     "apiKey": "API-Schlüssel",
     "organizationAuditLogAPIKeyOptional": "API-Schlüssel für das Auditprotokoll der Organisation, optional",
     "userOAuthToken": "OAuth-Token des Benutzers",
@@ -1183,7 +1183,7 @@
         "hint": "Der geheime Teil dieses Zugriffsschlüssels"
       },
       "AWS_ROLE_ARN": {
-        "label": "ARN der Rolle mit Lesezugriff",
+        "label": "ARN der Rolle mit reinem Lesezugriff",
         "hint": "Zu übernehmende Rolle mit SecurityAudit. Bei leerem Feld wird direkt mit dem Schlüssel gelesen"
       },
       "AWS_EXTERNAL_ID": {
@@ -1276,7 +1276,7 @@
         "label": "API-Token der Organisation"
       },
       "DIGITALOCEAN_TOKEN_FILE": {
-        "label": "Token mit Lesezugriff",
+        "label": "Token mit reinem Lesezugriff",
         "hint": "Token mit benutzerdefiniertem Berechtigungsumfang"
       },
       "FLEET_URL": {
@@ -1330,7 +1330,7 @@
         "label": "OAuth-Clientgeheimnis"
       },
       "HEROKU_TOKEN_FILE": {
-        "label": "OAuth-Token mit Lesezugriff"
+        "label": "OAuth-Token mit reinem Lesezugriff"
       },
       "JAMF_PRO_URL": {
         "label": "Serveradresse",
@@ -1470,7 +1470,7 @@
         "hint": "us oder eu"
       },
       "PAGERDUTY_API_KEY_FILE": {
-        "label": "API-Schlüssel mit Lesezugriff",
+        "label": "API-Schlüssel mit reinem Lesezugriff",
         "hint": "API-Schlüssel oder unten eine OAuth-App"
       },
       "PAGERDUTY_SUBDOMAIN": {
@@ -1596,7 +1596,7 @@
     "countRequirement_other": "{{number}} Anforderungen",
     "rosterSource": "Personalliste aus {{source}}",
     "screeningImport": "Import von Hintergrundprüfungen",
-    "trainingRecords": "Schulungsnachweise",
+    "trainingRecords": "Schulungsdatensätze",
     "runReasons": {
       "checkpoint_ahead": "Der Erfassungsstand hat diesen Stichtag bereits erreicht.",
       "checkpoint_changed": "Eine andere Erfassung hat den Erfassungsstand aktualisiert.",
@@ -2424,7 +2424,7 @@
       "notAvailable": "Nicht verfügbar",
       "notCheckedYet2": "Noch nicht geprüft",
       "notConfigured": "Nicht konfiguriert",
-      "notDecided": "Offen",
+      "notDecided": "Nicht entschieden",
       "notEscrowed": "Nicht hinterlegt",
       "notEvaluated": "Nicht ausgewertet",
       "notRead": "Nicht gelesen",
@@ -2909,9 +2909,9 @@
       "theDeelCheckCouldNotStartRightNow": "Die Prüfung für Deel konnte derzeit nicht gestartet werden.",
       "theDeelOrganizationAPITokenReadOnlyPreset": "Berechtigungen der Voreinstellung „Read-only“ für das API-Token der Organisation in Deel. Sie sehen, welche heute erforderlich und welche für künftige Prüfungen enthalten sind.",
       "theDeelPeopleListingEndedEarly": "Abruf der Personalliste aus Deel vorzeitig beendet",
-      "theDeelPeopleRosterCheckAndDownstreamOffboarding": "Die Prüfung der Personalliste in Deel und nachgelagerte Austrittsprüfungen können erst Personen aus Deel lesen, wenn ein Administrator eine Organisation in Deel über eine Datei mit dem API-Token der Organisation verbindet.",
+      "theDeelPeopleRosterCheckAndDownstreamOffboarding": "Die Prüfung der Personalliste in Deel und nachgelagerte Offboarding-Prüfungen können erst Personen aus Deel lesen, wenn ein Administrator eine Organisation in Deel über eine Datei mit dem API-Token der Organisation verbindet.",
       "theDeelPeopleRosterIsIncomplete": "Personalliste aus Deel unvollständig",
-      "theDeelRosterTestAndRelatedOffboardingTests": "Test der Personalliste in Deel und zugehörige Austrittstests, die auf die Personalliste des Arbeitsbereichs zugreifen. Öffnen Sie einen Test, um Verlauf und Details einzusehen.",
+      "theDeelRosterTestAndRelatedOffboardingTests": "Test der Personalliste in Deel und zugehörige Offboarding-Tests, die auf die Personalliste des Arbeitsbereichs zugreifen. Öffnen Sie einen Test, um Verlauf und Details einzusehen.",
       "theRunStoppedBeforeEveryPersonCouldBe": "Der Lauf endete vor dem vollständigen Abruf aller Personen und ergab unzureichende Nachweise. Starten Sie ihn später erneut.",
       "tokenPreset": "Tokenvoreinstellung",
       "useADeelOrganizationTokenWithTheRead": "Verwenden Sie für Deel ein Organization-Token mit der Voreinstellung „Read-only“ (people:read und worker:read) und starten Sie den Lauf erneut."
@@ -3679,7 +3679,7 @@
       "unnamedToken": "Unbenanntes Token",
       "unsetOnGitLab": "In GitLab nicht festgelegt",
       "useCharactersOrFewer": "Verwenden Sie höchstens {{v0}} Zeichen.",
-      "verifiedApprover": "Genehmigende Person verifiziert",
+      "verifiedApprover": "Verifizierte genehmigende Person",
       "verifiesLiveTokenReachabilityAndSavesYourDecision": "Prüft den aktuellen Zugriff mit dem Token und speichert Ihre Entscheidung für {{v0}}.",
       "verifiesTheServerManagedReadApiTokenAnd": "Prüft das vom Server verwaltete read_api-Token und sucht zugängliche Projekte. Im Browser wird kein Token eingegeben.",
       "verifyGitLabConnection": "Verbindung zu GitLab prüfen",
@@ -3855,7 +3855,7 @@
       "removeFromTheRoster2": "Aus Liste entfernen",
       "removed": "Entfernt",
       "removedCount": " · {{removed}} entfernt",
-      "returnToRoster": "Wieder aufnehmen",
+      "returnToRoster": "Wieder in die Liste aufnehmen",
       "returnToRoster2": "Wieder in die Liste aufnehmen: {{v0}}",
       "returnedToTheRoster": "Wieder in die Liste aufgenommen",
       "review": "Überprüfen",
@@ -4303,7 +4303,7 @@
       "jiraCloudIsDisconnected2": "Verbindung zu Jira Cloud getrennt",
       "jiraCloudIsNotConfiguredForThisWorkspace": "Jira Cloud ist für diesen Arbeitsbereich nicht eingerichtet.",
       "jiraCloudNeedsAttention": "Jira Cloud erfordert Ihre Aufmerksamkeit",
-      "jiraCloudRateLimitedRequests": "Jira Cloud hat die Anfragelimit erreicht",
+      "jiraCloudRateLimitedRequests": "Jira Cloud hat die Anfragen begrenzt",
       "jiraCloudRateLimitedTheTicketListingBefore": "Jira Cloud begrenzte die Anfragerate beim Auflisten der Tickets, bevor diese ausgewertet werden konnten. Starten Sie den Lauf später erneut.",
       "jiraCloudRateLimitedTheTicketListingBefore2": "Jira Cloud begrenzte die Anfragerate beim Auflisten der Tickets, bevor die Zugriffsanfragen ausgewertet werden konnten. Starten Sie den Lauf später erneut.",
       "jiraCloudRateLimitedTicketCollection": "Jira Cloud hat die Anfragerate bei der Ticketerfassung begrenzt",
@@ -4466,7 +4466,7 @@
       "thenConnectJumpCloudAgain": ". Wählen Sie für JumpCloud dann erneut „Verbinden“.",
       "theseAreJumpCloudOpenAPIScopesCheckedByThe": "Die API prüft diese OpenAPI-Berechtigungen für JumpCloud. Für Tests, die sie benötigen, reichen die Nachweise nicht aus, bis das Administratorkonto des API-Schlüssels die integrierte Rolle „Read Only“ oder eine „Custom Admin Role“ mit den erforderlichen Leseberechtigungen hat.",
       "thisAPIKeyAccessesMultipleOrganizationsEnterAn": "Dieser API-Schlüssel hat Zugriff auf mehrere Organisationen. Geben Sie eine Organisations-ID ein.",
-      "undecided2": "Offen",
+      "undecided2": "Nicht entschieden",
       "useLettersNumbersHyphensOrUnderscoresUpTo": "Verwenden Sie bis zu 128 Zeichen aus Buchstaben, Ziffern, Binde- oder Unterstrichen.",
       "usesTheJumpCloudAPIKeyConfiguredOnThis": "Verwendet den auf diesem Server konfigurierten API-Schlüssel für JumpCloud. Administratoren einer einzelnen Organisation können beide IDs leer lassen."
     },
@@ -4710,7 +4710,7 @@
       "linearNeedsAttention": "Linear erfordert Ihre Aufmerksamkeit",
       "linearOAuthAppCredentialsCouldNotBeRead": "Zugangsdaten der OAuth-App für Linear konnten nicht gelesen werden",
       "linearRateLimitedIssueCollection": "Linear hat die Anfragerate bei der Erfassung von Vorgängen begrenzt",
-      "linearRateLimitedRequests": "Linear hat die Anfragelimit erreicht",
+      "linearRateLimitedRequests": "Linear hat die Anfragen begrenzt",
       "linearRateLimitedTheIssueListingBeforeAccess": "Linear begrenzte die Anfragerate beim Auflisten der Vorgänge, bevor die Zugriffsanfragen ausgewertet werden konnten. Starten Sie den Lauf später erneut.",
       "linearRateLimitedTheIssueListingBeforeIssues": "Linear begrenzte die Anfragerate beim Auflisten der Vorgänge, bevor diese ausgewertet werden konnten. Starten Sie den Lauf später erneut.",
       "linearRefusedReadAccessOrHidAConfigured": "Linear hat den Lesezugriff verweigert oder ein konfiguriertes privates Team ausgeblendet. Es wurden keine Vorgänge ausgewertet. Prüfen Sie in den App-Einstellungen von Linear die Leseberechtigung der OAuth-App und den Zugriff auf private Teams. Starten Sie den Lauf erneut.",
@@ -4826,7 +4826,7 @@
       "microsoftDefenderForEndpointRejectedTheBearerToken": "Microsoft Defender for Endpoint hat das Bearer-Token abgelehnt",
       "microsoftDefenderForEndpointReturnedNoMachinesIn": "Microsoft Defender for Endpoint hat für den Aufbewahrungszeitraum des Mandanten keine Geräte zurückgegeben.",
       "microsoftDefenderForEndpointTests": "Tests für Microsoft Defender for Endpoint",
-      "microsoftDefenderForEndpointThrottledRequests": "Microsoft Defender for Endpoint hat die Anfragelimit erreicht",
+      "microsoftDefenderForEndpointThrottledRequests": "Microsoft Defender for Endpoint hat die Anfragen begrenzt",
       "microsoftEntraIDCouldNotBeReached": "Microsoft Entra ID war nicht erreichbar",
       "microsoftEntraIDCouldNotIssueAMicrosoft": "Microsoft Entra ID konnte kein Microsoft Graph-Token ausstellen",
       "microsoftEntraIDRefusedTheAppCredentialFor": "Microsoft Entra ID hat den App-Anmeldenachweis für Microsoft Graph abgelehnt",
@@ -4956,7 +4956,7 @@
       "mongodbAtlasIsNotConnected2": "Es besteht keine Verbindung zu MongoDB Atlas.",
       "mongodbAtlasOrganizationID": "Organisations-ID in MongoDB Atlas",
       "mongodbAtlasOrganizationRequiresMultiFactorAuthenticationMFA": "Die Organisation in MongoDB Atlas verlangt Multi-Faktor-Authentifizierung (MFA) für von Atlas verwaltete Benutzer",
-      "mongodbAtlasRateLimitedTheRequestWaitA": "MongoDB Atlas hat die Anfragelimit erreicht. Warten Sie kurz und versuchen Sie es erneut.",
+      "mongodbAtlasRateLimitedTheRequestWaitA": "MongoDB Atlas hat die Anfrage begrenzt. Warten Sie kurz und versuchen Sie es erneut.",
       "mongodbAtlasRateLimitedTheVerification": "MongoDB Atlas hat die Anfragerate bei der Verifizierung begrenzt",
       "mongodbAtlasRefusedTheServiceAccountCredentials": "MongoDB Atlas hat die Zugangsdaten des Dienstkontos abgelehnt",
       "mongodbAtlasRefusedTheServiceAccountCredentialsCheck": "MongoDB Atlas hat die Zugangsdaten des Dienstkontos abgelehnt. Prüfen Sie die Client-ID und die Datei mit dem Clientgeheimnis.",
@@ -5081,7 +5081,7 @@
       "noAdminRole": "Keine Administratorrolle",
       "noResultYetRunNowOrEnableThe4": "Noch kein Ergebnis. Wählen Sie „Jetzt ausführen“ oder aktivieren Sie den Zeitplan, um ein Ergebnis für die Organisation zu erfassen.",
       "noResultYetTheFirstScheduledRunRecords3": "Noch kein Ergebnis. Der erste geplante Lauf erfasst ein Ergebnis für die Organisation.",
-      "notDecided": "Offen",
+      "notDecided": "Nicht entschieden",
       "nothingWasReadASuperAdministratorGrantsThe": "Es wurden keine Daten gelesen. Ein Superadministrator muss der Dienst-App die vier Leseberechtigungen erteilen.",
       "nothingWasReadCheckThatOPENCOMPLIANCEOKTA": "Es wurden keine Daten gelesen. Prüfen Sie, ob OPEN_COMPLIANCE_OKTA_PRIVATE_KEY_FILE auf einen lesbaren PEM-Schlüssel verweist. Starten Sie den Lauf erneut.",
       "nothingWasReadRunAgainConnectionHealthShows2": "Es wurden keine Daten gelesen. Starten Sie den Lauf erneut. Sobald Okta antwortet, erscheint der Verbindungsstatus.",
@@ -5108,7 +5108,7 @@
       "organizationAdministrator": "Organisationsadministrator",
       "passwordOnly": "Nur Passwort",
       "phoneAndAnotherAuthenticator": "Telefon und eine weitere Authentifizierungsmethode",
-      "readOnlyAdministrator": "Administrator mit Lesezugriff",
+      "readOnlyAdministrator": "Administrator mit reinem Lesezugriff",
       "removeFromRoster": "Aus Liste entfernen",
       "removedFromTheRoster": "Aus der Liste entfernt",
       "reportAdministrator": "Berichtsadministrator",
@@ -5189,10 +5189,10 @@
       "accounts_other": "{{amount}} Konten",
       "accountsWithNoHRRosterMatch": "Konten ohne Zuordnung zur Personalliste",
       "activeAccounts": "Aktive Konten",
-      "activeAccountsCheckedForMFADisablesNotSet": "Aktive Konten, für die geprüft wurde, ob die MFA nach einer Deaktivierung wieder eingerichtet wurde.",
+      "activeAccountsCheckedForMFADisablesNotSet": "Aktive Konten, bei denen geprüft wurde, ob die MFA nach einer Deaktivierung noch nicht wieder eingerichtet wurde.",
       "activeAccountsWithMFAStillDisabled_one": "{{amount}} aktives Konto mit weiterhin deaktivierter MFA",
       "activeAccountsWithMFAStillDisabled_other": "{{amount}} aktive Konten mit weiterhin deaktivierter MFA",
-      "activeAccountsWithNoHRMatchFailUnless": "Aktive Konten ohne Zuordnung zur Personalliste bestehen die Prüfung nur mit Genehmigung.",
+      "activeAccountsWithNoHRMatchFailUnless": "Bei aktiven Konten ohne Zuordnung zur Personalliste schlägt die Prüfung fehl, sofern keine Genehmigung vorliegt.",
       "activeEnrolled": "Aktive registrierte Personen",
       "activeVault": "Aktiver Tresor",
       "approvedUnmatched": "Genehmigt ohne Zuordnung",

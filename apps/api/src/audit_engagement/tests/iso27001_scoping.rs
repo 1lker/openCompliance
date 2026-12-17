@@ -718,6 +718,89 @@ async fn engagement_scoping_for_iso_soa_and_risk_snapshots() {
     assert_eq!(b_u, b_o);
     assert_eq!(b_u, b_f);
 
+    // 5b. Program responsibilities: until the operator shares them they read as missing; once
+    //     shared, the assigned reviewer reads who holds each one, without membership status, and
+    //     cannot share or stop sharing; an unassigned or foreign reviewer still reads a missing
+    //     record.
+    let shared_path = format!("{ENGAGEMENTS}/{e1_id}/responsibilities");
+    let (s, b_unshared, _) = req_raw(&app, Method::GET, &shared_path, &auditor, None).await;
+    assert_eq!(s, StatusCode::NOT_FOUND);
+    assert_eq!(b_unshared, b_u);
+    let (s, held) = req(
+        &app,
+        Method::PUT,
+        "/api/program/responsibilities/privacy",
+        &operator,
+        Some(json!({
+            "workspaceId": workspace, "memberId": "operator", "requestId": "hold-privacy",
+            "expectedRevision": 0, "name": "Privacy",
+            "description": "Answers for personal data.", "holderMemberId": "approver"
+        })),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{held}");
+    let actor = json!({"workspaceId": workspace, "memberId": "auditor"});
+    let (s, refused) = req(&app, Method::PUT, &shared_path, &auditor, Some(actor)).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "{refused}");
+    assert_eq!(refused["error"], "role_not_allowed");
+    let actor = json!({"workspaceId": workspace, "memberId": "operator"});
+    let (s, shared) = req(&app, Method::PUT, &shared_path, &operator, Some(actor)).await;
+    assert_eq!(s, StatusCode::CREATED, "{shared}");
+    let privacy = |view: &Value| {
+        view["responsibilities"]["responsibilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|entry| entry["key"] == "privacy")
+            .unwrap()["holder"]
+            .clone()
+    };
+    assert_eq!(privacy(&shared)["active"], true);
+    let (s, read) = req(&app, Method::GET, &shared_path, &auditor, None).await;
+    assert_eq!(s, StatusCode::OK, "{read}");
+    assert_eq!(
+        read["responsibilities"]["responsibilities"]
+            .as_array()
+            .unwrap()
+            .len(),
+        5
+    );
+    assert_eq!(privacy(&read)["id"], "approver");
+    assert!(privacy(&read).get("active").is_none(), "{read}");
+    assert_eq!(
+        read["responsibilities"]["changes"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    // A holder whose access ended holds nothing from then on, though no change was recorded.
+    let (s, gone) = req(
+        &app,
+        Method::POST,
+        "/api/members/approver/deactivate",
+        &operator,
+        Some(
+            json!({"workspaceId": workspace, "memberId": "operator", "requestId": "approver-left"}),
+        ),
+    )
+    .await;
+    assert_eq!(s, StatusCode::OK, "{gone}");
+    let (s, read) = req(&app, Method::GET, &shared_path, &auditor, None).await;
+    assert_eq!(s, StatusCode::OK, "{read}");
+    assert_eq!(privacy(&read), Value::Null);
+    let changes = &read["responsibilities"]["changes"];
+    assert_eq!(changes.as_array().unwrap().len(), 2, "{changes}");
+    assert_eq!(changes[0]["previousHolder"]["id"], "approver");
+    assert_eq!(changes[0]["holder"], Value::Null);
+    let (s, refused) = req(&app, Method::DELETE, &shared_path, &auditor, None).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "{refused}");
+    for stranger in [&outsider, &foreign_reviewer] {
+        let (s, body, _) = req_raw(&app, Method::GET, &shared_path, stranger, None).await;
+        assert_eq!(s, StatusCode::NOT_FOUND);
+        assert_eq!(body, b_u);
+    }
+
     for op_path in [
         format!("{ISO_SOA}/{v1_id}"),
         ISO_READINESS.to_owned(),

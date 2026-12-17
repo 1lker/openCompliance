@@ -1,4 +1,21 @@
 {
+  "upload": {
+    "title": "Anket gönder",
+    "contact": "İletişim bilgileri",
+    "name": "Ad soyad",
+    "emailHint": "Ekip, yanıt verebilmek için adınızı ve e-posta adresinizi saklar. Bu bilgiler ekip tarafından silinene veya anketiniz reddedilene kadar tutulur.",
+    "file": "Güvenlik anketi",
+    "format": "CSV veya XLSX, en fazla {{size}} MB",
+    "hint": "“Question” başlıklı bir sütun kullanın veya her satıra tek bir soru yazın. En fazla {{limit}} soru ekleyebilirsiniz.",
+    "submit": "Anketi gönder",
+    "sent": "Anket ekibe iletildi.",
+    "invalidName": "Adınızı en fazla 160 karakterle yazın.",
+    "invalidFile": "Adı en fazla 160 karakter olan, boş olmayan bir CSV veya XLSX dosyası seçin.",
+    "large": "En fazla {{size}} MB boyutunda bir dosya seçin.",
+    "unavailable": "Bu Güven Merkezi artık anket kabul etmiyor.",
+    "invalid": "İletişim bilgilerinizi ve dosyayı kontrol edin. Sorular için ayrı bir sütun kullanın veya her satıra tek bir soru yazın.",
+    "failure": "Anket gönderilemedi. Yeniden deneyin."
+  },
   "trustCenter": "Güven Merkezi",
   "notFound": "Güven Merkezi bulunamadı",
   "notFoundHint": "Bağlantıyı paylaşan kuruluşla iletişime geçip adresi doğrulayın.",

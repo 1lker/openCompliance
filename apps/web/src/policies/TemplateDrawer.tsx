@@ -5,14 +5,20 @@ import { ListItem } from "@astryxdesign/core/List";
 import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
 import { apiErrorCode } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
 import { withRequestTimeout } from "../shared/timeouts";
 import type { StarterLibrary } from "../starter-controls/transport";
-import { ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
+import { programProfileQuery, type ProgramAnswers } from "../program-profile/transport";
+import { workspaceHref } from "../routes/paths";
+import { isRoleRestricted } from "../workspace-session/selectors";
+import { useSessionNames } from "../workspace-session/sessionNames";
+import { profileFill } from "./templateProfile";
+import { useIsNarrow } from "../ui/breakpoints";
+import { ActionLink, ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { MarkdownEditor } from "../ui/forms/MarkdownEditor";
 import { FormSection } from "../ui/forms/FormSection";
@@ -72,7 +78,20 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<string>();
-  const [placeholderValues, setPlaceholderValues] = useState<Record<string, string>>({});
+  const { workspaceName } = useSessionNames(access);
+  const narrow = useIsNarrow();
+  const canReadProfile = !isRoleRestricted(access, "program-profile");
+  // Capture one set of defaults per drawer. A background refresh must never rewrite an open draft.
+  const [profile, setProfile] = useState<{ answers?: ProgramAnswers; name?: string; failed: boolean }>();
+  const read = useQuery({ ...programProfileQuery(access), enabled: isOpen && canReadProfile && !profile });
+  useEffect(() => {
+    if (!isOpen) setProfile(undefined);
+    else if (canReadProfile && !profile && !read.isFetching && !read.isPending) {
+      setProfile({ answers: read.isError ? undefined : read.data?.answers, name: workspaceName, failed: read.isError });
+    }
+  }, [isOpen, canReadProfile, profile, read.isFetching, read.isPending, read.isError, read.data, workspaceName]);
+  const loadingProfile = canReadProfile && !profile;
+  const [edits, setPlaceholderValues] = useState<Record<string, string>>({});
   const [baseTitle, setBaseTitle] = useState<string | null>(null);
   const [baseContent, setBaseContent] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -118,8 +137,11 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     [template],
   );
 
+  const fill = useMemo(() => template && profileFill(template, profile?.answers, profile?.name), [template, profile]);
+  const placeholderValues = useMemo(() => ({ ...fill?.values, ...edits }), [fill, edits]);
+  const initialContent = fill?.content ?? template?.content ?? "";
   const effectiveBaseTitle = baseTitle ?? template?.title ?? "";
-  const effectiveBaseContent = baseContent ?? template?.content ?? "";
+  const effectiveBaseContent = baseContent ?? initialContent;
 
   const resolvedTitle = useMemo(() => {
     if (!template) return "";
@@ -144,6 +166,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     ? (failed(templates) ? t("policies.templatesUnavailable") : t("policies.loadingTheTemplates"))
     : !template ? t("policies.chooseTemplateRequired")
       : !plan ? (failed(library) ? t("policies.controlsUnavailable") : t("policies.loadingTheControls"))
+        : loadingProfile ? t("policies.profileFill.loading")
         : !normalizedDraft ? t("policies.enterAPolicyTitleAndPolicyText") : "";
 
   const failedReads: { label: string; read: TemplateRead<unknown> }[] = [
@@ -157,9 +180,9 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       : undefined;
   const canRetry = failedReads.length > 0 && failedReads.every(({ read }) => read.status === "error");
 
-  const hasEdits = Object.values(placeholderValues).some((value) => value.trim() !== "")
+  const hasEdits = Object.entries(edits).some(([token, value]) => value.trim() !== (fill?.values[token] ?? ""))
     || (baseTitle !== null && baseTitle !== template?.title)
-    || (baseContent !== null && baseContent !== template?.content);
+    || (baseContent !== null && baseContent !== initialContent);
 
   function selectTemplate(nextId: string | undefined) {
     setChosen(nextId);
@@ -194,7 +217,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
 
   async function submit() {
     const signal = lifetime.current?.signal;
-    if (!signal || !template || !plan || !normalizedDraft || create.isPending) return;
+    if (!signal || loadingProfile || !template || !plan || !normalizedDraft || create.isPending) return;
     const controlIds = plan.links.map((link) => link.controlId);
     const controls = controlIds.join(",");
     const draftKey = JSON.stringify(normalizedDraft);
@@ -257,8 +280,30 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       {template && plan && (
         <TemplateFacts template={template} plan={plan} remainingCount={remainingPlaceholders.length} />
       )}
+      {template && profile?.failed && <Text color="secondary">{t("policies.profileFill.unavailable")}</Text>}
       </FormSection>
-      {template && plan && (
+      {fill && (
+        <FormSection title={t("policies.profileFill.title")}
+          description={t("policies.profileFill.destination")}
+          actions={<ActionLink label={t("policies.profileFill.link")} aria-label={t("policies.profileFill.open")} href={workspaceHref("program-profile")} isExternal />}>
+          <Facts placement={narrow ? "pane" : "peek"} items={[
+            ...fill.fields.filter(({ value }) => value).map(({ key, value, placeholder }) => ({
+              label: t(`policies.profileFill.${key}`),
+              value: placeholder ? (
+                <TightStack>
+                  <Text dir="auto">{value}</Text>
+                  <Text type="supporting" color="secondary">{placeholder}</Text>
+                </TightStack>
+              ) : value,
+            })),
+            {
+              label: t("policies.profileFill.missing"),
+              value: fill.fields.filter(({ value }) => !value).map(({ key }) => t(`policies.profileFill.${key}`)).join(", "),
+            },
+          ]} />
+        </FormSection>
+      )}
+      {template && plan && !loadingProfile && (
         <TemplateSummary
           template={template}
           plan={plan}

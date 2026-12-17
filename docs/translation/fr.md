@@ -19,6 +19,8 @@ Address people as *vous*. Use the infinitive for actions and sentence case for l
 | residual risk | risque résiduel |
 | finding | constat |
 | policy | politique |
+| roster / HR roster / device roster | liste / liste du personnel / liste des appareils |
+| acknowledgement / acknowledge (policy) | accusé de lecture / confirmer la lecture |
 | acknowledgement roster | liste des accusés de lecture |
 | public breach notices | Avis publics de violation de données |
 | policy acknowledgement | accusé de lecture de politique |
@@ -31,7 +33,15 @@ Address people as *vous*. Use the infinitive for actions and sentence case for l
 | vendor review | examen du fournisseur |
 | vendor tier | niveau du fournisseur |
 | public signals | signaux publics |
-| offboarding | fin de relation (vendor), départ (person) |
+| offboarding | fin de relation (vendor), procédure de départ (person) |
+| offboarding settings | paramètres des départs |
+| overdue offboarding | procédure de départ en retard |
+| overdue / late (checklist) | en retard / terminé en retard |
+| training tool records | dossiers de l’outil de formation |
+| completed / past due / not completed (training) | terminée / en retard / non terminée |
+| cancelled / unknown (training) | annulée / état inconnu |
+| training completion / proof | achèvement de la formation / preuve |
+| pre-employment screening | vérification préalable à l’embauche |
 | data controller | responsable du traitement |
 | processor | sous-traitant |
 | data processing agreement | accord de traitement des données |
@@ -43,10 +53,30 @@ Address people as *vous*. Use the infinitive for actions and sentence case for l
 | incident | incident |
 | incident response | réponse aux incidents |
 | severity | gravité |
+| authority notification | notification à l’autorité |
+| rolled back (change) | retour arrière effectué |
 | incident register | registre des incidents |
 | corrective action | action corrective |
 | remediation | remédiation |
-| exception | dérogation |
+| exception (audit deviation) | exception |
+| exception noted | exception relevée |
+| check exception (waiver) / excepted | dérogation à une vérification / sous dérogation |
+| override (setting) | remplacement |
+| remove / removed / removal | retirer / retiré(e) / retrait |
+| delete / deletion | supprimer / suppression |
+| revoke / revoked | révoquer / révoqué(e) |
+| withdraw | retirer une demande, une proposition ou une confirmation |
+| dismiss / dismissed | écarter / écarté(e) |
+| reject / decline | rejeter / refuser |
+| cancel / discard a draft | annuler / abandonner un brouillon |
+| clear a selection | désélectionner |
+| open (action / state) | ouvrir / ouvert(e) |
+| close / reopen | fermer (dialog), clôturer (record) / rouvrir |
+| archive / restore / expire | archiver / restaurer / expirer |
+| passed / failed | réussi / en échec |
+| active / archived (tests) | actifs / archivés |
+| earliest date / latest date | date la plus ancienne / date la plus récente |
+| read-only | en lecture seule |
 | framework | référentiel |
 | requirement | exigence |
 | statement of applicability | déclaration d’applicabilité |

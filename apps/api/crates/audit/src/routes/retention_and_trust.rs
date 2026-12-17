@@ -271,6 +271,14 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
             .layer(DefaultBodyLimit::max(trust_center::BODY_LIMIT)),
         )
         .route(
+            "/public/trust-center/{slug}/questionnaires",
+            route_guard::post(
+                Public("Visitors can submit questions to an opted-in public page without reading answers."),
+                trust_center::questionnaires::create,
+            )
+            .layer(DefaultBodyLimit::max(trust_center::questionnaires::BODY_LIMIT)),
+        )
+        .route(
             "/public/trust-center/{slug}/access-requests",
             route_guard::post(
                 Public(

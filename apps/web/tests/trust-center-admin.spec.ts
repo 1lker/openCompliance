@@ -75,6 +75,7 @@ function makeOverview(overrides: Partial<TrustCenterOverview> = {}): TrustCenter
       summary: null,
       publicVisible: true,
       indexingEnabled: true,
+      questionnaireUploadsEnabled: false,
       privacyRequestsEnabled: false,
       subprocessorsEnabled: false,
       updatedAt: null,

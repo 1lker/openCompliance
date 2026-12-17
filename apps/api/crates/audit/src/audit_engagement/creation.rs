@@ -125,6 +125,7 @@ pub async fn create(
         team::require_reviewer_member(&mut tx, &member.workspace_id, reviewer).await?;
     }
     assurance::store(&mut tx, &engagement, input.assurance_type, &attributes).await?;
+    super::phases::plan_new(&mut tx, &engagement).await?;
     let records = input
         .selections
         .iter()

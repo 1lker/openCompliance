@@ -172,7 +172,7 @@
     "change_record_created": "Record di modifica creato",
     "change_record_implemented": "Modifica prevista dal record attuata",
     "change_record_imported": "Record di modifica importati",
-    "change_record_rejected": "Record di modifica rifiutato",
+    "change_record_rejected": "Record di modifica respinto",
     "change_record_returned_to_draft": "Record di modifica riportato in bozza",
     "change_record_settings_updated": "Impostazioni di gestione delle modifiche aggiornate",
     "change_record_submitted": "Record di modifica inviato per l’approvazione",
@@ -458,7 +458,11 @@
     "work_marked_not_relevant": "Contrassegnato come non pertinente",
     "workspace_logo_changed": "Logo dell’area di lavoro modificato",
     "workspace_name_changed": "Nome dell’area di lavoro modificato",
-    "workspace_website_changed": "Sito web dell’area di lavoro modificato"
+    "workspace_website_changed": "Sito web dell’area di lavoro modificato",
+    "program_responsibility_holder_changed": "Titolare di una responsabilità modificato",
+    "audit_responsibilities_selected": "Responsabilità condivise con il team di audit",
+    "audit_responsibilities_removed": "Responsabilità non più condivise con il team di audit",
+    "audit_responsibilities_read": "Responsabilità condivise visualizzate"
   },
   "evidenceClass": "Classe di evidenza",
   "evidenceRequest": "Richiesta di evidenze",
@@ -693,5 +697,9 @@
   "withdrawnRecord": "Record ritirato dall’incarico",
   "workspace": "Area di lavoro",
   "workspaceAPITokens": "Token API dell’area di lavoro",
-  "you": "Lei"
+  "you": "Lei",
+  "responsibilityTookOver": "{{responsibility}}: {{name}} è subentrato a {{previous}}",
+  "responsibilityNamed": "{{responsibility}}: {{name}} ne è ora titolare",
+  "responsibilityLeft": "{{responsibility}}: {{name}} non ne è più titolare",
+  "responsibilityNoHolder": "{{responsibility}}: nessun titolare"
 }

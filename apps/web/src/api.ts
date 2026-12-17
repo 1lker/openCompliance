@@ -303,7 +303,7 @@ function decodeOptionalAccess(value: unknown): WorkspaceAccess | null | undefine
 
 const CALENDAR_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const validAuditMilestoneKinds = new Set<string>([
-  "as_of", "period_starts", "period_ends", "access_starts", "access_ends",
+  "as_of", "period_starts", "period_ends", "access_starts", "access_ends", "phase_ends",
 ] satisfies AuditMilestoneKind[]);
 
 function isCalendarDate(value: unknown): value is string {
@@ -333,6 +333,7 @@ function decodeNextAuditMilestone(value: unknown): NextAuditMilestone {
     engagementTitle: value.engagementTitle,
     kind: value.kind as AuditMilestoneKind,
     date: value.date,
+    ...(typeof value.phase === "string" ? { phase: value.phase } : {}),
   };
 }
 
