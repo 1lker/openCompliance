@@ -2636,6 +2636,54 @@ fn template_writers() -> [Writer; 3] {
 #[ignore = "requires openssl and OPEN_COMPLIANCE_WRITER_POLICY_TEST_DATABASE_URL for a database the test may switch to another sign-in mode"]
 async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode() {
     let pool = scratch_pool(POLICY_DATABASE).await;
+    {
+        use crate::api_tokens::tests::{Credentials, HOOKS, send, webhook_input, webhook_writer};
+        let (app, workspace, value) = webhook_writer(&pool).await;
+        let mut path = HOOKS.to_owned();
+        for method in [Method::POST, Method::PUT, Method::DELETE] {
+            // Hold the destination write after the token guard. Revocation must be blocked
+            // until this write finishes, even when the browser policy is unrelated.
+            let mut lock = pool.begin().await.unwrap();
+            sqlx::query("LOCK TABLE notification_destinations IN SHARE MODE")
+                .execute(&mut *lock)
+                .await
+                .unwrap();
+            let body = match method {
+                Method::POST => Some(webhook_input()),
+                Method::PUT => Some(json!({"enabled":false})),
+                _ => None,
+            };
+            let current = path.clone();
+            let request = send(&app, method, &current, Credentials::Token(&value), body);
+            tokio::pin!(request);
+            tokio::select! {
+                answer=&mut request=>panic!("writer escaped lock: {}",answer.status),
+                ()=async {
+                    tokio::time::timeout(std::time::Duration::from_secs(10),async {
+                        while !sqlx::query_scalar::<_,bool>("SELECT EXISTS (SELECT FROM pg_locks WHERE relation='notification_destinations'::regclass AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database()))").fetch_one(&mut *lock).await.unwrap(){
+                            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                        }
+                    }).await.unwrap();
+                }=>{}
+            }
+            let blocked =
+                sqlx::query("SELECT id FROM api_tokens WHERE workspace_id=$1 FOR UPDATE NOWAIT")
+                    .bind(&workspace)
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap_err();
+            assert_eq!(
+                blocked.as_database_error().unwrap().code().as_deref(),
+                Some("55P03")
+            );
+            lock.rollback().await.unwrap();
+            let result = request.await;
+            assert!(result.status.is_success());
+            if let Some(id) = result.body["destination"]["id"].as_str() {
+                path = format!("{HOOKS}/{id}");
+            }
+        }
+    }
     let base_router = router(&pool, None);
     let (api, source) = github_source().await;
     let mut failures = Vec::new();

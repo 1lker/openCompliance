@@ -451,6 +451,9 @@ async fn retiring_a_control_enforces_roles_keeps_history_and_leaves_default_queu
     let workspace = access::random_token().unwrap();
     let foreign_workspace = access::random_token().unwrap();
     let operator = sign_in(&pool, &app, &workspace, "operator", Role::Operator).await;
+    let (status, _) = call(&crate::api_tokens::tests::webhook_app(&pool), "/api/notifications/destinations", Some(&operator),
+        Some(json!({"name":"Lifecycle","kind":"webhook","url":"https://hooks.example/changes","events":[],"recordEvents":["control.updated"]}))).await;
+    assert_eq!(status, StatusCode::CREATED);
     let control_owner = sign_in_presets(
         &pool,
         &app,
@@ -598,6 +601,17 @@ async fn retiring_a_control_enforces_roles_keeps_history_and_leaves_default_queu
         call(&app, &retire_path, Some(&operator), Some(second_retire)).await,
         (StatusCode::CONFLICT, json!({"error": "control_retired"}))
     );
+
+    let versions: Vec<i64> = sqlx::query_scalar(
+        "SELECT (message->>'version')::bigint FROM notification_deliveries
+         WHERE workspace_id=$1 AND event='control.updated' AND message->>'id'=$2 ORDER BY id",
+    )
+    .bind(&workspace)
+    .bind(&id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(versions, [2]);
 
     // Leaves default register, My work, and Needs attention; stays readable with includeRetired=true.
     let (_, register_after) = call(&app, CONTROLS, Some(&operator), None).await;
