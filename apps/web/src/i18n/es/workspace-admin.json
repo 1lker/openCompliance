@@ -950,7 +950,7 @@
     },
     "api_token": {
       "active": "Activo",
-      "expired": "Vencida",
+      "expired": "Caducado",
       "revoked": "Revocado"
     },
     "task": {

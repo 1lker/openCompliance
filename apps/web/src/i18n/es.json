@@ -220,6 +220,8 @@
     "cookie-banner": "Inicie sesión para gestionar las cookies"
   },
   "saml": {
+    "urlPlaceholder": "https://idp.example.com/metadata",
+    "domainsPlaceholder": "example.com, example.org",
     "title": "Inicio de sesión único con SAML",
     "connect": "Conecte su proveedor de identidad y exija el inicio de sesión único en los dominios de correo seleccionados.",
     "testRequired": "Pruebe la conexión para activar el inicio de sesión con SAML.",
