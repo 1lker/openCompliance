@@ -2,7 +2,9 @@ import { useTranslation } from "react-i18next";
 import type { WorkspaceAccess } from "../api";
 import { readRegister, type Kind, type Revision } from "../governance/api";
 import { isAuthError, type ApiError } from "../shared/apiError";
-import { FieldPair, FormSection } from "../ui/forms/FormSection";
+import { Text } from "@astryxdesign/core/Text";
+import { TightStack } from "../ui/layout";
+import { FieldPair } from "../ui/forms/FormSection";
 import { SearchPicker } from "../ui/pickers/SearchPicker";
 import { inlineCount } from "../i18n/auditEngagements";
 
@@ -27,7 +29,8 @@ export function GovernancePicker({ access, disabled, selected, held, onSelect, o
       onAccessError={error => onAuthFailure(isAuthError(error) ? error : undefined)}
       onChange={record => { if (record) onSelect(record); }} />;
   }
-  return <FormSection title={t("registerRecords")} description={t("pinHelp")}>
+  return <TightStack>
     <FieldPair>{picker("obligation")}{picker("ai_system")}</FieldPair>
-  </FormSection>;
+    <Text type="supporting" color="secondary">{t("pinHelp")}</Text>
+  </TightStack>;
 }

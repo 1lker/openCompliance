@@ -28,11 +28,11 @@ import { initialLinks } from "./RelatedFields";
 
 const hrefs = { controls: controlHref, risks: riskRecordHref, policies: policyRecordHref, vendors: vendorHref, activities: buildRecordHref };
 
-export function Links({ links, type }: { links: Named[]; type: Relation }) {
+export function Links({ links, type, compact }: { compact?: boolean; links: Named[]; type: Relation }) {
   const { t } = useTranslation();
-  return links.length ? <TightStack>
-    {links.map(link => <TextLink key={link.id} href={hrefs[type](link.id)}>{link.title}</TextLink>)}
-  </TightStack> : <Text color="secondary">{t("governance.none")}</Text>;
+  if (!links.length) return <Text color="secondary">{t("governance.none")}</Text>;
+  const items = links.map(link => <TextLink key={link.id} href={hrefs[type](link.id)}>{link.title}</TextLink>);
+  return compact ? <InlineFacts items={items} /> : <TightStack>{items}</TightStack>;
 }
 
 export function Status({ record }: { record: Revision }) {
@@ -41,11 +41,11 @@ export function Status({ record }: { record: Revision }) {
   return state ? <LifecycleText kind="governance" state={state} /> : <Text color="secondary">{t("notRecorded")}</Text>;
 }
 
-export function ReviewDate({ record }: { record: Revision }) {
+export function ReviewDate({ record, compact }: { record: Revision; compact?: boolean }) {
   const { t } = useTranslation("policies-risks-checks", { keyPrefix: "registers" });
   const state = record.reviewState;
   if (record.details?.status === "retired") return null;
-  return <DueText date={record.details?.nextReview ?? null} prefix={t("review")} noDateText={t("unscheduled")}
+  return <DueText date={record.details?.nextReview ?? null} prefix={compact ? t("review") : undefined} noDateText={t("unscheduled")}
     state={state === "overdue" || state === "due_today" || state === "due_soon" ? state : "none"} />;
 }
 

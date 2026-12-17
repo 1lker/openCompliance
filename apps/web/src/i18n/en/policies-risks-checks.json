@@ -1,5 +1,7 @@
 {
   "registers": {
+    "unshared_obligation": "No obligations shared with you",
+    "unshared_ai_system": "No AI systems shared with you",
     "status": "Status",
     "active": "Active",
     "not_applicable": "Not applicable",
@@ -47,7 +49,6 @@
     "overdue": "Overdue",
     "upcoming": "Today or next 30 days",
     "unscheduled": "Unscheduled",
-    "all": "All",
     "links": "Related records",
     "policies": "Policies",
     "vendors": "Vendors",
@@ -65,7 +66,6 @@
     "classification": "Risk and oversight",
     "denied": "You don’t have access to these records.",
     "revision": "Revision {{number}}",
-    "single": "Choose one vendor for this service.",
     "shared": "Shared revision"
   },
   "aiDraft": {

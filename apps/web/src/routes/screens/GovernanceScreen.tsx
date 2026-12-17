@@ -18,11 +18,11 @@ import { useIsNarrow } from "../../ui/breakpoints";
 import { useActionToast } from "../../ui/feedback";
 import { useDebouncedSearch } from "../../ui/forms/useDebouncedSearch";
 import {
-  AreaNav, EmptyState, FilterBar, FilterSelector, InlineFacts, Page, PageFailure, RecordPages,
+  AreaNav, EmptyState, FilterBar, FilterSelector, InlineFacts, NarrowFilters, Page, PageFailure, RecordPages,
   RegisterTable, RowSummary, type RowColumn,
 } from "../../ui/layout";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
-import { Person, personName } from "../../ui/Person";
+import { Person, PersonFact, personName } from "../../ui/Person";
 import { isPlainLinkClick } from "../../ui/plainLinkClick";
 import { RegionSkeleton } from "../../ui/states/PageSkeleton";
 import { meets } from "../../workspace-session/capabilities";
@@ -55,7 +55,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
   const selected = params.get("peek");
   const peek = isProgramRecordId(selected) ? selected : null;
   const record = params.get("record");
-  const engagement = params.get("engagement") || undefined;
+  const engagement = record ? params.get("engagement") || undefined : undefined;
   const owner = params.get("owner");
   const filters: Filters = {
     owner: isValidId(owner) ? owner : undefined,
@@ -104,14 +104,14 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
     renderCell: r => {
       const source = ai ? r.provider : r.source;
       const person = <Person person={r.owner} inline />;
-      const due = <ReviewDate record={r} />;
+      const due = <ReviewDate record={r} compact />;
       const facts: RowColumn[] = [
         { key: "source", size: "text", content: source },
         ...(ai ? [{ key: "risk", size: "short" as const, content: <RiskLevel record={r} /> }] : []),
         { key: "owner", size: "person", content: person },
         { key: "review", size: "date", content: due },
       ];
-      const links = canEdit && <Links type={ai ? "risks" : "controls"} links={r.links} />;
+      const links = canEdit && <Links compact type={ai ? "risks" : "controls"} links={r.links} />;
       if (canEdit) facts.push({ key: "links", size: "text", content: links });
       return <RowSummary
         title={<Link href={workspaceHref("governance", select(r.id, narrow))} aria-current={peek === r.id ? "true" : undefined}
@@ -121,15 +121,21 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
             navigate(select(r.id, false), Boolean(peek));
           }}>{r.title}</Link>}
         columns={facts} status={<Status record={r} />} date={due}
-        meta={<InlineFacts>{source}{ai && <RiskLevel record={r} />}{person}{!narrow && links}</InlineFacts>} />;
+        meta={<InlineFacts>{source}{ai && <RiskLevel record={r} />}<PersonFact person={r.owner} />{!narrow && links}</InlineFacts>} />;
     },
   }];
   const filtered = q || page > 1 || Object.values(filters).some(Boolean);
   function facet(key: keyof Pick<Filters, "owner" | "status" | "due">, options: { value: string; label: string }[]) {
-    return <FilterSelector label={key === "owner" ? t("owner") : g(key)} isLabelHidden defaultValue="*"
-      value={filters[key] ?? "*"} options={[{ value: "*", label: g("all") }, ...options]}
-      onChange={value => navigate(list(1, q, { ...filters, [key]: value === "*" ? undefined : value }))} />;
+    const label = key === "owner" ? t("owner") : g(key);
+    return <FilterSelector label={label} isLabelHidden placeholder={label} hasClear
+      value={filters[key] ?? null} options={options}
+      onChange={value => navigate(list(1, q, { ...filters, [key]: value || undefined }))} />;
   }
+  const facets = <>
+    {facet("owner", (query.data?.owners ?? []).map(person => ({ value: person.id, label: personName(person) })))}
+    {facet("status", statuses[kind].map(value => ({ value, label: g(value) })))}
+    {facet("due", dues.map(value => ({ value, label: g(value) })))}
+  </>;
   return (
     <Page type="register" title={t("title")}
       primaryAction={canEdit && <Button label={t("add_" + kind)} variant="primary" icon={<Icon icon="oc:add" />} onClick={() => setForm(null)} />}
@@ -141,9 +147,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
         <TextInput label={t("search_" + kind)} isLabelHidden placeholder={t("search_" + kind)}
           type="search" enterKeyHint="search" startIcon="search" hasClear value={search.draft}
           onChange={value => search.onChange(Array.from(value).slice(0, TITLE_MAX).join(""))} onKeyDown={search.onKeyDown} />
-        {facet("owner", (query.data?.owners ?? []).map(person => ({ value: person.id, label: personName(person) })))}
-        {facet("status", statuses[kind].map(value => ({ value, label: g(value) })))}
-        {facet("due", dues.map(value => ({ value, label: g(value) })))}
+        {narrow ? <NarrowFilters activeCount={Object.values(filters).filter(Boolean).length}>{facets}</NarrowFilters> : facets}
       </FilterBar>
       {query.isError ? <PageFailure kind="load" title={query.error instanceof ApiError && query.error.status === 403 ? g("denied") : t("load")}
         onRetry={() => void query.refetch()} />
@@ -156,7 +160,7 @@ function Register({ access, kind, params }: { access: WorkspaceAccess; kind: Kin
                 action={<Button variant="secondary" label={g("clear")} onClick={() => navigate(list(1, "", {}))} />}>
                 {t("noResults")}
               </EmptyState>
-            ) : <EmptyState variant="first-use" placement="region" hint={canEdit ? t("hint_" + kind) : undefined}>{t("empty_" + kind)}</EmptyState>} />
+            ) : <EmptyState variant="first-use" placement="region" hint={canEdit ? t("hint_" + kind) : undefined}>{canEdit ? t("empty_" + kind) : g("unshared_" + kind)}</EmptyState>} />
         )}
       <OverlayPresence value={form === undefined ? peek : null}>{id => detail(id, false)}</OverlayPresence>
       {editor}
