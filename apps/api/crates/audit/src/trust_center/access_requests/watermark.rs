@@ -14,11 +14,7 @@
 use std::{
     cell::Cell,
     collections::{HashMap, HashSet},
-    num::NonZeroUsize,
-    sync::{
-        Arc, LazyLock,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use chrono::{DateTime, Datelike as _, TimeZone as _, Utc};
@@ -29,11 +25,10 @@ use lopdf::{
     dictionary,
     xref::XrefRecovery,
 };
-use tokio::sync::Semaphore;
+use open_compliance_controls::pdf_guard;
 
 use super::MAX_WATERMARK_BYTES;
 use crate::{
-    ErrorCode,
     control_register::policies::pdf::{EmbeddedLine, embedded_line},
     limits::{EMAIL_MAX, TITLE_MAX},
 };
@@ -48,47 +43,21 @@ const GRAY: f32 = 0.5;
 /// The line's font resource on a page is this name and the first free number.
 const FONT_NAME: &str = "Watermark";
 
-mod process;
+use open_compliance_controls::pdf_process as process;
+pub use process::Unstampable;
 
+pub fn stamp_command() -> i32 {
+    process::run_command(stamp_bounded)
+}
+
+#[cfg(all(target_os = "linux", test))]
+use process::{STAMP_SLOTS, processors, stamp_slots};
+
+pub use process::STAMP_COMMAND;
 #[cfg(all(target_os = "linux", any(test, feature = "test-support")))]
 pub use process::memory_budget;
-pub use process::{STAMP_COMMAND, stamp_command};
 #[cfg(any(test, feature = "test-support"))]
-pub use process::{STAMP_MEMORY, STAMP_TIME, stamp_with_program};
-
-/// Stamps that run at once: no more than one for each processor, so that downloads of large PDFs
-/// cannot take every processor, nor every thread of the blocking pool that file reads also use;
-/// and on Linux no more than the memory budget holds at `STAMP_MEMORY` each, so that stamps do
-/// not push the server into swap. Counted once, at the first stamp.
-static STAMP_SLOTS: LazyLock<usize> = LazyLock::new(stamp_slots);
-static STAMPS: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(*STAMP_SLOTS)));
-
-/// A budget that cannot be read leaves one slot, as a budget below one stamp does.
-#[cfg(target_os = "linux")]
-fn stamp_slots() -> usize {
-    let per_stamp = u64::try_from(process::STAMP_MEMORY).unwrap_or(u64::MAX);
-    process::memory_budget().map_or(1, |budget| process::slots(processors(), budget, per_stamp))
-}
-
-/// Elsewhere no address space limit applies, so only the processors bound the stamps.
-#[cfg(not(target_os = "linux"))]
-fn stamp_slots() -> usize {
-    processors()
-}
-
-fn processors() -> usize {
-    std::thread::available_parallelism().map_or(1, NonZeroUsize::get)
-}
-
-/// Takes every stamp slot until the permit is dropped, for tests of what waits for one.
-#[cfg(any(test, feature = "test-support"))]
-pub async fn hold_every_stamp_slot() -> tokio::sync::OwnedSemaphorePermit {
-    let slots = u32::try_from(*STAMP_SLOTS).expect("stamp slots fit a semaphore");
-    Arc::clone(&STAMPS)
-        .acquire_many_owned(slots)
-        .await
-        .expect("the stamp semaphore is never closed")
-}
+pub use process::{STAMP_MEMORY, STAMP_TIME, hold_every_stamp_slot, stamp_with_program};
 
 /// Whether a stamp runs on a thread of this process instead of in a child process. Only tests
 /// set it: their program is a test binary, which has no stamp command.
@@ -109,36 +78,6 @@ thread_local! {
         const { Cell::new(Err(Unstampable::Unreadable)) };
 }
 
-/// Why a PDF cannot carry the line.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Unstampable {
-    /// The file, what it inflates to, or the stamped copy is past the evidence store's limit.
-    TooLarge,
-    /// The file is encrypted, and a copy must neither drop nor bypass its protection.
-    Encrypted,
-    /// The file cannot be read as a PDF whose every page the line reaches.
-    Unreadable,
-    /// The server cannot establish enough memory to start the stamp safely.
-    InsufficientMemory,
-}
-
-impl Unstampable {
-    pub(crate) fn code(self) -> ErrorCode {
-        match self {
-            Self::TooLarge => ErrorCode::PdfTooLarge,
-            Self::Encrypted => ErrorCode::PdfEncrypted,
-            Self::Unreadable => ErrorCode::PdfUnreadable,
-            Self::InsufficientMemory => ErrorCode::PdfInsufficientMemory,
-        }
-    }
-}
-
-impl From<lopdf::Error> for Unstampable {
-    fn from(_: lopdf::Error) -> Self {
-        Self::Unreadable
-    }
-}
-
 /// The line stamped on a PDF that `email` downloads through `title` at `at`.
 pub(crate) fn line(email: &str, title: &str, at: DateTime<Utc>) -> String {
     format!(
@@ -157,12 +96,7 @@ pub(crate) struct StampSlot(Option<tokio::sync::OwnedSemaphorePermit>);
 
 pub(crate) async fn reserve(content_type: &str) -> StampSlot {
     let permit = if stamps(content_type) {
-        Some(
-            Arc::clone(&STAMPS)
-                .acquire_owned()
-                .await
-                .expect("the stamp semaphore is never closed"),
-        )
+        Some(process::reserve().await)
     } else {
         None
     };
@@ -212,14 +146,12 @@ async fn off_the_workers(
     line: String,
     pdf: Vec<u8>,
 ) -> Result<Vec<u8>, Unstampable> {
-    if pdf.len() > MAX_WATERMARK_BYTES {
-        return Err(Unstampable::TooLarge);
-    }
+    pdf_guard::check_header(&pdf, MAX_WATERMARK_BYTES).map_err(Unstampable::from)?;
     let on_this_process = ON_THIS_PROCESS.load(Ordering::Relaxed);
     tokio::spawn(async move {
         let _slot = slot;
         if on_this_process {
-            tokio::task::spawn_blocking(move || stamp(&pdf, &line))
+            tokio::task::spawn_blocking(move || stamp_bounded(&pdf, &line))
                 .await
                 .unwrap_or(Err(Unstampable::Unreadable))
         } else {
@@ -230,11 +162,16 @@ async fn off_the_workers(
     .unwrap_or(Err(Unstampable::Unreadable))
 }
 
-fn stamp(pdf: &[u8], line: &str) -> Result<Vec<u8>, Unstampable> {
+/// The stamp command installs its process limits before using the full reader.
+fn stamp_bounded(pdf: &[u8], line: &str) -> Result<Vec<u8>, Unstampable> {
     if pdf.len() > MAX_WATERMARK_BYTES {
         return Err(Unstampable::TooLarge);
     }
-    let previous = load(pdf)?;
+    let previous = load_in_child(pdf)?;
+    stamp_document(pdf, line, previous)
+}
+
+fn stamp_document(pdf: &[u8], line: &str, previous: Document) -> Result<Vec<u8>, Unstampable> {
     // lopdf opens a file encrypted for an empty password, and the copy must keep its protection.
     if previous.is_encrypted() || previous.was_encrypted() {
         return Err(Unstampable::Encrypted);
@@ -298,7 +235,7 @@ fn pages(document: &Document) -> Result<Vec<ObjectId>, Unstampable> {
 /// Reads the PDF. Every stream that loading inflates stays within the evidence store's object
 /// limit, and so do its object streams all together; an object stream is read only when its
 /// members cannot overlap, so that reading it costs no more than its size.
-fn load(pdf: &[u8]) -> Result<Document, Unstampable> {
+fn load_in_child(pdf: &[u8]) -> Result<Document, Unstampable> {
     OBJECT_STREAM_ROOM.set(Ok(MAX_WATERMARK_BYTES));
     let options = LoadOptions {
         filter: Some(bounded_object_streams),
