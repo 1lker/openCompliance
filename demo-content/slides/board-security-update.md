@@ -1,0 +1,33 @@
+---
+title: Board security update: Q4 2026
+author: Open Compliance
+---
+
+# Board security update: Q4 2026
+
+Q4 2026 · Owner: ilker · Discussion material
+
+# What changed
+
+- Main branch ruleset requires a code owner approval of the latest commit.
+- The annual change and access audit sampled three pull requests.
+- The historical Dependabot exception remains in the audit record.
+
+# Open decisions
+
+- SEC-26-014: registry membership export and grant decisions remain outstanding.
+- The recurring access-review reminder is being set up.
+- OPS-26-008: clarify and exercise the evidence-volume copy step.
+
+# Risk and resources
+
+- Release integrity and access to publishing systems remain priorities.
+- Two maintainers share release and recovery work.
+- Request: reserve time for the registry review and the recovery exercise.
+
+# Next review
+
+- ilker records owners, dates and supporting evidence.
+- Review the next reminder cycle before closing its corrective action.
+
+Synthetic example
