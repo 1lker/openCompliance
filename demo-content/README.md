@@ -18,6 +18,8 @@ Each entry has:
 
 Use Markdown sources for `pdf`, `docx` and `pptx`, and CSV sources for `xlsx`. Presentations must not contain linked, online or embedded video; the builder inspects the rendered PPTX packages and refuses video or linked media. `copy` outputs only `.csv` and `.txt`: CSV is copied as CSV; plain text, Markdown and JSON sources may be copied to `.txt`. Markdown and JSON are never uploaded with `.md` or `.json` extensions. The JSON manifest describes the pack and is read by the loader; it is not uploaded.
 
+Rendered spreadsheets use content-based column widths capped at 48 characters, wrapped cells, and a bold, frozen first row. If a named starter evidence item has been retired, the example still uploads the document and logs that its pin was skipped; an unknown item remains an error.
+
 Run the builder from the repository root with Docker available:
 
 ```sh

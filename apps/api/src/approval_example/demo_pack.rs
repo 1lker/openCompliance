@@ -239,6 +239,29 @@ pub(super) fn load(directory: &Path, limits: &DocumentLimits) -> io::Result<Pack
     Ok(Pack { files })
 }
 
+/// Retired items are absent from the normal item list; distinguish them from invalid IDs.
+async fn retired_items(pool: &PgPool, ids: &[String]) -> Result<HashSet<String>, sqlx::Error> {
+    if ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let retired = sqlx::query_scalar::<_, String>(
+        "SELECT i.library_item_id FROM control_evidence_items i
+         JOIN control_adoption_entries a ON a.workspace_id = i.workspace_id
+           AND a.control_id = i.control_id AND a.library_entry_id = split_part(i.library_item_id, '/', 1)
+         JOIN LATERAL (
+           SELECT r.status FROM control_evidence_item_revisions r
+           WHERE r.workspace_id = i.workspace_id AND r.item_id = i.id
+           ORDER BY r.revision DESC LIMIT 1
+         ) latest ON true
+         WHERE i.workspace_id = $1 AND i.library_item_id = ANY($2) AND latest.status = 'retired'",
+    )
+    .bind(WORKSPACE)
+    .bind(ids)
+    .fetch_all(pool)
+    .await?;
+    Ok(retired.into_iter().collect())
+}
+
 pub(super) async fn seed(
     app: &Router,
     pool: &PgPool,
@@ -285,10 +308,22 @@ pub(super) async fn seed(
     } else {
         HashMap::new()
     };
+    let missing: Vec<String> = pack
+        .files
+        .iter()
+        .filter_map(|document| {
+            let id = document.entry.library_item_id.as_ref()?;
+            (!pins.contains(&format!("{REQUEST_PREFIX}{}-pin", document.entry.key))
+                && !items.contains_key(id))
+            .then_some(id.clone())
+        })
+        .collect();
+    let retired = retired_items(pool, &missing).await?;
     for document in &pack.files {
         if let Some(id) = &document.entry.library_item_id
             && !pins.contains(&format!("{REQUEST_PREFIX}{}-pin", document.entry.key))
             && !items.contains_key(id)
+            && !retired.contains(id)
         {
             return Err(invalid(&format!(
                 "{}: starter evidence item {id} was not adopted",
@@ -342,6 +377,10 @@ pub(super) async fn seed(
             string(&uploaded["document"], "id")?.to_owned()
         };
         if let Some(id) = entry.library_item_id.filter(|_| pin_missing) {
+            if retired.contains(&id) {
+                tracing::warn!(key = %entry.key, library_item_id = %id, "demo pack evidence item is retired; skipping pin");
+                continue;
+            }
             let (control, item) = &items[&id];
             let path = format!(
                 "/api/controls/{control}/evidence-items/{}/documents",
@@ -356,7 +395,17 @@ pub(super) async fn seed(
                     "evidenceOn": evidence_on,
                 }),
             );
-            send(app, actor, &path, body).await?;
+            if let Err(error) = send(app, actor, &path, body).await {
+                // The item may have been retired after it was read but before the link request.
+                if retired_items(pool, std::slice::from_ref(&id))
+                    .await?
+                    .contains(&id)
+                {
+                    tracing::warn!(key = %entry.key, library_item_id = %id, "demo pack evidence item was retired; skipping pin");
+                } else {
+                    return Err(error);
+                }
+            }
         }
     }
     Ok(())
