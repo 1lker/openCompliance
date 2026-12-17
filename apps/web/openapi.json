@@ -147147,7 +147147,7 @@
           },
           "reason": {
             "type": "string",
-            "description": "Why the person left the directory, as recorded."
+            "description": "Why the person left the directory, as recorded. Empty for an audit team's sample."
           },
           "recordedAt": {
             "type": "string",
@@ -171479,7 +171479,7 @@
       },
       "SampledOffboarding": {
         "type": "object",
-        "description": "The offboarding record that answers a sampled leaver.",
+        "description": "The offboarding record of a sampled leaver.",
         "required": [
           "access",
           "record"

@@ -30037,7 +30037,7 @@ export interface components {
              */
             leftOn: string;
             person: components["schemas"]["OffboardingPerson"];
-            /** @description Why the person left the directory, as recorded. */
+            /** @description Why the person left the directory, as recorded. Empty for an audit team's sample. */
             reason: string;
             /**
              * Format: date-time
@@ -36994,7 +36994,7 @@ export interface components {
          * @enum {string}
          */
         SampleEvidence: "held" | "outstanding";
-        /** @description The offboarding record that answers a sampled leaver. */
+        /** @description The offboarding record of a sampled leaver. */
         SampledOffboarding: {
             access: components["schemas"]["Member"];
             record: components["schemas"]["OffboardingRecord"];
