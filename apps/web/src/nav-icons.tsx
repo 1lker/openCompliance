@@ -8,6 +8,7 @@ export {
   HomeIcon,
   IncidentsIcon,
   InboxIcon,
+  PeopleIcon,
   PoliciesIcon,
   PrivacyIcon,
   SettingsIcon,
