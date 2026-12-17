@@ -77,7 +77,6 @@
     "connectors": "Connectors",
     "notifications": "Notifications",
     "tests": "Tests",
-    "prowlerScans": "Prowler scans",
     "prowler": "Prowler",
     "connectorCoverage": "Connector coverage",
     "assets": "Assets",

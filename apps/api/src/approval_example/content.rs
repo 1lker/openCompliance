@@ -183,7 +183,7 @@ pub(super) async fn run_with_pack(
             assets::seed(&state.pool).await?;
         }
         if pending.prowler {
-            prowler::seed(&app, &operator).await?;
+            prowler::seed(&app, &state.pool, &operator).await?;
         }
         Ok::<(), Box<dyn Error>>(())
     }
