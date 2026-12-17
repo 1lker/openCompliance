@@ -1931,6 +1931,16 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
     let both = format!("{admin}; {cookie}");
     let direct = send(app,Method::GET,"/api/session",Credentials::Session(&both),None).await;
     assert_eq!(direct.body["memberId"],"admin");
+    for (cookies,expected) in [(&both[..],StatusCode::OK),(admin,StatusCode::UNAUTHORIZED)] {
+        let req=Request::get("/api/session").header(header::COOKIE,cookies)
+            .header("x-oc-embedded","1").body(Body::empty()).unwrap();
+        let res=app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(),expected);
+        if expected==StatusCode::OK {
+            let bytes=to_bytes(res.into_body(),65536).await.unwrap();
+            assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap()["memberId"],"reader");
+        }
+    }
     let actions:Vec<String> = sqlx::query_scalar("SELECT DISTINCT kind FROM access_events WHERE workspace_id=$1
        AND member_id='reader' AND api_token_id=$2 AND actor_member_id='service:' || api_token_id
        AND kind IN ('embed_link_issued','embed_link_redeemed','signed_in') ORDER BY kind")

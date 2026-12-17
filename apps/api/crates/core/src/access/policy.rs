@@ -156,20 +156,12 @@ impl AccessPolicy {
     /// Browser context selects a cookie, never the validity of the other session.
     /// Same-site parents can share a cookie partition with a direct tab.
     pub fn uses_embed_cookie(&self, headers: &HeaderMap) -> bool {
-        if self.embed_digest(headers).is_none() {
-            return false;
-        }
         let dest = headers.get("sec-fetch-dest").and_then(|v| v.to_str().ok());
         match dest {
             Some("iframe") => true,
             Some("document") => false,
-            _ => match headers.get(header::REFERER) {
-                Some(value) => value.to_str().ok().and_then(|s| Url::parse(s).ok()).is_some_and(|url| {
-                    url.origin().ascii_serialization() == self.origin()
-                        && url.query_pairs().any(|(key,value)| key == "embed" && value == "1")
-                }),
-                None => dest.is_none() && self.normal_digest(headers).is_none(),
-            },
+            _ => headers.get("x-oc-embedded").is_some_and(|v| v == "1")
+                || (dest.is_none() && self.normal_digest(headers).is_none() && self.embed_digest(headers).is_some()),
         }
     }
 
