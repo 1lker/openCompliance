@@ -32,6 +32,8 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import AnswerQuestionDrawer from "./AnswerQuestionDrawer";
 import { questionnaireProgress, questionnaireState } from "./QuestionnaireList";
 import { questionnaireKeys, questionnaireQuery, refreshAnswers, rememberQuestionnaire } from "./queries";
+import { trustCenterActor } from "../trust-center/privacyActor";
+import { replyDraft } from "./reply";
 import { questionnairesHref } from "./route";
 import {
   completeQuestionnaire, exportQuestionnaire, suggestAnswers, type QuestionnaireDetail, type SecurityQuestion,
@@ -186,18 +188,24 @@ export default function QuestionnaireRecord({
     ).finally(() => setSuggesting(false));
   }
 
-  function download() {
+  async function download(reply = false) {
     if (exporting) return;
     setExporting(true);
-    void exportQuestionnaire(access, questionnaireId, withRequestTimeout()).then(
-      ({ blob, filename }) => {
+    try {
+      const { blob, filename } = await exportQuestionnaire(access, questionnaireId, withRequestTimeout());
+      if (reply && !open && questionnaire.requesterEmail) {
+        const draft = await replyDraft(questionnaire.requesterEmail, t("questionnaires.subject"), t("questionnaires.message"), blob);
+        triggerBlobDownload(draft, t("questionnaires.draftName"));
+        toast.done(t("questionnaires.verifyRecipient"));
+      } else {
         triggerBlobDownload(blob, filename);
         toast.done(t("questionnaires.exported"));
-      },
-      (error: unknown) => {
-        if (!refuse(error)) toast.failed(t("questionnaires.exportFailed"));
-      },
-    ).finally(() => setExporting(false));
+      }
+    } catch (error) {
+      if (!refuse(error)) toast.failed(t("questionnaires.exportFailed"));
+    } finally {
+      setExporting(false);
+    }
   }
 
   function complete() {
@@ -263,6 +271,8 @@ export default function QuestionnaireRecord({
           tooltip={ready ? undefined : t("questionnaires.approveAll")}
           onClick={() => { setCompleteError(""); setCompleting(true); }}
         />
+      ) : questionnaire.requesterEmail ? (
+        <Button label={t("questionnaires.draft")} variant="primary" isDisabled={exporting} onClick={() => void download(true)} />
       ) : undefined}
       secondaryActions={(
         <>
@@ -273,7 +283,7 @@ export default function QuestionnaireRecord({
             isLoading={exporting}
             isDisabled={questionnaire.approvedCount === 0}
             tooltip={questionnaire.approvedCount === 0 ? t("questionnaires.approveOne") : undefined}
-            onClick={download}
+            onClick={() => void download()}
           />
         </>
       )}
@@ -283,9 +293,12 @@ export default function QuestionnaireRecord({
       facts={(
         <Facts placement="page">
           <MetadataListItem label={t("questionnaires.sender")}><bdi>{questionnaire.requester}</bdi></MetadataListItem>
+          {questionnaire.requesterEmail && (
+            <MetadataListItem label={t("questionnaires.replyTo")}><bdi>{questionnaire.requesterEmail}</bdi></MetadataListItem>
+          )}
           {questionnaire.dueOn && <MetadataListItem label={t("questionnaires.due")}><DateText value={questionnaire.dueOn} /></MetadataListItem>}
           <MetadataListItem label={t("questionnaires.uploaded")}>
-            <Person person={questionnaire.createdBy} secondary={<DateText value={questionnaire.createdAt} />} inline />
+            <Person person={questionnaire.requesterEmail ? trustCenterActor() : questionnaire.createdBy} secondary={<DateText value={questionnaire.createdAt} />} inline />
           </MetadataListItem>
           <MetadataListItem label={t("questionnaires.progress")}>{questionnaireProgress(questionnaire)}</MetadataListItem>
           {questionnaire.completedBy && questionnaire.completedAt && (

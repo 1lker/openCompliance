@@ -40,6 +40,7 @@ function isAbsent(value: unknown): value is null | undefined {
 
 function isQuestionnaire(value: unknown): value is SecurityQuestionnaire {
   return isRecord(value) && isId(value.id) && isNonBlankString(value.title) && isNonBlankString(value.requester)
+    && (isAbsent(value.requesterEmail) || isNonBlankString(value.requesterEmail))
     && (isAbsent(value.dueOn) || isControlDate(value.dueOn))
     && isPerson(value.createdBy) && isTimestamp(value.createdAt) && isOneOf(STATUSES, value.status)
     && (isAbsent(value.completedBy) || isPerson(value.completedBy))
@@ -179,7 +180,7 @@ export async function archiveAnswer(access: WorkspaceAccess, id: string, revisio
 }
 
 /** Base64 of a file's bytes, in chunks small enough for String.fromCharCode. */
-export async function base64Of(file: File): Promise<string> {
+export async function base64Of(file: Blob): Promise<string> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   let binary = "";
   for (let start = 0; start < bytes.length; start += 0x8000) {

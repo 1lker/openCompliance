@@ -613,6 +613,7 @@
     "dueHelp": "Bu süre içinde son tarihi gelecek işler özette listelenir. Boş bırakırsanız yalnızca geciken işler gösterilir."
   },
   "inbox": {
+    "trustQuestionnaire": "Güven Merkezi üzerinden yeni bir güvenlik anketi geldi",
     "new": "Yeni",
     "earlierToday": "Bugün daha önce",
     "older": "Daha eski",

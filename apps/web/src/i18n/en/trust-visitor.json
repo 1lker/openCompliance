@@ -1,4 +1,21 @@
 {
+  "upload": {
+    "title": "Send questionnaire",
+    "contact": "Contact details",
+    "name": "Full name",
+    "emailHint": "The team will use this address to reply.",
+    "file": "Security questionnaire",
+    "format": "CSV or XLSX, up to 1 MB",
+    "hint": "Use a column headed “Question” or list one question per row. Up to 500 questions.",
+    "submit": "Send questionnaire",
+    "sent": "Questionnaire sent to the team.",
+    "invalidName": "Enter your name in 160 characters or fewer.",
+    "invalidFile": "Choose a nonempty CSV or XLSX file with a name up to 160 characters.",
+    "large": "Choose a file no larger than 1 MB.",
+    "unavailable": "This Trust Center is no longer accepting questionnaires.",
+    "invalid": "Check your contact details and the file. Use a question column or one question per row.",
+    "failure": "Could not send the questionnaire. Try again."
+  },
   "trustCenter": "Trust Center",
   "notFound": "Trust Center not found",
   "notFoundHint": "Check the link with the organization that shared it.",

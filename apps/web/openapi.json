@@ -69942,6 +69942,81 @@
         "x-required-capability": "public"
       }
     },
+    "/api/public/trust-center/{slug}/questionnaires": {
+      "post": {
+        "tags": [
+          "trust_center::questionnaires"
+        ],
+        "operationId": "submitTrustCenterQuestionnaire",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Trust Center workspace slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitQuestionnaire"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Questionnaire received"
+          },
+          "400": {
+            "description": "Invalid contact or questionnaire",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Questionnaire uploads unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "File too large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many submissions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/public/trust-center/{slug}/subscriptions": {
       "post": {
         "tags": [
@@ -159720,6 +159795,7 @@
           "updates",
           "emailEnabled",
           "privacyRequestsEnabled",
+          "questionnaireUploadsEnabled",
           "subprocessorsEnabled",
           "subprocessors",
           "frameworks",
@@ -159806,6 +159882,9 @@
               "null"
             ],
             "description": "The organisation's privacy notice."
+          },
+          "questionnaireUploadsEnabled": {
+            "type": "boolean"
           },
           "slug": {
             "type": "string"
@@ -173072,6 +173151,12 @@
             "type": "string",
             "description": "The customer or prospect who sent it."
           },
+          "requesterEmail": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "status": {
             "$ref": "#/components/schemas/SecurityQuestionnaireStatus"
           },
@@ -178596,6 +178681,35 @@
         },
         "additionalProperties": false
       },
+      "SubmitQuestionnaire": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "name",
+          "email",
+          "fileName",
+          "file"
+        ],
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "file": {
+            "type": "string",
+            "description": "Base64 of a CSV or XLSX file, up to 1 MiB before encoding."
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "SubmittedEvidence": {
         "allOf": [
           {
@@ -183448,6 +183562,7 @@
           "publicVisible",
           "indexingEnabled",
           "privacyRequestsEnabled",
+          "questionnaireUploadsEnabled",
           "subprocessorsEnabled",
           "frameworksEnabled",
           "ndaText",
@@ -183572,6 +183687,9 @@
             "description": "The public page's address: the Trust Center site's origin when this workspace is the one\n`OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` serves, otherwise `<APP_ORIGIN>/trust/<slug>`."
           },
           "publicVisible": {
+            "type": "boolean"
+          },
+          "questionnaireUploadsEnabled": {
             "type": "boolean"
           },
           "slug": {
@@ -185224,6 +185342,12 @@
             "description": "An `https://` privacy notice; null or blank removes it, omitted preserves it."
           },
           "publicVisible": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "questionnaireUploadsEnabled": {
             "type": [
               "boolean",
               "null"

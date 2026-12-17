@@ -1973,6 +1973,12 @@
     }
   },
   "questionnaires": {
+    "draft": "Download email draft",
+    "replyTo": "Reply address (unverified)",
+    "subject": "Security questionnaire answers",
+    "message": "Please find our answers attached as a CSV file.",
+    "draftName": "questionnaire-reply.eml",
+    "verifyRecipient": "Open the draft in your email app. Verify the recipient before sending the attached answers.",
     "state": {
       "open": "Open",
       "overdue": "Overdue",
