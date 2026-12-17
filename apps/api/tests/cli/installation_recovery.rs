@@ -14,6 +14,7 @@ use std::{
     process::Command,
 };
 
+use aws_lc_rs::signature::{KeyPair as _, ML_DSA_65_SIGNING, PqdsaKeyPair};
 use futures_util::FutureExt;
 use open_compliance_core::{
     access,
@@ -668,6 +669,30 @@ async fn verify_recovery_warns_when_encryption_secret_is_missing_invalid_or_wron
 
             check_verify(None, "secret_required", true);
             check_verify(Some(&short_secret_file), "invalid_secret", true);
+            check_verify(Some(&wrong_secret_file), "unverified", true);
+            check_verify(Some(&good_secret_file), "verified", false);
+
+            // The companion ML-DSA-65 key that an export adds opens with the same secret.
+            let companion = PqdsaKeyPair::generate(&ML_DSA_65_SIGNING).unwrap();
+            let mut companion_aad = workspace.as_bytes().to_vec();
+            companion_aad.push(0);
+            companion_aad.extend_from_slice(companion.public_key().as_ref());
+            let sealed_companion = server_secret::seal(
+                &good_secret.key(Purpose::HandoffSigningKey),
+                &companion_aad,
+                companion.to_pkcs8v1().unwrap().as_ref(),
+            )
+            .unwrap();
+            sqlx::query(
+                "UPDATE handoff_signing_keys SET ml_dsa_public_key = $2, ml_dsa_fingerprint = 'test',
+                 ml_dsa_sealed_private_key = $3 WHERE workspace_id = $1",
+            )
+            .bind(workspace)
+            .bind(companion.public_key().as_ref())
+            .bind(&sealed_companion)
+            .execute(&pool)
+            .await
+            .unwrap();
             check_verify(Some(&wrong_secret_file), "unverified", true);
             check_verify(Some(&good_secret_file), "verified", false);
 

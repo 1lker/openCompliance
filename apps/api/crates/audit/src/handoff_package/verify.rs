@@ -120,8 +120,8 @@ const NOT_VERIFIED: i32 = 1;
 const USAGE: i32 = 2;
 const USAGE_TEXT: &str = "usage: open-compliance-api verify-handoff <package.zip> [--fingerprint <Ed25519> [--ml-dsa-fingerprint <ML-DSA-65>]]";
 
-/// `verify-handoff <package> [--fingerprint <fingerprint>]`: prints the report and returns the
-/// exit status. Reads only the file it is given.
+/// `verify-handoff <package> [--fingerprint <fingerprint> [--ml-dsa-fingerprint <fingerprint>]]`:
+/// prints the report and returns the exit status. Reads only the file it is given.
 pub fn command(arguments: &[String]) -> i32 {
     let (arguments, expected_ml) = match arguments {
         [args @ .., flag, pin] if args.len() == 3 && flag == "--ml-dsa-fingerprint" => {
@@ -284,6 +284,10 @@ pub(super) fn verify_with_pins(
                 if expected_ml.is_some() {
                     report.verified.push(format!(
                         "origin: the {ML_ALGORITHM} key matches the fingerprint you supplied"
+                    ));
+                } else {
+                    report.notes.push(format!(
+                        "{ML_ALGORITHM} origin NOT checked: no --ml-dsa-fingerprint was given. Compare {computed} with the fingerprint the workspace operator gave you."
                     ));
                 }
                 report.verified.push(format!("signature over {MANIFEST_FILE} by the {ML_ALGORITHM} key with fingerprint {computed}"));

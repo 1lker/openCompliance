@@ -96,7 +96,7 @@ function ExportRow({ item }: { item: HandoffExport }) {
             <Identifier value={item.packageDigest} label={t("manifestDigestLabel")} />
             <Text type="supporting">· {formatBytes(item.packageSize)}</Text>
           </InlineRow>
-          <SigningFingerprints ed={item.keyFingerprint} ml={item.mlDsaFingerprint} />
+          <SigningFingerprints ed={item.keyFingerprint} ml={item.mlDsaFingerprint} isCompact />
         </TightStack>
       )}
     />
