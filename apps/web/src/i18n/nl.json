@@ -414,8 +414,6 @@
   "awsInventory": {
     "service": "AWS {{service}}",
     "cluster": "RDS-cluster",
-    "owner": "Tag voor eigenaar ‘{{owner}}’",
-    "unassigned": "Geen lid toegewezen",
     "unreadable": "Tag voor eigenaar niet beschikbaar",
     "untagged": "Geen tag voor eigenaar",
     "partial": "Sommige AWS-overzichten zijn onvolledig.",

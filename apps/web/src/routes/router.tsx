@@ -362,13 +362,13 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const policiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.policies,
-    validateSearch: searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page"),
+    validateSearch: searchParams("q", "policy", "tab", "status", "state", "owner", "review", "page", "new"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const policyRecordRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: `${viewPaths.policies}/$policyId`,
-    validateSearch: searchParams("tab", "status"),
+    validateSearch: searchParams("tab", "status", "edit"),
     ...screenOptions("policies", () => import("./screens/PoliciesScreen")),
   });
   const assignedPoliciesRoute = createRoute({
@@ -802,7 +802,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
   const assetsRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths.assets,
-    validateSearch: searchParams("q", "kind", "state", "attention", "page", "new"),
+    validateSearch: searchParams("q", "kind", "source", "state", "attention", "page", "new"),
     ...screenOptions("assets", () => import("./screens/AssetsScreen")),
   });
   const assetRecordRoute = createRoute({

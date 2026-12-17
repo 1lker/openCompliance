@@ -1,0 +1,105 @@
+{
+  "access": {
+    "nda": "Umowa o poufności"
+  },
+  "contact": {
+    "privacy": "Informacja o prywatności"
+  },
+  "documents": {
+    "title": "Opublikowane dokumenty"
+  },
+  "download": "Pobierz",
+  "downloadTitle": "Pobierz: {{title}}",
+  "faq": {
+    "title": "Pytania i odpowiedzi"
+  },
+  "filter": {
+    "published": "Opublikowano"
+  },
+  "framework": {
+    "compliant": "Zgodność zadeklarowana",
+    "in_progress": "W toku",
+    "title": "Standardy"
+  },
+  "fullName": "Imię i nazwisko",
+  "grant": {
+    "accept": "Zaakceptuj ją, aby pobrać dokumenty. Twoje imię i nazwisko oraz czas zostaną zapisane.",
+    "after": "Po akceptacji",
+    "agree": "Przeczytałem(-am) tę umowę i ją akceptuję",
+    "ask": "Poproś organizację, która go udostępniła, o nowy link.",
+    "check": "Sprawdź, czy skopiowano cały link, albo poproś organizację, która go udostępniła, o nowy.",
+    "confirm": "Potwierdź, że akceptujesz umowę.",
+    "continue": "Zaakceptuj i przejdź dalej",
+    "copy": "Pobierz podpisaną kopię",
+    "disabled": "Ten link został wyłączony",
+    "ends": "Dostęp wygasa",
+    "error": "Nie udało się zapisać akceptacji. Spróbuj ponownie.",
+    "expired": "Ten link wygasł",
+    "failed": "Nie udało się wczytać udostępnionych dokumentów",
+    "loading": "Wczytywanie udostępnionych dokumentów",
+    "missing": "Nie znaleziono linku",
+    "none": "Brak dostępnych dokumentów",
+    "open": "Otwórz Centrum zaufania",
+    "retry": "Spróbuj ponownie za chwilę.",
+    "shared": "Dokumenty udostępnione: {{name}}, {{organisation}}.",
+    "sign": "Wpisz imię i nazwisko, aby podpisać.",
+    "title": "Udostępnione dokumenty",
+    "withdrawn": "Udostępnione Ci dokumenty zostały wycofane. Poproś organizację o nowy link."
+  },
+  "loadHint": "Nie udało się pobrać ustawień Centrum zaufania i opublikowanych dokumentów. Spróbuj ponownie.",
+  "loading": "Wczytywanie Centrum zaufania",
+  "requests": {
+    "accepted": "Umowa zaakceptowana"
+  },
+  "role": {
+    "none": "Nie jest podmiotem przetwarzającym",
+    "processor": "Podmiot przetwarzający",
+    "subprocessor": "Podmiot podprzetwarzający"
+  },
+  "status": {
+    "vendor": {
+      "approved": "Zatwierdzony",
+      "ended": "Zakończony",
+      "in_use": "W użyciu",
+      "proposed": "Proponowany"
+    }
+  },
+  "tabs": {
+    "documents": "Dokumenty"
+  },
+  "validation": {
+    "max": "Wpisz maksymalnie {{max}} znaków."
+  },
+  "vendors": {
+    "role": "Rola w przetwarzaniu",
+    "status": "Status",
+    "title": "Podmioty podprzetwarzające",
+    "vendor": "Dostawca"
+  },
+  "visitor": {
+    "ask": "Poproś",
+    "busy": "Zbyt wiele próśb czeka teraz w kolejce. Spróbuj później.",
+    "choose": "Wybierz co najmniej jeden dokument.",
+    "closed": "To Centrum zaufania nie jest już dostępne.",
+    "company": "Firma",
+    "companyHint": "Wpisz nazwę firmy lub organizacji.",
+    "email": "Służbowy adres e-mail",
+    "emailHint": "Wpisz służbowy adres e-mail, na przykład imie@firma.com.",
+    "empty": "Nic jeszcze nie opublikowano",
+    "failed": "Nie udało się wysłać prośby. Spróbuj ponownie.",
+    "hint": "Tutaj pojawią się dokumenty bezpieczeństwa udostępnione przez tę organizację.",
+    "name": "Wpisz imię i nazwisko.",
+    "nda": "Przed pobraniem pojawi się prośba o akceptację umowy o poufności.",
+    "onRequest": "<title/>, udostępniany na prośbę",
+    "purpose": "Do czego są potrzebne",
+    "request": "Poproś o dostęp",
+    "requestDocument": "Poproś o dostęp do: {{title}}",
+    "review": "{{title}} rozpatruje każdą prośbę i wysyła prywatny link.",
+    "send": "Wyślij prośbę",
+    "shared": "Udostępniany na prośbę",
+    "standards": "Standardy, według których ta organizacja prowadzi swoje kontrole.",
+    "unavailable": "Wybrany dokument nie jest już udostępniany na prośbę. Odśwież stronę i spróbuj ponownie.",
+    "updated": "Ostatnia aktualizacja",
+    "vendors": "Dostawcy przetwarzający dane w imieniu tej organizacji."
+  }
+}

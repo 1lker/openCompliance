@@ -94,7 +94,7 @@ export default function ExceptionList({ access, search, onNavigateSearch, onAcce
           date={date}
           columns={[
             { key: "facts", size: "time", content: <InlineFacts items={facts} /> },
-            ...(showDate ? [{ key: "date", size: "time" as const, content: date }] : []),
+            ...(showDate ? [{ key: "date", size: "long-time" as const, content: date }] : []),
           ]}
         />
       );

@@ -90,7 +90,7 @@ export default function PolicyDraftForm({
       : t("policies.newPolicy");
 
   return (
-    <FormDrawer title={drawerTitle} size="wide"
+    <FormDrawer title={drawerTitle} size="page"
       submitLabel={t("policies.saveDraft")} isSubmitting={busy} error={error} disabledReason={disabledReason} onSubmit={submit} onClose={onCancel}
       returnFocusFallbackRef={returnFocusFallbackRef}
       isDirty={

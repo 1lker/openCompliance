@@ -1,15 +1,17 @@
 import { analyticsEnabled, site, vercelInsightsEnabled } from "../site.config.mjs";
 import { icon, logo, markup, raw } from "./html.mjs";
+import { t } from "./docs-i18n.mjs";
+import { directories, route } from "./paths.mjs";
 
 export function absolute(path) {
-  return path === "/" ? `${site.url}/` : `${site.url}${path}`;
+  return site.url + route(path);
 }
 
 const nav = [
   ["/frameworks", "Frameworks"],
   ["/ai-compliance", "AI compliance"],
   ["/open-source-compliance-software", "Why open source"],
-  [site.docs, "Docs"],
+  [site.docs, t("docs")],
 ];
 
 function header(current, stars) {
@@ -69,7 +71,7 @@ function footer() {
       <h2>Project</h2>
       <ul>
         <li><a href="${site.repo}">Source code</a></li>
-        <li><a href="${site.docs}">Documentation</a></li>
+        <li><a href="${site.docs}">${t("navigation")}</a></li>
         <li><a href="${site.repo}/blob/main/docs/self-hosting.md">Self-hosting guide</a></li>
         <li><a href="${site.repo}/blob/main/CONTRIBUTING.md">Contributing</a></li>
         <li><a href="${site.repo}/blob/main/SECURITY.md">Security policy</a></li>
@@ -114,7 +116,7 @@ ${vercelInsightsEnabled() && markup`<script src="/_vercel/insights/script.js" de
 }
 
 export function layout(page, { stars, cssHref, jsHref }) {
-  const url = absolute(page.path);
+  const url = absolute(directories && page.output ? "/" + page.output : page.path);
   const ogImage = `${site.url}/og.png`;
   return markup`<!doctype html>
 <html lang="en">

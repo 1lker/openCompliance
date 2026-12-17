@@ -8,6 +8,7 @@ use axum::{
     Extension,
     response::{IntoResponse, Response},
 };
+use open_compliance_connectors::connector_inventory::accounts;
 use std::{collections::BTreeSet, sync::Arc};
 
 use axum::{
@@ -455,9 +456,9 @@ impl StartAccessReview {
                 providers.sort();
                 if self.source_note.is_some()
                     || self.accounts.is_some()
-                    || providers.len() > 5
+                    || providers.len() > accounts::READERS.len()
                     || providers.windows(2).any(|w| w[0] == w[1])
-                    || providers.iter().any(|p| live::provider(p).is_none())
+                    || providers.iter().any(|p| accounts::provider(p).is_none())
                 {
                     return Err(errors::invalid());
                 }
@@ -722,6 +723,7 @@ pub async fn read(
 pub struct AccessReviewSystems {
     pub access: Member,
     pub providers: Vec<String>,
+    pub systems: Vec<accounts::AccountSource>,
 }
 
 #[utoipa::path(
@@ -743,57 +745,33 @@ pub async fn sources(
     okta: Option<Extension<Arc<open_compliance_okta::okta_connector::Config>>>,
     entra: Option<Extension<Arc<open_compliance_entra::entra::Config>>>,
 ) -> Result<Json<AccessReviewSystems>, AppError> {
-    use open_compliance_connectors::{
-        connector_contract::Provider,
-        connector_inventory::{ConnectedFence, connected_fence},
-    };
     let (mut tx, access) = access::guard(&state, &headers).await?;
-    let workspace = &access.workspace_id;
-    let mut providers = Vec::new();
-    let configured = [
-        (
-            Provider::Github,
-            open_compliance_github::github_routes::connection(&state)
-                .is_some_and(|c| c.workspace() == workspace),
-        ),
-        (
-            Provider::GoogleWorkspace,
-            google.is_some_and(|c| c.workspace() == workspace)
-                && sqlx::query_scalar::<_, bool>(
-                    "SELECT EXISTS (SELECT 1 FROM google_workspace_grants WHERE workspace_id = $1)",
-                )
-                .bind(workspace)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(errors::database_unavailable)?,
-        ),
-        (
-            Provider::Aws,
-            aws.is_some_and(|c| c.workspace() == workspace),
-        ),
-        (
-            Provider::Entra,
-            entra.is_some_and(|c| &c.workspace == workspace),
-        ),
-        (
-            Provider::Okta,
-            okta.is_some_and(|c| c.workspace() == workspace),
-        ),
-    ];
-    for (provider, enabled) in configured {
-        if enabled
-            && matches!(
-                connected_fence(&mut tx, workspace, provider)
-                    .await
-                    .map_err(errors::database_unavailable)?,
-                ConnectedFence::Connected(_)
-            )
+    let connections = live::Connections {
+        google,
+        aws,
+        okta,
+        entra,
+    };
+    let mut systems = Vec::new();
+    for &provider in accounts::READERS {
+        if let Some(reader) = connections
+            .open(&mut tx, &state, &access.workspace_id, provider)
+            .await
+            .map_err(errors::database_unavailable)?
         {
-            providers.push(provider.as_str().to_owned());
+            systems.push(reader.source);
         }
     }
     tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok(Json(AccessReviewSystems { access, providers }))
+    let providers = systems
+        .iter()
+        .map(|s| s.provider.as_str().to_owned())
+        .collect();
+    Ok(Json(AccessReviewSystems {
+        access,
+        providers,
+        systems,
+    }))
 }
 
 #[derive(Serialize, ToSchema)]

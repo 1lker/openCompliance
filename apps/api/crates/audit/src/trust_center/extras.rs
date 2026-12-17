@@ -3,7 +3,8 @@
 //! access requests are approved on arrival.
 //!
 //! A framework's status is what the organisation states; the page never derives it from check
-//! results, and a framework with no stated status is listed by name only.
+//! results, and a framework with no stated status is listed by its name, with the emblem of a
+//! shipped framework and none for one the operator imported.
 
 use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection};
@@ -73,6 +74,10 @@ pub(crate) struct PublicCertificate {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PublicFramework {
     pub(crate) name: String,
+    /// Which shipped framework this is (`iso-iec-27001`), so the page can draw its emblem; null for
+    /// a framework the operator imported, whose identifier stays private.
+    #[schema(required = true)]
+    pub(crate) mark: Option<String>,
     #[schema(required = true)]
     pub(crate) status: Option<FrameworkStatus>,
     #[schema(required = true)]
@@ -265,6 +270,7 @@ pub(crate) async fn load_public_frameworks(
                 family_of(row.origin, &row.framework).map(|family| family.name),
                 PublicFramework {
                     name: row.name,
+                    mark: (row.origin == Origin::Shipped).then_some(row.framework.clone()),
                     status: row.status,
                     certificate,
                 },
@@ -446,6 +452,7 @@ mod tests {
             family,
             PublicFramework {
                 name: name.to_owned(),
+                mark: None,
                 status,
                 certificate: certificate.map(|id| PublicCertificate {
                     id: id.to_owned(),

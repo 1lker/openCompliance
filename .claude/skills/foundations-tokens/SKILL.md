@@ -31,7 +31,7 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
   A card uses a border, never a shadow: only floating layers cast one.
 - Status: `--color-{success,warning,error,info}` is step 9 (on-colour white, amber takes gray 12), `-muted` step 3,
   `--color-text-*` / `--color-icon-*` step 11, `--color-border-*` step 8. Chips and callouts: fill 2-3, ring 6, text 11.
-- Gray is a cool slate tinted toward the accent; the default accent is Indigo (`#5753c9` light, `#6562d8` dark, white
+- Gray is a cool slate tinted toward the accent; the default accent is Green (`#1d6b45` light, `#2a7f57` dark, white
   text on it). Accent only on the primary button, focus, selection, progress and the current marker, never for a
   status. The current marker (current tab, current sidebar page) is `--oc-current-bg` with `--oc-current-ink`; never
   a black pill, never a hand-made tint. Row links are primary ink. Semantic

@@ -1,6 +1,6 @@
 # API tokens
 
-Use the [oc command-line client](cli.md) to read records, submit evidence, run connector checks and export signed audit handoffs. Its four additional scopes require a newly issued token.
+Use the [oc command-line client](cli.md) to read and create records, submit evidence, run connector checks and export signed audit handoffs.
 
 A script or internal tool reads the workspace through the versioned API under `/api/v1` with an API token instead of a session. A member with workspace administration creates tokens under **API tokens**: each has a name, one or more scopes and a required expiry date, and is listed with when it was last used until it is revoked. Settings shows a new value once. The server stores its public start and a keyed SHA-256 digest of the secret, plus a random salt for retryable rotations. Send it as a bearer token:
 
@@ -56,6 +56,21 @@ curl -X PUT "$BASE_URL/api/v1/frameworks/aicpa-soc2" \
 ```
 
 The receipt is `{"id":"aicpa-soc2","enabled":true}`. SOC 2 appears once. Enabling includes Security and keeps optional categories already selected on Frameworks. Send `{"enabled":false}` with a new key to turn off the whole framework. Retry the same request with the original key within 30 days to recover its receipt without changing the selection again. Reusing a key for a different request returns `409`. Unknown and unavailable IDs return the same `404`. Activity identifies the framework and the token or service account on each change. An unchanged selection keeps its receipt without adding a change to Activity.
+
+## Record commands with oc
+
+Set `OPEN_COMPLIANCE_URL` to your server origin and supply `OPEN_COMPLIANCE_API_TOKEN` from a secret store. The [CLI guide](cli.md#create-a-record) has sample JSON bodies. The examples below use synthetic IDs and files. Add `--json` before the command for compact API output.
+
+| Record | List | Show | Create |
+| --- | --- | --- | --- |
+| Controls | `oc list controls --limit 10` | `oc show controls 42` | `oc create controls control.json --idempotency-key access-1` |
+| Risks | `oc list risks --all` | `oc show risks 17` | `oc create risks risk.json --idempotency-key restore-1` |
+| Policies | `oc list policies --after 35` | `oc show policies 31` | `oc create policies policy.json --idempotency-key backup-1` |
+| Vendors | `oc list vendors` | `oc show vendors 8` | `oc create vendors vendor.json --idempotency-key hosting-1` |
+| Tasks | — | — | `oc create tasks task.json --idempotency-key accounts-1` |
+| Manual evidence | — | — | `oc create evidence review.json` |
+
+List and show use `read_records` on `GET /api/v1/records?kind=controls`, adding `&id=42` for a single control. Pass `nextBefore` as `--after` to continue these registers. Manual evidence uses `create_evidence` on `POST /api/v1/evidence` and a stable `requestId` in the body. For files use `oc upload controls 42 review.pdf 2026-12-01 Review review-42 internal` or `oc upload evidence-requests 9 review.pdf 2026-12-01 Review request-9 internal 2026-12-01 2026-12-31`. Neither upload creates a request.
 
 ## Create and update records
 
@@ -146,6 +161,97 @@ Use the app to review or publish policies, approve vendors, review corrective ac
 
 Confirm the intended change with the member before calling a write tool. Each call uses the browser route’s role and record checks. The server supplies the workspace, acting member and any request ID. Activity records the tool and token in the same transaction as the change.
 
+### Record coverage
+
+Use `tools/list` for the arguments available to this connection. Read tools use the same workspace, sharing rules and role checks as the corresponding register. A missing record and a record outside that scope give the same answer. A dash means there is no dedicated write tool.
+
+For a detail taken from a list, repeat the page or cursor arguments that returned the row. Use the row’s `id`, or `deviceId` with `provider` for devices, `memberId` for members, `key` for responsibilities, `kind` for audit phases and `exceptionId` for exceptions. Use the parent record ID for nested lists. Document tools return metadata only.
+
+| Record | Read tools | Write tools |
+| --- | --- | --- |
+| Access reviews | `list_access_reviews`, `get_access_review` | `create_access_review`, `record_access_removal` |
+| Activity events | `list_activity_events`, `get_activity_event` | — |
+| Ad hoc tasks | `list_tasks`, `list_task_page`, `get_task` | `create_task`, `update_task`, `complete_task` |
+| AI systems | `list_ai_systems`, `get_ai_system` | — |
+| Answer library | `list_questionnaire_answers`, `get_questionnaire_answer` | — |
+| Applicability statements | `list_applicability_statements`, `get_applicability_statement` | — |
+| Assets | `list_assets`, `get_asset` | — |
+| Audit exports | `list_audit_exports`, `get_audit_export` | — |
+| Audit follow-ups | `list_audit_follow_ups`, `get_audit_follow_up` | — |
+| Audit phases | `list_audit_phases`, `get_audit_phase` | — |
+| Audit populations | `list_audit_populations`, `get_audit_population` | — |
+| Audit request lists | `list_audit_request_lists`, `get_audit_request_list` | — |
+| Audit requests | `list_audit_requests`, `get_audit_request` | — |
+| Audits (engagements) | `list_audits`, `get_audit` | `create_audit`, `update_audit`, `reopen_audit` |
+| Change records | `list_changes`, `get_change` | — |
+| Change systems | `list_change_systems`, `get_change_system` | — |
+| Check results | `list_check_results`, `get_check` | — |
+| Control evidence | `list_control_evidence` | — |
+| Control reviews | `list_control_reviews`, `get_control_review` | — |
+| Controls | `list_controls`, `get_control` | `create_control`, `update_control`, `retire_control` |
+| Cookie observations | `list_cookie_observations`, `get_cookie_observation` | — |
+| Corrective actions (nonconformities) | `list_corrective_actions`, `get_corrective_action` | `create_corrective_action`, `update_corrective_action` |
+| Custom roles | `list_custom_roles`, `get_custom_role` | — |
+| Custom rules | `list_custom_rules`, `get_custom_rule` | — |
+| Data subject requests | `list_data_subject_requests`, `get_data_subject_request` | — |
+| Devices | `list_devices`, `get_device` | — |
+| Discussion threads | `list_comments` | `add_comment`, `resolve_comment_thread`, `reopen_comment_thread` |
+| DPIA screenings | `list_dpia_screenings`, `get_dpia_screening` | — |
+| DPIAs | `list_dpias`, `get_dpia` | — |
+| Evidence documents | `list_evidence_documents`, `get_evidence_document` | — |
+| Evidence requests | `list_evidence_requests`, `get_evidence_request` | `create_evidence_request`, `update_evidence_request`, `submit_evidence_request` |
+| Exceptions | `list_exceptions`, `get_exception` | — |
+| Finding message templates | `list_message_templates`, `get_message_template` | — |
+| Findings | `list_findings`, `get_finding` | — |
+| Frameworks | `list_frameworks`, `get_framework_readiness` | — |
+| HIPAA assessments | `list_hipaa_assessments`, `get_hipaa_assessment` | — |
+| Inbox items | `list_inbox_items`, `get_inbox_item` | — |
+| Incident follow-ups | `list_incident_follow_ups`, `get_incident_follow_up` | — |
+| Incidents | `list_incidents`, `get_incident` | `create_incident`, `update_incident`, `change_incident_state` |
+| Internal audits | `list_internal_audits`, `get_internal_audit` | — |
+| ISMS context, parties, roles, metrics, software and continuity | `list_isms_records`, `get_isms_record` | — |
+| ISMS objectives | `list_security_objectives`, `get_security_objective` | — |
+| ISO Statement of Applicability versions | `list_soa_versions`, `get_soa_version` | — |
+| Legal holds | `list_legal_holds`, `get_legal_hold` | — |
+| Management reviews | `list_management_reviews`, `get_management_review` | — |
+| Manual evidence | `list_manual_evidence`, `get_manual_evidence` | — |
+| Members | `list_members`, `get_member` | — |
+| Obligations | `list_obligations`, `get_obligation` | — |
+| Offboarding cases | `list_offboardings`, `get_offboarding` | — |
+| Offboarding systems | `list_offboarding_systems`, `get_offboarding_system` | — |
+| Pending signature requests | `list_signature_requests`, `get_signature_request` | — |
+| People | `list_people`, `get_person` | — |
+| Planned audits | `list_planned_audits`, `get_planned_audit` | — |
+| Policies | `list_policies`, `get_policy` | `create_policy`, `update_policy`, `submit_policy`, `retire_policy` |
+| Policy acknowledgements | `list_policy_acknowledgements`, `get_policy_acknowledgement` | — |
+| Policy exclusions | `list_policy_exclusions`, `get_policy_exclusion` | — |
+| Policy groups | `list_policy_groups`, `get_policy_group` | — |
+| Policy rounds | `list_policy_rounds`, `get_policy_round` | — |
+| Policy templates | `list_policy_templates`, `get_policy_template` | — |
+| Processing activities | `list_processing_activities`, `get_processing_activity` | — |
+| Program scope | `list_scope_entries`, `get_scope_entry` | — |
+| Prowler findings | `list_prowler_findings`, `get_prowler_finding` | — |
+| Prowler scans | `list_prowler_scans`, `get_prowler_scan` | — |
+| Questionnaires | `list_questionnaires`, `get_questionnaire` | — |
+| Remediation tasks | `list_remediations`, `get_remediation` | — |
+| Responsibilities | `list_responsibilities`, `get_responsibility` | — |
+| Restore drills | `list_restore_drills`, `get_restore_drill` | — |
+| Risk snapshots | `list_risk_snapshots`, `get_risk_snapshot` | — |
+| Risk treatment items | `list_risk_treatment_items`, `get_risk_treatment_item` | — |
+| Risks | `list_risks`, `get_risk` | `create_risk`, `update_risk`, `close_risk`, `reopen_risk` |
+| Tests | `list_tests`, `get_test` | — |
+| Trainings | `list_trainings`, `get_training` | — |
+| Transfer assessments | `list_transfer_assessments`, `get_transfer_assessment` | — |
+| Trust Center access requests | `list_trust_center_access_requests`, `get_trust_center_access_request` | — |
+| Trust Center documents | `list_trust_center_documents`, `get_trust_center_document` | — |
+| Trust Center updates | `list_trust_center_updates`, `get_trust_center_update` | — |
+| Vendor register details | `list_vendor_services`, `list_vendor_subprocessors`, `list_vendor_agreements`, `list_vendor_stakeholders` | `update_vendor` |
+| Vendors | `list_vendors`, `get_vendor` | `create_vendor`, `update_vendor`, `start_vendor_use`, `offboard_vendor`, `reopen_vendor` |
+| Vulnerabilities | `list_vulnerabilities`, `get_vulnerability` | — |
+| Work queues and coverage | `my_work`, `needs_attention`, `get_connector_coverage` | — |
+
+### Connecting an assistant
+
 An assistant connects in one of two ways:
 
 - **A pasted token.** Claude Code, Claude Desktop and Cursor send an AI assistant token, which the member creates in Settings, AI assistants, as `Authorization: Bearer oct_…`.
@@ -181,3 +287,40 @@ curl --fail --silent --show-error -X POST "$APP_ORIGIN/api/v1/webhooks" \
 Select at least one event across both arrays. See [record events and signature verification](notifications.md#record-events) for names and samples. The optional `events` array selects existing notification categories (`failed_checks`, `connector_health`, `assignments`, `approvals`, `due_reminders`, `auditor_follow_ups`, `engagement_access`, `work_digest`). Both arrays default to empty on creation.
 
 The server needs an encryption secret. Only public HTTPS targets are accepted. The server validates DNS on save and again for every delivery, pins the connection and refuses redirects. A response shows only a masked target hint. If the signing secret is lost, rotate it in Settings or replace the webhook. A token without the scope receives `403 scope_not_granted`. Missing IDs, other workspaces’ IDs and Slack or Teams IDs all give the same 404.
+
+## Platform API
+
+A hosting operator can manage companies under `/api/platform/v1` in [multi mode](self-hosting.md#deployment-mode). On a single installation these paths return the same 404 as an unknown API path. Connect from your backend over HTTPS. Read the mounted platform key there and send it in the Authorization header with the Bearer scheme. Do not send a browser cookie or Origin header. Keep credentials and invitation responses out of request logs, URLs and browser storage.
+
+The guard accepts up to 60 calls per source address per minute on each server, across all platform operations, counting both successes and refusals. Behind an untrusted proxy all requests share its budget. Configure trusted proxies before relying on forwarded addresses. Missing or incorrect credentials return 401. A 429 includes Retry-After. The deployment database records authorized calls in `platform_calls`. Authentication refusals and throttling are summarized in server logs per source and minute without database writes. Workspace changes and refused operations on a known workspace also appear in Activity. Permanent removal erases that workspace's history, including its final Activity entry. The deployment log survives.
+
+| Method and path under `/api/platform/v1` | Result |
+| --- | --- |
+| `POST /workspaces` | Creates one company and returns its ID, invitation link and expiry once (201). |
+| `GET /workspaces` | Lists IDs, active or suspended state, member, check and service account counts, and the earliest deletion time. |
+| `POST /workspaces/{id}/suspend` | Ends sessions and blocks sign-in and API tokens. Repeating the request preserves the original suspension time. |
+| `POST /workspaces/{id}/resume` | Restores sign-in and valid token use. People must sign in again. The waiting period resets. |
+| `POST /workspaces/{id}/service-accounts` | Issues the first service credential once with only `read_status` and `rotate_token`. The response includes `token` and `expiresAt`. Use the standard service account rotation route. |
+| `GET /signup-requests` | In approval mode, lists confirmed, unexpired applications with the applicant's name, company and email. |
+| `POST /signup-requests/{id}/approve` | Creates the company with a server-generated ID and emails its first administrator a single-use invitation. A 204 means delivery succeeded. A 202 means the workspace is committed and the invitation is queued for retry. |
+| `POST /signup-requests/{id}/reject` | Removes the application without creating a workspace or membership. |
+| `DELETE /workspaces/{id}` | Permanently removes the company after 30 continuous days of suspension. An active evidence legal hold or an incomplete wait returns 409. |
+
+**Suspension scope.** Suspension blocks new sign-ins, existing sessions, API tokens, Slack commands and task tracker sync. It does not take down a published Trust Center or block public forms, cookie consent, scheduled collection, webhook deliveries, notifications or digest email. Disable those channels separately when required. A pre-existing `default` workspace with members can also be suspended and deleted in multi mode.
+
+Approval commits the workspace before contacting the mail server. If delivery fails, the server retries after five minutes for up to 24 hours. Each retry replaces only the original unused credential and checks that the mailbox has not changed. Suspended companies are skipped. A deployment without the public registration routes has no source of applications.
+
+Send JSON when creating a workspace. Choose a unique lowercase ID using letters, digits, underscores or hyphens. The IDs `default`, `demo`, `approval-example` and retired IDs are reserved.
+
+```json
+{
+  "id": "example-company",
+  "displayName": "Example Company",
+  "administratorName": "Ada Kaya",
+  "administratorEmail": "ada@example.org"
+}
+```
+
+Deliver `invitationLink` privately to the named administrator. The fragment is a one-time credential. A duplicate ID returns 409 and never reissues a link. The platform key cannot read workspace records, evidence, member lists or Activity, or establish a member session.
+
+**Deletion is irreversible.** The deletion procedure removes signed documents and append-only history for that company. Ordinary edits and deletes remain forbidden on those records. Evidence objects shared with other workspaces are retained. There is no workspace export endpoint or pre-deletion export. [Workspace-scoped recovery is tracked separately in #1401](https://github.com/1lker/openCompliance/issues/1401). Installation backups contain all companies and must never be handed to a customer.

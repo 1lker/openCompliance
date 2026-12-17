@@ -2,11 +2,12 @@ import { HStack } from "@astryxdesign/core/HStack";
 import { Layout, LayoutContent, LayoutHeader } from "@astryxdesign/core/Layout";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { useState, type ReactNode } from "react";
+import { Children, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { WorkspaceBrandMark } from "./BrandMark";
+import { ProductGlyph, WorkspaceBrandMark } from "./BrandMark";
 import { InsidePageContext } from "./PageContext";
 import "../ui.css";
+import "./public-portal.css";
 
 /**
  * Minimal full-height canvas frame used while the initial `/api/session` check is in flight
@@ -94,64 +95,188 @@ export function SignInFrame({
   );
 }
 
+/** One section the top bar links to, by the fragment of its heading. */
+export type PublicNavItem = { href: string; label: string };
+
 /**
- * Standalone frame for the anonymous public Trust Center page (LAYOUT-SPEC §2 mixed-content column at 960 px):
- * minimal full-bleed header aligned to the centered 960 px column, with zero internal workspace chrome.
+ * The top bar's start. With the organisation's logo: the logo, then the tagline. Without one, and when the image
+ * cannot be read: a tile with the first letter of the organisation's name, then the name over the tagline. A page with
+ * no organisation yet (loading, not found) shows the product name.
  */
-/** The top bar's start: the organisation's logo, or the product name without one and when the image cannot be read. */
-function PublicBrand({ logo }: { logo?: { src: string; name: string } }) {
+function PublicBrand({ logo, name, tagline }: { logo?: { src: string; name: string }; name?: string; tagline?: string }) {
   const [failed, setFailed] = useState<string>();
-  if (!logo || failed === logo.src) return <Text weight="semibold">Open Compliance</Text>;
-  return <img className="oc-public-logo" src={logo.src} alt={logo.name} onError={() => setFailed(logo.src)} />;
+  if (logo && failed !== logo.src) {
+    return (
+      <div className="oc-portal-brand">
+        <img className="oc-public-logo" src={logo.src} alt={logo.name} onError={() => setFailed(logo.src)} />
+        {tagline && <Text type="supporting" color="secondary" className="oc-portal-brand-tagline">{tagline}</Text>}
+      </div>
+    );
+  }
+  if (!name) return <Text weight="semibold">Open Compliance</Text>;
+  const letter = Array.from(name.trim())[0]?.toLocaleUpperCase() ?? "";
+  return (
+    <div className="oc-portal-brand">
+      <span className="oc-brand-mark oc-portal-monogram" aria-hidden="true">{letter}</span>
+      <span className="oc-portal-brand-text">
+        <Text weight="semibold" maxLines={1}><bdi>{name}</bdi></Text>
+        {tagline && <Text type="supporting" color="secondary" maxLines={1}>{tagline}</Text>}
+      </span>
+    </div>
+  );
 }
 
+/**
+ * Standalone frame for the anonymous public Trust Center page (LAYOUT-SPEC §2 mixed-content column at 960 px), with
+ * zero internal workspace chrome. Top to bottom: a top bar that stays at the top of the window (the organisation, links
+ * to the page's sections, the visitor's language and theme); an intro band on the surface (the page title with its
+ * actions, the organisation's own summary, how to reach it); the sections on the page's ground; a quiet footer.
+ * Below 64rem the section links take their own line under the bar and scroll sideways, so a phone keeps the bar short.
+ */
 export function PublicTrustCenterFrame({
   logo,
+  name,
+  tagline,
+  nav,
+  navLabel,
+  languageMenu,
   appearanceMenu,
   pageHeader,
+  intro,
   notice,
+  footer,
   children,
 }: {
   /** The organisation's logo and its name; it takes the product name's place in the top bar. */
   logo?: { src: string; name: string };
+  /** The organisation's name, shown in the top bar while it has no logo. */
+  name?: string;
+  /** What the page is, under the name: `Trust Center`. */
+  tagline?: string;
+  /** Links to the page's sections. */
+  nav?: readonly PublicNavItem[];
+  /** The accessible name of the section links. */
+  navLabel?: string;
+  languageMenu?: ReactNode;
   appearanceMenu?: ReactNode;
-  /** Optional un-divided page title / intro header rendered above the divided regions stack. */
+  /** Optional page title header, the first thing in the intro band. */
   pageHeader?: ReactNode;
-  /** Optional status or error banner rendered above the divided regions stack without drawing a divider beneath it. */
+  /** What stands under the title in the intro band: the organisation's summary and how to reach it. */
+  intro?: ReactNode;
+  /** Optional status or error banner rendered above the sections. */
   notice?: ReactNode;
-  children: ReactNode;
+  footer?: ReactNode;
+  children?: ReactNode;
 }) {
+  const hasSections = Children.toArray(children).length > 0;
   return (
     <InsidePageContext.Provider value={true}>
-      <Layout
-        height="auto"
-        contentWidth={960}
-        header={(
-          <LayoutHeader role="banner" hasDivider padding={6}>
-            <HStack gap={2} justify="between" vAlign="center" wrap="wrap">
-              <PublicBrand logo={logo} />
-              {appearanceMenu}
-            </HStack>
-          </LayoutHeader>
-        )}
-        content={(
-          <LayoutContent role="main" padding={6} isScrollable={false}>
-            {pageHeader || notice ? (
-              <VStack gap={6}>
-                {pageHeader}
-                {notice}
-                <VStack gap={6} className="oc-page-regions">
-                  {children}
-                </VStack>
-              </VStack>
-            ) : (
-              <VStack gap={6} className="oc-page-regions">
-                {children}
-              </VStack>
+      <div className="oc-portal">
+        <header role="banner" className="oc-portal-bar">
+          <div className="oc-portal-bar-inner">
+            <PublicBrand logo={logo} name={name} tagline={tagline} />
+            {nav && nav.length > 0 && (
+              <nav className="oc-portal-nav" aria-label={navLabel}>
+                {nav.map((item) => (
+                  <a key={item.href} href={item.href} className="oc-portal-nav-link">{item.label}</a>
+                ))}
+              </nav>
             )}
-          </LayoutContent>
-        )}
-      />
+            <div className="oc-portal-controls">
+              {languageMenu}
+              {appearanceMenu}
+            </div>
+          </div>
+        </header>
+        <main role="main" className="oc-portal-main">
+          {(pageHeader || intro) && (
+            <div className="oc-portal-intro">
+              <div className="oc-portal-column">
+                <VStack gap={4}>
+                  {pageHeader}
+                  {intro}
+                </VStack>
+              </div>
+            </div>
+          )}
+          {(notice || hasSections) && (
+            <div className="oc-portal-body">
+              <div className="oc-portal-column">
+                <VStack gap={6}>
+                  {notice}
+                  {hasSections && <div className="oc-portal-sections">{children}</div>}
+                </VStack>
+              </div>
+            </div>
+          )}
+        </main>
+        {footer && <footer className="oc-portal-foot"><ProductGlyph size={16} />{footer}</footer>}
+      </div>
     </InsidePageContext.Provider>
+  );
+}
+
+/** How to reach the organisation and when the page last changed: one line of small facts, each behind its icon. */
+export function PublicMeta({ children }: { children?: ReactNode }) {
+  return <ul className="oc-portal-meta">{children}</ul>;
+}
+
+export function PublicMetaItem({ icon, children }: { icon: ReactNode; children: ReactNode }) {
+  return (
+    <li className="oc-portal-meta-item">
+      <span className="oc-portal-meta-icon" aria-hidden="true">{icon}</span>
+      <Text color="secondary" className="oc-portal-meta-text">{children}</Text>
+    </li>
+  );
+}
+
+/** A section's content in one hairline frame on the surface: a list of rows, a table, a timeline. */
+export function PublicPanel({ children }: { children?: ReactNode }) {
+  return <div className="oc-portal-panel">{children}</div>;
+}
+
+/** The framework tiles: as many to a row as fit, two to a row on a phone. */
+export function PublicTileGrid({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
+  return <ul className="oc-portal-tiles" aria-label={ariaLabel}>{children}</ul>;
+}
+
+/**
+ * One framework: its emblem on a quiet band, then its name, the status the organisation states and the published
+ * document that proves it.
+ */
+export function PublicFrameworkTile({ emblem, name, status, proof }: {
+  emblem: ReactNode;
+  name: ReactNode;
+  status?: ReactNode;
+  proof?: ReactNode;
+}) {
+  return (
+    <li className="oc-portal-tile">
+      <div className="oc-portal-tile-emblem">{emblem}</div>
+      <div className="oc-portal-tile-body">
+        <Text weight="medium">{name}</Text>
+        {status && <div className="oc-portal-tile-status">{status}</div>}
+        {proof && <Text type="supporting" color="secondary" className="oc-portal-tile-proof">{proof}</Text>}
+      </div>
+    </li>
+  );
+}
+
+/** The rows of a document list: a list with a hairline between rows, inside a `PublicPanel`. */
+export function PublicRows({ "aria-label": ariaLabel, children }: { "aria-label": string; children?: ReactNode }) {
+  return <ul className="oc-portal-rows" aria-label={ariaLabel}>{children}</ul>;
+}
+
+/**
+ * One published document: an icon tile that says whether it opens at once or on request, what it is, and its one
+ * action at the end. On a phone the action takes its own line under the text.
+ */
+export function PublicDocumentRow({ icon, children, action }: { icon: ReactNode; children: ReactNode; action?: ReactNode }) {
+  return (
+    <li className="oc-portal-row">
+      <span className="oc-portal-row-icon" aria-hidden="true">{icon}</span>
+      <div className="oc-portal-row-text">{children}</div>
+      {action && <div className="oc-portal-row-action">{action}</div>}
+    </li>
   );
 }

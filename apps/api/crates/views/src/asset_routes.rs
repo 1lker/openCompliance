@@ -93,10 +93,21 @@ pub enum Attention {
     ReviewDue,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AssetSource {
+    Aws,
+    Manual,
+    Other,
+}
+
 #[derive(Debug, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query)]
 pub struct ListQuery {
+    /// Filter by AWS, manual entry or other connectors.
+    #[param(inline)]
+    source: Option<AssetSource>,
     kind: Option<Kind>,
     state: Option<AssetState>,
     #[param(inline)]
@@ -185,7 +196,7 @@ pub struct Sync {
     source: String,
     kind: String,
     attempted_at: DateTime<Utc>,
-    /// Whether the last attempt read the whole listing. An incomplete one changed no asset.
+    /// Whether the last attempt read the whole listing. Optional AWS tag reads do not affect coverage.
     complete: bool,
     completed_at: Option<DateTime<Utc>>,
 }
@@ -326,7 +337,8 @@ macro_rules! unscoped {
 
 const ASSET_COLUMNS: &str = concat!(
     "asset.id::text AS id, asset.kind, asset.provider, asset.provider_id,
-    asset.name, asset.state, asset.classification, asset.details, asset.description,
+    asset.name, asset.state, asset.classification,
+    asset.description,
     asset.review_due_on, asset.first_seen_at, asset.last_seen_at, asset.changed_at,
     COALESCE(asset.state = 'active' AND asset.review_due_on < current_date, false) AS review_overdue,
     CASE WHEN asset.owner_member_id IS NULL THEN NULL ELSE jsonb_build_object(
@@ -356,6 +368,11 @@ const FILTERS: &str = concat!(
     AND ($2::text IS NULL OR asset.kind = $2)
     AND ($3::text IS NULL OR asset.state = $3)
     AND ($4::text IS NULL OR asset.name ILIKE '%' || $4 || '%')
+    AND CASE $6::text
+        WHEN 'manual' THEN asset.provider IS NULL
+        WHEN 'aws' THEN asset.provider = 'aws'
+        WHEN 'other' THEN asset.provider <> 'aws'
+        ELSE true END
     AND CASE $5::text
         WHEN 'unowned' THEN asset.state = 'active' AND asset.owner_member_id IS NULL
         WHEN 'unscoped' THEN asset.state = 'active' AND ",
@@ -409,12 +426,21 @@ pub async fn list(
         Attention::Unscoped => "unscoped",
         Attention::ReviewDue => "review_due",
     });
+    let source = query.source.map(|source| match source {
+        AssetSource::Aws => "aws",
+        AssetSource::Manual => "manual",
+        AssetSource::Other => "other",
+    });
     let offset = i64::from(query.offset.unwrap_or(0));
     let kind = query.kind.map(Kind::as_str);
     let state_filter = query.state.map(AssetState::as_str);
     let sql = format!(
-        "SELECT {ASSET_COLUMNS} FROM assets asset WHERE {FILTERS}
-         ORDER BY lower(asset.name), asset.id LIMIT $6 OFFSET $7"
+        "SELECT {ASSET_COLUMNS},
+                CASE WHEN asset.provider = 'aws' THEN (asset.details - 'tags') ||
+                     jsonb_build_object('account', split_part(asset.source, '/', 1))
+                     ELSE asset.details END AS details
+         FROM assets asset WHERE {FILTERS}
+         ORDER BY lower(asset.name), asset.id LIMIT $7 OFFSET $8"
     );
     let assets = sqlx::query_as::<_, Asset>(sqlx::AssertSqlSafe(sql))
         .bind(&member.workspace_id)
@@ -422,6 +448,7 @@ pub async fn list(
         .bind(state_filter)
         .bind(&search)
         .bind(attention)
+        .bind(source)
         .bind(PAGE_SIZE)
         .bind(offset)
         .fetch_all(&mut *tx)
@@ -435,6 +462,7 @@ pub async fn list(
     .bind(state_filter)
     .bind(&search)
     .bind(attention)
+    .bind(source)
     .fetch_one(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -496,7 +524,11 @@ async fn asset(
     lock: bool,
 ) -> Result<Asset, AppError> {
     let sql = format!(
-        "SELECT {ASSET_COLUMNS} FROM assets asset WHERE asset.workspace_id = $1 AND asset.id = $2{}",
+        "SELECT {ASSET_COLUMNS},
+                CASE WHEN asset.provider = 'aws' THEN asset.details ||
+                     jsonb_build_object('account', split_part(asset.source, '/', 1))
+                     ELSE asset.details END AS details
+         FROM assets asset WHERE asset.workspace_id = $1 AND asset.id = $2{}",
         if lock { " FOR UPDATE OF asset" } else { "" }
     );
     sqlx::query_as::<_, Asset>(sqlx::AssertSqlSafe(sql))

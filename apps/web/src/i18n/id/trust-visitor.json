@@ -1,0 +1,103 @@
+{
+  "upload": {
+    "title": "Kirim kuesioner",
+    "contact": "Detail kontak",
+    "name": "Nama lengkap",
+    "emailHint": "Tim menyimpan nama dan email Anda untuk membalas sampai tim menghapusnya atau menolak kuesioner Anda.",
+    "file": "Kuesioner keamanan",
+    "format": "CSV atau XLSX, hingga {{size}} MB",
+    "hint": "Gunakan kolom berjudul “Question” atau tulis satu pertanyaan per baris. Hingga {{limit}} pertanyaan.",
+    "submit": "Kirim kuesioner",
+    "sent": "Kuesioner terkirim ke tim.",
+    "invalidName": "Masukkan nama Anda, paling banyak 160 karakter.",
+    "invalidFile": "Pilih file CSV atau XLSX yang tidak kosong dengan nama paling banyak 160 karakter.",
+    "large": "Pilih file yang tidak lebih besar dari {{size}} MB.",
+    "unavailable": "Pusat Kepercayaan ini tidak lagi menerima kuesioner.",
+    "invalid": "Periksa detail kontak dan file Anda. Gunakan kolom pertanyaan atau satu pertanyaan per baris.",
+    "failure": "Kuesioner tidak dapat dikirim. Coba lagi."
+  },
+  "trustCenter": "Pusat Kepercayaan",
+  "notFound": "Pusat Kepercayaan tidak ditemukan",
+  "notFoundHint": "Periksa tautan ini ke organisasi yang membagikannya.",
+  "loadError": "Pusat Kepercayaan tidak dapat dimuat",
+  "loadHint": "Pusat Kepercayaan tidak dapat diambil. Coba lagi.",
+  "refreshError": "Pusat Kepercayaan tidak dapat diperbarui",
+  "refreshHint": "Menampilkan hasil yang terakhir dimuat.",
+  "requestSent": "Permintaan terkirim",
+  "updates": {
+    "title": "Pembaruan",
+    "subscribe": "Berlangganan",
+    "empty": "Belum ada pembaruan.",
+    "read": "Baca pembaruan"
+  },
+  "email": "Alamat email",
+  "cancel": "Batal",
+  "close": "Tutup",
+  "invalidEmail": "Masukkan alamat email yang valid.",
+  "invalidInput": "Periksa isian Anda dan coba lagi.",
+  "rateLimited": "Terlalu banyak permintaan. Coba lagi nanti.",
+  "invalidLink": "Tautan ini tidak berlaku lagi",
+  "linkFailure": "Langganan Anda tidak dapat diubah. Coba lagi.",
+  "subscribe": {
+    "title": "Berlangganan pembaruan",
+    "emailHint": "Kami akan mengirim tautan untuk mengonfirmasi alamat Anda. Anda dapat berhenti berlangganan dari pembaruan mana pun.",
+    "submit": "Kirim konfirmasi",
+    "sent": "Periksa kotak masuk Anda untuk mengonfirmasi langganan.",
+    "unavailable": "Langganan email sedang tidak tersedia.",
+    "failure": "Email konfirmasi tidak dapat dikirim. Coba lagi."
+  },
+  "confirm": {
+    "title": "Konfirmasi langganan",
+    "description": "Anda akan menerima email setiap kali Pusat Kepercayaan ini menerbitkan pembaruan.",
+    "submit": "Konfirmasi langganan",
+    "done": "Anda berlangganan pembaruan.",
+    "invalid": "Berlangganan lagi untuk mendapatkan tautan konfirmasi baru."
+  },
+  "unsubscribe": {
+    "title": "Berhenti berlangganan pembaruan",
+    "description": "Anda tidak akan lagi menerima email tentang pembaruan dari Pusat Kepercayaan ini.",
+    "submit": "Berhenti berlangganan",
+    "done": "Anda telah berhenti berlangganan pembaruan.",
+    "invalid": "Gunakan tautan berhenti berlangganan di email pembaruan terakhir Anda."
+  },
+  "privacy": {
+    "title": "Permintaan privasi",
+    "emailHint": "Tim privasi akan membalas ke alamat ini dan mungkin meminta Anda memverifikasi identitas.",
+    "type": "Jenis permintaan",
+    "chooseType": "Pilih jenis permintaan",
+    "details": "Detail",
+    "detailsHint": "Jelaskan apa yang Anda ingin tim lakukan. Jangan sertakan kata sandi dan nomor identitas.",
+    "missingDetails": "Jelaskan permintaan Anda.",
+    "submit": "Kirim permintaan",
+    "sent": "Permintaan Anda telah diteruskan ke tim privasi.",
+    "unavailable": "Pusat Kepercayaan ini sedang tidak dapat menerima permintaan privasi.",
+    "failure": "Permintaan privasi Anda tidak dapat dikirim. Coba lagi."
+  },
+  "rights": {
+    "access": "Mengakses data saya",
+    "rectification": "Memperbaiki data saya",
+    "erasure": "Menghapus data saya",
+    "restriction": "Membatasi penggunaan data saya",
+    "portability": "Memindahkan data saya",
+    "objection": "Menolak penggunaan data saya",
+    "automated_decision_review": "Meninjau keputusan otomatis"
+  },
+  "nav": {
+    "label": "Bagian",
+    "questions": "Pertanyaan"
+  },
+  "language": {
+    "title": "Bahasa",
+    "label": "Bahasa: {{language}}"
+  },
+  "links": {
+    "title": "Tautan"
+  },
+  "poweredBy": "Didukung oleh <product>Open Compliance</product>",
+  "theme": {
+    "label": "Tema",
+    "light": "Terang",
+    "dark": "Gelap",
+    "system": "Sistem"
+  }
+}
