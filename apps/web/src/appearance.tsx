@@ -109,7 +109,7 @@ function readAppearance(): Appearance {
     // An older key saved its day's default without anyone choosing it (Indigo under `v2`, monochrome before it), and
     // teal and violet have left the picker (Green and Indigo stand in their places): those become the default; a
     // colour someone picked stays. Under the current key every accent is the reader's own choice.
-    const superseded = current !== null ? [] : indigoEra !== null ? ["indigo", "violet", "teal"] : ["monochrome", "violet", "teal"];
+    const superseded = ["violet", "teal", ...(current !== null ? [] : indigoEra !== null ? ["indigo"] : ["monochrome"])];
     const keepsAccent = isAccent(saved?.accent) && !superseded.includes(saved.accent);
     const appearance: Appearance = {
       mode: isMode(saved?.mode) ? saved.mode : defaultAppearance.mode,
