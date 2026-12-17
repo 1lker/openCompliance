@@ -187,8 +187,18 @@ async fn assigned_policy_participant_has_no_existing_resource_access_or_inherite
                     .get(header::LOCATION)
                     .and_then(|location| location.to_str().ok())
                     .is_some_and(|location| location.ends_with("role_not_allowed"));
-            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
             assert!(!response.headers().contains_key(header::CONTENT_DISPOSITION));
+            if method == "get" && template == "/api/v1/openapi.json" {
+                assert_eq!(response.status(), StatusCode::OK);
+                assert_eq!(
+                    response.headers()[header::CACHE_CONTROL],
+                    "public, max-age=86400"
+                );
+                let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+                assert_eq!(body, crate::openapi::v1::json().unwrap());
+                continue;
+            }
+            assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
             if method == "get" && template == "/api/example/roster" {
                 assert_eq!(response.status(), StatusCode::NO_CONTENT);
                 let body = to_bytes(response.into_body(), 1).await.unwrap();

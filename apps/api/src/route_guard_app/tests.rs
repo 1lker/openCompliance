@@ -228,16 +228,23 @@ async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_r
         })
         .collect();
     let mut actual = BTreeMap::new();
+    let mut operations = Vec::new();
     for (path, item) in published["paths"].as_object().unwrap() {
         for (method, op) in item.as_object().unwrap() {
             assert_eq!(op["security"], json!([{"apiToken": []}]));
-            actual.insert(
-                (method.clone(), unnamed_parameters(path)),
-                op["x-required-scope"].as_str().unwrap(),
-            );
+            let scope = op["x-required-scope"].as_str().unwrap();
+            let id = op["operationId"].as_str().unwrap();
+            operations.push(format!("{method} {path} {id} {scope}"));
+            actual.insert((method.clone(), unnamed_parameters(path)), scope);
         }
     }
     assert_eq!(actual, expected);
+    // Router parity alone cannot catch a rename or removal on both sides.
+    operations.sort();
+    assert_eq!(
+        operations.join("\n"),
+        include_str!("v1-operations.txt").trim_end()
+    );
 }
 
 #[test]

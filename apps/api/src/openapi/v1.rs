@@ -24,7 +24,10 @@ pub(crate) async fn document() -> Response {
             body.as_str(),
         )
             .into_response(),
-        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+        Err(error) => {
+            tracing::error!(%error, "Could not build the token API contract");
+            StatusCode::INTERNAL_SERVER_ERROR.into_response()
+        }
     }
 }
 
@@ -61,7 +64,15 @@ pub(crate) fn json() -> io::Result<String> {
     collect_schemas(&paths, &full, &mut schemas)?;
     let spec = json!({
         "openapi": full["openapi"],
-        "info": {"title": "Open Compliance Token API", "version": "1.0.0"},
+        "info": {
+            "title": "Open Compliance Token API",
+            "version": "1.0.0",
+            "license": {"name": "Apache-2.0", "identifier": "Apache-2.0"},
+            "contact": {
+                "name": "Open Compliance contributors",
+                "url": "https://github.com/1lker/openCompliance"
+            }
+        },
         "paths": paths,
         "components": {
             "securitySchemes": {
