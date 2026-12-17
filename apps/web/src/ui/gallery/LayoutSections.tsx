@@ -13,8 +13,9 @@ import { Person, personFact, type PersonRecord } from "../Person";
 import { SortMenu } from "../SortMenu";
 import { CountLinks } from "../layout/CountLinks";
 import { Facts } from "../layout/Facts";
-import { FilterBar, FilterSelector } from "../layout/FilterBar";
-import { DateRangeFilter } from "../layout/DateRangeFilter";
+import { DateRangeFilter, type DateRangeValue } from "../layout/DateRangeFilter";
+import { FilterBar, FilterSelector, NarrowFilters } from "../layout/FilterBar";
+import { useIsNarrow } from "../breakpoints";
 import { StatTile, TileGrid, WideTile } from "../layout/Grids";
 import { InlineFacts } from "../layout/InlineFacts";
 import { ItemLines } from "../layout/ItemLines";
@@ -90,7 +91,42 @@ export function PageLayoutGroups() {
   const [ownerFilter, setOwnerFilter] = useState<string | null>(null);
   const [resultFilter, setResultFilter] = useState<string | null>("failed");
   const [scopeFilter, setScopeFilter] = useState<string>("active");
-  const [range, setRange] = useState<{ from?: string; to?: string }>({});
+  const [range, setRange] = useState<DateRangeValue>({});
+  const narrow = useIsNarrow();
+  const activeFilterCount = [scopeFilter !== "active", ownerFilter, resultFilter, range.from || range.to].filter(Boolean).length;
+  // A screen folds its facets into `NarrowFilters` below 40rem, as the registers do.
+  const facets = (
+    <>
+      <FilterSelector
+        label="Scope"
+        isLabelHidden
+        options={[{ value: "active", label: "Active controls" }, { value: "all", label: "All controls" }]}
+        value={scopeFilter}
+        defaultValue="active"
+        onChange={(value) => setScopeFilter(value ?? "active")}
+      />
+      <Selector
+        label="Owner"
+        isLabelHidden
+        placeholder="Owner"
+        hasClear
+        options={[{ value: "priya", label: "Priya Shah" }, { value: "daniel", label: "Daniel Okafor" }]}
+        value={ownerFilter}
+        onChange={setOwnerFilter}
+      />
+      <Selector
+        label="Result"
+        isLabelHidden
+        placeholder="Result"
+        hasClear
+        options={[{ value: "passed", label: "Passed" }, { value: "failed", label: "Failed" }]}
+        value={resultFilter}
+        onChange={setResultFilter}
+      />
+      <DateRangeFilter label="Found" from={range.from} to={range.to} onChange={setRange} />
+    </>
+  );
+
   return (
     <>
       <Group id="gallery-page-header" title="Page header">
@@ -155,7 +191,7 @@ export function PageLayoutGroups() {
             />
           </FilterBar>
         </WideSpecimen>
-        <WideSpecimen id="toolbar-filters" label="Search, facet filters (one set), count and sort">
+        <WideSpecimen id="toolbar-filters" label="Search, facet filters (one set), a date range, count and sort">
           <FilterBar
             label="Filter controls"
             count={<Text type="supporting" color="secondary" hasTabularNumbers>1 of 4 controls</Text>}
@@ -171,33 +207,7 @@ export function PageLayoutGroups() {
               value={search}
               onChange={setSearch}
             />
-            <FilterSelector
-              label="Scope"
-              isLabelHidden
-              options={[{ value: "active", label: "Active controls" }, { value: "all", label: "All controls" }]}
-              value={scopeFilter}
-              defaultValue="active"
-              onChange={(value) => setScopeFilter(value ?? "active")}
-            />
-            <Selector
-              label="Owner"
-              isLabelHidden
-              placeholder="Owner"
-              hasClear
-              options={[{ value: "priya", label: "Priya Shah" }, { value: "daniel", label: "Daniel Okafor" }]}
-              value={ownerFilter}
-              onChange={setOwnerFilter}
-            />
-            <Selector
-              label="Result"
-              isLabelHidden
-              placeholder="Result"
-              hasClear
-              options={[{ value: "passed", label: "Passed" }, { value: "failed", label: "Failed" }]}
-              value={resultFilter}
-              onChange={setResultFilter}
-            />
-            <DateRangeFilter label="Found" from={range.from} to={range.to} onChange={setRange} />
+            {narrow ? <NarrowFilters activeCount={activeFilterCount}>{facets}</NarrowFilters> : facets}
           </FilterBar>
         </WideSpecimen>
       </Group>

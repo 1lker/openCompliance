@@ -237,6 +237,89 @@
 }
 
 /*
+ * The date-range filter (`DateRangeFilter`): the row's control shape around two ghost buttons, the one that opens the
+ * ranges and, once a range is set, the one that clears it. Unset it reads as an unapplied facet (secondary ink, a
+ * chevron); set, as an applied one (muted fill, primary ink, `Found | Last 30 days`). The edge is drawn inside the
+ * box, so the chip is as tall as the buttons in it at either pointer.
+ */
+.oc-filter-date-chip {
+  display: inline-flex;
+  align-items: center;
+  max-inline-size: 100%;
+  border-radius: var(--radius-element);
+  box-shadow: inset 0 0 0 1px var(--oc-filter-edge, var(--oc-gray-a7));
+  color: var(--color-text-secondary);
+  transition: background-color var(--duration-fast) var(--ease-standard), color var(--duration-fast) var(--ease-standard);
+}
+
+.oc-filter-date-chip[data-active="true"] {
+  background-color: var(--color-background-muted);
+  color: var(--color-text-primary);
+}
+
+.oc-filter-date-chip .oc-filter-date-trigger,
+.oc-filter-date-chip .oc-filter-date-clear {
+  color: inherit;
+  font-weight: var(--font-weight-regular, 400);
+  border-radius: var(--radius-element);
+}
+
+.oc-filter-date-chip .oc-filter-date-trigger {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+
+.oc-filter-date-facet {
+  color: var(--color-text-secondary);
+  padding-inline-end: var(--spacing-2);
+  margin-inline-end: var(--spacing-2);
+  border-inline-end: 1px solid var(--color-border-emphasized);
+}
+
+.oc-filter-date-chip[data-active="true"] .oc-filter-date-value {
+  font-weight: var(--font-weight-medium);
+}
+
+/* In the "Filters" popover the range names itself above a full-width button, as the selectors there do. */
+.oc-filter-date[data-in-form="true"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+
+.oc-filter-date[data-in-form="true"] .oc-filter-date-chip {
+  display: flex;
+}
+
+.oc-filter-date[data-in-form="true"] .oc-filter-date-trigger {
+  justify-content: flex-start;
+}
+
+.oc-filter-date-label {
+  font-weight: var(--font-weight-medium);
+}
+
+.oc-filter-date-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-2);
+}
+
+.oc-filter-date-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-1);
+}
+
+/* Applied filters under a narrow register's search (`NarrowFilters`): removable tokens that wrap, never a column. */
+.oc-filter-applied {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+
+/*
  * The folded button that names its one filter gives way before it pushes anything off its line: it is never wider
  * than its place in the row, and its text is cut with an ellipsis (the chevron stays).
  */
@@ -1496,6 +1579,22 @@ button.oc-list-row-trigger {
     inline-size: 100%;
   }
 
+  /* The "Filters" button keeps its place beside the search; the applied filters take the line after the row's last
+   * control. Their wrapper takes no box, so both are items of the row. */
+  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(> .oc-filter-applied) {
+    display: contents;
+  }
+
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-applied {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-applied > * {
+    inline-size: auto;
+    max-inline-size: 100%;
+  }
+
   .oc-filter-popover {
     min-inline-size: min(calc(100vw - var(--spacing-8)), calc(var(--spacing-12) * 5));
   }
@@ -1587,185 +1686,4 @@ button.oc-list-row-trigger {
 .oc-catalogue-card-action {
   position: relative;
   z-index: 1;
-}
-
-/* ---- PROTOTYPE: filter bar directions (not for merge) ---- */
-.oc-filter-date-chip {
-  display: inline-flex;
-  align-items: center;
-  block-size: var(--spacing-8);
-  border: 1px solid var(--oc-filter-edge, var(--oc-gray-a7));
-  border-radius: var(--radius-element);
-  color: var(--color-text-secondary);
-  max-inline-size: 100%;
-}
-.oc-filter-date-chip:hover {
-  background-color: var(--color-overlay-hover);
-}
-.oc-filter-date-chip[data-active="true"] {
-  background-color: var(--color-background-muted);
-  color: var(--color-text-primary);
-}
-.oc-filter-date-trigger,
-.oc-filter-date-clear {
-  all: unset;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  block-size: 100%;
-  cursor: pointer;
-  font: inherit;
-  white-space: nowrap;
-  border-radius: var(--radius-element);
-}
-.oc-filter-date-trigger {
-  padding-inline: var(--spacing-3) var(--spacing-2);
-  min-inline-size: 0;
-  flex: 1 1 auto;
-}
-.oc-filter-date-clear {
-  padding-inline: var(--spacing-1) var(--spacing-2);
-}
-.oc-filter-date-trigger:focus-visible,
-.oc-filter-date-clear:focus-visible {
-  outline: 2px solid var(--color-border-focus, currentColor);
-  outline-offset: 1px;
-}
-.oc-filter-date-facet {
-  color: var(--color-text-secondary);
-  padding-inline-end: var(--spacing-2);
-  border-inline-end: 1px solid var(--color-border-emphasized);
-}
-.oc-filter-date-chip[data-active="true"] .oc-filter-date-value {
-  font-weight: var(--font-weight-medium);
-}
-.oc-filter-date-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-2);
-}
-.oc-filter-date-presets {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spacing-1);
-}
-.oc-filter-date[data-in-form="true"] {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-1);
-}
-.oc-filter-date[data-in-form="true"] .oc-filter-date-chip {
-  display: flex;
-  block-size: var(--spacing-10);
-}
-.oc-filter-date-label {
-  font-size: var(--font-size-sm, 0.875rem);
-  font-weight: var(--font-weight-medium);
-}
-.oc-filter-applied {
-  flex: 1 0 100%;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-2);
-}
-.oc-filter-bar[data-fold-all="true"] {
-  flex-wrap: wrap;
-  align-items: center;
-}
-.oc-filter-bar-rows {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: stretch;
-  gap: var(--spacing-2);
-}
-.oc-filter-row-one {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-2);
-}
-.oc-filter-row-one > [data-oc-filter-slot="leading"]:has(input) {
-  flex: 0 1 22rem;
-}
-.oc-filter-row-one > [data-oc-filter-slot="leading"]:has(input) > * {
-  inline-size: 100%;
-}
-.oc-filter-row-one > .oc-filter-bar-end {
-  display: flex;
-  align-items: center;
-  gap: var(--spacing-2);
-  white-space: nowrap;
-  margin-inline-start: auto;
-}
-.oc-filter-row-two {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--spacing-1);
-}
-.oc-filter-bar-tokens {
-  flex-wrap: nowrap;
-  align-items: center;
-}
-.oc-filter-token-field {
-  flex: 1 1 auto;
-  min-inline-size: 0;
-  max-inline-size: 44rem;
-}
-@media (width < 40rem) {
-  .oc-filter-row-one > [data-oc-filter-slot="leading"]:has(input) {
-    flex: 1 1 auto;
-  }
-  .oc-filter-row-two {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    scrollbar-width: none;
-    margin-inline: calc(-1 * var(--spacing-4));
-    padding-inline: var(--spacing-4);
-  }
-  .oc-filter-row-two > .oc-filter-bar-item {
-    flex: none;
-  }
-  .oc-filter-row-two > .oc-filter-bar-item > * {
-    inline-size: auto;
-    width: auto;
-  }
-  .oc-filter-row-two .oc-filter-ghost-control button span {
-    white-space: nowrap;
-  }
-  .oc-filter-bar-tokens {
-    flex-direction: row;
-  }
-}
-
-@media (width < 40rem) {
-  /* b: the search gives the Filters button and the sort room on its line; chips flow, they do not stack. */
-  .oc-filter-bar[data-fold-all="true"][data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) {
-    flex: 1 1 6rem;
-  }
-  .oc-filter-applied > * {
-    inline-size: auto;
-    flex: none;
-    max-inline-size: 100%;
-  }
-  /* c: the strip fades at its end, to show there is more. */
-  .oc-filter-row-two {
-    mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
-    padding-inline-end: 2.5rem;
-  }
-  /* d: the field takes its own line; count and sort follow. */
-  .oc-filter-bar-tokens {
-    flex-wrap: wrap;
-  }
-  .oc-filter-bar-tokens > .oc-filter-token-field {
-    flex: 1 1 100%;
-    max-inline-size: none;
-  }
-}
-
-@media (width < 40rem) {
-  .oc-filter-date-panel {
-    zoom: 0.84;
-  }
 }

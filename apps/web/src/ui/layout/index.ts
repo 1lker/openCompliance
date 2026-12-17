@@ -6,6 +6,7 @@ export { ViewTabs, type ViewTab, type ViewTabsProps } from "./ViewTabs";
 export { CountLinks, type CountLinkItem } from "./CountLinks";
 export { DetailPane, PaneHeader, PaneProperties, type DetailPaneProps, type PaneHeaderProps } from "./DetailPane";
 export { Facts, splitFacts, type FactItem, type FactsProps } from "./Facts";
+export { DateRangeFilter, type DateRangeFilterProps, type DateRangeValue } from "./DateRangeFilter";
 export { FilterBar, FilterSelector, NarrowFilters, type FilterBarProps, type FilterSelectorProps } from "./FilterBar";
 export { CatalogueCard, type CatalogueCardProps } from "./CatalogueCard";
 export { BreakdownTile, ProgressFigure, SecretCard, StatTile, Tile, TileGrid, WideTile } from "./Grids";

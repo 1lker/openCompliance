@@ -3,7 +3,6 @@ import { formatInlineCount, translate } from "../i18n/securityOperations";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
-import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -111,13 +110,6 @@ import { VulnerabilityPeek } from "./VulnerabilityPeek";
 import { VulnerabilityPolicyDrawer } from "./VulnerabilityPolicyDrawer";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 import { TextLink } from "../ui/layout/TextLink";
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-// @ts-expect-error prototype: unused while the date range chip stands in
-function dateInputValue(value: string | undefined): DateInputProps["value"] {
-  return value && ISO_DATE.test(value) ? (value as DateInputProps["value"]) : undefined;
-}
 
 function statusOptions() {
   return VULNERABILITY_STATUSES.map((value) => ({ value, label: statusLabels[value] }));
@@ -369,8 +361,8 @@ export default function VulnerabilitiesView({
     route.filters.severity,
     route.filters.source,
     route.filters.timeliness,
-    route.filters.foundFrom,
-    route.filters.foundTo,
+    // A first and a last day are one filter, the date range.
+    route.filters.foundFrom || route.filters.foundTo,
   ].filter(Boolean).length;
   const fromSearch = useMemo(() => serializeRegisterFrom(route), [route]);
   const ownerSave = useVulnerabilityOwnerSave(access);
@@ -524,7 +516,7 @@ export default function VulnerabilitiesView({
 
   const foundDateFields = (
     <DateRangeFilter
-      label="Found"
+      label={t("vulnerabilities.found")}
       from={route.filters.foundFrom}
       to={route.filters.foundTo}
       onChange={(range) => updateFilters({ foundFrom: range.from, foundTo: range.to })}

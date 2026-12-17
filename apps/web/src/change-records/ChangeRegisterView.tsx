@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/securityOperations";
 import { formatCount } from "../ui/format";
 import { Button } from "@astryxdesign/core/Button";
-import type { DateInputProps } from "@astryxdesign/core/DateInput";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { Selector } from "@astryxdesign/core/Selector";
@@ -81,13 +80,6 @@ import type {
 } from "./types";
 import { ActionLink } from "../ui/layout/ActionLink";
 import { PageUnavailable } from "../routes/ViewUnavailable";
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-// @ts-expect-error prototype: unused while the date range chip stands in
-function dateValue(value: string): DateInputProps["value"] {
-  return ISO_DATE.test(value) ? (value as DateInputProps["value"]) : undefined;
-}
 
 /**
  * Non-code change register (`/changes`).
@@ -363,8 +355,8 @@ export default function ChangeRegisterView({
   const sourceOptions = CHANGE_SOURCES.map((source) => ({ value: source, label: t(CHANGE_SOURCE_LABEL_KEYS[source]) }));
 
   const activeSecondaryFilterCount = [
-    route.from,
-    route.to,
+    // A first and a last day are one filter, the date range.
+    route.from || route.to,
     route.state,
     route.type,
     route.category,
@@ -427,11 +419,10 @@ export default function ChangeRegisterView({
     </>
   );
 
-  // In the toolbar row the labels stand as placeholders; where the fields have a row of their own (narrow screens, and
-  // the "Filters" popover, which FilterBar handles) they carry their visible labels.
-  const periodFilters = (_inToolbarRow: boolean) => (
+  // The period is one filter: a first and a last day chosen together.
+  const periodFilter = (
     <DateRangeFilter
-      label="Period"
+      label={t("changes.period")}
       from={route.from || undefined}
       to={route.to || undefined}
       onChange={(range) => updateFilters({ from: range.from ?? "", to: range.to ?? "" })}
@@ -602,7 +593,7 @@ export default function ChangeRegisterView({
       >
         {searchInput}
         <NarrowFilters activeCount={activeSecondaryFilterCount}>
-{periodFilters(false)}
+{periodFilter}
             {facetSelectors}
 </NarrowFilters>
       </FilterBar>
@@ -610,7 +601,7 @@ export default function ChangeRegisterView({
       <FilterBar label={t("changes.filterChanges")} count={countText} endContent={toolbarEndContent}>
         {searchInput}
         {facetSelectors}
-        {periodFilters(true)}
+        {periodFilter}
       </FilterBar>
     )
   ) : undefined;

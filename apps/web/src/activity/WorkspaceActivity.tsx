@@ -1,5 +1,4 @@
 import { Trans, useTranslation } from "react-i18next";
-import { type DateInputProps } from "@astryxdesign/core/DateInput";
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
@@ -57,7 +56,6 @@ import {
   DEFAULT_ACTIVITY_FILTERS,
   hasActiveActivityFilters,
   isActivityRecordType,
-  isActivityUtcDate,
   parseActivitySearch,
   recordTypeSupportsRecordPicker,
   type ActivityFilters,
@@ -74,16 +72,6 @@ type NavigateOptions = {
   back?: boolean;
   unwindPeek?: boolean;
 };
-
-// @ts-expect-error prototype: unused while the date range chip stands in
-function toDateFieldValue(iso: string | null): DateInputProps["value"] {
-  return iso && isActivityUtcDate(iso) ? (iso as DateInputProps["value"]) : undefined;
-}
-
-// @ts-expect-error prototype: unused while the date range chip stands in
-function fromDateFieldValue(value: DateInputProps["value"]): string | null {
-  return typeof value === "string" && isActivityUtcDate(value) ? value : null;
-}
 
 type DayGroup = {
   isoDay: string;
@@ -428,7 +416,7 @@ export default function WorkspaceActivity({
 
   const dateRangeControls = (
     <DateRangeFilter
-      label="Date"
+      label={t("activityDate")}
       from={parsed.from ?? undefined}
       to={parsed.to ?? undefined}
       onChange={(range) => updateFilters({ from: range.from ?? null, to: range.to ?? null, peekId: null })}

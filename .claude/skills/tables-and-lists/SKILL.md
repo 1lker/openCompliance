@@ -60,6 +60,9 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
   solid hairline, never a dashed edge or a plus): unapplied `Field ⌄` in secondary ink, applied tinted
   `Field | value ×`, default-valued primary ink with a chevron; `SegmentedControl` for a mode, count, then
   `SortMenu` last. Pages pass no `variant`. Below 40rem facets fold into `NarrowFilters`.
+- A first and a last day are one `DateRangeFilter` chip (quick ranges above a range calendar), never two date
+  fields. An applied filter is never hidden: in a full row the unapplied facets fold into `Filters` first, and
+  `NarrowFilters` lists two or more applied filters as removable tokens under the search.
 - Paging: `Pager` via `RegisterTable pagination` (`26–50`, `1–25 of 143`, en dash; outlined `Previous page` /
   `Next page`), never a guessed total. Cursor lists: `RecordPages` / `CursorPagination` (`Page 3`). "Load more" only on
   newest-first logs. Never Astryx `Pagination` (lint).

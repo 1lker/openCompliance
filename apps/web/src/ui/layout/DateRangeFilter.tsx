@@ -3,68 +3,100 @@ import { Calendar, type DateRange } from "@astryxdesign/core/Calendar";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Popover } from "@astryxdesign/core/Popover";
 import { useState } from "react";
-
-/* PROTOTYPE (filter bar directions): one date-range chip with presets in place of two stacked date fields. */
+import { translate } from "../../i18n/controlsFrameworks";
+import { formatDate } from "../format";
+import "./page.css";
 
 type IsoDate = DateRange["start"];
 
-function iso(date: Date): IsoDate {
-  return date.toISOString().slice(0, 10) as IsoDate;
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+function isoDay(date: Date): string {
+  return date.toISOString().slice(0, 10);
 }
 
-function daysBack(days: number): () => { from: string; to: string } {
-  return () => {
-    const end = new Date();
-    const start = new Date(end);
-    start.setUTCDate(start.getUTCDate() - (days - 1));
-    return { from: iso(start), to: iso(end) };
-  };
+/** A range that ends on the current UTC day and holds `days` days, both ends counted. */
+function lastDays(days: number): DateRangeValue {
+  const end = new Date();
+  const start = new Date(end);
+  start.setUTCDate(start.getUTCDate() - (days - 1));
+  return { from: isoDay(start), to: isoDay(end) };
 }
 
-const PRESETS: readonly { label: string; range: () => { from: string; to: string } }[] = [
-  { label: "Last 7 days", range: daysBack(7) },
-  { label: "Last 30 days", range: daysBack(30) },
-  { label: "Last 90 days", range: daysBack(90) },
-  { label: "This year", range: () => ({ from: `${new Date().getUTCFullYear()}-01-01`, to: iso(new Date()) }) },
+/** The quick ranges, in UTC days as the server compares them; each is read when it is used, never kept past midnight. */
+const PRESETS: readonly { key: "dateRangeLast7" | "dateRangeLast30" | "dateRangeLast90" | "dateRangeThisYear"; range: () => DateRangeValue }[] = [
+  { key: "dateRangeLast7", range: () => lastDays(7) },
+  { key: "dateRangeLast30", range: () => lastDays(30) },
+  { key: "dateRangeLast90", range: () => lastDays(90) },
+  { key: "dateRangeThisYear", range: () => ({ from: `${new Date().getUTCFullYear()}-01-01`, to: isoDay(new Date()) }) },
 ];
 
+export type DateRangeValue = { from?: string; to?: string };
+
 export type DateRangeFilterProps = {
-  /** The date the range narrows, as the chip names it: "Found", "Changed". */
+  /** The date the range narrows, as the chip names it: "Found", "Period". */
   label: string;
+  /** First day of the range, `YYYY-MM-DD`. */
   from?: string;
+  /** Last day of the range, `YYYY-MM-DD`. */
   to?: string;
-  onChange: (range: { from?: string; to?: string }) => void;
+  /** Called with both days, or with neither when the range is cleared. */
+  onChange: (range: DateRangeValue) => void;
+  /** False inside the "Filters" popover, where the field names itself above its button as the selectors do. */
   isLabelHidden?: boolean;
-  controlClassName?: string;
-  width?: string;
 };
 
-function day(value: string, withYear: boolean): string {
-  return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: withYear ? "numeric" : undefined, timeZone: "UTC" });
+function validDay(value: string | undefined): string | undefined {
+  return value !== undefined && ISO_DAY.test(value) ? value : undefined;
 }
 
-export function dateRangeText(from?: string, to?: string): string {
-  if (from && to) {
-    const preset = PRESETS.find((item) => { const range = item.range(); return range.from === from && range.to === to; });
-    if (preset) return preset.label;
-    return `${day(from, from.slice(0, 4) !== to.slice(0, 4))} – ${day(to, true)}`;
+/**
+ * What a chosen range reads as: the quick range it equals today ("Last 30 days"), else its two days
+ * ("18 Nov 2026 – 17 Dec 2026"), else the one day an address set ("From 18 Nov 2026"). Empty with no range.
+ */
+export function dateRangeText(from: string | undefined, to: string | undefined): string {
+  const first = validDay(from);
+  const last = validDay(to);
+  if (first && last) {
+    const preset = PRESETS.find((item) => {
+      const range = item.range();
+      return range.from === first && range.to === last;
+    });
+    if (preset) return translate(preset.key);
+    return translate("dateRangeBetween", { from: formatDate(first), to: formatDate(last) });
   }
-  if (from) return `From ${day(from, true)}`;
-  if (to) return `Until ${day(to, true)}`;
+  if (first) return translate("dateRangeFrom", { date: formatDate(first) });
+  if (last) return translate("dateRangeUntil", { date: formatDate(last) });
   return "";
 }
 
+/**
+ * One date-range filter for a register's toolbar (tables spec, "Filters"): a button in the row's one control shape,
+ * `Found ⌄` until a range is chosen, then tinted `Found | Last 30 days` with a clear button, as a facet chip reads. It
+ * opens the quick ranges above a one-month calendar: under the button at a fine pointer, as a sheet on a phone. It
+ * stands where two date fields (a first and a last day) stood, which took two controls for one fact.
+ *
+ * Days are UTC days, as the register's API compares them; the panel's name says so. An address that sets one day only
+ * still reads ("From 18 Nov 2026") and can be cleared; the calendar itself always sets both days.
+ */
 export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = true }: DateRangeFilterProps) {
   const [open, setOpen] = useState(false);
-  const active = Boolean(from || to);
-  const text = dateRangeText(from, to);
-  const value: DateRange | null = from && to ? { start: from as IsoDate, end: to as IsoDate } : null;
+  const first = validDay(from);
+  const last = validDay(to);
+  const active = Boolean(first || last);
+  const text = dateRangeText(first, last);
+  const value: DateRange | null = first && last ? { start: first as IsoDate, end: last as IsoDate } : null;
+  const fieldLabel = translate("dateRangeUtc", { facet: label });
+  const choose = (range: DateRangeValue) => {
+    onChange(range);
+    setOpen(false);
+  };
   return (
     <div className="oc-filter-date" data-in-form={isLabelHidden ? undefined : "true"}>
-      {!isLabelHidden && <span className="oc-filter-date-label">{label}</span>}
+      {!isLabelHidden && <span className="oc-filter-date-label" aria-hidden="true">{fieldLabel}</span>}
       <div className="oc-filter-date-chip" data-active={active ? "true" : undefined}>
         <Popover
-          label={label}
+          label={fieldLabel}
           isOpen={open}
           onOpenChange={setOpen}
           placement="below"
@@ -73,18 +105,18 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
           presentation="adaptive"
           content={(
             <div className="oc-filter-date-panel">
-              <div className="oc-filter-date-presets" role="group" aria-label="Quick ranges">
+              <div className="oc-filter-date-presets" role="group" aria-label={translate("dateRangeQuick")}>
                 {PRESETS.map((preset) => {
                   const range = preset.range();
-                  const chosen = range.from === from && range.to === to;
+                  const chosen = range.from === first && range.to === last;
                   return (
                     <Button
-                      key={preset.label}
-                      label={preset.label}
+                      key={preset.key}
+                      label={translate(preset.key)}
                       size="sm"
                       variant={chosen ? "secondary" : "ghost"}
                       aria-pressed={chosen}
-                      onClick={() => { onChange(range); setOpen(false); }}
+                      onClick={() => choose(range)}
                     />
                   );
                 })}
@@ -93,22 +125,31 @@ export function DateRangeFilter({ label, from, to, onChange, isLabelHidden = tru
                 mode="range"
                 numberOfMonths={1}
                 value={value}
-                onChange={(range) => onChange({ from: range.start, to: range.end })}
+                onChange={(range) => choose({ from: range.start, to: range.end })}
               />
             </div>
           )}
         >
-          <button type="button" className="oc-filter-date-trigger" aria-label={active ? `${label}: ${text}` : label}>
-            <Icon icon="calendar" size="sm" />
+          <Button
+            label={active ? translate("namedFilter", { facet: fieldLabel, value: text }) : fieldLabel}
+            variant="ghost"
+            className="oc-filter-date-trigger"
+            icon={<Icon icon="calendar" size="sm" />}
+            endContent={active ? undefined : <Icon icon="chevronDown" size="sm" />}
+          >
             {active && isLabelHidden ? <span className="oc-filter-date-facet">{label}</span> : null}
-            <span className="oc-filter-date-value">{active ? text : (isLabelHidden ? label : "Any time")}</span>
-            {!active && <Icon icon="chevronDown" size="sm" />}
-          </button>
+            <span className="oc-filter-date-value">{active ? text : (isLabelHidden ? label : translate("dateRangeAny"))}</span>
+          </Button>
         </Popover>
         {active && (
-          <button type="button" className="oc-filter-date-clear" aria-label={`Clear ${label}`} onClick={() => onChange({})}>
-            <Icon icon="close" size="sm" />
-          </button>
+          <Button
+            label={translate("dateRangeClear", { facet: label })}
+            variant="ghost"
+            className="oc-filter-date-clear"
+            icon={<Icon icon="close" size="sm" />}
+            isIconOnly
+            onClick={() => onChange({})}
+          />
         )}
       </div>
     </div>
