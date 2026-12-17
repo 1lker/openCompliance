@@ -229,7 +229,8 @@ dialog.oc-command-menu {
 .oc-inset-trail {
   display: flex;
   align-items: center;
-  gap: 6px;
+  /* 6 px with the first crumb's own start padding. */
+  gap: var(--spacing-0-5);
   flex: 0 1 auto;
   min-inline-size: 0;
   margin-inline-start: -2px;
@@ -254,27 +255,24 @@ dialog.oc-command-menu {
   min-inline-size: 0;
 }
 
+/*
+ * A crumb clips its own long label at its padding edge, so its padding leaves the link's focus ring its room. The gaps
+ * take that padding into account: 6 px on each side of every "›".
+ */
 .oc-inset-trail > .oc-breadcrumbs > ol {
   flex-wrap: nowrap;
-  /* 6 px between crumbs, plus the end padding a crumb takes back with its margin (below). */
-  column-gap: calc(6px + var(--spacing-1));
+  column-gap: var(--spacing-0-5);
   min-inline-size: 0;
 }
 
-/*
- * A crumb clips its own long label. It clips at its padding edge, so the padding (taken back by the margin) leaves
- * the link's focus ring its room.
- */
 .oc-inset-trail > .oc-breadcrumbs > ol > li {
   flex: 0 1 auto;
-  column-gap: 6px;
+  column-gap: var(--spacing-0-5);
   overflow: hidden;
   padding: var(--spacing-1);
-  margin: calc(-1 * var(--spacing-1));
 }
 
 .oc-inset-trail > .oc-breadcrumbs > ol > li + li {
-  margin-inline-start: 0;
   padding-inline-start: 0;
 }
 
