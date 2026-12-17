@@ -172,7 +172,15 @@
     "forExampleIT1042": "Por exemplo, IT-1042",
     "withdrawQuestion": "Retirar a confirmação?",
     "withdrawItem": "A confirmação para {{name}} permanece no registro, mas não conta mais. O item está aberto novamente.",
-    "withdrawRemoval": "A confirmação para {{name}} permanece no registro, mas não conta mais. A remoção está aberta novamente."
+    "withdrawRemoval": "A confirmação para {{name}} permanece no registro, mas não conta mais. A remoção está aberta novamente.",
+    "auditSample": "Amostra de auditoria",
+    "chooseASmallerFile": "Escolha um arquivo dentro do limite de tamanho ou remova o arquivo.",
+    "proof": "Comprovante",
+    "proofHint": "Captura de tela ou exportação do console de administração do sistema, de até {{size}}. O arquivo é armazenado como documento de evidência confidencial.",
+    "proofOptional": "Comprovante (opcional)",
+    "proofRefused": "O arquivo não foi aceito. Escolha um PDF, uma imagem ou um arquivo de texto ou CSV dentro do limite de tamanho.",
+    "proofTitle": "Comprovante de desligamento: {{person}}, {{item}}",
+    "proofTooLarge": "O arquivo excede {{size}}."
   },
   "managerDialog": {
     "managerUpdated": "Gerente atualizado.",

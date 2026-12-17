@@ -27,5 +27,12 @@
     "soc2_type1": "SOC 2 Type I",
     "soc2_type2": "SOC 2 Type II",
     "pci_dss": "PCI DSS"
-  }
+  },
+  "breaches": "Avisos públicos de brechas de datos",
+  "breachesNone": "No consta ninguna brecha para este dominio.",
+  "breachesUnread": "No se consultó el catálogo de brechas de datos.",
+  "breachAccounts_one": "{{number}} cuenta",
+  "breachAccounts_other": "{{number}} cuentas",
+  "breachAccounts_many": "{{number}} cuentas",
+  "breachUnverified": "sin verificar por la fuente"
 }

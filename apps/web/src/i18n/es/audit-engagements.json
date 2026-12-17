@@ -1681,5 +1681,13 @@
   "file": "Archivo",
   "panelSections": {
     "rule": "Regla"
-  }
+  },
+  "policyAcknowledgements": "Acuses de recibo de políticas",
+  "checkExceptions": "Excepciones de comprobaciones",
+  "remediationTasks": "Tareas de corrección",
+  "administratorAccounts": "Cuentas de administrador",
+  "acknowledgementRosterOfLabel": "Lista de acuses de recibo de {{label}}",
+  "administratorAccountsInLabel": "Cuentas de administrador en {{label}}",
+  "requestNumber": "Solicitud R-{{number}}",
+  "opensOffboardingRecord": "abre el registro de baja"
 }

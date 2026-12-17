@@ -1326,7 +1326,8 @@
       "policy_acknowledgement_renewal": "Renouvellement de la confirmation de lecture",
       "training": "Formation",
       "mention": "Mention",
-      "ad_hoc_task": "Tâche"
+      "ad_hoc_task": "Tâche",
+      "offboarding_overdue": "Départ en retard"
     },
     "scope": {
       "mine": "Mon travail",

@@ -625,7 +625,8 @@
     "hour_many": "{{value}} heures",
     "within_many": "D’ici {{value}} jours",
     "shown_many": "{{value}} messages affichés · plus récents d’abord",
-    "messages_many": "{{value}} messages · plus récents d’abord"
+    "messages_many": "{{value}} messages · plus récents d’abord",
+    "offboardingOverdue": "Départ en retard"
   },
   "inbox": {
     "new": "Nouveau",
@@ -1671,7 +1672,8 @@
     "policy_approval_requested": "Votre approbation est demandée pour la politique {{title}}",
     "approval_decided": "Une décision a été enregistrée sur {{title}}",
     "policy_acknowledgement_reminder": "Veuillez confirmer la lecture de {{title}}",
-    "work_digest": "Votre récapitulatif de travail : {{title}}"
+    "work_digest": "Votre récapitulatif de travail : {{title}}",
+    "offboarding_overdue": "La procédure de départ de {{title}} est en retard"
   },
   "mention": {
     "control": "{{author}} vous a mentionné dans un commentaire sur la mesure {{title}}.",

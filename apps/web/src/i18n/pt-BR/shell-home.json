@@ -625,7 +625,8 @@
     "weeklyDay": "Dia do resumo semanal",
     "weeklyHelp": "Dia em que os membros que escolheram o resumo semanal o recebem.",
     "dueDays": "Prazos próximos (dias)",
-    "dueHelp": "Os resumos incluem tarefas com prazo dentro desse período. Deixe em branco para incluir apenas tarefas em atraso."
+    "dueHelp": "Os resumos incluem tarefas com prazo dentro desse período. Deixe em branco para incluir apenas tarefas em atraso.",
+    "offboardingOverdue": "Desligamento atrasado"
   },
   "inbox": {
     "new": "Novas",
@@ -1671,7 +1672,8 @@
     "policy_approval_requested": "Solicitaram sua aprovação para a política {{title}}",
     "approval_decided": "Uma decisão foi registrada em {{title}}",
     "policy_acknowledgement_reminder": "Confirme ciência de {{title}}",
-    "work_digest": "Resumo do seu trabalho: {{title}}"
+    "work_digest": "Resumo do seu trabalho: {{title}}",
+    "offboarding_overdue": "O desligamento de {{title}} está atrasado"
   },
   "mention": {
     "control": "{{author}} mencionou você em um comentário sobre o controle {{title}}.",

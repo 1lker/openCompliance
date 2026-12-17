@@ -1627,5 +1627,13 @@
   "file": "Bestand",
   "panelSections": {
     "rule": "Regel"
-  }
+  },
+  "policyAcknowledgements": "Bevestigingen van kennisname van beleid",
+  "checkExceptions": "Uitzonderingen op controles",
+  "remediationTasks": "Hersteltaken",
+  "administratorAccounts": "Beheerdersaccounts",
+  "acknowledgementRosterOfLabel": "Lijst met bevestigingen voor {{label}}",
+  "administratorAccountsInLabel": "Beheerdersaccounts in {{label}}",
+  "requestNumber": "Verzoek R-{{number}}",
+  "opensOffboardingRecord": "opent het dossier van de uitdiensttreding"
 }

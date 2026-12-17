@@ -168,7 +168,15 @@
     "forExampleIT1042": "Bijvoorbeeld IT-1042",
     "withdrawQuestion": "Bevestiging intrekken?",
     "withdrawItem": "De bevestiging voor {{name}} blijft geregistreerd maar telt niet meer mee. Het punt staat weer open.",
-    "withdrawRemoval": "De bevestiging voor {{name}} blijft geregistreerd maar telt niet meer mee. De verwijdering staat weer open."
+    "withdrawRemoval": "De bevestiging voor {{name}} blijft geregistreerd maar telt niet meer mee. De verwijdering staat weer open.",
+    "auditSample": "Auditsteekproef",
+    "chooseASmallerFile": "Kies een bestand binnen de groottelimiet of verwijder het bestand.",
+    "proof": "Bewijs",
+    "proofHint": "Een schermafbeelding of export uit de beheerconsole van het systeem, maximaal {{size}}. Het bestand wordt opgeslagen als vertrouwelijk bewijsdocument.",
+    "proofOptional": "Bewijs (optioneel)",
+    "proofRefused": "Het bestand is geweigerd. Kies een pdf-, afbeeldings-, tekst- of CSV-bestand binnen de groottelimiet.",
+    "proofTitle": "Bewijs van uitdiensttreding: {{person}}, {{item}}",
+    "proofTooLarge": "Het bestand is groter dan {{size}}."
   },
   "managerDialog": {
     "managerUpdated": "Leidinggevende bijgewerkt.",

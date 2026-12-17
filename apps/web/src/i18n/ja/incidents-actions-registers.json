@@ -1865,7 +1865,7 @@
   "activityReads": "読み取りイベント",
   "activityChanges": "変更",
   "activityViewed": "閲覧",
-  "searchActivity": "アクティビティを検索",
+  "searchActivity": "ログを検索",
   "filterActivity": "アクティビティを絞り込む",
   "activityWhoWhen": "実行者と日時",
   "activityWorkspace": "ワークスペース",

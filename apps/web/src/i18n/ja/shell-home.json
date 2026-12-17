@@ -609,7 +609,8 @@
     "weeklyDay": "週次配信の曜日",
     "weeklyHelp": "週次ダイジェストを選んだメンバーへの配信日です。",
     "dueDays": "期限間近とする日数",
-    "dueHelp": "指定日数以内に期限を迎える作業を掲載します。空欄の場合は期限超過分のみ掲載します。"
+    "dueHelp": "指定日数以内に期限を迎える作業を掲載します。空欄の場合は期限超過分のみ掲載します。",
+    "offboardingOverdue": "退職手続きの期限超過"
   },
   "inbox": {
     "new": "新着",
@@ -1637,7 +1638,8 @@
     "policy_approval_requested": "方針「{{title}}」の承認を求められています",
     "approval_decided": "{{title}}の判断が記録されました",
     "policy_acknowledgement_reminder": "{{title}}を確認してください",
-    "work_digest": "作業ダイジェスト：{{title}}"
+    "work_digest": "作業ダイジェスト：{{title}}",
+    "offboarding_overdue": "{{title}}の退職手続きが期限を過ぎています"
   },
   "mention": {
     "control": "{{author}}さんが管理策「{{title}}」のコメントであなたに言及しました。",

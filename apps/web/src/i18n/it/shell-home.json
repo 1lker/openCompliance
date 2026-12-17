@@ -625,7 +625,8 @@
     "weeklyDay": "Giorno del riepilogo settimanale",
     "weeklyHelp": "Giorno in cui i membri che hanno scelto il riepilogo settimanale lo ricevono.",
     "dueDays": "In scadenza (giorni)",
-    "dueHelp": "I riepiloghi includono il lavoro in scadenza entro questo numero di giorni. Lasciare vuoto per includere solo il lavoro scaduto."
+    "dueHelp": "I riepiloghi includono il lavoro in scadenza entro questo numero di giorni. Lasciare vuoto per includere solo il lavoro scaduto.",
+    "offboardingOverdue": "Uscita in ritardo"
   },
   "inbox": {
     "new": "Nuove",
@@ -1671,7 +1672,8 @@
     "policy_approval_requested": "Approvazione richiesta per la politica {{title}}",
     "approval_decided": "Decisione registrata su {{title}}",
     "policy_acknowledgement_reminder": "Confermare la presa visione di {{title}}",
-    "work_digest": "Riepilogo del lavoro: {{title}}"
+    "work_digest": "Riepilogo del lavoro: {{title}}",
+    "offboarding_overdue": "La procedura di uscita di {{title}} è in ritardo"
   },
   "mention": {
     "control": "{{author}} L’ha menzionata in un commento sul controllo {{title}}.",

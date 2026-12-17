@@ -1298,7 +1298,8 @@
       "policy_acknowledgement_renewal": "Hernieuwde bevestiging",
       "training": "Training",
       "mention": "Vermelding",
-      "ad_hoc_task": "Taak"
+      "ad_hoc_task": "Taak",
+      "offboarding_overdue": "Achterstallige uitdiensttreding"
     },
     "scope": {
       "mine": "Van mij",

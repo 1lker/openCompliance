@@ -168,7 +168,15 @@
     "forExampleIT1042": "Zum Beispiel IT-1042",
     "withdrawQuestion": "Bestätigung zurückziehen?",
     "withdrawItem": "Die Bestätigung für {{name}} bleibt dokumentiert, zählt aber nicht mehr. Der Punkt ist wieder offen.",
-    "withdrawRemoval": "Die Bestätigung für {{name}} bleibt dokumentiert, zählt aber nicht mehr. Der Zugriffsentzug ist wieder offen."
+    "withdrawRemoval": "Die Bestätigung für {{name}} bleibt dokumentiert, zählt aber nicht mehr. Der Zugriffsentzug ist wieder offen.",
+    "auditSample": "Auditstichprobe",
+    "chooseASmallerFile": "Wählen Sie eine Datei innerhalb der Größenbegrenzung oder entfernen Sie die Datei.",
+    "proof": "Nachweis",
+    "proofHint": "Screenshot oder Export aus der Administrationskonsole des Systems, bis zu {{size}}. Die Datei wird als vertrauliches Nachweisdokument gespeichert.",
+    "proofOptional": "Nachweis (optional)",
+    "proofRefused": "Die Datei wurde abgelehnt. Wählen Sie eine PDF-, Bild-, Text- oder CSV-Datei innerhalb der Größenbegrenzung.",
+    "proofTitle": "Offboarding-Nachweis: {{person}}, {{item}}",
+    "proofTooLarge": "Die Datei ist größer als {{size}}."
   },
   "managerDialog": {
     "managerUpdated": "Führungskraft aktualisiert.",

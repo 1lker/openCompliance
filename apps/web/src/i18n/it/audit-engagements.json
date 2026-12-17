@@ -1681,5 +1681,13 @@
   "file": "File",
   "panelSections": {
     "rule": "Regola"
-  }
+  },
+  "policyAcknowledgements": "Prese visione delle politiche",
+  "checkExceptions": "Eccezioni alle verifiche",
+  "remediationTasks": "Attività di intervento correttivo",
+  "administratorAccounts": "Account amministratore",
+  "acknowledgementRosterOfLabel": "Elenco delle conferme di presa visione di {{label}}",
+  "administratorAccountsInLabel": "Account amministratore in {{label}}",
+  "requestNumber": "Richiesta R-{{number}}",
+  "opensOffboardingRecord": "apre la scheda di uscita"
 }

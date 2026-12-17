@@ -27,6 +27,8 @@ check. Only the independent auditor can issue an audit opinion.
 | likelihood | probabilidad |
 | impact | impacto |
 | policy | política |
+| acknowledgement roster | lista de acuses de recibo |
+| public breach notices | Avisos públicos de brechas de datos |
 | audit | auditoría |
 | audit engagement | encargo de auditoría |
 | auditor | auditor |

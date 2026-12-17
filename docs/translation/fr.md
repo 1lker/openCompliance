@@ -19,6 +19,8 @@ Address people as *vous*. Use the infinitive for actions and sentence case for l
 | residual risk | risque résiduel |
 | finding | constat |
 | policy | politique |
+| acknowledgement roster | liste des accusés de lecture |
+| public breach notices | Avis publics de violation de données |
 | policy acknowledgement | accusé de lecture de politique |
 | distribution round | campagne de diffusion |
 | audit | audit |

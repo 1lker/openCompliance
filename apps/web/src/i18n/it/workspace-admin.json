@@ -1326,7 +1326,8 @@
       "policy_acknowledgement_renewal": "Rinnovo della presa visione",
       "training": "Formazione",
       "mention": "Menzione",
-      "ad_hoc_task": "Attività"
+      "ad_hoc_task": "Attività",
+      "offboarding_overdue": "Uscita in ritardo"
     },
     "scope": {
       "mine": "Personale",
