@@ -180,6 +180,19 @@ fn route_contract_parity_failures(
 #[tokio::test]
 async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_registered() {
     let registered = declared(&state(lazy_pool()));
+    for (method, path) in [
+        ("GET", "/v1/webhooks"),
+        ("POST", "/v1/webhooks"),
+        ("PUT", "/v1/webhooks/{id}"),
+        ("DELETE", "/v1/webhooks/{id}"),
+    ] {
+        assert!(registered.iter().any(|route| route.path == path
+            && route.method == method
+            && matches!(
+                route.requirement,
+                Requirement::Token(open_compliance_core::api_tokens::Scope::ManageWebhooks)
+            )));
+    }
     let documented = crate::openapi::documented_routes();
     let assembled = crate::Api::openapi();
     let failures = route_contract_parity_failures(&registered, &documented, &assembled);

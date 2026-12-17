@@ -18,6 +18,7 @@ import { MemberPerson } from "../people/useMemberPeople";
 import MyTrainingPeek from "../people-register/MyTrainingPeek";
 import RemediationTaskDrawer from "../remediation/RemediationTaskDrawer";
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { isProgramRecordId } from "../program-scope/transport";
 import { Person } from "../ui/Person";
 import { DueText } from "../ui/status/DueText";
 import { sessionScopeKey } from "../shared/access";
@@ -269,6 +270,12 @@ export default function WorkItemPeek({
     if (actionItem || peekRemediationTaskId || !peekKey || !ready) return null;
     const peekItem = rows.find((row) => workItemPeekKey(row) === peekKey)
       ?? unlistedRows?.find((row) => workItemPeekKey(row) === peekKey);
+    // Completed tasks have left the queue. The task endpoint still checks the
+    // workspace and the member's access before opening the record.
+    if (inMyWork && !peekItem && peekKey.startsWith("ad_hoc_task:")) {
+      const taskId = peekKey.slice("ad_hoc_task:".length);
+      if (isProgramRecordId(taskId)) return { kind: "task" as const, taskId };
+    }
     if (!peekItem || !isPeekableWorkItem(peekItem, access, inMyWork)) {
       return { kind: "unavailable" as const, hasItem: Boolean(peekItem) };
     }
@@ -353,6 +360,28 @@ export default function WorkItemPeek({
                     : t("myWork.peek.refreshHint")}
                 />
               </PeekPanel>
+            );
+          }
+
+          if (active.kind === "task" || active.peekItem.kind === "ad_hoc_task") {
+            const taskId = active.kind === "task" ? active.taskId : active.peekItem.id;
+            return (
+              <AdHocTaskDrawer
+                key={taskId}
+                access={access}
+                taskId={taskId}
+                originLabel={originLabel}
+                onClose={onClosePeek}
+                onEdit={(task) => {
+                  onClosePeek();
+                  setEditingTask(task);
+                }}
+                onChanged={(message) => {
+                  onClosePeek();
+                  onMutated(message, false);
+                }}
+                onAccessError={onAccessError}
+              />
             );
           }
 
@@ -479,27 +508,6 @@ export default function WorkItemPeek({
                 hasNavigation={hasNavigation}
                 onClose={onClosePeek}
                 onStartAction={onStartAction}
-              />
-            );
-          }
-
-          if (peekItem.kind === "ad_hoc_task") {
-            return (
-              <AdHocTaskDrawer
-                key={focusKey}
-                access={access}
-                taskId={peekItem.id}
-                originLabel={originLabel}
-                onClose={onClosePeek}
-                onEdit={(task) => {
-                  onClosePeek();
-                  setEditingTask(task);
-                }}
-                onChanged={(message) => {
-                  onClosePeek();
-                  onMutated(message, false);
-                }}
-                onAccessError={onAccessError}
               />
             );
           }
