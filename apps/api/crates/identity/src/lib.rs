@@ -22,5 +22,5 @@ use open_compliance_core::{
 };
 
 pub mod platform;
-pub use routes::{platform_routes, routes};
+pub use routes::{platform_routes, routes, signup_routes};
 pub mod saml;

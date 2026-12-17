@@ -11,6 +11,9 @@ use open_compliance_identity::{language_settings, platform, roles, saml, scim, w
 define_openapi! {
     pub(super) struct SystemApi("system");
     paths(
+        platform::signup::policy,
+        platform::signup::submit,
+        platform::signup::confirm,
         platform::list,
         platform::create,
         platform::suspend,

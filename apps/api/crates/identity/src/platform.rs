@@ -1,4 +1,5 @@
 //! Installation operations. No route here accepts a member, session or workspace token.
+pub mod signup;
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -415,6 +416,9 @@ pub async fn approve(
 ) -> Result<StatusCode, AppError> {
     let mut tx = requests(&state).await?;
     let request = take(&mut tx, &id).await?;
+    if signup::duplicate(&mut tx, &request).await? {
+        return Err(conflict());
+    }
     let workspace = invite(&mut tx, &state, &mailer.ok_or_else(unavailable)?.0, request).await?;
     target(&mut tx, &call, &workspace).await?;
     tx.commit().await.map_err(db)?;

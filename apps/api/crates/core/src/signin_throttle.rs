@@ -432,6 +432,10 @@ where
 struct State {
     sources: BucketTable<IpAddr>,
     platform: BucketTable<IpAddr>,
+    signup_sources: BucketTable<IpAddr>,
+    signup_confirmations: BucketTable<IpAddr>,
+    signup_domains: BucketTable<String>,
+    signup_mailboxes: BucketTable<String>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
     members: BucketTable<MemberTarget>,
@@ -488,6 +492,49 @@ impl SignInThrottle {
     /// untrusted callers cannot spoof their source address.
     pub fn source_ip(&self, peer: PeerAddr, headers: &HeaderMap) -> IpAddr {
         resolve_source_ip(peer.0, headers, &self.settings.trusted_proxies)
+    }
+
+    /// Distinct budgets ensure an attacker cannot exhaust confirmations by requesting mail.
+    pub fn admit_signup_source(
+        &self,
+        source: IpAddr,
+        confirmation: bool,
+    ) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = Duration::from_secs(15 * 60);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let (table, limit) = if confirmation {
+            (&mut state.signup_confirmations, 20)
+        } else {
+            (&mut state.signup_sources, 8)
+        };
+        let bucket = table.bump(canonical_ip(source), window, now);
+        if bucket.failures > limit {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn admit_signup_email(&self, email: &str) -> Result<(), crate::AppError> {
+        let (_, domain) = email.rsplit_once('@').ok_or_else(crate::errors::invalid)?;
+        let now = (self.clock)();
+        let window = Duration::from_secs(15 * 60);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let domain = state.signup_domains.bump(domain.to_owned(), window, now);
+        if domain.failures > 20 {
+            return Err(crate::access::ended::rate_limited_error(
+                domain.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        let mailbox = state.signup_mailboxes.bump(email.to_owned(), window, now);
+        if mailbox.failures > 3 {
+            return Err(crate::access::ended::rate_limited_error(
+                mailbox.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
     }
 
     pub(crate) fn admit_platform(&self, source: IpAddr) -> Result<(), crate::AppError> {

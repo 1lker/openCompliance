@@ -412,6 +412,12 @@ pub(super) async fn start_and_layer(
         .clone()
         .map(|config| tokio::spawn(qualys_vmdr::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
+    let signup_worker = state.access.multi_workspace.then(|| {
+        tokio::spawn(open_compliance_identity::platform::signup::run(
+            state.clone(),
+            notifications::mailer::mailer(&notifier_config),
+        ))
+    });
     let trust_mail = (background && !state.access.public_demo).then(|| {
         tokio::spawn(crate::trust_center::mail::run(
             state.clone(),
@@ -590,6 +596,7 @@ pub(super) async fn start_and_layer(
 
     let task_sync = crate::task_sync::start(state, &mut router);
     let handles = [
+        signup_worker,
         task_sync,
         scheduler,
         evidence_schedule,

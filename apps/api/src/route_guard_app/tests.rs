@@ -28,6 +28,7 @@ fn state(pool: PgPool) -> AppState {
     // The approval example's routes exist only in its mode; declare and walk them too.
     access.approval_example = true;
     access.multi_workspace = true;
+    access.signup_open = true;
     AppState {
         pool,
         evidence_store: None,
@@ -1534,6 +1535,12 @@ const PUBLIC_ROUTES: &[(&str, &str)] = &[
     ("GET", "/oidc/callback"),
     // Says whether the deployment still needs its first administrator.
     ("GET", "/setup"),
+    // A visitor checks the registration policy before a membership exists.
+    ("GET", "/signup"),
+    // A visitor requests a confirmation email before a workspace exists.
+    ("POST", "/signup"),
+    // A single-use email challenge establishes mailbox control without a session.
+    ("POST", "/signup/confirm"),
     // Creates the first administrator with the one-time code of the setup link the server printed.
     ("POST", "/setup"),
     // Says whether the browser has a session, and why it ended.

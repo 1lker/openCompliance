@@ -20,6 +20,7 @@ pub struct AccessPolicy {
     secure: bool,
     pub platform: Option<crate::platform::Platform>,
     pub signup_approval: bool,
+    pub signup_open: bool,
     pub multi_workspace: bool,
     pub public_demo: bool,
     pub approval_example: bool,
@@ -40,6 +41,10 @@ pub struct OidcSessionPolicy {
 }
 
 impl AccessPolicy {
+    pub fn signup_enabled(&self) -> bool {
+        self.multi_workspace && (self.signup_open || self.signup_approval)
+    }
+
     pub fn new(origin: &str, seed_demo: bool, public_demo: bool) -> io::Result<Self> {
         Self::with_demo(origin, seed_demo, public_demo, false)
     }
@@ -97,6 +102,7 @@ impl AccessPolicy {
             secure,
             platform: None,
             signup_approval: false,
+            signup_open: false,
             multi_workspace: false,
             public_demo,
             approval_example: false,

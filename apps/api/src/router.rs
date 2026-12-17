@@ -16,6 +16,11 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         } else {
             ApiRoutes::new()
         })
+        .merge(if access.signup_enabled() {
+            open_compliance_identity::signup_routes()
+        } else {
+            ApiRoutes::new()
+        })
         .merge(open_compliance_controls::routes())
         .merge(open_compliance_remediation::routes())
         .merge(open_compliance_audit::routes())

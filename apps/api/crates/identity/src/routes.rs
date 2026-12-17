@@ -312,3 +312,28 @@ pub fn platform_routes() -> ApiRoutes {
             route_guard::post(Platform("reject"), platform::reject),
         )
 }
+
+pub fn signup_routes() -> ApiRoutes {
+    use crate::platform::signup;
+    ApiRoutes::new()
+        .route(
+            "/signup",
+            route_guard::get(
+                Public("Visitors need the signup policy before joining"),
+                signup::policy,
+            )
+            .post(
+                Public("Requests email verification before a membership exists"),
+                signup::submit,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/signup/confirm",
+            route_guard::post(
+                Public("Proves control of a mailbox with a single-use challenge"),
+                signup::confirm,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+}

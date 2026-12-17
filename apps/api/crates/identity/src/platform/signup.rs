@@ -1,0 +1,246 @@
+//! Registration is deliberately blind to the customer directory until after the HTTP
+//! exchange. Only the background worker may turn a verified mailbox into an application.
+use super::{CompanyRequest, db, invite, mailbox, name, unavailable};
+use crate::{AppError, AppState, access, errors};
+use axum::{
+    Extension, Json,
+    extract::{State, rejection::JsonRejection},
+    http::{HeaderMap, StatusCode},
+};
+use open_compliance_core::{
+    outbound_mail::Mailer,
+    signin_throttle::{PeerAddr, SignInThrottle},
+};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use std::time::Duration;
+use utoipa::ToSchema;
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CompanySignup {
+    company: String,
+    name: String,
+    email: String,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CompanyConfirmation {
+    token: String,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanySignupPolicy {
+    approval_required: bool,
+}
+
+#[utoipa::path(get,path="/api/signup",operation_id="companySignupPolicy",responses((status=200,body=CompanySignupPolicy),(status=404,description="Registration disabled")))]
+pub async fn policy(State(state): State<AppState>) -> Json<CompanySignupPolicy> {
+    Json(CompanySignupPolicy {
+        approval_required: state.access.signup_approval,
+    })
+}
+
+#[utoipa::path(post,path="/api/signup",operation_id="submitCompanySignup",request_body=CompanySignup,responses(
+    (status=202,description="Check your email"),(status=400,description="Invalid contact information"),
+    (status=403,description="Incorrect origin"),(status=404,description="Registration disabled"),
+    (status=429,description="Request limit reached"),(status=500,description="Delivery unavailable")))]
+pub async fn submit(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: PeerAddr,
+    Extension(throttle): Extension<SignInThrottle>,
+    mailer: Option<Extension<Mailer>>,
+    body: Result<Json<CompanySignup>, JsonRejection>,
+) -> Result<StatusCode, AppError> {
+    state.access.require_origin(&headers)?;
+    throttle.admit_signup_source(throttle.source_ip(peer, &headers), false)?;
+    let Json(input) = body.map_err(|_| errors::invalid())?;
+    let email = mailbox(&input.email)?;
+    let company = name(&input.company)?;
+    let administrator = name(&input.name)?;
+    throttle.admit_signup_email(&email)?;
+    let mailer = mailer.ok_or_else(unavailable)?.0;
+    let id = access::random_token().map_err(|_| unavailable())?;
+    let token = access::random_token().map_err(|_| unavailable())?;
+    let digest = access::digest_token(&token).ok_or_else(unavailable)?;
+    // Neither the response nor the email discloses whether the company or person is known.
+    sqlx::query(
+        "INSERT INTO company_signup_requests
+        (id,company,administrator,email,confirmation_digest,expires_at,requires_approval)
+        VALUES ($1,$2,$3,$4,$5,statement_timestamp()+interval '15 minutes',$6)",
+    )
+    .bind(&id)
+    .bind(company)
+    .bind(administrator)
+    .bind(&email)
+    .bind(digest.as_slice())
+    .bind(state.access.signup_approval)
+    .execute(&state.pool)
+    .await
+    .map_err(db)?;
+    let body = format!(
+        "Confirm your work email to continue setting up a workspace. This link expires in 15 minutes.\n\n{}/signup#confirm={token}\n\nIf you did not request a workspace, ignore this email.",
+        state.access.origin()
+    );
+    if mailer
+        .send(&email, "Confirm your work email".into(), body, None)
+        .await
+        .is_err()
+    {
+        sqlx::query("DELETE FROM company_signup_requests WHERE id=$1 AND verified_at IS NULL")
+            .bind(id)
+            .execute(&state.pool)
+            .await
+            .map_err(db)?;
+        return Err(unavailable());
+    }
+    Ok(StatusCode::ACCEPTED)
+}
+
+#[utoipa::path(post,path="/api/signup/confirm",operation_id="confirmCompanySignup",request_body=CompanyConfirmation,responses(
+    (status=202,description="Confirmation received"),(status=400,description="Invalid, expired or consumed link"),
+    (status=403,description="Incorrect origin"),(status=404,description="Registration disabled"),
+    (status=429,description="Request limit reached")))]
+pub async fn confirm(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    peer: PeerAddr,
+    Extension(throttle): Extension<SignInThrottle>,
+    body: Result<Json<CompanyConfirmation>, JsonRejection>,
+) -> Result<StatusCode, AppError> {
+    state.access.require_origin(&headers)?;
+    throttle.admit_signup_source(throttle.source_ip(peer, &headers), true)?;
+    let Json(input) = body.map_err(|_| errors::invalid())?;
+    let digest = access::digest_token(&input.token).ok_or_else(errors::invalid)?;
+    // A single update consumes the challenge even on simultaneous submissions. A switch
+    // from approval to open must never promote an application that required review.
+    let result = sqlx::query(
+        "UPDATE company_signup_requests SET verified_at=statement_timestamp(),
+        expires_at=statement_timestamp()+interval '24 hours'
+        WHERE confirmation_digest=$1 AND verified_at IS NULL AND confirmed_at IS NULL
+        AND expires_at>statement_timestamp() AND requires_approval=$2",
+    )
+    .bind(digest.as_slice())
+    .bind(state.access.signup_approval)
+    .execute(&state.pool)
+    .await
+    .map_err(db)?;
+    if result.rows_affected() != 1 {
+        return Err(errors::invalid());
+    }
+    Ok(StatusCode::ACCEPTED)
+}
+
+// Serialize only competing registrations. Use a fixed acquisition order and separate
+// advisory lock namespaces for mailbox and company.
+pub(super) async fn duplicate(
+    conn: &mut PgConnection,
+    request: &CompanyRequest,
+) -> Result<bool, AppError> {
+    sqlx::query("SELECT pg_advisory_xact_lock(133701,hashtext(lower($1)))")
+        .bind(&request.email)
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
+    sqlx::query("SELECT pg_advisory_xact_lock(133702,hashtext(lower($1)))")
+        .bind(&request.company)
+        .execute(&mut *conn)
+        .await
+        .map_err(db)?;
+    sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM workspace_member_profiles WHERE lower(btrim(contact_email))=lower($1))
+        OR EXISTS(SELECT 1 FROM workspaces WHERE lower(btrim(display_name))=lower($2))
+        OR EXISTS(SELECT 1 FROM company_signup_requests WHERE id<>$3 AND confirmed_at IS NOT NULL
+            AND expires_at>statement_timestamp() AND (lower(email)=lower($1) OR lower(company)=lower($2)))")
+        .bind(&request.email).bind(&request.company).bind(&request.id).fetch_one(conn).await.map_err(db)
+}
+
+async fn process(state: &AppState, mailer: &Mailer) -> Result<bool, AppError> {
+    let mut tx = state.pool.begin().await.map_err(db)?;
+    let Some(request) = sqlx::query_as::<_, CompanyRequest>(
+        "SELECT id,company,administrator,email,expires_at FROM company_signup_requests
+         WHERE verified_at IS NOT NULL AND confirmed_at IS NULL AND requires_approval=$1
+         AND expires_at>statement_timestamp() AND retry_at<=statement_timestamp()
+         ORDER BY retry_at,id LIMIT 1 FOR UPDATE SKIP LOCKED",
+    )
+    .bind(state.access.signup_approval)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(db)?
+    else {
+        return Ok(false);
+    };
+    let id = request.id.clone();
+    if duplicate(&mut tx, &request).await? {
+        sqlx::query("DELETE FROM company_signup_requests WHERE id=$1")
+            .bind(&id)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+    } else if state.access.signup_approval {
+        sqlx::query(
+            "UPDATE company_signup_requests SET confirmed_at=verified_at,confirmation_digest=NULL,
+            expires_at=verified_at+interval '7 days' WHERE id=$1",
+        )
+        .bind(&id)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+    } else {
+        use sqlx::Acquire;
+        let mut attempt = tx.begin().await.map_err(db)?;
+        if invite(&mut attempt, state, mailer, request).await.is_err() {
+            attempt.rollback().await.map_err(db)?;
+            sqlx::query("UPDATE company_signup_requests SET retry_at=statement_timestamp()+interval '5 minutes' WHERE id=$1")
+                .bind(&id).execute(&mut *tx).await.map_err(db)?;
+            tracing::warn!("Workspace invitation deferred");
+        } else {
+            attempt.commit().await.map_err(db)?;
+            sqlx::query("DELETE FROM company_signup_requests WHERE id=$1")
+                .bind(&id)
+                .execute(&mut *tx)
+                .await
+                .map_err(db)?;
+        }
+    }
+    tx.commit().await.map_err(db)?;
+    Ok(true)
+}
+
+async fn sweep(state: &AppState, mailer: Option<&Mailer>) -> Result<(), AppError> {
+    sqlx::query("DELETE FROM company_signup_requests WHERE expires_at<=statement_timestamp()")
+        .execute(&state.pool)
+        .await
+        .map_err(db)?;
+    if state.access.signup_enabled()
+        && let Some(mailer) = mailer
+    {
+        for _ in 0..16 {
+            if !process(state, mailer).await? {
+                break;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub async fn run(state: AppState, mailer: Option<Mailer>) {
+    loop {
+        if sweep(&state, mailer.as_ref()).await.is_err() {
+            tracing::error!("Company request processing failed");
+        }
+        tokio::time::sleep(Duration::from_secs(if state.access.signup_enabled() {
+            2
+        } else {
+            60
+        }))
+        .await;
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub async fn process_pending(state: &AppState, mailer: &Mailer) {
+    sweep(state, Some(mailer)).await.unwrap();
+}
