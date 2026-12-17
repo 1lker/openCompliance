@@ -14851,7 +14851,7 @@ export interface components {
         AssetSync: {
             /** Format: date-time */
             attemptedAt: string;
-            /** @description Whether the last attempt read the whole listing. An incomplete one changed no asset. */
+            /** @description Whether the last attempt read the whole listing. Optional AWS tag reads do not affect coverage. */
             complete: boolean;
             /** Format: date-time */
             completedAt?: string | null;
@@ -34346,6 +34346,11 @@ export interface components {
         /** @description One active framework as the public page names it. */
         PublicFramework: {
             certificate: components["schemas"]["PublicCertificate"] | null;
+            /**
+             * @description Which shipped framework this is (`iso-iec-27001`), so the page can draw its emblem; null for
+             *     a framework the operator imported, whose identifier stays private.
+             */
+            mark: string | null;
             name: string;
             status: components["schemas"]["FrameworkStatus"] | null;
         };
@@ -44998,6 +45003,8 @@ export interface operations {
     listAssets: {
         parameters: {
             query?: {
+                /** @description Filter by AWS, manual entry or other connectors. */
+                source?: "aws" | "manual" | "other";
                 kind?: components["schemas"]["AssetKind"];
                 state?: components["schemas"]["AssetState"];
                 attention?: "unowned" | "unscoped" | "review_due";
