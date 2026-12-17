@@ -17,6 +17,7 @@ import { workspaceHref } from "../routes/paths";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { useSessionNames } from "../workspace-session/sessionNames";
 import { profileFill } from "./templateProfile";
+import { useIsNarrow } from "../ui/breakpoints";
 import { ActionLink, ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
 import { MarkdownEditor } from "../ui/forms/MarkdownEditor";
@@ -78,6 +79,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<string>();
   const { workspaceName } = useSessionNames(access);
+  const narrow = useIsNarrow();
   const canReadProfile = !isRoleRestricted(access, "program-profile");
   // Capture one set of defaults per drawer. A background refresh must never rewrite an open draft.
   const [profile, setProfile] = useState<{ answers?: ProgramAnswers; name?: string; failed: boolean }>();
@@ -178,7 +180,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       : undefined;
   const canRetry = failedReads.length > 0 && failedReads.every(({ read }) => read.status === "error");
 
-  const hasEdits = Object.values(edits).some((value) => value.trim() !== "")
+  const hasEdits = Object.entries(edits).some(([token, value]) => value.trim() !== (fill?.values[token] ?? ""))
     || (baseTitle !== null && baseTitle !== template?.title)
     || (baseContent !== null && baseContent !== initialContent);
 
@@ -278,12 +280,12 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       {template && plan && (
         <TemplateFacts template={template} plan={plan} remainingCount={remainingPlaceholders.length} />
       )}
-      </FormSection>
       {template && profile?.failed && <Text color="secondary">{t("policies.profileFill.unavailable")}</Text>}
+      </FormSection>
       {fill && (
         <FormSection title={t("policies.profileFill.title")}
-          actions={<ActionLink label={t("policies.profileFill.link")} href={workspaceHref("program-profile")} isExternal />}>
-          <Facts placement="peek" items={[
+          actions={<ActionLink label={t("policies.profileFill.link")} aria-label={t("policies.profileFill.open")} href={workspaceHref("program-profile")} isExternal />}>
+          <Facts placement={narrow ? "pane" : "peek"} items={[
             ...fill.fields.filter(({ value }) => value).map(({ key, value }) => ({
               label: t(`policies.profileFill.${key}`), value,
             })),

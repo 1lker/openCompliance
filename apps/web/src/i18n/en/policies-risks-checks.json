@@ -348,6 +348,7 @@
     "template": "Template",
     "searchTemplatesByTitle": "Search templates by title",
     "profileFill": {
+      "open": "Open company profile in a new tab",
       "title": "From company profile",
       "link": "View profile",
       "missing": "Missing from profile",

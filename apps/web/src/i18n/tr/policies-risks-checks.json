@@ -348,6 +348,7 @@
     "template": "Şablon",
     "searchTemplatesByTitle": "Şablonları başlığa göre ara",
     "profileFill": {
+      "open": "Şirket profilini yeni sekmede aç",
       "title": "Şirket profilinden alınan bilgiler",
       "link": "Profili aç",
       "missing": "Profilde eksik",
