@@ -19,6 +19,7 @@ pub async fn guard(
         .map_err(errors::database_unavailable)?;
     let member = transaction_member(&mut tx, state, headers, admission).await?;
     admitted(&member, admission)?;
+    route_guard::record_writes::begin(&mut tx).await?;
     Ok((tx, member))
 }
 

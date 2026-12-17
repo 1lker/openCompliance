@@ -11,7 +11,7 @@ import {
   codePointLength,
   isNonNegativeSafeInteger,
   isNullableString,
-  isRecord,
+  isRecord, isRecordActorId,
   isTimestamp,
   isValidText,
   trimProgramText,
@@ -161,7 +161,7 @@ export function decodePolicySummary(value: unknown): Policy {
   const people = peopleOf(raw, { owner: "ownerMemberId", createdBy: "createdByMemberId" });
   if (!people) throw new ControlScopeError();
   if (!isProgramRecordId(id) || !validTitle(title) || !isRevisionNumber(currentRevision) || !knownState(currentState)
-    || !isTimestamp(createdAt) || !isValidMemberId(createdByMemberId) || !isValidMemberId(ownerMemberId)
+    || !isTimestamp(createdAt) || !isRecordActorId(createdByMemberId) || !isValidMemberId(ownerMemberId)
     || !optionalRevision(reviewIntervalMonths) || !optionalRevision(inForceRevision) || !optionalDate(effectiveFrom)
     || !optionalDate(nextReviewOn) || typeof reviewDue !== "boolean" || (retiredAt !== null && !isTimestamp(retiredAt))) throw new ControlScopeError();
   if (latestPublishedRevision !== null && (!isRevisionNumber(latestPublishedRevision) || latestPublishedRevision > currentRevision)) throw new ControlScopeError();
@@ -189,9 +189,9 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   } = raw;
   const people = receiptPeople(raw, { createdBy: "createdByMemberId" });
   if (!isProgramRecordId(policyId) || (expectedId !== undefined && policyId !== expectedId) || !isRevisionNumber(revision)
-    || !validTitle(title) || !validContent(content) || !isTimestamp(createdAt) || !isValidMemberId(createdByMemberId)
+    || !validTitle(title) || !validContent(content) || !isTimestamp(createdAt) || !isRecordActorId(createdByMemberId)
     || !knownState(state)) throw new ControlScopeError();
-  if (editedByMemberIds !== undefined && (!Array.isArray(editedByMemberIds) || !editedByMemberIds.every(isValidMemberId))) {
+  if (editedByMemberIds !== undefined && (!Array.isArray(editedByMemberIds) || !editedByMemberIds.every(isRecordActorId))) {
     throw new ControlScopeError();
   }
   const participants = raw.participants;
@@ -214,7 +214,7 @@ function decodeRevision(value: unknown, expectedId?: string): PolicyRevision {
   }
   if (submission !== null) {
     const { submittedAt, submittedByMemberId } = record(submission);
-    if (!isTimestamp(submittedAt) || !isValidMemberId(submittedByMemberId)) throw new ControlScopeError();
+    if (!isTimestamp(submittedAt) || !isRecordActorId(submittedByMemberId)) throw new ControlScopeError();
     submissionReceipt = { ...receiptPeople(record(submission), { submittedBy: "submittedByMemberId" }), submittedAt, submittedByMemberId };
   }
   if (review !== null) {

@@ -244,6 +244,12 @@ pub async fn submit(
         StatusCode::CREATED
     };
     let revision = revision(&mut tx, &member, id, number).await?;
+    open_compliance_core::route_guard::record_writes::finish(
+        &mut tx,
+        &revision.policy_id,
+        revision.revision,
+    )
+    .await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         status,
@@ -338,23 +344,8 @@ pub async fn review(
         }
         if input.decision == PolicyReviewDecision::Approved {
             refuse_placeholders(&current.title, &current.content)?;
-            let edited_by_reviewer: bool = sqlx::query_scalar(
-                "SELECT EXISTS (
-                     SELECT 1 FROM program_policy_draft_edits
-                     WHERE workspace_id = $1
-                       AND policy_id = $2
-                       AND revision = $3
-                       AND edited_by_member_id = $4
-                 )",
-            )
-            .bind(&member.workspace_id)
-            .bind(id)
-            .bind(number)
-            .bind(&member.member_id)
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(errors::database_unavailable)?;
-            let own = current.created_by_member_id == member.member_id || edited_by_reviewer;
+            let own = current.created_by_member_id == member.member_id
+                || current.edited_by_member_ids.contains(&member.member_id);
             if own && !input.single_operator {
                 return Err(errors::forbidden(ErrorCode::IndependentApproverRequired));
             }

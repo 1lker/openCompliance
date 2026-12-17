@@ -1,7 +1,52 @@
 import { useTranslation } from "react-i18next";
-import { formatCount, formatDate, formatDateTime, formatTime, isCalendarDate, parseInstant, utcTooltip } from "./format";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
+import { formatCount, formatDate, formatDateTime, formatTime, hasTimeOfDay, isCalendarDate, parseInstant, utcTooltip } from "./format";
 import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import "./ui.css";
+
+/**
+ * Where a time is not a target of its own: inside a link, a button or another control (the time may be its whole
+ * label), and inside a row of a register or list, which opens its record and would gain a tab stop per row. There the
+ * UTC form stays the hover `title`, and the record the row opens shows the time where it can be focused.
+ */
+const INSIDE_A_TARGET = [
+  "a[href]", "button", "summary", "label",
+  "[role='button']", "[role='link']", "[role='row']", "[role='option']", "[role='menuitem']", "[role='tab']",
+  "tr", ".oc-list-row-item",
+].join(", ");
+
+/**
+ * The `<time>` of a value shown in the viewer's zone. Where that differs from UTC, the UTC form is its tooltip, and a
+ * time that stands on its own takes keyboard focus so the tooltip opens on focus and on a tap as it does on hover: the
+ * exact UTC time is what an auditor quotes. A value that reads the same in UTC (a calendar day, a viewer in UTC) is
+ * plain text. The tooltip is attached to the element itself, so the `<time>` stays valid inside a paragraph.
+ */
+function TimeElement({ value, inUtc, className, children }: {
+  value: string;
+  inUtc: string | undefined;
+  className?: string;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLTimeElement>(null);
+  const [standsAlone, setStandsAlone] = useState(false);
+  const hasTooltip = inUtc !== undefined;
+  useLayoutEffect(() => {
+    if (!hasTooltip) return;
+    setStandsAlone(ref.current?.parentElement?.closest(INSIDE_A_TARGET) == null);
+  }, [hasTooltip]);
+  if (!hasTooltip || !standsAlone) {
+    return <time ref={ref} dateTime={value} title={inUtc} className={className}>{children}</time>;
+  }
+  return (
+    <>
+      <time ref={ref} dateTime={value} className={className ? `${className} oc-time-utc` : "oc-time-utc"} tabIndex={0}>
+        {children}
+      </time>
+      <Tooltip anchorRef={ref} content={inUtc} touchTrigger="tap" />
+    </>
+  );
+}
 
 /**
  * A date or time in the active language and the viewer's time zone, inside a `<time>` that keeps the
@@ -15,24 +60,32 @@ export function DateText({
   value,
   withTime = false,
   timeOnly = false,
+  showsRecordedValue = false,
 }: {
   value: string;
-  withTime?: boolean;
+  /** `"whenSet"`: the time is shown when the value was recorded with one (a deadline entered to the minute), and a value that names a day stays a day. */
+  withTime?: boolean | "whenSet";
   timeOnly?: boolean;
+  /**
+   * The tooltip is the value as recorded (`2026-12-17T11:52:47.301976Z`), for every viewer: the activity log, where
+   * the recorded instant is quoted to the fraction of a second.
+   */
+  showsRecordedValue?: boolean;
 }) {
   const { t } = useTranslation();
   const instant = parseInstant(value);
   if (!instant) return <>{t("date.unavailable")}</>;
-  const clock = (timeOnly || withTime) && !isCalendarDate(value) ? formatTime(value) : undefined;
+  const showsTime = withTime === "whenSet" ? hasTimeOfDay(value) : withTime;
+  const clock = (timeOnly || showsTime) && !isCalendarDate(value) ? formatTime(value) : undefined;
   const date = formatDate(value, clock !== undefined);
-  const inUtc = utcTooltip(value, clock !== undefined) ?? undefined;
+  const inUtc = showsRecordedValue ? value : utcTooltip(value, clock !== undefined) ?? undefined;
   if (!clock || timeOnly) {
-    return <time dateTime={value} title={inUtc} className="oc-date-part">{clock ?? date}</time>;
+    return <TimeElement value={value} inUtc={inUtc} className="oc-date-part">{clock ?? date}</TimeElement>;
   }
   return (
-    <time dateTime={value} title={inUtc}>
+    <TimeElement value={value} inUtc={inUtc}>
       <span className="oc-date-part">{date},</span>{" "}<span className="oc-date-part">{clock}</span>
-    </time>
+    </TimeElement>
   );
 }
 
@@ -59,16 +112,16 @@ export function RelativeTime({ value, now = Date.now(), isCompact = false }: {
   const text = formatDateTime(value);
   const inUtc = utcTooltip(value) ?? undefined;
   if (isCompact) {
-    return <time dateTime={value} title={inUtc} className="oc-relative-time">{ago}<VisuallyHidden>{`, ${text}`}</VisuallyHidden></time>;
+    return <TimeElement value={value} inUtc={inUtc} className="oc-relative-time">{ago}<VisuallyHidden>{`, ${text}`}</VisuallyHidden></TimeElement>;
   }
   const day = text.indexOf(", ");
   return (
-    <time dateTime={value} title={inUtc} className="oc-relative-time">
+    <TimeElement value={value} inUtc={inUtc} className="oc-relative-time">
       {day === -1
         ? <span className="oc-date-part">{text}</span>
         : <><span className="oc-date-part">{text.slice(0, day + 1)}</span> <span className="oc-date-part">{text.slice(day + 2)}</span></>}
       {" "}
       <span className="oc-date-part">{`(${ago})`}</span>
-    </time>
+    </TimeElement>
   );
 }

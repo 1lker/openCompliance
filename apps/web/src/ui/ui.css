@@ -2910,3 +2910,13 @@ a:has(.oc-break-at-separators) {
     text-decoration-line: underline;
   }
 }
+
+/* A time that carries its UTC form as a tooltip takes keyboard focus (`DateText`): the ring hugs the text. */
+.oc-time-utc {
+  border-radius: var(--radius-inner);
+}
+
+.oc-time-utc:focus-visible {
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 2px;
+}

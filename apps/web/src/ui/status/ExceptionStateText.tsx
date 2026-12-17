@@ -28,6 +28,6 @@ export function ExceptionStateText({ state, proposedAt, expiresAt }: {
   expiresAt: string;
 }) {
   if (state === "pending" && proposedAt) return <DueText date={proposedAt} state="waiting" />;
-  if (state === "expired") return <DueText date={expiresAt} state="expired" />;
+  if (state === "expired") return <DueText date={expiresAt} state="expired" isExact />;
   return <LifecycleText kind="exception" state={state} />;
 }

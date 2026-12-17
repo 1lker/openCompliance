@@ -6,6 +6,7 @@
 //! application's router is built.
 
 pub mod automation;
+pub mod record_writes;
 
 /// Only static, installation-independent API responses may opt into public caching.
 #[derive(Clone)]

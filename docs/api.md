@@ -38,7 +38,38 @@ Send the current bearer token to `POST /api/v1/service-account/tokens` with `exp
 
 If the response is lost, repeat the same request with the **original bearer token**, identical request ID and expiry within five minutes, before the original expiry. Only the immediate, still-active replacement can be recovered. The server reconstructs the same secret using a separate key derived from `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` and verifies its digest without storing the value or the request ID. Replicas must share that key for recovery. If the file is unset, a random process key allows retries only on the same running server. Restarting that server or changing the configured key ends pending recovery but leaves issued tokens valid. Recovery does not rotate again. Without a request ID or after that window, revoke the account and provision another if the replacement is lost.
 
-For evidence uploads, custom rule results and change records, reuse the same `Idempotency-Key` and payload across a rotation to retrieve the original result.
+For evidence uploads, custom rule results, record writes and change records, reuse the same `Idempotency-Key` and payload across a rotation to retrieve the original result.
+
+## Create and update records
+
+Choose a separate write scope for each register. None is selected by default. Issuing any of these scopes requires workspace administration and program management. Controls also require contribution to owned controls or wider access, and tasks require contribution to assigned work or wider access. The browser's permissions and record checks still apply to every write. Personal tokens depend on their creator's current access. Service accounts retain the permissions granted at creation.
+
+Send JSON to `POST /api/v1/{register}` to create and `PUT /api/v1/{register}/{id}` to replace the editable fields. Include `expectedVersion` on every update. Use the version from the write receipt or the revision shown in the register. A stale version returns 409. A successful write returns only the ID and version, for example `{"id":"42","version":2}`. Reading records requires separate access. Activity names the token or service account.
+
+| Register | Scope | Additional POST actions after `/{id}` | Action fields |
+| --- | --- | --- | --- |
+| `controls` | `write_controls` | `/retire` | Optional `reason` |
+| `risks` | `write_risks` | `/close`, `/reopen` | `expectedVersion`, `reason` |
+| `policies` | `write_policies` | `/submit`, `/retire` | Submit a draft for review with `expectedVersion`. Send `{}` to retire. |
+| `vendors` | `write_vendors` | `/use`, `/offboarding`, `/reopen` | All require `expectedVersion`. Use requires prior approval. Offboarding requires `endedOn`, `dataDisposition` and `confirmation`. Reopening requires `reason`. |
+| `tasks` | `write_tasks` | `/complete` | Optional `note`. Only the assigned person can complete an ad hoc task. |
+
+Send exactly one `Idempotency-Key` on each write, including actions. Use 1–64 lowercase ASCII letters, digits, hyphens or underscores. A missing or invalid key returns `400 idempotency_key_required`. Use a fresh key for each operation. Retrying the same route and JSON with the same key returns the original receipt with 200, including after service-account rotation. Reusing a key for a different record write returns `409 idempotency_key_reused`. Do not send a workspace, acting member or request ID. See the OpenAPI request schemas for the accepted fields.
+
+A service account can never own a record or be assigned work. When creating a policy it must supply `ownerMemberId` for an eligible human operator in the same workspace. An absent, ineligible, missing or foreign owner returns `400 invalid_policy_owner`. For a personal token omit this field. Its author owns the policy. Controls, risks, vendors and tasks require an eligible human owner for both token types. A control's optional evidence assignee must also be eligible.
+
+For example, create a draft with a service account.
+
+```sh
+curl -X POST http://127.0.0.1:3000/api/v1/policies \
+  -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" \
+  -H "Idempotency-Key: backup-policy-1" -H "Content-Type: application/json" \
+  -d '{"title":"Backups","content":"Test restores quarterly.","ownerMemberId":"alex"}'
+```
+
+Policy updates create a draft revision. To edit an unpublished draft without advancing its revision number, send `inPlace: true`. For independent review, the creator of a service account counts as the author or editor of its drafts, including after rotation. The app's explicitly marked single-operator exception still applies.
+
+These scopes cannot review or publish policies, approve vendors, decide evidence submissions, decide account access or sign off reviews, review corrective action effectiveness, release or complete audits, or close incidents. Use the app for those decisions.
 
 ## SCIM 2.0 provisioning
 
