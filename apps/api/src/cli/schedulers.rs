@@ -589,9 +589,8 @@ pub(super) async fn start_and_layer(
     }
 
     let task_sync = crate::task_sync::start(state, &mut router);
-    let audit_phases = background.then(|| {
-        tokio::spawn(audit_engagement::phases::schedule(state.pool.clone()))
-    });
+    let audit_phases =
+        background.then(|| tokio::spawn(audit_engagement::phases::schedule(state.pool.clone())));
     let handles = [
         audit_phases,
         task_sync,

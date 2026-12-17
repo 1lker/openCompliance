@@ -1719,6 +1719,13 @@ pub async fn delete_record_to_tombstone(
                         return Err(not_found());
                     };
 
+                    crate::audit_engagement::phases::evidence_changed(
+                        tx,
+                        params.workspace_id,
+                        Some(check_id),
+                        None,
+                    )
+                    .await?;
                     let tombstone = insert_tombstone(
                         tx,
                         &params,
@@ -1998,6 +2005,13 @@ pub async fn delete_record_to_tombstone(
                     .await
                     .map_err(database_unavailable)?;
 
+                    crate::audit_engagement::phases::evidence_changed(
+                        tx,
+                        params.workspace_id,
+                        Some(check_id),
+                        None,
+                    )
+                    .await?;
                     Ok(DeleteRecordOutcome::Deleted(Box::new(
                         DeletedRecordOutcome {
                             tombstone,
@@ -2052,6 +2066,13 @@ pub async fn delete_record_to_tombstone(
             let original_digest = format!("sha256:{}", row.content_digest);
             candidate_digests.push(row.content_digest);
 
+            crate::audit_engagement::phases::evidence_changed(
+                tx,
+                params.workspace_id,
+                None,
+                Some((document_id, version)),
+            )
+            .await?;
             let tombstone = insert_tombstone(
                 tx,
                 &params,
@@ -2115,6 +2136,13 @@ pub async fn delete_record_to_tombstone(
                 candidate_digests.push(digest);
             }
 
+            crate::audit_engagement::phases::evidence_changed(
+                tx,
+                params.workspace_id,
+                None,
+                Some((document_id, version)),
+            )
+            .await?;
             Ok(DeleteRecordOutcome::Deleted(Box::new(
                 DeletedRecordOutcome {
                     tombstone,

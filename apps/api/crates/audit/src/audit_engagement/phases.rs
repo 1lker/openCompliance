@@ -579,9 +579,9 @@ async fn persist(
         .iter()
         .find(|phase| phase.status == PhaseStatus::Late)
         .or_else(|| {
-            phases.iter().find(|phase| {
-                !matches!(phase.status, PhaseStatus::Done | PhaseStatus::NoRequests)
-            })
+            phases
+                .iter()
+                .find(|phase| !matches!(phase.status, PhaseStatus::Done | PhaseStatus::NoRequests))
         })
         .map_or("none", |phase| phase.kind.stored());
     sqlx::query(
@@ -633,7 +633,9 @@ async fn refresh_id(
     workspace: &str,
     id: &str,
 ) -> Result<(), AppError> {
-    use super::{ENGAGEMENT_FIELDS, PEOPLE_SQL, assurance::assurance_sql, period::PERIOD_STATE_SQL};
+    use super::{
+        ENGAGEMENT_FIELDS, PEOPLE_SQL, assurance::assurance_sql, period::PERIOD_STATE_SQL,
+    };
     let assurance = assurance_sql(false);
     let query = format!(
         "SELECT e.*, {PERIOD_STATE_SQL}, {ENGAGEMENT_FIELDS}, {PEOPLE_SQL}, {assurance}
@@ -694,4 +696,61 @@ pub async fn schedule(pool: sqlx::PgPool) {
         }
         tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
     }
+}
+
+// A legacy selection follows the policy revisions in force during its period.
+// Inject this callback at router assembly to keep controls independent of audit.
+pub fn policy_changes() -> crate::control_register::policies::PolicyAuditPhases {
+    crate::control_register::policies::PolicyAuditPhases(|connection, workspace, policy| {
+        Box::pin(refresh_linked(
+            connection,
+            workspace,
+            Some(policy),
+            None,
+            None,
+        ))
+    })
+}
+
+pub(crate) async fn evidence_changed(
+    connection: &mut PgConnection,
+    workspace: &str,
+    check: Option<&str>,
+    document: Option<(i64, i32)>,
+) -> Result<(), AppError> {
+    refresh_linked(connection, workspace, None, check, document).await
+}
+
+// A redaction can make a restricted item available, and retention can remove it.
+// Lock in engagement order before reading the review counts, as for direct edits.
+async fn refresh_linked(
+    connection: &mut PgConnection,
+    workspace: &str,
+    policy: Option<i64>,
+    check: Option<&str>,
+    document: Option<(i64, i32)>,
+) -> Result<(), AppError> {
+    let (document_id, version) = document.unzip();
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT e.id FROM audit_engagements e WHERE e.workspace_id=$1 AND e.id IN (
+            SELECT engagement_id FROM audit_engagement_policies WHERE workspace_id=$1 AND policy_id=$2
+            UNION ALL
+            SELECT engagement_id FROM audit_engagement_checks WHERE workspace_id=$1 AND check_id=$3
+            UNION ALL
+            SELECT engagement_id FROM audit_engagement_document_versions
+            WHERE workspace_id=$1 AND document_id=$4 AND document_version=$5
+         ) ORDER BY e.id FOR UPDATE OF e",
+    )
+    .bind(workspace)
+    .bind(policy)
+    .bind(check)
+    .bind(document_id)
+    .bind(version)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    for id in ids {
+        refresh_id(connection, workspace, &id).await?;
+    }
+    Ok(())
 }

@@ -1775,7 +1775,11 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
         json!([])
     );
     let mut subscription = webhook_input();
-    subscription["recordEvents"] = json!(["task.completed", "check.result_changed", "audit.phase_changed"]);
+    subscription["recordEvents"] = json!([
+        "task.completed",
+        "check.result_changed",
+        "audit.phase_changed"
+    ]);
     let created = send(&app, Method::POST, HOOKS, auth, Some(subscription)).await;
     assert_eq!(created.status, StatusCode::CREATED);
     let secret = created.body["signingSecret"].as_str().unwrap();
@@ -1881,7 +1885,10 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     for (i, run) in runs.iter().enumerate() {
         assert_eq!(run["id"], runs[0]["id"]);
         assert_eq!(run["version"], i + 1);
-        assert_eq!(run["result"], ["passed", "insufficient_evidence", "passed"][i]);
+        assert_eq!(
+            run["result"],
+            ["passed", "insufficient_evidence", "passed"][i]
+        );
         assert!(!run.to_string().to_lowercase().contains("private"));
     }
     assert_eq!(runs[1]["coverage"], "partial");
@@ -1907,14 +1914,28 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     assert_eq!(release.status, StatusCode::OK, "{}", release.text);
     let changes = "SELECT message FROM notification_deliveries
         WHERE workspace_id=$1 AND event='audit.phase_changed' ORDER BY id";
-    let first: Value = sqlx::query_scalar(changes).bind(workspace).fetch_one(pool).await.unwrap();
+    let first: Value = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_one(pool)
+        .await
+        .unwrap();
     assert_eq!(first["phase"], "observation");
     // Simulate crossing the period boundary without another API write.
-    sqlx::query("UPDATE audit_engagements SET period_until=current_date WHERE workspace_id=$1 AND id=$2")
-        .bind(workspace).bind(&audit).execute(pool).await.unwrap();
+    sqlx::query(
+        "UPDATE audit_engagements SET period_until=current_date WHERE workspace_id=$1 AND id=$2",
+    )
+    .bind(workspace)
+    .bind(&audit)
+    .execute(pool)
+    .await
+    .unwrap();
     use crate::audit_engagement::phases::reconcile;
     tokio::try_join!(reconcile(pool, workspace), reconcile(pool, workspace)).unwrap();
-    let phases: Vec<Value> = sqlx::query_scalar(changes).bind(workspace).fetch_all(pool).await.unwrap();
+    let phases: Vec<Value> = sqlx::query_scalar(changes)
+        .bind(workspace)
+        .fetch_all(pool)
+        .await
+        .unwrap();
     assert_eq!(phases.len(), 2);
     assert_eq!(phases[0]["version"], 1);
     assert_eq!(phases[1]["version"], 2);
