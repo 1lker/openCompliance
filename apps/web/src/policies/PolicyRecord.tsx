@@ -1,3 +1,4 @@
+import { SignatureRequests } from "./SignatureRequests";
 import { Trans, useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { getPolicyDistribution } from "../policy-acknowledgements/transport";
@@ -683,6 +684,8 @@ export default function PolicyRecord({
             </ProseMeasure>
           </Region>
           <PolicySignOff revision={shown} policy={policy} />
+          {shown.publication && <SignatureRequests access={access} policy={{ id: policy.id, title: shown.title, revision: shown.revision }}
+            onAuthFailure={canManage ? vm.rejectScope : undefined} />}
           {!historical && hasNewerTemplate(policy.template) && (
             <TemplateComparison access={access} policyId={policy.id} template={policy.template} onScopeError={vm.rejectScope} />
           )}

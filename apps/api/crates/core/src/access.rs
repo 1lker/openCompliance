@@ -531,7 +531,9 @@ pub fn personal_session(state: &AppState, headers: &HeaderMap) -> Result<String,
     if assistant::current().is_some() || crate::api_tokens::delegated() {
         return Err(route_guard::wrong_role_error());
     }
-    state.access.session_digest(headers)
+    state
+        .access
+        .session_digest(headers)
         .map(|digest| crate::canonical_json::sha256_hex(&digest))
         .ok_or_else(unauthorized)
 }
@@ -598,4 +600,3 @@ mod custom_role_tests {
         assert!(!route_guard::MANAGE_PROGRAM.admits(&internal));
     }
 }
-

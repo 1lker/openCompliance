@@ -1,3 +1,4 @@
+import { SignaturePanel } from "./SignatureRequests";
 import { useTranslation } from "react-i18next";
 import { translate, formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -596,6 +597,7 @@ export default function PolicyLibrary({
 
   const headerActions = (
     <>
+      <SignaturePanel access={access} onAuthFailure={canManagePolicies ? records.rejectScope : undefined} />
       {canUseTemplates && (
         <Button
           label={t("policies.startFromTemplate")}
