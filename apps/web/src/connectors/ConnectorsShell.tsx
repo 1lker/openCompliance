@@ -53,12 +53,12 @@ export function connectorsViewTabs(access: WorkspaceAccess, view: ConnectorTabVi
 }
 
 /**
- * Area host for Connectors: All connectors, Connector coverage, Prowler scans, and every connector's own page.
+ * Area host for Connectors: All connectors, Connector coverage, Assets, and every connector's own page.
  * - The three views, for a member who may open more than one: the page title is `"Connectors"` and the views are tabs
  *   under it, each at the address it always had. A view page replaces these tabs with `connectorsViewTabs`, which adds
  *   its filters or links at the end of the same row.
- * - A connector's own page and a Prowler scan record keep their own title and a breadcrumb back to Connectors; they
- *   are records of the area, not one of its views, so they show none of its tabs.
+ * - A connector's own page, Prowler's page of imported scans and a Prowler scan record keep their own title and a
+ *   breadcrumb back to Connectors; they are records of the area, not one of its views, so they show none of its tabs.
  */
 export default function ConnectorsShell({
   view,
@@ -110,7 +110,7 @@ export default function ConnectorsShell({
       }
       return [
         { label: t("connectors.evidence") },
-        { label: t("connectors.connectors") },
+        { label: t("connectors.connectors"), href: connectorsParentHref },
         { label: t("connectors.prowlerScans") },
       ];
     }

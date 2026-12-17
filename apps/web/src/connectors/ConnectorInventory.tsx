@@ -49,6 +49,8 @@ import ConnectorTable, {
 import {
   CONNECTOR_CATEGORY_LABELS,
   CONNECTOR_CATEGORY_ORDER,
+  fileImportDisplay,
+  listRowDisplay,
   providerDisplay,
   type ConnectorCategory,
 } from "./providerDisplay";
@@ -56,7 +58,7 @@ import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorProvider, type ResourceCheck, type Validation,
 } from "./transport";
-import { useConnectorRows, type ConnectorRow } from "./useConnectorRows";
+import { useConnectorRows, type ConnectorListRow } from "./useConnectorRows";
 import { isFailure, useConnectorInventory, type Failure } from "./useConnectorInventory";
 import { PageUnavailable } from "../routes/ViewUnavailable";
 
@@ -111,7 +113,7 @@ const BUCKET_RANK: Record<RowBucket, number> = {
   not_enabled: 3,
 };
 
-function rowBucket(row: ConnectorRow): RowBucket {
+function rowBucket(row: ConnectorListRow): RowBucket {
   if (row.kind === "not_enabled") return "not_enabled";
   if (needsAttention(row)) return "attention";
   const health = connectorRowHealth(row);
@@ -119,7 +121,7 @@ function rowBucket(row: ConnectorRow): RowBucket {
   return "ready";
 }
 
-function matchesStatusFilter(row: ConnectorRow, filter: StatusFilter): boolean {
+function matchesStatusFilter(row: ConnectorListRow, filter: StatusFilter): boolean {
   if (filter === "all") return true;
   if (filter === "attention") return needsAttention(row);
   const health = connectorRowHealth(row);
@@ -143,18 +145,18 @@ const SECTIONS: readonly { id: SectionId; label: string }[] = [
  * The group a row is listed in. A row still reading its state waits with the connected ones, where its pending status
  * stays in view, rather than in a folded group.
  */
-function sectionOf(row: ConnectorRow): SectionId {
+function sectionOf(row: ConnectorListRow): SectionId {
   if (needsAttention(row)) return "attention";
   return connectorRowHealth(row) === "not_configured" ? "not_connected" : "connected";
 }
 
-type SectionGroup = { id: SectionId; label: string; rows: ConnectorRow[]; startsOpen: boolean; foldKey: string };
+type SectionGroup = { id: SectionId; label: string; rows: ConnectorListRow[]; startsOpen: boolean; foldKey: string };
 
 /**
  * The groups that have rows. Needs attention and Connected start open; Not connected starts folded, unless it is the only
  * group, so the list never starts with every group folded.
  */
-function sectionGroups(rows: readonly ConnectorRow[]): SectionGroup[] {
+function sectionGroups(rows: readonly ConnectorListRow[]): SectionGroup[] {
   const groups = SECTIONS
     .map(({ id, label }) => ({ id, label, rows: rows.filter((row) => sectionOf(row) === id) }))
     .filter((group) => group.rows.length > 0);
@@ -166,11 +168,11 @@ function sectionGroups(rows: readonly ConnectorRow[]): SectionGroup[] {
   });
 }
 
-function sortConnectorRows(rows: readonly ConnectorRow[]): ConnectorRow[] {
+function sortConnectorRows(rows: readonly ConnectorListRow[]): ConnectorListRow[] {
   return [...rows].sort((left, right) => {
     const rankDiff = BUCKET_RANK[rowBucket(left)] - BUCKET_RANK[rowBucket(right)];
     if (rankDiff !== 0) return rankDiff;
-    return providerDisplay[left.provider].label.localeCompare(providerDisplay[right.provider].label, i18n.language);
+    return listRowDisplay(left.provider).label.localeCompare(listRowDisplay(right.provider).label, i18n.language);
   });
 }
 
@@ -235,7 +237,13 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
 }) {
   const { t } = useTranslation("evidence-connectors");
   const vm = useConnectorInventory(access, onAccessChange);
-  const { rows, failed: unreadOwn, retry: retryOwn } = useConnectorRows(access, vm.connectors);
+  const { rows, fileImportRows, failed: unreadOwn, failedFileImports, retry: retryOwn } = useConnectorRows(access, vm.connectors);
+  // The list draws the connectors and, with them, the file-import sources; the catalogue and the peek take connectors only.
+  const listRows = useMemo<ConnectorListRow[]>(() => [...rows, ...fileImportRows], [rows, fileImportRows]);
+  const unreadLabels = [
+    ...unreadOwn.map((provider) => providerDisplay[provider].label),
+    ...failedFileImports.map((source) => fileImportDisplay[source].label),
+  ];
   const canReadCoverage = access.workspaceId !== "demo" && !lacksViewCapability(access, "connector-coverage");
   const coverageQuery = useQuery<ConnectorCoverage>({
     queryKey: connectorCoverageKeys.view(access),
@@ -262,14 +270,15 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   const language = i18n.language;
   const needle = searchText(query.trim(), language);
 
-  const sortedRows = useMemo(() => sortConnectorRows(rows), [rows]);
+  const sortedRows = useMemo(() => sortConnectorRows(listRows), [listRows]);
   const filteredRows = useMemo(() => sortedRows.filter((row) => {
     if (!matchesStatusFilter(row, statusFilter)) return false;
-    const display = providerDisplay[row.provider];
+    const display = listRowDisplay(row.provider);
     if (categoryFilter !== "all" && display.category !== categoryFilter) return false;
     if (!needle) return true;
     const categoryLabel = CONNECTOR_CATEGORY_LABELS[display.category];
-    return searchText(`${display.label} ${display.resources} ${categoryLabel} ${row.provider.replaceAll("_", " ")}`, language).includes(needle);
+    const kind = row.kind === "file_import" ? connectorText("connectors.fileImport") : "";
+    return searchText(`${display.label} ${display.resources} ${categoryLabel} ${row.provider.replaceAll("_", " ")} ${kind}`, language).includes(needle);
   }), [sortedRows, statusFilter, categoryFilter, needle, language]);
 
   const groups = useMemo(
@@ -325,15 +334,15 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
   }, [coverageConnectorByProvider]);
 
   const inspectableProviders = useMemo(
-    () => shownRows.map((row) => row.provider).filter((provider) => coverageConnectorByProvider.has(provider)),
+    () => shownRows.flatMap((row) => (row.kind !== "file_import" && coverageConnectorByProvider.has(row.provider) ? [row.provider] : [])),
     [shownRows, coverageConnectorByProvider],
   );
 
   const hasFilters = Boolean(needle) || statusFilter !== "all" || categoryFilter !== "all";
   const onlySearchActive = Boolean(needle) && statusFilter === "all" && categoryFilter === "all";
   const countText = hasFilters
-    ? connectorText("connectors.filtered", { count: rows.length, shown: connectorCount(filteredRows.length), number: connectorCount(rows.length) })
-    : connectorText("connectors.total", { count: rows.length, number: connectorCount(rows.length) });
+    ? connectorText("connectors.filtered", { count: listRows.length, shown: connectorCount(filteredRows.length), number: connectorCount(listRows.length) })
+    : connectorText("connectors.total", { count: listRows.length, number: connectorCount(listRows.length) });
 
   function updateFilters(q: string, status: StatusFilter, category: CategoryFilter) {
     onNavigateSearch?.(connectorsSearch(q, status, category), { replace: true, settled: true });
@@ -429,14 +438,14 @@ export default function ConnectorInventory({ access, search = "", onNavigateSear
     );
   }
 
-  const notice = (vm.status === "error" || unreadOwn.length > 0 || error) ? (
+  const notice = (vm.status === "error" || unreadLabels.length > 0 || error) ? (
     <ContentStack>
-      {(vm.status === "error" || unreadOwn.length > 0) && (
+      {(vm.status === "error" || unreadLabels.length > 0) && (
         <PageFailure
           kind="load"
           title={t("connectors.theLatestConnectorStateCouldNotBe")}
-          description={unreadOwn.length > 0
-            ? t("connectors.couldNotBeRead", { providers: new Intl.ListFormat(i18n.language).format(unreadOwn.map((provider) => providerDisplay[provider].label)) })
+          description={unreadLabels.length > 0
+            ? t("connectors.couldNotBeRead", { providers: new Intl.ListFormat(i18n.language).format(unreadLabels) })
             : undefined}
           onRetry={retry}
         />
