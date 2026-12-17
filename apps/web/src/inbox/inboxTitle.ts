@@ -14,7 +14,10 @@ function headline(key: keyof typeof english.headline, line: string) {
   if (title) return t(`headline.${key}`, { title });
 }
 
-export function inboxTitle({ event, title }: InboxItem): string {
+export function inboxTitle({ event, title, linkPath }: InboxItem): string {
+  if (event === "assignment" && linkPath.startsWith("/audits/questionnaires?questionnaire=")) {
+    return t("inbox.trustQuestionnaire");
+  }
   if (i18n.language === "en") return title;
   if (event === "connector_attention") {
     const revoked = headline("revoked", title);

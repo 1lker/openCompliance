@@ -1883,5 +1883,8 @@
   "remediation": "Remediation",
   "sourceAndLicence": "Source and licence",
   "outline": "Outline",
-  "packFile": "Pack file"
+  "packFile": "Pack file",
+  "defaultAssigneeHoldsResponsibility": "Holds the {{name}} responsibility",
+  "defaultAssigneeIsControlAssignee": "Evidence assignee of this control",
+  "defaultAssigneeOwnsControl": "Owner of this control"
 }

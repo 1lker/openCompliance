@@ -409,7 +409,13 @@
     "inProgress": "In Bearbeitung",
     "ready": "{{percent}} % vorbereitet · {{met}} von {{total}} Anforderungen erfüllt",
     "readyDue": "{{percent}} % vorbereitet · {{met}} von {{total}} Anforderungen erfüllt · {{due}} bald fällig",
-    "logoHelp": "Das optionale Logo erscheint in der Seitenleiste und im öffentlichen Trust Center."
+    "logoHelp": "Das optionale Logo erscheint in der Seitenleiste und im öffentlichen Trust Center.",
+    "daysLate_one": "Tag überfällig",
+    "daysLate_other": "Tage überfällig",
+    "phaseEnds": "{{phase}} endet am {{date}}",
+    "phaseStarts": "{{phase}} beginnt am {{date}}",
+    "phaseWasDue": "{{phase}} war am {{date}} fällig",
+    "nextPhase": "Danach: {{phase}} ab {{date}}"
   },
   "notifications": {
     "digest": "Zusammenfassung",
@@ -1186,7 +1192,11 @@
     "policy_signatory_removed": "hat den Richtlinienunterzeichner entfernt",
     "policy_approval_recorded": "hat die Richtliniengenehmigung erfasst",
     "policy_signature_viewed": "hat die Einsichtnahme in die Richtlinie zur Unterzeichnung erfasst",
-    "policy_revision_signed": "hat die Unterzeichnung einer Richtlinienversion erfasst"
+    "policy_revision_signed": "hat die Unterzeichnung einer Richtlinienversion erfasst",
+    "program_responsibility_holder_changed": "hat eine verantwortliche Person geändert",
+    "audit_responsibilities_selected": "hat die Verantwortlichkeiten mit dem Auditteam geteilt",
+    "audit_responsibilities_removed": "hat das Teilen der Verantwortlichkeiten mit dem Auditteam beendet",
+    "audit_responsibilities_read": "hat die geteilten Verantwortlichkeiten angesehen"
   },
   "targeted": {
     "policy_revision_recorded": "hat einen Entwurf von <target/> erfasst",
@@ -1550,7 +1560,11 @@
     "policy_signatory_removed": "hat den Richtlinienunterzeichner <target/> entfernt",
     "policy_approval_recorded": "hat die Richtliniengenehmigung <target/> erfasst",
     "policy_signature_viewed": "hat die Einsichtnahme in die Richtlinie zur Unterzeichnung für <target/> erfasst",
-    "policy_revision_signed": "hat die Unterzeichnung einer Richtlinienversion für <target/> erfasst"
+    "policy_revision_signed": "hat die Unterzeichnung einer Richtlinienversion für <target/> erfasst",
+    "program_responsibility_holder_changed": "hat die verantwortliche Person für <target/> geändert",
+    "audit_responsibilities_selected": "hat die Verantwortlichkeiten mit dem Auditteam für <target/> geteilt",
+    "audit_responsibilities_removed": "hat das Teilen der Verantwortlichkeiten mit dem Auditteam für <target/> beendet",
+    "audit_responsibilities_read": "hat die geteilten Verantwortlichkeiten von <target/> angesehen"
   },
   "activity": {
     "setup": "hat den Arbeitsbereich eingerichtet",
@@ -1598,7 +1612,10 @@
     "accessEndsTitle": "{{title}} · Auditzugriff endet am {{date}}",
     "accessEnds": "Auditzugriff endet am {{date}}",
     "next": "Nächster Auditmeilenstein: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}"
+    "workspace": "{{workspace}} · {{description}}",
+    "phase": "Phase",
+    "phaseEnds": "{{phase}} endet am {{date}}",
+    "phaseEndsTitle": "{{title}} · {{phase}} endet am {{date}}"
   },
   "roles": {
     "administrator": "Administrator",

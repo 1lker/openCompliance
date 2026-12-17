@@ -418,7 +418,14 @@
     "met_many": "{{met}} sur {{value}} exigences satisfaites",
     "left_many": "jours restants",
     "toGo_many": "jours restants",
-    "result_many": "{{label}} : {{part}} sur {{value}} vérifications"
+    "result_many": "{{label}} : {{part}} sur {{value}} vérifications",
+    "daysLate_one": "jour de retard",
+    "daysLate_other": "jours de retard",
+    "daysLate_many": "jours de retard",
+    "phaseEnds": "{{phase}} : fin le {{date}}",
+    "phaseStarts": "{{phase}} : début le {{date}}",
+    "phaseWasDue": "{{phase}} : échéance dépassée le {{date}}",
+    "nextPhase": "Ensuite : {{phase}} à partir du {{date}}"
   },
   "notifications": {
     "digest": "Récapitulatif",
@@ -1220,7 +1227,11 @@
     "policy_signatory_removed": "a retiré un signataire de politique",
     "policy_approval_recorded": "a enregistré l’approbation d’une politique",
     "policy_signature_viewed": "a consulté une politique pour signature",
-    "policy_revision_signed": "a signé une révision de politique"
+    "policy_revision_signed": "a signé une révision de politique",
+    "program_responsibility_holder_changed": "a changé le titulaire d’une responsabilité",
+    "audit_responsibilities_selected": "a partagé les responsabilités avec l’équipe d’audit",
+    "audit_responsibilities_removed": "a cessé de partager les responsabilités avec l’équipe d’audit",
+    "audit_responsibilities_read": "a consulté les responsabilités partagées"
   },
   "targeted": {
     "policy_revision_recorded": "a enregistré un brouillon de <target/>",
@@ -1584,7 +1595,11 @@
     "policy_signatory_removed": "a retiré un signataire de politique · <target/>",
     "policy_approval_recorded": "a enregistré l’approbation d’une politique · <target/>",
     "policy_signature_viewed": "a consulté une politique pour signature · <target/>",
-    "policy_revision_signed": "a signé une révision de politique · <target/>"
+    "policy_revision_signed": "a signé une révision de politique · <target/>",
+    "program_responsibility_holder_changed": "a changé le titulaire de <target/>",
+    "audit_responsibilities_selected": "a partagé les responsabilités avec l’équipe d’audit · <target/>",
+    "audit_responsibilities_removed": "a cessé de partager les responsabilités avec l’équipe d’audit · <target/>",
+    "audit_responsibilities_read": "a consulté les responsabilités partagées · <target/>"
   },
   "activity": {
     "setup": "a configuré l’espace de travail",
@@ -1632,7 +1647,10 @@
     "accessEndsTitle": "{{title}} · Fin de l’accès à l’audit le {{date}}",
     "accessEnds": "Fin de l’accès à l’audit le {{date}}",
     "next": "Prochaine étape de l’audit : {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}"
+    "workspace": "{{workspace}} · {{description}}",
+    "phase": "Phase",
+    "phaseEnds": "{{phase}} : fin le {{date}}",
+    "phaseEndsTitle": "{{title}} · {{phase}} : fin le {{date}}"
   },
   "roles": {
     "administrator": "Administrateur",

@@ -87,6 +87,12 @@ http {
             proxy_pass http://open_compliance_app;
         }
 
+        # Match the public Trust Center listener's encoded questionnaire limit.
+        location ~ ^/api/public/trust-center/[a-z0-9_-]+/questionnaires$ {
+            client_max_body_size 1414488;
+            proxy_pass http://open_compliance_app;
+        }
+
         location / {
             proxy_pass http://open_compliance_app;
         }

@@ -614,6 +614,7 @@ export async function getAuditEngagement(
     ...(githubWindowSample && { githubWindowSample }),
     ...(iso27001Soa ? { iso27001Soa } : {}),
     ...(riskSnapshots.length ? { riskSnapshots } : {}),
+    ...(payload.responsibilitiesShared === true ? { responsibilitiesShared: true } : {}),
     ...(documentVersions?.length ? { documentVersions } : {}),
     ...(controls?.length ? { controls } : {}),
     ...(policies?.length ? { policies } : {}),

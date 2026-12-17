@@ -356,12 +356,12 @@
     "searchTemplatesByTitle": "Search templates by title",
     "profileFill": {
       "open": "Open company profile in a new tab",
-      "title": "From company profile",
+      "title": "Prefilled values",
       "link": "View profile",
-      "missing": "Missing from profile",
+      "missing": "Not filled",
       "loading": "Loading company profile…",
       "unavailable": "Couldn’t load the company profile. You can still fill in the draft manually.",
-      "company": "Company",
+      "company": "Workspace name",
       "headcount": "Headcount",
       "workModel": "Work model",
       "markets": "Markets",
@@ -370,7 +370,8 @@
       "cloudProviders": "Cloud providers",
       "codeHosts": "Code hosting",
       "hrSystems": "HR systems",
-      "deviceManagement": "Device management"
+      "deviceManagement": "Device management",
+      "destination": "Bracketed names show which placeholders were filled. Other company profile details appear under Document Control. Edit or remove values in Draft text."
     },
     "chooseATemplate": "Choose a template",
     "templateLoadFailed": "Templates could not be loaded",

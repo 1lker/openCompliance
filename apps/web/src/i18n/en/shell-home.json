@@ -1,4 +1,6 @@
 {
+  "formErrors_one": "1 field needs attention",
+  "formErrors_other": "{{count}} fields need attention",
   "nav": {
     "operator": "Operator",
     "reviewer": "Reviewer",
@@ -409,7 +411,13 @@
     "inProgress": "In progress",
     "ready": "{{percent}}% ready · {{met}} of {{total}} requirements met",
     "readyDue": "{{percent}}% ready · {{met}} of {{total}} requirements met · {{due}} due soon",
-    "logoHelp": "The logo shows in the sidebar and on the public Trust Center. It is optional."
+    "logoHelp": "The logo shows in the sidebar and on the public Trust Center. It is optional.",
+    "daysLate_one": "day late",
+    "daysLate_other": "days late",
+    "phaseEnds": "{{phase}} ends {{date}}",
+    "phaseStarts": "{{phase}} starts {{date}}",
+    "phaseWasDue": "{{phase}} was due {{date}}",
+    "nextPhase": "Next: {{phase}} from {{date}}"
   },
   "notifications": {
     "digest": "Digest",
@@ -613,6 +621,7 @@
     "dueHelp": "Work due within this many days is listed in digests. Empty lists overdue work only."
   },
   "inbox": {
+    "trustQuestionnaire": "New security questionnaire from the Trust Center",
     "new": "New",
     "earlierToday": "Earlier today",
     "older": "Older",
@@ -1186,7 +1195,11 @@
     "policy_signatory_removed": "removed policy signatory",
     "policy_approval_recorded": "recorded policy approval",
     "policy_signature_viewed": "policy viewed for signing",
-    "policy_revision_signed": "policy revision signed"
+    "policy_revision_signed": "policy revision signed",
+    "program_responsibility_holder_changed": "changed a responsibility holder",
+    "audit_responsibilities_selected": "shared the responsibilities with the audit team",
+    "audit_responsibilities_removed": "stopped sharing the responsibilities with the audit team",
+    "audit_responsibilities_read": "viewed the shared responsibilities"
   },
   "targeted": {
     "policy_revision_recorded": "recorded a draft of <target/>",
@@ -1550,7 +1563,11 @@
     "policy_signatory_removed": "removed policy signatory <target/>",
     "policy_approval_recorded": "recorded policy approval <target/>",
     "policy_signature_viewed": "recorded policy viewed for signing for <target/>",
-    "policy_revision_signed": "recorded policy revision signed for <target/>"
+    "policy_revision_signed": "recorded policy revision signed for <target/>",
+    "program_responsibility_holder_changed": "changed the holder of <target/>",
+    "audit_responsibilities_selected": "shared the responsibilities with the audit team for <target/>",
+    "audit_responsibilities_removed": "stopped sharing the responsibilities with the audit team for <target/>",
+    "audit_responsibilities_read": "viewed the shared responsibilities of <target/>"
   },
   "activity": {
     "setup": "set up the workspace",
@@ -1598,7 +1615,10 @@
     "accessEndsTitle": "{{title}} audit access ends {{date}}",
     "accessEnds": "Audit access ends {{date}}",
     "next": "Next audit milestone: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}"
+    "workspace": "{{workspace}} · {{description}}",
+    "phase": "Phase",
+    "phaseEnds": "{{phase}} ends {{date}}",
+    "phaseEndsTitle": "{{title}}: {{phase}} ends {{date}}"
   },
   "roles": {
     "administrator": "Administrator",

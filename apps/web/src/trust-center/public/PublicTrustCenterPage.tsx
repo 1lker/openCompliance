@@ -15,6 +15,7 @@ import { PublicTrustCenterFacts } from "./PublicTrustCenterFacts";
 import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { PublicTrustCenterSkeleton } from "./PublicTrustCenterSkeleton";
 import { PublicUpdatesSection } from "./PublicUpdatesSection";
+import { QuestionnaireForm } from "./QuestionnaireForm";
 import { RequestAccessDialog } from "./RequestAccessDialog";
 import type { PublicTrustCenterState } from "./types";
 import { usePublicBranding } from "./usePublicBranding";
@@ -29,6 +30,7 @@ export function PublicTrustCenterPage({
   appearanceMenu: ReactNode;
 }) {
   const { t } = useTranslation("trust-visitor");
+  const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState<VisitorRequest | null>(null);
   const [requesting, setRequesting] = useState<readonly string[] | null>(null);
   const toast = useActionToast();
@@ -82,6 +84,9 @@ export function PublicTrustCenterPage({
       pageHeader={(
         <PageHeader
           title={data.title}
+          primaryAction={data.questionnaireUploadsEnabled && (
+            <Button label={t("upload.title")} variant="primary" onClick={() => setUploading(true)} />
+          )}
           secondaryActions={data.privacyRequestsEnabled && (
             <Button label={t("privacy.title")} variant="secondary" onClick={() => setForm("privacy")} />
           )}
@@ -118,6 +123,10 @@ export function PublicTrustCenterPage({
         updates={data.updates}
         onSubscribe={data.emailEnabled ? () => setForm("subscribe") : undefined}
       />
+
+      <OverlayPresence value={uploading && data.questionnaireUploadsEnabled ? data.slug : null}>
+        {(slug) => <QuestionnaireForm key={slug} slug={slug} onClose={() => setUploading(false)} />}
+      </OverlayPresence>
 
       <OverlayPresence value={form}>
         {(kind) => <VisitorRequestForm kind={kind} slug={data.slug} onClose={() => setForm(null)} />}

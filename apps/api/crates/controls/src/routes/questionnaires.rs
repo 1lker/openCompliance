@@ -32,6 +32,14 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
+            "/security-questionnaires/{id}/visitor-action",
+            route_guard::post(
+                Members(MANAGE_PROGRAM),
+                security_questionnaires::visitor_action,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
+        )
+        .route(
             "/security-questionnaires/{id}/complete",
             route_guard::post(Members(MANAGE_PROGRAM), security_questionnaires::complete)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),

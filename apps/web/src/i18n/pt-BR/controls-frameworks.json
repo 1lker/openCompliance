@@ -1925,5 +1925,8 @@
   "remediation": "Correção",
   "sourceAndLicence": "Fonte e licença",
   "outline": "Estrutura",
-  "packFile": "Arquivo do pacote"
+  "packFile": "Arquivo do pacote",
+  "defaultAssigneeHoldsResponsibility": "Tem a responsabilidade por {{name}}",
+  "defaultAssigneeIsControlAssignee": "Responsável pelas evidências deste controle",
+  "defaultAssigneeOwnsControl": "Responsável por este controle"
 }

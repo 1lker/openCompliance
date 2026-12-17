@@ -418,7 +418,14 @@
     "inProgress": "Em andamento",
     "ready": "{{percent}}% de preparação · {{met}} de {{total}} requisitos atendidos",
     "readyDue": "{{percent}}% de preparação · {{met}} de {{total}} requisitos atendidos · {{due}} com prazo próximo",
-    "logoHelp": "O logotipo é opcional e aparece na barra lateral e na Central de Confiança pública."
+    "logoHelp": "O logotipo é opcional e aparece na barra lateral e na Central de Confiança pública.",
+    "daysLate_one": "dia de atraso",
+    "daysLate_other": "dias de atraso",
+    "daysLate_many": "dias de atraso",
+    "phaseEnds": "{{phase}}: termina em {{date}}",
+    "phaseStarts": "{{phase}}: começa em {{date}}",
+    "phaseWasDue": "{{phase}}: venceu em {{date}}",
+    "nextPhase": "Depois: {{phase}} a partir de {{date}}"
   },
   "notifications": {
     "digest": "Resumo",
@@ -1220,7 +1227,11 @@
     "policy_signatory_removed": "removeu o signatário da política",
     "policy_approval_recorded": "registrou a aprovação da política",
     "policy_signature_viewed": "visualizou a política para assinatura",
-    "policy_revision_signed": "assinou a revisão da política"
+    "policy_revision_signed": "assinou a revisão da política",
+    "program_responsibility_holder_changed": "alterou o titular de uma responsabilidade",
+    "audit_responsibilities_selected": "compartilhou as responsabilidades com a equipe de auditoria",
+    "audit_responsibilities_removed": "deixou de compartilhar as responsabilidades com a equipe de auditoria",
+    "audit_responsibilities_read": "visualizou as responsabilidades compartilhadas"
   },
   "targeted": {
     "policy_revision_recorded": "registrou um rascunho de <target/>",
@@ -1584,7 +1595,11 @@
     "policy_signatory_removed": "removeu o signatário da política <target/>",
     "policy_approval_recorded": "registrou a aprovação da política <target/>",
     "policy_signature_viewed": "visualizou a política para assinatura em <target/>",
-    "policy_revision_signed": "assinou a revisão da política em <target/>"
+    "policy_revision_signed": "assinou a revisão da política em <target/>",
+    "program_responsibility_holder_changed": "alterou o titular de <target/>",
+    "audit_responsibilities_selected": "compartilhou as responsabilidades com a equipe de auditoria em <target/>",
+    "audit_responsibilities_removed": "deixou de compartilhar as responsabilidades com a equipe de auditoria em <target/>",
+    "audit_responsibilities_read": "visualizou as responsabilidades compartilhadas em <target/>"
   },
   "activity": {
     "setup": "configurou o espaço de trabalho",
@@ -1632,7 +1647,10 @@
     "accessEndsTitle": "O acesso à auditoria de {{title}} termina em {{date}}",
     "accessEnds": "O acesso à auditoria termina em {{date}}",
     "next": "Próximo marco da auditoria: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}"
+    "workspace": "{{workspace}} · {{description}}",
+    "phase": "Fase",
+    "phaseEnds": "{{phase}}: termina em {{date}}",
+    "phaseEndsTitle": "{{title}} · {{phase}}: termina em {{date}}"
   },
   "roles": {
     "administrator": "Administrador",

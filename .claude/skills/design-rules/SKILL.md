@@ -33,7 +33,7 @@ The rules of record are `DESIGN.md` ("Component rules (design system, Dec 2026)"
 - [ ] Every status comes from a `src/ui/status` family; no chip repeats the title, tab, filter or heading; one chip per row.
 - [ ] Titles: `PageHeader` alone draws the `h1` (24 / 32 semibold); regions come from `Region` (15 / 20 semibold); no `weight`/`size`/`type` on `Heading`.
 - [ ] Tabs use `Page tabs`, `AreaNav` or `ViewTabs`: 28 px pills, current on the current marker (`--oc-current-bg` / `--oc-current-ink`), never black, never underline-only.
-- [ ] Lists use `RegisterTable` or `Rows`/`ListRow`; rows and hairlines on the content edge; group headers plain on a hairline.
+- [ ] Lists use `RegisterTable` or `Rows`/`ListRow`; rows on the content edge with no line between them; group headers plain on a hairline.
 - [ ] Filters through `FilterBar` (chips, `SortMenu` last, `NarrowFilters` below 40rem); paging through `Pager`.
 - [ ] Overlays through `FormDrawer`, `FormDialog`, `ConfirmDialog`, `PeekPanel`, `InfoDrawer`; no `hasDivider`; footer `Cancel` outlined.
 - [ ] Forms: 28 px between fields, mark only optional fields, `MultiSelector triggerDisplay="labels"`, short date and number fields.

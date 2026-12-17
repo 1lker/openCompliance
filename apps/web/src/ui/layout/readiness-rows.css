@@ -28,7 +28,7 @@
 }
 
 .oc-readiness-rows > li + li {
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: 1px solid transparent;
 }
 
 .oc-readiness-row {

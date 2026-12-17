@@ -1,6 +1,8 @@
 import { i18n } from "../i18n";
 import type { NextAuditMilestone, Overview, WorkspaceAccess } from "../api";
 import { dayBefore } from "../audit-engagements/assurance";
+import { phaseName } from "../audit-engagements/EngagementPlan";
+import type { PhaseKind } from "../audit-engagements/phasesTransport";
 import { formatDate } from "../ui/format";
 
 const t = i18n.getFixedT(null, "shell-home");
@@ -12,6 +14,13 @@ export type HomeDescriptionInput = {
   workspaceName?: string | null;
 };
 
+
+const PHASES: ReadonlySet<string> = new Set<PhaseKind>(["planning", "observation", "evidence", "fieldwork", "follow_ups", "report"]);
+
+/** The phase a `phase_ends` milestone names, by its general name: the milestone does not carry the audit's type. */
+function milestonePhase(milestone: NextAuditMilestone): string {
+  return milestone.phase && PHASES.has(milestone.phase) ? phaseName(milestone.phase as PhaseKind, undefined) : t("milestone.phase");
+}
 
 function formatMilestone(milestone: NextAuditMilestone): string {
   const title = milestone.engagementTitle.trim();
@@ -27,6 +36,8 @@ function formatMilestone(milestone: NextAuditMilestone): string {
       return t("milestone.accessStartsTitle", { title, date });
     case "access_ends":
       return t("milestone.accessEndsTitle", { title, date });
+    case "phase_ends":
+      return t("milestone.phaseEndsTitle", { title, date, phase: milestonePhase(milestone) });
   }
 }
 
@@ -44,6 +55,8 @@ export function milestoneDate(milestone: NextAuditMilestone): string {
       return t("milestone.accessStarts", { date });
     case "access_ends":
       return t("milestone.accessEnds", { date });
+    case "phase_ends":
+      return t("milestone.phaseEnds", { date, phase: milestonePhase(milestone) });
   }
 }
 

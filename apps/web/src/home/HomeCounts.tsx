@@ -172,7 +172,7 @@ export function milestoneCountdown(milestone: NextAuditMilestone, asOf: string) 
   const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
   if (!Number.isFinite(days) || days < 0) return null;
   if (days === 0) return { value: t("home.today"), unit: undefined };
-  const ends = milestone.kind === "period_ends" || milestone.kind === "access_ends";
+  const ends = milestone.kind === "period_ends" || milestone.kind === "access_ends" || milestone.kind === "phase_ends";
   return { value: formatCount(days), unit: t(ends ? "home.left" : "home.toGo", { count: days }) };
 }
 

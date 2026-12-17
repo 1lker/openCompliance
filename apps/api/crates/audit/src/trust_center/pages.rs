@@ -700,6 +700,7 @@ mod tests {
             updates: vec![],
             email_enabled: false,
             privacy_requests_enabled: false,
+            questionnaire_uploads_enabled: false,
             documents: vec![PublicTrustCenterDocument {
                 id: "soc2".to_owned(),
                 title: "SOC 2 </script> summary".to_owned(),

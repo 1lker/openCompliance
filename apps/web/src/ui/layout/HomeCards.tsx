@@ -178,18 +178,35 @@ export function StackedBar({ parts }: { parts: readonly { key: string; count: nu
 }
 
 /**
- * A process in steps as one horizontal track: a short bar per step (filled when done, accented for the current one)
- * with the step's name under it. On a phone only the current step's name shows, with "2 of 4" beside it.
+ * A process in steps as one horizontal track: a short bar per step (filled when done, accented for one under way,
+ * in the danger fill for a late one) with the step's name under it. On a phone, and always with more
+ * than four steps, only the current step's name shows, with "2 of 4" beside it. `note` is one quiet line under the
+ * track: what comes next.
  */
-export function PhaseTrack({ steps, current, label }: { steps: readonly string[]; current: number; label: string }) {
+export function PhaseTrack({ steps, current, label, states, note }: {
+  steps: readonly string[];
+  /** The step named under the track. Without `states`, the steps before it are done and the ones after it are next. */
+  current: number;
+  label: string;
+  /** Each step's own state, for a plan whose phases overlap: more than one can be under way, and any can be late. */
+  states?: readonly ("done" | "current" | "late" | "next")[];
+  note?: ReactNode;
+}) {
   const { t } = useTranslation("shell-home");
   return (
-    <div className="oc-home-phases">
+    <div className="oc-home-phases" data-compact={steps.length > 4 ? "true" : undefined}>
       <ol className="oc-home-phase-track" aria-label={label}>
         {steps.map((step, index) => {
-          const state = index < current ? "done" : index === current ? "current" : "next";
+          const own = states?.[index] ?? (index < current ? "done" : index === current ? "current" : "next");
+          const state = own === "late" ? "current" : own;
           return (
-            <li key={step} className="oc-home-phase" data-state={state} aria-current={state === "current" ? "step" : undefined}>
+            <li
+              key={step}
+              className="oc-home-phase"
+              data-state={state}
+              data-late={own === "late" ? "true" : undefined}
+              aria-current={index === current ? "step" : undefined}
+            >
               <span className="oc-home-phase-bar" aria-hidden />
               <span className="oc-home-phase-name">
                 {step}
@@ -204,6 +221,7 @@ export function PhaseTrack({ steps, current, label }: { steps: readonly string[]
           {t("home.phase", { step: steps[current], current: formatCount(current + 1), total: formatCount(steps.length) })}
         </span>
       )}
+      {note && <span className="oc-home-phase-note">{note}</span>}
     </div>
   );
 }
