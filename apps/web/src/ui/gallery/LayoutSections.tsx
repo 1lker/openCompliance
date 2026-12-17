@@ -14,6 +14,7 @@ import { SortMenu } from "../SortMenu";
 import { CountLinks } from "../layout/CountLinks";
 import { Facts } from "../layout/Facts";
 import { FilterBar, FilterSelector } from "../layout/FilterBar";
+import { DateRangeFilter } from "../layout/DateRangeFilter";
 import { StatTile, TileGrid, WideTile } from "../layout/Grids";
 import { InlineFacts } from "../layout/InlineFacts";
 import { ItemLines } from "../layout/ItemLines";
@@ -89,6 +90,7 @@ export function PageLayoutGroups() {
   const [ownerFilter, setOwnerFilter] = useState<string | null>(null);
   const [resultFilter, setResultFilter] = useState<string | null>("failed");
   const [scopeFilter, setScopeFilter] = useState<string>("active");
+  const [range, setRange] = useState<{ from?: string; to?: string }>({});
   return (
     <>
       <Group id="gallery-page-header" title="Page header">
@@ -195,6 +197,7 @@ export function PageLayoutGroups() {
               value={resultFilter}
               onChange={setResultFilter}
             />
+            <DateRangeFilter label="Found" from={range.from} to={range.to} onChange={setRange} />
           </FilterBar>
         </WideSpecimen>
       </Group>

@@ -26,7 +26,7 @@ import {
 import { workspaceHref } from "../routes/paths";
 import { BULK_SELECTION_MAX } from "../shared/limits";
 import { useIsAutoHeightViewport, useIsNarrow } from "../ui/breakpoints";
-import { DateField } from "../ui/DateField";
+import { DateRangeFilter } from "../ui/layout/DateRangeFilter";
 import { useActionToast } from "../ui/feedback";
 import {
   ActionLink,
@@ -114,6 +114,7 @@ import { TextLink } from "../ui/layout/TextLink";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+// @ts-expect-error prototype: unused while the date range chip stands in
 function dateInputValue(value: string | undefined): DateInputProps["value"] {
   return value && ISO_DATE.test(value) ? (value as DateInputProps["value"]) : undefined;
 }
@@ -522,20 +523,12 @@ export default function VulnerabilitiesView({
   );
 
   const foundDateFields = (
-    <>
-      <DateField
-        label={t("vulnerabilities.foundFrom")}
-        hasClear
-        value={dateInputValue(route.filters.foundFrom)}
-        onChange={(value) => updateFilters({ foundFrom: value || undefined })}
-      />
-      <DateField
-        label={t("vulnerabilities.foundTo")}
-        hasClear
-        value={dateInputValue(route.filters.foundTo)}
-        onChange={(value) => updateFilters({ foundTo: value || undefined })}
-      />
-    </>
+    <DateRangeFilter
+      label="Found"
+      from={route.filters.foundFrom}
+      to={route.filters.foundTo}
+      onChange={(range) => updateFilters({ foundFrom: range.from, foundTo: range.to })}
+    />
   );
 
   // Sections count what each one holds, rows past its first page included; one list counts the rows of its page.
@@ -759,7 +752,7 @@ export default function VulnerabilitiesView({
     <FilterBar label={t("vulnerabilities.filter")} count={countFacts} endContent={sortControl}>
       {searchInput}
       {facetSelectors}
-      <ContentStack>{foundDateFields}</ContentStack>
+      {foundDateFields}
       {clearFiltersButton}
     </FilterBar>
   );

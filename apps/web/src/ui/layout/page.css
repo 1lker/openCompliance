@@ -1580,3 +1580,96 @@ button.oc-list-row-trigger {
   position: relative;
   z-index: 1;
 }
+
+/* ---- PROTOTYPE: filter bar directions (not for merge) ---- */
+.oc-filter-bar .oc-filter-date-chip {
+  inline-size: auto;
+  min-inline-size: 0;
+  block-size: var(--spacing-8);
+  min-block-size: var(--spacing-8);
+  border: 1px solid var(--oc-filter-edge);
+  border-radius: var(--radius-element);
+  background-color: transparent;
+  color: var(--color-text-secondary);
+  box-shadow: none;
+}
+.oc-filter-bar .oc-filter-date-chip-active {
+  background-color: var(--color-background-muted);
+  color: var(--color-text-primary);
+}
+.oc-filter-applied {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-2);
+}
+.oc-filter-bar[data-fold-all="true"] {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.oc-filter-bar-rows {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--spacing-2);
+}
+.oc-filter-row-one {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-2);
+}
+.oc-filter-row-one > [data-oc-filter-slot="leading"]:has(input) {
+  flex: 0 1 22rem;
+}
+.oc-filter-row-one > [data-oc-filter-slot="leading"]:has(input) > * {
+  inline-size: 100%;
+}
+.oc-filter-row-one > .oc-filter-bar-end {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  white-space: nowrap;
+  margin-inline-start: auto;
+}
+.oc-filter-row-two {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-1);
+}
+.oc-filter-bar-tokens {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.oc-filter-token-field {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 44rem;
+}
+@media (width < 40rem) {
+  .oc-filter-row-one > [data-oc-filter-slot="leading"]:has(input) {
+    flex: 1 1 auto;
+  }
+  .oc-filter-row-two {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline: calc(-1 * var(--spacing-4));
+    padding-inline: var(--spacing-4);
+  }
+  .oc-filter-row-two > .oc-filter-bar-item {
+    flex: none;
+  }
+  .oc-filter-row-two > .oc-filter-bar-item > * {
+    inline-size: auto;
+    width: auto;
+  }
+  .oc-filter-row-two .oc-filter-ghost-control button span {
+    white-space: nowrap;
+  }
+  .oc-filter-bar-tokens {
+    flex-direction: row;
+  }
+}

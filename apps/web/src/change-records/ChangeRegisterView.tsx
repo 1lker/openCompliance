@@ -14,7 +14,7 @@ import { useMemo, useRef, useState } from "react";
 import type { ApiError, WorkspaceAccess } from "../api";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { useIsNarrow } from "../ui/breakpoints";
-import { DateField } from "../ui/DateField";
+import { DateRangeFilter } from "../ui/layout/DateRangeFilter";
 import { useActionToast } from "../ui/feedback";
 import { useDebouncedSearch } from "../ui/forms/useDebouncedSearch";
 import {
@@ -84,6 +84,7 @@ import { PageUnavailable } from "../routes/ViewUnavailable";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+// @ts-expect-error prototype: unused while the date range chip stands in
 function dateValue(value: string): DateInputProps["value"] {
   return ISO_DATE.test(value) ? (value as DateInputProps["value"]) : undefined;
 }
@@ -428,25 +429,13 @@ export default function ChangeRegisterView({
 
   // In the toolbar row the labels stand as placeholders; where the fields have a row of their own (narrow screens, and
   // the "Filters" popover, which FilterBar handles) they carry their visible labels.
-  const periodFilters = (inToolbarRow: boolean) => (
-    <>
-      <DateField
-        label={t("changes.periodFrom")}
-        isLabelHidden={inToolbarRow}
-        placeholder={inToolbarRow ? t("changes.periodFrom") : undefined}
-        hasClear
-        value={dateValue(route.from)}
-        onChange={(value) => updateFilters({ from: value ?? "" })}
-      />
-      <DateField
-        label={t("changes.periodTo")}
-        isLabelHidden={inToolbarRow}
-        placeholder={inToolbarRow ? t("changes.periodTo") : undefined}
-        hasClear
-        value={dateValue(route.to)}
-        onChange={(value) => updateFilters({ to: value ?? "" })}
-      />
-    </>
+  const periodFilters = (_inToolbarRow: boolean) => (
+    <DateRangeFilter
+      label="Period"
+      from={route.from || undefined}
+      to={route.to || undefined}
+      onChange={(range) => updateFilters({ from: range.from ?? "", to: range.to ?? "" })}
+    />
   );
 
   const primaryHeaderAction = canCreate ? (

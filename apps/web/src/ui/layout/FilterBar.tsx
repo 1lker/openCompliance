@@ -30,6 +30,11 @@ import {
 } from "react";
 import { useIsNarrow } from "../breakpoints";
 import { DateField, type DateFieldProps } from "../DateField";
+import { PowerSearch } from "@astryxdesign/core/PowerSearch";
+import type { PowerSearchConfig, PowerSearchField, PowerSearchFilter } from "@astryxdesign/core/PowerSearch";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { Token } from "@astryxdesign/core/Token";
+import { DateRangeFilter, dateRangeText, type DateRangeFilterProps } from "./DateRangeFilter";
 import { formatFigure } from "../format";
 import "../ui.css";
 import "./page.css";
@@ -39,6 +44,24 @@ const DEFAULT_FILTER_WIDTH = 120;
 const INITIAL_OVERFLOW_BUTTON_WIDTH = 88;
 /** Below 600 px (for example, SplitView list panes), wrap filters naturally rather than collapsing into a Filters popover. */
 const NARROW_PANE_THRESHOLD_PX = 600;
+
+/* PROTOTYPE: which filter bar direction to draw: a (chips + date chip), b (Filters button + applied chips),
+ * c (two rows), d (one search field with filter tokens). Chosen with ?fbar=<letter>, kept for the tab. */
+type FilterBarVariant = "a" | "b" | "c" | "d";
+const VARIANT: FilterBarVariant = (() => {
+  try {
+    const asked = new URLSearchParams(window.location.search).get("fbar");
+    if (asked) window.localStorage.setItem("oc-fbar", asked);
+    const kept = window.localStorage.getItem("oc-fbar");
+    return kept === "b" || kept === "c" || kept === "d" ? kept : "a";
+  } catch {
+    return "a";
+  }
+})();
+
+function isDateRange(node: ReactNode): node is ReactElement<DateRangeFilterProps> {
+  return isValidElement(node) && node.type === DateRangeFilter;
+}
 
 /**
  * Default trigger label for filter-bar `MultiSelector` controls: show the chosen option's own label when
@@ -109,7 +132,7 @@ function isScopeItem(node: ReactNode): boolean {
 function isDirectFilter(node: ReactNode): node is ReactElement<FilterSelectorProps | MultiSelectorProps> {
   if (!isValidElement(node)) return false;
   if (isSelectorElement(node)) return !isSortSelector(node);
-  return node.type === MultiSelector;
+  return node.type === MultiSelector || node.type === DateRangeFilter;
 }
 
 function isTrailingActionButton(node: ReactNode): boolean {
@@ -135,6 +158,7 @@ function appendClassName(existing: string | undefined, extra: string): string {
 
 function countActiveValues(node: ReactNode): number {
   if (!isValidElement(node)) return 0;
+  if (isDateRange(node)) return node.props.from || node.props.to ? 1 : 0;
   if (isSelectorElement(node)) {
     const { value, defaultValue } = node.props;
     if (value === null || value === undefined || value === "") return 0;
@@ -187,6 +211,10 @@ function facetValue(facet: string) {
 
 function enhanceToolbarControl(child: ReactNode): ReactNode {
   if (!isValidElement(child)) return child;
+  if (isDateRange(child)) {
+    const isActive = countActiveValues(child) > 0;
+    return cloneElement(child, { controlClassName: `oc-filter-date-chip${isActive ? " oc-filter-date-chip-active" : ""}` });
+  }
   if (child.type === Fragment) {
     const fragmentProps = child.props as { children?: ReactNode };
     return cloneElement(child, undefined, Children.map(fragmentProps.children, enhanceToolbarControl));
@@ -243,6 +271,7 @@ function enhanceToolbarControl(child: ReactNode): ReactNode {
 
 function enhancePopoverFilter(child: ReactNode): ReactNode {
   if (!isValidElement(child)) return child;
+  if (isDateRange(child)) return cloneElement(child, { isLabelHidden: false, width: "100%" });
   if (isSelectorElement(child)) {
     return cloneElement(child, {
       isLabelHidden: false,
@@ -386,6 +415,159 @@ export function NarrowFilters({ activeCount, label = translate("moreFilters"), t
   );
 }
 
+/* ---- PROTOTYPE helpers for directions b, c and d ---- */
+
+type FlatOption = { value: string; label: string };
+
+function flatOptions(options: unknown): FlatOption[] {
+  if (!Array.isArray(options)) return [];
+  const result: FlatOption[] = [];
+  for (const option of options) {
+    if (typeof option === "string") result.push({ value: option, label: option });
+    else if (option && typeof option === "object") {
+      const entry = option as { value?: unknown; label?: unknown; options?: unknown };
+      if (typeof entry.value === "string" && typeof entry.label === "string") result.push({ value: entry.value, label: entry.label });
+      result.push(...flatOptions(entry.options));
+    }
+  }
+  return result;
+}
+
+type AppliedFilter = { key: string; facet: string; value: string; clear: () => void };
+
+function appliedFilters(filters: readonly ReactNode[]): AppliedFilter[] {
+  const applied: AppliedFilter[] = [];
+  filters.forEach((filter, index) => {
+    if (!isValidElement(filter) || isScopeItem(filter) || countActiveValues(filter) === 0) return;
+    if (isDateRange(filter)) {
+      const { label, from, to, onChange } = filter.props;
+      applied.push({ key: `${index}`, facet: label, value: dateRangeText(from, to), clear: () => onChange({}) });
+      return;
+    }
+    if (isSelectorElement(filter)) {
+      const props = filter.props;
+      const value = typeof props.value === "string" ? (optionLabel(props.options, props.value) ?? props.value) : "";
+      const onChange = props.onChange as unknown as (value: string | null) => void;
+      applied.push({ key: `${index}`, facet: props.label, value, clear: () => onChange(props.defaultValue ?? null) });
+      return;
+    }
+    if (filter.type === MultiSelector) {
+      const props = filter.props as MultiSelectorProps;
+      const chosen = (props.value ?? []) as readonly string[];
+      const labels = chosen.map((value) => optionLabel(props.options, value) ?? value);
+      const onChange = props.onChange as unknown as (value: string[]) => void;
+      applied.push({ key: `${index}`, facet: String(props.label), value: labels.length > 2 ? `${labels.length} selected` : labels.join(", "), clear: () => onChange([]) });
+    }
+  });
+  return applied;
+}
+
+function AppliedFilterRow({ filters, trailing }: { filters: readonly ReactNode[]; trailing?: ReactNode }) {
+  const applied = appliedFilters(filters);
+  if (applied.length === 0) return null;
+  return (
+    <div className="oc-filter-applied">
+      {applied.map((item) => (
+        <Token key={item.key} label={`${item.facet}: ${item.value}`} onRemove={item.clear} />
+      ))}
+      {trailing}
+    </div>
+  );
+}
+
+function isSearchInput(node: ReactNode): node is ReactElement<{ value?: string; placeholder?: string; label?: string; onChange?: (value: string) => void; onEnter?: () => void }> {
+  return isValidElement(node) && node.type === TextInput && (node.props as { type?: string }).type === "search";
+}
+
+const SEARCH_FIELD = "__text";
+
+/** Direction d: the search and every filter in one field; a chosen filter is a token in it. */
+function TokenSearch({ search, filters, endContent }: {
+  search: ReactElement<{ value?: string; placeholder?: string; label?: string; onChange?: (value: string) => void; onEnter?: () => void }> | undefined;
+  filters: readonly ReactNode[];
+  endContent?: ReactNode;
+}) {
+  const latestSearch = useRef(search);
+  latestSearch.current = search;
+  const usable = filters.filter((filter): filter is ReactElement<Record<string, unknown>> => isValidElement(filter) && (isSelectorElement(filter) || filter.type === MultiSelector || isDateRange(filter)));
+  const fields: PowerSearchField[] = [];
+  const current: PowerSearchFilter[] = [];
+  if (search) {
+    fields.push({ key: SEARCH_FIELD, label: "Text", operators: [{ key: "contains", label: "contains", value: { type: "string", isArbitraryStringAllowed: true } }] });
+    if (search.props.value) current.push({ field: SEARCH_FIELD, operator: "contains", value: { type: "string", value: search.props.value } });
+  }
+  usable.forEach((filter, index) => {
+    const key = `f${index}`;
+    const label = String(filter.props.label);
+    if (isDateRange(filter)) {
+      fields.push({ key, label, operators: [{ key: "between", label: "between", value: { type: "date_range" } }] });
+      const { from, to } = filter.props;
+      if (from || to) {
+        const seconds = (value: string) => Math.floor(new Date(`${value}T00:00:00Z`).getTime() / 1000);
+        current.push({ field: key, operator: "between", value: { type: "date_range", value: {
+          start: { type: "ABSOLUTE", unixSeconds: seconds(from ?? "2000-01-01") },
+          end: to ? { type: "ABSOLUTE", unixSeconds: seconds(to) } : { type: "NOW" },
+        } } });
+      }
+    } else if (filter.type === MultiSelector) {
+      fields.push({ key, label, operators: [{ key: "any", label: "is any of", value: { type: "enum_list", values: flatOptions(filter.props.options) } }] });
+      const chosen = (filter.props.value ?? []) as string[];
+      if (chosen.length > 0) current.push({ field: key, operator: "any", value: { type: "enum_list", value: chosen } });
+    } else {
+      fields.push({ key, label, operators: [{ key: "is", label: "is", value: { type: "enum", values: flatOptions(filter.props.options) } }] });
+      const value = filter.props.value;
+      const resting = (filter.props as unknown as FilterSelectorProps).defaultValue;
+      if (typeof value === "string" && value !== "" && value !== resting) current.push({ field: key, operator: "is", value: { type: "enum", value } });
+    }
+  });
+  const config: PowerSearchConfig = { name: "register", fields, contentSearchFieldKey: search ? SEARCH_FIELD : undefined };
+
+  const onChange = (next: ReadonlyArray<PowerSearchFilter>) => {
+    const byField = new Map<string, PowerSearchFilter>();
+    for (const filter of next) byField.set(filter.field, filter);
+    if (search) {
+      const text = byField.get(SEARCH_FIELD);
+      const value = text && text.value.type === "string" ? text.value.value : "";
+      if (value !== (search.props.value ?? "")) {
+        search.props.onChange?.(value);
+        // A screen that commits its search on Enter reads the draft from its next render.
+        window.setTimeout(() => latestSearch.current?.props.onEnter?.(), 0);
+      }
+    }
+    usable.forEach((filter, index) => {
+      const chosen = byField.get(`f${index}`);
+      if (isDateRange(filter)) {
+        const iso = (part: { type: string; unixSeconds?: number }) => (part.type === "ABSOLUTE" && part.unixSeconds !== undefined ? new Date(part.unixSeconds * 1000).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10));
+        const range = chosen && chosen.value.type === "date_range" ? { from: iso(chosen.value.value.start), to: iso(chosen.value.value.end) } : {};
+        if (range.from !== filter.props.from || range.to !== filter.props.to) filter.props.onChange(range);
+      } else if (filter.type === MultiSelector) {
+        const value = chosen && chosen.value.type === "enum_list" ? [...chosen.value.value] : [];
+        const before = (filter.props.value ?? []) as string[];
+        if (value.join("|") !== before.join("|")) (filter.props.onChange as (value: string[]) => void)(value);
+      } else {
+        const resting = (filter.props as unknown as FilterSelectorProps).defaultValue ?? null;
+        const value = chosen && chosen.value.type === "enum" ? chosen.value.value : resting;
+        if (value !== (filter.props.value ?? null)) (filter.props.onChange as (value: string | null) => void)(value);
+      }
+    });
+  };
+
+  return (
+    <PowerSearch
+      className="oc-filter-token-search"
+      config={config}
+      filters={current}
+      onChange={onChange}
+      label={search?.props.label ?? "Search and filter"}
+      isLabelHidden
+      placeholder={usable.length > 0 ? "Search or add a filter" : (search?.props.placeholder ?? "Search")}
+      hasClear
+      startIcon="search"
+      endContent={endContent}
+    />
+  );
+}
+
 export type FilterBarProps = {
   overflowLabels?: { more: string; trigger: (activeCount: number) => string };
   /** Accessible name for `role="search"`. */
@@ -420,7 +602,10 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
   ) : null;
 
   const { leadingItems, filterItems, sortItems, trailingItems } = useMemo(() => {
-    const flat = flattenChildren(children);
+    const flat = VARIANT === "a"
+      ? flattenChildren(children)
+      // Directions b, c and d lay a narrow register's filters out themselves.
+      : flattenChildren(children).flatMap((item) => (isValidElement<{ children?: ReactNode }>(item) && item.type === NarrowFilters ? flattenChildren(item.props.children) : [item]));
     const leading: ReactNode[] = [];
     const filters: ReactNode[] = [];
     const sorts: ReactElement<FilterSelectorProps>[] = [];
@@ -433,7 +618,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
         // Scope pickers never fold into the Filters popover and never count as active filters.
         if (seenFilter) trailing.push(item);
         else leading.push(item);
-      } else if (isDirectFilter(item)) {
+      } else if (isDirectFilter(item) || (VARIANT !== "a" && seenFilter && !isTrailingActionButton(item))) {
         seenFilter = true;
         filters.push(item);
       } else if (!seenFilter) {
@@ -454,7 +639,8 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
     };
   }, [children]);
 
-  const canManageOverflow = !narrow && !insideFilterBar && (filterItems.length > 0 || sortItems.length > 0);
+  const canManageOverflow = VARIANT === "a" && !narrow && !insideFilterBar && (filterItems.length > 0 || sortItems.length > 0);
+  const foldAll = VARIANT === "b" && !insideFilterBar && filterItems.length > 1;
   const [isNarrowPane, setIsNarrowPane] = useState(false);
   const [visibleFilterCount, setVisibleFilterCount] = useState<number>(filterItems.length);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -472,7 +658,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
 
   const manageOverflow = canManageOverflow && !isNarrowPane;
   const sig = filterSignature(filterItems);
-  const effectiveVisibleCount = manageOverflow
+  const effectiveVisibleCount = foldAll ? 0 : manageOverflow
     ? Math.min(visibleFilterCount, filterItems.length)
     : filterItems.length;
   const visibleFilters = filterItems.slice(0, effectiveVisibleCount);
@@ -638,6 +824,55 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
 
   const hasEnd = sortItems.length > 0 || Boolean(countNode) || Boolean(endContent);
 
+  if (!insideFilterBar && VARIANT === "d" && (filterItems.length > 0 || leadingItems.some(isSearchInput))) {
+    const search = leadingItems.find(isSearchInput);
+    return (
+      <InsideFilterBarContext.Provider value={true}>
+        <div ref={barRef} role={label ? "search" : undefined} aria-label={label} className="oc-filter-bar oc-filter-bar-tokens" data-variant="d">
+          {leadingItems.filter((item) => item !== search).map((item, index) => (
+            <div key={`lead-${index}`} className="oc-filter-bar-item">{enhanceToolbarControl(item)}</div>
+          ))}
+          <div className="oc-filter-token-field">
+            <TokenSearch search={search} filters={filterItems} />
+          </div>
+          {trailingItems.map((item, index) => <div key={`trail-${index}`} className="oc-filter-bar-item">{item}</div>)}
+          {hasEnd && (
+            <div ref={endRef} className="oc-filter-bar-end">
+              {countNode}
+              {endContent}
+            </div>
+          )}
+        </div>
+      </InsideFilterBarContext.Provider>
+    );
+  }
+
+  if (!insideFilterBar && VARIANT === "c" && filterItems.length > 0) {
+    return (
+      <InsideFilterBarContext.Provider value={true}>
+        <div ref={barRef} role={label ? "search" : undefined} aria-label={label} className="oc-filter-bar oc-filter-bar-rows" data-variant="c">
+          <div className="oc-filter-row-one">
+            {leadingItems.map((item, index) => (
+              <div key={`lead-${index}`} className="oc-filter-bar-item" data-oc-filter-slot="leading">{enhanceToolbarControl(item)}</div>
+            ))}
+            {hasEnd && (
+              <div ref={endRef} className="oc-filter-bar-end">
+                {countNode}
+                {endContent}
+              </div>
+            )}
+          </div>
+          <div className="oc-filter-row-two">
+            {filterItems.map((item, index) => (
+              <div key={`filter-${index}`} className="oc-filter-bar-item">{enhanceToolbarControl(item)}</div>
+            ))}
+            {trailingItems.map((item, index) => <div key={`trail-${index}`} className="oc-filter-bar-item">{item}</div>)}
+          </div>
+        </div>
+      </InsideFilterBarContext.Provider>
+    );
+  }
+
   return (
     <InsideFilterBarContext.Provider value={true}>
       <div
@@ -645,6 +880,8 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
         role={label ? "search" : undefined}
         aria-label={label}
         className="oc-filter-bar"
+        data-variant={VARIANT}
+        data-fold-all={foldAll ? "true" : undefined}
         data-overflow-managed={manageOverflow ? "true" : undefined}
         data-narrow-row={narrow && !insideFilterBar ? "true" : undefined}
       >
@@ -708,7 +945,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
               </Popover>
             </div>
           )}
-          {trailingItems.map((item, index) => (
+          {!foldAll && trailingItems.map((item, index) => (
             <div
               key={isValidElement(item) && item.key != null ? item.key : `trail-${index}`}
               className="oc-filter-bar-item"
@@ -732,6 +969,7 @@ export function FilterBar({ label, count, endContent, children, overflowLabels }
             {endContent}
           </div>
         )}
+        {foldAll && <AppliedFilterRow filters={filterItems} trailing={trailingItems} />}
       </div>
     </InsideFilterBarContext.Provider>
   );
