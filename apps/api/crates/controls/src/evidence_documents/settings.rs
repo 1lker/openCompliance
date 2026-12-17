@@ -148,11 +148,24 @@ mod tests {
             "/../../../../deploy/nginx/open-compliance.conf.template"
         ))
         .unwrap();
-        let limits: Vec<&str> = template
-            .lines()
-            .filter_map(|line| line.trim().strip_prefix("client_max_body_size "))
-            .collect();
-        assert_eq!(limits, [format!("{MAX_OBJECT_BYTES};")]);
+        // Only the public questionnaire upload has a limit of its own: 1 MiB in base64 and 16 KiB.
+        let (everywhere, questionnaires) = template
+            .split_once("location ~ ^/api/public/trust-center/[a-z0-9_-]+/questionnaires$ {")
+            .unwrap();
+        let limits = |part: &str| -> Vec<String> {
+            part.lines()
+                .filter_map(|line| line.trim().strip_prefix("client_max_body_size "))
+                .map(str::to_owned)
+                .collect()
+        };
+        assert_eq!(limits(everywhere), [format!("{MAX_OBJECT_BYTES};")]);
+        assert_eq!(
+            limits(questionnaires),
+            [format!(
+                "{};",
+                (1024_usize * 1024).div_ceil(3) * 4 + 16 * 1024
+            )]
+        );
     }
 
     #[test]
