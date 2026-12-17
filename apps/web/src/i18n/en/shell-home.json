@@ -1690,6 +1690,8 @@
     "vendor_updated": "Vendor updated",
     "task_completed": "Task completed",
     "connector_health_changed": "Connector health changed",
+    "check_result_changed": "Check result changed",
+    "audit_phase_changed": "Audit phase changed",
     "signature": "Your endpoint checks each request's <signatureHeader>{{headerName}}</signatureHeader> header: an HMAC-SHA256 of the timestamp header, a dot and the request body, made with this secret.",
     "more_one": "{{labels}} and {{value}} more",
     "more_other": "{{labels}} and {{value}} more",

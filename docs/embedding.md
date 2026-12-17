@@ -159,7 +159,7 @@ For a backend integration, grant a trusted token or service account `manage_webh
 {"name":"Record mirror","url":"https://hooks.example.org/changes","recordEvents":["control.created","control.updated","risk.updated","task.completed"]}
 ```
 
-Use the [subscription API](api.md#webhook-subscriptions) to list, update or remove destinations. [Record events](notifications.md#record-events) identify the workspace and record, its version and a signed-in link. They include control retirement and risk closure and reopening. Apply changes in version order within each workspace, record kind and ID. Fetch the current record with a suitably scoped token where the read API supports it.
+Use the [subscription API](api.md#webhook-subscriptions) to list, update or remove destinations. [Record events](notifications.md#record-events) identify the workspace and record, its version and a signed-in link. They include changes to check results and audit phases, control retirement and risk closure and reopening. Apply changes in version order within each workspace, record kind and ID. Fetch the current record with a suitably scoped token where the read API supports it.
 
 1. Read `X-Open-Compliance-Timestamp` as Unix seconds. Reject stale and far-future values using your chosen tolerance.
 2. Use the entire signing secret as the HMAC-SHA256 key. Sign the original timestamp text, a literal dot and the raw request bytes, before parsing JSON. Compare `v1=` plus the lowercase hex digest with `X-Open-Compliance-Signature` in constant time.
@@ -171,11 +171,7 @@ Use the [subscription API](api.md#webhook-subscriptions) to list, update or remo
 - **Sign-in.** [OIDC](sign-in-and-access.md#shared-sign-in-with-oidc) applies to the whole installation and takes precedence over SAML. With sign-in links and HTTPS, each workspace can configure its own [SAML provider](saml.md) under **Settings → Workspace**.
 - **Public site.** Give the [Trust Center its own address](self-hosting.md#publish-the-trust-center-on-its-own-address), such as `https://trust.example.com`. Route that host to the site listener. In [Trust Center](trust-center.md), publish a reviewed document version and choose **Anyone** or **On request**. Check the link signed out.
 
-## Not possible yet
-
-- [#1334](https://github.com/1lker/openCompliance/issues/1334) Subscribe to `check.result_changed` or `audit.phase_changed`. The other nine [record events](notifications.md#record-events) are available.
-
-### Phase 2 features for multi-tenant hosting
+## Phase 2 features for multi-tenant hosting
 
 These features are for `multi` mode.
 

@@ -293,7 +293,7 @@ curl --fail --silent --show-error -X POST "$APP_ORIGIN/api/v1/webhooks" \
   -d '{"name":"Change feed","url":"https://hooks.example.org/changes","recordEvents":["control.updated","policy.published"]}'
 ```
 
-Select at least one event across both arrays. See [record events and signature verification](notifications.md#record-events) for names and samples. The optional `events` array selects existing notification categories (`failed_checks`, `connector_health`, `assignments`, `approvals`, `due_reminders`, `auditor_follow_ups`, `engagement_access`, `work_digest`). Both arrays default to empty on creation.
+Select at least one event across both arrays. Include `check.result_changed` or `audit.phase_changed` in `recordEvents` to follow changes to check results or audit phases. Existing subscriptions stay unchanged. See [record events and signature verification](notifications.md#record-events) for names and samples. The optional `events` array selects existing notification categories (`failed_checks`, `connector_health`, `assignments`, `approvals`, `due_reminders`, `auditor_follow_ups`, `engagement_access`, `work_digest`). Both arrays default to empty on creation.
 
 The server needs an encryption secret. Only public HTTPS targets are accepted. The server validates DNS on save and again for every delivery, pins the connection and refuses redirects. A response shows only a masked target hint. If the signing secret is lost, rotate it in Settings or replace the webhook. A token without the scope receives `403 scope_not_granted`. Missing IDs, other workspaces’ IDs and Slack or Teams IDs all give the same 404.
 

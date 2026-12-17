@@ -15,8 +15,8 @@ FULL_WIDTHS = (1440, 2880)
 CROPS = {
     "home": (268, 66, 1420, 807),
     "evidence": (374, 70, 1314, 670),
-    "controls": (374, 70, 1314, 600),
-    "frameworks": (374, 70, 1314, 655),
+    "controls": (268, 70, 1420, 720),
+    "frameworks": (268, 70, 1420, 787),
 }
 # Every crop is saved 940 CSS pixels wide (and at twice that), whatever width its box has.
 DETAIL_WIDTH = 940
