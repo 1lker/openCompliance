@@ -97,6 +97,7 @@ function migrated(file) {
   return shellHome.has(file) || evidenceConnectors.has(file) || registerScreens.has(file) || directories.has(area) || area.endsWith("-connection");
 }
 const translatedAreas = [
+  "access-reviews/", "routes/screens/AccessReviewsScreen.tsx",
   "trust-center/", "routes/screens/TrustCenterScreen.tsx", "routes/screens/PublicTrustCenter",
   "auditor-review/", "AuditorReview.tsx", "internal-audits/", "external-findings/", "ExternalFindings.tsx",
   "handoff-package/", "applicability-statements/", "routes/screens/InternalAuditsScreen.tsx",

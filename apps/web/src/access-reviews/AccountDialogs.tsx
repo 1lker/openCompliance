@@ -105,6 +105,7 @@ export function DecideAccountDialog({ access, reviewId, account, label, onClose,
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       title={t("decide")}
       subtitle={label}
       onClose={() => { if (!write.busy()) onClose(); }}
@@ -207,6 +208,7 @@ export function RecordCompletionDialog({ access, reviewId, account, label, onClo
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       title={action}
       subtitle={label}
       onClose={() => { if (!write.busy()) onClose(); }}
