@@ -271,6 +271,9 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     for days in [0, 1] {
         bucket
             .details
+            .insert("ownerTag".into(), json!(format!("team-{days}")));
+        bucket
+            .details
             .insert("tags".into(), json!([format!("Project=example-{days}")]));
         asset_inventory::reconcile(
             &mut tx,
@@ -282,7 +285,21 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
         .await
         .unwrap();
     }
-    for (days, listing) in [(2, None), (3, Some(&[][..])), (40, Some(&[][..]))] {
+    // A tag-only refresh updates the record without leaving an empty history event.
+    // A later change to a visible detail still records both stripped snapshots.
+    bucket
+        .details
+        .insert("resourceId".into(), json!("example-archive"));
+    asset_inventory::reconcile(
+        &mut tx,
+        &workspace,
+        source,
+        now + Days::new(2),
+        Some(std::slice::from_ref(&bucket)),
+    )
+    .await
+    .unwrap();
+    for (days, listing) in [(3, None), (4, Some(&[][..])), (40, Some(&[][..]))] {
         asset_inventory::reconcile(&mut tx, &workspace, source, now + Days::new(days), listing)
             .await
             .unwrap();
@@ -301,6 +318,13 @@ async fn members_decide_owner_scope_and_review_and_only_program_roles_read_asset
     );
     assert!(!detail["history"].to_string().contains("Project=example-"));
     assert_eq!(detail["history"].as_array().unwrap().len(), 3);
+    let change = &detail["history"][1];
+    assert_eq!(change["event"], "changed");
+    assert_eq!(change["before"]["details"], json!({}));
+    assert_eq!(
+        change["after"]["details"],
+        json!({"resourceId": "example-archive"})
+    );
     let (_, other) = call(&app, &path, Some(&foreign), None).await;
     assert_eq!(other["matching"], 0);
     let (status, hidden) = call(&app, &format!("{ASSETS}/{id}"), Some(&foreign), None).await;

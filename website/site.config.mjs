@@ -1,6 +1,6 @@
 // Settings for the public website. Everything here is public: it ends up in the pages.
 
-import { basePath } from "./lib/paths.mjs";
+import { basePath, directories } from "./lib/paths.mjs";
 
 export const site = {
   name: "Open Compliance",
@@ -8,7 +8,8 @@ export const site = {
   url: (process.env.OC_SITE_ORIGIN ?? "https://secoa.ai") + basePath,
   repo: "https://github.com/1lker/openCompliance",
   repoApi: "https://api.github.com/repos/1lker/openCompliance",
-  docs: "/docs",
+  // Pages and directory-based mirrors already serve the guides under their own base path.
+  docs: directories ? "/docs" : "https://1lker.github.io/openCompliance/docs/",
   // The public demo with synthetic data. OC_SITE_DEMO_URL="" hides the button.
   demoUrl: process.env.OC_SITE_DEMO_URL ?? "https://compliance.secoa.ai",
   licence: "Apache-2.0",

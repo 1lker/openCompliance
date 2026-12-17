@@ -406,6 +406,8 @@ const labels = new Map<string, () => string>([
   ["processing_dpia_screened", () => translate("events.processing_dpia_screened")],
   ["processing_dpia_recorded", () => translate("events.processing_dpia_recorded")],
   ["processing_register_exported", () => translate("events.processing_register_exported")],
+  ["audit_privacy_assessment_selected", () => translate("events.audit_privacy_assessment_selected")],
+  ["audit_privacy_assessment_withdrawn", () => translate("events.audit_privacy_assessment_withdrawn")],
   ["audit_processing_export_selected", () => translate("events.audit_processing_export_selected")],
   ["audit_processing_export_removed", () => translate("events.audit_processing_export_removed")],
   ["audit_processing_export_read", () => translate("events.audit_processing_export_read")],

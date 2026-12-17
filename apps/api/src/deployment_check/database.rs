@@ -27,8 +27,11 @@ pub(super) enum Database {
     Current,
 }
 
-pub(super) async fn inspect_database(check_preview_policy: bool) -> (Database, bool) {
-    let unavailable = (Database::Unavailable, false);
+pub(super) async fn inspect_database(
+    check_preview_policy: bool,
+    multi_workspace: bool,
+) -> (Database, bool, bool) {
+    let unavailable = (Database::Unavailable, false, false);
     let Some(mut connection) = connect().await else {
         return unavailable;
     };
@@ -43,13 +46,18 @@ pub(super) async fn inspect_database(check_preview_policy: bool) -> (Database, b
         let preview_blocked = check_preview_policy
             && matches!(state, Database::Current)
             && !oidc_store::read_implicit_preview_allowed(&mut tx).await?;
-        Ok((state, preview_blocked))
+        let has_global_settings = multi_workspace
+            && matches!(state, Database::Current)
+            && crate::deployment::saved_connector_setting(&mut *tx)
+                .await?
+                .is_some();
+        Ok((state, preview_blocked, has_global_settings))
     }
     .await;
     if tx.rollback().await.is_err() {
         return unavailable;
     }
-    inspected.unwrap_or_else(|error| (ledger_error(error), false))
+    inspected.unwrap_or_else(|error| (ledger_error(error), false, false))
 }
 
 pub(super) async fn connect() -> Option<PgConnection> {

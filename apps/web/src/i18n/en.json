@@ -16,12 +16,12 @@
     "vendorAgreementRenewal": "Vendor agreement renewal"
   },
   "impact": {
-    "title": "Transfer impact assessments",
+    "title": "Transfer decision history",
     "new": "New TIA",
     "form": "New transfer impact assessment",
     "save": "Record decision",
     "saved": "Transfer assessment recorded.",
-    "empty": "No transfers outside the EEA have been assessed.",
+    "empty": "No decisions have been recorded for transfers outside the EEA.",
     "destination": "Destination outside the EEA",
     "choose": "Choose a destination",
     "description": "Data and purpose",
@@ -209,6 +209,8 @@
     "assets": "Sign in to see assets",
     "trust-center": "Sign in to manage the Trust Center",
     "github": "Sign in to view the GitHub connection",
+    "dpias": "Sign in to view DPIAs",
+    "transfer-assessments": "Sign in to view transfer assessments",
     "processing-activities": "Sign in to view processing activities",
     "data-subject-requests": "Sign in to view data subject requests",
     "vulnerabilities": "Sign in to view vulnerabilities",

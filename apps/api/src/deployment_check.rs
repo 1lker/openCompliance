@@ -361,20 +361,20 @@ pub(crate) async fn inspect() -> Report {
         ),
     };
     let evidence_store = OptionalConfiguration::from_result(configured_evidence_store());
-    let (database, preview_blocked) = tokio::time::timeout(
+    let deployment = crate::deployment::Settings::read();
+    let (database, preview_blocked, has_global_settings) = tokio::time::timeout(
         DATABASE_CHECK_TIMEOUT,
-        inspect_database(check_preview_policy),
+        inspect_database(check_preview_policy, deployment.mode == "multi"),
     )
     .await
-    .unwrap_or((Database::Unavailable, false));
+    .unwrap_or((Database::Unavailable, false, false));
     if preview_blocked {
         authentication = Authentication::Invalid;
     }
-    let deployment = crate::deployment::Settings::read();
     Report {
         deployment_mode: deployment.mode,
         workspace_signup: deployment.signup,
-        deployment_valid: deployment.validate().is_ok(),
+        deployment_valid: deployment.validate().is_ok() && !has_global_settings,
         access,
         authentication,
         github,

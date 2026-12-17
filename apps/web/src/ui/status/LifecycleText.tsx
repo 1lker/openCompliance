@@ -36,6 +36,12 @@ const failure = (label: string): LifecycleEntry => ({ label, form: "failure" });
  * for attention (a redacted copy beside an active hold, a person still within onboarding grace).
  */
 export const LIFECYCLES = {
+  assessment: {
+    get draft() { return plain(privacyText("assessment.draft")); },
+    get in_review() { return progress(privacyText("assessment.in_review")); },
+    get approved() { return done(privacyText("assessment.approved")); },
+    get needs_update() { return attention(privacyText("assessment.needs_update")); },
+  },
   record: {
     get draft() { return plain(recordText("risks.draft")); },
     in_review: progress("In review"),

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/mark-dark.svg">
+    <img src="docs/brand/mark-light.svg" alt="" width="72" height="72">
+  </picture>
+</p>
+
 <h1 align="center">Open Compliance</h1>
 
 <p align="center">
@@ -6,7 +13,7 @@
   <a href="https://secoa.ai"><strong>Website</strong></a> ·
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#deploy-to-your-cloud"><strong>Deploy to your cloud</strong></a> ·
-  <a href="https://secoa.ai/docs"><strong>Docs</strong></a>
+  <a href="https://1lker.github.io/openCompliance/docs/"><strong>Documentation</strong></a>
 </p>
 
 <p align="center">

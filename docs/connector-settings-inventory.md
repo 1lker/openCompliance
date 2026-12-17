@@ -52,8 +52,8 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Snowflake | `ACCOUNT`, `USER`, `ROLE`, `WAREHOUSE`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE` | No | Bind key, user, role and warehouse to the selected account. |
 | Snyk | `REGION`, `API_TOKEN_FILE`, `ORG_ID` | `OPEN_COMPLIANCE_SNYK_WORKSPACE` | No | Limit repository matching to this workspace's source-control connections. |
 | Sophos Central | `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE` | No | Scope discovered tenants to the authenticated client. |
-| Supabase | `ORG_SLUG`, `TOKEN_FILE` | `OPEN_COMPLIANCE_SUPABASE_WORKSPACE` | No | Keep both keys with their deployment. |
-| Tenable VM | `ACCESS_KEY_FILE`, `SECRET_KEY_FILE`, `DEPLOYMENT` | `OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE` | No | Keep the organization slug with its token. |
+| Supabase | `ORG_SLUG`, `TOKEN_FILE` | `OPEN_COMPLIANCE_SUPABASE_WORKSPACE` | No | Keep the organization slug with its token. |
+| Tenable VM | `ACCESS_KEY_FILE`, `SECRET_KEY_FILE`, `DEPLOYMENT` | `OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE` | No | Keep both keys with their deployment. |
 | Vercel | `TEAM_ID`, `TOKEN_FILE` | `OPEN_COMPLIANCE_VERCEL_WORKSPACE` | No | Validate the team against the token. |
 
 ## Workspace-native providers and related bindings
@@ -72,6 +72,14 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 2. Use the registry as a starting point for detection. Include the extra inputs above, legacy roster seeds, provider-specific scope and policy overrides read by loaders, and the [Trust Center configuration](../apps/api/src/runtime_config.rs). Keep shared infrastructure such as `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` separate. [Compose](../compose.yaml) can supply empty settings and the [site overlay](../compose.trust-center.yaml) can supply a default workspace.
 3. Host identities cannot be copied into a workspace form. AWS can use the SDK chain, including `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE`, `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE` or container credentials. Google Cloud can use application default credentials (`OPEN_COMPLIANCE_GCP_ADC_FILE` mounted as `GOOGLE_APPLICATION_CREDENTIALS`) for impersonation. Azure CLI and Azure DevOps managed identity also act as the host. Require explicit workspace credentials or an isolated delegation design before enabling these paths in multi mode.
 4. Scope settings, switches, refusal state, caches and scheduler claims by workspace and provider. Bind sealed secrets to that identity and the setting or connection target. Avoid process-wide file names and configuration swaps. Reuse administrator forms, return only saved-state indicators and keep secrets out of logs, Activity, exports and fixtures. Exercise two accounts, rotation, disabling and scheduled runs independently. A foreign connection must produce the same 404 body as a missing one.
+
+## Design note for connector groups
+
+Keep the settings routes returning 404 in `multi` until the provider supports workspace storage end to end. The first group will migrate the [existing tables](../apps/api/migrations/0259_connector_settings.sql) before enabling any provider.
+
+- Add a `workspace_id` foreign key to `connector_settings` and `connector_switches`. Replace the installation-wide primary keys with unique keys on `(workspace_id, provider, setting)` and `(workspace_id, provider)` respectively. Reserve null workspace IDs for existing single-mode rows, enforce uniqueness there with separate partial indexes and update the corresponding upsert targets. Single mode reads and writes only that legacy scope. Multi mode requires a workspace ID on every write and never falls back to null.
+- Keep existing ciphertext and switches in their original scope. An administrator must reconnect explicitly. The startup guard will continue to reject unscoped settings in multi mode. Never infer ownership from a member ID or the first workspace. Bind new ciphertext to workspace, provider and setting using authenticated additional data, with a distinct encoding from legacy rows.
+- Take the workspace from the guarded session or the claimed job. Apply it to reads, updates, deletes, switches and connection lookups inside the same transaction. Load credentials for that workspace only, without calling the process-wide settings installer. Enable a provider only after proving that a second workspace can neither read nor replace its account, including during reload, rotation and scheduled collection.
 
 ## Proposed pull requests, smallest first
 
