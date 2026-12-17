@@ -1,3 +1,4 @@
+import { LinkedAssessments } from "../assessments/Assessments";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
 import { RetryButton } from "../privacy/PrivacyFeedback";
@@ -1253,6 +1254,12 @@ export default function ProcessingActivityRecordPage({
             activeLinkedPeek={activeLinkedPeek}
             onOpenLinked={handleOpenLinked}
           />
+        )}
+        {(activeTab === "details" || activeTab === "dpia") && (
+          <>
+            <LinkedAssessments kind="dpia" access={access} activity={activity.id} />
+            <LinkedAssessments kind="transfer" access={access} activity={activity.id} />
+          </>
         )}
         {activeTab === "dpia" && (
           <DpiaTab

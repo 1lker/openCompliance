@@ -8572,6 +8572,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/privacy-assessments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listPrivacyAssessments"];
+        put?: never;
+        post: operations["savePrivacyAssessment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/privacy-assessments/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["privacyAssessmentOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/privacy-assessments/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["selectPrivacyAssessment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/processing-activities": {
         parameters: {
             query?: never;
@@ -14672,6 +14720,61 @@ export interface components {
             /** @description Every version, newest first. */
             versions: components["schemas"]["VersionSummary"][];
         };
+        AssessmentFields: {
+            /** Format: date */
+            approvalDate?: string | null;
+            approverId?: string | null;
+            categories?: string | null;
+            conclusion?: string | null;
+            contractual?: string | null;
+            description: string;
+            destination?: string | null;
+            dpoAdvice?: string | null;
+            exporter?: string | null;
+            harms?: components["schemas"]["SubjectRisk"][];
+            importer?: string | null;
+            law?: string | null;
+            measures?: string | null;
+            mechanism?: string | null;
+            necessity?: string | null;
+            organisational?: string | null;
+            outcome?: string | null;
+            ownerId: string;
+            priorConsultation?: boolean | null;
+            purposes?: string | null;
+            residualRisk?: string | null;
+            /** Format: date */
+            reviewDate?: string | null;
+            riskIds?: string[];
+            singleOperator?: boolean;
+            status: components["schemas"]["Workflow"];
+            subjectViews?: string | null;
+            technical?: string | null;
+        };
+        AssessmentOption: {
+            id: string;
+            name: string;
+            /** Format: int32 */
+            revision: number;
+        };
+        AssessmentOptions: {
+            activities: components["schemas"]["AssessmentOption"][];
+            destinations: string[];
+            engagements: components["schemas"]["AssessmentOption"][];
+            vendors: components["schemas"]["AssessmentOption"][];
+        };
+        AssessmentPage: {
+            hasMore: boolean;
+            records: components["schemas"]["AssessmentVersion"][];
+        };
+        AssessmentSelection: {
+            engagementId: string;
+            id: string;
+            kind: components["schemas"]["Kind"];
+            memberId: string;
+            selected: boolean;
+            workspaceId: string;
+        };
         AssessmentSummary: {
             /** Format: date-time */
             createdAt: string;
@@ -14680,6 +14783,21 @@ export interface components {
             currentVersion: components["schemas"]["VersionSummary"];
             id: string;
             title: string;
+        };
+        AssessmentVersion: {
+            activityIds: string[];
+            approver?: components["schemas"]["PersonRef"] | null;
+            fields: components["schemas"]["AssessmentFields"];
+            id: string;
+            legacy: boolean;
+            owner: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            recordedAt: string;
+            selections: string[];
+            superseded: boolean;
+            vendorId?: string | null;
+            /** Format: int32 */
+            version: number;
         };
         /**
          * @description An open version takes answers; a completed one is frozen.
@@ -27994,6 +28112,8 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        /** @enum {string} */
+        Kind: "dpia" | "transfer";
         /** @description Full assessment stored in the receipt and returned on the KnowBe4 connection view. */
         Knowbe4Assessment: {
             accountName: string | null;
@@ -34775,6 +34895,8 @@ export interface components {
             /** @description Up to 2,000 characters after trimming; may be empty. */
             note?: string;
         };
+        /** @enum {string} */
+        Rating: "low" | "medium" | "high";
         RatingsPage: {
             access: components["schemas"]["Member"];
             /** Format: date */
@@ -37754,6 +37876,18 @@ export interface components {
             access: components["schemas"]["Member"];
             record: components["schemas"]["OffboardingRecord"];
         };
+        SaveAssessment: {
+            activityIds: string[];
+            fields: components["schemas"]["AssessmentFields"];
+            kind: components["schemas"]["Kind"];
+            memberId: string;
+            previousId?: string | null;
+            requestId: string;
+            vendorId?: string | null;
+            /** Format: int32 */
+            vendorRevision?: number | null;
+            workspaceId: string;
+        };
         SaveDraftingSettings: {
             /** @description Omit to retain the current key on the same endpoint. Empty removes it. */
             apiKey?: string | null;
@@ -39730,6 +39864,14 @@ export interface components {
             uploadedThrough?: string;
             /** Format: int32 */
             version: number;
+        };
+        SubjectRisk: {
+            controlIds: string[];
+            harm: string;
+            likelihood: components["schemas"]["Rating"];
+            measures: string;
+            riskIds: string[];
+            severity: components["schemas"]["Rating"];
         };
         SubmissionInput: {
             /** @enum {string} */
@@ -43149,6 +43291,8 @@ export interface components {
          * @enum {string}
          */
         WorkState: "overdue" | "due_today" | "due_soon" | "upcoming" | "waiting" | "no_date";
+        /** @enum {string} */
+        Workflow: "draft" | "in_review" | "approved" | "needs_update";
         WorkspaceBrand: {
             logo?: components["schemas"]["WorkspaceLogo"] | null;
             /** @description The workspace's public website, an `https` address, or null while none is set. */
@@ -87575,6 +87719,210 @@ export interface operations {
             };
             /** @description Assigned revision could not be read, verified or written as PDF */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listPrivacyAssessments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: components["schemas"]["Kind"];
+                id: string | null;
+                activity: string | null;
+                vendor: string | null;
+                engagement: string | null;
+                page: number | null;
+                history: boolean | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current or explicitly selected assessment versions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessmentPage"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable assessment */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    savePrivacyAssessment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAssessment"];
+            };
+        };
+        responses: {
+            /** @description Saved assessment version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable linked record */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Version or screening changed */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    privacyAssessmentOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace links available to assessment writers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssessmentOptions"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    selectPrivacyAssessment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssessmentSelection"];
+            };
+        };
+        responses: {
+            /** @description Selection saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": boolean;
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable version or engagement */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

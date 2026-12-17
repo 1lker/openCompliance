@@ -1,0 +1,391 @@
+import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { MultiSelector } from "@astryxdesign/core/MultiSelector";
+import { Selector } from "@astryxdesign/core/Selector";
+import { TextArea } from "@astryxdesign/core/TextArea";
+import { TextInput } from "@astryxdesign/core/TextInput";
+import { useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { WorkspaceAccess } from "../api";
+import { RetryButton } from "../privacy/PrivacyFeedback";
+import {
+  ActivityPersonPicker,
+  DpiaApproverPicker,
+  DpiaRisksPicker,
+  SecurityMeasureControlsPicker,
+  useDpiaApprovers,
+} from "../processing-activities/ProcessingActivityLinksPicker";
+import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
+import { ApiError } from "../shared/apiError";
+import { createRequestId } from "../shared/requestId";
+import { DateField } from "../ui/DateField";
+import { useActionToast } from "../ui/feedback";
+import { FormSection } from "../ui/forms/FormSection";
+import { PageFailure } from "../ui/layout";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
+import { RegionSkeleton } from "../ui/states/PageSkeleton";
+import { type Fields, type Harm, type Kind, type Version, useOptions, useSaveAssessment } from "./queries";
+
+export const mechanisms = ["adequacy", "scc", "bcr", "derogation"];
+const ratings = ["low", "medium", "high"];
+const workflows = ["draft", "in_review", "approved", "needs_update"];
+const blankHarm = (): Harm => ({
+  harm: "",
+  likelihood: "medium",
+  severity: "medium",
+  measures: "",
+  riskIds: [],
+  controlIds: [],
+});
+
+type Props = {
+  access: WorkspaceAccess;
+  kind: Kind;
+  previous?: Version;
+  close: () => void;
+  saved: (id: string) => void;
+};
+
+export default function AssessmentForm({ access, kind, previous, close, saved }: Props) {
+  const { t, i18n } = useTranslation("privacy");
+  const { onAccessChange } = useWorkspaceRoute();
+  const options = useOptions(access, true);
+  const save = useSaveAssessment(access, kind);
+  const toast = useActionToast();
+  const transfer = kind === "transfer";
+  const [draft, setDraft] = useState<Fields>(() => ({
+    description: "",
+    ownerId: access.memberId,
+    ...previous?.fields,
+    status: "draft",
+    approvalDate: null,
+    singleOperator: false,
+    mechanism: mechanisms.includes(previous?.fields.mechanism ?? "") ? previous?.fields.mechanism : null,
+  }));
+  const [activities, setActivities] = useState(previous?.activityIds ?? []);
+  const [vendor, setVendor] = useState(previous?.vendorId ?? "");
+  const [error, setError] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const retry = useRef({ body: "", id: "" });
+  const approvers = useDpiaApprovers(access, true, onAccessChange);
+  const solo = approvers.ready && !approvers.hasOtherOperators;
+  const signed = draft.status === "approved";
+  const harms = draft.harms ?? [];
+  const data = options.data;
+  const countryNames = new Intl.DisplayNames([i18n.language], { type: "region" });
+  const choices = (values: string[]) => values.map((value) => ({ value, label: t(`assessment.${value}`) }));
+  const names = (values: { id: string; name: string }[]) =>
+    values.map(({ id, name }) => ({ value: id, label: name }));
+  const patch = (change: Partial<Fields>) => {
+    setDraft({ ...draft, ...change });
+    setDirty(true);
+    setError("");
+  };
+  const update = (index: number, change: Partial<Harm>) =>
+    patch({ harms: harms.map((item, i) => (index === i ? { ...item, ...change } : item)) });
+  const picker = { access, onAuthFailure: onAccessChange };
+  const field = (key: keyof Fields, optional = false, help = false) => {
+    const value = String(draft[key] ?? "");
+    const props = {
+      label: t(`assessment.${key}`),
+      isOptional: optional || (!signed && key !== "description"),
+      description: help ? t(`assessment.${key}Help`) : undefined,
+      value,
+      onChange: (v: string) => patch({ [key]: v || null }),
+    };
+    return key === "exporter" || key === "importer" ? <TextInput {...props} /> : <TextArea {...props} rows={3} />;
+  };
+
+  async function submit() {
+    if (save.isPending || !data) return;
+    const fields = {
+      ...draft,
+      approverId: signed && solo ? access.memberId : draft.approverId || null,
+      approvalDate: signed ? draft.approvalDate || null : null,
+      reviewDate: draft.reviewDate || null,
+      singleOperator: signed && solo && Boolean(draft.singleOperator),
+    };
+    const required = transfer
+      ? [fields.exporter, fields.importer, fields.categories, fields.law, fields.conclusion]
+      : [fields.purposes, fields.necessity];
+    if (
+      !fields.description?.trim() ||
+      !fields.ownerId ||
+      !activities.length ||
+      (transfer && (!vendor || !fields.destination || !fields.mechanism)) ||
+      harms.some((h) => !h.harm.trim() || !h.measures.trim()) ||
+      (signed &&
+        ([
+          ...required,
+          fields.outcome,
+          fields.measures,
+          fields.residualRisk,
+          fields.approverId,
+          fields.approvalDate,
+          fields.reviewDate,
+        ].some((v) => !v?.trim()) ||
+          (!transfer && (!harms.length || fields.priorConsultation == null)) ||
+          (solo && !fields.singleOperator)))
+    ) {
+      setError(t("assessment.required"));
+      return;
+    }
+    const input = {
+      fields,
+      activityIds: activities,
+      vendorId: vendor || null,
+      vendorRevision: data.vendors.find((v) => v.id === vendor)?.revision,
+      previousId: previous?.id,
+    };
+    const body = JSON.stringify(input);
+    if (body !== retry.current.body) retry.current = { body, id: createRequestId("assessment") };
+    try {
+      const id = await save.mutateAsync({ ...input, requestId: retry.current.id });
+      toast.done(t("assessment.saved"));
+      saved(id);
+    } catch (e) {
+      setError(
+        t(
+          e instanceof ApiError && e.code === "dpia_not_required"
+            ? "assessment.screenFirst"
+            : e instanceof ApiError && e.status === 409
+              ? "assessment.stale"
+              : "assessment.failed",
+        ),
+      );
+    }
+  }
+
+  return (
+    <FormDrawer
+      isOpen
+      size="wide"
+      title={previous ? t("assessment.edit") : t(`assessment.new_${kind}`)}
+      isDirty={dirty}
+      isSubmitting={save.isPending}
+      isSubmitDisabled={!data || options.isError}
+      onClose={close}
+      onSubmit={() => void submit()}
+      error={error || undefined}
+      cancelLabel={t("actions.cancel")}
+      submitLabel={t("assessment.save")}
+    >
+      {options.isError ? (
+        <PageFailure
+          kind="load"
+          title={t("assessment.load")}
+          action={<RetryButton onClick={() => void options.refetch()} />}
+        />
+      ) : !data ? (
+        <RegionSkeleton label={t("assessment.loading")} rows={4} />
+      ) : (
+        <>
+          <FormSection title={t("assessment.scope")}>
+            {field("description", false, true)}
+            <Selector
+              label={t("assessment.activity")}
+              description={transfer ? undefined : t("assessment.primaryHelp")}
+              hasSearch
+              options={names(data.activities)}
+              value={activities[0] ?? null}
+              isDisabled={Boolean(previous && !transfer)}
+              onChange={(v) => {
+                setActivities(v ? [v, ...activities.slice(1).filter((id) => id !== v)] : []);
+                setDirty(true);
+              }}
+            />
+            {!transfer ? (
+              <MultiSelector
+                label={t("assessment.additional")}
+                triggerDisplay="labels"
+                isOptional
+                hasSearch
+                options={names(data.activities.filter((a) => a.id !== activities[0]))}
+                isDisabled={!activities[0]}
+                value={activities.slice(1)}
+                onChange={(ids) => {
+                  setActivities([...activities.slice(0, 1), ...ids]);
+                  setDirty(true);
+                }}
+              />
+            ) : (
+              <Selector
+                label={t("assessment.vendor")}
+                value={vendor || null}
+                options={names(data.vendors)}
+                hasSearch
+                isDisabled={Boolean(previous)}
+                onChange={(v) => {
+                  setVendor(v ?? "");
+                  patch({ importer: data.vendors.find((row) => row.id === v)?.name });
+                }}
+              />
+            )}
+            <ActivityPersonPicker
+              {...picker}
+              label={t("assessment.owner")}
+              isRequired
+              value={draft.ownerId}
+              onChange={(ownerId) => patch({ ownerId })}
+            />
+            <Selector
+              label={t("assessment.status")}
+              description={t("assessment.statusHelp")}
+              options={choices(workflows)}
+              value={draft.status}
+              onChange={(status) => patch({ status: status as Fields["status"] })}
+            />
+          </FormSection>
+          {transfer ? (
+            <>
+              <FormSection title={t("assessment.parties")}>
+                {field("exporter")}
+                {field("importer")}
+                <Selector
+                  label={t("assessment.destination")}
+                  hasSearch
+                  value={draft.destination ?? null}
+                  options={data.destinations.map((value) => ({ value, label: countryNames.of(value) ?? value }))}
+                  onChange={(destination) => patch({ destination })}
+                />
+                <Selector
+                  label={t("assessment.mechanism")}
+                  options={choices(mechanisms)}
+                  value={draft.mechanism ?? null}
+                  description={previous?.legacy ? (previous.fields.mechanism ?? undefined) : undefined}
+                  onChange={(mechanism) => patch({ mechanism })}
+                />
+                {field("categories")}
+                {field("law", false, true)}
+              </FormSection>
+              <FormSection title={t("assessment.supplementary")}>
+                {field("technical", true)}
+                {field("contractual", true)}
+                {field("organisational", true)}
+                {field("measures")}
+                {field("conclusion")}
+              </FormSection>
+            </>
+          ) : (
+            <>
+              <FormSection title={t("assessment.processing")}>
+                {field("purposes")}
+                {field("necessity", false, true)}
+                <DpiaRisksPicker
+                  {...picker}
+                  isOptional
+                  value={draft.riskIds ?? []}
+                  onChange={(riskIds) => patch({ riskIds })}
+                />
+              </FormSection>
+              {harms.map((h, index) => (
+                <FormSection key={index} title={t("assessment.riskNumber", { number: index + 1 })}>
+                  <TextArea
+                    label={t("assessment.harm")}
+                    description={t("assessment.harmHelp")}
+                    value={h.harm}
+                    onChange={(harm) => update(index, { harm })}
+                  />
+                  {(["likelihood", "severity"] as const).map((key) => (
+                    <Selector
+                      key={key}
+                      label={t(`assessment.${key}`)}
+                      options={choices(ratings)}
+                      value={h[key]}
+                      onChange={(value) => update(index, { [key]: value })}
+                    />
+                  ))}
+                  <TextArea
+                    label={t("assessment.response")}
+                    value={h.measures}
+                    onChange={(measures) => update(index, { measures })}
+                  />
+                  <DpiaRisksPicker
+                    {...picker}
+                    isOptional
+                    value={h.riskIds}
+                    onChange={(riskIds) => update(index, { riskIds })}
+                  />
+                  <SecurityMeasureControlsPicker
+                    {...picker}
+                    isOptional
+                    value={h.controlIds}
+                    onChange={(controlIds) => update(index, { controlIds })}
+                  />
+                  <Button
+                    variant="secondary"
+                    label={t("assessment.remove")}
+                    onClick={() => patch({ harms: harms.filter((_, i) => i !== index) })}
+                  />
+                </FormSection>
+              ))}
+              <FormSection title={t("assessment.mitigation")}>
+                <Button
+                  variant="secondary"
+                  label={t("assessment.add")}
+                  onClick={() => patch({ harms: [...harms, blankHarm()] })}
+                />
+                {field("measures")}
+              </FormSection>
+              <FormSection title={t("assessment.consultation")}>
+                {field("dpoAdvice", true)}
+                {field("subjectViews", true)}
+                <Selector
+                  label={t("assessment.priorConsultation")}
+                  isOptional={!signed}
+                  options={choices(["yes", "no"])}
+                  value={draft.priorConsultation == null ? null : draft.priorConsultation ? "yes" : "no"}
+                  onChange={(v) => patch({ priorConsultation: v === "yes" })}
+                />
+              </FormSection>
+            </>
+          )}
+          <FormSection title={t("assessment.review")}>
+            {field("residualRisk", false, true)}
+            <Selector
+              label={t("assessment.outcome")}
+              isOptional={!signed}
+              value={draft.outcome ?? null}
+              options={choices(
+                transfer
+                  ? ["proceed", "suspend"]
+                  : ["approved", "approved_with_measures", "consult_authority", "rejected"],
+              )}
+              onChange={(outcome) => patch({ outcome })}
+            />
+            {signed && solo ? (
+              <CheckboxInput
+                label={t("processing.approveAlone")}
+                description={t("processing.approveAloneHint")}
+                value={draft.singleOperator ?? false}
+                onChange={(singleOperator) => patch({ singleOperator })}
+              />
+            ) : (
+              <DpiaApproverPicker
+                approvers={approvers}
+                label={t("assessment.approver")}
+                isRequired={signed}
+                isOptional={!signed}
+                value={draft.approverId ?? ""}
+                onChange={(approverId) => patch({ approverId })}
+              />
+            )}
+            {signed && (
+              <DateField
+                label={t("assessment.approvalDate")}
+                value={draft.approvalDate ?? ""}
+                onChange={(approvalDate) => patch({ approvalDate })}
+              />
+            )}
+            <DateField
+              label={t("assessment.reviewDate")}
+              isOptional={!signed}
+              value={draft.reviewDate ?? ""}
+              onChange={(reviewDate) => patch({ reviewDate })}
+            />
+          </FormSection>
+        </>
+      )}
+    </FormDrawer>
+  );
+}
