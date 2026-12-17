@@ -370,7 +370,8 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   justify-content: flex-end;
 }
 
-.oc-page-header-row[data-title-primary="true"] > .oc-header-actions > .oc-actions > button:last-child {
+/* The primary is the last button of the row; closed menus and drawers may follow it in the DOM, so it is not the last child. */
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions > .oc-actions > :is(button, a):not([aria-haspopup="menu"]):nth-last-child(1 of :is(button, a)) {
   flex: 1 1 auto;
 }
 
@@ -403,6 +404,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
   :is(.oc-page-header, .oc-region-tools, .oc-actions) button[data-size]:not([aria-haspopup]) {
     min-block-size: max(var(--spacing-11), 1lh);
   }
+}
+
+/* On a phone's action line a state or scope selector keeps its own width, and the buttons beside it take the rest. */
+.oc-header-line-item:has([aria-haspopup]):not(:only-child) {
+  flex: 0 1 auto;
 }
 
 .oc-header-actions:not(:has(> .oc-actions > :not(.oc-portal-slot:empty))) {
