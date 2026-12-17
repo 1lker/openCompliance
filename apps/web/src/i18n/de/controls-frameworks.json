@@ -1842,6 +1842,7 @@
   "filters": "Filter",
   "moreFilters": "Weitere Filter",
   "activeFilters": "Filter ({{value}})",
+  "namedFilter": "{{facet}}: {{value}}",
   "sortBy": "Sortieren: {{order}}",
   "sort": "Sortieren",
   "allRows": "Alle Zeilen auswählen",
