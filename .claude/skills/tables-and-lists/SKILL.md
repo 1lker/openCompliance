@@ -18,8 +18,9 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 ## Rows
 
-- One 1 px `--color-border` hairline between rows, none above the first or below the last; square fill, no radius,
-  no bar. Hover `--color-overlay-hover`; checked or current `--color-overlay-pressed`.
+- No line between rows (product owner, 17 Dec 2026): two-line rows are told apart by space and the hover fill. Only a
+  table with column headers keeps a faint rule (`--oc-row-rule-faint`), and its header the full one. Never add a
+  hairline between rows, and never draw a row as a card; no bar. Hover `--color-overlay-hover`; checked or current `--color-overlay-pressed`.
 - A row's fill (hover, focus, selected) is a rounded box that never sticks out of what holds the list. On the page it
   runs from content edge to content edge, level with the tab line and the hairlines, and the text sits `--spacing-3`
   inside; inside a card the text stays on the card's content line and the fill reaches `--spacing-3` past it. Never
@@ -45,7 +46,7 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 - `FoldedRows`: one quiet trigger at the list end, never a band.
 - My work's queue is the one dense list: `WorkGroup` bands (sticky, muted, tone dot, count, chevron, select-all) over
   40 px `WorkListRow` lines without hairlines (`src/ui/MyWorkLayout.tsx`, DESIGN.md "My work's queue is a dense list").
-  Lateness always sits beside its due date. Do not copy the band or the hairline-free rows to a register.
+  Lateness always sits beside its due date. Do not copy the band to a register.
 
 ## Filters, sort, paging, selection
 

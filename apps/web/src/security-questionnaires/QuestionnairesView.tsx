@@ -3,7 +3,7 @@ import type { ApiError } from "../shared/apiError";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import QuestionnaireList from "./QuestionnaireList";
 import QuestionnaireRecord from "./QuestionnaireRecord";
-import { parseQuestionnaireRoute } from "./route";
+import { parseQuestionnaireRoute, questionnairesSearch } from "./route";
 
 /** Security questionnaires under Audits: the list and the answer library, or one questionnaire when the URL names it. */
 export default function QuestionnairesView({
@@ -23,6 +23,7 @@ export default function QuestionnairesView({
       key={route.questionnaireId}
       access={access}
       questionnaireId={route.questionnaireId}
+      onDeclined={() => onNavigateSearch(questionnairesSearch({ status: "open" }), { replace: true })}
       onAccessChange={onAccessChange}
     />
   ) : (

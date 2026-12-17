@@ -250,6 +250,14 @@ async fn seed_with(
         json!({"workspaceId": WORKSPACE, "memberId": operator.member_id}),
     )
     .await?;
+    request(
+        app,
+        operator,
+        Method::PUT,
+        &format!("/api/audit-engagements/{engagement_id}/responsibilities"),
+        Some(json!({"workspaceId": WORKSPACE, "memberId": operator.member_id})),
+    )
+    .await?;
     let follow_up_selection = selections
         .first()
         .cloned()

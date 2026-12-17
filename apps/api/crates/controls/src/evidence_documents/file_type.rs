@@ -244,6 +244,21 @@ mod tests {
             );
             assert!(name_matches(media, &format!("file.{ext}")));
             assert!(content_matches(media, &good), "{ext}");
+            if media == XLSX {
+                let limits = super::super::settings::DocumentLimits::default()
+                    .for_questionnaire(1024 * 1024);
+                assert!(
+                    super::super::verify_import_file(&limits, "questionnaire.xlsx", &good).is_ok()
+                );
+                assert!(
+                    super::super::verify_import_file(
+                        &limits,
+                        "questionnaire.xlsx",
+                        b"PK\x03\x04[Content_Types].xml xl/"
+                    )
+                    .is_err()
+                );
+            }
             assert!(!content_matches(
                 media,
                 b"PK\x03\x04 [Content_Types].xml word/ ppt/ xl/"

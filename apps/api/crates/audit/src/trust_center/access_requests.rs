@@ -41,9 +41,9 @@ pub const DECISION_BODY_LIMIT: usize = BODY_LIMIT_2K;
 /// Most documents one request may name.
 const MAX_REQUESTED_DOCUMENTS: usize = 50;
 /// Most requests a workspace accepts in one hour, so a script cannot flood the queue.
-const MAX_REQUESTS_PER_HOUR: i64 = 30;
+pub(super) const MAX_REQUESTS_PER_HOUR: i64 = 30;
 /// Most requests that may wait for a decision at once.
-const MAX_PENDING_REQUESTS: i64 = 200;
+pub(super) const MAX_PENDING_REQUESTS: i64 = 200;
 /// Most requests the operator list returns, newest first after every waiting one.
 const LIST_LIMIT: i64 = 200;
 /// Largest PDF a grant download reads to stamp, what reading it may inflate to, and the largest

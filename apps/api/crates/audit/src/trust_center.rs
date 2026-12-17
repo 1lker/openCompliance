@@ -37,6 +37,7 @@ pub mod mail;
 pub mod nda_pdf;
 pub mod pages;
 pub mod privacy;
+pub mod questionnaires;
 pub mod subscriptions;
 pub mod updates;
 
@@ -116,6 +117,7 @@ pub(crate) struct TrustCenterSettings {
     public_visible: bool,
     indexing_enabled: bool,
     privacy_requests_enabled: bool,
+    questionnaire_uploads_enabled: bool,
     subprocessors_enabled: bool,
     /// Whether the public page lists the workspace's active frameworks.
     frameworks_enabled: bool,
@@ -241,6 +243,7 @@ pub struct UpdateTrustCenterSettings {
     indexing_enabled: Option<bool>,
     /// Administrators can opt in to public privacy intake. Omit to keep the current choice.
     privacy_requests_enabled: Option<bool>,
+    questionnaire_uploads_enabled: Option<bool>,
     subprocessors_enabled: bool,
     /// Public Trust Center heading, up to 160 characters; omitted preserves the current title.
     #[serde(default)]
@@ -417,6 +420,7 @@ pub struct PublicTrustCenter {
     updates: Vec<updates::TrustCenterUpdate>,
     email_enabled: bool,
     privacy_requests_enabled: bool,
+    questionnaire_uploads_enabled: bool,
     subprocessors_enabled: bool,
     subprocessors: Vec<PublicSubprocessor>,
     /// Active frameworks, listed only when the workspace chose to show them.
@@ -449,6 +453,7 @@ struct StoredSettings {
     public_visible: bool,
     indexing_enabled: bool,
     privacy_requests_enabled: bool,
+    questionnaire_uploads_enabled: bool,
     subprocessors_enabled: bool,
     frameworks_enabled: bool,
     nda_text: Option<String>,
@@ -625,7 +630,12 @@ async fn limit_intake(
     .fetch_one(connection)
     .await
     .map_err(errors::database_unavailable)?;
-    if count > 100 {
+    let maximum = if kind == "questionnaire" {
+        access_requests::MAX_REQUESTS_PER_HOUR
+    } else {
+        100
+    };
+    if i64::from(count) > maximum {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
     Ok(())
@@ -675,7 +685,7 @@ async fn load_settings(
 ) -> Result<TrustCenterSettings, AppError> {
     let public_url = public_url(access, workspace_id);
     let statement = format!(
-        "SELECT s.title, s.summary, s.public_visible, s.indexing_enabled, s.privacy_requests_enabled,
+        "SELECT s.title, s.summary, s.public_visible, s.indexing_enabled, s.privacy_requests_enabled, s.questionnaire_uploads_enabled,
                 s.subprocessors_enabled, s.frameworks_enabled,
                 n.body AS nda_text, s.nda_version, s.access_days, s.contact_email,
                 s.privacy_url, s.auto_approve_domains, s.nda_exempt, s.brand_accent,
@@ -704,6 +714,7 @@ async fn load_settings(
             public_visible: row.public_visible,
             indexing_enabled: row.indexing_enabled,
             privacy_requests_enabled: row.privacy_requests_enabled,
+            questionnaire_uploads_enabled: row.questionnaire_uploads_enabled,
             subprocessors_enabled: row.subprocessors_enabled,
             frameworks_enabled: row.frameworks_enabled,
             nda_text: row.nda_text,
@@ -746,6 +757,7 @@ async fn load_settings(
             public_visible: true,
             indexing_enabled: true,
             privacy_requests_enabled: false,
+            questionnaire_uploads_enabled: false,
             subprocessors_enabled: false,
             frameworks_enabled: false,
             nda_text: None,
@@ -897,7 +909,7 @@ pub async fn overview(
 }
 
 /// A settings update too large for the limit says so; any other unreadable body is invalid.
-fn settings_rejection(rejection: JsonRejection) -> AppError {
+fn json_rejection(rejection: JsonRejection) -> AppError {
     if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
         AppError::payload_too_large(ErrorCode::PayloadTooLarge)
     } else {
@@ -924,9 +936,11 @@ pub async fn update_settings(
     payload: Result<Json<UpdateTrustCenterSettings>, JsonRejection>,
 ) -> Result<Json<TrustCenterSettingsResponse>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
-    let Json(input) = payload.map_err(settings_rejection)?;
+    let Json(input) = payload.map_err(json_rejection)?;
     bind_actor(&member, &input.workspace_id, &input.member_id)?;
-    if input.privacy_requests_enabled.is_some() && !member.has_workspace_administration() {
+    if (input.privacy_requests_enabled.is_some() || input.questionnaire_uploads_enabled.is_some())
+        && !member.has_workspace_administration()
+    {
         return Err(route_guard::wrong_role_error());
     }
 
@@ -1064,9 +1078,9 @@ pub async fn update_settings(
              (workspace_id, title, summary, subprocessors_enabled, frameworks_enabled,
               nda_version, access_days, updated_by_member_id, contact_email, privacy_url,
               auto_approve_domains, nda_exempt, brand_accent, favicon, favicon_content_type,
-              public_visible, indexing_enabled, privacy_requests_enabled, updated_at)
+              public_visible, indexing_enabled, privacy_requests_enabled, questionnaire_uploads_enabled, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-                 COALESCE($16, true), COALESCE($17, true), COALESCE($18, false),
+                 COALESCE($16, true), COALESCE($17, true), COALESCE($18, false), COALESCE($19, false),
                  statement_timestamp())
          ON CONFLICT (workspace_id) DO UPDATE
              SET title = EXCLUDED.title,
@@ -1074,6 +1088,7 @@ pub async fn update_settings(
                  public_visible = COALESCE($16, trust_center_settings.public_visible),
                  indexing_enabled = COALESCE($17, trust_center_settings.indexing_enabled),
                  privacy_requests_enabled = COALESCE($18, trust_center_settings.privacy_requests_enabled),
+                 questionnaire_uploads_enabled = COALESCE($19, trust_center_settings.questionnaire_uploads_enabled),
                  subprocessors_enabled = EXCLUDED.subprocessors_enabled,
                  frameworks_enabled = EXCLUDED.frameworks_enabled,
                  nda_version = EXCLUDED.nda_version,
@@ -1106,6 +1121,7 @@ pub async fn update_settings(
     .bind(input.public_visible)
     .bind(input.indexing_enabled)
     .bind(input.privacy_requests_enabled)
+    .bind(input.questionnaire_uploads_enabled)
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
@@ -2014,6 +2030,7 @@ async fn load_public(
         frameworks_enabled: bool,
         public_visible: bool,
         indexing_enabled: bool,
+        questionnaire_uploads_enabled: bool,
         nda_required: bool,
         contact_email: Option<String>,
         privacy_url: Option<String>,
@@ -2023,7 +2040,7 @@ async fn load_public(
     }
     let settings_row: Option<PublicSettings> = sqlx::query_as(
         "SELECT title, summary, subprocessors_enabled, frameworks_enabled, public_visible, indexing_enabled,
-                nda_version IS NOT NULL AS nda_required, contact_email, privacy_url,
+                questionnaire_uploads_enabled, nda_version IS NOT NULL AS nda_required, contact_email, privacy_url,
                 brand_accent, favicon, updated_at
          FROM trust_center_settings
          WHERE workspace_id = $1",
@@ -2036,6 +2053,9 @@ async fn load_public(
     if settings_row.as_ref().is_some_and(|row| !row.public_visible) {
         return Ok(None);
     }
+    let questionnaire_uploads_enabled = settings_row
+        .as_ref()
+        .is_some_and(|row| row.questionnaire_uploads_enabled);
     let indexing_enabled = settings_row.as_ref().is_none_or(|row| row.indexing_enabled);
     let (
         title,
@@ -2144,6 +2164,7 @@ async fn load_public(
             updates,
             email_enabled,
             privacy_requests_enabled,
+            questionnaire_uploads_enabled,
             documents,
             subprocessors_enabled,
             subprocessors,

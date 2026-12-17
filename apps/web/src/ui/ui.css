@@ -638,7 +638,11 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 .oc-divider-row + .oc-divider-row {
-  border-block-start: 1px solid var(--color-border);
+  border-block-start: 1px solid transparent;
+}
+
+.oc-divider-rows[data-rows-kind="log"] .oc-divider-row + .oc-divider-row {
+  border-block-start-color: var(--oc-row-rule-faint);
 }
 
 .oc-divider-rows[data-rows-kind="log"] .oc-divider-row {
@@ -760,8 +764,8 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * `--color-overlay-hover`; the row whose record is open in a peek (IAN-469, DESIGN.md §1.5) and a
  * checked row take `--color-overlay-pressed`, also on hover, with no bar. Split-view `.oc-row-trigger`
  * buttons (CheckTable, PolicyRegister) render their own selected button surface.
- * Rows of both kinds are separated by one hairline (`--oc-row-divider`) between rows, none above the first or below
- * the last, as shadcn's, Stripe's and Vercel's lists are.
+ * Rows carry no line between them; a table with column headers keeps a faint one (`--oc-row-divider`), none above
+ * the first row or below the last.
  *
  * The fill is a rounded box that never sticks out of what holds the register (owner's review, 16 Dec 2026; the two
  * variables are described at `ListRow` in `layout/page.css`). On the page the register is as wide as the content
@@ -772,8 +776,21 @@ nav > ol > li > span:not([aria-hidden="true"]) {
  * row hides the hairline above and below it, so the box reads as one shape. As with Astryx's own row hover, the
  * empty-state row (one cell spanning the whole row, so a `td[colspan]`) takes no hover fill.
  */
+/*
+ * No line between rows (owner's decision, 17 Dec 2026). A register whose rows are a title over a meta line needs none:
+ * the two lines, the space and the hover fill tell the rows apart. A table with column headers keeps a faint rule
+ * (`--oc-row-rule-faint`), because the eye follows one line of cells across; the header keeps its full rule.
+ */
+:root {
+  --oc-row-rule-faint: color-mix(in srgb, var(--color-border) 50%, transparent);
+}
+
 .oc-register-table {
-  --oc-row-divider: var(--color-border);
+  --oc-row-divider: transparent;
+}
+
+.oc-register-table[data-oc-column-headers="true"] {
+  --oc-row-divider: var(--oc-row-rule-faint);
 }
 
 .oc-register-table[data-oc-kind] .astryx-table-scroll-wrapper {
@@ -874,7 +891,7 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 /* The header's one rule, under the column names, painted like the row hairlines and with their reach. */
 .oc-register-table[data-oc-kind] thead th {
   border-block-end-color: transparent;
-  background-image: linear-gradient(var(--oc-row-divider), var(--oc-row-divider));
+  background-image: linear-gradient(var(--color-border), var(--color-border));
   background-size: calc(100% - var(--oc-rule-start, 0px) - var(--oc-rule-end, 0px)) 1px;
   background-position: var(--oc-rule-start, 0px) bottom;
   background-repeat: no-repeat;

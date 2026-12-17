@@ -1268,6 +1268,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/responsibilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEngagementResponsibilities"];
+        put: operations["shareEngagementResponsibilities"];
+        post?: never;
+        delete: operations["unshareEngagementResponsibilities"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/reviewers": {
         parameters: {
             query?: never;
@@ -5262,6 +5278,22 @@ export interface paths {
         get: operations["listControlEvidencePeriods"];
         put?: never;
         post: operations["requestControlPeriodEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/controls/{id}/evidence-request-default": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getControlEvidenceRequestDefault"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -10620,6 +10652,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/trust-center/{slug}/questionnaires": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submitTrustCenterQuestionnaire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/trust-center/{slug}/subscriptions": {
         parameters: {
             query?: never;
@@ -11175,6 +11223,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["suggestSecurityAnswers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/security-questionnaires/{id}/visitor-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["manageVisitorQuestionnaire"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13398,6 +13462,7 @@ export interface components {
             recordedAt: string;
             /** @description Stored report file a report file download read. */
             reportFileId?: string | null;
+            responsibility?: components["schemas"]["ActivityResponsibility"] | null;
             restoreDrill?: components["schemas"]["ActivityRestoreDrill"] | null;
             /**
              * Format: date-time
@@ -13495,6 +13560,13 @@ export interface components {
          * @enum {string}
          */
         ActivityRecordState: "retired" | "exercise" | "revoked" | "removed" | "deleted";
+        /** @description A program responsibility after a change of holder. */
+        ActivityResponsibility: {
+            holder?: components["schemas"]["PersonRef"] | null;
+            /** @description The responsibility's name when the holder changed. */
+            name: string;
+            previousHolder?: components["schemas"]["PersonRef"] | null;
+        };
         ActivityRestoreDrill: {
             /** Format: int32 */
             durationSeconds: number;
@@ -14742,6 +14814,11 @@ export interface components {
             /** @description Dated policy acknowledgement rosters frozen at selection. */
             policyRosters?: components["schemas"]["SelectedPolicyRosterSummary"][];
             prowlerEvidence?: components["schemas"]["SelectedProwlerEvidence"][];
+            /**
+             * @description Whether the engagement shows the program responsibilities (holders and holder changes for
+             *     its period) to the audit team. Read them at `/api/audit-engagements/{id}/responsibilities`.
+             */
+            responsibilitiesShared: boolean;
             reviewSummary: components["schemas"]["ReviewSummary"];
             /** @description The audit team. Reviewers see the current team; operators also see removed reviewers. */
             reviewers: components["schemas"]["EngagementReviewer"][];
@@ -20031,6 +20108,20 @@ export interface components {
             purpose: string;
             scope: string;
         };
+        /** @description The member a new evidence request on a control is offered first. */
+        DefaultAssignee: {
+            memberId: string;
+            person: components["schemas"]["PersonRef"];
+            responsibility?: components["schemas"]["ResponsibilityKey"] | null;
+            /** @description The workspace's name for that responsibility. */
+            responsibilityName?: string | null;
+            source: components["schemas"]["DefaultAssigneeSource"];
+        };
+        /**
+         * @description Why a member is the default assignee of a control's new evidence request.
+         * @enum {string}
+         */
+        DefaultAssigneeSource: "control_assignee" | "responsibility" | "control_owner";
         DeleteMessageTemplate: components["schemas"]["FindingRequestBinding"] & {
             /** Format: int32 */
             revision: number;
@@ -21737,6 +21828,10 @@ export interface components {
             access: components["schemas"]["Member"];
             selection: components["schemas"]["EngagementProcessingExport"];
         };
+        EngagementResponsibilitiesResponse: {
+            access: components["schemas"]["Member"];
+            responsibilities: components["schemas"]["PeriodResponsibilities"];
+        };
         EngagementReviewer: {
             displayName: string | null;
             /** Format: date-time */
@@ -22590,6 +22685,10 @@ export interface components {
         EvidenceRequestAttempt: {
             review: components["schemas"]["EvidenceRequestReview"];
             submission: components["schemas"]["EvidenceRequestSubmission"];
+        };
+        EvidenceRequestDefault: {
+            access: components["schemas"]["Member"];
+            assignee: components["schemas"]["DefaultAssignee"] | null;
         };
         /** @description A change of a request's due date. */
         EvidenceRequestDueDateChange: {
@@ -31613,6 +31712,16 @@ export interface components {
          * @enum {string}
          */
         PeriodEvidence: "covered" | "gap" | "open" | "not_required";
+        /** @description One change of holder inside the period. */
+        PeriodHolderChange: {
+            /** Format: date-time */
+            changedAt: string;
+            holder: components["schemas"]["PersonRef"] | null;
+            key: components["schemas"]["ResponsibilityKey"];
+            /** @description The responsibility's name when the holder changed. */
+            name: string;
+            previousHolder: components["schemas"]["PersonRef"] | null;
+        };
         PeriodPreview: {
             access: components["schemas"]["Member"];
             /** @description One answer per requested record, in request order. Check records requested without a digest return the current one. */
@@ -31718,6 +31827,37 @@ export interface components {
         PeriodRequestResponse: {
             access: components["schemas"]["Member"];
             request: components["schemas"]["RequestedPeriod"];
+        };
+        /** @description The responsibilities for a period. */
+        PeriodResponsibilities: {
+            /**
+             * Format: date
+             * @description The UTC day the holders are read on: the period's last day, or today while it runs.
+             */
+            asOf: string;
+            /**
+             * @description Holder changes from the period's first day through the reading day, newest first (at
+             *     most 500).
+             */
+            changes: components["schemas"]["PeriodHolderChange"][];
+            /** Format: date */
+            periodFrom: string;
+            /** Format: date */
+            periodUntil: string;
+            /** @description Every responsibility, in the shipped order. */
+            responsibilities: components["schemas"]["PeriodResponsibility"][];
+        };
+        /** @description One responsibility as it stood on the period's reading day. */
+        PeriodResponsibility: {
+            description: string;
+            /**
+             * Format: date-time
+             * @description When that holder took it.
+             */
+            heldSince: string | null;
+            holder: components["schemas"]["PersonRef"] | null;
+            key: components["schemas"]["ResponsibilityKey"];
+            name: string;
         };
         /**
          * @description Where an engagement's UTC period stands today. A period is half-open: its first date is included and its end date is not.
@@ -33718,6 +33858,7 @@ export interface components {
             privacyRequestsEnabled: boolean;
             /** @description The organisation's privacy notice. */
             privacyUrl: string | null;
+            questionnaireUploadsEnabled: boolean;
             slug: string;
             subprocessors: components["schemas"]["PublicSubprocessor"][];
             subprocessorsEnabled: boolean;
@@ -37551,6 +37692,7 @@ export interface components {
             questionCount: number;
             /** @description The customer or prospect who sent it. */
             requester: string;
+            requesterEmail: string | null;
             status: components["schemas"]["SecurityQuestionnaireStatus"];
             /**
              * Format: int64
@@ -38117,6 +38259,7 @@ export interface components {
             label: string;
             severity: components["schemas"]["IncidentSeverity"];
         };
+        ShareEngagementResponsibilities: components["schemas"]["EngagementActor"];
         SignIn: {
             code: string;
             /** @description Optional member target for per-member sign-in throttling. */
@@ -39128,6 +39271,14 @@ export interface components {
             memberId: string;
             requestId: string;
             workspaceId: string;
+        };
+        SubmitQuestionnaire: {
+            email: string;
+            /** @description Base64 of a CSV or XLSX file, up to 1 MiB before encoding. */
+            file: string;
+            fileName: string;
+            name: string;
+            requestId: string;
         };
         /**
          * @description What a submission proposes as evidence. It becomes control evidence only when a reviewer
@@ -40610,6 +40761,7 @@ export interface components {
              */
             publicUrl: string;
             publicVisible: boolean;
+            questionnaireUploadsEnabled: boolean;
             slug: string;
             subprocessorsEnabled: boolean;
             summary: string | null;
@@ -41069,6 +41221,7 @@ export interface components {
             /** @description An `https://` privacy notice; null or blank removes it, omitted preserves it. */
             privacyUrl?: string | null;
             publicVisible?: boolean | null;
+            questionnaireUploadsEnabled?: boolean | null;
             subprocessorsEnabled: boolean;
             /** @description Public Trust Center summary, up to 2,000 characters; null or blank clears it, omitted preserves it. */
             summary?: string | null;
@@ -41733,6 +41886,17 @@ export interface components {
             threatsTotal: number;
             /** Format: int32 */
             version: number;
+        };
+        /** @enum {string} */
+        VisitorAction: "decline" | "erase_contact";
+        VisitorQuestionnaireAction: {
+            action: components["schemas"]["VisitorAction"];
+            memberId: string;
+            workspaceId: string;
+        };
+        VisitorQuestionnaireResult: {
+            access: components["schemas"]["Member"];
+            questionnaire?: components["schemas"]["SecurityQuestionnaire"] | null;
         };
         VisitorReport: {
             /** @enum {string} */
@@ -49036,6 +49200,221 @@ export interface operations {
             };
             /** @description The engagement or request is closed */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getEngagementResponsibilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Who held each program responsibility on the last day of the engagement's period (today while it runs), and every change of holder inside the period */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementResponsibilitiesResponse"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope, or it does not share them */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The responsibilities could not be read */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    shareEngagementResponsibilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareEngagementResponsibilities"];
+            };
+        };
+        responses: {
+            /** @description The engagement already shared them */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementResponsibilitiesResponse"];
+                };
+            };
+            /** @description Program responsibilities shared with the engagement's audit team */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EngagementResponsibilitiesResponse"];
+                };
+            };
+            /** @description Invalid payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin, role or actor binding refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement is closed or revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The responsibilities could not be shared */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    unshareEngagementResponsibilities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The engagement no longer shows the program responsibilities */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Origin or role refused; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement unavailable in this scope, or it does not share them */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Engagement is closed or revoked */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The responsibilities could not be removed */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -67637,6 +68016,74 @@ export interface operations {
                 };
             };
             /** @description Period request could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getControlEvidenceRequestDefault: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Control ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The member a new evidence request on the control is offered first: the control's evidence assignee, else the holder of its responsibility, else its owner */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidenceRequestDefault"];
+                };
+            };
+            /** @description Invalid control ID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Role not allowed; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Control unavailable in this scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The default could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -98318,6 +98765,67 @@ export interface operations {
             };
         };
     };
+    submitTrustCenterQuestionnaire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitQuestionnaire"];
+            };
+        };
+        responses: {
+            /** @description Questionnaire received */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid contact or questionnaire */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Questionnaire uploads unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many submissions */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     subscribeToTrustCenter: {
         parameters: {
             query?: never;
@@ -101194,6 +101702,78 @@ export interface operations {
             };
             /** @description Suggestions could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    manageVisitorQuestionnaire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Visitor questionnaire ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitorQuestionnaireAction"];
+            };
+        };
+        responses: {
+            /** @description Declined, or completed record with contact removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorQuestionnaireResult"];
+                };
+            };
+            /** @description Invalid action */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management and matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Visitor submission not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Questionnaire state changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

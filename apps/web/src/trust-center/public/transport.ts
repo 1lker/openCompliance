@@ -181,6 +181,7 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     || !Array.isArray(value.documents)
     || (value.updates !== undefined && !Array.isArray(value.updates))
     || (value.emailEnabled !== undefined && typeof value.emailEnabled !== "boolean")
+    || (value.questionnaireUploadsEnabled !== undefined && typeof value.questionnaireUploadsEnabled !== "boolean")
     || (value.privacyRequestsEnabled !== undefined && typeof value.privacyRequestsEnabled !== "boolean")
     || typeof value.subprocessorsEnabled !== "boolean"
     || !Array.isArray(value.subprocessors)
@@ -209,6 +210,7 @@ export function decodePublicTrustCenter(value: unknown): PublicTrustCenter {
     documents: value.documents.map((item) => decodePublicDocument(item, slug)),
     updates: Array.isArray(value.updates) ? value.updates.map(decodeTrustCenterUpdate) : [],
     emailEnabled: value.emailEnabled === true,
+    questionnaireUploadsEnabled: value.questionnaireUploadsEnabled === true,
     privacyRequestsEnabled: value.privacyRequestsEnabled === true,
     subprocessorsEnabled: value.subprocessorsEnabled,
     subprocessors: value.subprocessorsEnabled ? value.subprocessors.map(decodePublicSubprocessor) : [],
@@ -240,7 +242,7 @@ export async function loadPublicTrustCenter(slug: string, signal?: AbortSignal):
   return data;
 }
 
-type VisitorEndpoint = "access-requests" | "privacy-requests" | "subscriptions" | "subscriptions/confirm" | "subscriptions/unsubscribe";
+type VisitorEndpoint = "questionnaires" | "access-requests" | "privacy-requests" | "subscriptions" | "subscriptions/confirm" | "subscriptions/unsubscribe";
 type VisitorInput<E extends VisitorEndpoint> =
   paths[`/api/public/trust-center/{slug}/${E}`]["post"]["requestBody"]["content"]["application/json"];
 

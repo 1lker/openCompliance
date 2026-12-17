@@ -149,6 +149,7 @@ function createTrustCenterHarness() {
       documents: activeDocuments,
       updates: [],
       emailEnabled: false,
+      questionnaireUploadsEnabled: false,
       privacyRequestsEnabled: false,
       subprocessorsEnabled,
       subprocessors: liveSubprocessors,
