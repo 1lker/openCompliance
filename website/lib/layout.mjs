@@ -1,8 +1,9 @@
 import { analyticsEnabled, site, vercelInsightsEnabled } from "../site.config.mjs";
 import { icon, logo, markup, raw } from "./html.mjs";
+import { directories, route } from "./paths.mjs";
 
 export function absolute(path) {
-  return path === "/" ? `${site.url}/` : `${site.url}${path}`;
+  return site.url + route(path);
 }
 
 const nav = [
@@ -114,7 +115,7 @@ ${vercelInsightsEnabled() && markup`<script src="/_vercel/insights/script.js" de
 }
 
 export function layout(page, { stars, cssHref, jsHref }) {
-  const url = absolute(page.path);
+  const url = absolute(directories && page.output ? "/" + page.output : page.path);
   const ogImage = `${site.url}/og.png`;
   return markup`<!doctype html>
 <html lang="en">
