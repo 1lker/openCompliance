@@ -1443,7 +1443,7 @@
       "limitedHint": "Discuss records and assign new tasks.",
       "records": "Read and manage records",
       "extended": "Manage additional registers",
-      "extendedHint": "Also create and edit records across the other registers, including people, privacy requests, assets and Trust Center documents. Your role still applies. Approvals and sign-offs stay in the app.",
+      "extendedHint": "Also manage people, assets, privacy requests and other registers within your role. This includes publishing cookie notices and Trust Center updates that may notify subscribers. Approvals and sign-offs stay in the app.",
       "recordsHint": "Also manage controls, policies, risks, vendors, tasks, corrective actions, incidents, evidence requests, audits and access reviews. Approvals and sign-offs stay in the app.",
       "manage": "Manage records",
       "comment": "Comments and new tasks"

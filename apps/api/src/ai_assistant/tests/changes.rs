@@ -289,9 +289,22 @@ async fn record_changes_require_fresh_consent_even_for_a_program_manager() {
         "create_message_template",
         "update_message_template",
         "publish_trust_center_update",
+        "update_audit_phases",
+        "respond_audit_follow_up",
+        "create_policy_round",
+        "create_policy_exclusion",
+        "respond_check_follow_up",
+        "publish_cookie_notice",
+        "replace_vendor_services",
+        "replace_vendor_stakeholders",
+        "replace_vendor_subprocessors",
+        "replace_vendor_agreements",
     ] {
         assert!(!names.iter().any(|old| old == name), "{name}");
         assert!(!offered.iter().any(|tool| tool == name), "{name}");
+        // Even a fully authorised writer cannot redirect the request.
+        let (failed, text) = call(&app, writer, name, json!({"workspace_id":"outside"})).await;
+        assert!(failed && text.contains("not an argument"), "{name}: {text}");
         for (token, reason) in [(key, "additional registers"), (restricted, "role")] {
             let refused = rpc(
                 &app,
