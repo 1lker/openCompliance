@@ -27,5 +27,11 @@
     "soc2_type1": "SOC 2 Type I",
     "soc2_type2": "SOC 2 Type II",
     "pci_dss": "PCI DSS"
-  }
+  },
+  "breaches": "Öffentliche Meldungen zu Datenlecks",
+  "breachesNone": "Für diese Domain ist kein Datenleck verzeichnet.",
+  "breachesUnread": "Der Katalog der Datenlecks wurde nicht ausgelesen.",
+  "breachAccounts_one": "{{number}} Konto",
+  "breachAccounts_other": "{{number}} Konten",
+  "breachUnverified": "von der Quelle nicht bestätigt"
 }

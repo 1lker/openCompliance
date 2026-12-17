@@ -1326,7 +1326,8 @@
       "policy_acknowledgement_renewal": "Renovação da ciência",
       "training": "Treinamento",
       "mention": "Menção",
-      "ad_hoc_task": "Tarefa"
+      "ad_hoc_task": "Tarefa",
+      "offboarding_overdue": "Desligamento atrasado"
     },
     "scope": {
       "mine": "Meus itens",

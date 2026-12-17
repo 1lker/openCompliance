@@ -1627,5 +1627,13 @@
   "file": "Datei",
   "panelSections": {
     "rule": "Regel"
-  }
+  },
+  "policyAcknowledgements": "Richtlinienbestätigungen",
+  "checkExceptions": "Prüfausnahmen",
+  "remediationTasks": "Aufgaben zur Behebung",
+  "administratorAccounts": "Administratorkonten",
+  "acknowledgementRosterOfLabel": "Bestätigungsliste für {{label}}",
+  "administratorAccountsInLabel": "Administratorkonten in {{label}}",
+  "requestNumber": "Anfrage R-{{number}}",
+  "opensOffboardingRecord": "öffnet den Offboarding-Eintrag"
 }

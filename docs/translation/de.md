@@ -17,6 +17,8 @@ Use formal **Sie**, active sentences and short infinitives for actions. Use **Er
 | risk treatment | Risikobehandlung |
 | finding | Feststellung |
 | policy | Richtlinie |
+| acknowledgement roster | Bestätigungsliste |
+| public breach notices | Öffentliche Meldungen zu Datenlecks |
 | audit | Audit |
 | audit engagement | Auditauftrag |
 | auditor | Auditor |

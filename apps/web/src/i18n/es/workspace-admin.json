@@ -1326,7 +1326,8 @@
       "policy_acknowledgement_renewal": "Renovación de confirmación",
       "training": "Formación",
       "mention": "Mención",
-      "ad_hoc_task": "Tarea"
+      "ad_hoc_task": "Tarea",
+      "offboarding_overdue": "Baja vencida"
     },
     "scope": {
       "mine": "Lo mío",

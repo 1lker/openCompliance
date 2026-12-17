@@ -1681,5 +1681,13 @@
   "losesAccess_many": "perdent",
   "rowsLeft_many": "Il reste {{remaining}} lignes sur {{total}} à échantillonner. L’opérateur ne voit les échantillons qu’après leur enregistrement. Vous déterminez la taille de l’échantillon.",
   "pendingInvite_many": "invitations en attente pour {{invitedOnly}}",
-  "cancelInvite_many": "Invitations en attente pour {{invitedOnly}}"
+  "cancelInvite_many": "Invitations en attente pour {{invitedOnly}}",
+  "policyAcknowledgements": "Accusés de lecture des politiques",
+  "checkExceptions": "Dérogations aux vérifications",
+  "remediationTasks": "Tâches de remédiation",
+  "administratorAccounts": "Comptes administrateurs",
+  "acknowledgementRosterOfLabel": "Liste des accusés de lecture de {{label}}",
+  "administratorAccountsInLabel": "Comptes administrateurs dans {{label}}",
+  "requestNumber": "Demande R-{{number}}",
+  "opensOffboardingRecord": "ouvre la fiche de départ"
 }

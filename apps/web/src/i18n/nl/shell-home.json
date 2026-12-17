@@ -609,7 +609,8 @@
     "weeklyDay": "Dag voor wekelijks overzicht",
     "weeklyHelp": "De dag waarop leden die een wekelijks overzicht hebben gekozen dit ontvangen.",
     "dueDays": "Binnenkort te voltooien (dagen)",
-    "dueHelp": "Overzichten tonen werk dat binnen dit aantal dagen af moet. Laat leeg voor alleen achterstallig werk."
+    "dueHelp": "Overzichten tonen werk dat binnen dit aantal dagen af moet. Laat leeg voor alleen achterstallig werk.",
+    "offboardingOverdue": "Uitdiensttreding te laat"
   },
   "inbox": {
     "new": "Nieuw",
@@ -1637,7 +1638,8 @@
     "policy_approval_requested": "Je goedkeuring is gevraagd voor het beleidsdocument {{title}}",
     "approval_decided": "Er is een beslissing vastgelegd over {{title}}",
     "policy_acknowledgement_reminder": "Bevestig {{title}}",
-    "work_digest": "Je werkoverzicht: {{title}}"
+    "work_digest": "Je werkoverzicht: {{title}}",
+    "offboarding_overdue": "De termijn voor de uitdiensttreding van {{title}} is verstreken"
   },
   "mention": {
     "control": "{{author}} noemde je in een opmerking bij de maatregel {{title}}.",

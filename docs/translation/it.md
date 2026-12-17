@@ -40,6 +40,8 @@ check. Reserve judgments about conformity and certification for the auditor.
 | finding | rilievo |
 | nonconformity | non conformità |
 | policy | politica |
+| acknowledgement roster | elenco delle conferme di presa visione |
+| public breach notices | Avvisi pubblici di violazioni dei dati |
 | audit | audit |
 | auditor | auditor |
 | audit engagement | incarico di audit |

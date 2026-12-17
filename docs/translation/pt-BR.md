@@ -43,6 +43,8 @@ em conformidade, certificada ou pronta para uma auditoria.
 | statement of applicability | declaração de aplicabilidade |
 | readiness | preparação |
 | policy | política |
+| acknowledgement roster | lista de confirmações de leitura |
+| public breach notices | Avisos públicos de vazamento de dados |
 | audit | auditoria |
 | auditor | auditor |
 | audit engagement | trabalho de auditoria |

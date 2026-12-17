@@ -168,7 +168,15 @@
     "forExampleIT1042": "例：IT-1042",
     "withdrawQuestion": "確認を取り消しますか？",
     "withdrawItem": "{{name}}の確認記録は残りますが集計から外れます。項目は未完了に戻ります。",
-    "withdrawRemoval": "{{name}}の確認記録は残りますが集計から外れます。削除は未完了に戻ります。"
+    "withdrawRemoval": "{{name}}の確認記録は残りますが集計から外れます。削除は未完了に戻ります。",
+    "auditSample": "監査サンプル",
+    "chooseASmallerFile": "サイズ制限内のファイルを選択するか、ファイルを削除してください。",
+    "proof": "証拠",
+    "proofHint": "システムの管理コンソールのスクリーンショットまたはエクスポートファイル（上限{{size}}）。機密の証拠文書として保存されます。",
+    "proofOptional": "証拠（任意）",
+    "proofRefused": "ファイルを受け付けられませんでした。サイズ制限内のPDF、画像、テキスト、CSVのいずれかを選択してください。",
+    "proofTitle": "退職手続きの証拠：{{person}}、{{item}}",
+    "proofTooLarge": "ファイルが{{size}}を超えています。"
   },
   "managerDialog": {
     "managerUpdated": "上司を更新しました。",

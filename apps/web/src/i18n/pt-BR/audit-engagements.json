@@ -1681,5 +1681,13 @@
   "file": "Arquivo",
   "panelSections": {
     "rule": "Regra"
-  }
+  },
+  "policyAcknowledgements": "Confirmações de leitura de políticas",
+  "checkExceptions": "Exceções de verificação",
+  "remediationTasks": "Tarefas de correção",
+  "administratorAccounts": "Contas de administrador",
+  "acknowledgementRosterOfLabel": "Lista de confirmações de leitura de {{label}}",
+  "administratorAccountsInLabel": "Contas de administrador em {{label}}",
+  "requestNumber": "Solicitação R-{{number}}",
+  "opensOffboardingRecord": "abre o registro de desligamento"
 }

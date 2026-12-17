@@ -1627,5 +1627,13 @@
   "file": "ファイル",
   "panelSections": {
     "rule": "ルール"
-  }
+  },
+  "policyAcknowledgements": "方針の確認状況",
+  "checkExceptions": "チェックの例外",
+  "remediationTasks": "是正タスク",
+  "administratorAccounts": "管理者アカウント",
+  "acknowledgementRosterOfLabel": "{{label}}の確認者一覧",
+  "administratorAccountsInLabel": "{{label}}の管理者アカウント",
+  "requestNumber": "依頼 R-{{number}}",
+  "opensOffboardingRecord": "退職手続きの記録を開きます"
 }

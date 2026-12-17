@@ -172,7 +172,15 @@
     "forExampleIT1042": "Ad esempio IT-1042",
     "withdrawQuestion": "Ritirare la conferma?",
     "withdrawItem": "La conferma per {{name}} resta agli atti ma non ha più valore. La voce viene riaperta.",
-    "withdrawRemoval": "La conferma per {{name}} resta agli atti ma non ha più valore. La rimozione viene riaperta."
+    "withdrawRemoval": "La conferma per {{name}} resta agli atti ma non ha più valore. La rimozione viene riaperta.",
+    "auditSample": "Campione di audit",
+    "chooseASmallerFile": "Selezionare un file entro il limite di dimensione o rimuovere il file.",
+    "proof": "Prova",
+    "proofHint": "Screenshot o esportazione dalla console di amministrazione del sistema, fino a {{size}}. Il file viene salvato come documento di evidenza riservato.",
+    "proofOptional": "Prova (facoltativa)",
+    "proofRefused": "File non accettato. Selezionare un PDF, un’immagine o un file di testo o CSV entro il limite di dimensione.",
+    "proofTitle": "Prova di uscita: {{person}}, {{item}}",
+    "proofTooLarge": "Il file supera {{size}}."
   },
   "managerDialog": {
     "managerUpdated": "Superiore aggiornato.",

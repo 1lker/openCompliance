@@ -625,7 +625,8 @@
     "weeklyDay": "Día del resumen semanal",
     "weeklyHelp": "Día en que reciben el resumen quienes eligieron la opción semanal.",
     "dueDays": "Próximo vencimiento (días)",
-    "dueHelp": "Los resúmenes incluyen el trabajo que vence en este plazo. Si deja el campo vacío, solo incluyen el trabajo vencido."
+    "dueHelp": "Los resúmenes incluyen el trabajo que vence en este plazo. Si deja el campo vacío, solo incluyen el trabajo vencido.",
+    "offboardingOverdue": "Baja vencida"
   },
   "inbox": {
     "new": "Nuevo",
@@ -1671,7 +1672,8 @@
     "policy_approval_requested": "Se solicita su aprobación de la política {{title}}",
     "approval_decided": "Se registró una decisión sobre {{title}}",
     "policy_acknowledgement_reminder": "Confirme la lectura de {{title}}",
-    "work_digest": "Resumen de su trabajo: {{title}}"
+    "work_digest": "Resumen de su trabajo: {{title}}",
+    "offboarding_overdue": "Ha vencido el plazo para la baja de {{title}}"
   },
   "mention": {
     "control": "{{author}} le mencionó en un comentario sobre el control {{title}}.",

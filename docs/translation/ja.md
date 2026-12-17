@@ -18,6 +18,8 @@
 | finding | 指摘事項 |
 | nonconformity | 不適合 |
 | policy | 方針（システムの設定は「ポリシー」） |
+| acknowledgement roster | 確認者一覧 |
+| public breach notices | 公表されたデータ漏えい情報 |
 | audit | 監査 |
 | audit engagement | 監査案件 |
 | auditor | 監査人 |

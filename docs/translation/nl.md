@@ -25,6 +25,8 @@ AVG terminology in prose and retain GDPR when naming the framework.
 | finding | bevinding |
 | nonconformity | afwijking |
 | policy | beleid (individual document *beleidsdocument*) |
+| acknowledgement roster | lijst met bevestigingen |
+| public breach notices | Openbare meldingen van datalekken |
 | audit | audit |
 | auditor | auditor |
 | audit engagement | auditopdracht |

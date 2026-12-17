@@ -1298,7 +1298,8 @@
       "policy_acknowledgement_renewal": "確認の更新",
       "training": "研修",
       "mention": "メンション",
-      "ad_hoc_task": "タスク"
+      "ad_hoc_task": "タスク",
+      "offboarding_overdue": "期限を過ぎた退職手続き"
     },
     "scope": {
       "mine": "自分のみ",

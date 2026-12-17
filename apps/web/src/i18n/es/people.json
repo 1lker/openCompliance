@@ -172,7 +172,15 @@
     "forExampleIT1042": "Por ejemplo, IT-1042",
     "withdrawQuestion": "¿Retirar la confirmación?",
     "withdrawItem": "La confirmación de {{name}} queda registrada pero deja de contar. El elemento se reabre.",
-    "withdrawRemoval": "La confirmación de {{name}} queda registrada pero deja de contar. La retirada se reabre."
+    "withdrawRemoval": "La confirmación de {{name}} queda registrada pero deja de contar. La retirada se reabre.",
+    "auditSample": "Muestra de auditoría",
+    "chooseASmallerFile": "Seleccione un archivo que respete el límite de tamaño o retire el archivo.",
+    "proof": "Prueba",
+    "proofHint": "Captura de pantalla o exportación de la consola de administración del sistema de hasta {{size}}. Se guarda como documento de evidencia confidencial.",
+    "proofOptional": "Prueba (opcional)",
+    "proofRefused": "No se aceptó el archivo. Seleccione un PDF, una imagen o un archivo de texto o CSV que respete el límite de tamaño.",
+    "proofTitle": "Prueba de baja: {{person}}, {{item}}",
+    "proofTooLarge": "El archivo supera el límite de {{size}}."
   },
   "managerDialog": {
     "managerUpdated": "Superior actualizado.",

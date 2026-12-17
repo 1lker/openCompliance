@@ -609,7 +609,8 @@
     "weeklyDay": "Tag der wöchentlichen Zusammenfassung",
     "weeklyHelp": "An diesem Tag erhalten Mitglieder ihre wöchentliche Zusammenfassung, sofern ausgewählt.",
     "dueDays": "Bald fällig (Tage)",
-    "dueHelp": "Zusammenfassungen enthalten Aufgaben, die innerhalb dieser Frist fällig sind. Bei leerem Feld erscheinen nur überfällige Aufgaben."
+    "dueHelp": "Zusammenfassungen enthalten Aufgaben, die innerhalb dieser Frist fällig sind. Bei leerem Feld erscheinen nur überfällige Aufgaben.",
+    "offboardingOverdue": "Offboarding überfällig"
   },
   "inbox": {
     "new": "Neu",
@@ -1637,7 +1638,8 @@
     "policy_approval_requested": "Ihre Genehmigung für die Richtlinie {{title}} ist erforderlich",
     "approval_decided": "Eine Entscheidung zu {{title}} wurde erfasst",
     "policy_acknowledgement_reminder": "Bitte bestätigen Sie {{title}}",
-    "work_digest": "Ihre Aufgabenübersicht: {{title}}"
+    "work_digest": "Ihre Aufgabenübersicht: {{title}}",
+    "offboarding_overdue": "Das Offboarding für {{title}} ist überfällig"
   },
   "mention": {
     "control": "{{author}} hat Sie in einem Kommentar zur Maßnahme {{title}} erwähnt.",
