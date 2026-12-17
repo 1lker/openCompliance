@@ -1577,7 +1577,7 @@
         },
         "responses": {
           "200": {
-            "description": "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned",
+            "description": "Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; only an unused, unrevoked personal token can receive a new value on replay",
             "content": {
               "application/json": {
                 "schema": {
@@ -88895,7 +88895,7 @@
               "string",
               "null"
             ],
-            "description": "Name of the API token the event is about. A token's use is recorded under the member who\ncreated it."
+            "description": "Name of the personal token or service account."
           },
           "apiTokenRefusal": {
             "type": [
@@ -89465,6 +89465,13 @@
               "null"
             ],
             "description": "The written reason recorded with a scope entry first-day correction."
+          },
+          "serviceGrant": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A grant's target type and identifier, retained after revocation."
           },
           "signInThrottle": {
             "oneOf": [
@@ -105696,7 +105703,8 @@
             "description": "At least one."
           },
           "serviceAccount": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "Create a workspace service account. Its credential is never reissued on replay."
           }
         },
         "additionalProperties": false
@@ -108227,7 +108235,7 @@
               "string",
               "null"
             ],
-            "description": "The token's value, present once. Repeating the request ID with the same request replaces it\nwith a new value while the token has never been used and is not revoked; after that, it is\nnull and the value cannot be shown again."
+            "description": "The token's value, present once. Repeating the request ID with the same request replaces it\nwith a new value only for unused, unrevoked personal tokens. Otherwise it is\nnull and the value cannot be shown again."
           }
         }
       },

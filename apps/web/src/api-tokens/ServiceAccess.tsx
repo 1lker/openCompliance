@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
 import { Identifier } from "../ui/Identifier";
-import { InlineFacts, SettingRow, SettingRows } from "../ui/layout";
+import { InlineFacts, ListRow, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -43,20 +43,20 @@ export default function ServiceAccess({ token, busy, onClose, onRevoke }: {
 
   return (
     <InfoDrawer isOpen title={token.name} subtitle={t("serviceAccount")} onClose={onClose} isBusy={busy}>
-      <FormSection title={t("access")} description={t("persistentGrant")}>
+      <FormSection title={t("access")} description={token.evidenceRequests.length ? t("persistentGrant") : undefined}>
         <Person person={token.createdBy} secondary={t("serviceCreator")} />
         <InlineFacts items={token.scopes.map((scope) => apiTokenScopes[scope].label)} />
       </FormSection>
       {groups.map(({ label, targets }) => targets.length > 0 && (
         <FormSection key={label} title={label}>
-          <SettingRows aria-label={label}>
+          <Rows aria-label={label}>
             {targets.map((item) => (
-              <SettingRow key={item.id} label={<bdi>{item.title}</bdi>}
-                description={<InlineFacts items={[item.context, <Identifier key="id" label={label} value={item.id} />]} />}
-                value={<Button variant="secondary" label={t("revoke")} isDisabled={busy}
+              <ListRow key={item.id} title={<bdi>{item.title || item.context}</bdi>}
+                body={<InlineFacts items={[item.title && item.context, <Identifier key="id" label={label} value={item.id} />]} />}
+                menu={<Button variant="ghost" label={t("revoke")} isDisabled={busy}
                   onClick={() => { setError(undefined); setTarget(item); }} />} />
             ))}
-          </SettingRows>
+          </Rows>
         </FormSection>
       ))}
       {groups.every(({ targets }) => !targets.length) && (
@@ -64,7 +64,7 @@ export default function ServiceAccess({ token, busy, onClose, onRevoke }: {
       )}
       <OverlayPresence value={target}>
         {(item) => (
-          <ConfirmDialog title={t("removeGrantTitle", { title: item.title })}
+          <ConfirmDialog title={t("removeGrantTitle", { title: item.title || item.context })}
             description={t("removeGrantHint", { name: token.name })} cancelLabel={t("cancel")}
             actionLabel={t("removeGrant")} error={error} isBusy={busy}
             onClose={() => setTarget(null)} onConfirm={() => void revoke(item)} />

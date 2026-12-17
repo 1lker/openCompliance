@@ -13384,10 +13384,7 @@ export interface components {
             actorMemberId?: string | null;
             /** @description The MCP tool an AI assistant called, such as list_controls. */
             aiAssistantTool?: string | null;
-            /**
-             * @description Name of the API token the event is about. A token's use is recorded under the member who
-             *     created it.
-             */
+            /** @description Name of the personal token or service account. */
             apiTokenName?: string | null;
             /** @description Why a request with the API token was refused: expired, revoked or out_of_scope. */
             apiTokenRefusal?: string | null;
@@ -13552,6 +13549,8 @@ export interface components {
             scopeEntryName?: string | null;
             /** @description The written reason recorded with a scope entry first-day correction. */
             scopeFirstDayReason?: string | null;
+            /** @description A grant's target type and identifier, retained after revocation. */
+            serviceGrant?: string | null;
             signInThrottle?: components["schemas"]["ActivitySignInThrottle"] | null;
             /** @description Title of the applicability statement the event is about. */
             statementTitle?: string | null;
@@ -18498,6 +18497,7 @@ export interface components {
             requestId: string;
             /** @description At least one. */
             scopes: components["schemas"]["ApiTokenScope"][];
+            /** @description Create a workspace service account. Its credential is never reissued on replay. */
             serviceAccount?: boolean;
         };
         CreateApplicabilityStatement: {
@@ -19165,7 +19165,7 @@ export interface components {
             token: components["schemas"]["ApiTokenRow"];
             /**
              * @description The token's value, present once. Repeating the request ID with the same request replaces it
-             *     with a new value while the token has never been used and is not revoked; after that, it is
+             *     with a new value only for unused, unrevoked personal tokens. Otherwise it is
              *     null and the value cannot be shown again.
              */
             value: string | null;
@@ -44007,7 +44007,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; while it has never been used and is not revoked its value is replaced by a new one, and after that no value is returned */
+            /** @description Token created. Its value is in this response once and is never shown again. Recorded in Activity. Repeating the request ID with the same request returns the token; only an unused, unrevoked personal token can receive a new value on replay */
             200: {
                 headers: {
                     [name: string]: unknown;
