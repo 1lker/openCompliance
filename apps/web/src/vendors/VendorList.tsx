@@ -157,8 +157,7 @@ export function VendorList({
     renderCell: (vendor) => (
       <RowSummary
         title={rowLead(vendor)}
-        // `In use` is a vendor's resting state: a row marks only a departure from it (DESIGN.md 2.6, rule 2).
-        status={vendor.status !== "in_use" && <VendorStatusText status={vendor.status} />}
+        status={<VendorStatusText status={vendor.status} />}
         meta={(
           <InlineFacts
             items={[

@@ -9,7 +9,7 @@ import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
-import { isRestingRisk, riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
+import { riskRatingCompact, RiskStatusCell, riskTreatmentLabel, treatmentActivitySummary } from "./riskStatus";
 import { riskRatingLabel, withMatrix, type MatrixCell } from "./RiskMatrix";
 import type { Risk } from "./transport";
 
@@ -105,7 +105,7 @@ export default function RiskRegisterTable({
     renderCell: (risk) => (
       <RowSummary
         title={titleLink(risk)}
-        status={!isRestingRisk(risk) && <RiskStatusCell risk={risk} isOneLine />}
+        status={<RiskStatusCell risk={risk} isOneLine />}
         meta={<InlineFacts items={riskMetaFacts(risk)} />}
         // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
         date={openThreadsFact(openThreads?.get(risk.id))}

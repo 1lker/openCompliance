@@ -110,14 +110,6 @@ export function isSelfApprovedAcceptance(acceptance: Risk["acceptance"]): boolea
 }
 
 /**
- * Whether a risk is in its resting state: open, assessed and treated without an acceptance, which `RiskStatusCell`
- * reads as `Active`. A register row draws no chip for it (DESIGN.md 2.6, rule 2); the record and the peek still do.
- */
-export function isRestingRisk(risk: Risk): boolean {
-  return !risk.closure && !risk.draft && risk.treatment?.strategy !== "accept";
-}
-
-/**
  * Concise, consistent status mark for a risk across the register, peek, and record Facts strip:
  * shows Closed when closed, Draft while a risk added from the common risks is not reassessed yet, the acceptance lifecycle (plus "No independent approver" whenever
  * self-approved, and concise owner sign-off distinction when awaiting or without governance approval)
