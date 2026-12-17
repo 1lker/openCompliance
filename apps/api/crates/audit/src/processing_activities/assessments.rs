@@ -303,6 +303,8 @@ pub struct AssessmentOption {
 }
 #[derive(Serialize, ToSchema)]
 pub struct AssessmentOptions {
+    risks: Vec<AssessmentOption>,
+    controls: Vec<AssessmentOption>,
     activities: Vec<AssessmentOption>,
     vendors: Vec<AssessmentOption>,
     engagements: Vec<AssessmentOption>,
@@ -322,7 +324,22 @@ pub async fn options(
  .bind(&m.workspace_id).fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
     let engagements=sqlx::query_as("SELECT id,title AS name,1 AS revision FROM audit_engagements WHERE workspace_id=$1 AND revoked_at IS NULL AND completed_at IS NULL ORDER BY title")
  .bind(&m.workspace_id).fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
+    let risks = sqlx::query_as(
+        "SELECT DISTINCT ON (risk_id) risk_id::text AS id,title AS name,revision
+        FROM program_risk_snapshots WHERE workspace_id=$1 ORDER BY risk_id,revision DESC",
+    )
+    .bind(&m.workspace_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let controls=sqlx::query_as("SELECT c.id::text AS id,COALESCE(r.definition->>'title',c.title) AS name,COALESCE(r.revision,1) AS revision
+        FROM program_controls c LEFT JOIN LATERAL (SELECT definition,revision FROM program_control_revisions
+          WHERE workspace_id=c.workspace_id AND control_id=c.id ORDER BY revision DESC LIMIT 1) r ON TRUE
+        WHERE c.workspace_id=$1 ORDER BY name")
+        .bind(&m.workspace_id).fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
     Ok(Json(AssessmentOptions {
+        risks,
+        controls,
         activities,
         vendors,
         engagements,
