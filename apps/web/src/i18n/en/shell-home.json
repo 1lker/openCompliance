@@ -241,7 +241,7 @@
     "exampleWorkspaceReadOnly": "Example workspace, read-only",
     "signOutError": "Could not sign out. Try again.",
     "failedRole": "The role could not be switched. Try again.",
-    "readOnly": "This public demo is read-only, so changes are not saved. Install Open Compliance to try them.",
+    "readOnly": "Read-only demo: install Open Compliance to save changes.",
     "back": "Back to {{label}}",
     "previous": "Back to previous location",
     "location": "Page location",

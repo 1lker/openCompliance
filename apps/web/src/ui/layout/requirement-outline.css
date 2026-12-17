@@ -11,7 +11,13 @@
   list-style: none;
 }
 
-.oc-outline button {
+.oc-outline-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-inline-end: var(--spacing-2);
+}
+
+.oc-outline-list button {
   appearance: none;
   border: 0;
   background: none;
@@ -21,7 +27,7 @@
   cursor: pointer;
 }
 
-.oc-outline button:focus-visible {
+.oc-outline-list button:focus-visible {
   outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
   outline-offset: calc(-1 * var(--focus-outline-width));
   border-radius: var(--radius-element);

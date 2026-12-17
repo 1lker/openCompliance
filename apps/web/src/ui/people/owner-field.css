@@ -8,3 +8,11 @@
   margin-inline-start: calc(-1 * var(--spacing-3));
   margin-block: calc((1lh - var(--size-element-md)) / 2);
 }
+
+/*
+ * In a table cell the trigger starts on the cell's padding edge and the cell clips, so its focus ring is drawn on the
+ * trigger's own edge and stays whole.
+ */
+.astryx-table-cell .oc-owner-field {
+  outline-offset: -2px;
+}

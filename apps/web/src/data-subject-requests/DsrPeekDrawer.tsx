@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -35,6 +34,7 @@ import {
 } from "./format";
 import { useDsrOwnerSave } from "./ownerSave";
 import type { DataSubjectRequestDetail, DataSubjectRequestSummary, DsrWorkflowSteps } from "./types";
+import { PeekNotFound } from "../ui/states";
 
 function countCompletedSteps(steps: DsrWorkflowSteps): number {
   return [
@@ -116,16 +116,9 @@ export function DsrPeekDrawer({
       footer={footer}
     >
       {notFound ? (
-        <EmptyState
-          headingLevel={3}
-          isCompact
-          title={t("dsr.requestNotFound")}
-          description={
-            access.role === "reviewer"
+        <PeekNotFound title={t("dsr.requestNotFound")} description={access.role === "reviewer"
               ? t("dsr.missingReviewer")
-              : t("dsr.missingWorkspace")
-          }
-        />
+              : t("dsr.missingWorkspace")} />
       ) : !record && detailQuery.isPending ? (
         <PeekSkeleton label={t("dsr.loadingPreview")} />
       ) : !record ? (

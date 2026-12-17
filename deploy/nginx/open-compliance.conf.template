@@ -43,6 +43,7 @@ http {
         ssl_certificate /run/secrets/open_compliance_tls_certificate;
         ssl_certificate_key /run/secrets/open_compliance_tls_key;
         ssl_protocols TLSv1.2 TLSv1.3;
+        # Leave ssl_ecdh_curve unset so OpenSSL 3.5+ keeps X25519MLKEM768 in its default groups.
         # AEAD-only TLS 1.2 suites (Mozilla Intermediate / RFC 9325); TLS 1.3 suites are always AEAD.
         ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
         ssl_prefer_server_ciphers off;

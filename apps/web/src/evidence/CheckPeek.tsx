@@ -1,7 +1,6 @@
 import { evidenceText } from "./messages";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -25,6 +24,7 @@ import { WrittenText } from "../ui/WrittenText";
 import { reachesSection } from "../workspace-session/capabilities";
 import { CheckSourceFacts, checkSubjectText } from "./CheckSourceFacts";
 import { ObservationDetailText } from "./ObservationDetailText";
+import { PeekNotFound } from "../ui/states";
 
 class CheckScopeError extends Error {
   constructor() {
@@ -182,12 +182,7 @@ export default function CheckPeek({
           onRetry={() => void query.refetch()}
         />
       ) : notFound ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("evidence.checkNotFound")}
-          description={t("evidence.itMayNotExistInThisWorkspace")}
-        />
+        <PeekNotFound title={t("evidence.checkNotFound")} description={t("evidence.itMayNotExistInThisWorkspace")} />
       ) : unavailable || !check ? (
         <PageFailure
           kind="denied"

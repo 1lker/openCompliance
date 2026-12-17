@@ -1,7 +1,6 @@
 import { formatCount } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { DateText } from "../ui/DateText";
@@ -26,6 +25,7 @@ import {
   type IncidentSettings,
   type IncidentSummary,
 } from "./types";
+import { PeekNotFound } from "../ui/states";
 
 export interface IncidentPeekProps {
   isOpen: boolean;
@@ -165,12 +165,7 @@ export default function IncidentPeek({
         )}
 
         {notFound ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title={t("incidentNotFound")}
-            description={t("itMayNotExistOrItMay")}
-          />
+          <PeekNotFound title={t("incidentNotFound")} description={t("itMayNotExistOrItMay")} />
         ) : !record && isLoading ? (
           <PeekSkeleton label={t("loadingIncidentPreview")} />
         ) : record && (

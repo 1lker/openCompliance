@@ -118,6 +118,22 @@ docker compose -p open-compliance-shared -f compose.yaml -f deploy/compose/exter
   -f compose.https.yaml up --build -d
 ```
 
+### Verify hybrid TLS key exchange
+
+The bundled nginx proxy leaves `ssl_ecdh_curve` unset for both the app and the Trust Center. This keeps the [OpenSSL 3.5 default groups](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/), including `X25519MLKEM768`, which combines X25519 and ML-KEM-768 in TLS 1.3. TLS 1.2 remains available.
+
+If you terminate TLS at a Helm ingress controller, your own reverse proxy or a CDN, enable TLS 1.3 and prefer `X25519MLKEM768` in the endpoint's supported groups. Keep fallback groups for older clients. With nginx and OpenSSL 3.5 or later, leave `ssl_ecdh_curve` at its default (`auto`). If the CDN also connects to your origin over TLS, configure and check that connection separately.
+
+`open-compliance-api check-deployment --live` checks the origin certificate. Its TLS client cannot offer this hybrid group. Use OpenSSL 3.5 or later to check each public hostname, substituting the actual host and port:
+
+```sh
+host=app.example.com
+openssl s_client -connect "$host:443" -servername "$host" -verify_hostname "$host" \
+  -verify_return_error -tls1_3 -groups X25519MLKEM768 -brief </dev/null
+```
+
+Look for `Verification: OK` and `Negotiated TLS1.3 group: X25519MLKEM768`. Repeat without `-groups X25519MLKEM768` to see what the endpoint selects with the client's default offer. If only the forced offer selects the hybrid group, check the group preferences at the TLS endpoint.
+
 ## Publish the Trust Center on its own address
 
 A workspace's Trust Center can have its own host name, for example `trust.example.com`, next to the app's. The app then serves it on a separate listener that answers only the published Trust Center page, its document downloads, the web app's assets, `robots.txt` and `sitemap.xml`. Sign-in, sessions and every other API route do not exist there, so the site can be public while the app is not.

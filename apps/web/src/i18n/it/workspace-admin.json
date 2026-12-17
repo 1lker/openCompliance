@@ -637,7 +637,7 @@
     "access": "Accesso",
     "started": "Esecuzione avviata",
     "running": "È già in corso un’esecuzione",
-    "paused": "La raccolta è sospesa finché un amministratore non conferma l’installazione ripristinata.",
+    "paused": "Raccolta sospesa finché un amministratore non conferma il ripristino.",
     "saved": "Pianificazione salvata",
     "disabled": "Pianificazione disattivata",
     "interval": "Inserire un numero intero di ore da 1 a 168.",

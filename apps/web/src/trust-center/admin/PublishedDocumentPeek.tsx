@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
@@ -19,6 +18,7 @@ import { TrustStatus } from "../TrustStatus";
 import { WrittenText } from "../../ui/WrittenText";
 import { publicDocumentDownloadHref } from "../transport";
 import type { TrustCenterDocument } from "../types";
+import { PeekNotFound } from "../../ui/states";
 
 export const TRUST_CENTER_PEEK_ID = "trust-center-peek";
 
@@ -166,12 +166,7 @@ function PublishedDocumentPeekBody({
     >
       {!activeDocument ? (
         <ContentStack id={TRUST_CENTER_PEEK_ID}>
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title={t("document.notFound")}
-            description={t("document.missing")}
-          />
+          <PeekNotFound title={t("document.notFound")} description={t("document.missing")} />
         </ContentStack>
       ) : (
         <>

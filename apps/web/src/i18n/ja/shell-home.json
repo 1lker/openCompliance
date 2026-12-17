@@ -239,7 +239,7 @@
     "exampleWorkspaceReadOnly": "サンプルワークスペース（読み取り専用）",
     "signOutError": "サインアウトできませんでした。再度お試しください。",
     "failedRole": "ロールを切り替えられませんでした。もう一度お試しください。",
-    "readOnly": "公開デモは読み取り専用のため変更は保存されません。変更を試すには Open Compliance をインストールしてください。",
+    "readOnly": "読み取り専用のデモです。保存するには Open Compliance をインストールしてください。",
     "back": "{{label}}に戻る",
     "previous": "前の場所に戻る",
     "location": "ページの場所",

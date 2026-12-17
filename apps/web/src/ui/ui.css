@@ -2880,6 +2880,11 @@ a:has(.oc-break-at-separators) {
   border-radius: var(--radius-inner);
 }
 
+/* The focus ring follows the same rounded box as the hover fill, so it never reads as a hard-cornered frame over the line below. */
+:where(.astryx-link):focus-visible {
+  border-radius: var(--radius-inner);
+}
+
 /* TextLink: a link inside a sentence or a fact, marked apart from the words around it by its semibold weight. */
 .oc-text-link {
   font-weight: var(--font-weight-semibold);

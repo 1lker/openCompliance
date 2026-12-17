@@ -60,8 +60,19 @@ const underlineMessage = "No link is underlined, at rest or on hover (DESIGN.md 
   + "are a TextLink; a step that stands on its own is an ActionLink; a card or a row that opens is a target as a whole "
   + "(src/ui/layout). Stylesheets are checked by scripts/no-underline-check.mjs.";
 
+const noTreeList = {
+  selector: [
+    ":matches(ImportDeclaration, ImportExpression, ExportNamedDeclaration, ExportAllDeclaration)[source.value='@astryxdesign/core/TreeList']",
+    "ImportDeclaration[source.value='@astryxdesign/core'] > :matches(ImportSpecifier[imported.name='TreeList'], ImportNamespaceSpecifier)",
+    "ExportNamedDeclaration[source.value='@astryxdesign/core'] > ExportSpecifier[local.name='TreeList']",
+    "CallExpression[callee.name='require'][arguments.0.value='@astryxdesign/core/TreeList']",
+  ].join(", "),
+  message: "Use RequirementOutline from src/ui/layout for framework requirements instead of Astryx TreeList (DESIGN.md pattern 14).",
+};
+
 // Everywhere under src, the shared layer included.
 const designEverywhere = [
+  noTreeList,
   // Any `hasUnderline` but an explicit false, on any element (an aliased Link included), and any underline set in a
   // style object.
   { selector: "JSXAttribute[name.name='hasUnderline']:not([value.expression.value=false])", message: underlineMessage },
@@ -1106,10 +1117,17 @@ for (const [css, importers] of Object.entries(moduleCss)) {
   }
 }
 
-const scriptFiles = ["src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"];
+const scripts = "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}";
+const scriptFiles = [`src/${scripts}`];
 
 export default [
   { ignores: ["dist/**"] },
+  {
+    files: [scripts],
+    ignores: scriptFiles,
+    languageOptions: { parser: tsParser },
+    rules: { "no-restricted-syntax": ["error", noTreeList] },
+  },
   {
     files: scriptFiles,
     languageOptions: { parser: tsParser },
