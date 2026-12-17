@@ -77,12 +77,10 @@ export function PolicyEditorStyles() {
 }
 /*
  * Where an A4 sheet fits beside the page's padding, the document is that sheet: 210 mm wide, at least 297 mm tall,
- * with the 20 mm margins of the PDF the policy downloads as. The page behind it steps back so the sheet reads as paper.
+ * with the 20 mm margins of the PDF the policy downloads as. The page drawer sets the column to the sheet's width and
+ * the muted page behind it (panel.css), in the Markdown source mode too, so switching modes moves nothing.
  */
 @media (min-width: 56rem) {
-  .oc-panel-page:has(.pe-paper) { --oc-panel-page-column: 210mm; }
-  .oc-panel-page:has(.pe-paper) .astryx-layout-content.oc-overlay-body { background-color: var(--color-background-muted); }
-  .oc-panel-page:has(.pe-paper) .oc-form-drawer-content > .astryx-form-layout { background-color: transparent; }
   .oc-panel-page .pe-paper { box-shadow: var(--shadow-low); }
   .oc-panel-page .pe-body .tiptap { padding: 20mm; min-height: 297mm; }
 }
