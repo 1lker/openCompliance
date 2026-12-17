@@ -82,7 +82,7 @@ import {
   CHANGE_TYPE_LABEL_KEYS,
   effectiveChecklist,
 } from "./constants";
-import { useChangeMutationsSync, useChangeRecordQuery, useChangeSystemsQuery, useHasOtherChangeApprover } from "./queries";
+import { useChangeMutationsSync, useChangeRecordQuery, useChangeSystemsQuery, otherChangeApproverStatus } from "./queries";
 import {
   buildChangeRecordSearch,
   changeRegisterHref,
@@ -457,7 +457,7 @@ export default function ChangeRecordPage({
     onAccessChange,
     historyBefore,
   );
-  const { invalidateListAndRecord, invalidateApprovers } = useChangeMutationsSync(access);
+  const { invalidateListAndRecord } = useChangeMutationsSync(access);
   const [activeAction, setActiveAction] = useState<ChangeActionKind | null>(null);
   const [openDocumentId, setOpenDocumentId] = useState<string | null>(null);
 
@@ -470,9 +470,9 @@ export default function ChangeRecordPage({
       || (change.changeType === "emergency" && change.state === "implemented" && change.approvedAt === null)
     ),
   );
-  const otherApprover = useHasOtherChangeApprover(
+  const otherApprover = otherChangeApproverStatus(
     access,
-    change?.requesterMemberId ?? null,
+    change,
     needsApproverCheck,
   );
   const systemsQuery = useChangeSystemsQuery(
@@ -665,7 +665,7 @@ export default function ChangeRecordPage({
         access={access}
         record={record}
         allowSoloEmergencyClose={soloEmergencyClose}
-        onApproverChange={invalidateApprovers}
+        onApproverChange={() => invalidateListAndRecord(change?.id)}
         onClose={() => setActiveAction(null)}
         onSaved={handleSaved}
         onAccessChange={onAccessChange}

@@ -19,6 +19,7 @@ import { RecordPropertiesContext } from "./Facts";
 import { InsidePageContext, useIsInsidePage, useShellPageContext } from "./PageContext";
 import { usePageHostContext } from "./PageHostContext";
 import { PageSlotsContext, type PageSlotName, type PageSlotsValue } from "./PageSlot";
+import { RowColumnsScope } from "./Rows";
 import { TabPanel } from "./TextHelpers";
 import { WayfindingBreadcrumbs } from "./WayfindingBreadcrumbs";
 
@@ -50,7 +51,7 @@ const FOCUSABLE_SELECTOR = [
 const RECORD_WITH_PROPERTIES_WIDTH = 1200;
 
 const CONTENT_WIDTH_BY_TYPE: Record<PageType, number> = {
-  register: 960,
+  register: 1200,
   overview: 960,
   dashboard: 1200,
   split: 960,
@@ -319,7 +320,8 @@ export type PageProps = Partial<PageHeaderProps> & {
  * - Page header actions: >=1024 on title row | 640-1023 on title row | <640 stack full width (`useIsNarrow` in `PageHeader`)
  * - Register table: >=1024 columns | 640-1023 columns | <640 stacked rows (`useIsNarrow` in `RegisterTable`)
  * - Content column (R1): every workspace page sits in one centred 960 px column (`Layout contentWidth={960}`),
- *   a record or connection page with a Properties panel in a 1200 px one, and short forms in a centred 640 px
+ *   a register and a record or connection page with a Properties panel in a 1200 px one (a register's rows put
+ *   their facts in columns from a 1040 px box), and short forms in a centred 640 px
  *   column (`contentWidth={640}`). Below that width it fills naturally.
  * - Record header pinning: pins breadcrumb, title, actions and tabs; the record summary and the content scroll
  * - Facts, TileGrid, SettingsGroup: reflow automatically (`MetadataList columns="multi"`, `Grid columns={{minWidth, max}}`)
@@ -652,7 +654,7 @@ export function Page({
     <InsidePageContext.Provider value={true}>
       <HeaderAreasContext.Provider value={areas}>
         <PageSlotsContext.Provider value={slots}>
-          {wrapped}
+          <RowColumnsScope>{wrapped}</RowColumnsScope>
           {overlays}
         </PageSlotsContext.Provider>
       </HeaderAreasContext.Provider>

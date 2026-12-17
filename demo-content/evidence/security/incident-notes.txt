@@ -5,3 +5,5 @@ Owner: ilker
 A configuration change delayed the public example restart. The previous configuration was restored and the example returned to service. No customer data was involved; the example contains synthetic records.
 
 Follow-up OPS-26-008: clarify the recovery sequence and evidence-volume copy in the restore procedure. The runbook change was still open at the September exercise.
+
+Synthetic example

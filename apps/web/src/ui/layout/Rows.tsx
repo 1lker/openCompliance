@@ -8,7 +8,7 @@ import { VisuallyHidden } from "@astryxdesign/core/VisuallyHidden";
 import { SizeProvider } from "@astryxdesign/core/SizeContext";
 import { Text } from "@astryxdesign/core/Text";
 import { VStack } from "@astryxdesign/core/VStack";
-import { Children, cloneElement, createContext, isValidElement, useContext, useEffect, useRef, type MouseEvent, type ReactElement, type ReactNode, type Ref } from "react";
+import { Children, cloneElement, createContext, isValidElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactElement, type ReactNode, type Ref } from "react";
 import { formatCount } from "../format";
 import { isPlainLinkClick } from "../plainLinkClick";
 import "../ui.css";
@@ -271,7 +271,66 @@ export function RowHoverActions({ isBusy = false, children }: { isBusy?: boolean
   return <div ref={ref} className="oc-row-hover-actions" data-busy={isBusy ? "true" : undefined}>{ordered}</div>;
 }
 
+/**
+ * One fact of a row that stands in its own column on a wide register (DESIGN.md 4.3, "Columns on a wide register").
+ * The size names what the column holds, so the same fact is as wide on every register and the columns of a list drawn
+ * as several tables (one per `RowSection`) line up: no screen passes a width.
+ */
+export type RowColumn = {
+  key: string;
+  size: "short" | "person" | "reference" | "text" | "date" | "time";
+  /** The fact, worded so it reads without a header (`Review 17 Jan 2027`, a person, reference codes). Blank leaves the place empty. */
+  content?: ReactNode;
+};
+
+const RowColumnsContext = createContext(false);
+
+/** Set by `RegisterTable` while its box is wide enough for a row's facts to stand in columns and none of them is cut. */
+export const RowColumnsProvider = RowColumnsContext.Provider;
+
+type RowColumnsScopeValue = {
+  /** A table of the page has a fact that does not fit its place: every table of the page keeps two-line rows. */
+  isBlocked: boolean;
+  report: (id: string, fits: boolean) => void;
+};
+
+const RowColumnsScopeContext = createContext<RowColumnsScopeValue | null>(null);
+
+/**
+ * One page's registers agree on their rows: a list drawn as several tables (one per `RowSection`) shows columns in all
+ * of them or in none, so a group whose facts are cut never stands in two lines between groups in one. `Page` sets it.
+ */
+export function RowColumnsScope({ children }: { children: ReactNode }) {
+  const [cut, setCut] = useState<ReadonlySet<string>>(() => new Set());
+  const report = useCallback((id: string, fits: boolean) => {
+    setCut((current) => {
+      if (fits !== current.has(id)) return current;
+      const next = new Set(current);
+      if (fits) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+  const value = useMemo(() => ({ isBlocked: cut.size > 0, report }), [cut, report]);
+  return <RowColumnsScopeContext.Provider value={value}>{children}</RowColumnsScopeContext.Provider>;
+}
+
+export function useRowColumnsScope(): RowColumnsScopeValue | null {
+  return useContext(RowColumnsScopeContext);
+}
+
 export type RowSummaryProps = {
+  /**
+   * The row's facts as columns, for a register on a wide screen: there the row is one line (title, these facts each
+   * in its own aligned place, status, "⋯") and `meta` and `date` are not drawn, so every fact they hold must be
+   * here too. Narrower, and in a `ListRow`, the row keeps its two lines and these are not drawn.
+   */
+  columns?: RowColumn[];
+  /**
+   * With `columns`: the room the status keeps at the end of the line. `"long"` where the register's longest chip is a
+   * phrase (`Required evidence missing`); the default holds two words (`Awaiting approval`).
+   */
+  statusSize?: "long";
   /** The title line's lead: the record's title link or trigger. */
   title: ReactNode;
   /** One status mark in the end slot of the title line. */
@@ -310,8 +369,37 @@ export type RowSummaryProps = {
  * `note`, a third muted line a row shows only while a search is hitting text the row does not show.
  */
 export function RowSummary({
-  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId,
+  title, status, meta, metaTitle, date, note, action, menu, keepsMenuSlot = false, statusId, metaId, columns, statusSize,
 }: RowSummaryProps) {
+  const inColumns = useContext(RowColumnsContext) && columns !== undefined && columns.length > 0;
+  if (inColumns) {
+    return (
+      <div className="oc-list-row-summary">
+        <div className="oc-list-row-head" data-oc-row-columns="true" data-oc-status-size={statusSize}>
+          <div className="oc-list-row-title">{title}</div>
+          <div className="oc-list-row-columns" id={metaId}>
+            {columns.map((column) => (
+              <div key={column.key} className="oc-list-row-column" data-size={column.size}>
+                {column.content !== undefined && column.content !== null && column.content !== false && column.content !== "" && (
+                  <Text type="supporting" color="secondary">{column.content}</Text>
+                )}
+              </div>
+            ))}
+          </div>
+          <span className="oc-list-row-status" id={statusId}>{status}</span>
+          {action && <span className="oc-list-row-action">{action}</span>}
+          {menu ? (
+            <div className="oc-list-row-menu">
+              <RowHoverActions>{menu}</RowHoverActions>
+            </div>
+          ) : keepsMenuSlot && <div className="oc-list-row-menu" data-empty="true" aria-hidden="true" />}
+        </div>
+        {note && (
+          <Text type="supporting" color="secondary" maxLines={1} wordBreak="break-word">{note}</Text>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="oc-list-row-summary">
       <div className="oc-list-row-head">

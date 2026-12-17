@@ -58,7 +58,7 @@ import {
   CHANGE_TYPES,
   CHANGE_TYPE_LABEL_KEYS,
 } from "./constants";
-import { useChangeMutationsSync, useChangeRegisterQuery, useHasOtherChangeApprover } from "./queries";
+import { useChangeMutationsSync, useChangeRegisterQuery, otherChangeApproverStatus } from "./queries";
 import {
   buildChangeRegisterSearch,
   CHANGE_SORT_OPTIONS,
@@ -147,14 +147,14 @@ export default function ChangeRegisterView({
     },
     onAccessChange,
   );
-  const { invalidateListAndRecord, invalidateApprovers, invalidateSettings } = useChangeMutationsSync(access);
+  const { invalidateListAndRecord, invalidateSettings } = useChangeMutationsSync(access);
 
   const canCreate = canCreateChange(access);
   const canManage = canManageChanges(access);
   const closeRecord = activeAction?.kind === "close" ? activeAction.record : null;
-  const closeOtherApprover = useHasOtherChangeApprover(
+  const closeOtherApprover = otherChangeApproverStatus(
     access,
-    closeRecord?.requesterMemberId ?? null,
+    closeRecord,
     Boolean(
       closeRecord
       && closeRecord.changeType === "emergency"
@@ -323,6 +323,12 @@ export default function ChangeRegisterView({
           />
         )}
         date={changeScheduleFact(record)}
+        columns={[
+          { key: "number", size: "short", content: t("changes.number", { id: record.id }) },
+          { key: "type", size: "short", content: t(CHANGE_TYPE_LABEL_KEYS[record.changeType]) },
+          { key: "requester", size: "person", content: record.requester ? personName(record.requester) : t("changes.unknownMember") },
+          { key: "schedule", size: "time", content: changeScheduleFact(record) },
+        ]}
       />
     ),
   }];
@@ -540,7 +546,11 @@ export default function ChangeRegisterView({
         access={access}
         record={closeRecord}
         allowSoloEmergencyClose={closeOtherApprover === "none"}
-        onApproverChange={invalidateApprovers}
+        onApproverChange={() => {
+          if (!closeRecord) return;
+          setActiveAction({ kind: "close", record: { ...closeRecord, independentApproverAvailable: true } });
+          invalidateListAndRecord(closeRecord.id);
+        }}
         onClose={() => setActiveAction(null)}
         onSaved={handleRecordSaved}
         onAccessChange={onAccessChange}

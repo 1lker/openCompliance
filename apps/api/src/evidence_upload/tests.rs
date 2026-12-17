@@ -566,6 +566,104 @@ async fn an_upload_to_an_evidence_request_is_submitted_for_review_and_says_it_ca
     assert!(named.contains(&"document_uploaded"), "{named:?}");
     assert!(named.contains(&"control_evidence_submitted"), "{named:?}");
     assert!(!events.to_string().contains(&value));
+    service_upload_grants().await;
+}
+
+async fn service_upload_grants() {
+    let f = Fixture::new(DocumentLimits::default()).await;
+    let creator = f
+        .member_with_presets(
+            "creator",
+            &[Preset::Administrator, Preset::ComplianceManager],
+        )
+        .await;
+    let control = f.control("Operations").await;
+    let request = f.request_for(&control, "creator", "ops").await;
+    let created = f
+        .create_token_as(
+            &creator,
+            "Collector",
+            json!({"serviceAccount":true,"scopes":["upload_evidence","rotate_token"],
+        "controls":[control],"evidenceRequests":[request]}),
+        )
+        .await;
+    assert_eq!(created.status, StatusCode::OK, "{}", created.error());
+    let account = created.body["token"]["serviceAccountId"].as_str().unwrap();
+    let token = created.body["value"].as_str().unwrap();
+    let (status, answer) = call(
+        &f.app,
+        &format!("{CONTROLS}/{control}/evidence-requests/{request}/reassign"),
+        Some(&f.operator),
+        Some(
+            json!({"workspaceId":f.workspace,"memberId":"operator","requestId":"move",
+        "assigneeMemberId":"operator","reason":"New owner."}),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{answer}");
+    let path = request_files(&request);
+    let first = upload(&f.app, token, &path, &pdf("request")).await;
+    assert_eq!(first.status, StatusCode::CREATED, "{}", first.text);
+    let review_path = format!("{CONTROLS}/{control}/evidence-requests/{request}/review");
+    let (status, denied) = call(
+        &f.app,
+        &review_path,
+        Some(&creator),
+        Some(json!({
+            "workspaceId":f.workspace,"memberId":"creator","requestId":"self-review",
+            "attempt":1,"review":{"kind":"accepted","reason":"Complete export."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    assert_eq!(denied["error"], "evidence_review_not_independent");
+
+    let expiry = f.get(TOKENS).await["expiry"]["defaultExpiresOn"].clone();
+    let rotation = send(
+        &f.app,
+        Method::POST,
+        "/api/v1/service-account/tokens",
+        Credentials::Token(token),
+        Some(json!({"expiresOn":expiry})),
+    )
+    .await;
+    assert_eq!(rotation.status, StatusCode::OK);
+    let token = rotation.body["value"].as_str().unwrap();
+    let (status, answer) = call(
+        &f.app,
+        "/api/members/creator/deactivate",
+        Some(&f.operator),
+        Some(json!({"workspaceId":f.workspace,"memberId":"operator","requestId":"leave"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    for (kind, id, path) in [
+        ("request", &request, request_files(&request)),
+        ("control", &control, control_files(&control)),
+    ] {
+        let posted = upload(&f.app, token, &path, &pdf(kind)).await;
+        if kind == "request" {
+            assert_eq!(posted.status, StatusCode::OK, "{}", posted.text);
+            assert_eq!(posted.body, first.body);
+        } else {
+            assert_eq!(posted.status, StatusCode::CREATED, "{}", posted.text);
+        }
+        let revoked = send(
+            &f.app,
+            Method::POST,
+            &format!("/api/service-accounts/{account}/grants/revoke"),
+            Credentials::Session(&f.operator),
+            Some(json!({"kind":kind,"id":id})),
+        )
+        .await;
+        assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
+        assert_eq!(
+            upload(&f.app, token, &path, &pdf("again")).await.status,
+            StatusCode::FORBIDDEN
+        );
+    }
+    let events = f.get(ACTIVITY).await.to_string();
+    assert!(events.contains("service_grant_added") && events.contains("service_grant_revoked"));
 }
 
 #[tokio::test]

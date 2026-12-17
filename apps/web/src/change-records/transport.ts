@@ -187,6 +187,8 @@ export function decodeChangeRecord(value: unknown): ChangeRecord {
     || typeof value.state !== "string" || !VALID_STATES.has(value.state)
     || typeof value.implementedWithoutApproval !== "boolean"
     || typeof value.requesterMemberId !== "string"
+    || (value.viewerIsIndependent !== undefined && typeof value.viewerIsIndependent !== "boolean")
+    || (value.independentApproverAvailable !== undefined && typeof value.independentApproverAvailable !== "boolean")
     || typeof value.source !== "string" || !VALID_SOURCES.has(value.source)
     || !isTimestamp(value.createdAt)
     || !isTimestamp(value.updatedAt)
@@ -231,6 +233,8 @@ export function decodeChangeRecord(value: unknown): ChangeRecord {
     state: value.state as ChangeState,
     implementedWithoutApproval: value.implementedWithoutApproval,
     requesterMemberId: value.requesterMemberId,
+    viewerIsIndependent: value.viewerIsIndependent,
+    independentApproverAvailable: value.independentApproverAvailable,
     requester: decodePerson(value.requester),
     plannedAt: optionalTimestamp(value.plannedAt),
     actualAt: optionalTimestamp(value.actualAt),

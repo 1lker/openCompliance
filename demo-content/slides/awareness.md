@@ -17,3 +17,5 @@ Q4 2026 · Owner: ilker
 
 - Review repository and registry access each quarter.
 - Registry evidence remains open under SEC-26-014.
+
+*Synthetic example*

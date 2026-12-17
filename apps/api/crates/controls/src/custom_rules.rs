@@ -919,7 +919,7 @@ pub async fn push(
          FOR SHARE OF rule",
     )
     .bind(&token.workspace_id)
-    .bind(token.id)
+    .bind(token.principal_id())
     .bind(&rule_id)
     .fetch_optional(&mut *tx)
     .await
@@ -956,7 +956,7 @@ pub async fn push(
             Sha256::new()
                 .chain_update(token.workspace_id.as_bytes())
                 .chain_update([0])
-                .chain_update(token.id.to_be_bytes())
+                .chain_update(token.principal_id().to_be_bytes())
                 .chain_update([0])
                 .chain_update(key.as_bytes())
                 .finalize()
@@ -1021,7 +1021,7 @@ pub async fn push(
         .bind(&check_id)
         .bind(&rule_id)
         .bind(version)
-        .bind(token.id)
+        .bind(token.principal_id())
         .bind(&key)
         .bind(&request_digest)
         .bind(&input.subject)
@@ -1065,8 +1065,8 @@ pub async fn push(
              VALUES ($1, $2, 'api_token_result_pushed', $3, $4, $5)",
         )
         .bind(&token.workspace_id)
-        .bind(&token.created_by_member_id)
-        .bind(token.id)
+        .bind(&token.actor_id)
+        .bind(token.principal_id())
         .bind(&rule_id)
         .bind(&check_id)
         .execute(&mut *tx)

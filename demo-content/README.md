@@ -18,10 +18,10 @@ Each entry has:
 
 Use Markdown sources for `pdf`, `docx` and `pptx`, and CSV sources for `xlsx`. Presentations must not contain linked, online or embedded video; the builder inspects the rendered PPTX packages and refuses video or linked media. `copy` outputs only `.csv` and `.txt`: CSV is copied as CSV; plain text, Markdown and JSON sources may be copied to `.txt`. Markdown and JSON are never uploaded with `.md` or `.json` extensions. The JSON manifest describes the pack and is read by the loader; it is not uploaded.
 
-On dev-build-2, run the builder through the scoped VM runner for the commit being checked. The underlying command there is:
+Run the builder from the repository root with Docker available:
 
 ```sh
 scripts/build-demo-pack.sh 1.2.3
 ```
 
-It uses versioned containers for Pandoc, its PDF engine and Python, writes `dist/open-compliance-demo-pack-1.2.3.tar.zst` and the matching `.sha256`, and leaves rendered files out of Git. It fixes archive and document timestamps and sorts entries so identical inputs have the same checksum. The app reads the unpacked directory only when `OPEN_COMPLIANCE_DEMO_PACK_DIRECTORY` is set in example mode. Without it, the example uses its original seed.
+It uses versioned containers for Pandoc, its PDF engine and Python, writes `dist/open-compliance-demo-pack-1.2.3.tar.zst` and the matching `.sha256`, and leaves rendered files out of Git. It fixes archive and document timestamps and sorts entries so identical inputs have the same checksum. The release still publishes its other assets if building or retrieving the pack fails; the pack is attached when it is available. The app reads the unpacked directory only when `OPEN_COMPLIANCE_DEMO_PACK_DIRECTORY` is set in example mode. Without it, the example uses its original seed. Existing keys keep their original documents and pins on later starts; new keys are added, while changed files or titles under an existing key do not overwrite the saved record.

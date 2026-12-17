@@ -177,7 +177,7 @@ async fn record_call(
          VALUES ($1, $2, $3, $4, $5)",
     )
     .bind(&token.workspace_id)
-    .bind(&token.created_by_member_id)
+    .bind(&token.actor_id)
     .bind(kind)
     .bind(token.id)
     .bind(tool)
@@ -332,7 +332,7 @@ pub async fn serve(
             let request_id = format!("mcp-{}", api_tokens::draw()?.public_id);
             let caller = Caller {
                 workspace_id: &token.workspace_id,
-                member_id: &token.created_by_member_id,
+                member_id: &token.actor_id,
                 request_id: &request_id,
             };
             let sent = match write_tools::request(tool, arguments, &caller) {

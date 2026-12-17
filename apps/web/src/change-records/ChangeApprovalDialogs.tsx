@@ -15,6 +15,7 @@ import { Facts, TightStack } from "../ui/layout";
 import { FormDialog } from "../ui/overlay/Dialogs";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { Person } from "../ui/Person";
+import { canRejectChange, isOwnRequest } from "./changeActions";
 import { EmergencyApprovalStatusText } from "./ChangeStatusText";
 import {
   CHANGE_ACTION_NOT_FOUND_KEYS,
@@ -413,7 +414,7 @@ function ApproveChangeDialogContent({
   }, [focusTick]);
 
   const isEmergencyPostHoc = record.changeType === "emergency" && record.implementedAt !== null;
-  const isSelfApproval = record.requesterMemberId === access.memberId;
+  const isSelfApproval = isOwnRequest(access, record);
 
   async function submit() {
     if (busy || isSelfApproval) return;
@@ -615,7 +616,7 @@ function RejectChangeDialogContent({
   }
 
   async function submit() {
-    if (busy) return;
+    if (busy || !canRejectChange(access, record)) return;
     const validation = validateReason(reason);
     if (validation) {
       setReasonError(validation);

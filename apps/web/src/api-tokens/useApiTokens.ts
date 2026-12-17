@@ -10,7 +10,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { refuseUnlessDeferred } from "../ui/overlay/formAuthGuard";
 import { apiTokenKeys, apiTokenUploadTargetKeys } from "./queries";
 import {
-  createApiToken, listApiTokens, revokeApiToken,
+  createApiToken, listApiTokens, revokeApiToken, revokeServiceAccess, type GrantTarget,
   type ApiTokenRegister, type ApiTokenRow, type CreatedApiToken, type NewApiToken,
 } from "./transport";
 
@@ -38,7 +38,7 @@ const statusRefusals: Record<number, ApiTokenFailure> = {
 
 /** Newest first, as the server orders them. */
 function merge(existing: ApiTokenRow[], incoming: ApiTokenRow[]) {
-  const rows = new Map([...existing, ...incoming].map((row) => [row.id, row]));
+  const rows = new Map([...existing, ...incoming].map((row) => [row.serviceAccountId ?? row.id, row]));
   const newer = (left: ApiTokenRow, right: ApiTokenRow) =>
     right.id.length - left.id.length || (left.id < right.id ? 1 : left.id > right.id ? -1 : 0);
   return [...rows.values()].sort(newer);
@@ -172,6 +172,9 @@ export function useApiTokens(access: WorkspaceAccess, onAccessChange: (error?: A
     goTo: paged.goTo,
     create: (input: NewApiToken) => mutate<CreatedApiToken>("create", JSON.stringify(["create", input]),
       (signal, requestId) => createApiToken(access, input, requestId, signal)),
+    revokeService: (account: string, grant?: GrantTarget) =>
+      mutate("revoke", JSON.stringify(["service", account, grant]),
+        async (signal) => ({ token: await revokeServiceAccess(access, account, grant, signal) })),
     revoke: (id: string) => mutate("revoke", JSON.stringify(["revoke", id]),
       async (signal) => ({ token: await revokeApiToken(access, id, signal) })),
   };

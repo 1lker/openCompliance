@@ -72,6 +72,18 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("workspace_name_changed", "Workspace name changed"),
     ("workspace_website_changed", "Workspace website changed"),
     ("workspace_logo_changed", "Workspace logo changed"),
+    ("service_request_refused", "Service account request refused"),
+    ("service_grant_added", "Service account grant added"),
+    ("service_grant_revoked", "Service account grant revoked"),
+    (
+        "service_rotation_replayed",
+        "Service account rotation response recovered",
+    ),
+    ("service_token_rotated", "Service account token rotated"),
+    (
+        "service_token_limited",
+        "Service account rate limit reached",
+    ),
     ("api_token_created", "API token created"),
     ("scim_sync", "SCIM directory change"),
     ("scim_contact_changed", "SCIM contact email changed"),

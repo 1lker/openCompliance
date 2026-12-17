@@ -32,6 +32,8 @@ pub struct HandoffExports {
     /// Fingerprint of the key that signs the next package; none before the workspace's first key exists.
     #[schema(required = true)]
     signing_fingerprint: Option<String>,
+    #[schema(required = true)]
+    ml_dsa_fingerprint: Option<String>,
     exports: Vec<HandoffExport>,
     #[schema(required = true)]
     next_after: Option<String>,
@@ -50,6 +52,8 @@ pub(crate) struct HandoffExport {
     package_size: i64,
     /// Fingerprint of the key that signed the package.
     key_fingerprint: String,
+    #[schema(required = true)]
+    ml_dsa_fingerprint: Option<String>,
     /// Where the engagement stood when the package was exported: completed, revoked or open.
     engagement_state: String,
 }
@@ -90,7 +94,7 @@ pub async fn list(
         "SELECT x.id::text AS id, x.exported_at, ",
         person_sql!("x.workspace_id", "x.exported_by_member_id"),
         " AS exported_by, 'sha256:' || x.package_digest AS package_digest, x.package_size,
-         k.fingerprint AS key_fingerprint, x.engagement_state
+         k.fingerprint AS key_fingerprint, x.ml_dsa_fingerprint, x.engagement_state
          FROM audit_handoff_exports x
          JOIN handoff_signing_keys k ON (k.workspace_id, k.id) = (x.workspace_id, x.signing_key_id)
          WHERE x.workspace_id = $1 AND x.engagement_id = $2 AND ($3::bigint IS NULL OR x.id < $3)
@@ -109,8 +113,8 @@ pub async fn list(
     } else {
         None
     };
-    let signing_fingerprint = sqlx::query_scalar::<_, String>(
-        "SELECT fingerprint FROM handoff_signing_keys WHERE workspace_id = $1 AND retired_at IS NULL",
+    let active = sqlx::query_as::<_, (String, Option<String>)>(
+        "SELECT fingerprint, ml_dsa_fingerprint FROM handoff_signing_keys WHERE workspace_id = $1 AND retired_at IS NULL",
     )
     .bind(&member.workspace_id)
     .fetch_optional(&mut *tx)
@@ -121,7 +125,8 @@ pub async fn list(
     Ok(Json(HandoffExports {
         access: member,
         signing_configured: secret.is_some(),
-        signing_fingerprint,
+        ml_dsa_fingerprint: active.as_ref().and_then(|(_, ml)| ml.clone()),
+        signing_fingerprint: active.map(|(ed, _)| ed),
         exports,
         next_after,
     }))

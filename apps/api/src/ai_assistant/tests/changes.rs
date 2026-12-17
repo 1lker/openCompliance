@@ -550,7 +550,8 @@ async fn a_change_is_refused_without_the_grant_and_once_the_token_is_revoked() {
             workspace_id: workspace.clone(),
             id: id.parse().unwrap(),
             name: "test".to_owned(),
-            created_by_member_id: "manager".to_owned(),
+            service_account_id: None,
+            actor_id: "manager".to_owned(),
             creator: access::Member::new(&workspace, "manager", Role::Operator, &presets),
             scopes,
         })
@@ -929,7 +930,8 @@ async fn another_workspaces_record_answers_a_change_exactly_like_a_missing_one()
         workspace_id: other.clone(),
         id: others_id.parse().unwrap(),
         name: "writer".to_owned(),
-        created_by_member_id: "manager".to_owned(),
+        service_account_id: None,
+        actor_id: "manager".to_owned(),
         creator: access::Member::new(&other, "manager", Role::Operator, &presets),
         scopes: vec![Scope::AiAssistant, Scope::AiAssistantWrite],
     })
@@ -1037,7 +1039,8 @@ async fn an_assistants_change_and_its_mark_commit_together_or_not_at_all() {
         workspace_id: workspace.clone(),
         id: writer_id,
         name: "writer".to_owned(),
-        created_by_member_id: "manager".to_owned(),
+        service_account_id: None,
+        actor_id: "manager".to_owned(),
         creator: access::Member::new(&workspace, "manager", Role::Operator, &presets),
         scopes: vec![Scope::AiAssistant, Scope::AiAssistantWrite],
     })

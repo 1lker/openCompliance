@@ -346,7 +346,7 @@ async fn scoped_control(
     };
     sqlx::query_scalar::<_, i64>(statement)
         .bind(&token.workspace_id)
-        .bind(token.id)
+        .bind(token.principal_id())
         .bind(id)
         .fetch_optional(connection)
         .await
@@ -428,7 +428,9 @@ async fn admitted(
     if lock_control {
         require_control(&mut tx, &token.creator, control, true).await?;
     }
-    if !creator_may_upload_to_target(&mut tx, &token.creator, target, control).await? {
+    if token.service_account_id.is_none()
+        && !creator_may_upload_to_target(&mut tx, &token.creator, target, control).await?
+    {
         return Err(api_tokens::invalid_token());
     }
     Ok((tx, token, control))
@@ -607,7 +609,7 @@ async fn upload(
     let (mut tx, token, control_id) = admitted(state, headers, kind, Some(target), true).await?;
     let actor = token.creator.clone();
     // Strictly disjoint from member-supplied valid_id values (which never hold a colon).
-    let request_key = format!("api-token:{}:{key}", token.id);
+    let request_key = format!("api-token:{}:{key}", token.principal_id());
     let evidence_request = match target {
         Target::Control(_) => None,
         Target::EvidenceRequest(id) => Some(id),
@@ -625,7 +627,7 @@ async fn upload(
         .fetch_one(&mut *tx)
         .await
         .map_err(database_unavailable)?,
-        None => token.created_by_member_id.clone(),
+        None => token.actor_id.clone(),
     };
     let request_digest = Sha256::digest(
         serde_json::to_vec(&(
@@ -646,12 +648,17 @@ async fn upload(
         owner_member_id: &owner,
         request_id: &request_key,
         evidence_request: evidence_request.map(|id| (control_id, id)),
-        api_token_id: Some(token.id),
+        api_token_id: Some(token.principal_id()),
     };
     // Check for an idempotent replay before validating evidence-request submission eligibility
     // (a replayed submission still answers 200 after the request stopped awaiting).
-    if let Some(existing) =
-        evidence_documents::existing_upload(&mut tx, &actor, &request_key, Some(token.id)).await?
+    if let Some(existing) = evidence_documents::existing_upload(
+        &mut tx,
+        &actor,
+        &request_key,
+        Some(token.principal_id()),
+    )
+    .await?
     {
         if !evidence_documents::same_document_upload(&existing, &fields, &received)
             || !same_target_replay(
@@ -660,7 +667,7 @@ async fn upload(
                 (control_id, evidence_request),
                 &input,
                 (&request_key, request_digest.as_slice()),
-                token.id,
+                token.principal_id(),
             )
             .await?
         {
@@ -723,7 +730,7 @@ async fn upload(
                 (control_id, evidence_request),
                 &input,
                 (&request_key, request_digest.as_slice()),
-                token.id,
+                token.principal_id(),
             )
             .await?;
             if !same {
@@ -740,7 +747,7 @@ async fn upload(
                 &upload,
                 &input,
                 (&request_key, request_digest.as_slice()),
-                token.id,
+                token.principal_id(),
             )
             .await;
             if let Err(failure) = attached {

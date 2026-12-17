@@ -114,7 +114,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
 | `RegisterTable` | `ui/layout/RegisterTable.tsx` | Owns density, dividers, hover, control size, stacking below its fit, the row fill (rounded, never wider than what holds the list: content edge to content edge on the page with the text `--spacing-3` inside; `--spacing-3` past the text inside a card). Headers 13 px medium secondary; numbers right-aligned tabular. | 177 · 77 | Astryx `Table` in a screen (lint). |
-| `Rows`, `ListRow`, `RowSummary`, `DividerRows`, `DividerRow`, `FoldedRows` | `ui/layout/Rows.tsx` | One-line records: title line (medium) + one meta line; `⋯` on the title line; log rows `--spacing-3` block padding. | 212 / 70 / 42 / 76 / 7 / 20 · 74 | No raw lists. |
+| `Rows`, `ListRow`, `RowSummary`, `DividerRows`, `DividerRow`, `FoldedRows` | `ui/layout/Rows.tsx` | One-line records: title line (medium) + one meta line; `⋯` on the title line; in a `RegisterTable` whose box is 1040 px or wider and holds every fact uncut (measured; the tables of one page agree through `RowColumnsScope`), `RowSummary columns` puts the facts in aligned places on the title line instead (sizes `short`, `person`, `reference`, `text`, `date`, `time`; no header row); log rows `--spacing-3` block padding. | 212 / 70 / 42 / 76 / 7 / 20 · 74 | No raw lists. |
 | `WorkGroups`, `WorkGroup`, `WorkList`, `WorkListRow` | `ui/MyWorkLayout.tsx` | My work's queue only: sticky group bands over 40 px one-line rows (glyph, title, source, kind, date, owner, `⋯`), no hairlines. | 1 / 1 / 1 / 2 · 2 | Not for registers. |
 | `RowSection`, `RowSections` | `ui/layout/Rows.tsx` | A group: plain header on a hairline (transparent, 1 px bottom border, medium label, tabular secondary count, subtle rounded hover in the place a row's fill has). Action group first and open. The label names the state, rows drop that chip. | 10 / 6 · connectors, controls, inbox, members | — |
 | `ItemLines` | `ui/layout/ItemLines.tsx` | Lead (medium) + supporting + body, `gap={1}`. | 163 · 36 | — |
@@ -130,7 +130,7 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 
 | Component | File | Rules | Used | Use instead / never |
 | --- | --- | --- | --- | --- |
-| `Page` | `ui/layout/Page.tsx` | Picks the frame from `type` (register, record, connection, settings, form, overview, split, dashboard); owns inset, column (960, 1200 with a Properties panel or on Home), wayfinding line, tabs, notice slot, region spacing. Screens pass no spacing. | 375 · 87 | No per-screen frame. |
+| `Page` | `ui/layout/Page.tsx` | Picks the frame from `type` (register, record, connection, settings, form, overview, split, dashboard); owns inset, column (960; 1200 for a register, with a Properties panel or on Home), wayfinding line, tabs, notice slot, region spacing. Screens pass no spacing. | 375 · 87 | No per-screen frame. |
 | `PageSlot` | `ui/layout/PageSlot.tsx` | Lets a shared state drawn inside `Page` (the example workspace's connection) fill the page's own `status`, `notice` and `facts` (Properties panel) places. A screen that knows them passes the `Page` props instead; a `status` or `facts` prop wins, a slotted notice shows under the page's own. | 1 | Facts, a notice or a health mark drawn in the content of a record or connection page. |
 | `ToggleRows`, `ToggleRow` | `ui/layout/SettingRow.tsx` | Several switches of one subject as one framed list with a hairline between them (Trust Center visibility); a `SettingRow` may sit among them. `ToggleCard` is a switch that stands alone. | 1 | One framed box per switch. |
 | `PageHeader` | `ui/PageHeader.tsx` | The one `h1`: 24 / 32 semibold (22 / 28 below 640 px); actions `[secondary] [⋯] [+ Primary]`; no description line under any page title (no `description` prop; a record's own text is `Page` `summary`). | 5 direct (via `Page` everywhere) | Never `Text as="h1"` or a styled `Heading` (lint). |
@@ -192,11 +192,11 @@ Before a UI change, run the checklist in [`.claude/skills/design-rules/SKILL.md`
 | --- | --- | --- | --- | --- |
 | `Person` | `ui/Person.tsx` | Avatar + display name; relationship label, `You`, `Left the workspace` as supporting text. | 193 · 53 | Never a member ID; Astryx `Avatar` only inside `Person`. |
 | `Identifier` | `ui/Identifier.tsx` | Muted chip, hairline ring, `font-size-adjust: 0.5`, middle-truncated past 16 characters, secondary copy icon; Details tabs, receipts, export dialogs, Access facts only. | 122 · 41 | `MachineText` in rows. |
-| `DateText` | `ui/DateText.tsx` | `3 Dec 2026`, `3 Dec 2026, 09:00 UTC` in `<time>`; never raw ISO. | 1081 · 95 | Astryx `Timestamp` for visible text. |
+| `DateText` | `ui/DateText.tsx` | `3 Dec 2026`, `3 Dec 2026, 12:00 GMT+3` in `<time>`: a time in the viewer's zone, named, with UTC in the tooltip; never raw ISO. | 1081 · 95 | Astryx `Timestamp` for visible text. |
 | `WrittenText`, `MachineText`, `BreakAtSeparators`, `TruncatedMachineValue`, `Fingerprint` | `ui/WrittenText.tsx`, `ui/layout/TextHelpers.tsx`, `ui/BreakAtSeparators.tsx`, `ui/Fingerprint.tsx` | Long text wraps; machine values monospace at the line's size; fingerprints named `revision fingerprint`. | 353 / 268 / 196 / 23 / 2 | — |
 | `Code`, `CodeBlock` (A) | `@astryxdesign/core/*` | Only for what people copy: repository names, setup values. | 31 / 10 | `RequirementCode` for requirement codes. |
 | `Text` (A) | `@astryxdesign/core/Text` | Body plain; `color="secondary"` for supporting sentences; `type="supporting"` only for metadata; lead `weight="medium"`; never `weight="bold"` (lint), never `type="body"` or `size` (layout lint), never `as="h1"`–`"h3"` in a screen (lint). | 2633 · 108 | — |
-| `formatCount`, `formatFigure`, `formatDate` | `ui/format.ts` | Every count and figure grouped in thousands; dates day first, UTC. | — | No `toLocaleString` in screens. |
+| `formatCount`, `formatFigure`, `formatDate` | `ui/format.ts` | Every count and figure grouped in thousands; dates day first; a time in the viewer's zone with the zone named (`viewerDay` for day groups). | — | No `toLocaleString` in screens. |
 
 ## What lint enforces
 
