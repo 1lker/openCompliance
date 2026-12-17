@@ -284,10 +284,17 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
       </FormSection>
       {fill && (
         <FormSection title={t("policies.profileFill.title")}
+          description={t("policies.profileFill.destination")}
           actions={<ActionLink label={t("policies.profileFill.link")} aria-label={t("policies.profileFill.open")} href={workspaceHref("program-profile")} isExternal />}>
           <Facts placement={narrow ? "pane" : "peek"} items={[
-            ...fill.fields.filter(({ value }) => value).map(({ key, value }) => ({
-              label: t(`policies.profileFill.${key}`), value,
+            ...fill.fields.filter(({ value }) => value).map(({ key, value, placeholder }) => ({
+              label: t(`policies.profileFill.${key}`),
+              value: placeholder ? (
+                <TightStack>
+                  <Text dir="auto">{value}</Text>
+                  <Text type="supporting" color="secondary">{placeholder}</Text>
+                </TightStack>
+              ) : value,
             })),
             {
               label: t("policies.profileFill.missing"),
