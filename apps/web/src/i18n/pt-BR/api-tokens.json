@@ -1,0 +1,12 @@
+{
+  "title": "Novo token de API",
+  "done": "Concluir",
+  "warning": "Este token de API só aparece uma vez",
+  "warningHint": "Você não poderá vê-lo novamente. Se perder o token, revogue-o e crie outro.",
+  "label": "Token de API",
+  "copy": "Copiar token de API",
+  "copied": "Token de API copiado",
+  "copyFailed": "Não foi possível copiar o token de API. Selecione-o e copie manualmente.",
+  "stored": "Guardei este token de API",
+  "usage": "Envie o token como <header/>. Ele expira às 00h de <date/> (UTC). Guarde-o onde o script lê os segredos, nunca no código."
+}

@@ -1,4 +1,20 @@
 {
+  "taskSync": {
+    "linear_sync": "Atualizado pelo Linear",
+    "asana_sync": "Atualizado pelo Asana",
+    "linear_conflict": "Conflito de sincronização com o Linear",
+    "asana_conflict": "Conflito de sincronização com o Asana",
+    "slack_conflict": "Conflito de sincronização com o Slack",
+    "slack_completed": "Tarefa concluída no Slack",
+    "slack_acknowledged": "Ciência da política confirmada no Slack",
+    "task": "Tarefa",
+    "action": "Ação corretiva",
+    "policy": "Atribuição de política",
+    "identity": "Mapeamento de contas"
+  },
+  "myWork": {
+    "vendorAgreementRenewal": "Renovação de contrato com fornecedor"
+  },
   "impact": {
     "title": "Avaliações de impacto da transferência",
     "new": "Nova TIA",
@@ -30,14 +46,71 @@
     "revision": "Revisão {{number}} do fornecedor",
     "loading": "Carregando avaliações das transferências",
     "missing": "Sem registro nesta versão",
-    "signHint": "Seu nome e a data serão salvos com esta decisão."
+    "signHint": "Seu nome e a data serão salvos com esta decisão.",
+    "sectionTransfer": "Transferência",
+    "sectionAssessment": "Avaliação",
+    "sectionDecision": "Decisão"
+  },
+  "automation": {
+    "scopes": "Selecione apenas os acessos necessários para este script. Até {{count}} solicitações por minuto. O token só aparece uma vez.",
+    "read_records": {
+      "label": "Ler registros",
+      "description": "Listar e abrir registros aos quais você tem acesso, inclusive evidências nos resultados das verificações."
+    },
+    "create_evidence": {
+      "label": "Adicionar evidências",
+      "description": "Adicionar referências a documentos nos controles que você pode atualizar."
+    },
+    "run_connector_check": {
+      "label": "Executar verificações de conectores",
+      "description": "Iniciar verificações nas conexões configuradas. A leitura dos resultados exige uma permissão separada."
+    },
+    "export_audit_handoff": {
+      "label": "Exportar pacotes de auditoria",
+      "description": "Baixar arquivos assinados com as evidências e os documentos selecionados."
+    },
+    "events": {
+      "api_token_records_read": "Registros solicitados com token de API",
+      "api_token_evidence_requested": "Envio de evidências solicitado com token de API",
+      "api_token_connector_requested": "Execução de conector solicitada com token de API",
+      "api_token_handoff_requested": "Pacote de auditoria solicitado com token de API"
+    }
+  },
+  "trustCenter": {
+    "publishChanged": "Uma versão mais recente foi adicionada durante a verificação do PDF. Confira a versão e tente novamente.",
+    "publishMemory": "O servidor não tem memória suficiente para aplicar a marca-d’água neste PDF. Tente mais tarde."
   },
   "account": {
     "language": "Idioma da interface",
+    "scope": "Sua escolha vale para todos os seus dispositivos.",
     "local": "Vale apenas para este navegador.",
     "temporary": "O navegador não conseguiu salvar sua escolha. Ela vale até você recarregar a página.",
-    "auto": "Navegador ({{language}})",
-    "preview": "Formato de datas e números"
+    "automatic": "Automático",
+    "unavailable": "Idioma indisponível",
+    "follow": "Usar idioma do navegador",
+    "browser": "Idioma do navegador · {{language}}",
+    "workspace": "Padrão do espaço de trabalho · {{language}}",
+    "preview": "Formato de datas e números",
+    "loading": "Carregando seu idioma",
+    "loadError": "Não foi possível carregar seu idioma",
+    "refreshError": "Não foi possível atualizar seu idioma",
+    "retry": "Tentar novamente",
+    "saved": "Idioma salvo na sua conta",
+    "saveError": "Não foi possível salvar seu idioma. Tente novamente.",
+    "changed": "Idioma da conta alterado",
+    "auto": "Navegador ({{language}})"
+  },
+  "workspaceLanguage": {
+    "label": "Idioma padrão",
+    "hint": "Usado no modo automático quando o idioma do navegador está indisponível.",
+    "part": "idioma padrão",
+    "loading": "Carregando o idioma padrão",
+    "unavailable": "Indisponível",
+    "loadError": "Não foi possível carregar o idioma padrão",
+    "refreshError": "Não foi possível atualizar o idioma padrão",
+    "saved": "Idioma padrão salvo",
+    "saveError": "Não foi possível salvar o idioma padrão. Tente novamente.",
+    "changed": "Idioma do espaço de trabalho alterado"
   },
   "scopeReturn": {
     "action": "Reincluir no escopo",
@@ -48,7 +121,8 @@
     "reasonHint": "Explique por que este item voltou ao escopo.",
     "reasonError": "Informe um motivo.",
     "length": "Use até {{limit}} caracteres.",
-    "saved": "Novo período salvo para {{name}}."
+    "saved": "Novo período salvo para {{name}}.",
+    "descriptionTitle": "Descrição"
   },
   "setupCheck": {
     "result": "Verificações do servidor e dos conectores",
@@ -76,6 +150,7 @@
     "policies": "Entre para ver as políticas",
     "assigned-policies": "Entre para ver as políticas atribuídas a você",
     "members": "Entre para gerenciar os membros",
+    "scim": "Entre para gerenciar o provisionamento via SCIM",
     "api-tokens": "Entre para gerenciar os tokens de API",
     "ai-assistants": "Entre para conectar um assistente de IA",
     "my-work": "Entre para ver seu trabalho",
@@ -144,7 +219,83 @@
     "governance": "Entre para gerenciar os registros de governança",
     "cookie-banner": "Entre para gerenciar os cookies"
   },
+  "saml": {
+    "urlPlaceholder": "https://idp.example.com/metadata",
+    "domainsPlaceholder": "example.com, example.org",
+    "title": "Login único via SAML",
+    "connect": "Conecte seu provedor de identidade e exija SSO nos domínios de e-mail selecionados.",
+    "testRequired": "Teste a conexão para ativar o login via SAML.",
+    "requiredFor": "Obrigatório para {{domains}}",
+    "availableFor": "Disponível para {{domains}}",
+    "loading": "Carregando SAML",
+    "retry": "Tentar SAML novamente",
+    "manage": "Gerenciar SAML",
+    "setup": "Configurar SAML",
+    "actions": "Ações de SAML",
+    "test": "Testar conexão",
+    "testFailed": "Não foi possível iniciar o teste",
+    "testRetry": "Confira as configurações do provedor de identidade e tente novamente.",
+    "delete": "Excluir conexão",
+    "deleteTitle": "Excluir conexão SAML?",
+    "deleteWarning": "Todas as sessões SAML serão encerradas, os logins pendentes serão cancelados e a exigência por domínio será removida. Os membros poderão usar o método de login atual do servidor.",
+    "deleteFailed": "Não foi possível excluir a conexão. Recarregue as configurações e tente novamente.",
+    "deleted": "Conexão SAML excluída",
+    "fileTooLarge": "Escolha um arquivo XML com menos de 192 KB.",
+    "httpsRequired": "Use uma URL HTTPS para os metadados.",
+    "metadataRequired": "Informe a URL dos metadados ou escolha um arquivo XML.",
+    "distinctAttributes": "Informe dois nomes de atributo diferentes.",
+    "invalidDomains": "Informe domínios de e-mail como example.com.",
+    "chooseAdmin": "Escolha um administrador.",
+    "optionalFirst": "Torne o login opcional para salvar e testar esta conexão.",
+    "enforcementSaved": "SAML obrigatório nos domínios selecionados",
+    "saved": "Conexão SAML salva",
+    "connection": "Conexão SAML",
+    "identityAccess": "Identidade e acesso",
+    "continue": "Continuar",
+    "save": "Salvar configurações",
+    "cancel": "Cancelar",
+    "saveFailed": "Não foi possível salvar a configuração SAML. Confira os metadados, os domínios e o acesso do administrador e tente novamente.",
+    "serviceProvider": "Provedor de serviços",
+    "entityId": "ID da entidade",
+    "copyEntity": "ID da entidade",
+    "acs": "URL do serviço consumidor de asserções (ACS)",
+    "copyAcs": "URL do ACS",
+    "providerHint": "Use estes valores no provedor de identidade. Exija asserções assinadas e o método HTTP POST.",
+    "provider": "Provedor de identidade",
+    "issuer": "Emissor atual",
+    "copyIssuer": "emissor",
+    "source": "Fonte dos metadados",
+    "url": "URL dos metadados",
+    "upload": "Enviar XML",
+    "replacement": "Nova URL dos metadados",
+    "importOnce": "Importação única ao salvar.",
+    "xml": "XML dos metadados",
+    "xmlHint": "Um provedor de identidade, até 192 KB.",
+    "mapping": "Mapeamento de atributos",
+    "email": "Atributo de e-mail",
+    "name": "Atributo de nome",
+    "matching": "O e-mail deve corresponder a um único membro ativo do espaço de trabalho. O login nunca cria uma conta.",
+    "policy": "Política de login",
+    "domains": "Domínios de e-mail",
+    "domainsHint": "Separe os domínios exatos com vírgulas.",
+    "recoveryAdmin": "Administrador de emergência",
+    "unnamed": "Administrador sem nome",
+    "recoveryHint": "Quando este administrador entra sem usar o SAML obrigatório, o acesso fica no registro de atividades e os demais administradores recebem um alerta na caixa de entrada.",
+    "allowLaunch": "Permitir login pelo provedor de identidade",
+    "launchHint": "Os membros podem abrir este espaço de trabalho pelo provedor e confirmar a conta aqui.",
+    "signIn": "Login via SAML",
+    "optional": "Opcional",
+    "required": "Obrigatório",
+    "testFirst": "Salve e teste com sua conta antes de tornar o SAML obrigatório.",
+    "enforcedWarning": "Os membros desses domínios precisam usar SAML. Quem não tem e-mail de contato só pode entrar se tiver sido designado para recuperação.",
+    "recoveryEvent": "Login com acesso de emergência",
+    "settingsEvent": "Configurações de SAML alteradas"
+  },
   "signIn": {
+    "workAccount": "Conta corporativa",
+    "continueSaml": "Continuar com SAML",
+    "samlFailed": "Não foi possível iniciar o login via SAML.",
+    "samlRetry": "Confirme o espaço de trabalho com um administrador e tente novamente.",
     "loading": "Carregando opções de acesso",
     "loadError": "Não foi possível carregar as opções de acesso.",
     "sso": "Login único",
@@ -256,6 +407,7 @@
       "audits": "Auditorias",
       "notifications": "Notificações",
       "evidence-retention": "Retenção de evidências",
+      "scim": "Provisionamento via SCIM",
       "api-tokens": "Tokens de API",
       "ai-assistants": "Assistentes de IA",
       "company-profile": "Perfil da empresa",
@@ -349,7 +501,9 @@
     "emptyList": "Primeiro, adicione um risco em Riscos.",
     "noMatch": "Nenhum risco encontrado.",
     "moreMatch": "Digite mais caracteres do título do risco para refinar a busca.",
-    "loadFailed": "Não foi possível carregar os riscos."
+    "loadFailed": "Não foi possível carregar os riscos.",
+    "basics": "Informações básicas",
+    "ownershipAndLinks": "Responsabilidade e vínculos"
   },
   "cookies": {
     "publicationEvent": "Banner de cookies publicado",

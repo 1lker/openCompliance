@@ -1,0 +1,82 @@
+{
+  "loading": "Carregando provisionamento via SCIM",
+  "scope": "Gerencie os usuários provisionados e a participação em grupos via SCIM 2.0.",
+  "scim_sync": "Alteração no diretório SCIM",
+  "scim_contact_changed": "E-mail de contato do SCIM alterado",
+  "scim_mapping_changed": "Mapeamento de grupo do SCIM alterado",
+  "events": {
+    "User created": "Usuário criado",
+    "User updated": "Usuário atualizado",
+    "User deleted": "Usuário excluído",
+    "User deactivated": "Usuário desativado",
+    "User reactivated": "Usuário reativado",
+    "Group created": "Grupo criado",
+    "Group updated": "Grupo atualizado",
+    "Group deleted": "Grupo excluído",
+    "Group mapping changed": "Mapeamento de grupo alterado",
+    "Contact email changed": "E-mail de contato alterado",
+    "Member access changed": "Acesso do membro alterado"
+  },
+  "presets": {
+    "compliance_manager": {
+      "label": "Gestor de conformidade",
+      "description": "Referenciais, controles, políticas, fornecedores, auditorias e aprovações."
+    },
+    "control_owner": {
+      "label": "Responsável pelo controle",
+      "description": "Trabalha nos controles sob sua responsabilidade e pode ler os demais."
+    },
+    "contributor": {
+      "label": "Colaborador",
+      "description": "Apenas as solicitações de evidência e tarefas que lhe foram atribuídas."
+    },
+    "approver": {
+      "label": "Aprovador",
+      "description": "Aprova políticas, fornecedores, exceções a verificações e aceitações de riscos."
+    }
+  },
+  "groupAccess": "Acesso do grupo",
+  "save": "Salvar mapeamento",
+  "mapError": "Não foi possível atualizar o acesso. Atualize a lista de grupos e tente novamente.",
+  "permissions": "Permissões do espaço de trabalho",
+  "none": "Sem acesso adicional",
+  "noneHint": "Este grupo não concede permissões.",
+  "applies": "Vale para os membros atuais e futuros deste grupo. Alterações de acesso encerram as sessões dos membros afetados.",
+  "participant": "Participante",
+  "byYou": "Alterado por você",
+  "saveError": "Não foi possível salvar a alteração. Atualize a lista de tokens antes de tentar novamente.",
+  "loadError": "Não foi possível carregar o provisionamento",
+  "nameRequired": "Informe um nome para o token.",
+  "dateRequired": "Selecione uma data de validade dentro do intervalo permitido.",
+  "createTitle": "Criar token SCIM",
+  "create": "Criar token",
+  "name": "Nome do token",
+  "provider": "Provedor de identidade",
+  "expiry": "Expira em",
+  "tokenHint": "Este token permite provisionar e desativar usuários e sincronizar a participação em grupos. Apenas administradores do espaço de trabalho podem mapear grupos para permissões.",
+  "revokeHint": "O provisionamento com este token será interrompido imediatamente. Os usuários atuais manterão o acesso.",
+  "revokeToken": "Revogar token",
+  "url": "URL base do SCIM 2.0",
+  "copy": "Copiar URL base",
+  "copied": "URL base copiada",
+  "copyFailed": "Selecione a URL e copie manualmente.",
+  "tokens": "Tokens Bearer",
+  "unused": "Ainda sem uso",
+  "revoke": "Revogar",
+  "emptyTokens": "Crie um token para conectar seu provedor de identidade.",
+  "groupHint": "Novos usuários começam como participantes. Os grupos mapeados concedem permissões adicionais. As funções atribuídas manualmente têm prioridade.",
+  "edit": "Editar mapeamento",
+  "map": "Mapear grupo",
+  "emptyGroups": "Sincronize os grupos do seu provedor de identidade para atribuir acesso.",
+  "recent": "Alterações recentes",
+  "refresh": "Atualizar",
+  "activity": "Atividade de provisionamento",
+  "emptyEvents": "Ainda não há alterações de provisionamento.",
+  "cancel": "Cancelar",
+  "token": "Token <name/>",
+  "by": "Alterado por <actor/>",
+  "expires": "Expira em",
+  "lastUsed": "Último uso",
+  "revokeTitle": "Revogar {{name}}?",
+  "actions": "Ações de {{name}}"
+}
