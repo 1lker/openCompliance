@@ -1,0 +1,4 @@
+scope,population,decision,reviewed_on,reviewer,follow_up,status
+Package registry,Membership export,pending,,ilker,SEC-26-014: Caner to provide export,Open
+Package registry,Publisher grants,not assessed,,ilker,Decisions depend on membership export,Open
+Synthetic example

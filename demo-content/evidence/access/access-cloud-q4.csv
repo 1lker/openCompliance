@@ -1,0 +1,5 @@
+scope,subject,grant,decision,reviewed_on,reviewer,note
+Public example compartment,OpenComplianceAdmins,manage,retain,2026-10-09,ilker,Two maintainers; public example only
+Public example compartment,External auditor,none,no grant,2026-10-09,ilker,Evidence shared separately
+Public example compartment,Penetration tester,none,no grant,2026-10-09,ilker,Testing limited to agreed public surface
+Synthetic example

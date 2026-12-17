@@ -1,0 +1,11 @@
+{
+  "record": "CFG-26-013",
+  "observedOn": "2026-10-08",
+  "system": "Repository identity settings",
+  "settings": {
+    "twoStepVerification": "required for maintainers",
+    "singleSignOn": "not configured for this example",
+    "individualAccounts": "used"
+  },
+  "note": "SSO is not asserted as enabled. Verify the setting again when the identity arrangement changes.",
+  "footer": "Synthetic example"}

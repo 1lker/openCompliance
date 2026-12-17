@@ -1,0 +1,5 @@
+service,subject,access,decision,reviewed_on,reviewer,note
+Package registry,ilker,publisher,retain,2026-07-09,ilker,Release responsibility
+Package registry,Caner,publisher,retain,2026-07-09,ilker,Release cover
+Package registry,other grants,unknown,follow up,2026-07-09,ilker,Export retained with July review; obtain fresh Q4 list under SEC-26-014
+Synthetic example

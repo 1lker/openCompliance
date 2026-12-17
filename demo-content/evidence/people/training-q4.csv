@@ -1,0 +1,6 @@
+participant,module,assigned_on,completed_on,status,follow_up
+ilker,Security awareness briefing,2026-10-01,2026-10-12,complete,
+Caner,Security awareness briefing,2026-10-01,2026-10-14,complete,
+ilker,Incident and recovery tabletop,2026-11-02,2026-11-19,complete,
+Caner,Incident and recovery tabletop,2026-11-02,,scheduled,Complete by 2026-12-18
+Synthetic example

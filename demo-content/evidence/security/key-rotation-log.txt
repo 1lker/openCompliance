@@ -1,0 +1,10 @@
+Key rotation activity log
+Owner: ilker
+Reviewed: 2026-12-04
+
+2026-07-15 | Release signing material | Rotation recorded | ilker | Previous material retired after release verification
+2026-10-15 | Example service credential | Rotation recorded | ilker | Application restart checked by Caner
+2026-12-04 | Backup encryption material | Review due | ilker | Next rotation date needs confirmation under SEC-26-024
+
+This record contains activity only, never credential values.
+Synthetic example
