@@ -237,20 +237,24 @@ async fn repeated_wrong_codes_from_one_source_are_throttled_produce_one_activity
         },
         clock.clock(),
     )));
-    let source = unique_test_ip();
-    for expected in [StatusCode::UNAUTHORIZED, StatusCode::TOO_MANY_REQUESTS] {
-        let (status, _, _, _) =
-            post_session(&shared, source, None, json!({ "code": wrong_codes[0] })).await;
-        assert_eq!(status, expected);
+    for input in [
+        json!({"code":wrong_codes[0]}),
+        json!({"code":wrong_codes[0],"workspaceId":workspace,"memberId":"operator"}),
+    ] {
+        let source = unique_test_ip();
+        for expected in [StatusCode::UNAUTHORIZED, StatusCode::TOO_MANY_REQUESTS] {
+            let (status, _, _, _) = post_session(&shared, source, None, input.clone()).await;
+            assert_eq!(status, expected);
+        }
+        let leaked = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM access_events WHERE sign_in_throttle_source = $1)",
+        )
+        .bind(source.to_string())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert!(!leaked);
     }
-    let leaked = sqlx::query_scalar::<_, bool>(
-        "SELECT EXISTS(SELECT 1 FROM access_events WHERE sign_in_throttle_source = $1)",
-    )
-    .bind(source.to_string())
-    .fetch_one(&pool)
-    .await
-    .unwrap();
-    assert!(!leaked);
 }
 
 #[tokio::test]
