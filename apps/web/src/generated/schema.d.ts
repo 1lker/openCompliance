@@ -13717,6 +13717,12 @@ export interface components {
         AccessReviewSystems: {
             access: components["schemas"]["Member"];
             providers: string[];
+            systems: components["schemas"]["AccountSource"][];
+        };
+        AccountSource: {
+            coverage: components["schemas"]["ConnectorRunCoverage"] | null;
+            health: components["schemas"]["ConnectorInventoryHealth"];
+            provider: components["schemas"]["ConnectorProvider"];
         };
         /** @description One outstanding assignment and the digest of the revision text its reader was shown. */
         AcknowledgeAllItem: {
