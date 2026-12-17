@@ -9,6 +9,8 @@ export type OutlineItem = {
   id: string;
   code: string;
   title: string;
+  /** A requirement that counts, also when it holds others; without it the item is only a heading. */
+  isRequirement?: boolean;
   /** What stands after the title: a requirement's readiness or coverage. */
   status?: ReactNode;
   isSelected?: boolean;
@@ -29,11 +31,19 @@ export type RequirementOutlineProps = {
 /** The open sections of each named list, kept while the page lives. */
 const remembered = new Map<string, Set<string>>();
 
-function leafCount(item: OutlineItem): number {
-  if (!item.children?.length) return 1;
-  let total = 0;
-  for (const child of item.children) total += leafCount(child);
+function requirementCount(item: OutlineItem): number {
+  let total = item.isRequirement ? 1 : 0;
+  for (const child of item.children ?? []) total += requirementCount(child);
   return total;
+}
+
+/** The sections above the selected item, which open with it. */
+function selectedPath(items: OutlineItem[]): string[] {
+  for (const item of items) {
+    if (item.isSelected) return [];
+    if (item.children && holdsSelected(item)) return [item.id, ...selectedPath(item.children)];
+  }
+  return [];
 }
 
 function holdsSelected(item: OutlineItem): boolean {
@@ -61,28 +71,19 @@ function OutlineLine({ item }: { item: OutlineItem }) {
   );
 }
 
-function defaultOpen(items: OutlineItem[]): Set<string> {
-  const open = new Set<string>();
-  const walk = (siblings: OutlineItem[], first: boolean) => {
-    siblings.forEach((item, index) => {
-      if (!item.children?.length) return;
-      const isOpen = (first && index === 0) || holdsSelected(item);
-      if (isOpen) open.add(item.id);
-      walk(item.children, isOpen && first && index === 0);
-    });
-  };
-  walk(items, true);
-  return open;
+/** The first section, and the first one inside it. */
+function defaultOpen(items: OutlineItem[]): string[] {
+  const first = items.find((item) => item.children?.length);
+  return first ? [first.id, ...defaultOpen(first.children ?? [])] : [];
 }
 
-function Section({ item, depth, open, isFiltered, onToggle }: {
+function Section({ item, depth, isSectionOpen, onToggle }: {
   item: OutlineItem;
   depth: number;
-  open: Set<string>;
-  isFiltered: boolean;
+  isSectionOpen: (id: string) => boolean;
   onToggle: (id: string) => void;
 }) {
-  const isOpen = isFiltered || open.has(item.id);
+  const isOpen = isSectionOpen(item.id);
   const label = (
     <>
       <span className="oc-outline-code"><RequirementCode>{item.code}</RequirementCode></span>
@@ -95,7 +96,7 @@ function Section({ item, depth, open, isFiltered, onToggle }: {
       <div className="oc-outline-head" data-current={item.isSelected || undefined}>
         {item.onOpen ? (
           <>
-            <button type="button" className="oc-outline-toggle" aria-expanded={isOpen} aria-label={item.title} onClick={() => onToggle(item.id)}>
+            <button type="button" className="oc-outline-toggle" aria-expanded={isOpen} aria-label={`${item.code} ${item.title}`} onClick={() => onToggle(item.id)}>
               {chevron}
             </button>
             <button type="button" className="oc-outline-head-main" data-tree-id={item.id} aria-current={item.isSelected ? "true" : undefined} onClick={item.onOpen}>
@@ -108,24 +109,24 @@ function Section({ item, depth, open, isFiltered, onToggle }: {
             {label}
           </button>
         )}
-        <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(leafCount(item))}</Text>
+        {item.status ? <span className="oc-outline-status">{item.status}</span> : null}
+        <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(requirementCount(item))}</Text>
       </div>
-      {isOpen && <OutlineList items={item.children ?? []} depth={depth + 1} open={open} isFiltered={isFiltered} onToggle={onToggle} />}
+      {isOpen && <OutlineList items={item.children ?? []} depth={depth + 1} isSectionOpen={isSectionOpen} onToggle={onToggle} />}
     </li>
   );
 }
 
-function OutlineList({ items, depth, open, isFiltered, onToggle }: {
+function OutlineList({ items, depth, isSectionOpen, onToggle }: {
   items: OutlineItem[];
   depth: number;
-  open: Set<string>;
-  isFiltered: boolean;
+  isSectionOpen: (id: string) => boolean;
   onToggle: (id: string) => void;
 }) {
   return (
     <ul className="oc-outline-list" data-depth={Math.min(depth, 2)}>
       {items.map((item) => item.children?.length
-        ? <Section key={item.id} item={item} depth={depth} open={open} isFiltered={isFiltered} onToggle={onToggle} />
+        ? <Section key={item.id} item={item} depth={depth} isSectionOpen={isSectionOpen} onToggle={onToggle} />
         : <OutlineLine key={item.id} item={item} />)}
     </ul>
   );
@@ -141,36 +142,31 @@ function OutlineList({ items, depth, open, isFiltered, onToggle }: {
  * folds an open one.
  */
 export function RequirementOutline({ items, isFiltered = false, stateKey, ...rest }: RequirementOutlineProps) {
-  const [open, setOpen] = useState(() => (stateKey && remembered.get(stateKey)) || defaultOpen(items));
+  const path = useMemo(() => selectedPath(items), [items]);
+  const pathKey = path.join("\n");
+  const [open, setOpen] = useState(() => new Set([...((stateKey && remembered.get(stateKey)) || defaultOpen(items)), ...path]));
+  // While a search or filter is on every section starts open, and what a person folds then is forgotten with it.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [seen, setSeen] = useState({ pathKey, isFiltered });
+  // Set while rendering, not in an effect, so a requirement opened from a link is drawn before the page scrolls to it.
+  if (seen.pathKey !== pathKey || seen.isFiltered !== isFiltered) {
+    setSeen({ pathKey, isFiltered });
+    setFolded(seen.isFiltered === isFiltered ? new Set([...folded].filter((id) => !path.includes(id))) : new Set());
+    setOpen(new Set([...open, ...path]));
+  }
   useEffect(() => {
     if (stateKey) remembered.set(stateKey, open);
   }, [stateKey, open]);
-  const selectedPath = useMemo(() => {
-    const path: string[] = [];
-    const walk = (siblings: OutlineItem[]): boolean => siblings.some((item) => {
-      if (item.isSelected) return true;
-      if (item.children && walk(item.children)) {
-        path.push(item.id);
-        return true;
-      }
-      return false;
-    });
-    walk(items);
-    return path.join("\n");
-  }, [items]);
-  // The sections that hold the open requirement open with it.
-  useEffect(() => {
-    if (!selectedPath) return;
-    setOpen((current) => {
-      const ids = selectedPath.split("\n").filter((id) => !current.has(id));
-      return ids.length ? new Set([...current, ...ids]) : current;
-    });
-  }, [selectedPath]);
-  const toggle = (id: string) => setOpen((current) => {
-    const next = new Set(current);
-    if (!next.delete(id)) next.add(id);
-    return next;
-  });
+  const isSectionOpen = (id: string) => isFiltered ? !folded.has(id) : open.has(id);
+  const toggle = (id: string) => {
+    const flip = (current: ReadonlySet<string>) => {
+      const next = new Set(current);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    };
+    if (isFiltered) setFolded(flip);
+    else setOpen(flip);
+  };
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
     const target = event.target instanceof HTMLElement ? event.target.closest("button") : null;
     if (!target || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -185,7 +181,7 @@ export function RequirementOutline({ items, isFiltered = false, stateKey, ...res
     if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
     const section = target.closest<HTMLElement>(".oc-outline-head")?.parentElement;
     const id = section?.dataset.sectionId;
-    if (!section || !id || isFiltered) return;
+    if (!section || !id) return;
     if ((event.key === "ArrowRight") === (section.dataset.open === undefined)) {
       event.preventDefault();
       toggle(id);
@@ -193,7 +189,7 @@ export function RequirementOutline({ items, isFiltered = false, stateKey, ...res
   };
   return (
     <nav className="oc-outline" aria-label={rest["aria-label"]} onKeyDown={onKeyDown}>
-      <OutlineList items={items} depth={0} open={open} isFiltered={isFiltered} onToggle={toggle} />
+      <OutlineList items={items} depth={0} isSectionOpen={isSectionOpen} onToggle={toggle} />
     </nav>
   );
 }

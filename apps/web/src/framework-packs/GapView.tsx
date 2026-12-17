@@ -214,6 +214,7 @@ function buildTree(requirements: Requirement[], keep: Set<string>, selected: str
       id: requirement.identifier,
       code: requirement.identifier,
       title: requirement.title,
+      isRequirement: requirement.state !== "section",
       status,
       isSelected: requirement.identifier === selected,
       onOpen: () => open(requirement.identifier),
@@ -654,6 +655,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
     ) : <WorkspacePending view="frameworks" />;
   }
 
+  const isFiltering = Object.values(filters).some((value) => Boolean(value) && value !== "all");
   const ancestors = selected ? requirementAncestors(requirements, selected) : [];
   const total = view.counts.noControl + view.counts.mapped;
   const startMapping = (start: MapStart) => { setMapStart(start); setMapOpen(true); };
@@ -791,7 +793,7 @@ export default function GapView({ access, pack, requirement, missing, period, se
           />
         ))}
       </FilterBar>
-      {tree.length ? <RequirementOutline items={tree} isFiltered={shown !== total} stateKey={packKey(view.pack)} aria-label={t("requirements")} />
+      {tree.length ? <RequirementOutline key={packKey(view.pack)} items={tree} isFiltered={isFiltering} stateKey={packKey(view.pack)} aria-label={t("requirements")} />
         : <EmptyState title={t("noRequirementsMatch")} headingLevel={3}
           description={t("changeOrClearTheSearchAndFiltersToText")}
           actions={<Button label={t("clearFilters")} variant="secondary" onClick={clearFilters} />} />}

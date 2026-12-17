@@ -34,7 +34,7 @@ import { formatPackEdition, OriginLabel, PackStatus, packHref } from "./pack-dis
 import { ReadinessFigure, readinessWords } from "./Readiness";
 import { packAttributions } from "./packAttributions";
 import { previewGapsQuery } from "./queries";
-import type { PackSummary, Requirement } from "./transport";
+import { packKey, type PackSummary, type Requirement } from "./transport";
 
 function buildPreviewTreeItems(requirements: readonly Requirement[], query: string): {
   items: OutlineItem[];
@@ -78,6 +78,7 @@ function buildPreviewTreeItems(requirements: readonly Requirement[], query: stri
       id: item.identifier,
       code: item.identifier,
       title: item.title,
+      isRequirement: item.state !== "section",
       ...(nested ? { children: nested.map(toNode) } : {}),
     };
   };
@@ -218,6 +219,8 @@ export function InactivePackPreviewBody({
               />
             ) : (
               <RequirementOutline
+                key={packKey(pack)}
+                stateKey={`preview:${packKey(pack)}`}
                 items={items}
                 isFiltered={Boolean(query.trim())}
                 aria-label={t("recordRequirementsPreview", { value: packListName(pack) })}
