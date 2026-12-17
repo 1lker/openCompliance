@@ -705,6 +705,7 @@ define_error_codes! {
     TrainingAudienceEmpty => "training_audience_empty",
     TrainingAudienceUnknown => "training_audience_unknown",
     TrainingCompletionDateInvalid => "training_completion_date_invalid",
+    TrainingCompletionExists => "training_completion_exists",
     TrainingLimit => "training_limit",
     TrainingMaterialFileUnknown => "training_material_file_unknown",
     TrainingMaterialUrlInvalid => "training_material_url_invalid",

@@ -84,6 +84,7 @@ function eventText(event: TrainingEvent): string {
     case "changed": return translate("trainingPeek.activityChanged");
     case "archived": return translate("trainingPeek.activityArchived");
     case "completion_recorded": return translate("trainingPeek.activityCompletionRecorded", { person: event.personName ?? "" });
+    case "completion_proof_added": return translate("trainingPeek.activityCompletionProofAdded", { person: event.personName ?? "" });
     case "completion_withdrawn": return translate("trainingPeek.activityCompletionWithdrawn", { person: event.personName ?? "" });
   }
 }
@@ -146,6 +147,7 @@ export default function TrainingPeek({
     const code = apiErrorCode(failure);
     setError(code === "training_completion_date_invalid"
       ? t("trainingPeek.invalidDate")
+      : code === "training_completion_exists" ? t("trainingPeek.completionExists")
       : code === "document_type_not_allowed" || code === "document_too_large" ? t("trainingPeek.proofRefused")
       : isNotFoundError(failure) ? t("trainingPeek.assignmentRemoved") : fallback);
   };

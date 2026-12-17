@@ -17,9 +17,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
 };
-use std::collections::BTreeMap;
-
-use chrono::NaiveDate;
+use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use utoipa::{IntoParams, ToSchema};
@@ -155,6 +153,115 @@ const fn attention(status: TrainingStatus) -> u8 {
     }
 }
 
+/// One connected training tool's latest collection.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TrainingCollection {
+    /// The connector, by name.
+    pub source: String,
+    pub collected_at: DateTime<Utc>,
+    /// False when the tool's last collection did not finish: its records are not shown.
+    pub complete: bool,
+}
+
+/// What connected training tools hold for one person of the register.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PersonTrainingRecords {
+    pub access: Member,
+    /// Past due first, then what is not completed, then completions, newest first.
+    pub records: Vec<ConnectorTraining>,
+    /// Each connected tool's latest collection; empty when no training tool is connected.
+    pub collections: Vec<TrainingCollection>,
+    /// Another active person has the same work email, so the records could be either person's and
+    /// none is shown.
+    pub shared_email: bool,
+}
+
+/// The most training tool records one person's panel lists.
+const MAX_PERSON_TRAINING_RECORDS: usize = 200;
+
+#[utoipa::path(
+    get,
+    path = "/api/program/people/{id}/training-records",
+    operation_id = "listPersonTrainingRecords",
+    params(("id" = String, Path, description = "Directory person")),
+    responses(
+        (status = 200, description = "What connected training tools recorded for the person, matched by work email in each tool's latest complete collection", body = PersonTrainingRecords),
+        (status = 400, description = "Invalid person ID", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management required", body = ApiError),
+        (status = 404, description = "Person unavailable in this scope", body = ApiError),
+        (status = 500, description = "Training records could not be read", body = ApiError)
+    )
+)]
+pub async fn training_records(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<PersonTrainingRecords>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let id = validation::positive_id(&id)?;
+    // The person's lower-case work email, and whether another active person has the same one.
+    let (email, shared_email) = sqlx::query_as::<_, (Option<String>, bool)>(
+        "SELECT lower(person.email),
+                EXISTS (SELECT 1 FROM policy_directory_people other
+                        WHERE other.workspace_id = person.workspace_id AND other.id <> person.id
+                          AND other.active AND lower(other.email) = lower(person.email))
+         FROM policy_directory_people person
+         WHERE person.workspace_id = $1 AND person.id = $2",
+    )
+    .bind(&member.workspace_id)
+    .bind(id)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(errors::not_found)?;
+    let snapshots = training_roster::latest(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+
+    let mut collections = Vec::with_capacity(snapshots.len());
+    let mut records = Vec::new();
+    for (provider, snapshot) in snapshots {
+        let source = provider_display_name(provider);
+        collections.push(TrainingCollection {
+            source: source.to_owned(),
+            collected_at: snapshot.as_of,
+            complete: snapshot.complete,
+        });
+        let Some(email) = email.as_deref().filter(|_| !shared_email) else {
+            continue;
+        };
+        records.extend(
+            snapshot
+                .records
+                .into_iter()
+                .filter(|record| record.work_email.to_lowercase() == email)
+                .map(|record| ConnectorTraining {
+                    source: source.to_owned(),
+                    content_name: record.content_name,
+                    status: record.status,
+                    completed_on: record.completed_on,
+                }),
+        );
+    }
+    records.sort_by(|a, b| {
+        attention(a.status)
+            .cmp(&attention(b.status))
+            .then_with(|| b.completed_on.cmp(&a.completed_on))
+            .then_with(|| a.content_name.cmp(&b.content_name))
+    });
+    records.truncate(MAX_PERSON_TRAINING_RECORDS);
+    Ok(Json(PersonTrainingRecords {
+        access: member,
+        records,
+        collections,
+        shared_email,
+    }))
+}
+
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DirectoryManager {
@@ -192,10 +299,6 @@ pub struct RegisterPerson {
     pub excluded_reason: Option<String>,
     pub policies: PersonTaskCounts,
     pub trainings: PersonTaskCounts,
-    /// What connected training tools recorded for them: past due first, then what is not completed,
-    /// then completions, newest first. Empty when another person of the register has the same email,
-    /// because the records could be either person's.
-    pub connector_trainings: Vec<ConnectorTraining>,
     pub screening: ScreeningState,
     #[schema(required = true)]
     pub screening_completed_on: Option<NaiveDate>,
@@ -460,59 +563,6 @@ pub async fn list(
     .await
     .map_err(errors::database_unavailable)?;
 
-    // Training tools' latest complete collections, by lower-case work email. An incomplete
-    // collection holds no records, so it shows nothing rather than a stale completion.
-    let mut collected: BTreeMap<String, Vec<ConnectorTraining>> = BTreeMap::new();
-    let emails: Vec<String> = rows
-        .iter()
-        .filter_map(|row| row.email.as_deref().map(str::to_lowercase))
-        .collect();
-    if !emails.is_empty() {
-        let snapshots = training_roster::latest(&mut tx, &member.workspace_id)
-            .await
-            .map_err(errors::database_unavailable)?;
-        for (provider, snapshot) in snapshots {
-            for record in snapshot.records {
-                collected
-                    .entry(record.work_email.to_lowercase())
-                    .or_default()
-                    .push(ConnectorTraining {
-                        source: provider_display_name(provider).to_owned(),
-                        content_name: record.content_name,
-                        status: record.status,
-                        completed_on: record.completed_on,
-                    });
-            }
-        }
-    }
-    if !collected.is_empty() {
-        let shared: Vec<String> = sqlx::query_scalar(
-            "SELECT lower(email) FROM policy_directory_people
-             WHERE workspace_id = $1 AND lower(email) = ANY($2)
-             GROUP BY lower(email) HAVING count(*) > 1",
-        )
-        .bind(&member.workspace_id)
-        .bind(&emails)
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-        for email in shared {
-            collected.remove(&email);
-        }
-    }
-    let mut connector_trainings = |email: Option<&str>| {
-        let mut records = email
-            .and_then(|email| collected.remove(&email.to_lowercase()))
-            .unwrap_or_default();
-        records.sort_by(|a, b| {
-            attention(a.status)
-                .cmp(&attention(b.status))
-                .then_with(|| b.completed_on.cmp(&a.completed_on))
-                .then_with(|| a.content_name.cmp(&b.content_name))
-        });
-        records
-    };
-
     tx.commit().await.map_err(errors::database_unavailable)?;
 
     let total = rows.first().map_or(0, |row| row.total);
@@ -529,7 +579,6 @@ pub async fn list(
     let people = rows
         .into_iter()
         .map(|row| RegisterPerson {
-            connector_trainings: connector_trainings(row.email.as_deref()),
             id: row.id.to_string(),
             display_name: row.display_name,
             email: row.email,

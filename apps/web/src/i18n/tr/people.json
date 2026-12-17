@@ -394,7 +394,12 @@
       "incomplete": "Tamamlanmadı",
       "cancelled": "İptal edildi",
       "unknown": "Bilinmiyor"
-    }
+    },
+    "couldNotLoadTrainingRecords": "Eğitim aracı kayıtları yüklenemedi",
+    "trainingRecordsNoEmail": "Bu kişinin iş e-postası yok, bu yüzden eğitim aracı kayıtları onunla eşleştirilemiyor.",
+    "trainingRecordsNone": "{{source}}, bu kişinin iş e-postası için eğitim kaydı tutmuyor.",
+    "trainingRecordsIncomplete": "Son {{source}} toplaması tamamlanmadı, bu yüzden kayıtları gösterilmiyor.",
+    "trainingRecordsSharedEmail": "Başka bir aktif kişi aynı iş e-postasını kullanıyor, bu yüzden kayıtlar hiçbiriyle eşleştirilmiyor."
   },
   "peopleView": {
     "people": "Kişiler",
@@ -542,7 +547,9 @@
     "activityChanged": "Eğitim değiştirildi",
     "activityArchived": "Eğitim arşivlendi",
     "activityCompletionRecorded": "{{person}} için tamamlama kaydedildi",
-    "activityCompletionWithdrawn": "{{person}} için tamamlama geri çekildi"
+    "activityCompletionWithdrawn": "{{person}} için tamamlama geri çekildi",
+    "activityCompletionProofAdded": "{{person}} için tamamlamaya kanıt eklendi",
+    "completionExists": "Bu günün tamamlama kaydında zaten başka bir kanıt dosyası var, bu yüzden yeni dosya eklenmedi."
   },
   "hrRosterRegion": {
     "missingStart": "başlangıç tarihi",

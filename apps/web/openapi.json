@@ -57803,6 +57803,88 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/program/people/{id}/training-records": {
+      "get": {
+        "tags": [
+          "people_register"
+        ],
+        "operationId": "listPersonTrainingRecords",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Directory person",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What connected training tools recorded for the person, matched by work email in each tool's latest complete collection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonTrainingRecords"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid person ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Person unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Training records could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/program/policies": {
       "get": {
         "tags": [
@@ -67810,7 +67892,7 @@
         },
         "responses": {
           "201": {
-            "description": "Completion recorded (a second record of the same day changes nothing)",
+            "description": "Completion recorded (a second record of the same day changes nothing, except that its proof is added to a completion that has none)",
             "content": {
               "application/json": {
                 "schema": {
@@ -67851,6 +67933,16 @@
           },
           "404": {
             "description": "Training unavailable in this scope, or the person is not assigned to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A completion of that day already stands with another proof document (training_completion_exists)",
             "content": {
               "application/json": {
                 "schema": {
@@ -118509,6 +118601,7 @@
           "training_audience_empty",
           "training_audience_unknown",
           "training_completion_date_invalid",
+          "training_completion_exists",
           "training_limit",
           "training_material_file_unknown",
           "training_material_url_invalid",
@@ -152755,6 +152848,39 @@
           }
         }
       },
+      "PersonTrainingRecords": {
+        "type": "object",
+        "description": "What connected training tools hold for one person of the register.",
+        "required": [
+          "access",
+          "records",
+          "collections",
+          "sharedEmail"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "collections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrainingCollection"
+            },
+            "description": "Each connected tool's latest collection; empty when no training tool is connected."
+          },
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorTraining"
+            },
+            "description": "Past due first, then what is not completed, then completions, newest first."
+          },
+          "sharedEmail": {
+            "type": "boolean",
+            "description": "Another active person has the same work email, so the records could be either person's and\nnone is shown."
+          }
+        }
+      },
       "PinDocumentVersion": {
         "type": "object",
         "required": [
@@ -163262,7 +163388,6 @@
           "excludedReason",
           "policies",
           "trainings",
-          "connectorTrainings",
           "screening",
           "screeningCompletedOn",
           "section"
@@ -163270,13 +163395,6 @@
         "properties": {
           "active": {
             "type": "boolean"
-          },
-          "connectorTrainings": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ConnectorTraining"
-            },
-            "description": "What connected training tools recorded for them: past due first, then what is not completed,\nthen completions, newest first. Empty when another person of the register has the same email,\nbecause the records could be either person's."
           },
           "department": {
             "type": [
@@ -182208,6 +182326,29 @@
         },
         "additionalProperties": false
       },
+      "TrainingCollection": {
+        "type": "object",
+        "description": "One connected training tool's latest collection.",
+        "required": [
+          "source",
+          "collectedAt",
+          "complete"
+        ],
+        "properties": {
+          "collectedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "complete": {
+            "type": "boolean",
+            "description": "False when the tool's last collection did not finish: its records are not shown."
+          },
+          "source": {
+            "type": "string",
+            "description": "The connector, by name."
+          }
+        }
+      },
       "TrainingCompletion": {
         "type": "object",
         "description": "A recorded completion.",
@@ -182381,6 +182522,7 @@
           "changed",
           "archived",
           "completion_recorded",
+          "completion_proof_added",
           "completion_withdrawn"
         ]
       },

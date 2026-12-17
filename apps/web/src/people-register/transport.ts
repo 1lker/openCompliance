@@ -79,7 +79,7 @@ function isGroup(value: unknown): boolean {
 }
 
 const CONNECTOR_TRAINING_STATES = ["completed", "past_due", "incomplete", "cancelled", "unknown"] as const;
-const TRAINING_EVENT_KINDS = ["created", "changed", "archived", "completion_recorded", "completion_withdrawn"] as const;
+const TRAINING_EVENT_KINDS = ["created", "changed", "archived", "completion_recorded", "completion_proof_added", "completion_withdrawn"] as const;
 
 function isConnectorTraining(value: unknown): value is ConnectorTraining {
   return isRecord(value) && isNonBlankString(value.source) && isNullable(value.contentName, isNonBlankString)
@@ -101,7 +101,6 @@ function isRegisterPerson(value: unknown): value is RegisterPerson {
     && Array.isArray(value.groups) && value.groups.every(isGroup)
     && isNullable(value.excludedReason, isNonBlankString)
     && isTaskCounts(value.policies) && isTaskCounts(value.trainings)
-    && Array.isArray(value.connectorTrainings) && value.connectorTrainings.every(isConnectorTraining)
     && isOneOf(SCREENING, value.screening) && isNullable(value.screeningCompletedOn, isControlDate)
     && isOneOf(PEOPLE_SECTIONS, value.section);
 }
@@ -311,6 +310,22 @@ export async function completeMyTraining(access: WorkspaceAccess, id: string, si
   const payload = await send(`/api/trainings/${encodeURIComponent(id)}/complete`, access, body(access, "POST", {}, signal));
   if (!isMyTraining(payload)) throw new Error("Invalid training");
   return payload;
+}
+
+export type PersonTrainingRecords = Omit<Schemas["PersonTrainingRecords"], "access">;
+
+/** What connected training tools hold for one person, read when their panel opens. */
+export async function readPersonTrainingRecords(access: WorkspaceAccess, personId: string,
+  signal: AbortSignal): Promise<PersonTrainingRecords> {
+  operatorOnly(access);
+  const { records, collections, sharedEmail } = await send(
+    `/api/program/people/${encodeURIComponent(personId)}/training-records`, access, { signal });
+  if (!Array.isArray(records) || !records.every(isConnectorTraining) || typeof sharedEmail !== "boolean"
+    || !Array.isArray(collections) || !collections.every((collection) => isRecord(collection)
+      && isNonBlankString(collection.source) && isTimestamp(collection.collectedAt) && typeof collection.complete === "boolean")) {
+    throw new Error("Invalid training records");
+  }
+  return { records, collections: collections as PersonTrainingRecords["collections"], sharedEmail };
 }
 
 export async function setManager(access: WorkspaceAccess, id: string, managerId: string | null, signal: AbortSignal) {

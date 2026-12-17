@@ -16,6 +16,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - People: a person's panel lists what a connected training tool (KnowBe4) recorded for them, the list
   filters by group, a recorded training completion can carry a proof file, and a training shows who changed
   what. Upgrade applies migration `0435_training_follow_ups`.
+- People: training tool records load when a person's panel opens, the panel says when the tool holds
+  nothing or its last collection did not finish, and a proof file added to a completion already recorded for
+  that day is kept and listed in the training's activity. Upgrade applies migration `0436_training_proof_added`.
 
 ## 0.1.2 (2026-12-17)
 

@@ -41,7 +41,7 @@ import { PeopleStatus } from "./PeopleStatus";
 import { StatusMark } from "../ui/status/StatusMark";
 import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
 import { deviceKey } from "./devicesTransport";
-import { devicesPageQuery, peopleKeys, peoplePageQuery } from "./queries";
+import { devicesPageQuery, peopleKeys, peoplePageQuery, personTrainingRecordsQuery } from "./queries";
 import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
 import { PEOPLE_SECTIONS, type ConnectorTraining, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
@@ -430,23 +430,6 @@ function PersonPeek({
             </PeekBlock>
           )}
           {person.active && <PersonDevices access={access} personId={person.id} />}
-          {person.connectorTrainings.length > 0 && (
-            <PeekBlock title={t("peopleList.trainingToolRecords")}>
-              <Rows aria-label={t("peopleList.trainingToolRecords")}>
-                {person.connectorTrainings.map((record, index) => (
-                  <RowSummary
-                    key={`${record.source}-${record.contentName ?? ""}-${record.completedOn ?? ""}-${index}`}
-                    title={<Text><bdi>{record.contentName ?? record.source}</bdi></Text>}
-                    status={<ConnectorTrainingState record={record} />}
-                    meta={<InlineFacts items={[
-                      record.contentName ? record.source : null,
-                      record.completedOn ? <DateText key="on" value={record.completedOn} /> : null,
-                    ]} />}
-                  />
-                ))}
-              </Rows>
-            </PeekBlock>
-          )}
           {person.groups.length > 0 && (
             <PeekBlock title={t("peopleList.groups")}>
               <Text>{person.groups.map((group) => group.name).join(", ")}</Text>
@@ -462,9 +445,58 @@ function PersonPeek({
               <ActionLink isFlush href={trainingsHref} label={t("peopleList.seeTrainingsAndRecordCompletions")} />
             </PeekBlock>
           )}
+          <PersonTrainingRecords access={access} personId={person.id} hasEmail={person.email !== null} />
         </>
       )}
     </PeekPanel>
+  );
+}
+
+/**
+ * What connected training tools hold for the person, read when the panel opens. Nothing while no tool is connected;
+ * otherwise the records, or one sentence on why there are none. It stands last, so nothing under it moves when it loads.
+ */
+function PersonTrainingRecords({ access, personId, hasEmail }: { access: WorkspaceAccess; personId: string; hasEmail: boolean }) {
+  const { t } = useTranslation("people");
+  const query = useQuery(personTrainingRecordsQuery(access, personId));
+  const data = query.data;
+  if (query.isError && !data) {
+    return (
+      <PeekBlock title={t("peopleList.trainingToolRecords")}>
+        <PageFailure kind="load" title={t("peopleList.couldNotLoadTrainingRecords")} isRetrying={query.isRefetching}
+          onRetry={() => void query.refetch()} />
+      </PeekBlock>
+    );
+  }
+  if (!data || data.collections.length === 0) return null;
+  const unfinished = data.collections.filter((collection) => !collection.complete).map((collection) => collection.source);
+  return (
+    <PeekBlock title={t("peopleList.trainingToolRecords")}>
+      {data.records.length > 0 ? (
+        <Rows aria-label={t("peopleList.trainingToolRecords")}>
+          {data.records.map((record, index) => (
+            <RowSummary
+              key={`${record.source}-${record.contentName ?? ""}-${record.completedOn ?? ""}-${index}`}
+              title={<Text><bdi>{record.contentName ?? record.source}</bdi></Text>}
+              status={<ConnectorTrainingState record={record} />}
+              meta={<InlineFacts items={[
+                record.contentName ? record.source : null,
+                record.completedOn ? <DateText key="on" value={record.completedOn} /> : null,
+              ]} />}
+            />
+          ))}
+        </Rows>
+      ) : !hasEmail ? (
+        <Text color="secondary">{t("peopleList.trainingRecordsNoEmail")}</Text>
+      ) : data.sharedEmail ? (
+        <Text color="secondary">{t("peopleList.trainingRecordsSharedEmail")}</Text>
+      ) : unfinished.length === 0 ? (
+        <Text color="secondary">{t("peopleList.trainingRecordsNone", { source: data.collections.map((collection) => collection.source).join(", ") })}</Text>
+      ) : null}
+      {unfinished.length > 0 && hasEmail && !data.sharedEmail && (
+        <Text color="secondary">{t("peopleList.trainingRecordsIncomplete", { source: unfinished.join(", ") })}</Text>
+      )}
+    </PeekBlock>
   );
 }
 
