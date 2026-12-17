@@ -13896,7 +13896,15 @@ export interface components {
             systems: components["schemas"]["AccountSource"][];
         };
         AccountSource: {
+            /**
+             * Format: date-time
+             * @description Latest stored run, including an incomplete attempt. Null for live readers.
+             */
+            collectedAt: string | null;
             coverage: components["schemas"]["ConnectorRunCoverage"] | null;
+            expired: boolean;
+            /** Format: date-time */
+            expiresAt: string | null;
             health: components["schemas"]["ConnectorInventoryHealth"];
             provider: components["schemas"]["ConnectorProvider"];
         };

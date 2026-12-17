@@ -133,11 +133,11 @@ fn valid_team(value: &str) -> bool {
 }
 
 impl Config {
-    pub(crate) fn workspace(&self) -> &str {
+    pub fn workspace(&self) -> &str {
         &self.workspace
     }
 
-    pub(crate) fn team_id(&self) -> &str {
+    pub fn team_id(&self) -> &str {
         &self.team_id
     }
 
