@@ -118,8 +118,10 @@ export default function PolicyLibrary({
    * and the address once the editor has closed.
    */
   const heldListSearch = useRef<string | null>(null);
+  /** The editor is open. On Back with unsaved text the address drops the editor's name for a moment while it stays open. */
+  const editorOpenRef = useRef(false);
   const navigateList = useCallback((next: string) => {
-    if (routeCreating) heldListSearch.current = next;
+    if (routeCreating || editorOpenRef.current) heldListSearch.current = next;
     else onNavigateSearch(next, { replace: true, settled: true });
   }, [onNavigateSearch, routeCreating]);
   // The state, owner and review filters live in the URL beside the page, so a reload, Back or a copied link shows the
@@ -170,6 +172,7 @@ export default function PolicyLibrary({
   // The editor is closed and its name has left the address (Back with unsaved text leaves the address first, and the
   // editor then puts it back): the held list address is written now.
   const editorOpen = vm.creating;
+  editorOpenRef.current = editorOpen;
   useEffect(() => {
     if (routeCreating || editorOpen || heldListSearch.current === null) return;
     const held = heldListSearch.current;
