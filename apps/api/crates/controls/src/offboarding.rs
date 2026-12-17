@@ -1677,7 +1677,8 @@ pub async fn run_overdue_sweep(pool: PgPool) {
 }
 
 /// One pass of [`run_overdue_sweep`]: every workspace with a leaver, each in its own transaction.
-pub async fn sweep_overdue(pool: &PgPool) -> Result<(), AppError> {
+/// A workspace that fails is logged and tried again on the next pass; the others go on.
+async fn sweep_overdue(pool: &PgPool) -> Result<(), AppError> {
     let workspaces: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT workspace_id FROM policy_directory_person_departures ORDER BY workspace_id",
     )
@@ -1685,15 +1686,35 @@ pub async fn sweep_overdue(pool: &PgPool) -> Result<(), AppError> {
     .await
     .map_err(errors::database_unavailable)?;
     for workspace in workspaces {
-        let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
-        let rows = departures(&mut tx, &workspace, None, None).await?;
-        let evidence = evidence(&mut tx, &workspace, &rows).await?;
-        let records: Vec<OffboardingRecord> =
-            rows.iter().map(|row| build(&evidence, row)).collect();
-        sync_overdue(&mut tx, &workspace, &records).await?;
-        tx.commit().await.map_err(errors::database_unavailable)?;
+        if let Err(error) = sweep_workspace(pool, &workspace).await {
+            tracing::warn!(
+                workspace,
+                code = ?error.code(),
+                "Overdue offboarding items of a workspace could not be refreshed"
+            );
+        }
     }
     Ok(())
+}
+
+/// Brings one workspace's overdue items in line with its leavers' records. It locks the departures
+/// before it reads them, as a confirmation does, so the two take turns: neither waits for the
+/// other's overdue rows, and the sweep never puts back an item a confirmation just settled.
+pub async fn sweep_workspace(pool: &PgPool, workspace: &str) -> Result<(), AppError> {
+    let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+    sqlx::query(
+        "SELECT 1 FROM policy_directory_person_departures
+         WHERE workspace_id = $1 ORDER BY id FOR NO KEY UPDATE",
+    )
+    .bind(workspace)
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let rows = departures(&mut tx, workspace, None, None).await?;
+    let evidence = evidence(&mut tx, workspace, &rows).await?;
+    let records: Vec<OffboardingRecord> = rows.iter().map(|row| build(&evidence, row)).collect();
+    sync_overdue(&mut tx, workspace, &records).await?;
+    tx.commit().await.map_err(errors::database_unavailable)
 }
 
 /// The record of the leaver a sampled row of an audit population stands for: the person and their

@@ -687,7 +687,7 @@ async fn a_manual_system_needs_a_confirmer_other_than_the_leaver_and_a_reference
     // Overdue again: the leaver is work for program management, and the overdue item is announced
     // once however often the records are swept.
     assert_eq!(overdue_items().await, 1);
-    crate::offboarding::sweep_overdue(&fixture.pool)
+    crate::offboarding::sweep_workspace(&fixture.pool, &fixture.workspace)
         .await
         .unwrap();
     let (status, queue) = fixture.get("/api/my-work", &fixture.priya).await;
