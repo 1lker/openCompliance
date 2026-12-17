@@ -110,6 +110,8 @@ export default function PolicyLibrary({
   const route = useMemo(() => parsePoliciesRoute(search), [search]);
   const routeQuery = route.kind === "list" ? route.q : "";
   const routeTab: PolicyListTab = route.kind === "list" ? route.tab : "all";
+  /** The address keeps the new policy editor open while the list behind it settles a search, a filter or a page. */
+  const routeCreating = route.kind === "list" && route.creating;
   // The state, owner and review filters live in the URL beside the page, so a reload, Back or a copied link shows the
   // same list.
   const facets = route.kind === "list" ? route.facets : NO_POLICY_FACETS;
@@ -128,7 +130,7 @@ export default function PolicyLibrary({
     activeQuery,
     (committed) => {
       setActiveQuery(committed);
-      onNavigateSearch(policyListSearch(committed, routeTab, 1, facets), { replace: true, settled: true });
+      onNavigateSearch(withNewPolicyEditor(policyListSearch(committed, routeTab, 1, facets), routeCreating), { replace: true, settled: true });
     },
     { maxLength: TITLE_MAX },
   );
@@ -141,12 +143,12 @@ export default function PolicyLibrary({
     setPeekId(null);
     const q = searchBox.takeCommittedDraft();
     setActiveQuery(q);
-    onNavigateSearch(policyListSearch(q, routeTab, 1, { ...facets, ...next }), { replace: true, settled: true });
+    onNavigateSearch(withNewPolicyEditor(policyListSearch(q, routeTab, 1, { ...facets, ...next }), routeCreating), { replace: true, settled: true });
   }
   const routePage = route.kind === "list" ? route.page : 1;
   const toPage = useCallback((page: number) => {
-    onNavigateSearch(policyListSearch(activeQuery, routeTab, page, facets), { replace: true, settled: true });
-  }, [activeQuery, facets, onNavigateSearch, routeTab]);
+    onNavigateSearch(withNewPolicyEditor(policyListSearch(activeQuery, routeTab, page, facets), routeCreating), { replace: true, settled: true });
+  }, [activeQuery, facets, onNavigateSearch, routeCreating, routeTab]);
   const paging = useMemo(() => ({ page: routePage, onPageChange: toPage }), [routePage, toPage]);
   const vm = usePolicyLibrary(access, onAccessChange, {
     q: activeQuery,
