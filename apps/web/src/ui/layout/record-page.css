@@ -139,7 +139,8 @@
 }
 @container (width >= 50rem) {
   .oc-record-columns {
-    grid-template-columns: minmax(0, 1fr) 300px;
+    /* 340 px: the value column holds the longest status mark ("Required evidence missing", 182 px) on one line. */
+    grid-template-columns: minmax(0, 1fr) 340px;
     grid-template-areas: "main properties";
     gap: var(--spacing-6);
   }

@@ -699,16 +699,16 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 @media (width >= 40rem) {
-  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not([popover] *)) {
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
     min-inline-size: calc(var(--spacing-12) * 5 + var(--spacing-6));
     max-inline-size: 100%;
   }
 
-  .oc-drawer-content .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not([popover] *)) {
+  .oc-drawer-content .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
     flex: 1 1 auto;
   }
 
-  .oc-split-list-pane .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not([popover] *)) {
+  .oc-split-list-pane .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
     min-inline-size: calc(var(--spacing-12) * 3);
     flex: 1 1 auto;
   }
