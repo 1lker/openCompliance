@@ -22,6 +22,7 @@ import {
   RowSection,
   RowSections,
   RowSummary,
+  type RowColumn,
   SelectAllRow,
   type SelectAllState,
 } from "../ui/layout";
@@ -158,8 +159,10 @@ function inForceText(policy: Policy) {
  * One policy as a list row: the title, its state at the end of the title line, and one muted line with the owner,
  * the revision in force and the next review. The title link is described by the state and that line.
  */
-function PolicyRow({ policy, openThreads, disabled, isCurrent, onSelect, linkRef }: {
+function PolicyRow({ policy, openThreads, hasThreadsColumn, disabled, isCurrent, onSelect, linkRef }: {
   openThreads: number | undefined;
+  /** Whether a policy of the list has an open thread: the place for it exists only then. */
+  hasThreadsColumn: boolean;
   policy: Policy;
   disabled: boolean;
   isCurrent: boolean;
@@ -169,6 +172,18 @@ function PolicyRow({ policy, openThreads, disabled, isCurrent, onSelect, linkRef
   const { t } = useTranslation("policies-risks-checks");
   const statusId = useId();
   const factsId = useId();
+  const columns: RowColumn[] = [
+    { key: "revision", size: "text", content: inForceText(policy) },
+    { key: "owner", size: "person", content: <bdi>{personInSentence(policy.owner ?? policy.ownerMemberId)}</bdi> },
+    {
+      key: "review",
+      size: "date",
+      content: policy.inForceRevision !== null
+        ? <PolicyNextReview policy={policy} prefix={t("policies.nextReview")} size="supporting" />
+        : undefined,
+    },
+    ...(hasThreadsColumn ? [{ key: "threads", size: "short" as const, content: openThreadsFact(openThreads) }] : []),
+  ];
   return (
     <RowSummary
       title={(
@@ -194,6 +209,7 @@ function PolicyRow({ policy, openThreads, disabled, isCurrent, onSelect, linkRef
         />
       )}
       metaId={factsId}
+      columns={columns}
       // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
       date={openThreadsFact(openThreads)}
     />
@@ -239,6 +255,7 @@ export default function PolicyRegister({
       renderCell: (policy) => (
         <PolicyRow
           openThreads={openThreads?.get(policy.id)}
+          hasThreadsColumn={Boolean(openThreads && openThreads.size > 0)}
           policy={policy}
           disabled={!canOpen}
           isCurrent={peekId === policy.id}

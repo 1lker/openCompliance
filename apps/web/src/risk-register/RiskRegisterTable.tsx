@@ -5,7 +5,7 @@ import { Link } from "@astryxdesign/core/Link";
 import { proportional, type TableColumn, type TablePlugin } from "@astryxdesign/core/Table";
 import type { ReactNode, Ref } from "react";
 import { useIsNarrow } from "../ui/breakpoints";
-import { InlineFacts, RegisterTable, RowSummary } from "../ui/layout";
+import { InlineFacts, RegisterTable, RowSummary, type RowColumn } from "../ui/layout";
 import { personName, personStatus, UNKNOWN_MEMBER_LABEL } from "../ui/Person";
 import { isPlainLinkClick } from "../ui/plainLinkClick";
 import { riskPeekHref, riskRecordHref, type RiskFacets, type RiskList } from "./route";
@@ -20,16 +20,21 @@ function ownerFact(risk: Risk): string {
 }
 
 /** The facts that sit under a risk's title: owner, rating and inputs, treatment. */
-function riskMetaFacts(risk: Risk) {
+function riskFacts(risk: Risk) {
   const rating = riskRatingLabel(risk);
   const inputs = riskRatingCompact(risk);
   const treatment = riskTreatmentLabel(risk);
   const activity = risk.treatment ? null : treatmentActivitySummary(risk);
-  return [
-    ownerFact(risk),
-    rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed")),
-    activity ? translate("risks.activityWithoutStrategy", { treatment }) : (treatment ?? translate("risks.noTreatment")),
-  ];
+  return {
+    owner: ownerFact(risk),
+    rating: rating ? translate("risks.riskWithInputs", { rating, inputs }) : (inputs ?? translate("risks.notAssessed")),
+    treatment: activity ? translate("risks.activityWithoutStrategy", { treatment }) : (treatment ?? translate("risks.noTreatment")),
+  };
+}
+
+function riskMetaFacts(risk: Risk) {
+  const facts = riskFacts(risk);
+  return [facts.owner, facts.rating, facts.treatment];
 }
 
 /**
@@ -98,6 +103,19 @@ export default function RiskRegisterTable({
     </Link>
   ));
 
+  const rowColumns = (risk: Risk): RowColumn[] => {
+    const facts = riskFacts(risk);
+    return [
+      { key: "rating", size: "text", content: facts.rating },
+      { key: "treatment", size: "text", content: facts.treatment },
+      { key: "owner", size: "person", content: facts.owner },
+      // A place for open threads only while a row of the list has one, so no register carries an empty column.
+      ...(openThreads && openThreads.size > 0
+        ? [{ key: "threads", size: "text" as const, content: openThreadsFact(openThreads.get(risk.id)) }]
+        : []),
+    ];
+  };
+
   const columns: TableColumn<Risk>[] = [{
     key: "title",
     header: t("risks.risk"),
@@ -107,6 +125,7 @@ export default function RiskRegisterTable({
         title={titleLink(risk)}
         status={<RiskStatusCell risk={risk} isOneLine />}
         meta={<InlineFacts items={riskMetaFacts(risk)} />}
+        columns={rowColumns(risk)}
         // The end slot, not the meta line: a phone cuts that line's end, and an open thread waits on someone.
         date={openThreadsFact(openThreads?.get(risk.id))}
       />

@@ -323,6 +323,12 @@ export default function ChangeRegisterView({
           />
         )}
         date={changeScheduleFact(record)}
+        columns={[
+          { key: "number", size: "short", content: t("changes.number", { id: record.id }) },
+          { key: "type", size: "short", content: t(CHANGE_TYPE_LABEL_KEYS[record.changeType]) },
+          { key: "requester", size: "person", content: record.requester ? personName(record.requester) : t("changes.unknownMember") },
+          { key: "schedule", size: "time", content: changeScheduleFact(record) },
+        ]}
       />
     ),
   }];

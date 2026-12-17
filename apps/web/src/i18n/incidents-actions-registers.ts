@@ -1,4 +1,4 @@
-import { formatCount as englishCount, formatDate as englishDate, formatTime, isCalendarDate, parseInstant } from "../ui/format";
+import { formatCount as englishCount, formatDate as englishDate, formatTime, isCalendarDate, parseInstant, displayTimeZone } from "../ui/format";
 import { formatDate as localizedDate, formatNumber, i18n } from "./index";
 
 // Resolve non-component labels at the point of use so language changes also reach formatters.
@@ -9,7 +9,7 @@ export function formatDate(value: string) {
   const date = parseInstant(value);
   if (!date) return i18n.t("date.unavailable");
   return i18n.language === "en" ? englishDate(value)
-    : localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+    : localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: displayTimeZone(value) });
 }
 
 export function formatDateTime(value: string) {

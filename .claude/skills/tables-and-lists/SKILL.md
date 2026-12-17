@@ -18,6 +18,11 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 ## Rows
 
+- A register sits in the 1200 column. Below a 1040 px box a row is two lines (`RowSummary meta` / `date`). From there
+  it is one line with each fact in its own aligned place: pass the same facts as `RowSummary columns`
+  (`{ key, size, content }`, sizes `short`, `person`, `reference`, `text`, `date`, `time`; `statusSize="long"` where the
+  longest chip is a phrase). No header row, so word each fact to read alone (`Review 17 Jan 2027`); add a place only
+  while a row of the list can fill it; never pass a width.
 - No line between rows (product owner, 17 Dec 2026): two-line rows are told apart by space and the hover fill. Only a
   table with column headers keeps a faint rule (`--oc-row-rule-faint`), and its header the full one. Never add a
   hairline between rows, and never draw a row as a card; no bar. Hover `--color-overlay-hover`; checked or current `--color-overlay-pressed`.

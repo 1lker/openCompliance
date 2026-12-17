@@ -1,4 +1,4 @@
-import { formatDate, formatDateTime, formatTime, isCalendarDate, parseInstant } from "../ui/format";
+import { formatDate, formatDateTime, formatTime, isCalendarDate, parseInstant, displayTimeZone } from "../ui/format";
 import { formatDate as localizedDate, formatNumber, i18n } from "./index";
 
 /** Look up the current language when formatters and event handlers run. */
@@ -14,7 +14,7 @@ export function dateLabel(value: string, withTime = false): string {
   const date = parseInstant(value);
   if (!date) return i18n.t("date.unavailable");
   if (i18n.language === "en") return withTime ? formatDateTime(value) : formatDate(value);
-  const day = localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const day = localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: displayTimeZone(value) });
   return withTime && !isCalendarDate(value)
     ? translate("common.dateTime", { day, time: formatTime(value) })
     : day;

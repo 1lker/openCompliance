@@ -33,7 +33,7 @@ import { apiErrorCode, isAuthError } from "../shared/apiError";
 import { REGISTER_PAGE_SIZE } from "../shared/limits";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { formatCount, formatDateTime, formatTime, parseInstant } from "../ui/format";
+import { formatCount, formatDateTime, formatTime, parseInstant, displayTimeZone } from "../ui/format";
 import { formatDate, i18n } from "../i18n";
 import { Identifier } from "../ui/Identifier";
 import { truncateMiddle } from "../ui/truncate";
@@ -62,7 +62,7 @@ type ExportAction = "export" | "bundle" | "record";
 function redactionTime(value: string) {
   const date = parseInstant(value);
   if (!date || i18n.language === "en") return formatDateTime(value);
-  const day = formatDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const day = formatDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: displayTimeZone(value) });
   return evidenceText("evidence.redactionTime", { day, time: formatTime(value) });
 }
 

@@ -27,6 +27,7 @@ import {
 } from "../wholeUnits";
 import { usePageHostContext } from "./PageHostContext";
 import { activateRowTarget, isSyntheticRowDelegation } from "./rowClick";
+import { RowColumnsProvider } from "./Rows";
 import "../ui.css";
 
 export const SELECTION_COLUMN_KEY = "__xds_selection";
@@ -167,6 +168,13 @@ function alignNarrowColumnKeys<T extends Record<string, unknown>>(
 
   return changed ? aligned : narrowColumns;
 }
+
+/**
+ * From this box width a row's facts stand in columns (`RowSummary columns`): the four fact places, the status and the
+ * "⋯" take about 780 px, and the title keeps 260 px or more. A 1440 px window with the sidebar open gives 1128 px,
+ * a 1366 px one 1054 px.
+ */
+const ROW_COLUMNS_MIN_PX = 1040;
 
 /** Content width of the box the register sits in: its parent, which the table container stretches to fill. */
 function boxWidth(container: HTMLElement): number {
@@ -502,6 +510,24 @@ export function RegisterTable<T extends Record<string, unknown>>({
   const seenSavedIdRef = useRef<string | number | null>(null);
   const onRecentlySavedEndRef = useRef(onRecentlySavedEnd);
   onRecentlySavedEndRef.current = onRecentlySavedEnd;
+
+  // Whether the box is wide enough for the rows' facts to stand in columns. Measured before the first paint and on
+  // every resize of the box; the first guess, from the window, is right for a page with the sidebar open.
+  const [rowColumns, setRowColumns] = useState(() => typeof window !== "undefined" && window.innerWidth >= ROW_COLUMNS_MIN_PX + 320);
+  const hasPagination = Boolean(pagination);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    if (!container) return undefined;
+    const measure = () => {
+      const width = boxWidth(container);
+      if (width > 0) setRowColumns(width >= ROW_COLUMNS_MIN_PX);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(container.parentElement ?? container);
+    return () => observer.disconnect();
+  }, [hasPagination]);
 
   const narrow = forcedNarrow || (canStack && stackedAt !== null);
   const keepsWholeWords = canStack && !narrow && textOverflow !== "truncate";
@@ -847,6 +873,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
         data-oc-empty={data.length === 0 && emptyState ? "true" : undefined}
       >
         <WideRegisterProvider value={keepsWholeWords}>
+          <RowColumnsProvider value={rowColumns && !forcedNarrow}>
           <Table<T>
             ref={tableRef}
             tabIndex={tableRef ? -1 : undefined}
@@ -867,6 +894,7 @@ export function RegisterTable<T extends Record<string, unknown>>({
             rowCount={rowCount}
             emptyState={emptyState}
           />
+          </RowColumnsProvider>
         </WideRegisterProvider>
       </div>
     </SizeProvider>

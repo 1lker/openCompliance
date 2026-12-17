@@ -977,6 +977,80 @@ ol.oc-rows {
   }
 }
 
+/*
+ * Columns on a wide register (`RowSummary columns`, set by `RegisterTable` from the width of its box): the row is one
+ * line, and each fact has a place of a fixed width between the title and the status, so the same fact stands at one x
+ * down the list and across the tables of a grouped list. The status keeps a place wide enough for the longest chip
+ * and ends where it always did. A fact longer than its place is cut with an ellipsis; the title wraps.
+ */
+.oc-list-row-head[data-oc-row-columns] {
+  gap: var(--spacing-4);
+  --text-supporting-size: var(--oc-text-meta-size);
+  --text-supporting-leading: var(--oc-text-meta-leading);
+}
+
+/* The facts' own box takes no part in the line: each fact is an item of the title line (the box only names them for `aria-describedby`). */
+.oc-list-row-columns {
+  display: contents;
+}
+
+/*
+ * The title keeps 15rem before any fact gives way; past that every fact place narrows by its share, the same in every
+ * row (no place sizes to its own text), so the places still line up.
+ */
+.oc-list-row-head[data-oc-row-columns] > .oc-list-row-title {
+  flex: 1 0 15rem;
+}
+
+.oc-list-row-column {
+  flex: 0 1 var(--oc-row-column-size);
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.oc-list-row-column > * {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.oc-list-row-column[data-size="short"] {
+  --oc-row-column-size: 6.5rem;
+}
+
+.oc-list-row-column[data-size="person"] {
+  --oc-row-column-size: 7.5rem;
+}
+
+.oc-list-row-column[data-size="reference"],
+.oc-list-row-column[data-size="text"] {
+  --oc-row-column-size: 9rem;
+}
+
+/* Wide enough for the longest dated fact, `Review overdue, 10 Dec 2026`. */
+.oc-list-row-column[data-size="date"] {
+  --oc-row-column-size: 12rem;
+}
+
+/* A dated fact with its time and zone: `Planned 19 Dec 2026, 13:00 GMT+3`. */
+.oc-list-row-column[data-size="time"] {
+  --oc-row-column-size: 15.5rem;
+}
+
+/* The status keeps one width down the list, so the facts before it line up: two words by default. */
+.oc-list-row-head[data-oc-row-columns] > .oc-list-row-status {
+  inline-size: 9rem;
+  justify-content: flex-end;
+}
+
+/* The longest chip a register shows, `Required evidence missing`, on one line. */
+.oc-list-row-head[data-oc-row-columns][data-oc-status-size="long"] > .oc-list-row-status {
+  inline-size: 13.5rem;
+}
+
 .oc-list-row-lead,
 .oc-list-row-trigger {
   display: inline;
