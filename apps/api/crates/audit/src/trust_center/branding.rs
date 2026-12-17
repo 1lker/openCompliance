@@ -113,6 +113,45 @@ pub(crate) fn logo_path(slug: &str, updated_at: chrono::DateTime<chrono::Utc>) -
     )
 }
 
+/// A section of the public page an operator can leave out without deleting what it holds.
+/// Documents, updates, frameworks and subprocessors are not here: each has its own control.
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PublicSection {
+    Commitments,
+    Faqs,
+    Links,
+}
+
+impl PublicSection {
+    const ALL: [Self; 3] = [Self::Commitments, Self::Faqs, Self::Links];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Commitments => "commitments",
+            Self::Faqs => "faqs",
+            Self::Links => "links",
+        }
+    }
+}
+
+/// The names to store for the hidden sections: each once, in a fixed order.
+pub(crate) fn section_names(sections: &[PublicSection]) -> Vec<String> {
+    PublicSection::ALL
+        .into_iter()
+        .filter(|section| sections.contains(section))
+        .map(|section| section.name().to_owned())
+        .collect()
+}
+
+/// The hidden sections a stored row names. A name this version does not know hides nothing.
+pub(crate) fn stored_sections(names: &[String]) -> Vec<PublicSection> {
+    PublicSection::ALL
+        .into_iter()
+        .filter(|section| names.iter().any(|name| name == section.name()))
+        .collect()
+}
+
 /// One security commitment the organisation states about itself, such as "Data is encrypted at
 /// rest". The organisation writes it; no check derives or confirms it.
 #[derive(Clone, Debug, Deserialize, Eq, FromRow, PartialEq, Serialize, ToSchema)]
