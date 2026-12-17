@@ -602,7 +602,6 @@ async fn mutation(
     workspace: &str,
     member_id: &str,
 ) -> Result<(Transaction<'static, Postgres>, Member), AppError> {
-    state.access.require_origin(headers)?;
     let member = access::current_member(state, headers).await?;
     if member.workspace_id != workspace {
         return Err(errors::not_found());

@@ -95014,6 +95014,10 @@
             "type": "boolean",
             "description": "Whether an AI assistant token may also change the workspace through the MCP server, as its\nmember allowed when it was made; false for every other token."
           },
+          "allowsExtendedRecords": {
+            "type": "boolean",
+            "description": "Present and true only for an assistant connection granted access to additional registers."
+          },
           "allowsRecordChanges": {
             "type": "boolean",
             "description": "Present and true when the member explicitly allowed MCP record changes."
@@ -99130,6 +99134,10 @@
           "allowChanges": {
             "type": "boolean",
             "description": "With `allow`, the member also allows the client to change the workspace, as it asked\n(`requestsChanges`). False unless set: the connection only reads. Refused as an invalid\nrequest unless `requestsChanges` is true."
+          },
+          "allowExtendedRecords": {
+            "type": "boolean",
+            "description": "Include the additional registers. Requires allowRecordChanges and fresh consent."
           },
           "allowRecordChanges": {
             "type": "boolean",
@@ -110038,6 +110046,10 @@
           "allowChanges": {
             "type": "boolean",
             "description": "Whether the assistant may also call the MCP server's tools that change the workspace, as\nthe member and only where the member's role may. False unless set: the token only reads.\nRefused as an invalid request when the member's role may make no change through them (a\nreviewer's or a tester's)."
+          },
+          "allowExtendedRecords": {
+            "type": "boolean",
+            "description": "Include the additional registers. Requires allowRecordChanges and fresh consent."
           },
           "allowRecordChanges": {
             "type": "boolean",
@@ -165689,6 +165701,15 @@
           }
         }
       },
+      "PublicSection": {
+        "type": "string",
+        "description": "A section of the public page an operator can leave out without deleting what it holds.\nDocuments, updates, frameworks and subprocessors are not here: each has its own control.",
+        "enum": [
+          "commitments",
+          "faqs",
+          "links"
+        ]
+      },
       "PublicSubprocessor": {
         "type": "object",
         "description": "Read-only public subprocessor entry taken live from the vendor register (IAN-311).\nOnly the fields IAN-311 names appear here; internal vendor fields are never selected or sent.",
@@ -190709,6 +190730,7 @@
           "links",
           "autoApproveDomains",
           "ndaExempt",
+          "hiddenSections",
           "brandAccent",
           "faviconUrl",
           "faqs",
@@ -190783,6 +190805,13 @@
           "frameworksEnabled": {
             "type": "boolean",
             "description": "Whether the public page lists the workspace's active frameworks."
+          },
+          "hiddenSections": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PublicSection"
+            },
+            "description": "Sections with content that the public page leaves out for now. Their content is kept."
           },
           "indexingEnabled": {
             "type": "boolean"
@@ -192453,6 +192482,16 @@
               "null"
             ],
             "description": "Whether the public page lists active frameworks; omitted preserves the current choice."
+          },
+          "hiddenSections": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/PublicSection"
+            },
+            "description": "The full list of sections the public page leaves out; omitted preserves it."
           },
           "indexingEnabled": {
             "type": [

@@ -19,17 +19,19 @@ flate2.workspace = true
 quick-xml.workspace = true
 yaml-rust2.workspace = true
 zip.workspace = true
+lopdf.workspace = true
 pdf-writer.workspace = true
 subsetter.workspace = true
 ttf-parser.workspace = true
 pulldown-cmark.workspace = true
 reqwest.workspace = true
+rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 similar.workspace = true
 sqlx.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["io-util", "process"] }
 tracing.workspace = true
 url.workspace = true
 utoipa.workspace = true
@@ -77,6 +79,7 @@ open-compliance-bitbucket.workspace = true
 open-compliance-gitlab.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 open-compliance-core = { workspace = true, features = ["test-support"] }
 open-compliance-entra = { workspace = true, features = ["test-support"] }
 open-compliance-migrations.workspace = true

@@ -280,6 +280,9 @@ pub struct CreateAiAssistantToken {
     /// Also allow record creation, edits and status changes. Requires allowChanges and fresh consent.
     #[serde(default)]
     allow_record_changes: bool,
+    /// Include the additional registers. Requires allowRecordChanges and fresh consent.
+    #[serde(default)]
+    allow_extended_records: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -320,7 +323,8 @@ pub async fn create_token(
     }
     let name =
         validation::single_line_text(&input.name, limits::TITLE_MAX).ok_or_else(errors::invalid)?;
-    if (input.allow_record_changes && !input.allow_changes)
+    if (input.allow_extended_records && !input.allow_record_changes)
+        || (input.allow_record_changes && !input.allow_changes)
         || (input.allow_changes && !write_tools::may_change(&actor))
     {
         return Err(errors::invalid());
@@ -343,7 +347,7 @@ pub async fn create_token(
     let scopes = token_scopes(input.allow_changes);
     let earlier = sqlx::query_as::<_, (i64, bool, bool)>(
         "SELECT t.id,
-                t.name = $4 AND t.scopes = $5::text[] AND t.allows_record_changes = $7
+                t.name = $4 AND t.scopes = $5::text[] AND t.allows_record_changes = $7 AND t.allows_extended_records = $8
                     AND t.expires_at = ($6::date)::timestamp AT TIME ZONE 'UTC',
                 t.last_used_at IS NULL AND t.revoked_at IS NULL
          FROM api_tokens t
@@ -357,6 +361,7 @@ pub async fn create_token(
     .bind(&scopes[..])
     .bind(input.expires_on)
     .bind(input.allow_record_changes)
+    .bind(input.allow_extended_records)
     .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
@@ -396,9 +401,9 @@ pub async fn create_token(
             let minted = api_tokens::mint()?;
             let id = sqlx::query_scalar::<_, i64>(
                 "INSERT INTO api_tokens (workspace_id, public_id, secret_digest, name, scopes,
-                                         created_by_member_id, expires_at, request_id, created_at, allows_record_changes)
+                                         created_by_member_id, expires_at, request_id, created_at, allows_record_changes, allows_extended_records)
                  VALUES ($1, $2, $3, $4, $5::text[], $6, ($7::date)::timestamp AT TIME ZONE 'UTC', $8,
-                         $9, $10)
+                         $9, $10, $11)
                  RETURNING id",
             )
             .bind(&actor.workspace_id)
@@ -411,6 +416,7 @@ pub async fn create_token(
             .bind(&input.request_id)
             .bind(at)
             .bind(input.allow_record_changes)
+            .bind(input.allow_extended_records)
             .fetch_one(&mut *tx)
             .await
             .map_err(errors::database_input)?;
