@@ -549,6 +549,26 @@
     "removeAction": "Taahhüdü kaldır",
     "added": "Taahhüt eklendi",
     "saved": "Taahhüt kaydedildi",
-    "removed": "Taahhüt kaldırıldı"
+    "removed": "Taahhüt kaldırıldı",
+    "group": "Grup",
+    "groupHint": "Aynı grubu taşıyan yan yana kartlar herkese açık sayfada tek başlık altında durur; örneğin “Erişim kontrolü”.",
+    "label": "Etiket",
+    "labelHint": "Başlığın üstünde bir iki kelime; örneğin “Şifreleme”.",
+    "icon": "İkon",
+    "oneLine": "Tek satırda tutun.",
+    "icons": {
+      "shield": "Kalkan",
+      "lock": "Kilit",
+      "key": "Anahtar",
+      "eye": "Göz",
+      "server": "Sunucu",
+      "database": "Veritabanı",
+      "cloud": "Bulut",
+      "code": "Kod",
+      "bug": "Böcek",
+      "people": "Kişiler",
+      "document": "Belge",
+      "monitoring": "İzleme"
+    }
   }
 }

@@ -107132,6 +107132,24 @@
         },
         "additionalProperties": false
       },
+      "CommitmentIcon": {
+        "type": "string",
+        "description": "The picture on a commitment's card. None of them is a check mark: a card states what the\norganisation says and confirms nothing.",
+        "enum": [
+          "shield",
+          "lock",
+          "key",
+          "eye",
+          "server",
+          "database",
+          "cloud",
+          "code",
+          "bug",
+          "people",
+          "document",
+          "monitoring"
+        ]
+      },
       "CompanyConfirmation": {
         "type": "object",
         "required": [
@@ -191396,6 +191414,24 @@
           "description": {
             "type": "string",
             "description": "Up to 600 characters; line breaks are kept."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The heading this commitment sits under on the public page, up to 80 characters, one\nline. Neighbouring commitments that name the same group share one heading; null or\nblank puts the commitment under no heading."
+          },
+          "icon": {
+            "$ref": "#/components/schemas/CommitmentIcon",
+            "description": "The picture on the card. It illustrates the subject and states nothing about it."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A small label over the title, such as \"Encryption\", up to 40 characters, one line."
           },
           "title": {
             "type": "string",

@@ -18136,6 +18136,12 @@ export interface components {
             requestId: string;
             sourceName: string;
         };
+        /**
+         * @description The picture on a commitment's card. None of them is a check mark: a card states what the
+         *     organisation says and confirms nothing.
+         * @enum {string}
+         */
+        CommitmentIcon: "shield" | "lock" | "key" | "eye" | "server" | "database" | "cloud" | "code" | "bug" | "people" | "document" | "monitoring";
         CompanyConfirmation: {
             token: string;
         };
@@ -41996,6 +42002,16 @@ export interface components {
         TrustCenterCommitment: {
             /** @description Up to 600 characters; line breaks are kept. */
             description: string;
+            /**
+             * @description The heading this commitment sits under on the public page, up to 80 characters, one
+             *     line. Neighbouring commitments that name the same group share one heading; null or
+             *     blank puts the commitment under no heading.
+             */
+            group?: string | null;
+            /** @description The picture on the card. It illustrates the subject and states nothing about it. */
+            icon?: components["schemas"]["CommitmentIcon"];
+            /** @description A small label over the title, such as "Encryption", up to 40 characters, one line. */
+            label?: string | null;
             /** @description Up to 120 characters, one line. */
             title: string;
         };

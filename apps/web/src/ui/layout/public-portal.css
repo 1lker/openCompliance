@@ -325,6 +325,27 @@
   margin-block-end: var(--spacing-1);
 }
 
+.oc-portal-card-title {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-0-5);
+  min-inline-size: 0;
+}
+
+.oc-portal-card-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+}
+
+.oc-portal-card-group + .oc-portal-card-group {
+  margin-block-start: var(--spacing-6);
+}
+
+.oc-portal-card-group-title {
+  margin: 0;
+}
+
 @media (width < 40rem) {
   /* On a phone the icon sits beside the title, so six cards do not take six screens. */
   .oc-portal-card {
