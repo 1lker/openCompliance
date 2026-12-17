@@ -170,6 +170,7 @@ pub async fn sign_in(
         return Err(unauthorized());
     };
 
+    crate::platform::require_active(&mut transaction, &workspace_id).await?;
     let matched_target = MemberTarget {
         workspace_id,
         member_id,

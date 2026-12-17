@@ -352,6 +352,7 @@ pub enum Requirement {
     /// An API token of a private workspace that holds this scope. No session is read: a session
     /// cookie does not reach a token route, and a token does not reach any other route.
     Token(Scope),
+    Platform(&'static str),
 }
 
 impl Requirement {
@@ -359,7 +360,7 @@ impl Requirement {
     /// token route.
     pub fn admits(self) -> Option<Admits> {
         match self {
-            Self::Public(_) | Self::Token(_) => None,
+            Self::Public(_) | Self::Token(_) | Self::Platform(_) => None,
             Self::Members(admits)
             | Self::MembersOrPublicDemo(admits)
             | Self::MembersRecordingRefusals(admits) => Some(admits),
@@ -368,6 +369,9 @@ impl Requirement {
 
     /// What the contract publishes as the route's required capability.
     pub fn capability_label(self) -> String {
+        if let Self::Platform(_) = self {
+            return "platform_key".to_owned();
+        }
         if let Self::Token(scope) = self {
             return format!("api_token:{}", scope.as_str());
         }
@@ -494,6 +498,9 @@ async fn enforce(
 ) -> Response {
     if refused_as_read_only(&request) {
         return refused_response(example_read_only_error());
+    }
+    if let Requirement::Platform(operation) = requirement {
+        return crate::platform::enforce(operation, request, next).await;
     }
     if let Requirement::Token(scope) = requirement {
         return enforce_token(scope, request, next).await;
@@ -1340,6 +1347,7 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
         path::Operation,
         security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme},
     };
+    let mut platform_routes = false;
     let mut token_routes = false;
     let refusal = |description: &str| {
         RefOr::T(
@@ -1441,6 +1449,28 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
                 add(operation, StatusCode::CONFLICT, description);
             }
         }
+        if let Requirement::Platform(_) = route.requirement {
+            add(
+                operation,
+                StatusCode::UNAUTHORIZED,
+                "A platform key is required",
+            );
+            add(
+                operation,
+                StatusCode::TOO_MANY_REQUESTS,
+                "Platform request limit reached",
+            );
+            add(
+                operation,
+                StatusCode::NOT_FOUND,
+                "Unavailable in this deployment or unknown target",
+            );
+            operation.security = Some(vec![SecurityRequirement::new(
+                "platformKey",
+                Vec::<String>::new(),
+            )]);
+            platform_routes = true;
+        }
         if let Requirement::Token(_) = route.requirement {
             add(
                 operation,
@@ -1463,6 +1493,20 @@ pub fn document(contract: &mut utoipa::openapi::OpenApi, declared: &[Declared]) 
             )]);
             token_routes = true;
         }
+    }
+    if platform_routes {
+        contract
+            .components
+            .get_or_insert_with(Default::default)
+            .add_security_scheme(
+                "platformKey",
+                SecurityScheme::Http(
+                    HttpBuilder::new()
+                        .scheme(HttpAuthScheme::Bearer)
+                        .description(Some("Mounted deployment key for shared hosting only"))
+                        .build(),
+                ),
+            );
     }
     if token_routes {
         contract

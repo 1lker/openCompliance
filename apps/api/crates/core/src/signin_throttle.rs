@@ -431,6 +431,7 @@ where
 #[derive(Default)]
 struct State {
     sources: BucketTable<IpAddr>,
+    platform: BucketTable<IpAddr>,
     saml_starts: BucketTable<IpAddr>,
     saml_callbacks: BucketTable<IpAddr>,
     members: BucketTable<MemberTarget>,
@@ -487,6 +488,19 @@ impl SignInThrottle {
     /// untrusted callers cannot spoof their source address.
     pub fn source_ip(&self, peer: PeerAddr, headers: &HeaderMap) -> IpAddr {
         resolve_source_ip(peer.0, headers, &self.settings.trusted_proxies)
+    }
+
+    pub(crate) fn admit_platform(&self, source: IpAddr) -> Result<(), crate::AppError> {
+        let now = (self.clock)();
+        let window = Duration::from_secs(60);
+        let mut state = self.state.lock().unwrap_or_else(|p| p.into_inner());
+        let bucket = state.platform.bump(canonical_ip(source), window, now);
+        if bucket.failures > 60 {
+            return Err(crate::access::ended::rate_limited_error(
+                bucket.remaining_seconds(window, now).unwrap_or(1),
+            ));
+        }
+        Ok(())
     }
 
     pub fn admit_saml(

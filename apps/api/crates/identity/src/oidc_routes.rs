@@ -477,6 +477,9 @@ pub async fn callback(
     {
         return Err(failed());
     }
+    open_compliance_core::platform::require_active(&mut tx, &attempt.workspace_id)
+        .await
+        .map_err(|_| failed())?;
     let mut member = oidc_store::member(
         &mut tx,
         &attempt.workspace_id,
