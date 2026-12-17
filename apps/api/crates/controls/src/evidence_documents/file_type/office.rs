@@ -185,7 +185,8 @@ fn check_type(e: &BytesStart<'_>, main_part: &str, main_type: &str, found: &mut 
         return false;
     };
     let lower = content_type.to_ascii_lowercase();
-    if lower.contains("macroenabled") || lower.contains("vbaproject") {
+    // Excel 4.0 macro sheets and VBA parts need not use a macro-enabled main type.
+    if lower.contains("macro") || lower.contains("vba") {
         return false;
     }
     if name.as_ref() == "Override" {

@@ -307,6 +307,17 @@ mod tests {
                     false
                 )
             ));
+            let macro_sheet = types.replace("</Types>", "<Override PartName=\"/xl/macrosheets/sheet1.xml\" ContentType=\"application/vnd.ms-excel.macrosheet+xml\"/></Types>");
+            assert!(!content_matches(
+                media,
+                &package(
+                    &[
+                        ("[Content_Types].xml", macro_sheet.as_bytes()),
+                        (main, b"<root/>")
+                    ],
+                    false
+                )
+            ));
             let duplicate = package(
                 &[
                     ("[Content_Types].xml", types.as_bytes()),
