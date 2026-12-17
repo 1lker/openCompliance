@@ -82,7 +82,8 @@ pub async fn set_mine(
     {
         return Err(errors::conflict(ErrorCode::NameManagedByDirectory));
     }
-    let previous: Option<String> = sqlx::query_scalar(
+    // No profile row and a profile with no name both mean there was no name before.
+    let previous = sqlx::query_scalar::<_, Option<String>>(
         "SELECT display_name FROM workspace_member_profiles
           WHERE workspace_id = $1 AND member_id = $2 FOR UPDATE",
     )
@@ -90,7 +91,8 @@ pub async fn set_mine(
     .bind(&member.member_id)
     .fetch_optional(&mut *tx)
     .await
-    .map_err(errors::database_unavailable)?;
+    .map_err(errors::database_unavailable)?
+    .flatten();
     // The session's own member only: the request names nobody, so it cannot name someone else.
     let changed = sqlx::query(
         "INSERT INTO workspace_member_profiles

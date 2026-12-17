@@ -2217,6 +2217,18 @@ pub async fn delete_record_to_tombstone(
                 .await
                 .map_err(database_unavailable)?;
 
+                // Their name-change events keep the names they had: the event stays, the names go.
+                sqlx::query(
+                    "UPDATE access_events SET member_name_change = NULL
+                     WHERE workspace_id = $1 AND member_id = $2
+                       AND member_name_change IS NOT NULL",
+                )
+                .bind(params.workspace_id)
+                .bind(member_id)
+                .execute(&mut *tx)
+                .await
+                .map_err(database_unavailable)?;
+
                 let member_requests: Vec<MemberRequestRow> = sqlx::query_as(
                     "SELECT actor_member_id, request_id, request
                      FROM workspace_member_requests
