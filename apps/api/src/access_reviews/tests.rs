@@ -1130,6 +1130,97 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
             assert_eq!(body["failedSources"], json!([provider]));
         }
     }
+
+    // Exercise the provider-specific receipt shapes with no external credentials.
+    use open_compliance_connectors::{
+        connector_contract::Provider, connector_inventory::accounts::Reader,
+    };
+    let mut db = fixture.pool.acquire().await.unwrap();
+    for insert in [
+        "INSERT INTO heroku_connections(workspace_id,target_id,target_name,sealed_token,connected_by_member_id)
+         VALUES ($1,'test','Team',''::bytea,'priya')",
+        "INSERT INTO mongodb_atlas_connections(workspace_id,target_id,target_name,client_id,sealed_client_secret,connected_by_member_id)
+         VALUES ($1,'test','Team','test',''::bytea,'priya')",
+    ] {
+        sqlx::query(insert).bind(&fixture.workspace).execute(&mut *db).await.unwrap();
+    }
+    for (provider, inputs, expected_roles) in [
+        (
+            Provider::Heroku,
+            json!({
+                "enterpriseAccounts":[{"id":"org","name":"Example"}],
+                "enterpriseMembers":{"org":[{"id":"a","email":"alex@example.com","permissions":["view","manage"]}]},
+                "teams":[{"id":"t","name":"Team"}],
+                "teamMembers":{"t":[{"id":"b","email":"sam@example.com","memberRole":null}]}
+            }),
+            vec![vec!["Example: view", "Example: manage"], vec![]],
+        ),
+        (
+            Provider::Supabase,
+            json!({"members":[{"id":"a","roles":[{"name":"Owner"},{"name":"Admin","projects":[{"name":"Web"}]}]}]}),
+            vec![vec!["Owner", "Web: Admin"]],
+        ),
+        (
+            Provider::Cloudflare,
+            json!({"members":[{"id":"a","status":"accepted","roles":[{"name":"Admin"}]},{"id":"b","status":"pending"}]}),
+            vec![vec!["Admin"]],
+        ),
+        (
+            Provider::MongodbAtlas,
+            json!({"orgUsers":[{"id":"a","orgMembershipStatus":"ACTIVE","orgRoles":["ORG_OWNER"]},{"id":"b","orgMembershipStatus":"PENDING"}]}),
+            vec![vec!["ORG_OWNER"]],
+        ),
+        (
+            Provider::Knowbe4,
+            json!({"users":[{"id":1,"status":"active"},{"id":2,"status":"archived"},{"id":3,"status":"active","archivedAt":"2026-01-01T00:00:00Z"}]}),
+            vec![vec![]],
+        ),
+    ] {
+        let insert = match provider {
+            Provider::Knowbe4 => "INSERT INTO knowbe4_runs(workspace_id,base_url,trigger,started_at,finished_at,outcome,complete,check_id,receipt)
+                VALUES ($1,'test','scheduled',now(),now(),'passed',true,'check',$2)".to_owned(),
+            _ => {
+                let key = if matches!(provider, Provider::Heroku | Provider::MongodbAtlas) {"target_id"} else {"target"};
+                format!("INSERT INTO {}_runs(workspace_id,{key},trigger,started_at,finished_at,complete,checks,receipt)
+                    VALUES ($1,'test','scheduled',now(),now(),true,'[]',$2)",provider.as_str())
+            }
+        };
+        sqlx::query(sqlx::AssertSqlSafe(insert))
+            .bind(&fixture.workspace)
+            .bind(json!({"inputs":inputs}))
+            .execute(&mut *db)
+            .await
+            .unwrap();
+        let reader = Reader::open(
+            &mut db,
+            &fixture.workspace,
+            provider,
+            Some(vec!["test".into()]),
+            false,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let receipt = reader
+            .receipt(&mut db, &fixture.workspace)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(reader.source.collected_at, Some(receipt.fetched_at));
+        assert_eq!(
+            reader.source.expires_at,
+            Some(receipt.fetched_at + chrono::Duration::days(7))
+        );
+        assert_eq!(
+            receipt
+                .rows
+                .into_iter()
+                .map(|r| r.roles)
+                .collect::<Vec<_>>(),
+            expected_roles,
+            "{provider:?}"
+        );
+    }
 }
 
 async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
