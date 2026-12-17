@@ -5,6 +5,7 @@ import { firstAllowedAuditsHref } from "../audits/AuditsShell";
 import { isFocusedExceptionRoute } from "../evidence/exceptionRoute";
 import { openCheckSearch } from "../evidence/route";
 import { isEvidenceDocumentsRoute } from "../evidence-documents/route";
+import { samePolicyEditorPlace } from "../policies/policyRoute";
 import { isEvidenceExceptionsRoute } from "../check-exceptions/readinessRoute";
 import { isEvidenceRequestsRoute } from "../evidence-register/route";
 import { firstAllowedPrivacyHref } from "../privacy/PrivacyShell";
@@ -148,6 +149,7 @@ function isSameScopeGatedTransition({
     sameListPeekTransition
     || sameOpenEngagement(currentSearch, nextSearch)
     || sameFrameworkPack(currentSearch, nextSearch)
+    || samePolicyEditorPlace(currentSearch, nextSearch)
   );
 }
 

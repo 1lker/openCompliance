@@ -100,6 +100,7 @@ export default function PolicyRecord({
   initialTab = "revision",
   initialStatus,
   onRouteChange,
+  onEdit,
   onAccessChange,
   notice,
 }: {
@@ -110,6 +111,8 @@ export default function PolicyRecord({
   initialTab?: PolicyRecordTab;
   initialStatus?: PolicyRecipientState;
   onRouteChange?: (next: { tab: PolicyRecordTab; status?: PolicyRecipientState }) => void;
+  /** Opens the editor at its own address; without it the editor opens in place. */
+  onEdit?: (editor: "draft" | "revision") => void;
   onAccessChange?: (error?: ApiError) => void;
   /** A banner about how the policy came to be, shown while no refusal or failure takes its place. */
   notice?: ReactNode;
@@ -287,7 +290,9 @@ export default function PolicyRecord({
     if (trigger && trigger.isConnected) trigger.focus();
     opener.current = trigger ?? opener.current;
     if (next === "submit") vm.submit({ kind: "submit", base: currentRevision });
-    else vm.start(next);
+    else if (onEdit && (next === "edit_draft" || next === "revise")) {
+      if (vm.canChoose && !vm.action) onEdit(next === "edit_draft" ? "draft" : "revision");
+    } else vm.start(next);
   }
 
   /** Reads the file before saving it, so a failure is told in a toast and the record stays on screen. */
