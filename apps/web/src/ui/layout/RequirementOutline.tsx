@@ -92,7 +92,7 @@ function Section({ item, depth, isSectionOpen, onToggle }: {
   onToggle: (id: string) => void;
 }) {
   const isOpen = isSectionOpen(item.id);
-  const chevron = <Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />;
+  const chevron = <span className="oc-outline-chevron"><Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" /></span>;
   return (
     <li className="oc-outline-section" data-depth={Math.min(depth, 2)} data-open={isOpen || undefined} data-section-id={item.id}>
       <div className="oc-outline-head" data-current={item.isSelected || undefined}>
@@ -110,7 +110,7 @@ function Section({ item, depth, isSectionOpen, onToggle }: {
             aria-expanded={item.onOpen ? undefined : isOpen}
             onClick={item.onOpen ?? (() => onToggle(item.id))}
           >
-            {!item.onOpen && <span className="oc-outline-chevron">{chevron}</span>}
+            {!item.onOpen && chevron}
             <span className="oc-outline-label">
               <span className="oc-outline-code"><RequirementCode>{item.code}</RequirementCode></span>{" "}
               <span className="oc-outline-title">{item.title}</span>
