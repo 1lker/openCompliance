@@ -170,8 +170,8 @@ pub async fn sign_in(
         return Err(unauthorized());
     };
 
-    // Single-mode sign-in also runs during upgrades before the lifecycle table exists.
-    // Shared deployments must always lock and recheck the company before consuming its code.
+    // Only shared deployments can suspend a company. Keep single-mode code
+    // redemption independent of the lifecycle table, including in upgrade fixtures.
     if state.access.multi_workspace {
         crate::platform::require_active(&mut transaction, &workspace_id).await?;
     }

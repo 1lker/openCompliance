@@ -1,4 +1,5 @@
 //! Installation operations. No route here accepts a member, session or workspace token.
+pub mod delivery;
 use axum::{
     Extension, Json,
     extract::{Path, State},
@@ -119,7 +120,7 @@ async fn provision(
     conn: &mut PgConnection,
     state: &AppState,
     input: PlatformWorkspaceInput,
-) -> Result<PlatformInvitation, AppError> {
+) -> Result<(PlatformInvitation, String, [u8; 32]), AppError> {
     let id = input.id;
     if !private_id(&id) || id == "default" {
         return Err(errors::invalid());
@@ -137,7 +138,7 @@ async fn provision(
     .bind(company)
     .execute(&mut *conn)
     .await
-    .map_err(db)?;
+    .map_err(errors::database_input)?;
     if inserted.rows_affected() != 1 {
         return Err(errors::conflict(ErrorCode::Conflict));
     }
@@ -161,11 +162,16 @@ async fn provision(
         .await?
         .ok_or(MemberError::Entropy)?;
     activity(conn, &id, "platform_workspace_created").await?;
-    Ok(PlatformInvitation {
-        id,
-        invitation_link: format!("{}/#code={}", state.access.origin(), invitation.code),
-        expires_at: invitation.expires_at,
-    })
+    let digest = access::digest_token(&invitation.code).ok_or_else(unavailable)?;
+    Ok((
+        PlatformInvitation {
+            id,
+            invitation_link: format!("{}/#code={}", state.access.origin(), invitation.code),
+            expires_at: invitation.expires_at,
+        },
+        admin.member_id,
+        digest,
+    ))
 }
 
 async fn target(conn: &mut PgConnection, call: &Call, id: &str) -> Result<(), AppError> {
@@ -185,7 +191,7 @@ pub async fn create(
     Json(input): Json<PlatformWorkspaceInput>,
 ) -> Result<(StatusCode, Json<PlatformInvitation>), AppError> {
     let mut tx = state.pool.begin().await.map_err(db)?;
-    let invitation = provision(&mut tx, &state, input).await?;
+    let (invitation, _, _) = provision(&mut tx, &state, input).await?;
     target(&mut tx, &call, &invitation.id).await?;
     tx.commit().await.map_err(db)?;
     Ok((StatusCode::CREATED, Json(invitation)))
@@ -372,38 +378,25 @@ async fn take(conn: &mut PgConnection, id: &str) -> Result<CompanyRequest, AppEr
 async fn invite(
     conn: &mut PgConnection,
     state: &AppState,
-    mailer: &Mailer,
     request: CompanyRequest,
-) -> Result<String, AppError> {
+) -> Result<delivery::Delivery, AppError> {
     let id = access::random_token().map_err(|_| unavailable())?;
     let email = mailbox(&request.email)?;
-    let invitation = provision(
+    let (invitation, member, digest) = provision(
         conn,
         state,
         PlatformWorkspaceInput {
-            id: id.clone(),
+            id,
             display_name: request.company,
             administrator_name: request.administrator,
             administrator_email: email.clone(),
         },
     )
     .await?;
-    mailer
-        .send(
-            &email,
-            "Your Open Compliance invitation".into(),
-            format!(
-                "Use this one-time link to sign in to your workspace.\n\n{}\n\nWorkspace ID: {id}",
-                invitation.invitation_link
-            ),
-            None,
-        )
-        .await
-        .map_err(|_| unavailable())?;
-    Ok(id)
+    delivery::Delivery::enqueue(conn, invitation, &member, email, digest).await
 }
 
-#[utoipa::path(post,path="/api/platform/v1/signup-requests/{id}/approve",operation_id="approveCompanyRequest",params(("id"=String,Path)),responses((status=204,description="Workspace created and invitation sent")))]
+#[utoipa::path(post,path="/api/platform/v1/signup-requests/{id}/approve",operation_id="approveCompanyRequest",params(("id"=String,Path)),responses((status=204,description="Workspace created and invitation sent"),(status=202,description="Workspace created and invitation queued for retry")))]
 pub async fn approve(
     State(state): State<AppState>,
     Extension(call): Extension<Call>,
@@ -412,9 +405,14 @@ pub async fn approve(
 ) -> Result<StatusCode, AppError> {
     let mut tx = requests(&state).await?;
     let request = take(&mut tx, &id).await?;
-    let workspace = invite(&mut tx, &state, &mailer.ok_or_else(unavailable)?.0, request).await?;
-    target(&mut tx, &call, &workspace).await?;
+    let Extension(mailer) = mailer.ok_or_else(unavailable)?;
+    let delivery = invite(&mut tx, &state, request).await?;
+    target(&mut tx, &call, &delivery.invitation.id).await?;
     tx.commit().await.map_err(db)?;
+    if delivery.send(&state, &mailer).await.is_err() {
+        tracing::warn!("Approved workspace invitation deferred");
+        return Ok(StatusCode::ACCEPTED);
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

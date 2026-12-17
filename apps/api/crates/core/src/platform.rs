@@ -35,8 +35,8 @@ impl Platform {
                 .map(|addr| addr.0),
         );
         let headers = request.headers();
-        self.throttle
-            .admit_platform(self.throttle.source_ip(peer, headers))?;
+        let source = self.throttle.source_ip(peer, headers);
+        self.throttle.admit_platform(source)?;
         let mut authorization = headers.get_all(header::AUTHORIZATION).iter();
         if headers.contains_key(header::COOKIE)
             || headers.contains_key(header::ORIGIN)
@@ -47,6 +47,7 @@ impl Platform {
                 .is_some_and(|value| api_tokens::proves(value, &self.digest))
             || authorization.next().is_some()
         {
+            self.throttle.note_platform_refusal(source);
             return Err(errors::unauthorized(ErrorCode::ApiTokenRequired));
         }
         Ok(())
@@ -74,7 +75,10 @@ pub(crate) async fn enforce(operation: &'static str, mut request: Request, next:
     else {
         return errors::not_found().into_response();
     };
-    let auth = platform.authorize(&request);
+    // Neither a bad credential nor a spent budget may cause a database write.
+    if let Err(error) = platform.authorize(&request) {
+        return error.into_response();
+    }
     let target = request
         .uri()
         .path()
@@ -82,27 +86,20 @@ pub(crate) async fn enforce(operation: &'static str, mut request: Request, next:
         .and_then(|(_, rest)| rest.split('/').next())
         .filter(|s| crate::valid_id(s))
         .map(str::to_owned);
-    tracing::info!(operation, authorized = auth.is_ok(), "Platform request");
+    tracing::info!(operation, "Authorized platform request");
     let id = match sqlx::query_scalar::<_, i64>(
-        "INSERT INTO platform_calls(operation,authorized,target) VALUES ($1,$2,$3) RETURNING id",
+        "INSERT INTO platform_calls(operation,authorized,target) VALUES ($1,true,$2) RETURNING id",
     )
     .bind(operation)
-    .bind(auth.is_ok())
-    .bind(target.as_deref().filter(|_| auth.is_ok()))
+    .bind(target.as_deref())
     .fetch_one(&state.pool)
     .await
     {
         Ok(id) => id,
         Err(error) => return errors::database_unavailable(error).into_response(),
     };
-    let authorized = auth.is_ok();
-    let mut response = match auth {
-        Err(error) => error.into_response(),
-        Ok(()) => {
-            request.extensions_mut().insert(Call(id));
-            next.run(request).await
-        }
-    };
+    request.extensions_mut().insert(Call(id));
+    let mut response = next.run(request).await;
     let status = response.status();
     if sqlx::query("UPDATE platform_calls SET status=$2 WHERE id=$1")
         .bind(id)
@@ -113,8 +110,7 @@ pub(crate) async fn enforce(operation: &'static str, mut request: Request, next:
     {
         tracing::error!(id, "Platform outcome could not be recorded");
     }
-    if authorized
-        && !status.is_success()
+    if !status.is_success()
         && let Some(target) = target
     {
         let result = sqlx::query(
