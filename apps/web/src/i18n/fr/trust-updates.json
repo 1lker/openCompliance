@@ -1,4 +1,10 @@
 {
+  "activitySubscribers": "Abonnés aux actualités",
+  "subscriberEmail": "Adresse e-mail de l’abonné",
+  "subscribedOn": "Abonné depuis le",
+  "subscriberStatus": "Statut",
+  "subscriberConfirmed": "Confirmé",
+  "subscriberPending": "En attente de confirmation",
   "activityPublished": "Actualité du Trust Center publiée",
   "privacyRequests": "Demandes d’exercice des droits",
   "privacyDescription": "Autorisez les visiteurs à exercer leurs droits. Chaque demande déclenche un délai de réponse et est transmise à un membre habilité à traiter ces demandes.",
