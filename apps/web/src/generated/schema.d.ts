@@ -7733,6 +7733,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/name": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["setMyName"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/notifications/preferences": {
         parameters: {
             query?: never;
@@ -30085,6 +30101,11 @@ export interface components {
             /** @description The devices assigned to the signed-in member's work email. */
             devices: components["schemas"]["PostureDevice"][];
         };
+        MyName: {
+            access: components["schemas"]["Member"];
+            /** @description The name saved, as stored. */
+            displayName: string;
+        };
         /** @description How one kind of event reaches the member: in their inbox, and by email. */
         MyNotificationChoice: {
             category: components["schemas"]["NotificationCategory"];
@@ -38656,6 +38677,10 @@ export interface components {
             memberId: string;
             /** @description The workspace and member expected by the caller, checked against the current session. */
             workspaceId: string;
+        };
+        SetMyName: {
+            /** @description What people call the member: one line of 1 to 160 characters, surrounding spaces dropped. */
+            displayName: string;
         };
         SetSuggestionDismissed: {
             /** @description `true` sets the suggestion aside, `false` restores it. */
@@ -83227,6 +83252,75 @@ export interface operations {
                 };
             };
             /** @description The language could not be saved */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    setMyName: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetMyName"];
+            };
+        };
+        responses: {
+            /** @description The signed-in member's own display name saved. The member's contact email and every other member's name stay as they are. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyName"];
+                };
+            };
+            /** @description The name is empty, longer than 160 characters or on more than one line */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request origin or session binding is wrong; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The name could not be saved */
             500: {
                 headers: {
                     [name: string]: unknown;

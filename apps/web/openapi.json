@@ -49403,6 +49403,87 @@
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
       }
     },
+    "/api/me/name": {
+      "put": {
+        "tags": [
+          "my_name"
+        ],
+        "operationId": "setMyName",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMyName"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The signed-in member's own display name saved. The member's contact email and every other member's name stay as they are.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyName"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The name is empty, longer than 160 characters or on more than one line",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The name could not be saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/me/notifications/preferences": {
       "get": {
         "tags": [
@@ -149279,6 +149360,22 @@
           }
         }
       },
+      "MyName": {
+        "type": "object",
+        "required": [
+          "access",
+          "displayName"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "displayName": {
+            "type": "string",
+            "description": "The name saved, as stored."
+          }
+        }
+      },
       "MyNotificationChoice": {
         "type": "object",
         "description": "How one kind of event reaches the member: in their inbox, and by email.",
@@ -178933,6 +179030,21 @@
           "workspaceId": {
             "type": "string",
             "description": "The workspace and member expected by the caller, checked against the current session."
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetMyName": {
+        "type": "object",
+        "required": [
+          "displayName"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "description": "What people call the member: one line of 1 to 160 characters, surrounding spaces dropped.",
+            "maxLength": 160,
+            "minLength": 1
           }
         },
         "additionalProperties": false
