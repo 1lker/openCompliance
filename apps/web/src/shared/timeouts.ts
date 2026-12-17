@@ -10,6 +10,8 @@ export const EXTENDED_REQUEST_TIMEOUT_MS = 15_000;
 export const EXPORT_TIMEOUT_MS = 20_000;
 /** Longest a connector verification or settings test run may take before the client gives up on it. */
 export const VERIFICATION_TIMEOUT_MS = 35_000;
+/** Allow for source lookup and transport around the provider's 180-second deadline. */
+export const DRAFTING_TIMEOUT_MS = 210_000;
 
 /**
  * Returns an `AbortSignal` that aborts when `timeoutMs` elapses (default `REQUEST_TIMEOUT_MS`)

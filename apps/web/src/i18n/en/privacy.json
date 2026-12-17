@@ -3,7 +3,7 @@
     "action": "Draft answer",
     "title": "Review AI draft",
     "field": "Suggested answer",
-    "hint": "AI uses library answers and policies in force for this question. Using the draft replaces your answer without saving or approving it.",
+    "hint": "Using the draft replaces your answer without saving or approving it.",
     "accept": "Use draft",
     "cancel": "Cancel",
     "loading": "Preparing a draft from workspace records…",
@@ -12,11 +12,14 @@
     "failed": "The AI provider could not return a draft. Your text is unchanged.",
     "retry": "Retry",
     "sources": "Sources",
-    "intro": "Use AI for this question or “Suggest answers” to find matches for all questions.",
+    "intro": "The AI provider receives this question, matching library answers and the full text of matching policies in force. “Suggest answers” searches locally.",
     "answer": "Library answer",
     "policy": "Policy",
     "revision": "{{source}} · Revision {{revision}}",
-    "workspace": "Workspace profile"
+    "workspace": "Workspace profile",
+    "visitorIntro": "This Trust Center visitor’s question determines which library answers and full policies go to the AI provider along with the question.",
+    "visitor": "Trust Center visitor question. Check the sources and remove internal details before sharing.",
+    "invalid": "The question may be too long or the provider settings may be invalid. Enter the answer manually."
   },
   "navigation": {
     "privacy": "Privacy",

@@ -4,7 +4,7 @@ import type { components } from "../generated/schema";
 import { sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
 import { isRecord } from "../shared/decoders";
-import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import { DRAFTING_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
 type Schema = components["schemas"];
 export type DraftInput = Schema["PolicyDraftRequest"] | Schema["AnswerSuggestionRequest"];
@@ -32,7 +32,7 @@ export async function requestDraft(access: WorkspaceAccess, input: DraftInput, s
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
-    signal: withRequestTimeout(signal, VERIFICATION_TIMEOUT_MS),
+    signal: withRequestTimeout(signal, DRAFTING_TIMEOUT_MS),
   });
   if (typeof text !== "string" || !text.trim() || !Array.isArray(sources) || !sources.length || !sources.every(isSource)) {
     throw new Error("Invalid drafting response");

@@ -13864,6 +13864,8 @@ export interface components {
             answer?: string | null;
             /** @description Approve the answer as ready to send. */
             approved: boolean;
+            /** @description Replace a suggestion with independent text and remove its stored attribution. */
+            clearSource?: boolean;
             /** @description Use this library entry's answer. */
             libraryAnswerId?: string | null;
             memberId: string;

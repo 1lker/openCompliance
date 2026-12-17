@@ -2,7 +2,7 @@ import type { components } from "../generated/schema";
 import type { WorkspaceAccess } from "../api";
 import { requestControlPayload } from "../controls/transport";
 import { sessionScopeKey } from "../shared/access";
-import { VERIFICATION_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
+import { DRAFTING_TIMEOUT_MS, withRequestTimeout } from "../shared/timeouts";
 
 export type DraftingSettings = Omit<components["schemas"]["DraftingSettings"], "access">;
 type SaveInput = Omit<components["schemas"]["SaveDraftingSettings"], "workspaceId" | "memberId">;
@@ -37,7 +37,7 @@ export async function saveDrafting(access: WorkspaceAccess,
 export async function testDrafting(access: WorkspaceAccess) {
   const payload = await requestControlPayload("/api/ai-drafting/test", access, {
     method: "POST",
-    signal: withRequestTimeout(undefined, VERIFICATION_TIMEOUT_MS),
+    signal: withRequestTimeout(undefined, DRAFTING_TIMEOUT_MS),
   });
   if (payload.text !== "OK") throw new Error("Connection failed");
 }

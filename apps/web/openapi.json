@@ -90394,6 +90394,10 @@
             "type": "boolean",
             "description": "Approve the answer as ready to send."
           },
+          "clearSource": {
+            "type": "boolean",
+            "description": "Replace a suggestion with independent text and remove its stored attribution."
+          },
           "libraryAnswerId": {
             "type": [
               "string",

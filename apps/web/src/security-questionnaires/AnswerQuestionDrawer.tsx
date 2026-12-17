@@ -1,4 +1,4 @@
-import DraftAction, { useDraftingAvailable } from "../ai-drafting/DraftAction";
+import DraftAction, { useDraftingAction } from "../ai-drafting/DraftAction";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { Text } from "@astryxdesign/core/Text";
@@ -52,6 +52,7 @@ export function sourceText(question: SecurityQuestion): string | undefined {
 export default function AnswerQuestionDrawer({
   access,
   questionnaireId,
+  visitor,
   question,
   onClose,
   onSaved,
@@ -60,13 +61,14 @@ export default function AnswerQuestionDrawer({
 }: {
   access: WorkspaceAccess;
   questionnaireId: string;
+  visitor: boolean;
   question: SecurityQuestion;
   onClose: () => void;
   onSaved: (detail: QuestionnaireDetail, addedToLibrary: boolean) => void;
   onStale: () => void;
   onAuthFailure: (error?: ApiError) => void;
 }) {
-  const drafting = useDraftingAvailable(access);
+  const drafting = useDraftingAction(access);
   const { t } = useTranslation("privacy");
   const [answer, setAnswer] = useState(question.answer ?? "");
   const [usedDraft, setUsedDraft] = useState(false);
@@ -93,6 +95,8 @@ export default function AnswerQuestionDrawer({
   const typed = answer.trim();
   const fromLibrary = picked !== null && typed === picked.answer.trim();
 
+  const canAddToLibrary = approved && !fromLibrary && (usedDraft || question.source !== "library");
+
   function submit() {
     if (mutation.current) return;
     if (typed !== "" && !isValidText(typed, LONG_CONTENT_MAX)) {
@@ -112,8 +116,8 @@ export default function AnswerQuestionDrawer({
     const signal = withRequestTimeout(controller.signal);
     const input = fromLibrary && picked
       ? { revision: question.revision, libraryAnswerId: picked.id, approved }
-      : { revision: question.revision, answer: typed === "" ? null : typed, approved };
-    const addToLibrary = toLibrary && approved && !fromLibrary && question.source !== "library";
+      : { revision: question.revision, answer: typed === "" ? null : typed, approved, clearSource: usedDraft || undefined };
+    const addToLibrary = toLibrary && canAddToLibrary;
     void answerQuestion(access, questionnaireId, question.position, input, signal).then(
       async (detail) => {
         if (controller.signal.aborted) return;
@@ -195,18 +199,20 @@ export default function AnswerQuestionDrawer({
           <Text type="supporting" color="secondary">{t("questionnaires.noResults")}</Text>
         ))}
       </FormSection>
-      <FormSection title={t("questionnaires.answer")} description={drafting ? t("aiDraft.intro") : undefined} actions={
-        <DraftAction available={drafting} key={question.position} access={access} input={{ question: question.question }} busy={busy}
-          onAccept={(text) => {
-            setAnswer(text);
-            setUsedDraft(true);
-            setPicked(null);
-            setApproved(false);
-            setToLibrary(false);
-            setProblem("");
-            setError("");
-          }} />
-      }>
+      <FormSection title={t("questionnaires.answer")} description={drafting.available ? t(visitor ? "aiDraft.visitorIntro" : "aiDraft.intro") : undefined}
+        actions={drafting.visible && (
+          <DraftAction drafting={drafting} visitor={visitor} key={question.position} access={access} input={{ question: question.question }} busy={busy}
+            onScopeFailure={() => { onAuthFailure(); onClose(); }}
+            onAccept={(text) => {
+              setAnswer(text);
+              setUsedDraft(true);
+              setPicked(null);
+              setApproved(false);
+              setToLibrary(false);
+              setProblem("");
+              setError("");
+            }} />
+        )}>
         <TextArea
           label={t("questionnaires.answer")}
           description={source}
@@ -222,7 +228,7 @@ export default function AnswerQuestionDrawer({
           onChange={setApproved}
           isDisabled={busy}
         />
-        {approved && !fromLibrary && question.source !== "library" && (
+        {canAddToLibrary && (
           <CheckboxInput
             label={t("questionnaires.addToLibrary")}
             description={t("questionnaires.addHint")}

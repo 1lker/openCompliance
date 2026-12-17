@@ -15,7 +15,9 @@
     "template": "Şablon",
     "scope": "Kapsam kaydı",
     "revision": "{{source}} · Revizyon {{revision}}",
-    "workspace": "Çalışma alanı profili"
+    "workspace": "Çalışma alanı profili",
+    "intro": "Özgün şablon, çalışma alanının adı ve kapsamdaki kayıtlar yapay zekâ sağlayıcısına gönderilir. Şirket profilindeki bilgiler yerel olarak eklenir.",
+    "invalid": "Şablon veya sağlayıcı ayarları geçersiz. Şablonu kontrol edin veya yöneticinizle iletişime geçin."
   },
   "policies": {
     "signatureUnavailable": "Bu istek açılamadı. Hâlâ geçerli olup olmadığını görmek için sayfayı yenileyin.",
