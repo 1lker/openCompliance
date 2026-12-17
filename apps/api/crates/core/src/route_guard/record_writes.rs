@@ -649,9 +649,14 @@ pub async fn set_framework(
     path: String,
     enabled: bool,
 ) -> Result<Response, AppError> {
-    Call { state, internal, extensions, headers }
-        .send(Scope::ManageFrameworks, path, json!({"active": enabled}))
-        .await
+    Call {
+        state,
+        internal,
+        extensions,
+        headers,
+    }
+    .send(Scope::ManageFrameworks, path, json!({"active": enabled}))
+    .await
 }
 
 pub fn is_token_write() -> bool {

@@ -480,6 +480,15 @@ async fn every_operation_in_the_contract_names_the_capability_its_route_requires
             let named = operation[crate::route_guard::CAPABILITY_EXTENSION].as_str();
             if let Some(scope) = named.and_then(|s| s.strip_prefix("api_token:write_")) {
                 assert!(path.starts_with(&format!("/api/v1/{scope}")));
+            }
+            match path.as_str() {
+                "/api/v1/frameworks" => assert_eq!(named, Some("api_token:read_records")),
+                "/api/v1/frameworks/{id}" => assert_eq!(named, Some("api_token:manage_frameworks")),
+                _ => {}
+            }
+            if named.is_some_and(|s| {
+                s.starts_with("api_token:write_") || s == "api_token:manage_frameworks"
+            }) {
                 assert!(
                     operation["parameters"]
                         .as_array()

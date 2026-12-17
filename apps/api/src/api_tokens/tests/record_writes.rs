@@ -34,6 +34,7 @@ pub(super) async fn exercise(
         "write_policies",
         "write_vendors",
         "write_tasks",
+        "manage_frameworks",
     ];
     let mut tokens = Vec::new();
     for (session, service) in [(cookie, true), (other_cookie, false)] {
@@ -54,6 +55,108 @@ pub(super) async fn exercise(
     }
     let service = &tokens[0];
     let foreign = &tokens[1];
+    let selection = "frameworks/aicpa-soc2";
+    let manager = &values[5];
+    let enable = json!({"enabled":true});
+    let disable = json!({"enabled":false});
+    let receipt = write(
+        app,
+        manager,
+        Method::PUT,
+        selection,
+        "enable",
+        enable.clone(),
+    )
+    .await;
+    assert_eq!(receipt.status, StatusCode::OK, "{}", receipt.text);
+    assert_eq!(receipt.body, json!({"id":"aicpa-soc2","enabled":true}));
+    let browser = send(
+        app,
+        Method::GET,
+        "/api/framework-packs",
+        Credentials::Session(cookie),
+        None,
+    )
+    .await;
+    assert!(
+        browser.body["packs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|p| p["framework"] == "aicpa-soc2-security" && p["active"] == true)
+    );
+    let off = write(app, service, Method::PUT, selection, "off", disable.clone()).await;
+    assert_eq!(
+        off.body,
+        json!({"id":"aicpa-soc2","enabled":false}),
+        "{}",
+        off.text
+    );
+    let replay = write(
+        app,
+        manager,
+        Method::PUT,
+        selection,
+        "enable",
+        enable.clone(),
+    )
+    .await;
+    assert_eq!(replay.body, receipt.body);
+    let reused = write(
+        app,
+        manager,
+        Method::PUT,
+        selection,
+        "enable",
+        disable.clone(),
+    )
+    .await;
+    assert_eq!(reused.error(), "idempotency_key_reused");
+    let history: Vec<bool> = sqlx::query_scalar(
+        "SELECT active FROM framework_pack_activations WHERE workspace_id=$1 ORDER BY id",
+    )
+    .bind(workspace)
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(history, [true, false]);
+    let again = write(app, service, Method::PUT, selection, "on", enable.clone()).await;
+    assert_eq!(again.body, receipt.body);
+    let imported = send(app, Method::POST, "/api/framework-packs/imports", Credentials::Session(cookie),
+        Some(json!({"workspaceId":workspace,"memberId":"admin","requestId":"custom","format":"csv",
+            "content":"identifier,title,parent\nOPS,Operations,\n","framework":"internal-ops","name":"Internal operations","edition":"2026",
+            "sourceNote":"Written by the operator","licenceNote":"Internal use"}))).await;
+    assert_eq!(imported.status, StatusCode::CREATED, "{}", imported.text);
+    let custom = "frameworks/custom:internal-ops:2026";
+    let disabled = write(app, service, Method::PUT, custom, "custom", disable.clone()).await;
+    assert_eq!(disabled.status, StatusCode::OK, "{}", disabled.text);
+    let unknown = write(
+        app,
+        foreign,
+        Method::PUT,
+        "frameworks/unknown",
+        "missing",
+        enable.clone(),
+    )
+    .await;
+    assert_eq!(unknown.status, StatusCode::NOT_FOUND);
+    for path in [
+        custom,
+        "frameworks/shipped:unknown:2026",
+        "frameworks/shipped:aicpa-soc2-security:2026",
+    ] {
+        let hidden = write(app, foreign, Method::PUT, path, "missing", enable.clone()).await;
+        assert_eq!(hidden.status, StatusCode::NOT_FOUND);
+        assert_eq!(hidden.text, unknown.text);
+    }
+    let (events, _) = token_events(app, cookie).await;
+    for name in ["manage_frameworks", "Integration"] {
+        assert!(
+            events
+                .iter()
+                .any(|e| e["kind"] == "api_token_record_written" && e["apiTokenName"] == name)
+        );
+    }
     let inputs = [
         (
             "controls",

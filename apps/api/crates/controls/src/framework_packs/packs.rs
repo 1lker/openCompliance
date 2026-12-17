@@ -191,22 +191,40 @@ async fn add_readiness(
 ) -> Result<(), AppError> {
     let judged = judge_active(connection, member, packs, window).await?;
     for pack in packs.iter_mut().filter(|p| p.active) {
-        pack.readiness = pack.id.and_then(|id| judged.get(&id)).map(|j| j.report.figure().clone());
+        pack.readiness = pack
+            .id
+            .and_then(|id| judged.get(&id))
+            .map(|j| j.report.figure().clone());
     }
     Ok(())
 }
 
 async fn judge_active(
-    connection: &mut PgConnection, member: &Member, packs: &[PackSummary], window: Option<DueSoonWindow>,
+    connection: &mut PgConnection,
+    member: &Member,
+    packs: &[PackSummary],
+    window: Option<DueSoonWindow>,
 ) -> Result<std::collections::HashMap<i64, readiness::Judged>, AppError> {
-    let active: Vec<_> = packs.iter().filter(|p| p.active).filter_map(|pack| {
-        pack.id.map(|id| (id, PackPath {
-            origin: pack.origin,
-            framework: pack.framework.clone(),
-            edition: pack.edition.clone(),
-        }))
-    }).collect();
-    let targets: Vec<_> = active.iter().map(|(id, path)| PackTarget { id: *id, path }).collect();
+    let active: Vec<_> = packs
+        .iter()
+        .filter(|p| p.active)
+        .filter_map(|pack| {
+            pack.id.map(|id| {
+                (
+                    id,
+                    PackPath {
+                        origin: pack.origin,
+                        framework: pack.framework.clone(),
+                        edition: pack.edition.clone(),
+                    },
+                )
+            })
+        })
+        .collect();
+    let targets: Vec<_> = active
+        .iter()
+        .map(|(id, path)| PackTarget { id: *id, path })
+        .collect();
     readiness::compute_many(connection, member, &targets, window, None).await
 }
 
@@ -988,7 +1006,15 @@ pub async fn set_activation(
     }
 
     let token_write = crate::route_guard::record_writes::is_token_write();
-    activate(&mut tx, &member, &path, input.active, request_id, token_write).await?;
+    activate(
+        &mut tx,
+        &member,
+        &path,
+        input.active,
+        request_id,
+        token_write,
+    )
+    .await?;
     if token_write {
         tokens::finish_activation(&mut tx, &member, &path, input.active).await?;
     }
@@ -996,8 +1022,12 @@ pub async fn set_activation(
 }
 
 async fn activate(
-    connection: &mut PgConnection, member: &Member, path: &PackPath,
-    active: bool, request_id: &str, token_write: bool,
+    connection: &mut PgConnection,
+    member: &Member,
+    path: &PackPath,
+    active: bool,
+    request_id: &str,
+    token_write: bool,
 ) -> Result<(), AppError> {
     let mut pack = recorded_pack(connection, member, path, true).await?;
     if token_write && pack.as_ref().is_some_and(|row| row.superseded) {

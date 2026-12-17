@@ -1,11 +1,17 @@
 //! A workspace's framework choices, without the member, mappings or evidence.
 use std::collections::{HashMap, HashSet};
 
-use axum::{http::Extensions, response::{IntoResponse, Response}};
-use open_compliance_core::{api_tokens, route_guard::{InternalApi, MANAGE_PROGRAM, record_writes}};
+use axum::{
+    http::Extensions,
+    response::{IntoResponse, Response},
+};
+use open_compliance_core::{
+    api_tokens,
+    route_guard::{InternalApi, MANAGE_PROGRAM, record_writes},
+};
 
-use super::*;
 use super::super::families::{SHIPPED_FAMILIES, family_of};
+use super::*;
 
 #[derive(Default, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -100,9 +106,14 @@ pub async fn list(
             entry.coverage.no_control += pack.requirement_count - pack.mapped_requirement_count;
         }
     }
-    api_tokens::event(&mut tx, &token, "api_token_records_read").await.map_err(database_unavailable)?;
+    api_tokens::event(&mut tx, &token, "api_token_records_read")
+        .await
+        .map_err(database_unavailable)?;
     tx.commit().await.map_err(database_unavailable)?;
-    Ok(Json(TokenFrameworkList { frameworks: groups, next_before }))
+    Ok(Json(TokenFrameworkList {
+        frameworks: groups,
+        next_before,
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -121,18 +132,30 @@ pub struct FrameworkReceipt {
 // custom editions, and a shipped family has just one address.
 fn activation_path(id: &str) -> Result<String, AppError> {
     if let Some(family) = SHIPPED_FAMILIES.iter().find(|f| f.id == id) {
-        let base = catalogue::all().iter().find(|p| p.framework() == family.parts[0]).ok_or_else(not_found)?;
-        return Ok(format!("/framework-packs/shipped/{}/{}/activation", base.framework(), base.edition()));
+        let base = catalogue::all()
+            .iter()
+            .find(|p| p.framework() == family.parts[0])
+            .ok_or_else(not_found)?;
+        return Ok(format!(
+            "/framework-packs/shipped/{}/{}/activation",
+            base.framework(),
+            base.edition()
+        ));
     }
     let (origin, rest) = id.split_once(':').ok_or_else(not_found)?;
     let (framework, edition) = rest.split_once(':').ok_or_else(not_found)?;
     match origin {
-        "shipped" if family_of(Origin::Shipped, framework).is_none()
-            && catalogue::find(framework, edition).is_some() => {}
-        "custom" if format::slug(framework, format::IDENTIFIER_MAX) && format::slug(edition, format::EDITION_MAX) => {}
+        "shipped"
+            if family_of(Origin::Shipped, framework).is_none()
+                && catalogue::find(framework, edition).is_some() => {}
+        "custom"
+            if format::slug(framework, format::IDENTIFIER_MAX)
+                && format::slug(edition, format::EDITION_MAX) => {}
         _ => return Err(not_found()),
     }
-    Ok(format!("/framework-packs/{origin}/{framework}/{edition}/activation"))
+    Ok(format!(
+        "/framework-packs/{origin}/{framework}/{edition}/activation"
+    ))
 }
 
 #[utoipa::path(
@@ -160,7 +183,8 @@ pub async fn set(
     let Path(id) = path.map_err(|_| not_found())?;
     let path = activation_path(&id)?;
     let Json(SetTokenFramework { enabled }) = payload.map_err(|_| invalid())?;
-    let response = record_writes::set_framework(state, internal, extensions, headers, path, enabled).await?;
+    let response =
+        record_writes::set_framework(state, internal, extensions, headers, path, enabled).await?;
     if !response.status().is_success() {
         return Ok(response);
     }
@@ -168,14 +192,25 @@ pub async fn set(
 }
 
 pub(super) async fn finish_activation(
-    connection: &mut PgConnection, member: &Member, path: &PackPath, active: bool,
+    connection: &mut PgConnection,
+    member: &Member,
+    path: &PackPath,
+    active: bool,
 ) -> Result<(), AppError> {
     // Like Frameworks, enable only the required category. Disabling also
     // turns off any optional categories, all under the same transaction.
     if !active && let Some(family) = family_of(path.origin, &path.framework) {
-        for pack in catalogue::all().iter().filter(|p| family.parts[1..].contains(&p.framework())) {
-            let part = PackPath { origin: Origin::Shipped, framework: pack.framework().to_owned(), edition: pack.edition().to_owned() };
-            let request = crate::access::random_token().map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
+        for pack in catalogue::all()
+            .iter()
+            .filter(|p| family.parts[1..].contains(&p.framework()))
+        {
+            let part = PackPath {
+                origin: Origin::Shipped,
+                framework: pack.framework().to_owned(),
+                edition: pack.edition().to_owned(),
+            };
+            let request = crate::access::random_token()
+                .map_err(|_| AppError::internal(ErrorCode::AccessUnavailable))?;
             activate(connection, member, &part, false, &request, true).await?;
         }
     }
