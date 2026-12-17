@@ -29,12 +29,14 @@ pub(crate) async fn document() -> Response {
 }
 
 pub(crate) fn json() -> io::Result<String> {
-    let mut full = serde_json::to_value(super::contract()?)?;
+    let mut contract = super::contract()?;
+    contract
+        .paths
+        .paths
+        .retain(|path, _| path.starts_with("/api/v1/"));
+    let mut full = serde_json::to_value(contract)?;
     let mut paths = Map::new();
     for (path, item) in full["paths"].as_object_mut().unwrap() {
-        if !path.starts_with("/api/v1/") {
-            continue;
-        }
         let mut methods = Map::new();
         for (method, operation) in item.as_object_mut().unwrap() {
             let Some(scope) = operation[CAPABILITY_EXTENSION]
@@ -45,6 +47,8 @@ pub(crate) fn json() -> io::Result<String> {
             };
             // HTTP bearer requirements use an empty array. The scope is a token property.
             operation["x-required-scope"] = json!(scope);
+            // Keep client class names independent of Rust module paths.
+            operation["tags"] = json!(["Token"]);
             operation.as_object_mut().unwrap().remove("servers");
             methods.insert(method.clone(), operation.take());
         }
@@ -70,14 +74,20 @@ pub(crate) fn json() -> io::Result<String> {
 }
 
 // Mark before descending so recursive schemas terminate and original names survive.
-fn collect_schemas(value: &Value, full: &Value, schemas: &mut Map<String, Value>) -> io::Result<()> {
+fn collect_schemas(
+    value: &Value,
+    full: &Value,
+    schemas: &mut Map<String, Value>,
+) -> io::Result<()> {
     match value {
         Value::Object(fields) => {
             if let Some(reference) = fields.get("$ref").and_then(Value::as_str) {
-                let name = reference.strip_prefix("#/components/schemas/")
+                let name = reference
+                    .strip_prefix("#/components/schemas/")
                     .ok_or_else(|| io::Error::other("unexpected token API reference"))?;
                 if !schemas.contains_key(name) {
-                    let schema = full["components"]["schemas"].get(name)
+                    let schema = full["components"]["schemas"]
+                        .get(name)
                         .ok_or_else(|| io::Error::other("missing token API schema"))?;
                     schemas.insert(name.to_owned(), schema.clone());
                     collect_schemas(schema, full, schemas)?;

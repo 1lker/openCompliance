@@ -198,11 +198,18 @@ async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_r
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    assert_eq!(response.headers()[header::CACHE_CONTROL], "public, max-age=86400");
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "public, max-age=86400"
+    );
     let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
     let published: Value = serde_json::from_slice(&body).unwrap();
     assert!(published.get("servers").is_none());
-    assert!(published["components"]["schemas"].get("ApiLimits").is_none());
+    assert!(
+        published["components"]["schemas"]
+            .get("ApiLimits")
+            .is_none()
+    );
     assert_eq!(
         published["components"]["securitySchemes"]["apiToken"]["scheme"],
         "bearer"
@@ -211,7 +218,10 @@ async fn every_registered_route_is_in_the_contract_and_every_contract_route_is_r
         .iter()
         .filter_map(|route| match route.requirement {
             Requirement::Token(scope) => Some((
-                (route.method.as_str().to_lowercase(), unnamed_parameters(&format!("/api{}", route.path))),
+                (
+                    route.method.as_str().to_lowercase(),
+                    unnamed_parameters(&format!("/api{}", route.path)),
+                ),
                 scope.as_str(),
             )),
             _ => None,

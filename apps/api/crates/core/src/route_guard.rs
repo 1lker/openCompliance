@@ -28,7 +28,6 @@ use tower_http::{
         predicate::{DefaultPredicate, NotForContentType, Predicate},
     },
     services::{ServeDir, ServeFile},
-
 };
 
 use crate::{
@@ -972,17 +971,23 @@ impl ApiRoutes {
                 crate::read_only_cache::layer,
             ))
             .fallback(api_not_found)
-            .layer(middleware::map_response(|mut response: Response| async move {
-                let cache = if response.extensions().get::<StaticPublicDocument>().is_some() {
-                    "public, max-age=86400"
-                } else {
-                    "no-store"
-                };
-                response
-                    .headers_mut()
-                    .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
-                response
-            }))
+            .layer(middleware::map_response(
+                |mut response: Response| async move {
+                    let cache = if response
+                        .extensions()
+                        .get::<StaticPublicDocument>()
+                        .is_some()
+                    {
+                        "public, max-age=86400"
+                    } else {
+                        "no-store"
+                    };
+                    response
+                        .headers_mut()
+                        .insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+                    response
+                },
+            ))
             .layer(CompressionLayer::new().compress_when(compressible()))
             .with_state(state);
         // The API as the MCP server calls it from inside a request: the same routes and guards,

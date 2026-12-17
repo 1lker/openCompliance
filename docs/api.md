@@ -12,6 +12,14 @@ The `read_status` scope reads `GET /api/v1/status`: how many of the workspace's 
 
 Set `OPEN_COMPLIANCE_API_TOKEN_DEFAULT_DAYS` to the expiry the create form starts with, in days from today (30 when unset), and `OPEN_COMPLIANCE_API_TOKEN_MAX_DAYS` to the latest expiry a new token may have (366 when unset); a later one is refused with `422 expiry_too_late`. The maximum applies separately to every replacement. A service account with `rotate_token` can renew indefinitely. A token stops working at the start of its expiry date, UTC. Set `OPEN_COMPLIANCE_API_TOKEN_REQUESTS_PER_MINUTE` to how many requests one token may make in a minute (60 when unset); past it the token is refused with `429 rate_limited` and a `Retry-After` header. Each is a whole number from 1 to 2147483647, the default no greater than the maximum, and the maximum short enough that today plus its days falls on or before 9999-12-31, the last date the API can write; any other value stops the server at startup. A revoked or expired token's refusals count in a minute of their own, so its first refusal is always recorded.
 
+## Contract and client libraries
+
+Download the [OpenAPI document](/api/v1/openapi.json) from your installation with `GET /api/v1/openapi.json`. It is public and contains only bearer-token operations. Each operation names the scope to grant in `x-required-scope`. Set the server origin yourself, including the scheme and port. The paths already include `/api/v1`.
+
+Additions within `/api/v1` are compatible. Clients should ignore unknown response fields. A breaking change, such as removing a field or making an optional request parameter mandatory, requires `/api/v2`.
+
+Download the TypeScript package (`.tgz`) or Python wheel (`.whl`) from the [release](https://github.com/1lker/openCompliance/releases) matching your server. Install the downloaded file with `npm install ./<filename>.tgz` or `python -m pip install ./<filename>.whl`. Configure `open-compliance-client` with `basePath` and `accessToken`, or `open_compliance_client` with `host` and `access_token`. Pass the token value without the `Bearer ` prefix. Keep tokens in server-side code.
+
 ## Service accounts
 
 In **Settings → API tokens**, choose **Create service account** to give an integration a workspace identity. Select its scopes and expiry. A service account has no browser login or member assignment, cannot manage members through SCIM, and cannot use AI assistant scopes. The register shows the creator, original creation time and last rotation time. Leaving the workspace or changing roles does not transfer or cancel the account's access.
