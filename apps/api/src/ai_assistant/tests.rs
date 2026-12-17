@@ -349,6 +349,52 @@ async fn an_assistant_reads_what_its_member_reads_and_every_call_is_recorded() {
             .all(|(member, _)| member == "participant")
     );
 
+    // A member revokes only their own token; a revoked token is refused.
+    let path = format!("{TOKENS}/{participant_token}/revoke");
+    let foreign = send(
+        &app,
+        Method::POST,
+        &path,
+        Credentials::Session(&manager),
+        None,
+    )
+    .await;
+    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
+    let revoked = send(
+        &app,
+        Method::POST,
+        &path,
+        Credentials::Session(&participant),
+        None,
+    )
+    .await;
+    assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
+    assert_eq!(revoked.body["token"]["state"], "revoked");
+    let refused = rpc(&app, &participants, 5, "ping", json!({})).await;
+    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(refused.error(), "api_token_revoked");
+
+    // The member's own list shows only their tokens; the administrators' register shows them all.
+    let own = send(
+        &app,
+        Method::GET,
+        ACCESS,
+        Credentials::Session(&manager),
+        None,
+    )
+    .await;
+    assert_eq!(own.body["tokens"].as_array().unwrap().len(), 1);
+    let register = send(
+        &app,
+        Method::GET,
+        "/api/api-tokens",
+        Credentials::Session(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(register.body["tokens"].as_array().unwrap().len(), 2);
+
+    let (_, participants) = token(&app, &participant, "registers").await;
     // Each new read must still go through the browser guard. Participants can read
     // changes and testers can read findings, so use the opposite role in those rows.
     let tester = sign_in(&pool, &app, &workspace, "tester", Role::Tester, &[]).await;
@@ -476,8 +522,22 @@ async fn an_assistant_reads_what_its_member_reads_and_every_call_is_recorded() {
         ("get_policy_round", json!({"policy_id": "987654321", "id": "987654321"}), &participants, &managers),
         ("list_prowler_findings", json!({"scan_id": "987654321"}), &participants, &managers),
         ("get_prowler_finding", json!({"scan_id": "987654321", "id": "987654321"}), &participants, &managers),
+        ("list_message_templates", json!({}), &participants, &admins),
+        ("get_message_template", json!({"id": "987654321"}), &participants, &admins),
+        ("list_policy_exclusions", json!({}), &participants, &managers),
+        ("get_policy_exclusion", json!({"id": "987654321"}), &participants, &managers),
+        ("list_policy_templates", json!({}), &participants, &managers),
+        ("get_policy_template", json!({"id": "987654321"}), &participants, &managers),
+        ("list_cookie_observations", json!({}), &participants, &managers),
+        ("get_cookie_observation", json!({"id": "987654321"}), &participants, &managers),
+        ("list_audit_exports", json!({"audit_id": "987654321"}), &participants, &managers),
+        ("get_audit_export", json!({"audit_id": "987654321", "id": "987654321"}), &participants, &managers),
     ];
     for (name, args, denied, allowed) in reads {
+        let mut redirected = args.clone();
+        redirected["workspace_id"] = json!(other);
+        let (failed, text) = call(&app, allowed, name, redirected).await;
+        assert!(failed && text.contains("not an argument"), "{name}: {text}");
         let (failed, text) = call(&app, denied, name, args.clone()).await;
         if !failed || !text.contains("role") || !text.contains("Nothing was read") {
             failures.push(format!("{name} wrong role: {text}"));
@@ -499,6 +559,34 @@ async fn an_assistant_reads_what_its_member_reads_and_every_call_is_recorded() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+    // These routes admit every signed-in role. Reject an unauthenticated call
+    // and keep both the participant and the other workspace on their own records.
+    for (tool, args) in [
+        ("list_inbox_items", json!({})),
+        ("get_inbox_item", json!({"id": "987654321"})),
+        ("list_signature_requests", json!({})),
+        ("get_signature_request", json!({"id": "987654321"})),
+        ("list_policy_acknowledgements", json!({})),
+        ("get_policy_acknowledgement", json!({"id": "987654321"})),
+    ] {
+        let unauthenticated = rpc(
+            &app,
+            "invalid",
+            1,
+            "tools/call",
+            json!({"name":tool,"arguments":args}),
+        )
+        .await;
+        assert_eq!(unauthenticated.status, StatusCode::UNAUTHORIZED, "{tool}");
+        for (key, outside) in [(&participants, &other), (&outsiders, &workspace)] {
+            let (failed, text) = call(&app, key, tool, args.clone()).await;
+            assert_eq!(failed, tool.starts_with("get_"), "{tool}: {text}");
+            if failed {
+                assert!(text.starts_with("Not found"), "{tool}: {text}");
+            }
+            assert!(!text.contains(outside), "{tool}");
+        }
+    }
     // Real records in each workspace, including a successful lookup and a foreign ID.
     for (key, local, foreign) in [
         (&admins, "admin", "outsider"),
@@ -515,52 +603,6 @@ async fn an_assistant_reads_what_its_member_reads_and_every_call_is_recorded() {
             call(&app, key, "get_member", json!({"id": "absent"})).await
         );
     }
-
-
-    // A member revokes only their own token; a revoked token is refused.
-    let path = format!("{TOKENS}/{participant_token}/revoke");
-    let foreign = send(
-        &app,
-        Method::POST,
-        &path,
-        Credentials::Session(&manager),
-        None,
-    )
-    .await;
-    assert_eq!(foreign.status, StatusCode::NOT_FOUND);
-    let revoked = send(
-        &app,
-        Method::POST,
-        &path,
-        Credentials::Session(&participant),
-        None,
-    )
-    .await;
-    assert_eq!(revoked.status, StatusCode::OK, "{}", revoked.text);
-    assert_eq!(revoked.body["token"]["state"], "revoked");
-    let refused = rpc(&app, &participants, 5, "ping", json!({})).await;
-    assert_eq!(refused.status, StatusCode::UNAUTHORIZED);
-    assert_eq!(refused.error(), "api_token_revoked");
-
-    // The member's own list shows only their tokens; the administrators' register shows them all.
-    let own = send(
-        &app,
-        Method::GET,
-        ACCESS,
-        Credentials::Session(&manager),
-        None,
-    )
-    .await;
-    assert_eq!(own.body["tokens"].as_array().unwrap().len(), 1);
-    let register = send(
-        &app,
-        Method::GET,
-        "/api/api-tokens",
-        Credentials::Session(&admin),
-        None,
-    )
-    .await;
-    assert_eq!(register.body["tokens"].as_array().unwrap().len(), 2);
 }
 
 #[tokio::test]

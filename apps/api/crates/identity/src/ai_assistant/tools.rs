@@ -139,6 +139,13 @@ pub(crate) fn select_record(
     if !read.status.is_success() || read.too_large {
         return;
     }
+    // Only the named register belongs in the tool result, never the accompanying
+    // disclosure policy, exempt domains, NDA text or other site configuration.
+    if tool.name == "list_trust_center_documents" {
+        let page = serde_json::from_slice::<Value>(&read.body).unwrap_or_default();
+        read.body = json!({"documents": page["documents"]}).to_string().into();
+        return;
+    }
     let mut selectors = tool
         .arguments
         .iter()
@@ -153,7 +160,13 @@ pub(crate) fn select_record(
     let page = serde_json::from_slice::<Value>(&read.body).ok();
     let record = page
         .as_ref()
-        .and_then(|page| page[rows].as_array())
+        .and_then(|page| {
+            if rows.is_empty() {
+                page.as_array()
+            } else {
+                page[rows].as_array()
+            }
+        })
         .and_then(|items| {
             items.iter().find(|item| {
                 selectors.clone().all(|(_, field, name)| {
@@ -783,9 +796,9 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_assets",
         title: "Assets",
-        description: "Assets visible to you.",
+        description: "Inventory of assets, including their source, classification, owner and review dates.",
         path: "/assets",
-        arguments: &[OFFSET],
+        arguments: &[text("query", "q", "Search the register."), OFFSET],
     },
     Tool {
         name: "get_asset",
@@ -799,7 +812,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: "Changes",
         description: "Changes visible to you.",
         path: "/changes",
-        arguments: &[AFTER],
+        arguments: &[text("query", "q", "Search the register."), AFTER],
     },
     Tool {
         name: "get_change",
@@ -813,7 +826,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: "Findings",
         description: "Findings visible to you.",
         path: "/external-findings",
-        arguments: &[AFTER],
+        arguments: &[text("query", "q", "Search the register."), AFTER],
     },
     Tool {
         name: "get_finding",
@@ -827,7 +840,14 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: "Internal audits",
         description: "Internal audits visible to you.",
         path: "/internal-audits",
-        arguments: &[BEFORE],
+        arguments: &[
+            text(
+                "engagement_id",
+                "engagementId",
+                "Limit the register to this engagement.",
+            ),
+            BEFORE,
+        ],
     },
     Tool {
         name: "get_internal_audit",
@@ -841,7 +861,14 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: "Management reviews",
         description: "Management reviews visible to you.",
         path: "/management-reviews",
-        arguments: &[BEFORE],
+        arguments: &[
+            text(
+                "engagement_id",
+                "engagementId",
+                "Limit the register to this engagement.",
+            ),
+            BEFORE,
+        ],
     },
     Tool {
         name: "get_management_review",
@@ -855,7 +882,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: "Processing activities",
         description: "Processing activities visible to you.",
         path: "/processing-activities",
-        arguments: &[BEFORE],
+        arguments: &[text("query", "q", "Search the register."), BEFORE],
     },
     Tool {
         name: "get_processing_activity",
@@ -869,7 +896,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         title: "Data subject requests",
         description: "Data subject requests visible to you.",
         path: "/data-subject-requests",
-        arguments: &[BEFORE],
+        arguments: &[text("query", "search", "Search requests."), BEFORE],
     },
     Tool {
         name: "get_data_subject_request",
@@ -895,9 +922,13 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_remediations",
         title: "Remediations",
-        description: "Remediations visible to you.",
+        description: "Remediation tasks in your scope, with owners, due dates and supporting evidence.",
         path: "/remediations",
-        arguments: &[BEFORE],
+        arguments: &[
+            text("status", "status", "Filter by task status."),
+            text("check_id", "checkId", "Only tasks for this check."),
+            BEFORE,
+        ],
     },
     Tool {
         name: "get_remediation",
@@ -1070,23 +1101,42 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_people",
         title: "People",
-        description: "People visible to you.",
+        description: "Directory of people with their policy, screening and training status.",
         path: "/program/people",
-        arguments: &[PAGE],
+        arguments: &[
+            one_of(
+                "status",
+                "status",
+                &["active", "left", "all"],
+                "Active by default. Choose all to include people who have left.",
+            ),
+            text("query", "q", "Search the register."),
+            PAGE,
+        ],
     },
     Tool {
         name: "get_person",
         title: "Person",
         description: "Person details. Use the ID from list_people.",
         path: "/program/people",
-        arguments: &[PAGE, select("people", "id")],
+        arguments: &[
+            one_of(
+                "status",
+                "status",
+                &["active", "left", "all"],
+                "Active by default. Choose all to include people who have left.",
+            ),
+            text("query", "q", "Search the register."),
+            PAGE,
+            select("people", "id"),
+        ],
     },
     Tool {
         name: "list_devices",
         title: "Devices",
-        description: "Devices visible to you.",
+        description: "Device posture by provider, including ownership, encryption and last contact.",
         path: "/program/devices",
-        arguments: &[PAGE],
+        arguments: &[text("query", "q", "Search the register."), PAGE],
     },
     Tool {
         name: "get_device",
@@ -1094,6 +1144,7 @@ pub(crate) const TOOLS: &[Tool] = &[
         description: "Device details. Use the ID from list_devices.",
         path: "/program/devices",
         arguments: &[
+            text("query", "q", "Search the register."),
             PAGE,
             select("devices", "deviceId"),
             Argument {
@@ -1105,36 +1156,55 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "list_incident_follow_ups",
-        title: "Incident follow ups",
-        description: "Incident follow ups visible to you.",
+        title: "Incident follow-ups",
+        description: "Incident follow-ups visible to you.",
         path: "/incidents/follow-ups",
-        arguments: &[BEFORE],
+        arguments: &[
+            text(
+                "incident_id",
+                "incidentId",
+                "Only follow-ups for this incident.",
+            ),
+            BEFORE,
+        ],
     },
     Tool {
         name: "get_incident_follow_up",
         title: "Incident follow up",
-        description: "Incident follow up details. Use the ID from list_incident_follow_ups.",
+        description: "Incident follow-up details. Use the ID from list_incident_follow_ups.",
         path: "/incidents/follow-ups",
-        arguments: &[BEFORE, select("followUps", "id")],
+        arguments: &[
+            text(
+                "incident_id",
+                "incidentId",
+                "Only follow-ups for this incident.",
+            ),
+            BEFORE,
+            select("followUps", "id"),
+        ],
     },
     Tool {
         name: "list_questionnaire_answers",
         title: "Questionnaire answers",
-        description: "Questionnaire answers visible to you.",
+        description: "Search the answer library for reusable questions and answers.",
         path: "/questionnaire-answers",
-        arguments: &[BEFORE],
+        arguments: &[text("query", "q", "Search the register."), BEFORE],
     },
     Tool {
         name: "get_questionnaire_answer",
         title: "Questionnaire answer",
         description: "Questionnaire answer details. Use the ID from list_questionnaire_answers.",
         path: "/questionnaire-answers",
-        arguments: &[BEFORE, select("answers", "id")],
+        arguments: &[
+            text("query", "q", "Search the register."),
+            BEFORE,
+            select("answers", "id"),
+        ],
     },
     Tool {
         name: "list_trust_center_documents",
         title: "Trust Center documents",
-        description: "Trust Center documents visible to you.",
+        description: "Published and withdrawn Trust Center documents with their access settings.",
         path: "/trust-center",
         arguments: &[],
     },
@@ -1274,9 +1344,15 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_exceptions",
         title: "Exceptions",
-        description: "Exceptions visible to you.",
+        description: "Check exceptions by expiry, with their owners, decisions and retest status.",
         path: "/workspace/readiness/exceptions",
         arguments: &[
+            one_of(
+                "scope",
+                "scope",
+                &["open", "closed"],
+                "Open by default. Choose closed for previous exceptions.",
+            ),
             text(
                 "after_expires_at",
                 "afterExpiresAt",
@@ -1296,6 +1372,12 @@ pub(crate) const TOOLS: &[Tool] = &[
         description: "Exception details. Use the ID from list_exceptions.",
         path: "/workspace/readiness/exceptions",
         arguments: &[
+            one_of(
+                "scope",
+                "scope",
+                &["open", "closed"],
+                "Open by default. Choose closed for previous exceptions.",
+            ),
             text(
                 "after_expires_at",
                 "afterExpiresAt",
@@ -1341,7 +1423,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     Tool {
         name: "list_isms_records",
         title: "ISMS records",
-        description: "ISMS records visible to you.",
+        description: "Context, parties, roles, metrics, software or continuity records from the selected register.",
         path: "/iso-27001/registers",
         arguments: &[
             Argument {
@@ -1413,22 +1495,22 @@ pub(crate) const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "list_audit_follow_ups",
-        title: "Audit follow ups",
-        description: "Audit follow ups visible to you.",
+        title: "Audit follow-ups",
+        description: "Audit follow-ups visible to you.",
         path: "/audit-engagements/{audit_id}/feedback",
         arguments: &[path("audit_id", "The audit ID."), BEFORE],
     },
     Tool {
         name: "get_audit_follow_up",
         title: "Audit follow up",
-        description: "Audit follow up details. Use the ID from list_audit_follow_ups.",
+        description: "Audit follow-up thread. Use the followUpId from list_audit_follow_ups.",
         path: "/audit-engagements/{audit_id}/feedback/{id}",
         arguments: &[path("audit_id", "The audit ID."), BEFORE, ID],
     },
     Tool {
         name: "list_dpias",
         title: "DPIAs",
-        description: "DPIAs visible to you.",
+        description: "Impact assessments for one processing activity, newest first.",
         path: "/processing-activities/{activity_id}/dpia/records",
         arguments: &[path("activity_id", "The activity ID."), BEFORE],
     },
@@ -1623,6 +1705,122 @@ pub(crate) const TOOLS: &[Tool] = &[
             path("scan_id", "The scan ID."),
             AFTER,
             select("findings", "id"),
+        ],
+    },
+    Tool {
+        name: "list_message_templates",
+        title: "Finding message templates",
+        description: "Finding message templates visible to you.",
+        path: "/external-findings/message-templates",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_message_template",
+        title: "Message template",
+        description: "Message template details. Use the ID from list_message_templates.",
+        path: "/external-findings/message-templates",
+        arguments: &[select("", "id")],
+    },
+    Tool {
+        name: "list_policy_exclusions",
+        title: "Policy exclusions",
+        description: "Policy exclusions visible to you.",
+        path: "/program/policy-audience/exclusions",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_policy_exclusion",
+        title: "Policy exclusion",
+        description: "Policy exclusion details. Use the ID from list_policy_exclusions.",
+        path: "/program/policy-audience/exclusions",
+        arguments: &[BEFORE, select("exclusions", "id")],
+    },
+    Tool {
+        name: "list_policy_templates",
+        title: "Policy templates",
+        description: "Policy templates visible to you.",
+        path: "/program/policies/templates",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_policy_template",
+        title: "Policy template",
+        description: "Policy template details. Use the ID from list_policy_templates.",
+        path: "/program/policies/templates",
+        arguments: &[select("templates", "id")],
+    },
+    Tool {
+        name: "list_inbox_items",
+        title: "Inbox items",
+        description: "Inbox items visible to you.",
+        path: "/me/inbox",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_inbox_item",
+        title: "Inbox item",
+        description: "Inbox item details. Use the ID from list_inbox_items.",
+        path: "/me/inbox",
+        arguments: &[BEFORE, select("items", "id")],
+    },
+    Tool {
+        name: "list_signature_requests",
+        title: "Pending signature requests",
+        description: "Pending signature requests visible to you.",
+        path: "/document-signatures",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_signature_request",
+        title: "Signature request",
+        description: "Signature request details. Use the ID from list_signature_requests.",
+        path: "/document-signatures",
+        arguments: &[select("", "id")],
+    },
+    Tool {
+        name: "list_policy_acknowledgements",
+        title: "Policy acknowledgements",
+        description: "Policy acknowledgements visible to you.",
+        path: "/policy-acknowledgements",
+        arguments: &[BEFORE],
+    },
+    Tool {
+        name: "get_policy_acknowledgement",
+        title: "Policy acknowledgement",
+        description: "Policy acknowledgement details. Use the ID from list_policy_acknowledgements.",
+        path: "/policy-acknowledgements/{id}",
+        arguments: &[ID],
+    },
+    Tool {
+        name: "list_cookie_observations",
+        title: "Cookie observations",
+        description: "Cookie observations visible to you.",
+        path: "/cookie-banner",
+        arguments: &[],
+    },
+    Tool {
+        name: "get_cookie_observation",
+        title: "Cookie observation",
+        description: "Cookie observation details. Use the cookie name from list_cookie_observations.",
+        path: "/cookie-banner",
+        arguments: &[select("observations", "name")],
+    },
+    Tool {
+        name: "list_audit_exports",
+        title: "Audit exports",
+        description: "Audit exports visible to you.",
+        path: "/audit-engagements/{audit_id}/exports",
+        arguments: &[path("audit_id", "The audit ID."), AFTER],
+    },
+    Tool {
+        name: "get_audit_export",
+        title: "Audit export",
+        description: "Audit export details. Use the ID from list_audit_exports.",
+        path: "/audit-engagements/{audit_id}/exports",
+        arguments: &[
+            path("audit_id", "The audit ID."),
+            AFTER,
+            select("exports", "id"),
         ],
     },
 ];
