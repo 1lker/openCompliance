@@ -1,0 +1,6448 @@
+{
+ "base": {
+  "url": "http://127.0.0.1:4941",
+  "pairs": {
+   "frameworks": {
+    "key": "frameworks",
+    "first": "/frameworks",
+    "tabRow": "Frameworks sections",
+    "a": "All frameworks",
+    "b": "Applicability statements",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 104.7,
+      "settleMsAll": [
+       96,
+       104.7,
+       162.2,
+       88.3,
+       163.2
+      ],
+      "ariaCurrentMsMedian": 104.7,
+      "skeletonFramesMedian": 12,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 12,
+      "framesToSettleMedian": 13,
+      "switchesWithSkeleton": 5,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [
+       "oc-skeleton-pulse",
+       "oc-skeleton-region-head",
+       "oc-skeleton-line",
+       "astryx-skeleton",
+       "oc-skeleton-framed-list",
+       "oc-skeleton-rows",
+       "oc-skeleton-row",
+       "oc-skeleton-row-status"
+      ],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/program/applicability-statements"
+      ],
+      "scroll": [
+       "200->null",
+       "200->null",
+       "200->null",
+       "200->null",
+       "200->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "133.1->133.1"
+      ],
+      "focus": [
+       "body \"Skip to contentOpen ComplianceExample wo\""
+      ],
+      "focusOnClickedTab": false,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 89.2,
+      "settleMsAll": [
+       87.7,
+       143.4,
+       88.2,
+       89.2,
+       147.5
+      ],
+      "ariaCurrentMsMedian": 89.2,
+      "skeletonFramesMedian": 10,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 10,
+      "framesToSettleMedian": 11,
+      "switchesWithSkeleton": 5,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [
+       "oc-skeleton-pulse",
+       "oc-skeleton-region-head",
+       "oc-skeleton-line",
+       "astryx-skeleton",
+       "oc-skeleton-framed-list",
+       "oc-skeleton-rows",
+       "oc-skeleton-row",
+       "oc-skeleton-row-status"
+      ],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/framework-packs"
+      ],
+      "scroll": [
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "133.1->133.1"
+      ],
+      "focus": [
+       "body \"Skip to contentOpen ComplianceExample wo\""
+      ],
+      "focusOnClickedTab": false,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 96,
+       "ariaCurrentMs": 96,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 10,
+        "busyOnly": 0,
+        "tabRowMissing": 10
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-region-head",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-framed-list",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/program/applicability-statements"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 104.7,
+       "ariaCurrentMs": 104.7,
+       "frames": {
+        "total": 13,
+        "noH1": 0,
+        "skeleton": 12,
+        "busyOnly": 0,
+        "tabRowMissing": 12
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-region-head",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-framed-list",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/program/applicability-statements"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 162.2,
+       "ariaCurrentMs": 162.2,
+       "frames": {
+        "total": 20,
+        "noH1": 0,
+        "skeleton": 19,
+        "busyOnly": 0,
+        "tabRowMissing": 19
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-region-head",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-framed-list",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/program/applicability-statements"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 88.3,
+       "ariaCurrentMs": 88.3,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 10,
+        "busyOnly": 0,
+        "tabRowMissing": 10
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-region-head",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-framed-list",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/program/applicability-statements"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 163.2,
+       "ariaCurrentMs": 163.2,
+       "frames": {
+        "total": 19,
+        "noH1": 0,
+        "skeleton": 18,
+        "busyOnly": 0,
+        "tabRowMissing": 18
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-region-head",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-framed-list",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/program/applicability-statements"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 87.7,
+       "ariaCurrentMs": 87.7,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 10,
+        "busyOnly": 0,
+        "tabRowMissing": 10
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-region-head",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-framed-list",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/framework-packs"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 143.4,
+       "ariaCurrentMs": 143.4,
+       "frames": {
+        "total": 17,
+        "noH1": 0,
+        "skeleton": 16,
+        "busyOnly": 0,
+        "tabRowMissing": 16
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-region-head",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-framed-list",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/framework-packs"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 88.2,
+       "ariaCurrentMs": 88.2,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 10,
+        "busyOnly": 0,
+        "tabRowMissing": 10
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-region-head",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-framed-list",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/framework-packs"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 89.2,
+       "ariaCurrentMs": 89.2,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 10,
+        "busyOnly": 0,
+        "tabRowMissing": 10
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-region-head",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-framed-list",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/framework-packs"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 147.5,
+       "ariaCurrentMs": 147.5,
+       "frames": {
+        "total": 18,
+        "noH1": 0,
+        "skeleton": 17,
+        "busyOnly": 0,
+        "tabRowMissing": 17
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-region-head",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-framed-list",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/framework-packs"
+       ]
+      }
+     ]
+    }
+   },
+   "trust-center": {
+    "key": "trust-center",
+    "first": "/trust-center",
+    "tabRow": "Trust Center sections",
+    "a": "Overview",
+    "b": "Documents",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 97.4,
+      "settleMsAll": [
+       87.7,
+       105.8,
+       130.1,
+       87.9,
+       97.4
+      ],
+      "ariaCurrentMsMedian": 97.4,
+      "skeletonFramesMedian": 11,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 11,
+      "framesToSettleMedian": 12,
+      "switchesWithSkeleton": 5,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [
+       "oc-skeleton-pulse",
+       "oc-skeleton-rows",
+       "oc-skeleton-row",
+       "oc-skeleton-line",
+       "astryx-skeleton",
+       "oc-skeleton-row-status"
+      ],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/trust-center"
+      ],
+      "scroll": [
+       "200->null",
+       "200->null",
+       "200->null",
+       "200->null",
+       "200->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "133.6->133.6"
+      ],
+      "focus": [
+       "body \"Skip to contentOpen ComplianceExample wo\""
+      ],
+      "focusOnClickedTab": false,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 96.8,
+      "settleMsAll": [
+       88.2,
+       96.8,
+       130.9,
+       96.9,
+       89.1
+      ],
+      "ariaCurrentMsMedian": 96.8,
+      "skeletonFramesMedian": 11,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 11,
+      "framesToSettleMedian": 12,
+      "switchesWithSkeleton": 5,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [
+       "oc-skeleton-pulse",
+       "oc-skeleton-rows",
+       "oc-skeleton-row",
+       "oc-skeleton-line",
+       "astryx-skeleton",
+       "oc-skeleton-row-status"
+      ],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/trust-center"
+      ],
+      "scroll": [
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "133.6->133.6"
+      ],
+      "focus": [
+       "body \"Skip to contentOpen ComplianceExample wo\""
+      ],
+      "focusOnClickedTab": false,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 87.7,
+       "ariaCurrentMs": 87.7,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 10,
+        "busyOnly": 0,
+        "tabRowMissing": 10
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/trust-center"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 105.8,
+       "ariaCurrentMs": 105.8,
+       "frames": {
+        "total": 13,
+        "noH1": 0,
+        "skeleton": 12,
+        "busyOnly": 0,
+        "tabRowMissing": 12
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/trust-center"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 130.1,
+       "ariaCurrentMs": 130.1,
+       "frames": {
+        "total": 16,
+        "noH1": 0,
+        "skeleton": 15,
+        "busyOnly": 0,
+        "tabRowMissing": 15
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/trust-center"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 87.9,
+       "ariaCurrentMs": 87.9,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 10,
+        "busyOnly": 0,
+        "tabRowMissing": 10
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/trust-center"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 97.4,
+       "ariaCurrentMs": 97.4,
+       "frames": {
+        "total": 12,
+        "noH1": 0,
+        "skeleton": 11,
+        "busyOnly": 0,
+        "tabRowMissing": 11
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/trust-center"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 88.2,
+       "ariaCurrentMs": 88.2,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 10,
+        "busyOnly": 0,
+        "tabRowMissing": 10
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/trust-center"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 96.8,
+       "ariaCurrentMs": 96.8,
+       "frames": {
+        "total": 12,
+        "noH1": 0,
+        "skeleton": 11,
+        "busyOnly": 0,
+        "tabRowMissing": 11
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/trust-center"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 130.9,
+       "ariaCurrentMs": 130.9,
+       "frames": {
+        "total": 16,
+        "noH1": 0,
+        "skeleton": 15,
+        "busyOnly": 0,
+        "tabRowMissing": 15
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/trust-center"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 96.9,
+       "ariaCurrentMs": 96.9,
+       "frames": {
+        "total": 12,
+        "noH1": 0,
+        "skeleton": 11,
+        "busyOnly": 0,
+        "tabRowMissing": 11
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/trust-center"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 89.1,
+       "ariaCurrentMs": 89.1,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 10,
+        "busyOnly": 0,
+        "tabRowMissing": 10
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/session",
+        "GET /api/trust-center"
+       ]
+      }
+     ]
+    }
+   },
+   "evidence": {
+    "key": "evidence",
+    "first": "/evidence?section=documents",
+    "tabRow": "Evidence sections",
+    "a": "Documents",
+    "b": "Requests",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 147.6,
+      "settleMsAll": [
+       130.9,
+       123.1,
+       169.9,
+       147.6,
+       155.5
+      ],
+      "ariaCurrentMsMedian": 6,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 16,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 2,
+      "otherApi": [
+       "GET /api/comments/open-threads",
+       "GET /api/workspace/evidence-requests"
+      ],
+      "scroll": [
+       "119->null",
+       "119->null",
+       "119->null",
+       "119->null",
+       "119->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "99->99"
+      ],
+      "focus": [
+       "body \"Skip to contentOpen ComplianceExample wo\""
+      ],
+      "focusOnClickedTab": false,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 5.4,
+      "settleMsAll": [
+       5.2,
+       5.4,
+       5.3,
+       6.2,
+       5.7
+      ],
+      "ariaCurrentMsMedian": 5.4,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/documents"
+      ],
+      "scroll": [
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "99->99"
+      ],
+      "focus": [
+       "body \"Skip to contentOpen ComplianceExample wo\""
+      ],
+      "focusOnClickedTab": false,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 130.9,
+       "ariaCurrentMs": 6,
+       "frames": {
+        "total": 13,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 12,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 119,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/comments/open-threads",
+        "GET /api/workspace/evidence-requests",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 123.1,
+       "ariaCurrentMs": 6.4,
+       "frames": {
+        "total": 13,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 12,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 119,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/comments/open-threads",
+        "GET /api/workspace/evidence-requests",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 169.9,
+       "ariaCurrentMs": 3.1,
+       "frames": {
+        "total": 18,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 17,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 119,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/comments/open-threads",
+        "GET /api/workspace/evidence-requests",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 147.6,
+       "ariaCurrentMs": 6,
+       "frames": {
+        "total": 16,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 15,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 119,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/comments/open-threads",
+        "GET /api/workspace/evidence-requests",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 155.5,
+       "ariaCurrentMs": 5.5,
+       "frames": {
+        "total": 16,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 15,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 119,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/comments/open-threads",
+        "GET /api/workspace/evidence-requests",
+        "GET /api/session"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 5.2,
+       "ariaCurrentMs": 5.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/documents",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.4,
+       "ariaCurrentMs": 5.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/documents",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.3,
+       "ariaCurrentMs": 5.3,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/documents",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.2,
+       "ariaCurrentMs": 6.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/documents",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.7,
+       "ariaCurrentMs": 5.7,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/documents",
+        "GET /api/session"
+       ]
+      }
+     ]
+    }
+   },
+   "audits": {
+    "key": "audits",
+    "first": "/audits/engagements",
+    "tabRow": "Audits sections",
+    "a": "Audit engagements",
+    "b": "Internal audits",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 163.3,
+      "settleMsAll": [
+       106.2,
+       205,
+       206.1,
+       139.8,
+       163.3
+      ],
+      "ariaCurrentMsMedian": 6.1,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 19,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 2,
+      "otherApi": [
+       "GET /api/internal-audits",
+       "GET /api/governance/cadence"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "69.3->69.3"
+      ],
+      "focus": [
+       "body \"Skip to contentOpen ComplianceExample wo\""
+      ],
+      "focusOnClickedTab": false,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 129.5,
+      "settleMsAll": [
+       129.5,
+       163,
+       123.3,
+       131,
+       111.9
+      ],
+      "ariaCurrentMsMedian": 4.5,
+      "skeletonFramesMedian": 14,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 15,
+      "switchesWithSkeleton": 5,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [
+       "oc-skeleton-pulse",
+       "oc-skeleton-rows",
+       "oc-skeleton-row",
+       "oc-skeleton-line",
+       "astryx-skeleton",
+       "oc-skeleton-row-status"
+      ],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/audit-engagements"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "69.3->69.3"
+      ],
+      "focus": [
+       "body \"Skip to contentOpen ComplianceExample wo\""
+      ],
+      "focusOnClickedTab": false,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 106.2,
+       "ariaCurrentMs": 6.2,
+       "frames": {
+        "total": 12,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 11,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/internal-audits",
+        "GET /api/governance/cadence",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 205,
+       "ariaCurrentMs": 5,
+       "frames": {
+        "total": 24,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 23,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/internal-audits",
+        "GET /api/governance/cadence",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 206.1,
+       "ariaCurrentMs": 6.2,
+       "frames": {
+        "total": 24,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 23,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/internal-audits",
+        "GET /api/governance/cadence",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 139.8,
+       "ariaCurrentMs": 6.1,
+       "frames": {
+        "total": 16,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 15,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/internal-audits",
+        "GET /api/governance/cadence",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 163.3,
+       "ariaCurrentMs": 5,
+       "frames": {
+        "total": 19,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 18,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/internal-audits",
+        "GET /api/governance/cadence",
+        "GET /api/session"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 129.5,
+       "ariaCurrentMs": 4.5,
+       "frames": {
+        "total": 15,
+        "noH1": 0,
+        "skeleton": 14,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/audit-engagements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 163,
+       "ariaCurrentMs": 4.4,
+       "frames": {
+        "total": 19,
+        "noH1": 0,
+        "skeleton": 18,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/audit-engagements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 123.3,
+       "ariaCurrentMs": 6.6,
+       "frames": {
+        "total": 15,
+        "noH1": 0,
+        "skeleton": 14,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/audit-engagements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 131,
+       "ariaCurrentMs": 6,
+       "frames": {
+        "total": 15,
+        "noH1": 0,
+        "skeleton": 14,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/audit-engagements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 111.9,
+       "ariaCurrentMs": 3.6,
+       "frames": {
+        "total": 12,
+        "noH1": 0,
+        "skeleton": 11,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/audit-engagements",
+        "GET /api/session"
+       ]
+      }
+     ]
+    }
+   },
+   "risks": {
+    "key": "risks",
+    "first": "/risk-register",
+    "tabRow": "Risk lists",
+    "a": "Open",
+    "b": "Closed",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 5.8,
+      "settleMsAll": [
+       5.3,
+       5.2,
+       6.1,
+       6,
+       5.8
+      ],
+      "ariaCurrentMsMedian": 5.8,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/program/risks"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "57.2->57.2"
+      ],
+      "focus": [
+       "a \"Closed 0\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 6,
+      "settleMsAll": [
+       6.3,
+       6.4,
+       6,
+       5.8,
+       5.4
+      ],
+      "ariaCurrentMsMedian": 6,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/program/risks"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "57.2->57.2"
+      ],
+      "focus": [
+       "a \"Open 5\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 5.3,
+       "ariaCurrentMs": 5.3,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Closed 0\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.2,
+       "ariaCurrentMs": 5.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Closed 0\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.1,
+       "ariaCurrentMs": 6.1,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Closed 0\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6,
+       "ariaCurrentMs": 6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Closed 0\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.8,
+       "ariaCurrentMs": 5.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Closed 0\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 6.3,
+       "ariaCurrentMs": 6.3,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Open 5\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.4,
+       "ariaCurrentMs": 6.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Open 5\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6,
+       "ariaCurrentMs": 6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Open 5\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.8,
+       "ariaCurrentMs": 5.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Open 5\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.4,
+       "ariaCurrentMs": 5.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Open 5\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      }
+     ]
+    }
+   },
+   "policies": {
+    "key": "policies",
+    "first": "/policies",
+    "tabRow": "Policy views",
+    "a": "All",
+    "b": "Required",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 4.3,
+      "settleMsAll": [
+       1.4,
+       4.3,
+       5.2,
+       5.8,
+       4.2
+      ],
+      "ariaCurrentMsMedian": 4.3,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 0,
+      "otherApi": [],
+      "scroll": [
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "82.1->82.1"
+      ],
+      "focus": [
+       "a \"Required\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 5.2,
+      "settleMsAll": [
+       5.6,
+       4.1,
+       6.2,
+       4.6,
+       5.2
+      ],
+      "ariaCurrentMsMedian": 5.2,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 0,
+      "otherApi": [],
+      "scroll": [
+       "56->null",
+       "56->null",
+       "56->null",
+       "56->null",
+       "56->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "82.1->82.1"
+      ],
+      "focus": [
+       "a \"All\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 1.4,
+       "ariaCurrentMs": 1.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"Required\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.3,
+       "ariaCurrentMs": 4.3,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"Required\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.2,
+       "ariaCurrentMs": 5.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"Required\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.8,
+       "ariaCurrentMs": 5.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"Required\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.2,
+       "ariaCurrentMs": 4.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"Required\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 5.6,
+       "ariaCurrentMs": 5.6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 56,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"All\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.1,
+       "ariaCurrentMs": 4.1,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 56,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"All\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.2,
+       "ariaCurrentMs": 6.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 56,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"All\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.6,
+       "ariaCurrentMs": 4.6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 56,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"All\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.2,
+       "ariaCurrentMs": 5.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 56,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"All\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      }
+     ]
+    }
+   },
+   "people": {
+    "key": "people",
+    "first": "/people",
+    "tabRow": "People views",
+    "a": "People",
+    "b": "Devices",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 5.8,
+      "settleMsAll": [
+       6,
+       5.8,
+       5.8,
+       6.1,
+       5.5
+      ],
+      "ariaCurrentMsMedian": 5.8,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/program/devices"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "73.4->73.4"
+      ],
+      "focus": [
+       "a \"Devices\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 5.8,
+      "settleMsAll": [
+       4.8,
+       5.9,
+       5.2,
+       5.9,
+       5.8
+      ],
+      "ariaCurrentMsMedian": 5.8,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/program/people"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "73.4->73.4"
+      ],
+      "focus": [
+       "a \"People\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 6,
+       "ariaCurrentMs": 6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"Devices\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/devices"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.8,
+       "ariaCurrentMs": 5.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"Devices\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/devices"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.8,
+       "ariaCurrentMs": 5.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"Devices\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/devices"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.1,
+       "ariaCurrentMs": 6.1,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"Devices\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/devices"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.5,
+       "ariaCurrentMs": 5.5,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"Devices\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/devices"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 4.8,
+       "ariaCurrentMs": 4.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"People\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/people"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.9,
+       "ariaCurrentMs": 5.9,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"People\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/people"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.2,
+       "ariaCurrentMs": 5.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"People\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/people"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.9,
+       "ariaCurrentMs": 5.9,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"People\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/people"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.8,
+       "ariaCurrentMs": 5.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"People\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/people"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "videos": {
+   "frameworks": {
+    "webm": "out/base-frameworks.webm",
+    "switchesStartAtSeconds": 7.4,
+    "gif": "out/base-frameworks.gif",
+    "gifBytes": 934150
+   },
+   "trust-center": {
+    "webm": "out/base-trust-center.webm",
+    "switchesStartAtSeconds": 6.9,
+    "gif": "out/base-trust-center.gif",
+    "gifBytes": 947144
+   }
+  }
+ },
+ "head": {
+  "url": "http://127.0.0.1:4942",
+  "pairs": {
+   "frameworks": {
+    "key": "frameworks",
+    "first": "/frameworks",
+    "tabRow": "Frameworks sections",
+    "a": "All frameworks",
+    "b": "Applicability statements",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 5.4,
+      "settleMsAll": [
+       5.7,
+       5.4,
+       4.4,
+       5.8,
+       5.2
+      ],
+      "ariaCurrentMsMedian": 5.4,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/program/applicability-statements"
+      ],
+      "scroll": [
+       "200->null",
+       "200->null",
+       "200->null",
+       "200->null",
+       "200->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "133.1->133.1"
+      ],
+      "focus": [
+       "a \"Applicability statements\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 5.4,
+      "settleMsAll": [
+       4.4,
+       4.5,
+       5.6,
+       5.9,
+       5.4
+      ],
+      "ariaCurrentMsMedian": 5.4,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/framework-packs"
+      ],
+      "scroll": [
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "133.1->133.1"
+      ],
+      "focus": [
+       "a \"All frameworks\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 5.7,
+       "ariaCurrentMs": 5.7,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "a \"Applicability statements\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/applicability-statements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.4,
+       "ariaCurrentMs": 5.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "a \"Applicability statements\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/applicability-statements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.4,
+       "ariaCurrentMs": 4.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "a \"Applicability statements\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/applicability-statements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.8,
+       "ariaCurrentMs": 5.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "a \"Applicability statements\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/applicability-statements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.2,
+       "ariaCurrentMs": 5.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "a \"Applicability statements\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/applicability-statements",
+        "GET /api/session"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 4.4,
+       "ariaCurrentMs": 4.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "a \"All frameworks\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/framework-packs",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.5,
+       "ariaCurrentMs": 4.5,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "a \"All frameworks\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/framework-packs",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.6,
+       "ariaCurrentMs": 5.6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "a \"All frameworks\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/framework-packs",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.9,
+       "ariaCurrentMs": 5.9,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "a \"All frameworks\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/framework-packs",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.4,
+       "ariaCurrentMs": 5.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.1
+       },
+       "focus": "a \"All frameworks\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/framework-packs",
+        "GET /api/session"
+       ]
+      }
+     ]
+    }
+   },
+   "trust-center": {
+    "key": "trust-center",
+    "first": "/trust-center",
+    "tabRow": "Trust Center sections",
+    "a": "Overview",
+    "b": "Documents",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 5.9,
+      "settleMsAll": [
+       5.4,
+       5.9,
+       5.8,
+       6,
+       6.3
+      ],
+      "ariaCurrentMsMedian": 5.9,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 0,
+      "otherApi": [],
+      "scroll": [
+       "200->null",
+       "200->null",
+       "200->null",
+       "200->null",
+       "200->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "133.6->133.6"
+      ],
+      "focus": [
+       "a \"Documents\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 5.5,
+      "settleMsAll": [
+       5.2,
+       5.6,
+       5.5,
+       6.3,
+       4.7
+      ],
+      "ariaCurrentMsMedian": 5.5,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 0,
+      "otherApi": [],
+      "scroll": [
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "133.6->133.6"
+      ],
+      "focus": [
+       "a \"Overview\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 5.4,
+       "ariaCurrentMs": 5.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "a \"Documents\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 0,
+       "api": [
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.9,
+       "ariaCurrentMs": 5.9,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "a \"Documents\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 0,
+       "api": [
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.8,
+       "ariaCurrentMs": 5.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "a \"Documents\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 0,
+       "api": [
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6,
+       "ariaCurrentMs": 6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "a \"Documents\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 0,
+       "api": [
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.3,
+       "ariaCurrentMs": 6.3,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 200,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "a \"Documents\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 0,
+       "api": [
+        "GET /api/session"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 5.2,
+       "ariaCurrentMs": 5.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "a \"Overview\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 0,
+       "api": [
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.6,
+       "ariaCurrentMs": 5.6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "a \"Overview\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 0,
+       "api": [
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.5,
+       "ariaCurrentMs": 5.5,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "a \"Overview\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 0,
+       "api": [
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.3,
+       "ariaCurrentMs": 6.3,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "a \"Overview\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 0,
+       "api": [
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.7,
+       "ariaCurrentMs": 4.7,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 133.6
+       },
+       "h1After": {
+        "left": 281,
+        "width": 133.6
+       },
+       "focus": "a \"Overview\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 0,
+       "api": [
+        "GET /api/session"
+       ]
+      }
+     ]
+    }
+   },
+   "evidence": {
+    "key": "evidence",
+    "first": "/evidence?section=documents",
+    "tabRow": "Evidence sections",
+    "a": "Documents",
+    "b": "Requests",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 114.4,
+      "settleMsAll": [
+       114.4,
+       104.9,
+       105.3,
+       129.9,
+       181.2
+      ],
+      "ariaCurrentMsMedian": 6.1,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 12,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 2,
+      "otherApi": [
+       "GET /api/comments/open-threads",
+       "GET /api/workspace/evidence-requests"
+      ],
+      "scroll": [
+       "119->null",
+       "119->null",
+       "119->null",
+       "119->null",
+       "119->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "99->99"
+      ],
+      "focus": [
+       "a \"Requests\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 5.6,
+      "settleMsAll": [
+       5.1,
+       5.9,
+       5.6,
+       5.8,
+       5.5
+      ],
+      "ariaCurrentMsMedian": 5.6,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/documents"
+      ],
+      "scroll": [
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "99->99"
+      ],
+      "focus": [
+       "a \"Documents\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 114.4,
+       "ariaCurrentMs": 6.1,
+       "frames": {
+        "total": 12,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 11,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 119,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "a \"Requests\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/comments/open-threads",
+        "GET /api/workspace/evidence-requests",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 104.9,
+       "ariaCurrentMs": 5.2,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 10,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 119,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "a \"Requests\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/comments/open-threads",
+        "GET /api/workspace/evidence-requests",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 105.3,
+       "ariaCurrentMs": 6.3,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 10,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 119,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "a \"Requests\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/comments/open-threads",
+        "GET /api/workspace/evidence-requests",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 129.9,
+       "ariaCurrentMs": 5,
+       "frames": {
+        "total": 12,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 11,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 119,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "a \"Requests\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/comments/open-threads",
+        "GET /api/workspace/evidence-requests",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 181.2,
+       "ariaCurrentMs": 6.2,
+       "frames": {
+        "total": 20,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 19,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": 119,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "a \"Requests\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/comments/open-threads",
+        "GET /api/workspace/evidence-requests",
+        "GET /api/session"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 5.1,
+       "ariaCurrentMs": 5.1,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "a \"Documents\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/documents",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.9,
+       "ariaCurrentMs": 5.9,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "a \"Documents\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/documents",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.6,
+       "ariaCurrentMs": 5.6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "a \"Documents\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/documents",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.8,
+       "ariaCurrentMs": 5.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "a \"Documents\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/documents",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.5,
+       "ariaCurrentMs": 5.5,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 99
+       },
+       "h1After": {
+        "left": 281,
+        "width": 99
+       },
+       "focus": "a \"Documents\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/documents",
+        "GET /api/session"
+       ]
+      }
+     ]
+    }
+   },
+   "audits": {
+    "key": "audits",
+    "first": "/audits/engagements",
+    "tabRow": "Audits sections",
+    "a": "Audit engagements",
+    "b": "Internal audits",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 97.7,
+      "settleMsAll": [
+       96.5,
+       130.8,
+       97.7,
+       88.3,
+       139.2
+      ],
+      "ariaCurrentMsMedian": 5.8,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 10,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 2,
+      "otherApi": [
+       "GET /api/internal-audits",
+       "GET /api/governance/cadence"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "69.3->69.3"
+      ],
+      "focus": [
+       "a \"Internal audits\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 89.4,
+      "settleMsAll": [
+       97.4,
+       104.3,
+       89.4,
+       89,
+       88.6
+      ],
+      "ariaCurrentMsMedian": 5.7,
+      "skeletonFramesMedian": 10,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 11,
+      "switchesWithSkeleton": 5,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [
+       "oc-skeleton-pulse",
+       "oc-skeleton-rows",
+       "oc-skeleton-row",
+       "oc-skeleton-line",
+       "astryx-skeleton",
+       "oc-skeleton-row-status"
+      ],
+      "sameH1": false,
+      "sameTabRow": false,
+      "sameScroller": false,
+      "sessionRequestsMedian": 1,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/audit-engagements"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "69.3->69.3"
+      ],
+      "focus": [
+       "body \"Skip to contentOpen ComplianceExample wo\""
+      ],
+      "focusOnClickedTab": false,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 96.5,
+       "ariaCurrentMs": 4.8,
+       "frames": {
+        "total": 10,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 9,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "a \"Internal audits\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/internal-audits",
+        "GET /api/governance/cadence",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 130.8,
+       "ariaCurrentMs": 5.8,
+       "frames": {
+        "total": 15,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 14,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "a \"Internal audits\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/internal-audits",
+        "GET /api/governance/cadence",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 97.7,
+       "ariaCurrentMs": 5.9,
+       "frames": {
+        "total": 10,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 9,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "a \"Internal audits\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/internal-audits",
+        "GET /api/governance/cadence",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 88.3,
+       "ariaCurrentMs": 5,
+       "frames": {
+        "total": 9,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 8,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "a \"Internal audits\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/internal-audits",
+        "GET /api/governance/cadence",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 139.2,
+       "ariaCurrentMs": 5.9,
+       "frames": {
+        "total": 16,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 15,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "a \"Internal audits\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 1,
+       "otherApiRequests": 2,
+       "api": [
+        "GET /api/internal-audits",
+        "GET /api/governance/cadence",
+        "GET /api/session"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 97.4,
+       "ariaCurrentMs": 5.7,
+       "frames": {
+        "total": 12,
+        "noH1": 0,
+        "skeleton": 11,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/audit-engagements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 104.3,
+       "ariaCurrentMs": 5.2,
+       "frames": {
+        "total": 12,
+        "noH1": 0,
+        "skeleton": 11,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/audit-engagements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 89.4,
+       "ariaCurrentMs": 6.1,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 10,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/audit-engagements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 89,
+       "ariaCurrentMs": 6.4,
+       "frames": {
+        "total": 11,
+        "noH1": 0,
+        "skeleton": 10,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/audit-engagements",
+        "GET /api/session"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 88.6,
+       "ariaCurrentMs": 5.6,
+       "frames": {
+        "total": 10,
+        "noH1": 0,
+        "skeleton": 9,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [
+        "oc-skeleton-pulse",
+        "oc-skeleton-rows",
+        "oc-skeleton-row",
+        "oc-skeleton-line",
+        "astryx-skeleton",
+        "oc-skeleton-row-status"
+       ],
+       "sameH1": false,
+       "sameTabRow": false,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 69.3
+       },
+       "h1After": {
+        "left": 281,
+        "width": 69.3
+       },
+       "focus": "body \"Skip to contentOpen ComplianceExample wo\"",
+       "focusOnClickedTab": false,
+       "sessionRequests": 1,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/audit-engagements",
+        "GET /api/session"
+       ]
+      }
+     ]
+    }
+   },
+   "risks": {
+    "key": "risks",
+    "first": "/risk-register",
+    "tabRow": "Risk lists",
+    "a": "Open",
+    "b": "Closed",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 5.7,
+      "settleMsAll": [
+       4.8,
+       4.8,
+       6.3,
+       5.7,
+       6.4
+      ],
+      "ariaCurrentMsMedian": 5.7,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/program/risks"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "57.2->57.2"
+      ],
+      "focus": [
+       "a \"Closed 0\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 5.7,
+      "settleMsAll": [
+       6.1,
+       6.3,
+       5.6,
+       5.7,
+       5.7
+      ],
+      "ariaCurrentMsMedian": 5.7,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/program/risks"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "57.2->57.2"
+      ],
+      "focus": [
+       "a \"Open 5\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 4.8,
+       "ariaCurrentMs": 4.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Closed 0\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.8,
+       "ariaCurrentMs": 4.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Closed 0\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.3,
+       "ariaCurrentMs": 6.3,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Closed 0\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.7,
+       "ariaCurrentMs": 5.7,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Closed 0\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.4,
+       "ariaCurrentMs": 6.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Closed 0\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 6.1,
+       "ariaCurrentMs": 6.1,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Open 5\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.3,
+       "ariaCurrentMs": 6.3,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Open 5\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.6,
+       "ariaCurrentMs": 5.6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Open 5\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.7,
+       "ariaCurrentMs": 5.7,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Open 5\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.7,
+       "ariaCurrentMs": 5.7,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 57.2
+       },
+       "h1After": {
+        "left": 281,
+        "width": 57.2
+       },
+       "focus": "a \"Open 5\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/risks"
+       ]
+      }
+     ]
+    }
+   },
+   "policies": {
+    "key": "policies",
+    "first": "/policies",
+    "tabRow": "Policy views",
+    "a": "All",
+    "b": "Required",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 5.2,
+      "settleMsAll": [
+       5.2,
+       5.6,
+       4.5,
+       2,
+       5.6
+      ],
+      "ariaCurrentMsMedian": 5.2,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 0,
+      "otherApi": [],
+      "scroll": [
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0",
+       "null->0"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "82.1->82.1"
+      ],
+      "focus": [
+       "a \"Required\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 5.1,
+      "settleMsAll": [
+       5.4,
+       4.4,
+       4.8,
+       6.6,
+       5.1
+      ],
+      "ariaCurrentMsMedian": 5.1,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 0,
+      "otherApi": [],
+      "scroll": [
+       "56->null",
+       "56->null",
+       "56->null",
+       "56->null",
+       "56->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "82.1->82.1"
+      ],
+      "focus": [
+       "a \"All\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 5.2,
+       "ariaCurrentMs": 5.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"Required\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.6,
+       "ariaCurrentMs": 5.6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"Required\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.5,
+       "ariaCurrentMs": 4.5,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"Required\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 2,
+       "ariaCurrentMs": 2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"Required\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.6,
+       "ariaCurrentMs": 5.6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": 0,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"Required\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 5.4,
+       "ariaCurrentMs": 5.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 56,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"All\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.4,
+       "ariaCurrentMs": 4.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 56,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"All\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.8,
+       "ariaCurrentMs": 4.8,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 56,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"All\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.6,
+       "ariaCurrentMs": 6.6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 56,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"All\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.1,
+       "ariaCurrentMs": 5.1,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": 56,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 82.1
+       },
+       "h1After": {
+        "left": 281,
+        "width": 82.1
+       },
+       "focus": "a \"All\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 0,
+       "api": []
+      }
+     ]
+    }
+   },
+   "people": {
+    "key": "people",
+    "first": "/people",
+    "tabRow": "People views",
+    "a": "People",
+    "b": "Devices",
+    "summary": {
+     "ab": {
+      "settleMsMedian": 5.6,
+      "settleMsAll": [
+       5.4,
+       6.2,
+       5.6,
+       5.6,
+       6.4
+      ],
+      "ariaCurrentMsMedian": 5.6,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/program/devices"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "73.4->73.4"
+      ],
+      "focus": [
+       "a \"Devices\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     },
+     "ba": {
+      "settleMsMedian": 5.7,
+      "settleMsAll": [
+       6.2,
+       4.2,
+       5.4,
+       5.7,
+       5.9
+      ],
+      "ariaCurrentMsMedian": 5.7,
+      "skeletonFramesMedian": 0,
+      "noH1FramesMedian": 0,
+      "tabRowMissingFramesMedian": 0,
+      "framesToSettleMedian": 1,
+      "switchesWithSkeleton": 0,
+      "switchesWithNoH1": 0,
+      "skeletonClasses": [],
+      "sameH1": true,
+      "sameTabRow": true,
+      "sameScroller": false,
+      "sessionRequestsMedian": 0,
+      "otherApiRequestsMedian": 1,
+      "otherApi": [
+       "GET /api/program/people"
+      ],
+      "scroll": [
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null",
+       "null->null"
+      ],
+      "h1Left": [
+       "281->281"
+      ],
+      "h1Width": [
+       "73.4->73.4"
+      ],
+      "focus": [
+       "a \"People\""
+      ],
+      "focusOnClickedTab": true,
+      "timedOut": 0,
+      "fullDocumentLoads": 0
+     }
+    },
+    "runs": {
+     "ab": [
+      {
+       "timedOut": false,
+       "settleMs": 5.4,
+       "ariaCurrentMs": 5.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"Devices\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/devices"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.2,
+       "ariaCurrentMs": 6.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"Devices\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/devices"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.6,
+       "ariaCurrentMs": 5.6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"Devices\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/devices"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.6,
+       "ariaCurrentMs": 5.6,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"Devices\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/devices"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 6.4,
+       "ariaCurrentMs": 6.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"Devices\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/devices"
+       ]
+      }
+     ],
+     "ba": [
+      {
+       "timedOut": false,
+       "settleMs": 6.2,
+       "ariaCurrentMs": 6.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"People\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/people"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 4.2,
+       "ariaCurrentMs": 4.2,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"People\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/people"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.4,
+       "ariaCurrentMs": 5.4,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"People\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/people"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.7,
+       "ariaCurrentMs": 5.7,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"People\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/people"
+       ]
+      },
+      {
+       "timedOut": false,
+       "settleMs": 5.9,
+       "ariaCurrentMs": 5.9,
+       "frames": {
+        "total": 1,
+        "noH1": 0,
+        "skeleton": 0,
+        "busyOnly": 0,
+        "tabRowMissing": 0
+       },
+       "skeletonClasses": [],
+       "sameH1": true,
+       "sameTabRow": true,
+       "sameScroller": false,
+       "scrollTopBefore": null,
+       "scrollTopAfter": null,
+       "h1Before": {
+        "left": 281,
+        "width": 73.4
+       },
+       "h1After": {
+        "left": 281,
+        "width": 73.4
+       },
+       "focus": "a \"People\"",
+       "focusOnClickedTab": true,
+       "sessionRequests": 0,
+       "otherApiRequests": 1,
+       "api": [
+        "GET /api/program/people"
+       ]
+      }
+     ]
+    }
+   }
+  },
+  "videos": {
+   "frameworks": {
+    "webm": "out/head-frameworks.webm",
+    "switchesStartAtSeconds": 6.7,
+    "gif": "out/head-frameworks.gif",
+    "gifBytes": 879422
+   },
+   "trust-center": {
+    "webm": "out/head-trust-center.webm",
+    "switchesStartAtSeconds": 6.3,
+    "gif": "out/head-trust-center.gif",
+    "gifBytes": 930461
+   }
+  }
+ }
+}
