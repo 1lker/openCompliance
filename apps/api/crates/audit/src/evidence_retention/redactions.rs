@@ -7,16 +7,16 @@
 //!   JSON payload and compute `redacted_digest = "sha256:" || sha256(canonical_json_bytes)`.
 
 mod checks;
-mod csv;
 mod document_file;
 mod document_text;
 mod masking;
 mod store;
-mod text_matcher;
 mod types;
 
 #[cfg(test)]
 mod tests;
+
+use open_compliance_parsers::evidence_retention::redactions::{csv, text_matcher};
 
 pub use checks::*;
 pub use csv::redact_csv_terms_bounded;

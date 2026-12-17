@@ -1,4 +1,9 @@
 {
+  "registerRecords": "Yükümlülükler ve yapay zekâ sistemleri",
+  "pinObligation": "Yükümlülük seçin",
+  "pinSystem": "Yapay zekâ sistemi seçin",
+  "pinHelp": "İnceleyenler yalnızca seçilen sürümü görür. Bağlantılı kayıtlar ayrıca paylaşılmalıdır.",
+  "pinnedRevision": "{{title}} · {{number}}. sürüm",
   "draft": "Taslak",
   "released": "Yayımlandı",
   "accessScheduled": "Erişim planlandı",

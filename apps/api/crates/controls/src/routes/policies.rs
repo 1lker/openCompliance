@@ -2,7 +2,7 @@
 
 use axum::extract::DefaultBodyLimit;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::Members;
+use open_compliance_core::route_guard::Requirement::{DirectMembers, Members};
 use open_compliance_core::route_guard::{
     self, ADMINISTER, ANY_MEMBER, APPROVE, ApiRoutes, MANAGE_PROGRAM, OWN_CONTROLS, READ_POLICIES,
 };
@@ -59,12 +59,12 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/ai-drafting/settings",
             route_guard::get(Members(ADMINISTER), ai_drafting::read)
-                .put(Members(ADMINISTER), ai_drafting::save)
+                .put(DirectMembers(ADMINISTER), ai_drafting::save)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(
             "/ai-drafting/test",
-            route_guard::post(Members(ADMINISTER), ai_drafting::test_connection)
+            route_guard::post(DirectMembers(ADMINISTER), ai_drafting::test_connection)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_16K)),
         )
         .route(

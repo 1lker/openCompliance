@@ -1,6 +1,6 @@
 //! Route registrations for this feature module.
 
-use open_compliance_core::route_guard::Requirement::Members;
+use open_compliance_core::route_guard::Requirement::{DirectMembers, Members};
 use open_compliance_core::route_guard::{self, ADMINISTER, ApiRoutes};
 
 use crate::linear;
@@ -13,10 +13,13 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/connectors/linear/runs",
-            route_guard::post_collecting(Members(ADMINISTER), linear::routes::run_now),
+            route_guard::post_collecting(DirectMembers(ADMINISTER), linear::routes::run_now),
         )
         .route(
             "/connectors/linear/schedule",
-            route_guard::post(Members(ADMINISTER), linear::routes::configure_schedule),
+            route_guard::post(
+                DirectMembers(ADMINISTER),
+                linear::routes::configure_schedule,
+            ),
         )
 }

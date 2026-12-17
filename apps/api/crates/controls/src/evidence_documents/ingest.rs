@@ -8,13 +8,10 @@ use axum::{
 use sqlx::{PgConnection, Postgres, Transaction};
 
 use super::{
-    DIGEST_PREFIX, FILE_NAME_LIMIT, VERSION_FIELDS, file_type,
+    DIGEST_PREFIX, VERSION_FIELDS, file_type,
     settings::DocumentLimits,
     storage::{discard_unreferenced, lock_evidence_object_shared, storage, workspace_document},
-    types::{
-        DocumentUpload, DocumentVersion, ImportFileError, NewDocumentFields, Received, Upload,
-        VerifiedImportFile,
-    },
+    types::{DocumentUpload, DocumentVersion, NewDocumentFields, Received, Upload},
     upload::finish,
 };
 use crate::{
@@ -24,6 +21,9 @@ use crate::{
     evidence_store::{self, EvidenceStore},
     valid_id,
     validation::positive_id,
+};
+pub use open_compliance_parsers::evidence_documents::{
+    unsafe_file_name_char, validate_file_name, verify_import_file,
 };
 
 /// The document and version an earlier upload with this request ID and credential created.
@@ -201,61 +201,6 @@ pub(super) async fn store_and_finish(
     outcome
 }
 
-/// Validates an uploaded or imported file name: rejects control or Unicode bidirectional
-/// characters before trimming ordinary spaces, then rejects empty names, names longer than
-/// [`FILE_NAME_LIMIT`] characters, path separators (`/` or `\`), dot-only names (such as `.` or
-/// `..`), and Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`,
-/// `LPT1`–`LPT9`, with or without an extension).
-pub fn validate_file_name(file_name: &str) -> Result<String, ImportFileError> {
-    if file_name.chars().any(file_type::unsafe_name_character) {
-        return Err(ImportFileError::UnsafeFileName);
-    }
-    let trimmed = file_name.trim();
-    if trimmed.is_empty()
-        || trimmed.chars().count() > FILE_NAME_LIMIT
-        || trimmed.contains('/')
-        || trimmed.contains('\\')
-        || trimmed
-            .chars()
-            .all(|character| character == '.' || character.is_whitespace())
-        || open_compliance_core::attachment::is_windows_reserved_name(trimmed)
-    {
-        return Err(ImportFileError::UnsafeFileName);
-    }
-    Ok(trimmed.to_owned())
-}
-
-/// Checks a file name and raw bytes against the same rules as `POST /api/documents`.
-pub fn verify_import_file(
-    limits: &DocumentLimits,
-    file_name: &str,
-    bytes: &[u8],
-) -> Result<VerifiedImportFile, ImportFileError> {
-    let trimmed = validate_file_name(file_name)?;
-    if bytes.is_empty() {
-        return Err(ImportFileError::Empty);
-    }
-    if bytes.len() > limits.max_bytes() {
-        return Err(ImportFileError::TooLarge);
-    }
-    let Some(content_type) = limits.content_types().iter().find(|media_type| {
-        file_type::name_matches(media_type, &trimmed)
-            && file_type::content_matches(media_type, bytes)
-    }) else {
-        return Err(ImportFileError::UnsupportedType);
-    };
-    Ok(VerifiedImportFile {
-        file_name: trimmed,
-        content_type: content_type.clone(),
-        digest: evidence_store::sha256(bytes),
-    })
-}
-
-/// True when `character` is a control or Unicode bidirectional control disallowed in file names.
-pub fn unsafe_file_name_char(character: char) -> bool {
-    file_type::unsafe_name_character(character)
-}
-
 /// Writes the bytes and the version, and records the upload in Activity: under the member, and
 /// naming the API token when the member's token uploaded it.
 #[allow(clippy::too_many_arguments)]
@@ -350,6 +295,7 @@ pub(super) async fn upload_by_request(
 
 #[cfg(test)]
 mod tests {
+    use super::super::ImportFileError;
     use super::*;
 
     #[test]

@@ -82,7 +82,7 @@ impl DocumentLimits {
     }
 
     /// The declared media type without parameters, when the allow-list contains it.
-    pub(crate) fn allowed_type(&self, headers: &HeaderMap) -> Option<String> {
+    pub fn allowed_type(&self, headers: &HeaderMap) -> Option<String> {
         let declared = headers
             .get(header::CONTENT_TYPE)?
             .to_str()

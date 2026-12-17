@@ -62,7 +62,7 @@ const NON_PERSONAL: &[&str] = &[
     "dpaReference", "dpaSignedOn", "dpaUrl", "dpiaStatus", "dpoAdvice", "drawId", "drawnAt",
     "dsrId", "dsrRef", "dsrRequestId", "dueChangeReason", "dueDate", "dueOn", "dueReason",
     "dueState", "duty", "earlierNextBefore", "editedAt", "editedByMemberIds", "edition",
-    "effectiveDueOn", "effectiveDueOnAtClose", "effectiveFrom", "effectiveVerdict",
+    "effectiveDueOn", "effectiveDueOnAtClose", "effectiveFrom", "effectiveVerdict", "embeddedOrigin",
     "emergencyApprovalDueAt", "emergencyApprovalStatus", "encryptionSecret", "end", "endedAt",
     "endedByMemberId", "endedOn", "endsOn", "engagementId", "engagementState", "engagementTitle",
     "enteredAt", "enteredByMemberId", "entraRosterDecision", "entraRosterExpiresOn",
@@ -70,7 +70,7 @@ const NON_PERSONAL: &[&str] = &[
     "evidence", "evidenceAssigneeMemberId", "evidenceCadence", "evidenceClass", "evidenceDate",
     "evidenceInterval", "evidenceOn", "evidenceRequestId", "evidenceRequestPrompt",
     "evidenceReviewed", "evidenceRevisionDigest", "exceptionId", "exceptionReason",
-    "exceptionReasonCode", "excludedAt", "excludedByMemberId", "excludedReason", "executionStatus",
+    "exceptionReasonCode", "excludedAt", "excludedByMemberId", "excludedReason", "exclusionReason", "executionStatus",
     "exerciseType", "expectedChecks", "expectedRegions", "expectedServices", "expiresAt",
     "expiresOn", "exportedAt", "extendedDueOn", "extensionNoticeDueOn", "extensionNotifiedOn",
     "extensionReason", "externalCode", "externalFindingId", "externalFindingTitle", "externalKey",
@@ -78,9 +78,9 @@ const NON_PERSONAL: &[&str] = &[
     "file", "fileName", "findingId", "findingTitle", "findingUid", "firstSeenAt", "fixedAt",
     "followUpId", "followUpRequestId", "foundAt", "framework", "frameworkCodes", "frameworkName",
     "frameworks", "freshnessAtImport", "from", "fromDueOn", "fromState", "generatedAt",
-    "githubRepositoryName", "googleRosterDecision", "googleRosterReason", "grade", "groups",
+    "githubRepositoryName", "googleRosterDecision", "googleRosterReason", "grade", "group", "groups",
     "guidance", "health", "heldSince", "help", "hiddenSections", "high", "historyNextBefore", "holderMemberId",
-    "howToFix", "id", "identifier", "identityVerificationMethod", "identityVerificationStatus",
+    "howToFix", "icon", "id", "identifier", "identityVerificationMethod", "identityVerificationStatus",
     "identityVerifiedOn", "impact", "implementationNotes", "implementationStatus", "implementedAt",
     "importBatchId", "importKey", "importedAt", "importedByMemberId", "inScopeFrom", "incidentId",
     "incidentReference", "incidentTitle", "independenceAcknowledgedAt",
@@ -91,7 +91,7 @@ const NON_PERSONAL: &[&str] = &[
     "iso27001SoaTitle", "issuedAt", "issuedByMemberId", "itemId", "itemKey", "itemKind", "joinedOn",
     "judgedOn", "justification", "key", "keyFingerprint", "kind", "label", "language",
     "lastActiveAt", "lastActivity", "lastCompleteRunAt", "lastDay", "lastDownloadedAt",
-    "lastHeldAt", "lastPublishedAt", "lastRemindedAt", "lastReviewedAt", "lastReviewedOn",
+    "lastHeldAt", "lastPublishedAt", "lastRemindedAt", "lastReviewed", "lastReviewedAt", "lastReviewedOn",
     "lastRunAt", "lastSeenAt", "latestCheckAt", "latestCheckResult", "latestExpiresAt",
     "latestFailedCheckAt", "latestOpenRoundId", "latestOutcome", "latestPeriodId",
     "latestReportedAt", "leftAt", "leftOn", "legalBasis", "legalBasisNotes", "legalEntity",
@@ -100,15 +100,15 @@ const NON_PERSONAL: &[&str] = &[
     "linkedCheckIds", "linkedControlIds", "linkedTicketRef", "low", "managementReviewId",
     "managementReviewTitle", "manualEvidenceId", "materialKind", "materialUrl", "measurementMethod",
     "measures", "measuresTaken", "mechanism", "medium", "memberId", "memberRole", "message",
-    "method", "mlDsaFingerprint", "name", "nameHint", "names", "ndaAcceptedAt", "ndaText",
+    "method", "mlDsaFingerprint", "model", "name", "nameHint", "names", "ndaAcceptedAt", "ndaText",
     "necessityAndProportionality", "need", "nextAfter", "nextBefore", "nextCursor",
-    "nextHistoryBefore", "nextRenewalOn", "nextReviewDueOn", "nextReviewOn", "nextTaskId",
+    "nextHistoryBefore", "nextRenewalOn", "nextReview", "nextReviewDueOn", "nextReviewOn", "nextTaskId",
     "nonconformityId", "nonconformityIds", "nonconformityTitle", "notApplicableReason",
-    "notMeasuredReason", "note", "notes", "notificationDeadlineAt", "objective", "observationId",
+    "notMeasuredReason", "note", "notes", "notificationDeadlineAt", "objective", "obligationKind", "observationId",
     "observedAt", "observedCheckId", "observedFrom", "occurredAt", "ocsfSchemaVersion",
     "oktaRosterDecision", "oktaRosterExpiresOn", "oktaRosterReason", "openRemediationDueOn",
-    "openedAt", "options", "origin", "originalDigest", "osVersion", "outcome",
-    "overlappingSettings", "ownerMemberId", "ownerRole", "packId", "packageDigest", "parentId",
+    "openedAt", "options", "organisationRole", "origin", "originalDigest", "osVersion", "outcome",
+    "overlappingSettings", "oversight", "ownerMemberId", "ownerRole", "packId", "packageDigest", "parentId",
     "partialReasons", "partialRunReason", "passesWhen", "pausedOn", "performedAt",
     "performedByMemberId", "periodFrom", "periodId", "periodState", "periodUntil", "permissions",
     "personId", "personalDataCategories", "phasedUpdateRefs", "pinId", "pinnedAt",
@@ -117,7 +117,7 @@ const NON_PERSONAL: &[&str] = &[
     "preparedAt", "presets", "previousDueOn", "previousEndsOn", "previousHolderMemberId",
     "previousInScopeFrom", "previousMemberId", "previousRole", "previousStartsOn", "previousTaskId",
     "primaryAction", "privacyUrl", "privateEvidence", "processingRole",
-    "processorControllerInformedAt", "prompt", "proofCheckId", "proofCheckedAt",
+    "processorControllerInformedAt", "productName", "prompt", "proofCheckId", "proofCheckedAt",
     "proofEvidenceRevisionDigest", "proofRunId", "proposalWaitsFor", "proposedAt",
     "proposedByMemberId", "provider", "providerId", "providingRole", "prowlerCheckId",
     "prowlerEvidenceId", "publicSummary", "publicTitle", "publicUrl", "publishedAt",
@@ -144,7 +144,7 @@ const NON_PERSONAL: &[&str] = &[
     "reviewMustExamineOneOf", "reviewNote", "reviewOn", "reviewState", "reviewedAt",
     "reviewedByMemberId", "reviewedOn", "reviewedOwnerMemberId", "reviewerMemberId", "revisedAt",
     "revisedByMemberId", "revisionDigest", "revisionsNextBefore", "revokedAt", "revokedByMemberId",
-    "riskCategory", "riskId", "riskImpactNote", "riskLifecycleReason", "riskSnapshotTitle",
+    "riskCategory", "riskId", "riskImpactNote", "riskLifecycleReason", "riskReason", "riskSnapshotTitle",
     "riskStatement", "riskTitle", "riskToIndividuals", "riskTreatmentItemTitle", "risks", "role",
     "roleId", "roleTitle", "rollbackPlan", "rootCause", "rosterDigest", "rosterId", "roundId",
     "rule", "ruleId", "ruleTitle", "ruleVersion", "runReason", "safeguardId", "safeguards",
@@ -157,7 +157,7 @@ const NON_PERSONAL: &[&str] = &[
     "site_key", "slug", "snapshotId", "soaVersionId", "source", "sourceAnswerId",
     "sourceBackupDigest", "sourceCoverage", "sourceDigest", "sourceEdition", "sourceGroupId",
     "sourceGroupName", "sourceHash", "sourceId", "sourceKind", "sourceLabel", "sourceName", "sourceNote",
-    "sourcePolicyId", "sourceProvider", "sourceReference", "sourceTitle", "standing", "start",
+    "sourcePolicyId", "sourceProvider", "sourceReference", "sourceTitle", "sourceUrl", "standing", "start",
     "startedAt", "starterControlId", "starterControlTitle", "starterControls", "startsOn", "state",
     "stateChangedAt", "statementId", "statementTitle", "status", "strategy", "subject",
     "submittedAt", "submittedByMemberId", "subprocessorsUrl", "summary", "supersededByScanId",
@@ -180,11 +180,11 @@ const NON_PERSONAL: &[&str] = &[
 // are replaced with a count. Classify exact names so new keys need review.
 #[rustfmt::skip]
 const PERSONAL: &[&str] = &[
-    "account", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
+    "account", "affectedPeople", "auditorAffiliation", "auditorName", "authorDisplayName", "autoApprovedDomain",
     "codeExpiresAt", "contactDetails", "contactEmail", "createdByDisplayName", "department",
     "displayName", "dpoContact", "email", "entraAdministrator", "fullName", "googleAdministrator",
     "identifyingNotes", "invitedByDisplayName", "lastSignedInAt", "login", "managerName",
-    "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "oktaAdministrator", "organisation",
+    "ndaAcceptedName", "ndaExempt", "ndaExemptMatch", "oktaAdministrator", "organisation", "owedTo",
     "participants", "personDisplayName", "personEmail", "personName", "phone",
     "removedByDisplayName", "representativeContact", "requester", "requesterEmail", "requesterName",
     "revokedByDisplayName", "sampleLabel", "screening", "screeningCompletedOn", "userPrincipalName",
@@ -203,7 +203,8 @@ pub(super) fn is_string_map(key: &str) -> bool {
 }
 
 pub(super) fn policy(key: &str) -> Option<Policy> {
-    if PERSONAL.binary_search(&key).is_ok() {
+    // The frame allow-list and the one-time backend secret are never tool output.
+    if matches!(key, "origins" | "secret") || PERSONAL.binary_search(&key).is_ok() {
         Some(Policy::Withhold)
     } else if NON_PERSONAL.binary_search(&key).is_ok() || is_string_map(key) {
         Some(Policy::Keep)

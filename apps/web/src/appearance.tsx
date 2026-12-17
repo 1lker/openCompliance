@@ -168,22 +168,22 @@ const grayAlpha: { readonly light: Record<AlphaStep, string>; readonly dark: Rec
 const statusScales = {
   /** Success: Radix grass. */
   green: {
-    light: ["#fbfefb", "#f5fbf5", "#e9f6e9", "#daf1db", "#c9e8ca", "#b2ddb5", "#94ce9a", "#469b57", "#1e8639", "#0c7c2f", "#287c39", "#203c25"],
+    light: ["#fbfefb", "#f5fbf5", "#e9f6e9", "#daf1db", "#c9e8ca", "#b2ddb5", "#94ce9a", "#469b57", "#1e8639", "#0c7c2f", "#246e33", "#203c25"],
     dark: ["#0e1511", "#141a15", "#1b2a1e", "#1d3a24", "#25482d", "#2d5736", "#366740", "#417c4c", "#1e8639", "#2f9245", "#71d083", "#c2f0c2"],
   },
   /** Warning: Radix amber; its solid carries dark text. */
   amber: {
-    light: ["#fefdfb", "#fefbe9", "#fff7c2", "#ffee9c", "#fbe577", "#f3d673", "#e9c162", "#ba7e00", "#ffc53d", "#ffba18", "#a15b00", "#4f3422"],
+    light: ["#fefdfb", "#fefbe9", "#fff7c2", "#ffee9c", "#fbe577", "#f3d673", "#e9c162", "#ba7e00", "#ffc53d", "#ffba18", "#8f5100", "#4f3422"],
     dark: ["#16120c", "#1d180f", "#302008", "#3f2700", "#4d3000", "#5c3d05", "#714f19", "#926727", "#ffc53d", "#ffd60a", "#ffca16", "#ffe7b3"],
   },
   /** Error: Radix red. */
   red: {
-    light: ["#fffcfc", "#fff7f7", "#feebec", "#ffdbdc", "#ffcdce", "#fdbdbe", "#f4a9aa", "#c96f72", "#d63941", "#cb2c38", "#cd2a30", "#641723"],
+    light: ["#fffcfc", "#fff7f7", "#feebec", "#ffdbdc", "#ffcdce", "#fdbdbe", "#f4a9aa", "#c96f72", "#d63941", "#cb2c38", "#b8262b", "#641723"],
     dark: ["#191111", "#201314", "#3b1219", "#500f1c", "#611623", "#72232d", "#8c333a", "#ba4a4c", "#d63941", "#e4484d", "#ff9592", "#ffd1d9"],
   },
   /** Info: Radix blue. */
   blue: {
-    light: ["#fbfdff", "#f4faff", "#e6f4fe", "#d5efff", "#c2e5ff", "#acd8fc", "#8ec8f6", "#3c90cc", "#0073e0", "#0068d4", "#006dc7", "#113264"],
+    light: ["#fbfdff", "#f4faff", "#e6f4fe", "#d5efff", "#c2e5ff", "#acd8fc", "#8ec8f6", "#3c90cc", "#0073e0", "#0068d4", "#0061b1", "#113264"],
     dark: ["#0d1520", "#111927", "#0d2847", "#003362", "#004074", "#104d87", "#205d9e", "#2a72bf", "#0073e0", "#1b80ee", "#70b8ff", "#c2e6ff"],
   },
 } as const satisfies Record<string, Scale>;
@@ -719,6 +719,14 @@ const themes = new Map(
     value === "monochrome" ? monochromeTheme : accentTheme(value),
   ] as const),
 );
+
+/** Resolve a workspace override without writing to personal storage or the public theme. */
+export function workspaceTheme(accent: string | undefined) {
+  return accent && isAccent(accent) && accent !== "violet" ? themes.get(accent) : undefined;
+}
+
+// Teal remains available to workspaces independently of the personal picker.
+export const workspaceAccents = [...pickerAccents, "teal"] as const;
 
 let appearanceSnapshot: Appearance | null = null;
 let publicRouteActive = typeof window !== "undefined" && isPublicTrustCenterPath(window.location.pathname);

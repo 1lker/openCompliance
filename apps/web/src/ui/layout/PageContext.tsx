@@ -10,6 +10,7 @@ export type ShellHeaderDefaults = {
 };
 
 export type ShellPageContextValue = {
+  embedded?: boolean;
   /** Default header values derived by the shell from the active view. */
   header?: ShellHeaderDefaults;
   /** Shell-level notices (sign-out error, example role notice, workspace refresh banner). */

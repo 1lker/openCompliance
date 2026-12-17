@@ -55,7 +55,10 @@ pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
     + JSON_BYTES_PER_CHAR
         * (branding::FAQ_MAX * (branding::FAQ_QUESTION_MAX + branding::FAQ_ANSWER_MAX)
             + branding::COMMITMENT_MAX
-                * (branding::COMMITMENT_TITLE_MAX + branding::COMMITMENT_DESCRIPTION_MAX)
+                * (branding::COMMITMENT_TITLE_MAX
+                    + branding::COMMITMENT_DESCRIPTION_MAX
+                    + branding::COMMITMENT_GROUP_MAX
+                    + branding::COMMITMENT_LABEL_MAX)
             + NDA_TEXT_MAX
             + branding::NDA_EXEMPT_MAX * EMAIL_MAX)
     + branding::FAVICON_MAX_BYTES.div_ceil(3) * 4;
@@ -2463,6 +2466,44 @@ pub async fn public_logo(
         axum::http::HeaderValue::from_static(route_guard::NOINDEX),
     );
     Ok(response)
+}
+
+/// A deliberately small projection of the same publication snapshot as the public page.
+#[derive(Serialize, ToSchema)]
+pub struct PublishedTrustEntry {
+    title: String,
+    #[schema(required = true)]
+    summary: Option<String>,
+}
+
+#[utoipa::path(
+    get, path = "/api/public/trust-center/{slug}/entries", operation_id = "listPublishedTrustEntries",
+    params(("slug" = String, Path, description = "Public Trust Center slug")),
+    responses(
+        (status = 200, description = "Published document titles and summaries", body = [PublishedTrustEntry]),
+        (status = 404, description = "Page unavailable", body = ApiError)
+    )
+)]
+pub async fn public_entries(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Response, AppError> {
+    use axum::{http::header, response::IntoResponse};
+    state.access.require_private_mode()?;
+    let page = load_public(&state, &slug, false)
+        .await?
+        .ok_or_else(not_found)?;
+    let entries: Vec<_> = page
+        .payload
+        .documents
+        .into_iter()
+        .map(|doc| PublishedTrustEntry {
+            title: doc.title,
+            summary: doc.summary,
+        })
+        .collect();
+    // Anonymous cross-origin reads only. No credentialed CORS or member fields.
+    Ok(([(header::ACCESS_CONTROL_ALLOW_ORIGIN, "*")], Json(entries)).into_response())
 }
 
 #[cfg(test)]

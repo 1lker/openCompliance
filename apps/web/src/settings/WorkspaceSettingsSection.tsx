@@ -18,8 +18,10 @@ import AiDraftingSettings from "./AiDraftingSettings";
 import { ToggleCard } from "../ui/layout/SettingRow";
 import { firstRunHidden, guidesFirstRun, hideFirstRun, showFirstRunAgain } from "../home/FirstRunGuide";
 import { useActionToast } from "../ui/feedback";
+import { FrameOrigins } from "./FrameOrigins";
 import { SamlRow } from "./SamlSettings";
 import RolesSection from "./RolesSection";
+import { WorkspaceBrandRow } from "./WorkspaceBrandRow";
 import WorkspaceLogoDialog from "./WorkspaceLogoDialog";
 import WorkspaceNameDialog from "./WorkspaceNameDialog";
 import WorkspaceWebsiteDialog from "./WorkspaceWebsiteDialog";
@@ -168,9 +170,11 @@ export function WorkspaceSettingsSection({ access }: { access: WorkspaceAccess }
           {/* A member who cannot change them sees the rows only once there is something to show. */}
           {showsBrand && (canRename || brand?.website) && websiteRow}
           {showsBrand && (canRename || brand?.logo) && logoRow}
+          {showsBrand && canRename && brand && <WorkspaceBrandRow access={access} brand={brand} />}
           {access.workspaceId !== "demo" && reachesSection(access, "workspaceLanguage") && <WorkspaceLanguageRow access={access} />}
           <SettingRow label={t("settings.signIn")} description={t("settings.serverNote")} value={signInValue} />
           {showsBrand && meets(access, "workspace_administration:workspace") && <SamlRow access={access} />}
+          {showsBrand && meets(access, "workspace_administration:workspace") && <FrameOrigins access={access} />}
         </SettingRows>
         {guideRow}
       </ContentStack>

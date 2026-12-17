@@ -1,0 +1,1069 @@
+//! Safe bounded parser and typed DTOs for Drata Public API v2 migration snapshots.
+//!
+//! Supported formats:
+//! - Gzipped tar bundle (`.tar.gz`) containing `drata-snapshot.json` plus optional downloaded
+//!   evidence and policy HTML payloads under `files/...` (produced by `drata_fetch`).
+//! - Standalone JSON snapshot (`.json`) containing `drata-snapshot.json` directly (metadata and
+//!   inline `BUILDER` policy HTML, without bundled binary files).
+//!
+//! DTO shapes, enum values, and `expand[]` caps follow Drata's published Public API v2 OpenAPI
+//! `3.0.0` reference (read `2026-12-06`):
+//! - <https://developers.drata.com/openapi/reference/v2/overview/>
+//! - <https://developers.drata.com/page-data/openapi/reference/v2/overview/page-data.json>
+//! - <https://developers.drata.com/openapi/reference/v2/tag/Frameworks/>
+//! - <https://developers.drata.com/openapi/reference/v2/tag/Controls/>
+//! - <https://developers.drata.com/openapi/reference/v2/tag/Evidence/>
+//! - <https://developers.drata.com/openapi/reference/v2/tag/Policies/>
+//! - <https://developers.drata.com/openapi/reference/v2/tag/Monitoring-Tests/>
+//! - <https://developers.drata.com/openapi/reference/v2/tag/Audits/>
+//! - <https://help.drata.com/en/articles/6695964-drata-public-api>
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs::File,
+    io::{BufReader, Cursor, Read},
+    path::Path,
+};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use url::Url;
+
+use super::{
+    archive::{
+        ArchiveError, AttachmentPayload, GZIP_MAGIC, HashingReader, common_single_root_prefix,
+        normalize_tar_path, read_gzipped_tar_members, read_up_to, sanitize_json_value,
+        sanitize_multiline, sanitize_single_line, truncate_chars,
+    },
+    constants::{MAX_ARCHIVE_TAR_BYTES, MAX_BACKUP_JSON_BYTES},
+};
+
+/// Canonical snapshot JSON file name inside a `.tar.gz` bundle.
+pub const DRATA_SNAPSHOT_JSON_NAME: &str = "drata-snapshot.json";
+
+/// Canonical directory prefix for bundled evidence and policy files inside a `.tar.gz` bundle.
+pub(crate) const DRATA_BUNDLE_FILES_PREFIX: &str = "files/";
+
+/// Current Drata snapshot bundle schema version.
+pub const DRATA_SNAPSHOT_SCHEMA_VERSION: u32 = 1;
+
+/// Documented Drata Public API v2 `expand[]` subcollection preview cap (`10` items).
+/// Source: Drata Public API v2 OpenAPI `3.0.0` specification
+/// (`https://developers.drata.com/page-data/openapi/reference/v2/overview/page-data.json`,
+/// `EvidenceResponsePublicV2Dto`, `ControlResponsePublicV2Dto`, `FrameworkRequirementPublicV2Dto`).
+pub const DRATA_EXPAND_CAP: usize = 10;
+
+/// One regular file bundled under `files/...` inside a Drata `.tar.gz` snapshot archive.
+#[derive(Clone, Debug)]
+pub struct DrataBundledFile {
+    pub bundle_path: String,
+    pub file_name: String,
+    pub payload: AttachmentPayload,
+}
+
+/// Parsed and sanitized Drata Public API v2 snapshot ready for dry-run planning.
+#[derive(Clone, Debug)]
+pub struct ParsedDrataSnapshot {
+    /// Lowercase 64-hex SHA-256 of the uploaded snapshot file bytes.
+    pub archive_digest: String,
+    pub source_workspace_id: String,
+    pub source_workspace_name: Option<String>,
+    pub snapshot: DrataSnapshotDocument,
+    /// Bundled files keyed by normalized relative path (`files/...`).
+    pub bundled_files: BTreeMap<String, DrataBundledFile>,
+}
+
+/// Top-level `drata-snapshot.json` document captured read-only from Drata Public API v2.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataSnapshotDocument {
+    pub schema_version: u32,
+    pub source_platform: String,
+    #[serde(default = "default_api_version")]
+    pub api_version: String,
+    #[serde(default)]
+    pub api_base_url: Option<String>,
+    #[serde(default)]
+    pub captured_at: Option<String>,
+    pub workspace: DrataWorkspace,
+    #[serde(default)]
+    pub users: Vec<DrataUser>,
+    #[serde(default)]
+    pub frameworks: Vec<DrataFramework>,
+    #[serde(default)]
+    pub controls: Vec<DrataControl>,
+    #[serde(default)]
+    pub evidence: Vec<DrataEvidence>,
+    #[serde(default)]
+    pub policies: Vec<DrataPolicy>,
+    #[serde(default)]
+    pub monitoring_tests: Vec<DrataMonitoringTest>,
+    #[serde(default)]
+    pub audits: Vec<DrataAudit>,
+    #[serde(default)]
+    pub unsupported_entities: Vec<DrataUnsupportedEntity>,
+}
+
+fn default_api_version() -> String {
+    "v2".to_owned()
+}
+
+/// `WorkspaceResponsePublicV2Dto` from `GET /workspaces`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataWorkspace {
+    pub id: u64,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub primary: Option<bool>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub url: Option<String>,
+    #[serde(default)]
+    pub scoped_personnel_count: Option<u64>,
+}
+
+/// `UserResponsePublicV2Dto` / `UserCompactResponsePublicV2Dto` from `GET /users`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataUser {
+    pub id: u64,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub first_name: Option<String>,
+    #[serde(default)]
+    pub last_name: Option<String>,
+}
+
+/// Drata subcollection envelope carrying an optional `totalCount` alongside expanded items.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", bound(deserialize = "T: Deserialize<'de>"))]
+pub struct DrataSubcollection<T> {
+    #[serde(default = "Vec::new")]
+    pub data: Vec<T>,
+    #[serde(default)]
+    pub total_count: Option<u64>,
+}
+
+impl<T> Default for DrataSubcollection<T> {
+    fn default() -> Self {
+        Self {
+            data: Vec::new(),
+            total_count: None,
+        }
+    }
+}
+
+impl<T> DrataSubcollection<T> {
+    /// Returns `true` when Drata reported more items in `totalCount` than were materialized in `data`.
+    pub fn is_truncated(&self) -> bool {
+        let len = u64::try_from(self.data.len()).unwrap_or(u64::MAX);
+        self.total_count.is_some_and(|total| total > len)
+    }
+
+    /// Best-known total item count using `totalCount` when present and at least `data.len()`.
+    pub fn effective_count(&self) -> u64 {
+        let len = u64::try_from(self.data.len()).unwrap_or(u64::MAX);
+        self.total_count.map_or(len, |total| total.max(len))
+    }
+}
+
+/// Compact control reference used inside Drata `expand[]` subcollections.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataControlCompact {
+    pub id: u64,
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// `FrameworkResponsePublicV2Dto` from `GET /workspaces/{workspaceId}/frameworks`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataFramework {
+    pub id: u64,
+    #[serde(default)]
+    pub tag: Option<String>,
+    #[serde(default)]
+    pub slug: Option<String>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub is_enabled: Option<bool>,
+    #[serde(default)]
+    pub is_ready: Option<bool>,
+    #[serde(default)]
+    pub num_in_scope_controls: Option<u64>,
+    #[serde(default)]
+    pub num_in_scope_requirements: Option<u64>,
+    #[serde(default)]
+    pub num_ready_in_scope_requirements: Option<u64>,
+    #[serde(default)]
+    pub requirements: Vec<DrataFrameworkRequirement>,
+}
+
+/// `FrameworkRequirementPublicV2Dto` from
+/// `GET /workspaces/{workspaceId}/frameworks/{frameworkId}/requirements` paired with full
+/// paginated control IDs from `.../requirements/{requirementId}/controls`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataFrameworkRequirement {
+    pub id: u64,
+    #[serde(default)]
+    pub code: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
+    pub additional_info: Option<String>,
+    #[serde(default)]
+    pub custom_fields: Vec<Value>,
+    /// Full control IDs reconciled from `GET .../requirements/{requirementId}/controls`.
+    #[serde(default)]
+    pub control_ids: Vec<u64>,
+    /// Optional expanded control previews if populated directly from `?expand[]=controls`.
+    #[serde(default)]
+    pub controls: Vec<DrataControlCompact>,
+    /// Set to `true` if the snapshot relied on capped `?expand[]=controls` (10-item cap without `totalCount`).
+    #[serde(default)]
+    pub controls_truncated: bool,
+}
+
+/// `ControlRequirementResponsePublicV2Dto` from `controls?expand[]=requirements` or
+/// `GET /workspaces/{workspaceId}/controls/{controlId}/requirements`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataControlRequirement {
+    pub id: u64,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub framework_id: Option<u64>,
+    #[serde(default)]
+    pub framework_tag: Option<String>,
+    #[serde(default)]
+    pub archived_at: Option<String>,
+    #[serde(default)]
+    pub rationale: Option<String>,
+}
+
+/// `ControlEvidenceIdsResponsePublicV2Dto` from `controls?expand[]=evidenceIds`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataControlEvidenceIds {
+    #[serde(default)]
+    pub valid_external_evidence_ids: Vec<u64>,
+    #[serde(default)]
+    pub invalid_external_evidence_ids: Vec<u64>,
+    #[serde(default)]
+    pub valid_report_ids: Vec<u64>,
+    #[serde(default)]
+    pub invalid_report_ids: Vec<u64>,
+}
+
+/// `ControlTestIdsResponsePublicV2Dto` from `controls?expand[]=testIds`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataControlTestIds {
+    #[serde(default)]
+    pub passing: Vec<u64>,
+    #[serde(default)]
+    pub failing: Vec<u64>,
+    #[serde(default)]
+    pub monitored: Vec<u64>,
+}
+
+/// `ControlFlagsResponsePublicV2Dto` from `controls?expand[]=flags`.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataControlFlags {
+    #[serde(default)]
+    pub has_evidence: Option<bool>,
+    #[serde(default)]
+    pub has_policy: Option<bool>,
+    #[serde(default)]
+    pub is_ready: Option<bool>,
+    #[serde(default)]
+    pub has_ticket: Option<bool>,
+    #[serde(default)]
+    pub has_owner: Option<bool>,
+    #[serde(default)]
+    pub is_monitored: Option<bool>,
+}
+
+/// `ControlResponsePublicV2Dto` from `GET /workspaces/{workspaceId}/controls`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataControl {
+    pub id: u64,
+    #[serde(default)]
+    pub code: Option<String>,
+    #[serde(default)]
+    pub slug: Option<String>,
+    #[serde(default)]
+    pub control_template_id: Option<u64>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub activity: Option<String>,
+    #[serde(default)]
+    pub question: Option<String>,
+    #[serde(default)]
+    pub archived_at: Option<String>,
+    #[serde(default)]
+    pub rationale: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub updated_at: Option<String>,
+    #[serde(default)]
+    pub owners: Option<DrataSubcollection<DrataUser>>,
+    #[serde(default)]
+    pub requirements: Vec<DrataControlRequirement>,
+    #[serde(default)]
+    pub evidence_ids: Option<DrataControlEvidenceIds>,
+    #[serde(default)]
+    pub test_ids: Option<DrataControlTestIds>,
+    #[serde(default)]
+    pub flags: Option<DrataControlFlags>,
+    #[serde(default)]
+    pub framework_tags: Vec<String>,
+    #[serde(default)]
+    pub topics: Vec<String>,
+    #[serde(default)]
+    pub custom_fields: Vec<Value>,
+    #[serde(default)]
+    pub notes: Vec<Value>,
+    #[serde(default)]
+    pub tickets: Vec<Value>,
+}
+
+/// `EvidenceResponsePublicV2Dto` from `GET /workspaces/{workspaceId}/evidence`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataEvidence {
+    pub id: u64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub implementation_guidance: Option<String>,
+    #[serde(default)]
+    pub evidence_template_code: Option<String>,
+    #[serde(default)]
+    pub renewal_date: Option<String>,
+    #[serde(default)]
+    pub renewal_schedule_type: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub safe_base_sync_status: Option<String>,
+    #[serde(default)]
+    pub artifact_safe_basesync_status: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub updated_at: Option<String>,
+    #[serde(default)]
+    pub owners: Option<DrataSubcollection<DrataUser>>,
+    #[serde(default)]
+    pub controls: Option<DrataSubcollection<DrataControlCompact>>,
+    #[serde(default)]
+    pub artifacts: Option<DrataSubcollection<DrataEvidenceArtifact>>,
+}
+
+/// `EvidenceArtifactResponsePublicV2Dto` from
+/// `GET /workspaces/{workspaceId}/evidence/{evidenceId}/artifacts`, with locally materialized
+/// bundle integrity metadata (signed `source` URLs are intentionally never persisted).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataEvidenceArtifact {
+    pub id: u64,
+    #[serde(default = "default_artifact_version")]
+    pub artifact_version: i32,
+    #[serde(default)]
+    pub artifact_type: String,
+    #[serde(default)]
+    pub artifact_name: Option<String>,
+    #[serde(default)]
+    pub extension: Option<String>,
+    /// Backdated effective/collection date when present; takes precedence over `createdAt`.
+    #[serde(default)]
+    pub filed_at: Option<String>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub archived_at: Option<String>,
+    /// Relative path inside the `.tar.gz` bundle (e.g. `files/evidence/701/8001_v1_report.pdf`).
+    #[serde(default)]
+    pub bundle_path: Option<String>,
+    /// Optional expected lowercase 64-hex SHA-256 recorded by `drata_fetch` at download time.
+    #[serde(default)]
+    pub sha256: Option<String>,
+    /// Optional expected byte length recorded by `drata_fetch` at download time.
+    #[serde(default)]
+    pub size_bytes: Option<u64>,
+}
+
+fn default_artifact_version() -> i32 {
+    1
+}
+
+/// `PolicyResponsePublicV2Dto` from `GET /policies` + `GET /policies/{policyId}?expand[]=controls`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataPolicy {
+    pub id: u64,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub disclaimer: Option<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub current_version_id: Option<u64>,
+    #[serde(default)]
+    pub owner: Option<DrataUser>,
+    #[serde(default)]
+    pub controls: Vec<DrataControlCompact>,
+    /// `Some(false)` signals the snapshot only called `GET /policies` without per-policy
+    /// `GET /policies/{policyId}?expand[]=controls` (`controls` is omitted from `PolicyListExpandEnum`).
+    #[serde(default)]
+    pub controls_expanded: Option<bool>,
+    #[serde(default)]
+    pub groups: Vec<Value>,
+    #[serde(default)]
+    pub custom_fields: Vec<Value>,
+    #[serde(default)]
+    pub week_time_frame_slas: Vec<Value>,
+    #[serde(default)]
+    pub grace_period_slas: Vec<Value>,
+    #[serde(default)]
+    pub p3_matrix_slas: Vec<Value>,
+    #[serde(default)]
+    pub versions: Vec<DrataPolicyVersion>,
+    #[serde(default)]
+    pub language_versions: Vec<Value>,
+}
+
+/// `PolicyVersionResponsePublicV2Dto` from `GET /policies/{policyId}/policy-versions`, optionally
+/// carrying `Accept: text/html` body inline or via `htmlBundlePath`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataPolicyVersion {
+    pub id: u64,
+    #[serde(default = "default_policy_version_num")]
+    pub version: i32,
+    #[serde(default)]
+    pub sub_version: i32,
+    #[serde(default)]
+    pub current: Option<bool>,
+    /// `BUILDER`, `UPLOADED`, or `EXTERNAL` (`PolicyTypeEnum`).
+    #[serde(rename = "type", default)]
+    pub policy_type: String,
+    /// `NEEDS_APPROVAL`, `APPROVED`, `PUBLISHED`, `DRAFT`, or `DISCARDED` (`PolicyVersionStatusEnum`).
+    #[serde(default)]
+    pub policy_version_status: Option<String>,
+    #[serde(default)]
+    pub approved_at: Option<String>,
+    #[serde(default)]
+    pub published_at: Option<String>,
+    #[serde(default)]
+    pub renewal_date: Option<String>,
+    #[serde(default)]
+    pub change_summary: Option<String>,
+    #[serde(default)]
+    pub changes_explanation: Option<String>,
+    #[serde(default)]
+    pub original_file_name: Option<String>,
+    /// Authored HTML from `GET /policies/{id}/policy-versions/{versionId}` (`Accept: text/html`).
+    #[serde(default)]
+    pub html_content: Option<String>,
+    /// Relative path inside the `.tar.gz` bundle holding the `Accept: text/html` body.
+    #[serde(default)]
+    pub html_bundle_path: Option<String>,
+    #[serde(default)]
+    pub owner: Option<DrataUser>,
+}
+
+fn default_policy_version_num() -> i32 {
+    1
+}
+
+/// `MonitoringTestResponsePublicV2Dto` from `GET /workspaces/{workspaceId}/monitoring-tests`.
+///
+/// Uses workspace-scoped `testId` (NOT account-wide `id`) per Drata API v2 OpenAPI specification.
+/// Never creates passing Open Compliance checks — always reported as `NoInferredPass` provenance.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataMonitoringTest {
+    pub test_id: u64,
+    #[serde(default)]
+    pub id: Option<u64>,
+    #[serde(default)]
+    pub parent_test_id: Option<u64>,
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    /// `READY`, `PASSED`, `FAILED`, `ERROR`, or `PREAUDIT` (`CheckResultStatusEnum`).
+    #[serde(default)]
+    pub check_result_status: Option<String>,
+    /// `UNUSED`, `NEW`, `ENABLED`, `DISABLED`, or `TESTING` (`CheckStatusEnum`).
+    #[serde(default)]
+    pub check_status: Option<String>,
+    /// `DRATA`, `CUSTOM`, `EXTERNAL`, `ACORN`, or `DRATA_LIBRARY` (`TestSourceEnum`).
+    #[serde(default)]
+    pub test_source: Option<String>,
+    #[serde(default)]
+    pub draft: Option<bool>,
+    #[serde(default)]
+    pub last_passed_at: Option<String>,
+    #[serde(default)]
+    pub failed_since: Option<String>,
+    #[serde(default)]
+    pub controls: Vec<DrataControlCompact>,
+}
+
+/// `AuditItemResponsePublicV2Dto` from `GET /workspaces/{workspaceId}/audits`.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataAudit {
+    pub id: String,
+    #[serde(default)]
+    pub framework_type: Option<String>,
+    #[serde(default)]
+    pub start_date: Option<String>,
+    #[serde(default)]
+    pub end_date: Option<String>,
+    /// `PREPARING`, `ACTIVE`, or `COMPLETED`.
+    #[serde(default)]
+    pub status: Option<String>,
+    #[serde(default)]
+    pub completed_at: Option<String>,
+    #[serde(default)]
+    pub audit_type: Option<String>,
+    #[serde(default)]
+    pub is_internal_audit: Option<bool>,
+}
+
+/// Explicit out-of-scope Drata entity captured in a snapshot for operator visibility in preview
+/// and post-import reports (e.g. `vendor`, `risk`, `asset`, `personnel`, `device`, `access_review`,
+/// `audit_request`, `task`).
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrataUnsupportedEntity {
+    pub entity_type: String,
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub detail: Option<String>,
+}
+
+/// Parses an in-memory Drata API v2 snapshot (either `.tar.gz` bundle or standalone `.json`).
+/// Enforces bounded decompression using [`MAX_ARCHIVE_TAR_BYTES`] and [`MAX_BACKUP_JSON_BYTES`].
+pub fn parse_drata_snapshot(bytes: &[u8]) -> Result<ParsedDrataSnapshot, ArchiveError> {
+    if bytes.is_empty() {
+        return Err(ArchiveError::Empty);
+    }
+    let total_bytes = u64::try_from(bytes.len()).map_err(|_| ArchiveError::TooLarge)?;
+    parse_drata_snapshot_reader_with_limit(
+        Cursor::new(bytes),
+        total_bytes,
+        Some(MAX_ARCHIVE_TAR_BYTES as u64),
+    )
+}
+
+/// Parses a Drata API v2 snapshot stored on disk (used for chunked/large uploads), streaming
+/// `.tar.gz` entries without buffering the full decompressed tar stream into memory.
+pub fn parse_drata_snapshot_file(path: &Path) -> Result<ParsedDrataSnapshot, ArchiveError> {
+    let file =
+        File::open(path).map_err(|_| ArchiveError::Invalid("snapshot file could not be opened"))?;
+    let total_bytes = file
+        .metadata()
+        .map_err(|_| ArchiveError::Invalid("snapshot file metadata could not be read"))?
+        .len();
+    if total_bytes == 0 {
+        return Err(ArchiveError::Empty);
+    }
+    parse_drata_snapshot_reader(BufReader::new(file), total_bytes)
+}
+
+/// Parses a staged Drata API v2 snapshot from any `Read` stream (either `.tar.gz` bundle or plain
+/// `.json`), hashing raw input bytes while streaming under per-entry bounds.
+pub fn parse_drata_snapshot_reader<R: Read>(
+    reader: R,
+    total_bytes: u64,
+) -> Result<ParsedDrataSnapshot, ArchiveError> {
+    parse_drata_snapshot_reader_with_limit(reader, total_bytes, None)
+}
+
+fn parse_drata_snapshot_reader_with_limit<R: Read>(
+    reader: R,
+    total_bytes: u64,
+    max_total_tar_bytes: Option<u64>,
+) -> Result<ParsedDrataSnapshot, ArchiveError> {
+    if total_bytes == 0 {
+        return Err(ArchiveError::Empty);
+    }
+    let mut hashing = HashingReader::new(reader);
+    let mut magic = [0_u8; 2];
+    let magic_len = read_up_to(&mut hashing, &mut magic)?;
+    if magic_len == 0 {
+        return Err(ArchiveError::Empty);
+    }
+
+    if magic_len == 2 && magic == GZIP_MAGIC {
+        parse_drata_tar_gz(magic, hashing, max_total_tar_bytes)
+    } else {
+        parse_drata_plain_json(&magic[..magic_len], hashing)
+    }
+}
+
+fn parse_drata_plain_json<R: Read>(
+    prefix: &[u8],
+    mut hashing: HashingReader<R>,
+) -> Result<ParsedDrataSnapshot, ArchiveError> {
+    let remaining_limit = MAX_BACKUP_JSON_BYTES
+        .saturating_sub(prefix.len())
+        .checked_add(1)
+        .and_then(|v| u64::try_from(v).ok())
+        .ok_or(ArchiveError::TooLarge)?;
+    let mut bytes = Vec::with_capacity(prefix.len());
+    bytes.extend_from_slice(prefix);
+    (&mut hashing)
+        .take(remaining_limit)
+        .read_to_end(&mut bytes)
+        .map_err(|_| ArchiveError::Invalid("snapshot JSON could not be read"))?;
+    if bytes.len() > MAX_BACKUP_JSON_BYTES {
+        return Err(ArchiveError::TooLarge);
+    }
+    let archive_digest = hashing
+        .finish_digest()
+        .map_err(|_| ArchiveError::Invalid("snapshot stream could not be read"))?;
+    let trimmed_start = bytes.iter().copied().find(|b| !b.is_ascii_whitespace());
+    if trimmed_start != Some(b'{') {
+        return Err(ArchiveError::Invalid(
+            "Drata snapshot must be a .tar.gz bundle or JSON object",
+        ));
+    }
+    let snapshot = parse_and_sanitize_snapshot_json(&bytes)?;
+    build_parsed_snapshot(archive_digest, snapshot, BTreeMap::new())
+}
+
+fn parse_drata_tar_gz<R: Read>(
+    magic: [u8; 2],
+    mut hashing: HashingReader<R>,
+    max_total_tar_bytes: Option<u64>,
+) -> Result<ParsedDrataSnapshot, ArchiveError> {
+    let raw_members =
+        read_gzipped_tar_members(Cursor::new(magic).chain(&mut hashing), max_total_tar_bytes)?;
+    let archive_digest = hashing
+        .finish_digest()
+        .map_err(|_| ArchiveError::Invalid("snapshot stream could not be read"))?;
+    if raw_members.is_empty() {
+        return Err(ArchiveError::Invalid("archive contains no files"));
+    }
+
+    let strip_prefix = common_single_root_prefix(&raw_members);
+    let mut normalized_paths = BTreeSet::new();
+    let mut snapshot_json: Option<Vec<u8>> = None;
+    let mut bundled_files = BTreeMap::new();
+
+    for member in raw_members {
+        let rel_segments = if strip_prefix {
+            &member.segments[1..]
+        } else {
+            &member.segments[..]
+        };
+        if rel_segments.is_empty() {
+            return Err(ArchiveError::Invalid("archive contains an empty file path"));
+        }
+        let path = rel_segments.join("/");
+        if !normalized_paths.insert(path.clone()) {
+            return Err(ArchiveError::Invalid(
+                "archive contains duplicate file paths",
+            ));
+        }
+
+        if path == DRATA_SNAPSHOT_JSON_NAME {
+            match member.payload {
+                AttachmentPayload::Bytes(bytes) => {
+                    if bytes.len() > MAX_BACKUP_JSON_BYTES {
+                        return Err(ArchiveError::TooLarge);
+                    }
+                    snapshot_json = Some(bytes);
+                }
+                AttachmentPayload::Oversized { .. } => return Err(ArchiveError::TooLarge),
+            }
+        } else if let Some(rest) = path.strip_prefix(DRATA_BUNDLE_FILES_PREFIX) {
+            if rest.is_empty() {
+                return Err(ArchiveError::Invalid(
+                    "invalid bundled file path in archive",
+                ));
+            }
+            let file_name = rel_segments
+                .last()
+                .cloned()
+                .unwrap_or_else(|| rest.to_owned());
+            bundled_files.insert(
+                path.clone(),
+                DrataBundledFile {
+                    bundle_path: path,
+                    file_name,
+                    payload: member.payload,
+                },
+            );
+        }
+    }
+
+    let json_bytes = snapshot_json.ok_or(ArchiveError::Invalid(
+        "archive is missing drata-snapshot.json",
+    ))?;
+    let snapshot = parse_and_sanitize_snapshot_json(&json_bytes)?;
+    build_parsed_snapshot(archive_digest, snapshot, bundled_files)
+}
+
+fn parse_and_sanitize_snapshot_json(bytes: &[u8]) -> Result<DrataSnapshotDocument, ArchiveError> {
+    let mut doc: DrataSnapshotDocument = serde_json::from_slice(bytes)
+        .map_err(|_| ArchiveError::Invalid("drata-snapshot.json is not a valid Drata snapshot"))?;
+
+    if doc.schema_version != DRATA_SNAPSHOT_SCHEMA_VERSION {
+        return Err(ArchiveError::Invalid(
+            "unsupported Drata snapshot schemaVersion",
+        ));
+    }
+
+    doc.source_platform = sanitize_single_line(&doc.source_platform).to_ascii_lowercase();
+    if doc.source_platform != "drata" {
+        return Err(ArchiveError::Invalid(
+            "snapshot sourcePlatform must be drata",
+        ));
+    }
+
+    doc.api_version = sanitize_single_line(&doc.api_version).to_ascii_lowercase();
+    if doc.api_version != "v2" {
+        return Err(ArchiveError::Invalid("snapshot apiVersion must be v2"));
+    }
+
+    if doc.workspace.id == 0 {
+        return Err(ArchiveError::Invalid("Drata workspace id must be positive"));
+    }
+
+    if let Some(raw_url) = doc.api_base_url.as_deref() {
+        let clean = sanitize_single_line(raw_url);
+        if clean.is_empty() {
+            doc.api_base_url = None;
+        } else {
+            let parsed = Url::parse(&clean)
+                .map_err(|_| ArchiveError::Invalid("snapshot apiBaseUrl is invalid"))?;
+            if !matches!(parsed.scheme(), "https" | "http")
+                || !parsed.username().is_empty()
+                || parsed.password().is_some()
+                || parsed.query().is_some()
+                || parsed.fragment().is_some()
+            {
+                return Err(ArchiveError::Invalid(
+                    "snapshot apiBaseUrl must not contain credentials or query parameters",
+                ));
+            }
+            doc.api_base_url = Some(clean);
+        }
+    }
+
+    sanitize_opt_single_line(&mut doc.captured_at);
+    sanitize_opt_single_line(&mut doc.workspace.name);
+    doc.workspace.name = doc.workspace.name.take().map(|n| truncate_chars(&n, 255));
+    sanitize_opt_multiline(&mut doc.workspace.description);
+    sanitize_opt_single_line(&mut doc.workspace.url);
+
+    for user in &mut doc.users {
+        sanitize_user(user);
+    }
+
+    for fw in &mut doc.frameworks {
+        sanitize_opt_single_line(&mut fw.tag);
+        sanitize_opt_single_line(&mut fw.slug);
+        fw.name = sanitize_single_line(&fw.name);
+        sanitize_opt_multiline(&mut fw.description);
+        for req in &mut fw.requirements {
+            req.code = sanitize_single_line(&req.code);
+            sanitize_opt_single_line(&mut req.name);
+            sanitize_opt_multiline(&mut req.description);
+            sanitize_opt_single_line(&mut req.category);
+            sanitize_opt_multiline(&mut req.additional_info);
+            req.custom_fields = req
+                .custom_fields
+                .drain(..)
+                .map(|v| sanitize_json_value(v, false))
+                .collect();
+            for ctrl in &mut req.controls {
+                sanitize_control_compact(ctrl);
+            }
+        }
+    }
+
+    for ctrl in &mut doc.controls {
+        sanitize_opt_single_line(&mut ctrl.code);
+        sanitize_opt_single_line(&mut ctrl.slug);
+        ctrl.name = sanitize_single_line(&ctrl.name);
+        sanitize_opt_multiline(&mut ctrl.description);
+        sanitize_opt_multiline(&mut ctrl.activity);
+        sanitize_opt_multiline(&mut ctrl.question);
+        sanitize_opt_single_line(&mut ctrl.archived_at);
+        sanitize_opt_multiline(&mut ctrl.rationale);
+        sanitize_opt_single_line(&mut ctrl.created_at);
+        sanitize_opt_single_line(&mut ctrl.updated_at);
+        if let Some(owners) = &mut ctrl.owners {
+            for owner in &mut owners.data {
+                sanitize_user(owner);
+            }
+        }
+        for req in &mut ctrl.requirements {
+            sanitize_opt_single_line(&mut req.name);
+            sanitize_opt_single_line(&mut req.code);
+            sanitize_opt_single_line(&mut req.framework_tag);
+            sanitize_opt_single_line(&mut req.archived_at);
+            sanitize_opt_multiline(&mut req.rationale);
+        }
+        ctrl.framework_tags = ctrl
+            .framework_tags
+            .drain(..)
+            .map(|t| sanitize_single_line(&t))
+            .filter(|t| !t.is_empty())
+            .collect();
+        ctrl.topics = ctrl
+            .topics
+            .drain(..)
+            .map(|t| sanitize_single_line(&t))
+            .filter(|t| !t.is_empty())
+            .collect();
+        ctrl.custom_fields = ctrl
+            .custom_fields
+            .drain(..)
+            .map(|v| sanitize_json_value(v, false))
+            .collect();
+        ctrl.notes = ctrl
+            .notes
+            .drain(..)
+            .map(|v| sanitize_json_value(v, true))
+            .collect();
+        ctrl.tickets = ctrl
+            .tickets
+            .drain(..)
+            .map(|v| sanitize_json_value(v, false))
+            .collect();
+    }
+
+    for ev in &mut doc.evidence {
+        ev.name = sanitize_single_line(&ev.name);
+        sanitize_opt_multiline(&mut ev.description);
+        sanitize_opt_multiline(&mut ev.implementation_guidance);
+        sanitize_opt_single_line(&mut ev.evidence_template_code);
+        sanitize_opt_single_line(&mut ev.renewal_date);
+        sanitize_opt_single_line(&mut ev.renewal_schedule_type);
+        sanitize_opt_single_line(&mut ev.status);
+        sanitize_opt_single_line(&mut ev.safe_base_sync_status);
+        sanitize_opt_single_line(&mut ev.artifact_safe_basesync_status);
+        sanitize_opt_single_line(&mut ev.created_at);
+        sanitize_opt_single_line(&mut ev.updated_at);
+        if let Some(owners) = &mut ev.owners {
+            for owner in &mut owners.data {
+                sanitize_user(owner);
+            }
+        }
+        if let Some(controls) = &mut ev.controls {
+            for ctrl in &mut controls.data {
+                sanitize_control_compact(ctrl);
+            }
+        }
+        if let Some(artifacts) = &mut ev.artifacts {
+            for artifact in &mut artifacts.data {
+                artifact.artifact_type = sanitize_single_line(&artifact.artifact_type);
+                sanitize_opt_single_line(&mut artifact.artifact_name);
+                sanitize_opt_single_line(&mut artifact.extension);
+                sanitize_opt_single_line(&mut artifact.filed_at);
+                sanitize_opt_single_line(&mut artifact.created_at);
+                sanitize_opt_single_line(&mut artifact.archived_at);
+                sanitize_opt_single_line(&mut artifact.sha256);
+                artifact.sha256 = artifact
+                    .sha256
+                    .take()
+                    .map(|h| h.trim_start_matches("sha256:").trim().to_ascii_lowercase());
+                if let Some(raw_bundle_path) = artifact.bundle_path.take() {
+                    let normalized = normalize_bundle_path(&raw_bundle_path)?;
+                    artifact.bundle_path = Some(normalized);
+                }
+            }
+        }
+    }
+
+    for pol in &mut doc.policies {
+        pol.name = sanitize_single_line(&pol.name);
+        sanitize_opt_multiline(&mut pol.description);
+        sanitize_opt_multiline(&mut pol.disclaimer);
+        sanitize_opt_single_line(&mut pol.scope);
+        sanitize_opt_single_line(&mut pol.status);
+        if let Some(owner) = &mut pol.owner {
+            sanitize_user(owner);
+        }
+        for ctrl in &mut pol.controls {
+            sanitize_control_compact(ctrl);
+        }
+        pol.groups = pol
+            .groups
+            .drain(..)
+            .map(|v| sanitize_json_value(v, false))
+            .collect();
+        pol.custom_fields = pol
+            .custom_fields
+            .drain(..)
+            .map(|v| sanitize_json_value(v, false))
+            .collect();
+        pol.week_time_frame_slas = pol
+            .week_time_frame_slas
+            .drain(..)
+            .map(|v| sanitize_json_value(v, false))
+            .collect();
+        pol.grace_period_slas = pol
+            .grace_period_slas
+            .drain(..)
+            .map(|v| sanitize_json_value(v, false))
+            .collect();
+        pol.p3_matrix_slas = pol
+            .p3_matrix_slas
+            .drain(..)
+            .map(|v| sanitize_json_value(v, false))
+            .collect();
+        pol.language_versions = pol
+            .language_versions
+            .drain(..)
+            .map(|v| sanitize_json_value(v, false))
+            .collect();
+        for ver in &mut pol.versions {
+            ver.policy_type = sanitize_single_line(&ver.policy_type);
+            sanitize_opt_single_line(&mut ver.policy_version_status);
+            sanitize_opt_single_line(&mut ver.approved_at);
+            sanitize_opt_single_line(&mut ver.published_at);
+            sanitize_opt_single_line(&mut ver.renewal_date);
+            sanitize_opt_multiline(&mut ver.change_summary);
+            sanitize_opt_multiline(&mut ver.changes_explanation);
+            sanitize_opt_single_line(&mut ver.original_file_name);
+            if let Some(raw_html_path) = ver.html_bundle_path.take() {
+                let normalized = normalize_bundle_path(&raw_html_path)?;
+                ver.html_bundle_path = Some(normalized);
+            }
+            if let Some(owner) = &mut ver.owner {
+                sanitize_user(owner);
+            }
+            // Note: `ver.html_content` is intentionally NOT pre-stripped so
+            // `html::convert_policy_html` detects and reports disallowed control characters.
+        }
+    }
+
+    for test in &mut doc.monitoring_tests {
+        test.name = sanitize_single_line(&test.name);
+        sanitize_opt_multiline(&mut test.description);
+        sanitize_opt_single_line(&mut test.check_result_status);
+        sanitize_opt_single_line(&mut test.check_status);
+        sanitize_opt_single_line(&mut test.test_source);
+        sanitize_opt_single_line(&mut test.last_passed_at);
+        sanitize_opt_single_line(&mut test.failed_since);
+        for ctrl in &mut test.controls {
+            sanitize_control_compact(ctrl);
+        }
+    }
+
+    for audit in &mut doc.audits {
+        audit.id = sanitize_single_line(&audit.id);
+        sanitize_opt_single_line(&mut audit.framework_type);
+        sanitize_opt_single_line(&mut audit.start_date);
+        sanitize_opt_single_line(&mut audit.end_date);
+        sanitize_opt_single_line(&mut audit.status);
+        sanitize_opt_single_line(&mut audit.completed_at);
+        sanitize_opt_single_line(&mut audit.audit_type);
+    }
+
+    for entity in &mut doc.unsupported_entities {
+        entity.entity_type = sanitize_single_line(&entity.entity_type).to_ascii_lowercase();
+        entity.id = sanitize_single_line(&entity.id);
+        sanitize_opt_single_line(&mut entity.name);
+        sanitize_opt_single_line(&mut entity.detail);
+    }
+
+    Ok(doc)
+}
+
+fn build_parsed_snapshot(
+    archive_digest: String,
+    snapshot: DrataSnapshotDocument,
+    bundled_files: BTreeMap<String, DrataBundledFile>,
+) -> Result<ParsedDrataSnapshot, ArchiveError> {
+    let source_workspace_id = truncate_chars(&snapshot.workspace.id.to_string(), 255);
+    let source_workspace_name = snapshot.workspace.name.clone();
+    Ok(ParsedDrataSnapshot {
+        archive_digest,
+        source_workspace_id,
+        source_workspace_name,
+        snapshot,
+        bundled_files,
+    })
+}
+
+fn sanitize_user(user: &mut DrataUser) {
+    sanitize_opt_single_line(&mut user.email);
+    user.email = user.email.take().map(|e| e.to_ascii_lowercase());
+    sanitize_opt_single_line(&mut user.first_name);
+    sanitize_opt_single_line(&mut user.last_name);
+}
+
+fn sanitize_control_compact(ctrl: &mut DrataControlCompact) {
+    sanitize_opt_single_line(&mut ctrl.code);
+    sanitize_opt_single_line(&mut ctrl.name);
+}
+
+fn sanitize_opt_single_line(slot: &mut Option<String>) {
+    *slot = slot
+        .as_deref()
+        .map(sanitize_single_line)
+        .filter(|s| !s.is_empty());
+}
+
+fn sanitize_opt_multiline(slot: &mut Option<String>) {
+    *slot = slot
+        .as_deref()
+        .map(sanitize_multiline)
+        .filter(|s| !s.is_empty());
+}
+
+fn normalize_bundle_path(raw_path: &str) -> Result<String, ArchiveError> {
+    let segments = normalize_tar_path(raw_path)
+        .map_err(|_| ArchiveError::Invalid("snapshot contains an unsafe bundlePath"))?;
+    let joined = segments.join("/");
+    if !joined.starts_with(DRATA_BUNDLE_FILES_PREFIX) {
+        return Err(ArchiveError::Invalid(
+            "snapshot bundlePath must live under files/",
+        ));
+    }
+    Ok(joined)
+}

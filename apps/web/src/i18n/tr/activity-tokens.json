@@ -1,4 +1,10 @@
 {
+  "embedSignIn": "Gömülü oturum başlatma",
+  "embedSignInHint": "Mevcut bir üyenin izin verilen bir sitede kendi yetkileriyle oturum açmasını sağlar.",
+  "frameOriginsChanged": "Gömülü erişime izin verilen siteler değiştirildi",
+  "embedIssued": "Gömülü oturum açma bağlantısı oluşturuldu",
+  "embedRefused": "Gömülü oturum açma isteği reddedildi",
+  "embedRedeemed": "Gömülü oturum açma bağlantısı kullanıldı",
   "recordWritten": "API anahtarıyla kayıt değiştirildi",
   "framework": "Çerçeve",
   "manageFrameworks": "Çerçeveleri yönet",
@@ -521,6 +527,7 @@
     "vulnerability_reviewer_unselected": "Güvenlik açığı denetimden çıkarıldı",
     "vulnerability_updated": "Güvenlik açığı güncellendi",
     "work_marked_not_relevant": "İlgisiz olarak işaretlendi",
+    "workspace_brand_changed": "Çalışma alanının marka ayarları değiştirildi",
     "workspace_logo_changed": "Çalışma alanının logosu değiştirildi",
     "member_name_changed": "Üye kendi adını değiştirdi",
     "workspace_name_changed": "Çalışma alanının adı değiştirildi",

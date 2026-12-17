@@ -1,3 +1,4 @@
+import { translate as auditLabel } from "../i18n/auditEngagements";
 import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { formatCount, translate } from "../i18n/incidents-actions-registers";
 import { useTranslation } from "react-i18next";
@@ -51,6 +52,7 @@ const PREVIEW_SECTION_LABELS: readonly { key: keyof HandoffPreviewSections; labe
   { key: "populations", get label() { return translate("populations"); } },
   { key: "populationSamples", get label() { return translate("sampledRows"); } },
   { key: "requests", get label() { return translate("auditRequests"); } },
+  { key: "governanceRecords", get label() { return auditLabel("registerRecords"); } },
   { key: "internalAudits", get label() { return translate("internalAudits"); } },
   { key: "managementReviews", get label() { return translate("managementReviews"); } },
   { key: "nonconformities", get label() { return translate("correctiveActions"); } },

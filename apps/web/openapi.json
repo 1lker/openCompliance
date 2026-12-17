@@ -38940,6 +38940,100 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/embed/finish": {
+      "post": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "finishEmbedChallenge",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Awaiting redemption"
+          },
+          "204": {
+            "description": "Embedded session started"
+          },
+          "404": {
+            "description": "Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/embed/start": {
+      "get": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "startEmbedChallenge",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "origin",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Browser challenge",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/evidence-forms": {
       "post": {
         "tags": [
@@ -41771,6 +41865,40 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "due",
+            "in": "query",
+            "description": "overdue, upcoming (next 30 days), or unscheduled",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "engagement",
+            "in": "query",
+            "description": "Read the selected revision in this engagement",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -41835,7 +41963,7 @@
             }
           }
         },
-        "x-required-capability": "program_management:workspace"
+        "x-required-capability": "program_management:workspace | reviewer"
       },
       "post": {
         "tags": [
@@ -71313,6 +71441,51 @@
         "x-required-capability": "public"
       }
     },
+    "/api/public/trust-center/{slug}/entries": {
+      "get": {
+        "tags": [
+          "trust_center"
+        ],
+        "operationId": "listPublishedTrustEntries",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Public Trust Center slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Published document titles and summaries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PublishedTrustEntry"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Page unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/public/trust-center/{slug}/favicon": {
       "get": {
         "tags": [
@@ -79758,6 +79931,151 @@
           }
         ],
         "x-required-capability": "api_token:push_results"
+      }
+    },
+    "/api/v1/embed-links": {
+      "post": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "issueEmbedLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbedRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Single-use backend secret, valid for at most sixty seconds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmbedLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Member or origin unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:embed_sign_in"
+      }
+    },
+    "/api/v1/embed-links/redeem": {
+      "post": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "redeemEmbedLink",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmbedLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Authorized the bound browser"
+          },
+          "401": {
+            "description": "A current API token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Link unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:embed_sign_in"
       }
     },
     "/api/v1/evidence": {
@@ -90382,6 +90700,65 @@
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      },
+      "put": {
+        "tags": [
+          "workspace_brand"
+        ],
+        "operationId": "setWorkspaceBrand",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkspaceIdentity"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Workspace product name and accent saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBrandSaved"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or unsupported contrast pair",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Workspace administration required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/workspace/evidence-requests": {
@@ -90806,6 +91183,106 @@
           }
         },
         "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
+    "/api/workspace/frame-origins": {
+      "get": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "getFrameOrigins",
+        "responses": {
+          "200": {
+            "description": "Allowed HTTPS origins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameSettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
+      },
+      "put": {
+        "tags": [
+          "embedding"
+        ],
+        "operationId": "setFrameOrigins",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FrameSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved origins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameSettingsView"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Expected exact HTTPS origins",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Administrator required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "workspace_administration:workspace"
       }
     },
     "/api/workspace/language": {
@@ -94471,6 +94948,12 @@
                 },
                 "description": "Document versions uploaded on evidence requests, dated inside the engagement's period."
               },
+              "governancePins": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GovernancePin"
+                }
+              },
               "internalAuditIds": {
                 "type": "array",
                 "items": {
@@ -95579,6 +96062,7 @@
           "write_policies",
           "write_vendors",
           "write_tasks",
+          "embed_sign_in",
           "manage_webhooks"
         ]
       },
@@ -98207,6 +98691,12 @@
                 "type": "null"
               }
             ]
+          },
+          "governanceRecords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceRevision"
+            }
           },
           "hasFeedback": {
             "type": "boolean",
@@ -106954,6 +107444,24 @@
         },
         "additionalProperties": false
       },
+      "CommitmentIcon": {
+        "type": "string",
+        "description": "The picture on a commitment's card. None of them is a check mark: a card states what the\norganisation says and confirms nothing.",
+        "enum": [
+          "shield",
+          "lock",
+          "key",
+          "eye",
+          "server",
+          "database",
+          "cloud",
+          "code",
+          "bug",
+          "people",
+          "document",
+          "monitoring"
+        ]
+      },
       "CompanyConfirmation": {
         "type": "object",
         "required": [
@@ -110752,6 +111260,12 @@
                     "type": "null"
                   }
                 ]
+              },
+              "governancePins": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/GovernancePin"
+                }
               },
               "internalAuditIds": {
                 "type": "array",
@@ -122518,6 +123032,38 @@
           }
         }
       },
+      "EmbedLink": {
+        "type": "object",
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "EmbedRequest": {
+        "type": "object",
+        "required": [
+          "memberId",
+          "origin",
+          "challenge"
+        ],
+        "properties": {
+          "challenge": {
+            "type": "string"
+          },
+          "memberId": {
+            "type": "string"
+          },
+          "origin": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "EmergencyApprovalStatus": {
         "type": "string",
         "enum": [
@@ -129351,6 +129897,39 @@
         },
         "additionalProperties": false
       },
+      "FrameSettings": {
+        "type": "object",
+        "required": [
+          "origins"
+        ],
+        "properties": {
+          "origins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "FrameSettingsView": {
+        "type": "object",
+        "required": [
+          "access",
+          "origins"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "origins": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "Framework": {
         "type": "string",
         "enum": [
@@ -133175,6 +133754,92 @@
           }
         }
       },
+      "GovernanceDetails": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "affectedPeople": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "exclusionReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "lastReviewed": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "nextReview": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "obligationKind": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "organisationRole": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "oversight": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "owedTo": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "personalData": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "riskReason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sourceUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "GovernanceKind": {
         "type": "string",
         "enum": [
@@ -133202,6 +133867,7 @@
         "required": [
           "access",
           "records",
+          "owners",
           "hasMore"
         ],
         "properties": {
@@ -133211,6 +133877,12 @@
           "hasMore": {
             "type": "boolean"
           },
+          "owners": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            }
+          },
           "records": {
             "type": "array",
             "items": {
@@ -133218,6 +133890,24 @@
             }
           }
         }
+      },
+      "GovernancePin": {
+        "type": "object",
+        "description": "The exact revision shown to the operator, even if a concurrent edit lands before submission.",
+        "required": [
+          "id",
+          "revision"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
       },
       "GovernanceReceipt": {
         "type": "object",
@@ -133239,6 +133929,46 @@
           }
         }
       },
+      "GovernanceRelations": {
+        "type": "object",
+        "properties": {
+          "activities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceLink"
+            },
+            "default": []
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceLink"
+            },
+            "default": []
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceLink"
+            },
+            "default": []
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceLink"
+            },
+            "default": []
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceLink"
+            },
+            "default": []
+          }
+        }
+      },
       "GovernanceRevision": {
         "type": "object",
         "required": [
@@ -133248,6 +133978,8 @@
           "title",
           "owner",
           "links",
+          "related",
+          "reviewState",
           "actor",
           "recordedAt"
         ],
@@ -133259,6 +133991,16 @@
             "type": [
               "string",
               "null"
+            ]
+          },
+          "details": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GovernanceDetails"
+              },
+              {
+                "type": "null"
+              }
             ]
           },
           "id": {
@@ -133292,11 +134034,17 @@
             "type": "string",
             "format": "date-time"
           },
+          "related": {
+            "$ref": "#/components/schemas/GovernanceRelations"
+          },
           "requirement": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "reviewState": {
+            "type": "string"
           },
           "revision": {
             "type": "integer",
@@ -133318,6 +134066,47 @@
             "type": "string"
           }
         }
+      },
+      "GovernanceTargets": {
+        "type": "object",
+        "properties": {
+          "activities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "controls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "policies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          },
+          "vendors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": []
+          }
+        },
+        "additionalProperties": false
       },
       "GoverningDateKind": {
         "type": "string",
@@ -133500,6 +134289,12 @@
                 "type": "null"
               }
             ]
+          },
+          "governanceRecords": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GovernanceRevision"
+            }
           },
           "internalAudits": {
             "type": "array",
@@ -134017,6 +134812,7 @@
           "applicabilityStatement",
           "githubWindowSample",
           "githubRepositories",
+          "governanceRecords",
           "internalAudits",
           "managementReviews",
           "nonconformities",
@@ -134064,6 +134860,11 @@
             "minimum": 0
           },
           "githubWindowSample": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "governanceRecords": {
             "type": "integer",
             "format": "int32",
             "minimum": 0
@@ -146855,6 +147656,9 @@
           "displayName": {
             "type": "string",
             "description": "The member's display name, else their contact email; left out when they have neither."
+          },
+          "embeddedOrigin": {
+            "type": "string"
           },
           "memberId": {
             "type": "string"
@@ -166624,6 +167428,25 @@
           }
         },
         "additionalProperties": false
+      },
+      "PublishedTrustEntry": {
+        "type": "object",
+        "description": "A deliberately small projection of the same publication snapshot as the public page.",
+        "required": [
+          "title",
+          "summary"
+        ],
+        "properties": {
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        }
       },
       "Publisher": {
         "type": "string",
@@ -191093,6 +191916,24 @@
             "type": "string",
             "description": "Up to 600 characters; line breaks are kept."
           },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The heading this commitment sits under on the public page, up to 80 characters, one\nline. Neighbouring commitments that name the same group share one heading; null or\nblank puts the commitment under no heading."
+          },
+          "icon": {
+            "$ref": "#/components/schemas/CommitmentIcon",
+            "description": "The picture on the card. It illustrates the subject and states nothing about it."
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A small label over the title, such as \"Encryption\", up to 40 characters, one line."
+          },
           "title": {
             "type": "string",
             "description": "Up to 120 characters, one line."
@@ -197786,6 +198627,12 @@
       "WorkspaceBrand": {
         "type": "object",
         "properties": {
+          "brandAccent": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "logo": {
             "oneOf": [
               {
@@ -197795,6 +198642,12 @@
               {
                 "type": "null"
               }
+            ]
+          },
+          "productName": {
+            "type": [
+              "string",
+              "null"
             ]
           },
           "website": {
@@ -197820,6 +198673,24 @@
             "$ref": "#/components/schemas/WorkspaceBrand"
           }
         }
+      },
+      "WorkspaceIdentity": {
+        "type": "object",
+        "required": [
+          "productName",
+          "brandAccent"
+        ],
+        "properties": {
+          "brandAccent": {
+            "type": "string",
+            "description": "One of the workspace's paired light and dark palettes. Empty restores personal preferences."
+          },
+          "productName": {
+            "type": "string",
+            "description": "Empty clears the product name."
+          }
+        },
+        "additionalProperties": false
       },
       "WorkspaceLogo": {
         "type": "object",
@@ -198170,6 +199041,16 @@
               "null"
             ]
           },
+          "details": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GovernanceDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "expectedRevision": {
             "type": [
               "integer",
@@ -198226,6 +199107,16 @@
               "null"
             ],
             "description": "Obligations require source and requirement. AI systems require provider, purpose, risk category and data used."
+          },
+          "targets": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GovernanceTargets"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"

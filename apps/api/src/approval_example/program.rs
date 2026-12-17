@@ -151,7 +151,11 @@ pub(super) async fn seed(
                 json!({
                     "kind": "obligation", "title": title, "source": source,
                     "requirement": requirement, "ownerMemberId": roster::OPERATOR,
-                    "linkedIds": [linked],
+                    "linkedIds": [linked], "targets":{"risks":[risk_ids[0]]},
+                    "details":{"status":"active","lastReviewed":first_day,
+                        "nextReview":first_day + Days::new(if request=="gov-change"{14}else{90}),
+                        "obligationKind":if request=="gov-privacy"{"regulatory"}else{"contractual"},
+                        "owedTo":if request=="gov-privacy"{"People whose data we process"}else{"Service customers"}},
                 }),
             ),
         )
@@ -195,7 +199,13 @@ pub(super) async fn seed(
                 request,
                 json!({
                     "kind": "ai_system", "title": title, "provider": provider,
-                    "purpose": purpose, "dataUsed": data, "riskCategory": category,
+                    "purpose": purpose, "dataUsed": data, "riskCategory": if category=="Under review"{"not_assessed".to_owned()}else{category.to_lowercase()},
+                    "targets":{"controls":[access_control]},
+                    "details":{"status":"in_use","lastReviewed":first_day,"nextReview":first_day + Days::new(60),
+                        "organisationRole":"deployer","model":title,"personalData":request=="gov-support",
+                        "affectedPeople":if request=="gov-support"{"Customers and support agents"}else{"Engineers"},
+                        "riskReason":match request{"gov-support"=>"The support team is evaluating misrouted tickets.","gov-code"=>"A reviewer checks proposed changes before merge.",_=>"Search is limited to approved internal documents."},
+                        "oversight":"The assigned team checks each suggestion and can dismiss it."},
                     "ownerMemberId": roster::OPERATOR, "linkedIds": [risk],
                 }),
             ),

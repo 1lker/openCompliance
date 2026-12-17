@@ -38,10 +38,9 @@ pub mod signatures;
 pub mod timeline;
 pub mod transitions;
 
+pub use open_compliance_parsers::control_register::policies::{CONTENT_MAX, allowed_content_char};
 /// Longest policy title, in Unicode characters.
 pub const TITLE_MAX: usize = super::TITLE_MAX;
-/// Longest policy body, in Unicode characters.
-pub const CONTENT_MAX: usize = 16_000;
 /// Maximum number of target identifiers accepted in one batch audience or reminder request.
 pub const MAX_BATCH_IDS: usize = 500;
 
@@ -1125,10 +1124,6 @@ pub async fn revise(
             revision,
         }),
     ))
-}
-
-pub fn allowed_content_char(ch: char) -> bool {
-    !ch.is_control() || matches!(ch, '\n' | '\t')
 }
 
 fn normalize(title: &str, content: &str) -> Result<(String, String), AppError> {

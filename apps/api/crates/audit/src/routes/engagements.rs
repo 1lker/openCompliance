@@ -3,7 +3,7 @@
 use axum::extract::DefaultBodyLimit;
 use open_compliance_core::access::Role;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::Members;
+use open_compliance_core::route_guard::Requirement::{DirectMembers, Members};
 use open_compliance_core::route_guard::{self, ADMINISTER, Admits, ApiRoutes, MANAGE_PROGRAM};
 
 use crate::{audit_engagement, handoff_package};
@@ -120,8 +120,11 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/audit-engagements/{id}/reviewers",
-            route_guard::post(Members(MANAGE_PROGRAM), audit_engagement::team::invite)
-                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+            route_guard::post(
+                DirectMembers(MANAGE_PROGRAM),
+                audit_engagement::team::invite,
+            )
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/audit-engagements/{id}/reviewers/{memberId}/remove",
@@ -277,7 +280,7 @@ pub(super) fn routes() -> ApiRoutes {
         )
         .route(
             "/handoff-signing-keys/rotate",
-            route_guard::post(Members(ADMINISTER), handoff_package::routes::rotate)
+            route_guard::post(DirectMembers(ADMINISTER), handoff_package::routes::rotate)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(

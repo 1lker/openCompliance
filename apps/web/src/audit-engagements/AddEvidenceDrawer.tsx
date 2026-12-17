@@ -80,6 +80,7 @@ function countBundleSlots(target: EvidenceSelectionBundle): number {
     + target.controls.length
     + target.policies.length
     + target.risks.length
+    + target.registers.length
     + target.internalAudits.length
     + target.managementReviews.length
     + target.nonconformities.length
@@ -299,6 +300,7 @@ export default function AddEvidenceDrawer({
   heldControlIds = [],
   heldRiskIds,
   heldDocuments,
+  heldRegisterIds = [],
   heldInternalAuditIds = [],
   heldManagementReviewIds = [],
   heldNonconformityIds = [],
@@ -319,6 +321,7 @@ export default function AddEvidenceDrawer({
   heldControlIds?: readonly string[];
   heldRiskIds: readonly string[];
   heldDocuments: readonly HeldDocumentVersion[];
+  heldRegisterIds?: readonly string[];
   heldInternalAuditIds?: readonly string[];
   heldManagementReviewIds?: readonly string[];
   heldNonconformityIds?: readonly string[];
@@ -460,6 +463,7 @@ export default function AddEvidenceDrawer({
     controlIds: heldControlIds,
     riskIds: heldRiskIds,
     documents: heldDocuments,
+    registerIds: heldRegisterIds,
     internalAuditIds: heldInternalAuditIds,
     managementReviewIds: heldManagementReviewIds,
     nonconformityIds: heldNonconformityIds,
@@ -478,6 +482,7 @@ export default function AddEvidenceDrawer({
     cachedDetail,
     heldControlIds,
     heldDocuments,
+    heldRegisterIds,
     heldInternalAuditIds,
     heldManagementReviewIds,
     heldNonconformityIds,
@@ -613,6 +618,7 @@ export default function AddEvidenceDrawer({
           ...(canonicalPolicyRosters.length > 0 ? { policyRosterSelections: canonicalPolicyRosters } : {}),
           ...(controlIds.length > 0 ? { controlIds } : {}),
           ...(riskIds.length > 0 ? { riskIds } : {}),
+          ...(bundle.registers.length ? { governancePins: bundle.registers.map(({ id, revision }) => ({ id, revision })) } : {}),
           ...(internalAuditIds.length > 0 ? { internalAuditIds } : {}),
           ...(managementReviewIds.length > 0 ? { managementReviewIds } : {}),
           ...(nonconformityIds.length > 0 ? { nonconformityIds } : {}),

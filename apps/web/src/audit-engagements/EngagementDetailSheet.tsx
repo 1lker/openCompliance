@@ -1,3 +1,4 @@
+import { RegisterPins } from "./PinnedGovernanceRecords";
 import { LinkedAssessments } from "../assessments/Assessments";
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { listPopulations } from "./populationsTransport";
@@ -1356,6 +1357,7 @@ export function EngagementDetailSheet({
           heldControlIds={pinnedControls.map((control) => control.controlId)}
           heldRiskIds={(detail.risks ?? []).map((risk) => risk.id)}
           heldDocuments={documentVersions}
+          heldRegisterIds={detail.governanceRecords?.map(item => item.id)}
           heldInternalAuditIds={(detail.internalAudits ?? []).map((item) => item.id)}
           heldManagementReviewIds={(detail.managementReviews ?? []).map((item) => item.id)}
           heldNonconformityIds={(detail.nonconformities ?? []).map((item) => item.id)}
@@ -1366,7 +1368,7 @@ export function EngagementDetailSheet({
             + (detail.risks?.length ?? 0) + (engagement.scopeEntries?.length ?? 0)
             + (detail.vendorIds?.length ?? 0) + (pinnedStatement ? 1 : 0) + (detail.githubWindowSample ? 1 : 0)
             + (selectedIsoSoa ? 1 : 0) + selectedRiskSnapshots.length
-            + (detail.internalAudits?.length ?? 0) + (detail.managementReviews?.length ?? 0)
+            + (detail.governanceRecords?.length ?? 0) + (detail.internalAudits?.length ?? 0) + (detail.managementReviews?.length ?? 0)
             + (detail.nonconformities?.length ?? 0)}
           onAdded={(added) => {
             setAddingEvidence(false);
@@ -1597,7 +1599,7 @@ export function EngagementDetailSheet({
   const hasTeamSection = operator || detail.reviewers.length > 0;
   const hasEvidenceSection = evidenceShown || canAddEvidence || isInvalidItem;
   const hasGovernanceRecords = canReadPinned
-    && ((detail.internalAudits?.length ?? 0)
+    && ((detail.governanceRecords?.length ?? 0) + (detail.internalAudits?.length ?? 0)
       + (detail.managementReviews?.length ?? 0)
       + (detail.nonconformities?.length ?? 0) > 0);
   const hasContinuitySection = canReadPinned && !isPointInTime(engagement.assuranceType);
@@ -1640,7 +1642,7 @@ export function EngagementDetailSheet({
     : feedbackEntries.length > 0 && feedbackNextBefore !== null ? `${feedbackEntries.length}+` : feedbackEntries.length;
 
   const govRecordCount = canReadPinned
-    ? (detail.internalAudits?.length ?? 0)
+    ? (detail.governanceRecords?.length ?? 0) + (detail.internalAudits?.length ?? 0)
       + (detail.managementReviews?.length ?? 0)
       + (detail.nonconformities?.length ?? 0)
     : 0;
@@ -2528,6 +2530,9 @@ export function EngagementDetailSheet({
           />
         )}
 
+        {showRecords && canReadPinned && Boolean(detail.governanceRecords?.length) && (
+          <RegisterPins records={detail.governanceRecords ?? []} engagementId={engagement.id} />
+        )}
         {showRecords && hasGovernanceRecords && (
           <PinnedGovernanceRecords
             engagementId={engagement.id}

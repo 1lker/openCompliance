@@ -1,4 +1,18 @@
 {
+  "frames": {
+    "title": "Gömülü erişim",
+    "off": "Hiçbir site bu çalışma alanını çerçeve içinde gösteremez.",
+    "enabled": "Bu çalışma alanını yalnızca izin verilen siteler gösterebilir.",
+    "edit": "Siteleri yönet",
+    "loading": "İzin verilen siteler yükleniyor",
+    "save": "Siteleri kaydet",
+    "saved": "İzin verilen siteler kaydedildi",
+    "failed": "İzin verilen siteler yüklenemedi.",
+    "saveFailed": "Siteler kaydedilemedi. Tekrar deneyin.",
+    "origins": "İzin verilen HTTPS adresleri",
+    "hint": "Her satıra https://portal.example.org biçiminde bir adres yazın. En fazla 16 adres ekleyebilirsiniz. Bir siteyi kaldırdığınızda o sitedeki gömülü oturumlar sona erer. Tüm siteleri engellemek için boş bırakın.",
+    "invalid": "https:// ile başlayan sunucu adresini ve gerekiyorsa port numarasını girin. Dosya yollarını, sondaki eğik çizgileri ve joker karakterleri kaldırın."
+  },
   "cancel": "İptal",
   "settings": {
     "drafting": "Yapay zekâ ile taslak oluşturma",
@@ -2512,5 +2526,29 @@
     "basics": "Temel bilgiler",
     "ownershipAndSchedule": "Sahiplik ve takvim",
     "checks": "Doğrulamalar"
+  },
+  "branding": {
+    "title": "Çalışma alanı markası",
+    "hint": "Bu çalışma alanının ürün adını ve vurgu rengini belirleyin.",
+    "edit": "Markayı düzenle",
+    "save": "Markayı kaydet",
+    "saved": "Çalışma alanının marka ayarları kaydedildi",
+    "name": "Ürün adı",
+    "nameHint": "Kenar çubuğunda ve tarayıcı sekmesinde varsayılan adı kullanmak için boş bırakın.",
+    "accent": "Vurgu rengi",
+    "accentHint": "Her rengin açık ve koyu temalarda metnin okunmasını kolaylaştıran tonları vardır.",
+    "personal": "Her üyenin kendi tercihini kullan",
+    "failed": "Marka ayarları kaydedilemedi. Tekrar deneyin.",
+    "nameError": "Tek satırda en fazla 64 karakter girin.",
+    "contrast": "Listeden bir renk seçin. Vurgulu metin için açık ve koyu temalarda en az 4,5'e 1 kontrast gerekir.",
+    "green": "Yeşil",
+    "indigo": "Çivit mavisi",
+    "monochrome": "Tek renk",
+    "blue": "Mavi",
+    "teal": "Petrol yeşili",
+    "cyan": "Camgöbeği",
+    "pink": "Pembe",
+    "orange": "Turuncu",
+    "amber": "Kehribar"
   }
 }

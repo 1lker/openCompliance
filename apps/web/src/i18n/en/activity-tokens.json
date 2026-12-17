@@ -1,4 +1,10 @@
 {
+  "embedSignIn": "Start embedded sessions",
+  "embedSignInHint": "Sign in an existing member with their own permissions on an allowed site.",
+  "frameOriginsChanged": "Allowed frame origins changed",
+  "embedIssued": "Embedded sign-in link issued",
+  "embedRefused": "Embedded sign-in refused",
+  "embedRedeemed": "Embedded sign-in link redeemed",
   "recordWritten": "Record changed with an API token",
   "framework": "Framework",
   "manageFrameworks": "Manage frameworks",
@@ -521,6 +527,7 @@
     "vulnerability_reviewer_unselected": "Vulnerability removed from an audit engagement",
     "vulnerability_updated": "Vulnerability updated",
     "work_marked_not_relevant": "Marked not relevant",
+    "workspace_brand_changed": "Workspace branding changed",
     "workspace_logo_changed": "Workspace logo changed",
     "member_name_changed": "Member changed their name",
     "workspace_name_changed": "Workspace name changed",

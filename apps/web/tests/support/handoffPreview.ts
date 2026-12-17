@@ -35,6 +35,7 @@ const EMPTY_SECTIONS: HandoffPreviewSections = {
   applicabilityStatement: 0,
   githubWindowSample: 0,
   githubRepositories: 0,
+  governanceRecords: 0,
   internalAudits: 0,
   managementReviews: 0,
   nonconformities: 0,

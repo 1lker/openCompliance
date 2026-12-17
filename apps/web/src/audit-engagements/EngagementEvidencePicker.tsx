@@ -1,3 +1,4 @@
+import { GovernancePicker, type ChosenRevision } from "./GovernancePicker";
 import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -121,6 +122,7 @@ export type EvidenceSelectionBundle = {
   controls: ChosenControl[];
   policies: ChosenNamedRecord[];
   risks: ChosenNamedRecord[];
+  registers: ChosenRevision[];
   internalAudits: ChosenNamedRecord[];
   managementReviews: ChosenNamedRecord[];
   nonconformities: ChosenNamedRecord[];
@@ -137,6 +139,7 @@ export function emptyEvidenceSelectionBundle(): EvidenceSelectionBundle {
     controls: [],
     policies: [],
     risks: [],
+    registers: [],
     internalAudits: [],
     managementReviews: [],
     nonconformities: [],
@@ -148,6 +151,7 @@ export type HeldEvidence = {
   controlIds?: readonly string[];
   riskIds?: readonly string[];
   documents?: readonly HeldDocumentVersion[];
+  registerIds?: readonly string[];
   internalAuditIds?: readonly string[];
   managementReviewIds?: readonly string[];
   nonconformityIds?: readonly string[];
@@ -1518,6 +1522,12 @@ export function EngagementEvidencePicker({
         risks: prev.risks.filter(({ id }) => id !== risk.id),
       })),
     })),
+    ...bundle.registers.map((item): TrayItem => ({
+      key: "register:" + item.id,
+      label: auditT("pinnedRevision", { title: item.title, number: inlineCount(item.revision) }),
+      detail: <Text type="supporting" color="secondary">{auditT("registerRecords")}</Text>,
+      onRemove: () => onChangeBundle(prev => ({ ...prev, registers: prev.registers.filter(row => row.id !== item.id) })),
+    })),
     ...bundle.internalAudits.map((audit): TrayItem => ({
       key: `internal_audit:${audit.id}`,
       label: audit.title,
@@ -1593,6 +1603,11 @@ export function EngagementEvidencePicker({
         </Text>
       </TightStack>
 
+      <GovernancePicker access={access} disabled={submitting || atLimit} selected={bundle.registers}
+        held={held?.registerIds} onAuthFailure={onAuthFailure}
+        onSelect={({ id, title, revision, kind }) => onChangeBundle(prev => ({
+          ...prev, registers: [...prev.registers, { id, title, revision, kind }],
+        }))} />
       {!candidates.scopeFailed && preview.failed && <PeriodCheckFailure onRetry={preview.retry} />}
 
       <RecordPicker

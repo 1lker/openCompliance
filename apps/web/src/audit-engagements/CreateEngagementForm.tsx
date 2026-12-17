@@ -98,6 +98,7 @@ function countEvidenceSelections(
     + pins.controls.length
     + pins.policies.length
     + pins.risks.length
+    + pins.registers.length
     + pins.internalAudits.length
     + pins.managementReviews.length
     + pins.nonconformities.length
@@ -475,6 +476,7 @@ function CreateEngagementForm({
     () => pinned.policies.map(({ id }) => id).sort(),
     [pinned.policies],
   );
+  const governancePins = useMemo(() => pinned.registers.map(({ id, revision }) => ({ id, revision })), [pinned.registers]);
   const sortedInternalAuditIds = useMemo(
     () => pinned.internalAudits.map(({ id }) => id).sort(),
     [pinned.internalAudits],
@@ -732,6 +734,7 @@ function CreateEngagementForm({
         policyIds: sortedPolicyIds,
         policyVersionSelections: canonicalPolicyVersionSelections,
         policyRosterSelections: canonicalPolicyRosterSelections,
+        governancePins,
         internalAuditIds: sortedInternalAuditIds,
         managementReviewIds: sortedManagementReviewIds,
         nonconformityIds: sortedNonconformityIds,
@@ -775,6 +778,7 @@ function CreateEngagementForm({
       pinned.statement?.id,
       pointInTime,
       sortedControlIds,
+      governancePins,
       sortedInternalAuditIds,
       sortedManagementReviewIds,
       sortedNonconformityIds,
@@ -818,6 +822,7 @@ function CreateEngagementForm({
           ...(sortedPolicyIds.length ? { policyIds: sortedPolicyIds } : {}),
           ...(canonicalPolicyVersionSelections.length ? { policyVersionSelections: canonicalPolicyVersionSelections } : {}),
           ...(canonicalPolicyRosterSelections.length ? { policyRosterSelections: canonicalPolicyRosterSelections } : {}),
+          ...(governancePins.length ? { governancePins } : {}),
           ...(sortedInternalAuditIds.length ? { internalAuditIds: sortedInternalAuditIds } : {}),
           ...(sortedManagementReviewIds.length ? { managementReviewIds: sortedManagementReviewIds } : {}),
           ...(sortedNonconformityIds.length ? { nonconformityIds: sortedNonconformityIds } : {}),
@@ -1037,6 +1042,7 @@ function CreateEngagementForm({
                   + pinned.policies.length
                   + policyVersions.length
                   + policyRosters.length
+                  + pinned.registers.length
                   + pinned.internalAudits.length
                   + pinned.managementReviews.length
                   + pinned.nonconformities.length

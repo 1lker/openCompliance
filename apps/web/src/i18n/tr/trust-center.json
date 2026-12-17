@@ -1,4 +1,11 @@
 {
+  "embed": {
+    "title": "Yayımlanan belgeleri sitenize ekleyin",
+    "hint": "Herkese açık başlıkları ve özetleri listelemek için kodu web sitenize ekleyin.",
+    "code": "Kodu kopyala",
+    "json": "JSON verilerini görüntüle",
+    "copied": "Yerleştirme kodu kopyalandı"
+  },
   "link": {
     "subject": "{{title}} için talep ettiğiniz belgeler",
     "body": "Merhaba {{name}},\n\nTalep ettiğiniz belgelere şu bağlantıdan ulaşabilirsiniz:\n{{link}}\n",
@@ -542,6 +549,26 @@
     "removeAction": "Taahhüdü kaldır",
     "added": "Taahhüt eklendi",
     "saved": "Taahhüt kaydedildi",
-    "removed": "Taahhüt kaldırıldı"
+    "removed": "Taahhüt kaldırıldı",
+    "group": "Grup",
+    "groupHint": "Aynı grubu taşıyan yan yana kartlar herkese açık sayfada tek başlık altında durur; örneğin “Erişim kontrolü”.",
+    "label": "Etiket",
+    "labelHint": "Başlığın üstünde bir iki kelime; örneğin “Şifreleme”.",
+    "icon": "İkon",
+    "oneLine": "Tek satırda tutun.",
+    "icons": {
+      "shield": "Kalkan",
+      "lock": "Kilit",
+      "key": "Anahtar",
+      "eye": "Göz",
+      "server": "Sunucu",
+      "database": "Veritabanı",
+      "cloud": "Bulut",
+      "code": "Kod",
+      "bug": "Böcek",
+      "people": "Kişiler",
+      "document": "Belge",
+      "monitoring": "İzleme"
+    }
   }
 }

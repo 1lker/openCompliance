@@ -7,9 +7,10 @@ publish.workspace = true
 
 [features]
 # Test helpers other crates' tests use. Enabled only through [dev-dependencies].
-test-support = []
+test-support = ["open-compliance-parsers/test-support"]
 
 [dependencies]
+open-compliance-parsers.workspace = true
 axum.workspace = true
 chrono.workspace = true
 csv.workspace = true
@@ -80,6 +81,7 @@ open-compliance-bitbucket.workspace = true
 open-compliance-gitlab.workspace = true
 
 [dev-dependencies]
+open-compliance-parsers = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 open-compliance-core = { workspace = true, features = ["test-support"] }
 open-compliance-entra = { workspace = true, features = ["test-support"] }

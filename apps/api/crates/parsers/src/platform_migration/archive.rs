@@ -676,7 +676,7 @@ fn sanitize_object_fields(fields: Map<String, Value>) -> Map<String, Value> {
 
 /// Recursively strips NUL and disallowed control characters from every string and object key in
 /// untrusted JSON values, optionally preserving newlines and tabs in long text.
-pub(crate) fn sanitize_json_value(value: Value, preserve_newlines: bool) -> Value {
+pub fn sanitize_json_value(value: Value, preserve_newlines: bool) -> Value {
     match value {
         Value::String(s) => Value::String(if preserve_newlines {
             sanitize_multiline(&s)
@@ -705,7 +705,7 @@ pub(crate) fn sanitize_json_value(value: Value, preserve_newlines: bool) -> Valu
 
 /// Removes NUL, disallowed control characters, and Unicode bidi controls from single-line text,
 /// converting line breaks and tabs to spaces and collapsing repeated whitespace.
-pub(crate) fn sanitize_single_line(raw: &str) -> String {
+pub fn sanitize_single_line(raw: &str) -> String {
     raw.chars()
         .filter_map(|ch| {
             if matches!(ch, '\n' | '\r' | '\t') {
@@ -724,7 +724,7 @@ pub(crate) fn sanitize_single_line(raw: &str) -> String {
 
 /// Removes NUL, disallowed control characters, and Unicode bidi controls from long text while
 /// preserving normalized newlines (`\n`) and tabs (`\t`).
-pub(crate) fn sanitize_multiline(raw: &str) -> String {
+pub fn sanitize_multiline(raw: &str) -> String {
     raw.replace("\r\n", "\n")
         .replace('\r', "\n")
         .chars()
@@ -734,6 +734,6 @@ pub(crate) fn sanitize_multiline(raw: &str) -> String {
         .to_owned()
 }
 
-pub(crate) fn truncate_chars(value: &str, max_chars: usize) -> String {
+pub fn truncate_chars(value: &str, max_chars: usize) -> String {
     value.chars().take(max_chars).collect()
 }

@@ -29,6 +29,10 @@ pub const COMMITMENT_MAX: usize = 12;
 pub const COMMITMENT_TITLE_MAX: usize = 120;
 /// Longest commitment description, in characters.
 pub const COMMITMENT_DESCRIPTION_MAX: usize = 600;
+/// Longest heading a group of commitments sits under, in characters.
+pub const COMMITMENT_GROUP_MAX: usize = 80;
+/// Longest small label over a commitment's title, in characters.
+pub const COMMITMENT_LABEL_MAX: usize = 40;
 /// Addresses and work domains whose grants skip the terms, at most.
 pub const NDA_EXEMPT_MAX: usize = 200;
 
@@ -161,6 +165,69 @@ pub struct TrustCenterCommitment {
     pub(crate) title: String,
     /// Up to 600 characters; line breaks are kept.
     pub(crate) description: String,
+    /// The heading this commitment sits under on the public page, up to 80 characters, one
+    /// line. Neighbouring commitments that name the same group share one heading; null or
+    /// blank puts the commitment under no heading.
+    #[serde(default)]
+    #[sqlx(rename = "group_title")]
+    pub(crate) group: Option<String>,
+    /// A small label over the title, such as "Encryption", up to 40 characters, one line.
+    #[serde(default)]
+    pub(crate) label: Option<String>,
+    /// The picture on the card. It illustrates the subject and states nothing about it.
+    #[serde(default)]
+    pub(crate) icon: CommitmentIcon,
+}
+
+/// The picture on a commitment's card. None of them is a check mark: a card states what the
+/// organisation says and confirms nothing.
+#[derive(
+    Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize, ToSchema, sqlx::Type,
+)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+pub enum CommitmentIcon {
+    #[default]
+    Shield,
+    Lock,
+    Key,
+    Eye,
+    Server,
+    Database,
+    Cloud,
+    Code,
+    Bug,
+    People,
+    Document,
+    Monitoring,
+}
+
+impl CommitmentIcon {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Shield => "shield",
+            Self::Lock => "lock",
+            Self::Key => "key",
+            Self::Eye => "eye",
+            Self::Server => "server",
+            Self::Database => "database",
+            Self::Cloud => "cloud",
+            Self::Code => "code",
+            Self::Bug => "bug",
+            Self::People => "people",
+            Self::Document => "document",
+            Self::Monitoring => "monitoring",
+        }
+    }
+}
+
+/// An optional one-line text: blank is none, and a text with a line break or over `maximum`
+/// characters is refused.
+fn optional_line(value: Option<&str>, maximum: usize) -> Result<Option<String>, AppError> {
+    match value.map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(raw) => single_line_text(raw, maximum).map(Some).ok_or_else(invalid),
+    }
 }
 
 /// The security commitments, trimmed and checked, in order.
@@ -180,7 +247,13 @@ pub(crate) fn commitments(
                 COMMITMENT_DESCRIPTION_MAX,
                 ErrorCode::InvalidRequest,
             )?;
-            Ok(TrustCenterCommitment { title, description })
+            Ok(TrustCenterCommitment {
+                title,
+                description,
+                group: optional_line(commitment.group.as_deref(), COMMITMENT_GROUP_MAX)?,
+                label: optional_line(commitment.label.as_deref(), COMMITMENT_LABEL_MAX)?,
+                icon: commitment.icon,
+            })
         })
         .collect()
 }
@@ -246,7 +319,7 @@ pub(crate) async fn load_commitments(
     workspace_id: &str,
 ) -> Result<Vec<TrustCenterCommitment>, AppError> {
     sqlx::query_as(
-        "SELECT title, description FROM trust_center_commitments
+        "SELECT title, description, group_title, label, icon FROM trust_center_commitments
          WHERE workspace_id = $1 ORDER BY position",
     )
     .bind(workspace_id)
@@ -270,14 +343,28 @@ pub(crate) async fn store_commitments(
         .iter()
         .map(|item| item.description.as_str())
         .collect();
+    let groups: Vec<Option<&str>> = commitments
+        .iter()
+        .map(|item| item.group.as_deref())
+        .collect();
+    let labels: Vec<Option<&str>> = commitments
+        .iter()
+        .map(|item| item.label.as_deref())
+        .collect();
+    let icons: Vec<&str> = commitments.iter().map(|item| item.icon.name()).collect();
     sqlx::query(
-        "INSERT INTO trust_center_commitments (workspace_id, position, title, description)
-         SELECT $1, (row.n - 1)::integer, row.title, row.description
-         FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS row(title, description, n)",
+        "INSERT INTO trust_center_commitments
+             (workspace_id, position, title, description, group_title, label, icon)
+         SELECT $1, (row.n - 1)::integer, row.title, row.description, row.group_title, row.label, row.icon
+         FROM unnest($2::text[], $3::text[], $4::text[], $5::text[], $6::text[])
+              WITH ORDINALITY AS row(title, description, group_title, label, icon, n)",
     )
     .bind(workspace_id)
     .bind(&titles)
     .bind(&descriptions)
+    .bind(&groups)
+    .bind(&labels)
+    .bind(&icons)
     .execute(connection)
     .await
     .map_err(errors::database_input)?;

@@ -9,9 +9,21 @@ Configure the [Trust Center address](self-hosting.md#publish-the-trust-center-on
 
 Check the published entry from a signed-out browser. Verify the download behavior as well as the title. When the source changes, review the replacement version before publishing it.
 
+## List published documents on another site
+
+While the page is public, open **Trust Center → Overview → Visibility**. Choose **Copy embed code** and paste the snippet into the body of a page that can load scripts and fetch data from your installation. The list uses the host site’s styling. Review the installation origin before trusting its script on your site.
+
+**View JSON** opens `GET /api/public/trust-center/{slug}/entries`. It returns an array of public titles and summaries for the published document versions, including documents available on request. It does not grant download access. No session or token is needed. Withdrawn documents disappear on the next read. A hidden page answers 404.
+
 ## Publish updates
 
 On the **Updates** tab, choose **New update** to tell customers about a change to your security practices, privacy notice or subprocessors. Review it before you publish: an update cannot be edited afterwards. Visitors read updates on the public page and can subscribe by email. A subscription counts only after the visitor confirms it from the link they receive, and every email carries an unsubscribe link. Email subscriptions need outgoing email on the server; without it, updates still appear on the public page.
+
+## State your security commitments
+
+On the **Branding and domain** tab, choose **Add commitment** to state how you protect data in a short card, such as “Data is encrypted at rest”, with a one-line title and a description. Visitors read the cards before they open a document.
+
+To leave the commitments, the questions and answers or the links off the public page without deleting them, turn off **Show security commitments**, **Show questions and answers** or **Show links** on the **Overview** tab. What you wrote is kept.
 
 ## Accept privacy requests
 
@@ -20,6 +32,8 @@ A workspace administrator can turn on **Privacy requests** so visitors can submi
 ## Show your logo
 
 Add the workspace logo in **Settings → Workspace**. It appears in the sidebar, on the public Trust Center, and in emails, PDF and Word exports.
+
+To change the name and colours inside the workspace, choose **Edit branding** beside the logo in **Settings → Workspace**. Select a paired light and dark accent or use each member’s preference. Clear the product name to restore the usual name. The public Trust Center keeps its own appearance.
 
 ## Answer a customer questionnaire
 

@@ -174,6 +174,7 @@ export default function EvidenceWorkspace({
             newestHref={cursor ? hrefForViewSearch(evidencePageSearch(null, filters)) : undefined}
             olderHref={nextCursor ? hrefForViewSearch(evidencePageSearch(nextCursor, filters)) : undefined}
             selectedLinkRef={selectedLinkRef}
+            detailShown={Boolean(check) && !detailData.initialPending}
             searchBridge={searchBridge}
             onSelect={(selected) => {
               onSelect(selected);

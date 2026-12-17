@@ -1429,6 +1429,7 @@ pub async fn list(
     headers: HeaderMap,
 ) -> Result<Json<Catalog>, AppError> {
     let (mut tx, member) = access::guard(&state, &headers).await?;
+    crate::skip_query_compilation(&mut tx).await?;
     let direct = direct::shipped()?;
     let sources = sources(
         &state,
