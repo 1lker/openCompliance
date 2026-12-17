@@ -19,10 +19,10 @@ while IFS=$'\t' read -r source output render; do
   case "$render" in
     pdf|docx|pptx)
       args=()
-      [[ "$render" == pdf ]] && args+=(--pdf-engine=pdflatex)
+      [[ "$render" == pdf ]] && args+=(--pdf-engine=pdflatex --include-in-header=/header.tex)
       docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
-        -e SOURCE_DATE_EPOCH=1790812800 -e TZ=UTC -e LANG=C.UTF-8 \
-        -v "$root/demo-content:/source:ro" -v "$stage:/work" \
+        -e SOURCE_DATE_EPOCH=1790812800 -e FORCE_SOURCE_DATE=1 -e TZ=UTC -e LANG=C.UTF-8 \
+        -v "$root/demo-content:/source:ro" -v "$root/scripts/demo-pack-pdf.tex:/header.tex:ro" -v "$stage:/work" \
         "$pandoc_image" "/source/$source" "${args[@]}" -o "/work/pack/$output"
       ;;
   esac

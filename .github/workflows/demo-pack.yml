@@ -6,6 +6,7 @@ on:
       - 'demo-content/**'
       - 'scripts/build-demo-pack.sh'
       - 'scripts/demo-pack.py'
+      - 'scripts/demo-pack-pdf.tex'
       - 'apps/api/src/approval_example/**'
       - 'deploy/docker/demo/**'
       - '.github/workflows/demo-pack.yml'
