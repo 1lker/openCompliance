@@ -1080,6 +1080,13 @@ ol.oc-rows {
   text-overflow: ellipsis;
 }
 
+/* Chromium needs a resolved length for overflow-clip-margin. A direct calc() computes to zero. */
+@property --oc-owner-clip-margin {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* The owner trigger extends past the text line. Leave its hover fill and focus ring intact. */
 .oc-list-row-column:has(.oc-owner-field),
 .oc-list-row-column:has(.oc-owner-field) > * {
@@ -1088,7 +1095,8 @@ ol.oc-rows {
   /* Chromium only extends the clip edge when both axes clip. */
   @supports (overflow-clip-margin: 12px) {
     overflow: clip;
-    overflow-clip-margin: calc(var(--spacing-3) + 2px);
+    --oc-owner-clip-margin: calc(var(--spacing-3) + 2px);
+    overflow-clip-margin: var(--oc-owner-clip-margin);
   }
 }
 
