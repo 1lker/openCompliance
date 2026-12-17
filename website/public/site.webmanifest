@@ -2,8 +2,8 @@
   "name": "Open Compliance",
   "short_name": "Open Compliance",
   "icons": [
-    { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+    { "src": "./apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
   ],
   "theme_color": "#1c1b18",
   "background_color": "#fbfaf7",
