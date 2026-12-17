@@ -394,9 +394,58 @@ pub(super) async fn exercise(pool: &PgPool) {
             .await
             .unwrap();
     assert_eq!(pending.rows_affected(), 1);
+    // A linked identity makes reissuing its invitation fail. Put this row
+    // first and require the healthy company to receive mail in the same pass.
+    let bad_digest = access::digest_token(&access::random_token().unwrap()).unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id,member_id,contact_email)
+        VALUES ($1,'operator','linked@example.org')
+        ON CONFLICT (workspace_id,member_id) DO UPDATE SET contact_email=excluded.contact_email",
+    )
+    .bind(&other)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO oidc_identities (workspace_id,issuer,subject,member_id)
+        VALUES ($1,'https://issuer.example.org','linked','operator')",
+    )
+    .bind(&other)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO identity_invitations (workspace_id,member_id,digest,expires_at)
+        VALUES ($1,'operator',$2,now()+interval '1 day')",
+    )
+    .bind(&other)
+    .bind(bad_digest.as_slice())
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO platform_invitation_deliveries (workspace_id,member_id,email,digest,retry_at)
+        VALUES ($1,'operator','linked@example.org',$2,now()-interval '1 hour')",
+    )
+    .bind(&other)
+    .bind(bad_digest.as_slice())
+    .execute(pool)
+    .await
+    .unwrap();
     let retry_mailer: open_compliance_core::outbound_mail::Mailer = mailbox.clone();
     open_compliance_identity::platform::delivery::deliver_due(&deployment, &retry_mailer).await;
     assert_eq!(mailbox.0.lock().unwrap().last().unwrap().0, recipient);
+    assert!(
+        sqlx::query_scalar::<_, bool>(
+            "DELETE FROM platform_invitation_deliveries WHERE workspace_id=$1
+         RETURNING retry_at>now() AND digest=$2"
+        )
+        .bind(&other)
+        .bind(bad_digest.as_slice())
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    );
     assert!(
         !sqlx::query_scalar::<_, bool>(
             "SELECT EXISTS(SELECT 1 FROM platform_invitation_deliveries WHERE email=$1)"
