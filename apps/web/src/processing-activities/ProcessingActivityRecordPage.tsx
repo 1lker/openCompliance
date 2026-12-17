@@ -955,7 +955,8 @@ export default function ProcessingActivityRecordPage({
     ...dpias.records.map((record) => record.id),
     ...(linked.data?.records ?? []).map((record) => record.id),
   ]);
-  const assessments = linked.isError || linked.isLoading || screenings.isError || dpias.isError || screenings.isLoading || dpias.isLoading
+  const historyPending = screenings.isError || dpias.isError || screenings.isLoading || dpias.isLoading;
+  const assessments = linked.isError || linked.isLoading || historyPending
     ? undefined
     : screenings.screenings.length + versions.size;
   const hasMore = screenings.hasMore || dpias.hasMore || Boolean(linked.data?.hasMore);
@@ -1220,7 +1221,7 @@ export default function ProcessingActivityRecordPage({
             id="processing-activity-tab-activity"
             value="activity"
             label={t("processing.eventLog")}
-            endContent={<TabCount value={assessments === undefined ? undefined : activity.revision + assessments} hasMore={hasMore} />}
+            endContent={<TabCount value={historyPending ? undefined : activity.revision + screenings.screenings.length + dpias.records.length} hasMore={screenings.hasMore || dpias.hasMore} />}
             panelId="processing-activity-panel-activity"
           />
         </TabList>
