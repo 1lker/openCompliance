@@ -19,7 +19,7 @@
     "add": "İmzalayacak kişi ekle",
     "explain": "Herkes imzaladığında isteği gönderen kişi ve imzalayanlar, tamamlama belgesini de içeren tek bir mühürlü PDF indirebilir.",
     "createFailed": "İstek gönderilemedi. Yayımlanan sürümü ve seçilen üyeleri kontrol edin.",
-    "uploadFailed": "Bu PDF kabul edilemedi. Dosyayı nesne akışı, etkin içerik, form, bağlantı veya açıklama içermeyen, düzleştirilmiş ve şifresiz bir PDF olarak dışa aktarıp yeniden deneyin.",
+    "uploadFailed": "Bu PDF kabul edilemedi. Dosyayı çapraz başvuru akışı, nesne akışı, etkin içerik, form, bağlantı veya açıklama içermeyen, düzleştirilmiş ve şifresiz bir PDF olarak dışa aktarıp yeniden deneyin.",
     "hash": "Belgenin SHA-256 özeti",
     "sign": "Belgeyi imzala",
     "open": "PDF’yi yeni sekmede aç",

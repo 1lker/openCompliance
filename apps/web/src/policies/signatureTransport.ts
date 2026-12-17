@@ -1,5 +1,6 @@
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
+import { reachesSection } from "../workspace-session/capabilities";
 import { sessionScopeKey } from "../shared/access";
 import { readApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
@@ -15,20 +16,22 @@ export const signatureKeys = {
     ["signature-source", ...sessionScopeKey(access), item.id, item.sourceHash] as const,
 };
 
-async function request(path: string, options?: RequestInit) {
-  const response = await fetch("/api/signature-requests" + path, {
+async function request(path: string, options?: RequestInit, endpoint = "/api/signature-requests") {
+  const response = await fetch(endpoint + path, {
     ...options, cache: "no-store", signal: withRequestTimeout(options?.signal ?? undefined),
   });
   if (!response.ok) throw await readApiError(response, { includePayload: true });
   return response;
 }
 
-export async function listSignatureRequests(policyId: string | undefined, personal: boolean, before: string | null, signal: AbortSignal) {
+export async function listSignatureRequests(access: WorkspaceAccess, policyId: string | undefined, personal: boolean, before: string | null, signal: AbortSignal) {
   const params = new URLSearchParams();
   if (policyId) params.set("policyId", policyId);
   if (personal) params.set("personal", "true");
   if (before) params.set("before", before);
-  const response = await request("?" + params.toString(), { signal });
+  const inbox = personal || !reachesSection(access, "managePolicies");
+  if (inbox) params.set("requests", "true");
+  const response = await request("?" + params.toString(), { signal }, inbox ? "/api/document-signatures" : "/api/signature-requests");
   const page: components["schemas"]["SigningPage"] = await response.json();
   return { items: page.items, nextBefore: page.nextBefore ?? null };
 }

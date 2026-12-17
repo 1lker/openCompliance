@@ -23,6 +23,7 @@ pub mod hipaa_sra;
 mod independence;
 pub mod isms_registers;
 pub mod offboarding;
+pub mod pdf_guard;
 pub mod people_register;
 pub mod prowler_imports;
 pub mod restore_drills;

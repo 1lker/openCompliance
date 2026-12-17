@@ -1,6 +1,6 @@
 //! Keep the source page tree intact, including inherited page boxes and resources.
 use super::{AppError, invalid, pdf, unavailable};
-use lopdf::{Document, LoadOptions, Object};
+use lopdf::{Document, Object};
 
 use open_compliance_core::limits::{SIGNATURE_PAGES, SIGNATURE_SOURCE_BYTES as MAX_SOURCE};
 
@@ -8,35 +8,9 @@ use open_compliance_core::limits::{SIGNATURE_PAGES, SIGNATURE_SOURCE_BYTES as MA
 const MAX_PAGE_BYTES: usize = 512 * 1024;
 const MAX_DECODED: usize = 8 * 1024 * 1024;
 
-// Refuse object streams before lopdf can resolve even an indirect stream length.
-// PDF names may spell any byte as #xx. Scan conservatively, including unused objects.
-fn contains_object_stream(bytes: &[u8]) -> bool {
-    bytes.split(|byte| *byte == b'/').skip(1).any(|mut name| {
-        for expected in b"ObjStm" {
-            let Some((&first, rest)) = name.split_first() else {
-                return false;
-            };
-            if first == b'#' {
-                let Some((hex, tail)) = rest.split_at_checked(2) else {
-                    return false;
-                };
-                if std::str::from_utf8(hex)
-                    .ok()
-                    .and_then(|s| u8::from_str_radix(s, 16).ok())
-                    != Some(*expected)
-                {
-                    return false;
-                }
-                name = tail;
-            } else if first == *expected {
-                name = rest;
-            } else {
-                return false;
-            }
-        }
-        true
-    })
-}
+const MAX_OBJECT_ID: u32 = 100_000;
+const MAX_OBJECTS: usize = 50_000;
+const MAX_DEPTH: usize = 64;
 
 fn forbidden(name: &[u8]) -> bool {
     matches!(
@@ -75,7 +49,7 @@ fn forbidden(name: &[u8]) -> bool {
 }
 
 fn passive(obj: &Object, depth: usize) -> bool {
-    if depth > 64 {
+    if depth > MAX_DEPTH {
         return false;
     }
     let dict = match obj {
@@ -90,26 +64,9 @@ fn passive(obj: &Object, depth: usize) -> bool {
 }
 
 fn parse(bytes: &[u8]) -> Result<Document, AppError> {
-    if bytes.len() > MAX_SOURCE
-        || contains_object_stream(bytes)
-        || !bytes.starts_with(b"%PDF-")
-        || !bytes.trim_ascii_end().ends_with(b"%%EOF")
-    {
-        return Err(invalid());
-    }
-    let doc = Document::load_mem_with_options(
-        bytes,
-        LoadOptions {
-            strict: true,
-            ..LoadOptions::with_max_decompressed_size(MAX_SOURCE)
-        },
-    )
-    .map_err(|_| invalid())?;
-    if doc.is_encrypted()
-        || doc.was_encrypted()
-        || doc.trailer.has(b"Encrypt")
-        || doc.max_id > 100_000
-        || doc.objects.len() > 50_000
+    let doc = crate::pdf_guard::load(bytes, MAX_SOURCE).map_err(|_| invalid())?;
+    if doc.max_id > MAX_OBJECT_ID
+        || doc.objects.len() > MAX_OBJECTS
         || !doc.objects.values().all(|obj| passive(obj, 0))
     {
         return Err(invalid());

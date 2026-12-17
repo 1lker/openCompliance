@@ -19,7 +19,7 @@
     "add": "Add another signer",
     "explain": "When everyone signs, the requester and signers can download one sealed PDF with a completion certificate.",
     "createFailed": "Could not send the request. Check the published revision and selected members.",
-    "uploadFailed": "Could not accept this PDF. Export a flattened, unencrypted PDF without object streams, active content, forms, links or annotations and try again.",
+    "uploadFailed": "Could not accept this PDF. Export a flattened, unencrypted PDF without cross-reference streams, object streams, active content, forms, links or annotations and try again.",
     "hash": "Document SHA-256",
     "sign": "Sign document",
     "open": "Open PDF in new tab",

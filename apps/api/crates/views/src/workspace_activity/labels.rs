@@ -1039,7 +1039,7 @@ mod tests {
         include_str!("../../../../migrations/0335_workspace_brand.sql"),
         include_str!("../../../../migrations/0338_isms_register_suggestions.sql"),
         include_str!("../../../../migrations/0339_isms_register_approvals.sql"),
-        include_str!("../../../../migrations/0470_signature_requests.sql"),
+        include_str!("../../../../migrations/0498_signature_requests.sql"),
         include_str!("../../../../migrations/0347_policy_signatures.sql"),
         include_str!("../../../../migrations/0348_cookie_consent.sql"),
         include_str!("../../../../migrations/0350_governance_registers.sql"),

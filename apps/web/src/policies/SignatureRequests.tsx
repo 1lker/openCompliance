@@ -211,7 +211,7 @@ export function SignatureRequests(props: Props) {
   const personal = Boolean(props.personal);
   const key = useMemo(() => signatureKeys.list(access, policyId, personal), [access, policyId, personal]);
   const read = useCallback((before: string | null, signal: AbortSignal) =>
-    listSignatureRequests(policyId, personal, before, signal), [policyId, personal]);
+    listSignatureRequests(access, policyId, personal, before, signal), [access, policyId, personal]);
   const list = usePagedRecordsQuery<SigningRequest>(key, read, (failure) =>
     onAuthFailure?.(failure instanceof ApiError ? failure : undefined), { numbered: true, serverOrder: true });
   const items = list.page?.items;

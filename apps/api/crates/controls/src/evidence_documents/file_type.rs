@@ -203,6 +203,25 @@ mod tests {
 
     #[test]
     fn signatures_and_names_decide_the_type() {
+        use crate::pdf_guard::{LoadError, load};
+        // The same valid table with a different trailer or final pointer.
+        let header = "%PDF-1.4\n";
+        let table = "xref\n0 1\n0000000000 65535 f \ntrailer\n";
+        for (entry, offset) in [
+            ("/Prev 0", 9),
+            ("/Pr#65v 0", 9),
+            ("/XRefStm 0", 9),
+            ("/XRef#53tm 0", 9),
+            ("", 0),
+            ("/Encr#79pt 1 0 R", 9),
+        ] {
+            let pdf = format!("{header}{table}<< /Size 1 {entry} >>\nstartxref\n{offset}\n%%EOF\n");
+            assert!(matches!(
+                load(pdf.as_bytes(), pdf.len()),
+                Err(LoadError::Encrypted | LoadError::Unsupported)
+            ));
+        }
+
         let exported = crate::document_files::docx::render(
             &crate::document_files::Document {
                 title: "Evidence".into(),

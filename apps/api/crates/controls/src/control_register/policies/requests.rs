@@ -24,7 +24,7 @@ use open_compliance_core::{
 use ring::signature::KeyPair;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use sqlx::{FromRow, PgConnection};
+use sqlx::{FromRow, PgConnection, Postgres, Transaction};
 use std::sync::Arc;
 use utoipa::ToSchema;
 
@@ -101,10 +101,10 @@ async fn event(tx: &mut PgConnection, m: &Member, id: i64, kind: &str) -> Result
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SigningQuery {
-    before: Option<String>,
-    policy_id: Option<String>,
+    pub(super) before: Option<String>,
+    pub(super) policy_id: Option<String>,
     #[serde(default)]
-    personal: bool,
+    pub(super) personal: bool,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -128,10 +128,21 @@ pub async fn list(
     headers: HeaderMap,
     query: Result<Query<SigningQuery>, QueryRejection>,
 ) -> Result<Json<SigningPage>, AppError> {
-    use crate::control_register::PAGE_SIZE;
     let (mut tx, m) = access::guard(&state, &headers).await?;
     access::personal_session(&state, &headers)?;
     let Query(query) = query.map_err(|_| invalid())?;
+    let result = page(&mut tx, &m, query, false).await?;
+    tx.commit().await.map_err(db)?;
+    Ok(Json(result))
+}
+
+pub(super) async fn page(
+    tx: &mut PgConnection,
+    m: &Member,
+    query: SigningQuery,
+    signer_only: bool,
+) -> Result<SigningPage, AppError> {
+    use crate::control_register::PAGE_SIZE;
     let policy = query.policy_id.as_deref().map(positive_id).transpose()?;
     // Carry both parts of the pending-first sort in the cursor.
     let (pending, before) = match query.before.as_deref().and_then(|v| v.split_once(':')) {
@@ -151,15 +162,14 @@ pub async fn list(
          FROM signing_requests r LEFT JOIN signing_outcomes o ON (o.workspace_id,o.request_id)=(r.workspace_id,r.id)
          WHERE r.workspace_id=$1 AND ($4::bigint IS NULL OR r.policy_id=$4)
            AND (NOT $5 OR o.state IS NULL OR o.state='completed')
-           AND (($3 AND NOT $5 AND r.requester=$2) OR EXISTS(
+           AND (($3 AND NOT $5 AND NOT $9 AND r.requester=$2) OR EXISTS(
                SELECT FROM signing_recipients s WHERE (s.workspace_id,s.request_id,s.member_id)=(r.workspace_id,r.id,$2)))
            AND (o.state IS NULL,r.id)<($6,$7)
          ORDER BY o.state IS NULL DESC,r.id DESC LIMIT $8"
     ))
-    .bind(&m.workspace_id).bind(&m.member_id).bind(MANAGE_PROGRAM.admits(&m))
-    .bind(policy).bind(query.personal).bind(pending).bind(before).bind((PAGE_SIZE+1) as i64)
-    .fetch_all(&mut *tx).await.map_err(db)?;
-    tx.commit().await.map_err(db)?;
+    .bind(&m.workspace_id).bind(&m.member_id).bind(MANAGE_PROGRAM.admits(m))
+    .bind(policy).bind(query.personal).bind(pending).bind(before).bind((PAGE_SIZE+1) as i64).bind(signer_only)
+    .fetch_all(tx).await.map_err(db)?;
     let next_before = if items.len() > PAGE_SIZE {
         items.truncate(PAGE_SIZE);
         items.last().map(|row| {
@@ -173,7 +183,7 @@ pub async fn list(
     } else {
         None
     };
-    Ok(Json(SigningPage { items, next_before }))
+    Ok(SigningPage { items, next_before })
 }
 
 #[utoipa::path(post,path="/api/signature-requests/new",operation_id="createSignatureRequest",request_body=NewSignatureRequest,responses((status=200,body=String),(status=400,body=ApiError)))]
@@ -183,6 +193,7 @@ pub async fn create(
     secret: Option<Extension<Arc<EncryptionSecret>>>,
     payload: Result<Json<NewSignatureRequest>, JsonRejection>,
 ) -> Result<Json<String>, AppError> {
+    access::personal_session(&state, &headers)?;
     let Json(input) = payload.map_err(|_| invalid())?;
     if !(1..=limits::SIGNATURE_SIGNERS).contains(&input.signers.len()) {
         return Err(invalid());
@@ -196,8 +207,12 @@ pub async fn create(
         {
             return Err(invalid());
         }
+        // Keep concurrent agreement parsing bounded even if the caller disconnects.
+        static UPLOAD_SLOT: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+        let slot = UPLOAD_SLOT.acquire().await.map_err(|_| unavailable())?;
         Some(
             tokio::task::spawn_blocking(move || {
+                let _slot = slot;
                 files::validate(STANDARD.decode(data).map_err(|_| invalid())?)
             })
             .await
@@ -207,7 +222,6 @@ pub async fn create(
         None
     };
     let (mut tx, m) = access::guard(&state, &headers).await?;
-    access::personal_session(&state, &headers)?;
     bind_session(&m, &input.workspace_id, &input.member_id)?;
     if secret.is_none() {
         return Err(unavailable());
@@ -239,13 +253,43 @@ pub async fn create(
         (None, None, Some(title), Some(bytes)) => (None, title.trim().to_owned(), bytes),
         _ => return Err(invalid()),
     };
-    let hash = save(&mut tx, store(&state)?, bytes).await?;
-    let id:i64=sqlx::query_scalar("INSERT INTO signing_requests(workspace_id,requester,policy_id,revision,title,source_hash) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id")
- .bind(&m.workspace_id).bind(&m.member_id).bind(policy).bind(input.revision).bind(title).bind(hash).fetch_one(&mut *tx).await.map_err(db)?;
-    sqlx::query("INSERT INTO signing_recipients(workspace_id,request_id,member_id) SELECT $1,$2,unnest($3::text[])").bind(&m.workspace_id).bind(id).bind(signers).execute(&mut *tx).await.map_err(db)?;
-    event(&mut tx, &m, id, "signature_requested").await?;
-    tx.commit().await.map_err(db)?;
-    Ok(Json(id.to_string()))
+    let storage = store(&state)?;
+    let hash = save(&mut tx, storage, bytes).await?;
+    let result = async {
+        let id:i64 = sqlx::query_scalar(
+            "INSERT INTO signing_requests(workspace_id,requester,policy_id,revision,title,source_hash)
+             VALUES ($1,$2,$3,$4,$5,$6) RETURNING id")
+            .bind(&m.workspace_id).bind(&m.member_id).bind(policy).bind(input.revision)
+            .bind(title).bind(&hash).fetch_one(&mut *tx).await.map_err(db)?;
+        sqlx::query("INSERT INTO signing_recipients(workspace_id,request_id,member_id)
+                     SELECT $1,$2,unnest($3::text[])")
+            .bind(&m.workspace_id).bind(id).bind(signers).execute(&mut *tx).await.map_err(db)?;
+        event(&mut tx, &m, id, "signature_requested").await?;
+        Ok(Json(id.to_string()))
+    }.await;
+    commit_file(tx, &state, storage, &hash, result).await
+}
+
+// Release the writer's advisory lock before checking references. A commit error
+// can be ambiguous, so even on failure remove only an object no table names.
+async fn commit_file<T>(
+    tx: Transaction<'_, Postgres>,
+    state: &AppState,
+    storage: &EvidenceStore,
+    hash: &str,
+    result: Result<T, AppError>,
+) -> Result<T, AppError> {
+    let outcome = match result {
+        Ok(value) => tx.commit().await.map(|()| value).map_err(db),
+        Err(error) => {
+            let _ = tx.rollback().await;
+            Err(error)
+        }
+    };
+    if outcome.is_err() {
+        crate::evidence_documents::discard_unreferenced_object(&state.pool, storage, hash).await;
+    }
+    outcome
 }
 
 fn valid_name(name: &str) -> bool {
@@ -345,15 +389,7 @@ pub async fn decide(
             if remaining {
                 "pending"
             } else {
-                finish(
-                    &mut tx,
-                    &m,
-                    &doc,
-                    store(&state)?,
-                    &secret.ok_or_else(unavailable)?.0,
-                )
-                .await?;
-                "completed"
+                return finish(tx, &state, &m, &doc, &secret.ok_or_else(unavailable)?.0).await;
             }
         }
         _ => return Err(invalid()),
@@ -377,12 +413,13 @@ pub async fn decide(
 }
 
 async fn finish(
-    tx: &mut PgConnection,
+    mut tx: Transaction<'_, Postgres>,
+    state: &AppState,
     m: &Member,
     doc: &Source,
-    store: &EvidenceStore,
     secret: &EncryptionSecret,
-) -> Result<(), AppError> {
+) -> Result<Json<String>, AppError> {
+    let store = store(state)?;
     let rows:Vec<(String,String,DateTime<Utc>)>=sqlx::query_as("SELECT full_name,member_id,signed_at FROM signing_confirmations WHERE workspace_id=$1 AND request_id=$2 ORDER BY signed_at,member_id")
  .bind(&m.workspace_id).bind(doc.id).fetch_all(&mut *tx).await.map_err(db)?;
     let mut facts = vec![
@@ -414,13 +451,32 @@ async fn finish(
     let bytes = tokio::task::spawn_blocking(move || files::append(&source, certificate))
         .await
         .map_err(|_| unavailable())??;
-    let pair = seal::key(tx, &m.workspace_id, secret).await?;
+    let pair = seal::key(&mut tx, &m.workspace_id, secret).await?;
     let public = pair.public_key().as_ref();
     let signature = pair.sign(&Sha256::digest(&bytes));
-    let hash = save(tx, store, bytes).await?;
-    sqlx::query("INSERT INTO signing_outcomes(workspace_id,request_id,actor,state,file_hash,key_id,public_key,signature,ended_at) VALUES ($1,$2,$3,'completed',$4,$5,$6,$7,$8)")
- .bind(&m.workspace_id).bind(doc.id).bind(&m.member_id).bind(hash).bind(sha256_hex(public)).bind(public).bind(signature.as_ref()).bind(at).execute(&mut *tx).await.map_err(db)?;
-    event(tx, m, doc.id, "signature_completed").await
+    let hash = save(&mut tx, store, bytes).await?;
+    let result = async {
+        sqlx::query(
+            "INSERT INTO signing_outcomes
+            (workspace_id,request_id,actor,state,file_hash,key_id,public_key,signature,ended_at)
+            VALUES ($1,$2,$3,'completed',$4,$5,$6,$7,$8)",
+        )
+        .bind(&m.workspace_id)
+        .bind(doc.id)
+        .bind(&m.member_id)
+        .bind(&hash)
+        .bind(sha256_hex(public))
+        .bind(public)
+        .bind(signature.as_ref())
+        .bind(at)
+        .execute(&mut *tx)
+        .await
+        .map_err(db)?;
+        event(&mut tx, m, doc.id, "signature_completed").await?;
+        Ok(Json("completed".to_owned()))
+    }
+    .await;
+    commit_file(tx, state, store, &hash, result).await
 }
 
 #[derive(FromRow)]

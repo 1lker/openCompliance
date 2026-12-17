@@ -563,6 +563,15 @@ async fn named_policy_votes_and_signatures_gate_publication() {
     assert!(pdf.starts_with(b"%PDF-") && cert.starts_with(b"%PDF-"));
 
     let requests = "/api/signature-requests";
+    let inbox = "/api/document-signatures?requests=true";
+    assert_eq!(
+        call(&app, requests, Some(&signer), None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call(&app, inbox, Some(&unassigned), None).await.1["items"],
+        json!([])
+    );
     let new = json!({"workspaceId":ws,"memberId":"writer","policyId":id,"revision":1,"signers":["signer","b"]});
     for outcome in ["refuse", "cancel", "sign"] {
         let (status, request) = call(
@@ -574,7 +583,7 @@ async fn named_policy_votes_and_signatures_gate_publication() {
         .await;
         assert_eq!(status, StatusCode::OK, "{request}");
         let path = format!("{requests}/{}", request.as_str().unwrap());
-        let (_, list) = call(&app, requests, Some(&signer), None).await;
+        let (_, list) = call(&app, inbox, Some(&signer), None).await;
         let hash = &list["items"][0]["sourceHash"];
         assert!(hash.is_string(), "{list}");
         let sign = json!({"workspaceId":ws,"memberId":"signer","action":"sign","fullName":"Ada","consent":true,"sourceHash":hash});
@@ -729,7 +738,7 @@ async fn named_policy_votes_and_signatures_gate_publication() {
     // A closed cursor never leaks other workspaces or repeats pending requests.
     let (_, mine) = call(
         &app,
-        &format!("{requests}?personal=true&policyId={id}"),
+        &format!("{inbox}&personal=true&policyId={id}"),
         Some(&signer),
         None,
     )

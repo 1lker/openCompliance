@@ -80,9 +80,14 @@ BEGIN
         WHERE conrelid='access_events'::regclass AND conname='access_events_kind_check';
     ALTER TABLE access_events ADD COLUMN signing_request_id bigint,
         ADD FOREIGN KEY (workspace_id,signing_request_id) REFERENCES signing_requests,
+        ADD CONSTRAINT access_events_signing_target_check CHECK (
+            (signing_request_id IS NOT NULL) = (kind IN (
+                'signature_requested','signature_confirmed','signature_refused','signature_cancelled',
+                'signature_downloaded','signature_completed'))
+        ),
         DROP CONSTRAINT access_events_kind_check;
     EXECUTE format($check$ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK (
-        ((%s) AND signing_request_id IS NULL) OR (signing_request_id IS NOT NULL AND kind IN (%L,%L,%L,%L,%L,%L)))$check$, previous_check,
+        (%s) OR kind IN (%L,%L,%L,%L,%L,%L))$check$, previous_check,
         'signature_requested','signature_confirmed','signature_refused','signature_cancelled',
         'signature_downloaded','signature_completed');
 END $$;

@@ -33,8 +33,11 @@ pub const FOLLOW_UP_TEXT_LIMIT: usize = TEXT_MAX;
 
 /// A signature request carries one base64 agreement plus the member list.
 pub const SIGNATURE_BODY_BYTES: usize = 9 * 1024 * 1024;
+/// Maximum source file size, leaving room for a completion certificate.
 pub const SIGNATURE_SOURCE_BYTES: usize = 6 * 1024 * 1024;
+/// Maximum recipients per signature request.
 pub const SIGNATURE_SIGNERS: usize = 20;
+/// Maximum pages before appending the certificate.
 pub const SIGNATURE_PAGES: usize = 200;
 
 /// Request body limit (1 KiB) for session, sign-in, switch, and minimal action payloads.
