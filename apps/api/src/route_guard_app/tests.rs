@@ -1015,7 +1015,8 @@ async fn every_route_answers_every_role_by_its_declared_requirement() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 
     saml::check_saml_routes().await;
-    platform::exercise(&pool).await;
+    Box::pin(platform::exercise(&pool)).await;
+    Box::pin(signup::exercise(&pool)).await;
 }
 
 async fn capture_pool() -> PgPool {
@@ -2809,3 +2810,4 @@ fn openapi_schema_shapes_keep_import_source_import_pack_and_vulnerability_import
 
 mod platform;
 mod saml;
+mod signup;

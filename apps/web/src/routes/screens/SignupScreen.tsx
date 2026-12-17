@@ -43,7 +43,7 @@ export default function SignupScreen() {
   const [failure, setFailure] = useState<Failure>();
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  const heading = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const title = policy.isError ? t("unavailable") : t(step);
   useDocumentTitle(title);
 
@@ -112,9 +112,7 @@ export default function SignupScreen() {
 
   return (
     <SignInFrame appearanceMenu={appearanceMenu}>
-      <div ref={heading} tabIndex={-1} aria-live="polite">
-        <Heading level={1}>{title}</Heading>
-      </div>
+      <Heading level={1} ref={heading} tabIndex={-1} aria-live="polite">{title}</Heading>
       {policy.isPending ? <RegionSkeleton label={title} rows={3} /> : policy.isError ? (
         <Actions>
           <Button variant="primary" label={t("retry")} onClick={() => void policy.refetch()} />

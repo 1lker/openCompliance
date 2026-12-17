@@ -75274,6 +75274,102 @@
         "x-required-capability": "public"
       }
     },
+    "/api/signup": {
+      "get": {
+        "tags": [
+          "platform::signup"
+        ],
+        "operationId": "companySignupPolicy",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanySignupPolicy"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Registration disabled"
+          }
+        },
+        "x-required-capability": "public"
+      },
+      "post": {
+        "tags": [
+          "platform::signup"
+        ],
+        "operationId": "submitCompanySignup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanySignup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Check your email"
+          },
+          "400": {
+            "description": "Invalid contact information"
+          },
+          "403": {
+            "description": "Incorrect origin"
+          },
+          "404": {
+            "description": "Registration disabled"
+          },
+          "429": {
+            "description": "Request limit reached"
+          },
+          "500": {
+            "description": "Delivery unavailable"
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
+    "/api/signup/confirm": {
+      "post": {
+        "tags": [
+          "platform::signup"
+        ],
+        "operationId": "confirmCompanySignup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyConfirmation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Confirmation received"
+          },
+          "400": {
+            "description": "Invalid, expired or consumed link"
+          },
+          "403": {
+            "description": "Incorrect origin"
+          },
+          "404": {
+            "description": "Registration disabled"
+          },
+          "429": {
+            "description": "Request limit reached"
+          }
+        },
+        "x-required-capability": "public"
+      }
+    },
     "/api/starter-controls": {
       "get": {
         "tags": [
@@ -105201,6 +105297,18 @@
         },
         "additionalProperties": false
       },
+      "CompanyConfirmation": {
+        "type": "object",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "CompanyRequest": {
         "type": "object",
         "required": [
@@ -105226,6 +105334,37 @@
           },
           "id": {
             "type": "string"
+          }
+        }
+      },
+      "CompanySignup": {
+        "type": "object",
+        "required": [
+          "company",
+          "name",
+          "email"
+        ],
+        "properties": {
+          "company": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CompanySignupPolicy": {
+        "type": "object",
+        "required": [
+          "approvalRequired"
+        ],
+        "properties": {
+          "approvalRequired": {
+            "type": "boolean"
           }
         }
       },
