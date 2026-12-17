@@ -18,6 +18,7 @@ export type AssetAttention = "unowned" | "unscoped" | "review_due";
 type RecordBody = components["schemas"]["AssetRecordRequest"];
 type UpdateBody = components["schemas"]["AssetUpdateRequest"];
 
+export const ASSET_SOURCES = ["aws", "manual", "other"] as const;
 export const ASSET_KINDS = ["repository", "account", "device", "system"] as const satisfies readonly AssetKind[];
 export const ASSET_STATES = ["active", "not_seen", "removed", "retired"] as const satisfies readonly AssetState[];
 export const ASSET_ATTENTIONS = ["unowned", "unscoped", "review_due"] as const satisfies readonly AssetAttention[];
@@ -104,6 +105,7 @@ export function isManual(asset: Pick<Asset, "provider">): boolean {
 
 export type AssetListQuery = {
   q: string;
+  source: typeof ASSET_SOURCES[number] | null;
   kind: AssetKind | null;
   state: AssetState | null;
   attention: AssetAttention | null;
@@ -112,6 +114,7 @@ export type AssetListQuery = {
 
 export function assetListParams(query: AssetListQuery): URLSearchParams {
   const params = new URLSearchParams();
+  if (query.source) params.set("source", query.source);
   if (query.kind) params.set("kind", query.kind);
   if (query.state) params.set("state", query.state);
   if (query.attention) params.set("attention", query.attention);

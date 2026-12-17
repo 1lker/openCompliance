@@ -1,6 +1,6 @@
 # API tokens
 
-Use the [oc command-line client](cli.md) to read records, submit evidence, run connector checks and export signed audit handoffs. Its four additional scopes require a newly issued token.
+Use the [oc command-line client](cli.md) to read and create records, submit evidence, run connector checks and export signed audit handoffs.
 
 A script or internal tool reads the workspace through the versioned API under `/api/v1` with an API token instead of a session. A member with workspace administration creates tokens under **API tokens**: each has a name, one or more scopes and a required expiry date, and is listed with when it was last used until it is revoked. Settings shows a new value once. The server stores its public start and a keyed SHA-256 digest of the secret, plus a random salt for retryable rotations. Send it as a bearer token:
 
@@ -56,6 +56,21 @@ curl -X PUT "$BASE_URL/api/v1/frameworks/aicpa-soc2" \
 ```
 
 The receipt is `{"id":"aicpa-soc2","enabled":true}`. SOC 2 appears once. Enabling includes Security and keeps optional categories already selected on Frameworks. Send `{"enabled":false}` with a new key to turn off the whole framework. Retry the same request with the original key within 30 days to recover its receipt without changing the selection again. Reusing a key for a different request returns `409`. Unknown and unavailable IDs return the same `404`. Activity identifies the framework and the token or service account on each change. An unchanged selection keeps its receipt without adding a change to Activity.
+
+## Record commands with oc
+
+Set `OPEN_COMPLIANCE_URL` to your server origin and supply `OPEN_COMPLIANCE_API_TOKEN` from a secret store. The [CLI guide](cli.md#create-a-record) has sample JSON bodies. The examples below use synthetic IDs and files. Add `--json` before the command for compact API output.
+
+| Record | List | Show | Create |
+| --- | --- | --- | --- |
+| Controls | `oc list controls --limit 10` | `oc show controls 42` | `oc create controls control.json --idempotency-key access-1` |
+| Risks | `oc list risks --all` | `oc show risks 17` | `oc create risks risk.json --idempotency-key restore-1` |
+| Policies | `oc list policies --after 35` | `oc show policies 31` | `oc create policies policy.json --idempotency-key backup-1` |
+| Vendors | `oc list vendors` | `oc show vendors 8` | `oc create vendors vendor.json --idempotency-key hosting-1` |
+| Tasks | — | — | `oc create tasks task.json --idempotency-key accounts-1` |
+| Manual evidence | — | — | `oc create evidence review.json` |
+
+List and show use `read_records` on `GET /api/v1/records?kind=controls`, adding `&id=42` for a single control. Pass `nextBefore` as `--after` to continue these registers. Manual evidence uses `create_evidence` on `POST /api/v1/evidence` and a stable `requestId` in the body. For files use `oc upload controls 42 review.pdf 2026-12-01 Review review-42 internal` or `oc upload evidence-requests 9 review.pdf 2026-12-01 Review request-9 internal 2026-12-01 2026-12-31`. Neither upload creates a request.
 
 ## Create and update records
 
@@ -272,3 +287,40 @@ curl --fail --silent --show-error -X POST "$APP_ORIGIN/api/v1/webhooks" \
 Select at least one event across both arrays. See [record events and signature verification](notifications.md#record-events) for names and samples. The optional `events` array selects existing notification categories (`failed_checks`, `connector_health`, `assignments`, `approvals`, `due_reminders`, `auditor_follow_ups`, `engagement_access`, `work_digest`). Both arrays default to empty on creation.
 
 The server needs an encryption secret. Only public HTTPS targets are accepted. The server validates DNS on save and again for every delivery, pins the connection and refuses redirects. A response shows only a masked target hint. If the signing secret is lost, rotate it in Settings or replace the webhook. A token without the scope receives `403 scope_not_granted`. Missing IDs, other workspaces’ IDs and Slack or Teams IDs all give the same 404.
+
+## Platform API
+
+A hosting operator can manage companies under `/api/platform/v1` in [multi mode](self-hosting.md#deployment-mode). On a single installation these paths return the same 404 as an unknown API path. Connect from your backend over HTTPS. Read the mounted platform key there and send it in the Authorization header with the Bearer scheme. Do not send a browser cookie or Origin header. Keep credentials and invitation responses out of request logs, URLs and browser storage.
+
+The guard accepts up to 60 calls per source address per minute on each server, across all platform operations, counting both successes and refusals. Behind an untrusted proxy all requests share its budget. Configure trusted proxies before relying on forwarded addresses. Missing or incorrect credentials return 401. A 429 includes Retry-After. The deployment database records authorized calls in `platform_calls`. Authentication refusals and throttling are summarized in server logs per source and minute without database writes. Workspace changes and refused operations on a known workspace also appear in Activity. Permanent removal erases that workspace's history, including its final Activity entry. The deployment log survives.
+
+| Method and path under `/api/platform/v1` | Result |
+| --- | --- |
+| `POST /workspaces` | Creates one company and returns its ID, invitation link and expiry once (201). |
+| `GET /workspaces` | Lists IDs, active or suspended state, member, check and service account counts, and the earliest deletion time. |
+| `POST /workspaces/{id}/suspend` | Ends sessions and blocks sign-in and API tokens. Repeating the request preserves the original suspension time. |
+| `POST /workspaces/{id}/resume` | Restores sign-in and valid token use. People must sign in again. The waiting period resets. |
+| `POST /workspaces/{id}/service-accounts` | Issues the first service credential once with only `read_status` and `rotate_token`. The response includes `token` and `expiresAt`. Use the standard service account rotation route. |
+| `GET /signup-requests` | In approval mode, lists confirmed, unexpired applications with the applicant's name, company and email. |
+| `POST /signup-requests/{id}/approve` | Creates the company with a server-generated ID and emails its first administrator a single-use invitation. A 204 means delivery succeeded. A 202 means the workspace is committed and the invitation is queued for retry. |
+| `POST /signup-requests/{id}/reject` | Removes the application without creating a workspace or membership. |
+| `DELETE /workspaces/{id}` | Permanently removes the company after 30 continuous days of suspension. An active evidence legal hold or an incomplete wait returns 409. |
+
+**Suspension scope.** Suspension blocks new sign-ins, existing sessions, API tokens, Slack commands and task tracker sync. It does not take down a published Trust Center or block public forms, cookie consent, scheduled collection, webhook deliveries, notifications or digest email. Disable those channels separately when required. A pre-existing `default` workspace with members can also be suspended and deleted in multi mode.
+
+Approval commits the workspace before contacting the mail server. If delivery fails, the server retries after five minutes for up to 24 hours. Each retry replaces only the original unused credential and checks that the mailbox has not changed. Suspended companies are skipped. A deployment without the public registration routes has no source of applications.
+
+Send JSON when creating a workspace. Choose a unique lowercase ID using letters, digits, underscores or hyphens. The IDs `default`, `demo`, `approval-example` and retired IDs are reserved.
+
+```json
+{
+  "id": "example-company",
+  "displayName": "Example Company",
+  "administratorName": "Ada Kaya",
+  "administratorEmail": "ada@example.org"
+}
+```
+
+Deliver `invitationLink` privately to the named administrator. The fragment is a one-time credential. A duplicate ID returns 409 and never reissues a link. The platform key cannot read workspace records, evidence, member lists or Activity, or establish a member session.
+
+**Deletion is irreversible.** The deletion procedure removes signed documents and append-only history for that company. Ordinary edits and deletes remain forbidden on those records. Evidence objects shared with other workspaces are retained. There is no workspace export endpoint or pre-deletion export. [Workspace-scoped recovery is tracked separately in #1401](https://github.com/1lker/openCompliance/issues/1401). Installation backups contain all companies and must never be handed to a customer.

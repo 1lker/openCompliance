@@ -551,53 +551,108 @@ fn automation_cli_does_not_replay_bearer_credentials() {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let secret = format!("synthetic-{}", std::process::id());
-    let mut child = Command::new(executable)
-        .env("OPEN_COMPLIANCE_URL", &origin)
-        .env("OPEN_COMPLIANCE_API_TOKEN", &secret)
-        .args(["--json", "list", "controls"])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
     listener.set_nonblocking(true).unwrap();
-    let mut requests = 0;
-    let deadline = std::time::Instant::now() + Duration::from_secs(15);
-    while child.try_wait().unwrap().is_none() {
-        assert!(std::time::Instant::now() < deadline);
-        let (mut stream, _) = match listener.accept() {
-            Ok(connection) => connection,
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                std::thread::sleep(Duration::from_millis(10));
-                continue;
-            }
-            Err(e) => panic!("{e}"),
-        };
-        requests += 1;
-        stream
-            .set_read_timeout(Some(Duration::from_secs(3)))
+    // A limited page must be retried with the same cursor and bearer, without
+    // exposing the credential in a reflected record or error.
+    for (case, expected) in [
+        ("redirect", 1),
+        ("recover", 3),
+        ("exhaust", 4),
+        ("malformed", 2),
+    ] {
+        let mut child = Command::new(executable)
+            .env("OPEN_COMPLIANCE_URL", &origin)
+            .env("OPEN_COMPLIANCE_API_TOKEN", &secret)
+            .args(["list", "controls", "--all"])
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
             .unwrap();
-        let headers = BufReader::new(&stream)
-            .lines()
-            .map(Result::unwrap)
-            .take_while(|line| !line.is_empty())
-            .collect::<Vec<_>>();
-        assert_eq!(headers[0], "GET /api/v1/records?kind=controls HTTP/1.1");
-        assert!(
-            headers.iter().any(|line| {
+
+        let mut requests = 0;
+        let deadline = std::time::Instant::now() + Duration::from_secs(15);
+        while child.try_wait().unwrap().is_none() {
+            assert!(std::time::Instant::now() < deadline);
+            let (mut stream, _) = match listener.accept() {
+                Ok(connection) => connection,
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(10));
+                    continue;
+                }
+                Err(e) => panic!("{e}"),
+            };
+            requests += 1;
+            stream
+                .set_read_timeout(Some(Duration::from_secs(3)))
+                .unwrap();
+            let headers = BufReader::new(&stream)
+                .lines()
+                .map(Result::unwrap)
+                .take_while(|line| !line.is_empty())
+                .collect::<Vec<_>>();
+            let suffix = if requests == 1 { "" } else { "&after=42" };
+            assert_eq!(
+                headers[0],
+                format!("GET /api/v1/records?kind=controls{suffix} HTTP/1.1")
+            );
+            assert!(headers.iter().any(|line| {
                 line.eq_ignore_ascii_case(&format!("authorization: Bearer {secret}"))
-            })
-        );
-        write!(
-            stream,
-            "HTTP/1.1 307 Temporary Redirect\r\nLocation: /other\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        )
-        .unwrap();
+            }));
+            let (status, body) = match (case, requests) {
+                ("redirect", 1) => (
+                    "307 Temporary Redirect\r\nLocation: /other",
+                    serde_json::json!({"error":"redirect","message":secret}),
+                ),
+                (_, 1) => (
+                    "200 OK",
+                    serde_json::json!({"controls":[{"id":"42","title":secret}],"nextBefore":"42"}),
+                ),
+                ("recover", 3) => (
+                    "200 OK",
+                    serde_json::json!({"controls":[{"id":"41"}],"nextBefore":null}),
+                ),
+                ("malformed", 2) => ("200 OK", serde_json::json!([])),
+                ("recover" | "exhaust", 2..=4) => (
+                    "429 Too Many Requests\r\nRetry-After: 0",
+                    serde_json::json!({"error":"bad\u{9b}code","message":format!("wait\u{7f}\u{9b}{secret}")}),
+                ),
+                _ => panic!("unexpected request"),
+            };
+            let body = body.to_string();
+            write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            )
+            .unwrap();
+        }
+        let output = child.wait_with_output().unwrap();
+        assert_eq!(requests, expected);
+        let stderr = String::from_utf8(output.stderr).unwrap();
+        assert!(!stderr.contains(&secret));
+        assert!(!String::from_utf8_lossy(&output.stdout).contains(&secret));
+        if case == "recover" {
+            assert!(output.status.success());
+            assert!(stderr.is_empty());
+            let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(
+                result["controls"],
+                serde_json::json!([{"id":"42","title":"[REDACTED]"},{"id":"41"}])
+            );
+        } else {
+            assert!(!output.status.success());
+            assert_eq!(output.status.code(), Some(1));
+            assert!(output.stdout.is_empty());
+            if case != "redirect" {
+                assert!(stderr.contains("--after 42"));
+            }
+            if case == "exhaust" {
+                let error: Value = serde_json::from_str(stderr.lines().next().unwrap()).unwrap();
+                assert_eq!(error["error"], "http_error");
+                assert_eq!(error["message"], "wait[REDACTED]");
+            }
+        }
     }
-    let output = child.wait_with_output().unwrap();
-    assert_eq!(requests, 1);
-    assert!(!output.status.success());
-    assert!(output.stdout.is_empty());
-    assert!(!String::from_utf8_lossy(&output.stderr).contains(&secret));
 
     // The automation client sends Office formats to the server for its validation.
     let files = tempfile::tempdir().unwrap();
@@ -664,7 +719,7 @@ fn automation_cli_does_not_replay_bearer_credentials() {
             headers
                 .iter()
                 .any(|line| line.eq_ignore_ascii_case(&format!("content-type: {media}"))),
-            "{extension}: {headers:?}"
+            "{extension}: unexpected media type"
         );
         write!(
             stream,

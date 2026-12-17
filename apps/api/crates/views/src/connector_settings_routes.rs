@@ -180,6 +180,7 @@ pub async fn read(
     Path(provider_name): Path<String>,
     headers: HeaderMap,
 ) -> Result<Json<Settings>, AppError> {
+    state.access.require_single_workspace()?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let connection = connection(&provider_name)?;
     let settings = view(&mut tx, &state, member, connection).await?;
@@ -209,6 +210,7 @@ pub async fn save(
     headers: HeaderMap,
     payload: Result<Json<SaveRequest>, JsonRejection>,
 ) -> Result<Json<Settings>, AppError> {
+    state.access.require_single_workspace()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let connection = connection(&provider_name)?;
@@ -282,6 +284,7 @@ pub async fn switch(
     headers: HeaderMap,
     payload: Result<Json<SwitchRequest>, JsonRejection>,
 ) -> Result<Json<Settings>, AppError> {
+    state.access.require_single_workspace()?;
     state.access.require_origin(&headers)?;
     let (mut tx, member) = access::guard(&state, &headers).await?;
     let connection = connection(&provider_name)?;

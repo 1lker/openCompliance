@@ -421,8 +421,15 @@ impl Session {
         let mut regions: Vec<String> = output
             .regions()
             .iter()
-            .filter_map(|region| region.region_name().map(str::to_owned))
-            .collect();
+            .map(|region| named(region.region_name()))
+            .collect::<Result<_, _>>()?;
+        if regions.is_empty()
+            || regions
+                .iter()
+                .any(|region| !sigv4::is_valid_aws_region(region))
+        {
+            return Err(CallError::Unavailable);
+        }
         regions.sort();
         Ok(regions)
     }

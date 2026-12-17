@@ -861,6 +861,16 @@ async fn a_member_known_only_by_a_long_email_is_frozen_under_it() {
 #[ignore = "requires OPEN_COMPLIANCE_GITHUB_CAPTURE_TEST_DATABASE_URL for disposable PostgreSQL"]
 async fn the_reviewer_reads_only_their_reviews_and_another_workspace_reads_none() {
     let fixture = fixture().await;
+    let sources = "/api/access-reviews/sources";
+    let (status, body) = call(&fixture.app, sources, Some(&fixture.priya), None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["systems"], json!([]));
+    assert_eq!(
+        call(&fixture.app, sources, Some(&fixture.dana), None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
     let detail = fixture.start_members("scope").await;
     let review = detail["review"]["id"].as_str().unwrap().to_owned();
     let path = format!("{REVIEWS}/{review}");
@@ -1010,6 +1020,21 @@ async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
         },
         Path::new("unused"),
     );
+    let path = "/api/access-reviews/sources";
+    let (_, sources) = call(&fixture.app, path, Some(&fixture.priya), None).await;
+    assert_eq!(sources["providers"], json!(["github"]));
+    assert_eq!(sources["systems"][0]["provider"], "github");
+    let other = sign_in(
+        &fixture.pool,
+        &fixture.app,
+        &format!("{}-other", fixture.workspace),
+        "other",
+        Role::Operator,
+    )
+    .await;
+    let (status, foreign) = call(&fixture.app, path, Some(&other), None).await;
+    assert_eq!(status, StatusCode::OK, "{foreign}");
+    assert_eq!(foreign["systems"], json!([]));
     let (status, failure) = fixture
         .start(
             "live",
@@ -1048,6 +1073,54 @@ async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
     let (status, replay) = fixture.start("live", input).await;
     assert_eq!(status, StatusCode::OK, "{replay}");
     assert_eq!(replay["accounts"], detail["accounts"]);
+
+    // The example can fill only an absent configuration, never replace a real account list.
+    use open_compliance_connectors::{
+        connector_contract::Provider,
+        connector_inventory::{Health, RunCoverage, accounts::Reader},
+    };
+    let mut db = fixture.pool.acquire().await.unwrap();
+    for provider in [Provider::Okta, Provider::Entra, Provider::Aws] {
+        let real = Reader::open(
+            &mut db,
+            access::WORKSPACE,
+            provider,
+            Some(vec!["tenant".into()]),
+            true,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(!real.example);
+        assert!(real.example_accounts().is_none());
+    }
+    for (workspace, enabled) in [
+        (fixture.workspace.as_str(), true),
+        (access::WORKSPACE, false),
+    ] {
+        assert!(
+            Reader::open(&mut db, workspace, Provider::Okta, None, enabled)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+    let mut example = Reader::open(&mut db, access::WORKSPACE, Provider::Okta, None, true)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(example.example);
+    for (health, coverage, available) in [
+        (Health::Healthy, Some(RunCoverage::Complete), true),
+        (Health::Healthy, Some(RunCoverage::Incomplete), false),
+        (Health::Healthy, None, false),
+        (Health::Degraded, Some(RunCoverage::Complete), false),
+        (Health::Failing, Some(RunCoverage::Complete), false),
+    ] {
+        example.source.health = health;
+        example.source.coverage = coverage;
+        assert_eq!(example.example_accounts().is_some(), available);
+    }
 }
 
 async fn connected_identities_cannot_decide_or_complete_their_own_access() {

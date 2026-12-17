@@ -1963,6 +1963,20 @@
         "operationId": "listAssets",
         "parameters": [
           {
+            "name": "source",
+            "in": "query",
+            "description": "Filter by AWS, manual entry or other connectors.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "aws",
+                "manual",
+                "other"
+              ]
+            }
+          },
+          {
             "name": "kind",
             "in": "query",
             "required": false,
@@ -54604,6 +54618,560 @@
         "x-required-capability": "workspace_administration:workspace"
       }
     },
+    "/api/platform/v1/signup-requests": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "listCompanyRequests",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CompanyRequest"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/signup-requests/{id}/approve": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "approveCompanyRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Workspace created and invitation queued for retry"
+          },
+          "204": {
+            "description": "Workspace created and invitation sent"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/signup-requests/{id}/reject": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "rejectCompanyRequest",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Request removed"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces": {
+      "get": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "listPlatformWorkspaces",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PlatformUsage"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      },
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "createPlatformWorkspace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformWorkspaceInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformInvitation"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid workspace or administrator"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "ID unavailable"
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces/{id}": {
+      "delete": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "deletePlatformWorkspace",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Permanently deleted"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Requires 30 continuous days suspended and no active legal hold"
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces/{id}/resume": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "resumePlatformWorkspace",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Active, previous sessions stay closed"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces/{id}/service-accounts": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "issueFirstServiceAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FirstServiceToken"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Suspended or already provisioned"
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
+    "/api/platform/v1/workspaces/{id}/suspend": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "operationId": "suspendPlatformWorkspace",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Suspended"
+          },
+          "401": {
+            "description": "A platform key is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unavailable in this deployment or unknown target",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Platform request limit reached",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "platformKey": []
+          }
+        ],
+        "x-required-capability": "platform_key"
+      }
+    },
     "/api/policy-acknowledgements": {
       "get": {
         "tags": [
@@ -91882,7 +92450,8 @@
         "description": "Only the systems available to this workspace, without connector settings or credentials.",
         "required": [
           "access",
-          "providers"
+          "providers",
+          "systems"
         ],
         "properties": {
           "access": {
@@ -91893,6 +92462,38 @@
             "items": {
               "type": "string"
             }
+          },
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountSource"
+            }
+          }
+        }
+      },
+      "AccountSource": {
+        "type": "object",
+        "required": [
+          "provider",
+          "health",
+          "coverage"
+        ],
+        "properties": {
+          "coverage": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ConnectorRunCoverage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "health": {
+            "$ref": "#/components/schemas/ConnectorInventoryHealth"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/ConnectorProvider"
           }
         }
       },
@@ -95772,7 +96373,7 @@
           },
           "complete": {
             "type": "boolean",
-            "description": "Whether the last attempt read the whole listing. An incomplete one changed no asset."
+            "description": "Whether the last attempt read the whole listing. Optional AWS tag reads do not affect coverage."
           },
           "completedAt": {
             "type": [
@@ -105790,6 +106391,34 @@
           }
         },
         "additionalProperties": false
+      },
+      "CompanyRequest": {
+        "type": "object",
+        "required": [
+          "id",
+          "company",
+          "administrator",
+          "email",
+          "expiresAt"
+        ],
+        "properties": {
+          "administrator": {
+            "type": "string"
+          },
+          "company": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          }
+        }
       },
       "CompensatingControl": {
         "type": "object",
@@ -127239,6 +127868,22 @@
           "signInMethod": {
             "$ref": "#/components/schemas/SignInMethod",
             "description": "How the administrator signs in next."
+          }
+        }
+      },
+      "FirstServiceToken": {
+        "type": "object",
+        "required": [
+          "token",
+          "expiresAt"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "token": {
+            "type": "string"
           }
         }
       },
@@ -158463,6 +159108,87 @@
           "targetStart": {
             "type": "string",
             "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlatformInvitation": {
+        "type": "object",
+        "required": [
+          "id",
+          "invitationLink",
+          "expiresAt"
+        ],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invitationLink": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformUsage": {
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "members",
+          "checks",
+          "serviceAccounts"
+        ],
+        "properties": {
+          "checks": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "deleteAfter": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string"
+          },
+          "members": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "serviceAccounts": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "state": {
+            "type": "string"
+          }
+        }
+      },
+      "PlatformWorkspaceInput": {
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "administratorName",
+          "administratorEmail"
+        ],
+        "properties": {
+          "administratorEmail": {
+            "type": "string"
+          },
+          "administratorName": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -196674,6 +197400,11 @@
         "type": "http",
         "scheme": "bearer",
         "description": "An API token a workspace administrator created: `oct_`, its public part, `_` and its secret part"
+      },
+      "platformKey": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Mounted deployment key for shared hosting only"
       }
     }
   },

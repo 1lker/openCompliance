@@ -5,6 +5,7 @@ use sqlx::PgPool;
 use super::store;
 use crate::access::{Role, grant, lock_workspace};
 
+#[cfg(any(test, feature = "test-support"))]
 pub async fn issue_code(
     pool: &PgPool,
     workspace: &str,
@@ -13,9 +14,21 @@ pub async fn issue_code(
     check: Option<&str>,
 ) -> Result<String, Box<dyn std::error::Error>> {
     let mut tx = pool.begin().await?;
-    grant(&mut tx, workspace, member, role, check).await?;
+    let code = issue_in(&mut tx, workspace, member, role, check).await?;
+    tx.commit().await?;
+    Ok(code)
+}
+
+pub async fn issue_in(
+    connection: &mut sqlx::PgConnection,
+    workspace: &str,
+    member: &str,
+    role: Role,
+    check: Option<&str>,
+) -> Result<String, Box<dyn std::error::Error>> {
+    grant(connection, workspace, member, role, check).await?;
     let issued = store::issue_code(
-        &mut tx,
+        connection,
         workspace,
         member,
         None,
@@ -23,7 +36,6 @@ pub async fn issue_code(
         store::CodeLifetime::SignIn,
     )
     .await?;
-    tx.commit().await?;
     Ok(issued.code)
 }
 
