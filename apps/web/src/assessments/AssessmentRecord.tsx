@@ -145,7 +145,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
           </Region>
           <Region title={t("assessment.supplementary")}>
             <Facts placement="page">
-              {fact("technical")}
+              {fact("technical", f.technical || t("processing.missing"))}
               {fact("contractual")}
               {fact("organisational")}
               {fact("measures")}
@@ -156,7 +156,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
         <>
           <Region title={t("assessment.processing")}>
             <Facts placement="page">
-              {fact("purposes")}
+              {fact("purposes", f.purposes || t("processing.missing"))}
               {fact("necessity")}
               {fact("measures")}
             </Facts>
@@ -192,7 +192,7 @@ export function AssessmentRecord({ access, kind, row }: { access: WorkspaceAcces
           </Region>
         </>
       )}
-      <Region title={t("assessment.outcome")}>
+      <Region title={t("assessment.result")}>
         <Facts placement="page">
           {fact("outcome", f.outcome ? t(`assessment.${f.outcome}`) : t("processing.missing"))}
           {fact("conclusion")}

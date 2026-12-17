@@ -24,6 +24,11 @@ import AssessmentForm from "./AssessmentForm";
 import { AssessmentFacts, AssessmentRecord, ReviewDate } from "./AssessmentRecord";
 import { canManage, type Kind, type Version, useAssessments, viewOf } from "./queries";
 
+function summary(row: Version) {
+  const first = row.fields.description.trim().split(/\r?\n/, 1)[0] ?? "";
+  return first.length > 110 ? first.slice(0, 107).trimEnd() + "…" : first;
+}
+
 function Failure({ error, retry }: { error: unknown; retry: () => void }) {
   const { t } = useTranslation("privacy");
   return error instanceof ApiError && error.status === 403 ? (
@@ -73,7 +78,7 @@ function LinkedList({
         <TightStack>
           {rows.map((r) => (
             <TextLink key={r.id} href={workspaceHref(view, { record: r.id })}>
-              {r.fields.description}
+              {summary(r)}
             </TextLink>
           ))}
           <Pager
@@ -164,14 +169,14 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
     return (
       <Page
         type="record"
-        title={row?.fields.description ?? title}
+        title={row ? summary(row) : title}
         primaryAction={create}
         notice={failure}
         overlays={form}
         breadcrumbs={
           <Breadcrumbs label={t("processing.navigation")}>
             <BreadcrumbItem href={workspaceHref(view)}>{title}</BreadcrumbItem>
-            <BreadcrumbItem isCurrent>{row?.fields.description ?? title}</BreadcrumbItem>
+            <BreadcrumbItem isCurrent>{row ? summary(row) : title}</BreadcrumbItem>
           </Breadcrumbs>
         }
       >
@@ -188,7 +193,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
       href={workspaceHref(view, narrow ? { record: r.id } : { ...filters, peek: r.id })}
       aria-current={peek === r.id ? "true" : undefined}
     >
-      {r.fields.description}
+      {summary(r)}
     </Link>
   );
   const status = (r: Version) => <LifecycleText kind="assessment" state={r.fields.status} />;
@@ -218,7 +223,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
     focus && !failure ? (
       <PeekPanel
         isOpen
-        title={focus.fields.description}
+        title={summary(focus)}
         onClose={() => navigate(filters)}
         focusKey={focus.id}
         hasNavigation={rows.length > 1}

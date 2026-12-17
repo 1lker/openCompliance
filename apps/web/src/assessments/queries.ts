@@ -2,7 +2,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { WorkspaceAccess } from "../api";
 import type { components } from "../generated/schema";
 import { processingActivityKeys } from "../processing-activities/queries";
-import { sessionScopeKey } from "../shared/access";
+import { vendorKeys } from "../vendors/queries";
+import { assessmentKeys as keys } from "./keys";
 import { readApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { isRoleRestricted } from "../workspace-session/selectors";
@@ -17,24 +18,25 @@ export const viewOf = (kind: Kind) => (kind === "dpia" ? "dpias" : "transfer-ass
 export const canManage = (access: WorkspaceAccess) => !isRoleRestricted(access, "processing-activities");
 
 const base = "/api/privacy-assessments";
-const keys = {
-  pages: (access: WorkspaceAccess, kind: Kind) => ["privacy-versions", ...sessionScopeKey(access), kind] as const,
-  options: (access: WorkspaceAccess) => ["assessment-options", ...sessionScopeKey(access)] as const,
-};
-
 async function request<T>(path: string, init: RequestInit, signal?: AbortSignal): Promise<T> {
   const response = await fetch(base + path, { ...init, cache: "no-store", signal: withRequestTimeout(signal) });
   if (!response.ok) throw await readApiError(response);
   return response.json();
 }
 
-export function useAssessments(access: WorkspaceAccess, kind: Kind, filters: Record<string, string>) {
+export function useAssessments(
+  access: WorkspaceAccess,
+  kind: Kind,
+  filters: Record<string, string>,
+  enabled = true,
+) {
   return useQuery({
     queryKey: [...keys.pages(access, kind), filters],
     queryFn: ({ signal }) =>
       request<Schema["AssessmentPage"]>("?" + new URLSearchParams({ kind, ...filters }), {}, signal),
     staleTime: 0,
     gcTime: 0,
+    enabled,
   });
 }
 
@@ -59,6 +61,9 @@ export function useSaveAssessment(access: WorkspaceAccess, kind: Kind) {
       const activity = input.activityIds[0];
       await Promise.all([
         client.invalidateQueries({ queryKey: keys.pages(access, kind) }),
+        ...(kind === "transfer" && input.vendorId
+          ? [client.invalidateQueries({ queryKey: [...vendorKeys.all(access), "transfers", input.vendorId] })]
+          : []),
         ...(kind === "dpia" && activity
           ? [
               client.invalidateQueries({ queryKey: processingActivityKeys.detail(access, activity) }),

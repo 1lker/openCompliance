@@ -1,3 +1,4 @@
+import { useAssessments } from "../assessments/queries";
 import { LinkedAssessments } from "../assessments/Assessments";
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/privacy";
@@ -948,10 +949,16 @@ export default function ProcessingActivityRecordPage({
   const activity = detail?.activity;
   const screenings = useDpiaScreeningsQuery(access, activity?.id ?? null);
   const dpias = useDpiaRecordsQuery(access, activity?.id ?? null);
-  const assessments = screenings.isError || dpias.isError || screenings.isLoading || dpias.isLoading
+  const linked = useAssessments(access, "dpia", { activity: activity?.id ?? "", page: "1" }, Boolean(activity));
+  // Signed versions also appear in the original history. Count each version only once.
+  const versions = new Set([
+    ...dpias.records.map((record) => record.id),
+    ...(linked.data?.records ?? []).map((record) => record.id),
+  ]);
+  const assessments = linked.isError || linked.isLoading || screenings.isError || dpias.isError || screenings.isLoading || dpias.isLoading
     ? undefined
-    : screenings.screenings.length + dpias.records.length;
-  const hasMore = screenings.hasMore || dpias.hasMore;
+    : screenings.screenings.length + versions.size;
+  const hasMore = screenings.hasMore || dpias.hasMore || Boolean(linked.data?.hasMore);
   useRecordTitle(activity?.name);
 
   useEffect(() => {

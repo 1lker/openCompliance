@@ -79,6 +79,7 @@
     "review": "Decision and review",
     "residualRisk": "Residual risk",
     "residualRiskHelp": "Describe what could still go wrong after the measures take effect.",
+    "result": "Outcome and residual risk",
     "outcome": "Internal decision",
     "proceed": "Proceed with the transfer",
     "suspend": "Suspend the transfer",
