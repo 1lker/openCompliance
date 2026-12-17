@@ -52,8 +52,8 @@ This is a migration plan for [#1338](https://github.com/1lker/openCompliance/iss
 | Snowflake | `ACCOUNT`, `USER`, `ROLE`, `WAREHOUSE`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE` | No | Bind key, user, role and warehouse to the selected account. |
 | Snyk | `REGION`, `API_TOKEN_FILE`, `ORG_ID` | `OPEN_COMPLIANCE_SNYK_WORKSPACE` | No | Limit repository matching to this workspace's source-control connections. |
 | Sophos Central | `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE` | No | Scope discovered tenants to the authenticated client. |
-| Supabase | `ORG_SLUG`, `TOKEN_FILE` | `OPEN_COMPLIANCE_SUPABASE_WORKSPACE` | No | Keep both keys with their deployment. |
-| Tenable VM | `ACCESS_KEY_FILE`, `SECRET_KEY_FILE`, `DEPLOYMENT` | `OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE` | No | Keep the organization slug with its token. |
+| Supabase | `ORG_SLUG`, `TOKEN_FILE` | `OPEN_COMPLIANCE_SUPABASE_WORKSPACE` | No | Keep the organization slug with its token. |
+| Tenable VM | `ACCESS_KEY_FILE`, `SECRET_KEY_FILE`, `DEPLOYMENT` | `OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE` | No | Keep both keys with their deployment. |
 | Vercel | `TEAM_ID`, `TOKEN_FILE` | `OPEN_COMPLIANCE_VERCEL_WORKSPACE` | No | Validate the team against the token. |
 
 ## Workspace-native providers and related bindings
