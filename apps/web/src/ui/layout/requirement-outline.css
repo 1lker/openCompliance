@@ -111,7 +111,7 @@
 
 .oc-outline-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   padding-inline-end: var(--spacing-3);
   border-radius: var(--radius-element);
 }
@@ -127,16 +127,36 @@
 .oc-outline button.oc-outline-head-main {
   display: flex;
   flex: 1 1 auto;
-  align-items: baseline;
+  align-items: flex-start;
   gap: var(--spacing-2);
   min-inline-size: 0;
   min-block-size: var(--size-element-md);
   padding: var(--spacing-2) var(--spacing-3);
 }
 
-.oc-outline-head-main > :is(svg, .astryx-icon) {
+/* Let the second line use the full measure, including the space below the code. */
+.oc-outline-label {
+  display: -webkit-box;
+  min-inline-size: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.oc-outline-label .oc-outline-code {
+  margin-inline-end: var(--spacing-1);
+}
+
+.oc-outline-chevron,
+.oc-outline-count {
+  display: flex;
   flex: none;
-  align-self: center;
+  align-items: center;
+  block-size: 1lh;
+}
+
+.oc-outline-count {
+  padding-block-start: var(--spacing-2);
 }
 
 .oc-outline button.oc-outline-toggle {
@@ -151,7 +171,7 @@
   block-size: var(--size-element-md);
 }
 
-.oc-outline button.oc-outline-toggle + .oc-outline-head-main {
+.oc-outline button.oc-outline-head-main[data-tree-id] {
   padding-inline-start: 0;
 }
 
@@ -206,12 +226,8 @@
     inline-size: calc(var(--spacing-3) + var(--spacing-4));
   }
 
-  .oc-outline button.oc-outline-toggle + .oc-outline-head-main {
+  .oc-outline button.oc-outline-head-main[data-tree-id] {
     display: block;
-  }
-
-  .oc-outline-toggle + .oc-outline-head-main .oc-outline-code {
-    margin-inline-end: var(--spacing-2);
   }
 
   .oc-outline-head-main > .oc-outline-status {

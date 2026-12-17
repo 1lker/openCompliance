@@ -1,6 +1,7 @@
 import { Button } from "@astryxdesign/core/Button";
 import { Icon } from "@astryxdesign/core/Icon";
 import { Text } from "@astryxdesign/core/Text";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { FoldVertical, UnfoldVertical } from "lucide-react";
 import { useEffect, useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -91,33 +92,35 @@ function Section({ item, depth, isSectionOpen, onToggle }: {
   onToggle: (id: string) => void;
 }) {
   const isOpen = isSectionOpen(item.id);
-  const label = (
-    <>
-      <span className="oc-outline-code"><RequirementCode>{item.code}</RequirementCode></span>
-      <span className="oc-outline-title">{item.title}</span>
-      {item.status ? <span className="oc-outline-status">{item.status}</span> : null}
-    </>
-  );
   const chevron = <Icon icon={isOpen ? "chevronDown" : "chevronRight"} size="sm" color="secondary" />;
   return (
     <li className="oc-outline-section" data-depth={Math.min(depth, 2)} data-open={isOpen || undefined} data-section-id={item.id}>
       <div className="oc-outline-head" data-current={item.isSelected || undefined}>
-        {item.onOpen ? (
-          <>
-            <button type="button" className="oc-outline-toggle" aria-expanded={isOpen} aria-label={`${item.code} ${item.title}`} onClick={() => onToggle(item.id)}>
-              {chevron}
-            </button>
-            <button type="button" className="oc-outline-head-main" data-tree-id={item.id} aria-current={item.isSelected ? "true" : undefined} onClick={item.onOpen}>
-              {label}
-            </button>
-          </>
-        ) : (
-          <button type="button" className="oc-outline-head-main" aria-expanded={isOpen} onClick={() => onToggle(item.id)}>
+        {item.onOpen && (
+          <button type="button" className="oc-outline-toggle" aria-expanded={isOpen} aria-label={`${item.code} ${item.title}`} onClick={() => onToggle(item.id)}>
             {chevron}
-            {label}
           </button>
         )}
-        <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(requirementCount(item))}</Text>
+        <Tooltip content={item.title} touchTrigger={item.onOpen ? "auto" : "tap"}>
+          <button
+            type="button"
+            className="oc-outline-head-main"
+            data-tree-id={item.onOpen ? item.id : undefined}
+            aria-current={item.isSelected ? "true" : undefined}
+            aria-expanded={item.onOpen ? undefined : isOpen}
+            onClick={item.onOpen ?? (() => onToggle(item.id))}
+          >
+            {!item.onOpen && <span className="oc-outline-chevron">{chevron}</span>}
+            <span className="oc-outline-label">
+              <span className="oc-outline-code"><RequirementCode>{item.code}</RequirementCode></span>{" "}
+              <span className="oc-outline-title">{item.title}</span>
+            </span>
+            {item.status ? <span className="oc-outline-status">{item.status}</span> : null}
+          </button>
+        </Tooltip>
+        <span className="oc-outline-count">
+          <Text type="supporting" color="secondary" hasTabularNumbers>{formatCount(requirementCount(item))}</Text>
+        </span>
       </div>
       {isOpen && <OutlineList items={item.children ?? []} depth={depth + 1} isSectionOpen={isSectionOpen} onToggle={onToggle} />}
     </li>
