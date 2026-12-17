@@ -182,9 +182,9 @@ test("reads demo evidence from the running server", async ({ page, baseURL }) =>
     has: page.locator('[data-variant="warning"]', { hasText: "Insufficient evidence" }),
   });
   await incomplete.getByRole("link").click();
-  const details = page.getByRole("article", { name: "Change approval", exact: true });
+  const details = page.getByRole("article", { name: "Change approval #532", exact: true });
   await expect(details.getByText("Insufficient evidence", { exact: true })).toBeVisible();
   await expect(details.getByRole("heading", { name: "Observations", exact: true })).toBeVisible();
-  await expect(details.getByText("Merge event on pull request #28", { exact: true })).toBeVisible();
+  await expect(details.getByText("Pull request merged", { exact: true })).toBeVisible();
   expect([...offOrigin]).toEqual([]);
 });

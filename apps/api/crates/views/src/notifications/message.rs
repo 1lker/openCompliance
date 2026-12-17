@@ -97,6 +97,13 @@ pub enum Message {
         author_name: String,
         link_path: String,
     },
+    Record {
+        topic: String,
+        kind: String,
+        id: String,
+        version: i64,
+        link: String,
+    },
     Test,
 }
 
@@ -149,13 +156,14 @@ impl Message {
         }
     }
 
-    pub const fn event(&self) -> &'static str {
+    pub fn event(&self) -> &str {
         match self {
             Self::WorkDigest { .. } => "work_digest",
             Self::CollectionIncomplete { .. } => "collection_incomplete",
             Self::PolicyAcknowledgementReminder { .. } => "policy_acknowledgement_reminder",
             Self::Mention { .. } => "mention",
             Self::Update { kind, .. } => kind.as_str(),
+            Self::Record { topic, .. } => topic,
             Self::Test => "test",
         }
     }
@@ -167,7 +175,7 @@ impl Message {
             Self::PolicyAcknowledgementReminder { .. } => Some(NotificationCategory::DueReminders),
             Self::Mention { .. } => Some(NotificationCategory::Assignments),
             Self::Update { category, .. } => Some(*category),
-            Self::Test => None,
+            Self::Record { .. } | Self::Test => None,
         }
     }
 
@@ -197,6 +205,7 @@ impl Message {
                 ..
             } => "/assigned-policies".to_owned(),
             Self::Mention { link_path, .. } | Self::Update { link_path, .. } => link_path.clone(),
+            Self::Record { link, .. } => link.clone(),
             Self::Test => "/settings/notifications".to_owned(),
         }
     }
@@ -240,6 +249,7 @@ impl Message {
                 ..
             } => format!("{PRODUCT}: {author_name} mentioned you on {record_title}"),
             Self::Update { headline, .. } => format!("{PRODUCT}: {headline}"),
+            Self::Record { topic, .. } => topic.clone(),
             Self::Test => format!("{PRODUCT}: test message"),
         }
     }
@@ -297,6 +307,7 @@ impl Message {
                     format!("{headline}: {listed}.")
                 }
             }
+            Self::Record { topic, .. } => topic.clone(),
             Self::Test => "Notifications from this workspace reach this destination.".to_owned(),
         }
     }
@@ -403,6 +414,7 @@ impl Message {
                     }
                 }
             }
+            Self::Record { .. } => {},
             Self::Test => body.push_str("Notifications from this workspace reach you.\n"),
         }
         body.push_str(&format!(
@@ -421,6 +433,21 @@ impl Message {
         delivery: i64,
         recipient: Option<&str>,
     ) -> Vec<u8> {
+        if let Self::Record {
+            topic,
+            kind,
+            id,
+            version,
+            ..
+        } = self
+        {
+            return json!({
+                "event": topic, "workspaceId": workspace, "deliveryId": delivery, "kind": kind,
+                "id": id, "version": version, "link": self.link(origin)
+            })
+            .to_string()
+            .into_bytes();
+        }
         let mut payload = json!({
             "version": WEBHOOK_VERSION,
             "event": self.event(),
@@ -496,7 +523,7 @@ impl Message {
                 payload["recordKind"] = json!(record_kind);
                 payload["recordTitle"] = json!(record_title);
             }
-            Self::Test => {}
+            Self::Record { .. } | Self::Test => {}
         }
         payload.to_string().into_bytes()
     }

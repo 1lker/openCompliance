@@ -251,6 +251,8 @@ pub struct CreateNotificationDestinationRequest {
     pub kind: DestinationKindParam,
     pub url: String,
     pub events: Vec<NotificationCategory>,
+    #[serde(default)]
+    pub record_events: Vec<String>,
     #[serde(default = "default_enabled")]
     #[schema(required = false)]
     pub enabled: bool,
@@ -292,6 +294,7 @@ pub struct UpdateNotificationDestinationRequest {
     #[serde(default)]
     #[schema(required = false)]
     pub events: Option<Vec<NotificationCategory>>,
+    pub record_events: Option<Vec<String>>,
     #[serde(default)]
     #[schema(required = false)]
     pub enabled: Option<bool>,
@@ -754,6 +757,7 @@ pub async fn create_destination(
             kind,
             validated_url: validated.url(),
             events: &input.events,
+            record_events: &input.record_events,
             enabled: input.enabled,
         },
     )
@@ -854,6 +858,7 @@ pub async fn update_destination(
                 name: name.as_deref(),
                 validated_url: Some(validated.url()),
                 events: input.events.as_deref(),
+                record_events: input.record_events.as_deref(),
                 enabled: input.enabled,
             },
         )
@@ -886,6 +891,7 @@ pub async fn update_destination(
             name: name.as_deref(),
             validated_url: None,
             events: input.events.as_deref(),
+            record_events: input.record_events.as_deref(),
             enabled: input.enabled,
         },
     )
