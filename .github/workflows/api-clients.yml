@@ -1,0 +1,42 @@
+name: Token API clients
+on:
+  workflow_call:
+  pull_request:
+    paths:
+      - "apps/api/src/openapi/v1.rs"
+      - "apps/web/openapi.json"
+      - "scripts/build-api-clients.sh"
+      - ".github/workflows/api-clients.yml"
+      - ".github/workflows/release.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: api-clients-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Export the token contract from this revision
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+        run: cargo run --quiet --locked -p open-compliance-api -- --print-openapi-v1 > "$RUNNER_TEMP/v1.json"
+      - name: Generate and package both clients
+        run: |
+          version=0.0.0
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then version="${GITHUB_REF_NAME#v}"; fi
+          scripts/build-api-clients.sh "$RUNNER_TEMP/v1.json" "$version"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.ref_type == 'tag'
+        with:
+          name: release-api-clients
+          path: dist/api-clients/
+          if-no-files-found: error
+          retention-days: 1
