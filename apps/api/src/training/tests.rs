@@ -583,6 +583,20 @@ async fn a_lapsed_completion_is_due_again_then_overdue_and_an_exclusion_takes_a_
         lee_recorded["person"]["completion"]["document"]["id"],
         documents[0]
     );
+    // Proof named for a day that already has a completion without one is kept, not dropped.
+    let (status, proven) = fixture
+        .post(
+            &completions,
+            &fixture.priya,
+            "priya",
+            json!({ "personId": sam, "completedOn": days_ago(400), "documentId": documents[0] }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{proven}");
+    assert_eq!(
+        proven["person"]["completion"]["document"]["id"],
+        documents[0]
+    );
 
     // A recent completion of Sam stands; withdrawn, Sam is overdue again.
     let (_, recent) = fixture
@@ -801,6 +815,16 @@ async fn another_workspaces_training_reads_exactly_like_no_training() {
     let (status, theirs) = fixture.get(&format!("{TRAININGS}/{id}"), &other).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!((status, theirs), (missing_status, missing));
+    // A person's training tool records answer the same way across workspaces.
+    let sam = fixture.person_id("sam").await;
+    let records = |person: &str| format!("/api/program/people/{person}/training-records");
+    assert_eq!(
+        fixture.get(&records(&sam), &fixture.priya).await.0,
+        StatusCode::OK
+    );
+    let theirs = fixture.get(&records(&sam), &other).await;
+    assert_eq!(theirs.0, StatusCode::NOT_FOUND);
+    assert_eq!(theirs, fixture.get(&records("999999999"), &other).await);
 }
 
 async fn fixture_in_other_workspace(fixture: &Fixture) -> String {

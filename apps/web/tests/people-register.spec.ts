@@ -23,7 +23,6 @@ function person(id: string, name: string, extra: Partial<Schemas["RegisterPerson
     excludedReason: null,
     policies: { assigned: 2, done: 2, overdue: 0 },
     trainings: { assigned: 1, done: 0, overdue: 0 },
-    connectorTrainings: [],
     screening: "not_recorded",
     screeningCompletedOn: null,
     section: "inProgress",

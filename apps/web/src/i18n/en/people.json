@@ -394,7 +394,10 @@
       "incomplete": "Not completed",
       "cancelled": "Cancelled",
       "unknown": "Unknown"
-    }
+    },
+    "trainingRecordsNone": "{{source}} holds no training record for this person's work email.",
+    "trainingRecordsIncomplete": "The last {{source}} collection did not finish, so its records are not shown.",
+    "trainingRecordsSharedEmail": "Another active person has the same work email, so records are not matched to either."
   },
   "peopleView": {
     "people": "People",
@@ -542,7 +545,8 @@
     "activityChanged": "Training changed",
     "activityArchived": "Training archived",
     "activityCompletionRecorded": "Completion recorded for {{person}}",
-    "activityCompletionWithdrawn": "Completion withdrawn for {{person}}"
+    "activityCompletionWithdrawn": "Completion withdrawn for {{person}}",
+    "completionExists": "A completion on this day is already recorded with another proof file. Withdraw it first, or choose another day."
   },
   "hrRosterRegion": {
     "missingStart": "start date",

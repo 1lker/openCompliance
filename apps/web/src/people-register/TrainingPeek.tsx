@@ -146,6 +146,7 @@ export default function TrainingPeek({
     const code = apiErrorCode(failure);
     setError(code === "training_completion_date_invalid"
       ? t("trainingPeek.invalidDate")
+      : code === "training_completion_exists" ? t("trainingPeek.completionExists")
       : code === "document_type_not_allowed" || code === "document_too_large" ? t("trainingPeek.proofRefused")
       : isNotFoundError(failure) ? t("trainingPeek.assignmentRemoved") : fallback);
   };

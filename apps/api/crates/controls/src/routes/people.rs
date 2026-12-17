@@ -18,6 +18,10 @@ pub(super) fn routes() -> ApiRoutes {
             route_guard::get(Members(MANAGE_PROGRAM), people_register::org_chart),
         )
         .route(
+            "/program/people/{id}/training-records",
+            route_guard::get(Members(MANAGE_PROGRAM), people_register::training_records),
+        )
+        .route(
             "/program/people/{id}/manager",
             route_guard::put(Members(MANAGE_PROGRAM), people_register::set_manager)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),

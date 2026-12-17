@@ -6,6 +6,7 @@ import {
   listMyTrainings,
   listPeople,
   listTrainings,
+  readPersonTrainingRecords,
   readTraining,
   type PeopleQuery,
   type TrainingDetail,
@@ -20,6 +21,7 @@ export const peopleKeys = {
   peoplePage: (access: WorkspaceAccess, query: PeopleQuery) => [...peopleKeys.people(access), query] as const,
   trainings: (access: WorkspaceAccess) => [...peopleKeys.all(access), "trainings"] as const,
   training: (access: WorkspaceAccess, id: string) => [...peopleKeys.all(access), "training", id] as const,
+  trainingRecords: (access: WorkspaceAccess, personId: string) => [...peopleKeys.all(access), "training-records", personId] as const,
   mine: (access: WorkspaceAccess) => ["my-trainings", ...sessionScopeKey(access)] as const,
   leavers: (access: WorkspaceAccess) => [...peopleKeys.all(access), "leavers"] as const,
   leaversPage: (access: WorkspaceAccess, query: OffboardingQuery) => [...peopleKeys.leavers(access), query] as const,
@@ -74,6 +76,14 @@ export function trainingsQuery(access: WorkspaceAccess) {
   return queryOptions({
     queryKey: peopleKeys.trainings(access),
     queryFn: ({ signal }) => listTrainings(access, withRequestTimeout(signal)),
+  });
+}
+
+export function personTrainingRecordsQuery(access: WorkspaceAccess, personId: string) {
+  return queryOptions({
+    queryKey: peopleKeys.trainingRecords(access, personId),
+    queryFn: ({ signal }) => readPersonTrainingRecords(access, personId, withRequestTimeout(signal)),
+    staleTime: 60_000,
   });
 }
 

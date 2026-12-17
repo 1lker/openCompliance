@@ -325,6 +325,7 @@ define_openapi! {
         people_register::list,
         people_register::org_chart,
         people_register::set_manager,
+        people_register::training_records,
         devices::list,
         devices::list_mine,
         training::list,

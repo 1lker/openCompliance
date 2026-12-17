@@ -41,7 +41,7 @@ import { PeopleStatus } from "./PeopleStatus";
 import { StatusMark } from "../ui/status/StatusMark";
 import { DeviceStandingMark, deviceName, osText } from "./DeviceList";
 import { deviceKey } from "./devicesTransport";
-import { devicesPageQuery, peopleKeys, peoplePageQuery } from "./queries";
+import { devicesPageQuery, peopleKeys, peoplePageQuery, personTrainingRecordsQuery } from "./queries";
 import { isPeopleStatus, peopleHref, type PeopleRoute } from "./route";
 import { PEOPLE_SECTIONS, type ConnectorTraining, type PeopleSection, type PersonTaskCounts, type RegisterPerson } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
@@ -430,23 +430,7 @@ function PersonPeek({
             </PeekBlock>
           )}
           {person.active && <PersonDevices access={access} personId={person.id} />}
-          {person.connectorTrainings.length > 0 && (
-            <PeekBlock title={t("peopleList.trainingToolRecords")}>
-              <Rows aria-label={t("peopleList.trainingToolRecords")}>
-                {person.connectorTrainings.map((record, index) => (
-                  <RowSummary
-                    key={`${record.source}-${record.contentName ?? ""}-${record.completedOn ?? ""}-${index}`}
-                    title={<Text><bdi>{record.contentName ?? record.source}</bdi></Text>}
-                    status={<ConnectorTrainingState record={record} />}
-                    meta={<InlineFacts items={[
-                      record.contentName ? record.source : null,
-                      record.completedOn ? <DateText key="on" value={record.completedOn} /> : null,
-                    ]} />}
-                  />
-                ))}
-              </Rows>
-            </PeekBlock>
-          )}
+          <PersonTrainingRecords access={access} personId={person.id} />
           {person.groups.length > 0 && (
             <PeekBlock title={t("peopleList.groups")}>
               <Text>{person.groups.map((group) => group.name).join(", ")}</Text>
@@ -469,6 +453,44 @@ function PersonPeek({
 }
 
 /** A person's managed devices in their peek, each linking to its own peek on the Devices tab; nothing when they have none. */
+/**
+ * What connected training tools hold for the person, read when the panel opens. Nothing while no tool is connected;
+ * otherwise the records, or one sentence on why there are none.
+ */
+function PersonTrainingRecords({ access, personId }: { access: WorkspaceAccess; personId: string }) {
+  const { t } = useTranslation("people");
+  const query = useQuery(personTrainingRecordsQuery(access, personId));
+  const data = query.data;
+  if (!data || data.collections.length === 0) return null;
+  const unfinished = data.collections.filter((collection) => !collection.complete).map((collection) => collection.source);
+  return (
+    <PeekBlock title={t("peopleList.trainingToolRecords")}>
+      {data.records.length > 0 ? (
+        <Rows aria-label={t("peopleList.trainingToolRecords")}>
+          {data.records.map((record, index) => (
+            <RowSummary
+              key={`${record.source}-${record.contentName ?? ""}-${record.completedOn ?? ""}-${index}`}
+              title={<Text><bdi>{record.contentName ?? record.source}</bdi></Text>}
+              status={<ConnectorTrainingState record={record} />}
+              meta={<InlineFacts items={[
+                record.contentName ? record.source : null,
+                record.completedOn ? <DateText key="on" value={record.completedOn} /> : null,
+              ]} />}
+            />
+          ))}
+        </Rows>
+      ) : data.sharedEmail ? (
+        <Text color="secondary">{t("peopleList.trainingRecordsSharedEmail")}</Text>
+      ) : unfinished.length === 0 ? (
+        <Text color="secondary">{t("peopleList.trainingRecordsNone", { source: data.collections.map((collection) => collection.source).join(", ") })}</Text>
+      ) : null}
+      {unfinished.length > 0 && !data.sharedEmail && (
+        <Text color="secondary">{t("peopleList.trainingRecordsIncomplete", { source: unfinished.join(", ") })}</Text>
+      )}
+    </PeekBlock>
+  );
+}
+
 function PersonDevices({ access, personId }: { access: WorkspaceAccess; personId: string }) {
   const { t } = useTranslation("people");
   const query = useQuery(devicesPageQuery(access, { q: "", standing: "all", person: personId, page: 1 }));
