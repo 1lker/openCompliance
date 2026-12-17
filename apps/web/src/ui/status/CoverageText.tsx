@@ -1,6 +1,6 @@
 import { translate } from "../../i18n/controlsFrameworks";
 import type { ReactNode } from "react";
-import { formOf, StatusMark } from "./StatusMark";
+import { formOf, StatusMark, type StatusAppearance } from "./StatusMark";
 
 /**
  * How much of a source a collection read. Collection lag (`current`, `behind`, `not_started`)
@@ -42,7 +42,7 @@ export const COVERAGE_FORMS: Record<Coverage, CoverageForm> = {
   not_collected: { get label() { return translate("notCollected"); }, form: "attention" },
 };
 
-export function CoverageText({ coverage, detail }: { coverage: Coverage; detail?: ReactNode }) {
+export function CoverageText({ coverage, detail, appearance }: { coverage: Coverage; detail?: ReactNode; appearance?: StatusAppearance }) {
   const { label, form }: CoverageForm = formOf(COVERAGE_FORMS, coverage);
-  return <StatusMark form={form} label={label} detail={detail} />;
+  return <StatusMark appearance={appearance} form={form} label={label} detail={detail} />;
 }
