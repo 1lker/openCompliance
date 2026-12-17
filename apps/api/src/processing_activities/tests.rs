@@ -1041,6 +1041,104 @@ async fn full_success_flow_three_activities_one_dpia_export_and_gdpr_engagement_
     .await;
     assert_eq!(st, StatusCode::CREATED, "{sel}");
 
+    // The migration projects original rows intact, including evidence links.
+    let register = "/api/privacy-assessments?kind=dpia";
+    let (_, page) = call(&f.app, register, Some(&f.operator), None).await;
+    let old = &page["records"][0];
+    assert_eq!(old["id"], dpia["record"]["id"]);
+    assert_eq!(old["fields"]["riskIds"], json!([risk_id]));
+    assert_eq!(
+        old["fields"]["residualRisk"],
+        dpia["record"]["residualRisk"]
+    );
+    assert_eq!(old["fields"]["outcome"], "approved_with_measures");
+    let version = format!("{register}&id={}", old["id"].as_str().unwrap());
+    let foreign = fixture(None).await;
+    for cookie in [&reviewer_cookie, &foreign.operator] {
+        let missing = raw_request(
+            &f.app,
+            Method::GET,
+            &format!("{register}&id=9223372036854775807"),
+            Some(cookie),
+            None,
+        )
+        .await;
+        let hidden = raw_request(&f.app, Method::GET, &version, Some(cookie), None).await;
+        assert_eq!(hidden.0, StatusCode::NOT_FOUND);
+        assert_eq!(hidden.2, missing.2);
+    }
+    let select = "/api/privacy-assessments/selection";
+    let selection = |selected: bool| json!({"workspaceId":f.workspace,"memberId":"priya","kind":"dpia","id":old["id"],"engagementId":engagement_id,"selected":selected});
+    assert_eq!(
+        raw_request(
+            &f.app,
+            Method::PUT,
+            select,
+            Some(&f.operator),
+            Some(selection(true))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let mut next = json!({"workspaceId":f.workspace,"memberId":"priya","kind":"dpia","requestId":"second-version","previousId":old["id"],"activityIds":[a1_id,a2_id],"fields":old["fields"]});
+    next["fields"]["status"] = json!("draft");
+    next["fields"]["approvalDate"] = Value::Null;
+    next["fields"]["harms"] = json!([{"harm":"Inference","severity":"high","likelihood":"low","measures":"Aggregate","riskIds":[risk_id],"controlIds":[control_id]}]);
+    let (status, new_id) = call(
+        &f.app,
+        "/api/privacy-assessments",
+        Some(&f.operator),
+        Some(next.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{new_id}");
+    next["requestId"] = json!("stale");
+    assert_eq!(
+        call(
+            &f.app,
+            "/api/privacy-assessments",
+            Some(&f.operator),
+            Some(next)
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    let (_, visible) = call(&f.app, register, Some(&reviewer_cookie), None).await;
+    assert_eq!(visible["records"].as_array().unwrap().len(), 1);
+    assert_eq!(visible["records"][0]["id"], old["id"]);
+    assert_eq!(
+        raw_request(
+            &f.app,
+            Method::PUT,
+            select,
+            Some(&f.operator),
+            Some(selection(false))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(&f.app, &version, Some(&reviewer_cookie), None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let transfer = json!({"workspaceId":f.workspace,"memberId":"priya","kind":"transfer","requestId":"tia1","vendorId":vendor_id,"vendorRevision":1,"activityIds":[a2_id],"fields":{"description":"Support","destination":"US","mechanism":"scc","status":"draft","ownerId":"priya"}});
+    let (status, saved) = call(
+        &f.app,
+        "/api/privacy-assessments",
+        Some(&f.operator),
+        Some(transfer),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let linked = format!("/api/privacy-assessments?kind=transfer&vendor={vendor_id}");
+    for (cookie, count) in [(&f.operator, 1), (&reviewer_cookie, 0)] {
+        let (_, page) = call(&f.app, &linked, Some(cookie), None).await;
+        assert_eq!(page["records"].as_array().unwrap().len(), count);
+    }
+
     // Reviewer reads selected export list (PersonRef.active stripped!) and downloads ONLY exp1.
     let (st, rev_list) = call(
         &f.app,

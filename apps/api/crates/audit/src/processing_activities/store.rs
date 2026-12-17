@@ -335,7 +335,7 @@ fn export_summary_fields() -> String {
     )
 }
 
-async fn record_event(
+pub(super) async fn record_event(
     connection: &mut PgConnection,
     workspace_id: &str,
     member_id: &str,
@@ -373,7 +373,7 @@ fn valid_calendar_day(day: NaiveDate) -> Result<NaiveDate, AppError> {
     }
 }
 
-async fn require_linked_records(
+pub(super) async fn require_linked_records(
     connection: &mut PgConnection,
     workspace_id: &str,
     owner_member_id: &str,
@@ -431,7 +431,7 @@ async fn require_linked_records(
     Ok(())
 }
 
-async fn require_risks(
+pub(super) async fn require_risks(
     connection: &mut PgConnection,
     workspace_id: &str,
     risk_ids: &[i64],
@@ -455,7 +455,7 @@ async fn require_risks(
     Ok(())
 }
 
-async fn lock_activity(
+pub(super) async fn lock_activity(
     connection: &mut PgConnection,
     workspace_id: &str,
     activity_id: i64,
@@ -1627,7 +1627,7 @@ pub async fn latest_dpia_for_screening(
     sqlx::query_as::<_, DpiaRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activity_dpias d
-         WHERE d.workspace_id = $1 AND d.activity_id = $2 AND d.screening_id = $3
+         WHERE d.decision IS NOT NULL AND d.workspace_id = $1 AND d.activity_id = $2 AND d.screening_id = $3
          ORDER BY d.version DESC LIMIT 1"
     )))
     .bind(workspace_id)
@@ -1671,7 +1671,7 @@ pub async fn list_dpia_screenings(
 
 /// Returns true when the workspace has at least one active member other than `member_id` who holds
 /// the capability required to approve a DPIA (`DPIA_APPROVERS`).
-async fn has_other_active_dpia_approver(
+pub(super) async fn has_other_active_dpia_approver(
     connection: &mut PgConnection,
     workspace_id: &str,
     member_id: &str,
@@ -1884,7 +1884,7 @@ pub async fn list_dpia_records(
     let mut rows = sqlx::query_as::<_, DpiaRecord>(sqlx::AssertSqlSafe(format!(
         "SELECT {fields}
          FROM processing_activity_dpias d
-         WHERE d.workspace_id = $1 AND d.activity_id = $2
+         WHERE d.decision IS NOT NULL AND d.workspace_id = $1 AND d.activity_id = $2
            AND ($3::int IS NULL OR d.version < $3)
          ORDER BY d.version DESC LIMIT $4"
     )))
@@ -2449,7 +2449,7 @@ pub async fn load_saved_export(
 
 /// Verifies `member` may read/manage `engagement_id`. Uses the same `team_open!` boundary as
 /// `audit_engagement.rs`; unexpected roles are refused with `route_guard::wrong_role_error()`.
-async fn require_engagement_in_scope(
+pub(super) async fn require_engagement_in_scope(
     connection: &mut PgConnection,
     member: &Member,
     engagement_id: &str,
