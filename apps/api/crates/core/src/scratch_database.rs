@@ -1563,9 +1563,10 @@ mod tests {
         let url = std::env::var(DATABASE).unwrap();
         let admin: PgConnectOptions = url.parse().unwrap();
 
-        // Run the blank/oc_tpl_* post-commit cancellation branch concurrently with the
-        // template-clone post-commit transport-error branch so serial DDL depth stays at 2
-        // CREATE+DROP pairs.
+        // One branch after the other, never joined: the cancelled task's guard blocks this thread
+        // until its DROP DATABASE ends, and PostgreSQL holds that DROP until every backend answers
+        // it. A connection the other branch had half opened on this thread could not finish signing
+        // in, so its backend would never answer and the DROP would run into the guard's deadline.
         let blank_cancel_admin = admin.clone();
         let blank_cancel_branch = async move {
             let blank_cancel_name = database_name("oc_tpl");
@@ -1679,7 +1680,7 @@ mod tests {
                 source_tpl_name,
                 source_tpl_still_exists,
             ),
-        ) = tokio::join!(blank_cancel_branch, tpl_io_branch);
+        ) = (blank_cancel_branch.await, tpl_io_branch.await);
 
         assert!(
             blank_existed_before_cancel,
