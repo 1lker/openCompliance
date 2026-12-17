@@ -2380,3 +2380,51 @@ pub async fn schedule(pool: PgPool, config: Arc<Config>) {
         }
     }
 }
+
+/// Read only the same user entitlements as a collection, with the stored organization's credential.
+pub async fn review_accounts(
+    config: &Config,
+    pool: &PgPool,
+) -> Option<Vec<open_compliance_connectors::ReviewIdentity>> {
+    use open_compliance_connectors::ReviewIdentity;
+    let stored = {
+        let mut db = pool.acquire().await.ok()?;
+        store::connection(&mut db, config.workspace(), false)
+            .await
+            .ok()??
+    };
+    if stored.is_disconnected() {
+        return None;
+    }
+    let (hosts, credentials) = build_run_target(&stored, config).ok()?;
+    let deadline = Instant::now() + std::time::Duration::from_secs(45);
+    let client = AdoClient::connect(hosts, stored.organization, &credentials, deadline)
+        .await
+        .ok()?;
+    let listing = client.user_entitlements(deadline).await.ok()?;
+    if listing
+        .total_count
+        .is_some_and(|total| total != listing.users.len())
+    {
+        return None;
+    }
+    Some(
+        listing
+            .users
+            .into_iter()
+            .filter(|user| rules::user_is_active(user.access_level_status.as_deref()))
+            .map(|user| ReviewIdentity {
+                account: user
+                    .principal_name
+                    .or_else(|| user.mail_address.clone())
+                    .unwrap_or_else(|| user.id.clone()),
+                email: user.mail_address,
+                display_name: user.display_name,
+                subject: Some(user.id),
+                roles: user.license_display_name.into_iter().collect(),
+                last_activity: user.last_accessed_date,
+                ..Default::default()
+            })
+            .collect(),
+    )
+}

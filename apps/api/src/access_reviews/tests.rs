@@ -1004,6 +1004,239 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
         .await;
     assert_eq!(status, StatusCode::OK, "{changed}");
     assert_eq!(changed["accounts"][0]["state"], "changed");
+
+    // A stored team listing is frozen at collection time, never reconstructed
+    // from check outcomes or an earlier successful run.
+    let config = crate::vercel::Config::fixture(
+        &fixture.workspace,
+        "team_a",
+        ORIGIN.parse().unwrap(),
+        "unused".into(),
+    );
+    let mut fixture = fixture;
+    let snowflake = crate::snowflake::Config::with_origin_for_test(
+        &fixture.workspace,
+        "EXAMPLE",
+        "READER",
+        "VIEWER",
+        "WH",
+        ORIGIN.parse().unwrap(),
+        "unused".into(),
+    );
+    fixture.app = fixture
+        .app
+        .layer(axum::Extension(config))
+        .layer(axum::Extension(snowflake.clone()));
+    let row = json!({"uid":"member_1","email":"dana@example.com","role":"OWNER","confirmed":true});
+    let invited = json!({"uid":"member_2","email":"invited@example.com","confirmed":false});
+    let replaced = json!({"collection":{"users":[
+        {"userId":"old","loginName":"dana@example.com","disabled":false,"deletedOn":"2026-01-01T00:00:00Z"},
+        {"userId":"new","loginName":"dana@example.com","disabled":false},
+        {"userId":"disabled","loginName":"former@example.com","disabled":true}
+    ]}});
+    for (provider, target, days, complete, inputs, expected) in [
+        (
+            "vercel",
+            "team_b",
+            1,
+            true,
+            json!({"members":[row]}),
+            StatusCode::FAILED_DEPENDENCY,
+        ),
+        (
+            "vercel",
+            "team_a",
+            1,
+            true,
+            json!({"members":[row,invited]}),
+            StatusCode::CREATED,
+        ),
+        (
+            "vercel",
+            "team_a",
+            1,
+            false,
+            json!({"members":[row]}),
+            StatusCode::FAILED_DEPENDENCY,
+        ),
+        (
+            "vercel",
+            "team_a",
+            1,
+            true,
+            json!({"members":[row],"membersError":"rate_limit"}),
+            StatusCode::FAILED_DEPENDENCY,
+        ),
+        (
+            "vercel",
+            "team_a",
+            1,
+            true,
+            json!({"members":[row,row]}),
+            StatusCode::FAILED_DEPENDENCY,
+        ),
+        (
+            "vercel",
+            "team_a",
+            8,
+            true,
+            json!({"members":[row]}),
+            StatusCode::FAILED_DEPENDENCY,
+        ),
+        (
+            "snowflake",
+            snowflake.account(),
+            1,
+            true,
+            replaced,
+            StatusCode::CREATED,
+        ),
+    ] {
+        let finished = chrono::Utc::now() - chrono::Duration::days(days);
+        let insert = if provider == "snowflake" {
+            "INSERT INTO snowflake_runs(workspace_id,account,warehouse,trigger,started_at,finished_at,
+             outcome,mfa_outcome,leavers_outcome,complete,mfa_check_id,leavers_check_id,receipt)
+             VALUES ($1,$2,'WH','scheduled',$5::timestamptz - interval '1 minute',$5,
+             'passed','passed','passed',$3,'mfa','leavers',$4)"
+        } else {
+            "INSERT INTO vercel_runs(workspace_id,target,trigger,started_at,finished_at,complete,checks,receipt)
+             VALUES ($1,$2,'scheduled',$5::timestamptz - interval '1 minute',$5,$3,'[]',$4)"
+        };
+        sqlx::query(insert)
+            .bind(&fixture.workspace)
+            .bind(target)
+            .bind(complete)
+            .bind(json!({"inputs":inputs}))
+            .bind(finished)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+        if days == 8 {
+            let (_, sources) = call(
+                &fixture.app,
+                "/api/access-reviews/sources",
+                Some(&fixture.priya),
+                None,
+            )
+            .await;
+            let source = sources["systems"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|s| s["provider"] == provider)
+                .unwrap();
+            assert_eq!(source["expired"], true);
+        }
+        let request = json!({"source":"connected", "providers":[provider]});
+        let (status, body) = fixture
+            .start(&access::random_token().unwrap(), request)
+            .await;
+        assert_eq!(status, expected, "{provider}: {body}");
+        if status == StatusCode::CREATED {
+            assert_eq!(body["accounts"].as_array().unwrap().len(), 1);
+            assert_eq!(body["accounts"][0]["account"], "dana@example.com");
+            if provider == "vercel" {
+                assert_eq!(body["accounts"][0]["groups"], json!(["OWNER"]));
+            }
+            assert!(
+                body["accounts"][0]["fetchedAt"].as_str().unwrap()
+                    < body["review"]["asOf"].as_str().unwrap()
+            );
+        } else {
+            assert_eq!(body["failedSources"], json!([provider]));
+        }
+    }
+
+    // Exercise the provider-specific receipt shapes with no external credentials.
+    use open_compliance_connectors::{
+        connector_contract::Provider, connector_inventory::accounts::Reader,
+    };
+    let mut db = fixture.pool.acquire().await.unwrap();
+    for insert in [
+        "INSERT INTO heroku_connections(workspace_id,target_id,target_name,sealed_token,connected_by_member_id)
+         VALUES ($1,'test','Team',''::bytea,'priya')",
+        "INSERT INTO mongodb_atlas_connections(workspace_id,target_id,target_name,client_id,sealed_client_secret,connected_by_member_id)
+         VALUES ($1,'test','Team','test',''::bytea,'priya')",
+    ] {
+        sqlx::query(insert).bind(&fixture.workspace).execute(&mut *db).await.unwrap();
+    }
+    for (provider, inputs, expected_roles) in [
+        (
+            Provider::Heroku,
+            json!({
+                "enterpriseAccounts":[{"id":"org","name":"Example"}],
+                "enterpriseMembers":{"org":[{"id":"a","email":"alex@example.com","permissions":["view","manage"]}]},
+                "teams":[{"id":"t","name":"Team"}],
+                "teamMembers":{"t":[{"id":"b","email":"sam@example.com","memberRole":null}]}
+            }),
+            vec![vec!["Example: view", "Example: manage"], vec![]],
+        ),
+        (
+            Provider::Supabase,
+            json!({"members":[{"id":"a","roles":[{"name":"Owner"},{"name":"Admin","projects":[{"name":"Web"}]}]}]}),
+            vec![vec!["Owner", "Web: Admin"]],
+        ),
+        (
+            Provider::Cloudflare,
+            json!({"members":[{"id":"a","status":"accepted","roles":[{"name":"Admin"}]},{"id":"b","status":"pending"}]}),
+            vec![vec!["Admin"]],
+        ),
+        (
+            Provider::MongodbAtlas,
+            json!({"orgUsers":[{"id":"a","orgMembershipStatus":"ACTIVE","orgRoles":["ORG_OWNER"]},{"id":"b","orgMembershipStatus":"PENDING"}]}),
+            vec![vec!["ORG_OWNER"]],
+        ),
+        (
+            Provider::Knowbe4,
+            json!({"users":[{"id":1,"status":"active"},{"id":2,"status":"archived"},{"id":3,"status":"active","archivedAt":"2026-01-01T00:00:00Z"}]}),
+            vec![vec![]],
+        ),
+    ] {
+        let insert = match provider {
+            Provider::Knowbe4 => "INSERT INTO knowbe4_runs(workspace_id,base_url,trigger,started_at,finished_at,outcome,complete,check_id,receipt)
+                VALUES ($1,'test','scheduled',now(),now(),'passed',true,'check',$2)".to_owned(),
+            _ => {
+                let key = if matches!(provider, Provider::Heroku | Provider::MongodbAtlas) {"target_id"} else {"target"};
+                format!("INSERT INTO {}_runs(workspace_id,{key},trigger,started_at,finished_at,complete,checks,receipt)
+                    VALUES ($1,'test','scheduled',now(),now(),true,'[]',$2)",provider.as_str())
+            }
+        };
+        sqlx::query(sqlx::AssertSqlSafe(insert))
+            .bind(&fixture.workspace)
+            .bind(json!({"inputs":inputs}))
+            .execute(&mut *db)
+            .await
+            .unwrap();
+        let reader = Reader::open(
+            &mut db,
+            &fixture.workspace,
+            provider,
+            Some(vec!["test".into()]),
+            false,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        let receipt = reader
+            .receipt(&mut db, &fixture.workspace)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(reader.source.collected_at, Some(receipt.fetched_at));
+        assert_eq!(
+            reader.source.expires_at,
+            Some(receipt.fetched_at + chrono::Duration::days(7))
+        );
+        assert_eq!(
+            receipt
+                .rows
+                .into_iter()
+                .map(|r| r.roles)
+                .collect::<Vec<_>>(),
+            expected_roles,
+            "{provider:?}"
+        );
+    }
 }
 
 async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
@@ -1105,11 +1338,21 @@ async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {
                 .is_none()
         );
     }
-    let mut example = Reader::open(&mut db, access::WORKSPACE, Provider::Okta, None, true)
+    let mut example = Reader::open(&mut db, access::WORKSPACE, Provider::Vercel, None, true)
         .await
         .unwrap()
         .unwrap();
     assert!(example.example);
+    assert!(example.source.expires_at.is_none());
+    assert!(!example.source.expired);
+    let seeded = chrono::Utc::now() - chrono::Duration::days(8);
+    example.source.collected_at = Some(seeded);
+    assert!(
+        example
+            .current(&mut db, access::WORKSPACE, seeded)
+            .await
+            .unwrap()
+    );
     for (health, coverage, available) in [
         (Health::Healthy, Some(RunCoverage::Complete), true),
         (Health::Healthy, Some(RunCoverage::Incomplete), false),

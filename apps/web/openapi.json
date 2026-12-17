@@ -92476,9 +92476,20 @@
         "required": [
           "provider",
           "health",
-          "coverage"
+          "coverage",
+          "collectedAt",
+          "expiresAt",
+          "expired"
         ],
         "properties": {
+          "collectedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Latest stored run, including an incomplete attempt. Null for live readers."
+          },
           "coverage": {
             "oneOf": [
               {
@@ -92488,6 +92499,16 @@
                 "type": "null"
               }
             ]
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
           },
           "health": {
             "$ref": "#/components/schemas/ConnectorInventoryHealth"

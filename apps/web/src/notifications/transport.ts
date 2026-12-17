@@ -34,6 +34,8 @@ export const recordEvents = [
   "vendor.updated",
   "task.completed",
   "connector.health_changed",
+  "check.result_changed",
+  "audit.phase_changed",
 ] as const;
 export type RecordEvent = (typeof recordEvents)[number];
 
