@@ -64,5 +64,40 @@
     "portability": "Transferir meus dados",
     "objection": "Opor-me ao uso dos meus dados",
     "automated_decision_review": "Revisar uma decisão automatizada"
+  },
+  "upload": {
+    "title": "Enviar questionário",
+    "contact": "Dados de contato",
+    "name": "Nome completo",
+    "emailHint": "A equipe guarda seu nome e seu e-mail para responder até apagá-los ou recusar seu questionário.",
+    "file": "Questionário de segurança",
+    "format": "CSV ou XLSX, até {{size}} MB",
+    "hint": "Use uma coluna com o título “Question” ou liste uma pergunta por linha. Até {{limit}} perguntas.",
+    "submit": "Enviar questionário",
+    "sent": "Questionário enviado à equipe.",
+    "invalidName": "Digite seu nome com até 160 caracteres.",
+    "invalidFile": "Escolha um arquivo CSV ou XLSX não vazio com nome de até 160 caracteres.",
+    "large": "Escolha um arquivo de até {{size}} MB.",
+    "unavailable": "Esta Central de Confiança não aceita mais questionários.",
+    "invalid": "Confira seus dados de contato e o arquivo. Use uma coluna de perguntas ou uma pergunta por linha.",
+    "failure": "Não foi possível enviar o questionário. Tente de novo."
+  },
+  "nav": {
+    "label": "Seções",
+    "questions": "Perguntas"
+  },
+  "language": {
+    "title": "Idioma",
+    "label": "Idioma: {{language}}"
+  },
+  "links": {
+    "title": "Links"
+  },
+  "poweredBy": "Feito com <product>Open Compliance</product>",
+  "theme": {
+    "label": "Tema",
+    "light": "Claro",
+    "dark": "Escuro",
+    "system": "Sistema"
   }
 }

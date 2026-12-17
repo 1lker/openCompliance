@@ -1,3 +1,9 @@
+document.documentElement.classList.add("enhanced");
+const searchIndex = new URL("search.json", document.currentScript.src);
+const dialog = document.querySelector("dialog");
+const messages = JSON.parse(dialog.dataset.messages);
+const t = (key) => messages[key];
+
 const menu = document.querySelector("#menu");
 const sidebar = document.querySelector("#navigation");
 const current = sidebar.querySelector("[aria-current]");
@@ -25,53 +31,86 @@ copy.onclick = async () => {
     const response = await fetch(copy.dataset.source);
     if (!response.ok) throw new Error();
     await navigator.clipboard.writeText(await response.text());
-    status.textContent = "Copied";
+    status.textContent = t("copied");
   } catch {
     const link = document.createElement("a");
     link.href = copy.dataset.source;
-    link.textContent = "Open Markdown";
+    link.textContent = t("open");
     copy.replaceWith(link);
     link.focus();
     return;
   }
-  reset = setTimeout(() => { status.textContent = "Copy as Markdown"; }, 2000);
+  reset = setTimeout(() => { status.textContent = t("copy"); }, 2000);
 };
 
-const dialog = document.querySelector("dialog");
 const input = dialog.querySelector("input");
 const results = document.querySelector("#results");
 const search = document.querySelector("#search");
 if (!/Mac|iPhone|iPad/.test(navigator.platform)) search.querySelector("kbd").textContent = "Ctrl K";
 let sections;
+let failed = false;
+
+function showMessage(message, title) {
+  const line = document.createElement("p");
+  if (title) {
+    const heading = document.createElement("strong");
+    heading.textContent = title;
+    line.append(heading);
+  }
+  line.append(message);
+  results.replaceChildren(line);
+}
+
+// Default lowercasing expands İ to two code points. Keep UTF-16 offsets
+// aligned with the original text used for snippets and highlights.
+function searchText(text) {
+  return text.replaceAll("İ", "i").toLowerCase();
+}
 
 function renderResults() {
-  const query = input.value.trim().toLowerCase();
+  const query = searchText(input.value.trim());
   if (!sections || !query) {
-    results.textContent = sections ? "Search by topic, command or setting." : "Loading documentation…";
+    showMessage(failed ? t("retry") : sections ? t("prompt") : t("loading"));
     return;
   }
 
   const terms = query.split(/\s+/);
   const matches = [];
   for (const section of sections) {
-    const title = section.title.toLowerCase();
-    const heading = section.heading.toLowerCase();
-    const body = section.text.toLowerCase();
+    const title = searchText(section.title);
+    const heading = searchText(section.heading);
+    const body = searchText(section.text);
     const score = terms.map((word) => heading.includes(word) ? 5 : title.includes(word) ? 3 : body.includes(word) ? 1 : 0);
     if (score.includes(0)) continue;
     const bonus = heading === query ? 20 : heading.includes(query) ? 10 : body.includes(query) ? 4 : 0;
     matches.push({ section, score: score.reduce((a, b) => a + b) + bonus });
   }
   results.replaceChildren();
-  if (!matches.length) results.textContent = "No matching sections. Try a shorter search.";
+  if (!matches.length) showMessage(t("hint"), t("empty"));
   for (const { section } of matches.sort((a, b) => b.score - a.score).slice(0, 20)) {
     const link = document.createElement("a");
     link.href = section.url;
     link.textContent = section.heading;
     const context = document.createElement("small");
-    const position = section.text.toLowerCase().indexOf(terms.at(-1));
-    const start = Math.max(0, position - 35);
-    context.textContent = section.title + (section.text ? " · " + (start ? "…" : "") + section.text.slice(start, start + 130) : "");
+    const body = section.text;
+    const lower = searchText(body);
+    const match = lower.includes(query) ? query : terms.find((term) => lower.includes(term));
+    const position = match ? lower.indexOf(match) : -1;
+    const start = position > 35 ? body.lastIndexOf(" ", position - 35) + 1 : 0;
+    const limit = Math.max(start + 130, position + (match?.length ?? 0));
+    const boundary = body.indexOf(" ", limit);
+    const stop = boundary < 0 ? body.length : boundary;
+    if (section.title !== section.heading) context.append(section.title + (body ? " · " : ""));
+    if (start) context.append("…");
+    if (match) {
+      const mark = document.createElement("mark");
+      const end = position + match.length;
+      mark.textContent = body.slice(position, end);
+      context.append(body.slice(start, position), mark, body.slice(end, stop));
+    } else {
+      context.append(body.slice(0, stop));
+    }
+    if (body.length > stop) context.append("…");
     link.append(context);
     results.append(link);
   }
@@ -79,17 +118,19 @@ function renderResults() {
 
 search.onclick = async () => {
   if (sidebar.classList.contains("open")) toggleMenu(false);
+  failed = false;
   dialog.showModal();
   input.select();
   renderResults();
   if (!sections) {
     try {
-      const response = await fetch("/assets/search.json");
+      const response = await fetch(searchIndex);
       if (!response.ok) throw new Error();
       sections = await response.json();
       renderResults();
     } catch {
-      results.textContent = "Search unavailable. Reopen search to retry.";
+      failed = true;
+      showMessage(t("retry"));
     }
   }
 };
@@ -106,7 +147,7 @@ document.addEventListener("keydown", (event) => {
     else search.click();
   } else if (dialog.open) {
     const active = document.activeElement;
-    if (event.key === "Enter" && active === input) results.firstElementChild?.click();
+    if (event.key === "Enter" && active === input) results.querySelector("a")?.click();
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (event.key === "ArrowDown") (active.nextElementSibling?.matches("a") ? active.nextElementSibling : results.firstElementChild)?.focus();

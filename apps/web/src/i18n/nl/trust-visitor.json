@@ -64,5 +64,40 @@
     "portability": "Mijn gegevens overdragen",
     "objection": "Bezwaar maken tegen het gebruik van mijn gegevens",
     "automated_decision_review": "Een geautomatiseerd besluit laten beoordelen"
+  },
+  "upload": {
+    "title": "Vragenlijst versturen",
+    "contact": "Contactgegevens",
+    "name": "Volledige naam",
+    "emailHint": "Het team bewaart uw naam en e-mailadres om te antwoorden totdat het ze wist of uw vragenlijst afwijst.",
+    "file": "Beveiligingsvragenlijst",
+    "format": "CSV of XLSX, tot {{size}} MB",
+    "hint": "Gebruik een kolom met de kop ‘Question’ of zet één vraag per rij. Maximaal {{limit}} vragen.",
+    "submit": "Vragenlijst versturen",
+    "sent": "Vragenlijst naar het team verstuurd.",
+    "invalidName": "Voer uw naam in met maximaal 160 tekens.",
+    "invalidFile": "Kies een niet-leeg CSV- of XLSX-bestand met een naam van maximaal 160 tekens.",
+    "large": "Kies een bestand van maximaal {{size}} MB.",
+    "unavailable": "Dit Trust Center neemt geen vragenlijsten meer aan.",
+    "invalid": "Controleer uw contactgegevens en het bestand. Gebruik een vragenkolom of één vraag per rij.",
+    "failure": "De vragenlijst kon niet worden verstuurd. Probeer het opnieuw."
+  },
+  "nav": {
+    "label": "Onderdelen",
+    "questions": "Vragen"
+  },
+  "language": {
+    "title": "Taal",
+    "label": "Taal: {{language}}"
+  },
+  "links": {
+    "title": "Links"
+  },
+  "poweredBy": "Mogelijk gemaakt door <product>Open Compliance</product>",
+  "theme": {
+    "label": "Thema",
+    "light": "Licht",
+    "dark": "Donker",
+    "system": "Systeem"
   }
 }

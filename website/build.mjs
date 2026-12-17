@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { directories, mount, outputFile } from "./lib/paths.mjs";
 import { buildDocs } from "./lib/docs.mjs";
 import { site } from "./site.config.mjs";
 import { markup } from "./lib/html.mjs";
@@ -27,8 +28,8 @@ async function starCount() {
   }
 }
 
-function hashed(file) {
-  const content = readFileSync(join(root, "assets", file));
+function hashed(file, ...prefix) {
+  const content = Buffer.concat([...prefix, file].map((name) => readFileSync(join(root, "assets", name))));
   const hash = createHash("sha256").update(content).digest("hex").slice(0, 10);
   const [name, ext] = file.split(".");
   return { href: `/assets/${name}.${hash}.${ext}`, content };
@@ -40,19 +41,41 @@ cpSync(join(root, "assets", "fonts"), join(dist, "assets", "fonts"), { recursive
 cpSync(join(root, "assets", "images"), join(dist, "assets", "images"), { recursive: true });
 cpSync(join(root, "public"), dist, { recursive: true });
 
-const css = hashed("site.css");
+const css = hashed("site.css", "theme.css");
+const docsCss = hashed("docs.css", "theme.css");
 const js = hashed("site.js");
-writeFileSync(join(dist, css.href), css.content);
-writeFileSync(join(dist, js.href), js.content);
+const docsJs = hashed("docs.js");
+for (const asset of [css, docsCss, js, docsJs]) {
+  writeFileSync(join(dist, asset.href), asset.content);
+}
 
 const stars = await starCount();
-const pages = buildDocs(root, dist);
+const pages = buildDocs(root, dist, { css: docsCss.href, js: docsJs.href });
 for (const file of readdirSync(join(root, "pages")).sort()) {
   if (!file.endsWith(".mjs")) continue;
   const page = (await import(pathToFileURL(join(root, "pages", file)).href)).default;
   pages.push(page);
-  const output = page.output ?? (page.path === "/" ? "index.html" : `${page.path.slice(1)}.html`);
-  writeFileSync(join(dist, output), String(layout(page, { stars, cssHref: css.href, jsHref: js.href })));
+  const output = page.output ?? outputFile(page.path);
+  mkdirSync(dirname(join(dist, output)), { recursive: true });
+  writeFileSync(join(dist, output), mount(layout(page, { stars, cssHref: css.href, jsHref: js.href })));
+}
+
+// GitHub Pages has no server-side redirects. Mirror the former guide URLs
+// from Vercel without publishing the contributor documents or indexing them.
+if (directories) {
+  const { redirects } = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8"));
+  for (const { source, destination } of redirects) {
+    if (!source.startsWith("/docs/")) continue;
+    const output = join(dist, outputFile(source));
+    mkdirSync(dirname(output), { recursive: true });
+    writeFileSync(output, String(markup`<!doctype html>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0;url=${destination}">
+<link rel="canonical" href="${destination}">
+<title>${source}</title>
+<a href="${destination}">${destination}</a>`));
+  }
 }
 
 const today = new Date().toISOString().slice(0, 10);

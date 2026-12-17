@@ -64,5 +64,40 @@
     "portability": "Portabilità dei miei dati",
     "objection": "Opposizione al trattamento dei miei dati",
     "automated_decision_review": "Riesame di una decisione automatizzata"
+  },
+  "upload": {
+    "title": "Invia questionario",
+    "contact": "Dati di contatto",
+    "name": "Nome completo",
+    "emailHint": "Il team conserva il tuo nome e la tua email per risponderti finché non li cancella o rifiuta il questionario.",
+    "file": "Questionario di sicurezza",
+    "format": "CSV o XLSX, fino a {{size}} MB",
+    "hint": "Usa una colonna intitolata «Question» oppure scrivi una domanda per riga. Fino a {{limit}} domande.",
+    "submit": "Invia questionario",
+    "sent": "Questionario inviato al team.",
+    "invalidName": "Inserisci il tuo nome in 160 caratteri al massimo.",
+    "invalidFile": "Scegli un file CSV o XLSX non vuoto con un nome di 160 caratteri al massimo.",
+    "large": "Scegli un file di {{size}} MB al massimo.",
+    "unavailable": "Questo Trust Center non accetta più questionari.",
+    "invalid": "Controlla i dati di contatto e il file. Usa una colonna di domande o una domanda per riga.",
+    "failure": "Impossibile inviare il questionario. Riprova."
+  },
+  "nav": {
+    "label": "Sezioni",
+    "questions": "Domande"
+  },
+  "language": {
+    "title": "Lingua",
+    "label": "Lingua: {{language}}"
+  },
+  "links": {
+    "title": "Link"
+  },
+  "poweredBy": "Realizzato con <product>Open Compliance</product>",
+  "theme": {
+    "label": "Tema",
+    "light": "Chiaro",
+    "dark": "Scuro",
+    "system": "Sistema"
   }
 }
