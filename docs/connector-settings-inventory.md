@@ -1,0 +1,100 @@
+# Connector settings by workspace
+
+Of the 42 [catalogue providers](../apps/api/crates/connectors/src/connector_contract.rs), **40 still bind one server configuration to one workspace**. All 40 already have an administrator form. Email domain and People joins need no provider credential. Prowler imports, task sync and the public Trust Center have separate bindings outside the catalogue.
+
+This is a migration plan for [#1338](https://github.com/1lker/openCompliance/issues/1338). [Connector setup](connector-setup.md) remains the operator guide for single-workspace installations.
+
+## How to read the inventory
+
+- **Server** covers both sources for every row below. [Environment settings](../apps/api/crates/core/src/config.rs) take precedence over [settings saved in the app](../apps/api/crates/connectors/src/saved_settings.rs). A switch can mask both. The form fills in the current workspace unless the environment supplies it. The database keys settings by provider and setting, and switches by provider. A second workspace cannot maintain an independent set.
+- The input column lists [form fields](../apps/api/crates/connectors/src/saved_settings/registry.rs) and additional server options. Replace the final `WORKSPACE` in the binding with each suffix. For example, GitHub's `APP_ID` is `OPEN_COMPLIANCE_GITHUB_APP_ID`. Fields ending in `_FILE` name files, including [Compose secret mounts](../deploy/compose/). For form submissions the server seals those fields in `connector_settings` with the server encryption secret, then writes private files under `OPEN_COMPLIANCE_CONNECTOR_RUNTIME_DIRECTORY` at startup or reload. Other form fields are text. **Extra** means outside the form.
+- **Sealed in DB** identifies a second layer of storage in the provider's own database records. For example, [Slack](../apps/api/crates/slack/src/slack_connector.rs) binds a token to workspace and team, and [GitLab](../apps/api/crates/gitlab/src/gitlab.rs) binds one to workspace and base URL. Their initial settings and scheduler still serve one workspace.
+- **Iterates?** asks whether the [scheduled worker](../apps/api/src/cli/schedulers.rs) can claim work across workspaces today. A workspace filter on a claim, a loop over repositories or a per-workspace schedule table alone does not do this. Each **No** needs both workspace-specific settings and a worker that loads the owning workspace's connection for each due job.
+
+## Server-bound catalogue providers
+
+| Connector | Server inputs and existing sealed connections | Workspace binding | Iterates? | Additional work in multi mode |
+| --- | --- | --- | --- | --- |
+| 1Password | `BASE_URL`, `ACCOUNT_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_ONEPASSWORD_WORKSPACE` | No | Bind the regional client to its account and local people roster. |
+| AWS | `ACCOUNT_ID`, `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY_FILE`, `ROLE_ARN`, `EXTERNAL_ID`, `REGIONS`. Extra `PROFILE` | `OPEN_COMPLIANCE_AWS_WORKSPACE` | No | Isolate account, regions and role assumption. Exclude the host credential chain. |
+| Azure | `TENANT_ID`, `SUBSCRIPTIONS`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `CLIENT_CERTIFICATE_FILE`. Extra `USE_AZURE_CLI` | `OPEN_COMPLIANCE_AZURE_WORKSPACE` | No | Use a tenant-specific app secret or certificate and subscription list. Exclude the host CLI login. |
+| Azure DevOps | `CLIENT_ID`, `CLIENT_SECRET_FILE`, `CLIENT_CERTIFICATE_FILE`, `PAT_FILE`. Extra `DELEGATED_TOKEN_FILE`, `MANAGED_IDENTITY`. Sealed in DB — credential material for file modes | `OPEN_COMPLIANCE_AZURE_DEVOPS_WORKSPACE` | No | Bind tenant, organization and credential type together. Exclude host managed identity. |
+| BambooHR | `SUBDOMAIN`, `API_KEY_FILE`, `ACCESS_TOKEN_FILE` | `OPEN_COMPLIANCE_BAMBOOHR_WORKSPACE` | No | Keep the subdomain and chosen HR credential together. |
+| Bitbucket | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_BITBUCKET_WORKSPACE` | No | Scope email, provider workspace and repository selections together. |
+| Cloudflare | `ACCOUNT_ID`, `TOKEN_FILE` | `OPEN_COMPLIANCE_CLOUDFLARE_WORKSPACE` | No | Validate the token against the selected account. |
+| CrowdStrike Falcon | `BASE_URL`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_CROWDSTRIKE_FALCON_WORKSPACE` | No | Keep the regional API host with its client. |
+| Datadog | `SITE`, `API_KEY_FILE`, `APP_KEY_FILE` | `OPEN_COMPLIANCE_DATADOG_WORKSPACE` | No | Rotate both keys together within the selected site. |
+| Deel | `TOKEN_FILE` | `OPEN_COMPLIANCE_DEEL_WORKSPACE` | No | Use only the workspace's organization token and HR roster. |
+| DigitalOcean | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_DIGITALOCEAN_WORKSPACE` | No | Retain the target check on reconnect. |
+| Fleet | `URL`, `TEAM_ID`, `API_TOKEN_FILE` | `OPEN_COMPLIANCE_FLEET_WORKSPACE` | No | Keep server URL and team filter with the token. |
+| GitHub | `APP_ID`, `INSTALLATION_ID`, `PRIVATE_KEY_FILE`. Extra `PRIVATE_KEY`, `REPOSITORY` | `OPEN_COMPLIANCE_GITHUB_WORKSPACE` | No | Scope App registration, installation, repository choices and catch-up claims together. |
+| GitLab | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_GITLAB_WORKSPACE` | No | Preserve the self-managed host and group scope on reconnect. |
+| Google Cloud | `ORGANIZATION_ID`, `PROJECTS`, `CREDENTIALS_FILE`. Extra `SERVICE_ACCOUNT`, `USE_HOST_IDENTITY` | `OPEN_COMPLIANCE_GCP_WORKSPACE` | No | Bind project or organization selection to an explicit identity. Exclude host credentials. |
+| Google Workspace | `CUSTOMER`, `CLIENT_ID`, `CLIENT_SECRET_FILE`. Extra `USER_IDS`, `ALERT_CENTER_CREDENTIALS_FILE`, `ALERT_CENTER_DELEGATED_ADMIN`. Sealed in DB — refresh token for unattended access | `OPEN_COMPLIANCE_GOOGLE_WORKSPACE` | No | Bind consent callbacks, customer, roster and delegated access to the same workspace. |
+| Heroku | `TOKEN_FILE`. Sealed in DB — token | `OPEN_COMPLIANCE_HEROKU_WORKSPACE` | No | Retain the account check on reconnect. |
+| Jamf Pro | `URL`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_JAMF_PRO_WORKSPACE` | No | Pair the tenant URL with its client. |
+| Jira | `CLOUD_ID`, `TOKEN_FILE`, `ACCOUNT_EMAIL`, `SITE_URL` | `OPEN_COMPLIANCE_JIRA_WORKSPACE` | No | Scope site, cloud ID and token owner together. |
+| JumpCloud | `API_KEY_FILE`, `REGION`. Sealed in DB — API key | `OPEN_COMPLIANCE_JUMPCLOUD_WORKSPACE` | No | Preserve region and selected organization when rotating keys. |
+| Kandji | `URL`, `API_TOKEN_FILE` | `OPEN_COMPLIANCE_KANDJI_WORKSPACE` | No | Keep the tenant URL with its token. |
+| KnowBe4 | `BASE_URL`, `API_KEY_FILE` | `OPEN_COMPLIANCE_KNOWBE4_WORKSPACE` | No | Pair the regional endpoint with the workspace's HR roster. |
+| Issue tracker (organization OAuth or token) | `ORGANIZATION`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `TOKEN_FILE` | `OPEN_COMPLIANCE_LINEAR_WORKSPACE` | No | Keep organization and chosen OAuth or token flow together. |
+| Microsoft Defender for Endpoint | `TENANT_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `CLIENT_CERTIFICATE_FILE` | `OPEN_COMPLIANCE_MICROSOFT_DEFENDER_ENDPOINT_WORKSPACE` | No | Isolate tenant and app identity for device matching. |
+| Microsoft Entra ID | `TENANT_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `CLIENT_CERTIFICATE_FILE`. Extra `ACCOUNTS` | `OPEN_COMPLIANCE_ENTRA_WORKSPACE` | No | Keep tenant, app and account roster together. |
+| Microsoft Intune | `TENANT_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `CLIENT_CERTIFICATE_FILE` | `OPEN_COMPLIANCE_INTUNE_WORKSPACE` | No | Scope tenant credentials and device matching together. |
+| MongoDB Atlas | `ORG_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`. Sealed in DB — client secret | `OPEN_COMPLIANCE_MONGODB_ATLAS_WORKSPACE` | No | Retain the organization check when rotating the client secret. |
+| Netlify | `ACCOUNT_SLUG`, `TOKEN_FILE` | `OPEN_COMPLIANCE_NETLIFY_WORKSPACE` | No | Bind the account slug to the token. |
+| Okta | `ORG_URL`, `CLIENT_ID`, `PRIVATE_KEY_FILE`, `KEY_ID` | `OPEN_COMPLIANCE_OKTA_WORKSPACE` | No | Pair the signing key and key ID with the organization's client. |
+| PagerDuty | `REGION`, `API_KEY_FILE`, `SUBDOMAIN`, `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_PAGERDUTY_WORKSPACE` | No | Keep region and subdomain with the selected key or OAuth client. |
+| Qualys VMDR | `PLATFORM`, `USERNAME_FILE`, `PASSWORD_FILE` | `OPEN_COMPLIANCE_QUALYS_VMDR_WORKSPACE` | No | Rotate both files together for the selected platform. |
+| Render | `TOKEN_FILE`, `ORG_ID`, `ORG_AUDIT_TOKEN_FILE`. Sealed in DB — owner and optional audit tokens | `OPEN_COMPLIANCE_RENDER_WORKSPACE` | No | Separate owner access from optional organization audit access. |
+| Rippling | `TOKEN_FILE` | `OPEN_COMPLIANCE_RIPPLING_WORKSPACE` | No | Use only this workspace's token for people and device data. |
+| Slack | `TEAM_ID`, `CLIENT_ID`, `CLIENT_SECRET_FILE`, `TOKEN_FILE`. Sealed in DB — user token | `OPEN_COMPLIANCE_SLACK_WORKSPACE` | No | Bind OAuth state and team verification to the initiating workspace. |
+| Snowflake | `ACCOUNT`, `USER`, `ROLE`, `WAREHOUSE`, `PRIVATE_KEY_FILE` | `OPEN_COMPLIANCE_SNOWFLAKE_WORKSPACE` | No | Bind key, user, role and warehouse to the selected account. |
+| Snyk | `REGION`, `API_TOKEN_FILE`, `ORG_ID` | `OPEN_COMPLIANCE_SNYK_WORKSPACE` | No | Limit repository matching to this workspace's source-control connections. |
+| Sophos Central | `CLIENT_ID`, `CLIENT_SECRET_FILE` | `OPEN_COMPLIANCE_SOPHOS_CENTRAL_WORKSPACE` | No | Scope discovered tenants to the authenticated client. |
+| Supabase | `ORG_SLUG`, `TOKEN_FILE` | `OPEN_COMPLIANCE_SUPABASE_WORKSPACE` | No | Keep both keys with their deployment. |
+| Tenable VM | `ACCESS_KEY_FILE`, `SECRET_KEY_FILE`, `DEPLOYMENT` | `OPEN_COMPLIANCE_TENABLE_VM_WORKSPACE` | No | Keep the organization slug with its token. |
+| Vercel | `TEAM_ID`, `TOKEN_FILE` | `OPEN_COMPLIANCE_VERCEL_WORKSPACE` | No | Validate the team against the token. |
+
+## Workspace-native providers and related bindings
+
+| Source | Credentials or inputs today | Workspace binding | Iterates? | Work in multi mode |
+| --- | --- | --- | --- | --- |
+| Email domain | Public DNS, no credentials. Domains are workspace records. | None | Yes, [claims the next due workspace](../apps/api/crates/email-domain/src/email_domain/store.rs) | Keep the claim fence and workspace filter. |
+| People joins | Workspace imports and roster data, no provider secret | None | No worker, [on demand](../apps/api/crates/hr/src/people_joins/routes.rs) | Keep imports, settings and results scoped to the caller. |
+| [Prowler](../apps/api/crates/controls/src/control_register/prowler.rs) | Uploaded scans, expected account from `OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT` | `OPEN_COMPLIANCE_PROWLER_WORKSPACE` | No worker | Store the expected account per workspace and enforce it before accepting a scan. |
+| [Task sync and Slack commands](task-sync.md) | `OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE` holds write credentials, signing secrets and mappings separate from read-only connectors | One workspace inside the file, no separate selector | No cross-workspace worker | Scope mappings, signatures and replay protection together. Keep write access separate. |
+| [Public Trust Center](../apps/api/crates/core/src/trust_center_site.rs) | No provider login. `OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN` selects the site, `OPEN_COMPLIANCE_TRUST_CENTER_BIND` its optional listener. | `OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE` defaults to `default` for a configured site | Request routing only | Resolve a verified, unique hostname to one published workspace. Reject unknown hosts without fallback, including for downloads and access links. |
+
+## Migration boundaries
+
+1. Reuse the deployment setting from [#1404](https://github.com/1lker/openCompliance/pull/1404). Leave `single` (including unset) unchanged. In `multi`, stop startup before layering connectors if any server-bound setting is present, even without its workspace selector. Report the setting name alone. Check the raw environment before masking, and prevent old global database settings from reappearing on reload. Never assign them to the first workspace.
+2. Use the registry as a starting point for detection. Include the extra inputs above, legacy roster seeds, provider-specific scope and policy overrides read by loaders, and the [Trust Center configuration](../apps/api/src/runtime_config.rs). Keep shared infrastructure such as `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` separate. [Compose](../compose.yaml) can supply empty settings and the [site overlay](../compose.trust-center.yaml) can supply a default workspace.
+3. Host identities cannot be copied into a workspace form. AWS can use the SDK chain, including `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`, `AWS_PROFILE`, `AWS_CONFIG_FILE`, `AWS_SHARED_CREDENTIALS_FILE` or container credentials. Google Cloud can use application default credentials (`OPEN_COMPLIANCE_GCP_ADC_FILE` mounted as `GOOGLE_APPLICATION_CREDENTIALS`) for impersonation. Azure CLI and Azure DevOps managed identity also act as the host. Require explicit workspace credentials or an isolated delegation design before enabling these paths in multi mode.
+4. Scope settings, switches, refusal state, caches and scheduler claims by workspace and provider. Bind sealed secrets to that identity and the setting or connection target. Avoid process-wide file names and configuration swaps. Reuse administrator forms, return only saved-state indicators and keep secrets out of logs, Activity, exports and fixtures. Exercise two accounts, rotation, disabling and scheduled runs independently. A foreign connection must produce the same 404 body as a missing one.
+
+## Proposed pull requests, smallest first
+
+After the startup guard, each numbered group is one PR. Start with an existing sealed token to establish the shared storage and scheduling pattern. Later groups add multi-key rotation, joins, callbacks, host identity and public routing.
+
+1. **Heroku** as the single-token pilot.
+2. **DigitalOcean and JumpCloud** for sealed tokens with target selection.
+3. **Prowler** for workspace-specific import scope.
+4. **Cloudflare, Netlify, Supabase and Vercel** for token and account selection.
+5. **Kandji, Fleet and KnowBe4** for scoped API tokens and roster joins.
+6. **Datadog, Tenable VM and Qualys VMDR** for paired secrets.
+7. **Render and MongoDB Atlas** for optional audit access and sealed service credentials.
+8. **Jamf Pro, CrowdStrike Falcon, Sophos Central and 1Password** for client credentials and regional endpoints.
+9. **Okta and Snowflake** for signing keys and account scope.
+10. **Rippling, BambooHR and Deel** for the combined HR roster and refused sources.
+11. **Jira, the organization issue tracker and PagerDuty** for account selection and alternate authentication flows.
+12. **GitLab, Bitbucket and Snyk** for shared repository coverage and refusal handling.
+13. **Slack** for team-bound OAuth and direct installation.
+14. **GitHub** for App keys, installations and repository catch-up.
+15. **Google Workspace** for consent, refresh grants, roster seeding and Alert Center.
+16. **Entra ID, Intune and Defender for Endpoint** for tenant-specific secrets and certificates.
+17. **Azure and Azure DevOps** for subscription and repository scope with host identity restrictions.
+18. **Google Cloud** for project and organization scope with explicit delegation.
+19. **AWS** for credential sourcing, role assumption and regional collection.
+20. **Task sync** for separately authorized write credentials and inbound callbacks.
+21. **Trust Center** for hostname ownership, routing and public links.
