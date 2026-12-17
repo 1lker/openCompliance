@@ -262,6 +262,46 @@ async fn overview_matches_full_authorized_checks_and_recent_order_for_each_role(
         StatusCode::UNAUTHORIZED
     );
 
+    // Two tied runs share a subject. Retention removes the winning record
+    // without advancing its webhook head. Both reads must recover the other run.
+    sqlx::query(
+        "WITH runs AS (
+             INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
+             SELECT $1, id, id, 'Fixture', 'fixture/api', '2026-02-01', status::check_status, 'Fixture'
+             FROM (VALUES ('run-a', 'failed'), ('run-b', 'passed')) AS data(id, status)
+             RETURNING workspace_id, id
+         )
+         INSERT INTO connector_check_records (workspace_id, check_id, provider, rule_id,
+             rule_version, target_id, target_name, coverage, coverage_reasons, record)
+         SELECT workspace_id, id, 'github', 'fixture', '1', 'target', 'Target', 'complete', '{}', '{}'
+         FROM runs",
+    )
+    .bind(&workspace)
+    .execute(&pool)
+    .await
+    .unwrap();
+    for (winner, passed) in [("run-b", 3), ("run-a", 2)] {
+        if winner == "run-a" {
+            sqlx::query("DELETE FROM connector_check_records WHERE workspace_id = $1 AND check_id = 'run-b'")
+                .bind(&workspace).execute(&pool).await.unwrap();
+            sqlx::query(
+                "UPDATE checks SET tombstoned_at = now() WHERE workspace_id = $1 AND id = 'run-b'",
+            )
+            .bind(&workspace)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let current = get(&app, "/api/check-summaries?current=true", Some(&operator))
+            .await
+            .1;
+        let totals = get(&app, "/api/overview", Some(&operator)).await.1;
+        assert_eq!(current["checks"][0]["id"], winner);
+        assert_eq!(current["checks"].as_array().unwrap().len(), 8);
+        assert_eq!(totals["total"], current["checks"].as_array().unwrap().len());
+        assert_eq!(totals["passed"], passed);
+    }
+
     seed_demo(&pool).await.unwrap();
     let demo = crate::app(
         AppState {
