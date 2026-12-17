@@ -5817,6 +5817,158 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/audit-engagements/{id}/phases": {
+      "get": {
+        "tags": [
+          "audit_engagement::phases"
+        ],
+        "operationId": "listAuditEngagementPhases",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The engagement's phases in plan order, each with its dates and where it stands today",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementPhases"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "put": {
+        "tags": [
+          "audit_engagement::phases"
+        ],
+        "operationId": "saveAuditEngagementPhases",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveEngagementPhases"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Dates saved; the phases as they now stand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementPhases"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A phase is missing, repeated or out of order, or its dates are not a range",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Program management or actor binding required; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The engagement is completed or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}/policies/{policy_id}/revisions/{revision}": {
       "get": {
         "tags": [
@@ -92943,7 +93095,8 @@
           "period_starts",
           "period_ends",
           "access_starts",
-          "access_ends"
+          "access_ends",
+          "phase_ends"
         ]
       },
       "AuditPeriod": {
@@ -116918,6 +117071,82 @@
           "open": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "EngagementPhase": {
+        "type": "object",
+        "required": [
+          "kind",
+          "startsOn",
+          "endsOn",
+          "status"
+        ],
+        "properties": {
+          "endsOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day of the phase, included."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PhaseKind"
+          },
+          "remaining": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "What the phase still waits for, where its work is counted: requests waiting on the\norganization, selected items without a disposition, open follow-ups."
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PhaseStatus"
+          },
+          "total": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Everything the phase counts, the remaining included."
+          }
+        }
+      },
+      "EngagementPhases": {
+        "type": "object",
+        "required": [
+          "access",
+          "engagementId",
+          "today",
+          "open",
+          "phases"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "engagementId": {
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean",
+            "description": "False once the engagement is completed or revoked: its plan is then a record, and no\nphase is in progress or late."
+          },
+          "phases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EngagementPhase"
+            },
+            "description": "In plan order."
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "description": "The server's UTC date the statuses were judged on."
           }
         }
       },
@@ -146045,6 +146274,13 @@
           },
           "kind": {
             "$ref": "#/components/schemas/AuditMilestoneKind"
+          },
+          "phase": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The phase a `phase_ends` milestone names: `planning`, `observation`, `evidence`,\n`fieldwork`, `follow_ups` or `report`."
           }
         }
       },
@@ -152932,6 +153168,50 @@
             "description": "Another active person has the same work email, so the records could be either person's and\nnone is shown."
           }
         }
+      },
+      "PhaseDates": {
+        "type": "object",
+        "required": [
+          "kind",
+          "startsOn",
+          "endsOn"
+        ],
+        "properties": {
+          "endsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PhaseKind"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PhaseKind": {
+        "type": "string",
+        "enum": [
+          "planning",
+          "observation",
+          "evidence",
+          "fieldwork",
+          "follow_ups",
+          "report"
+        ]
+      },
+      "PhaseStatus": {
+        "type": "string",
+        "description": "Where a phase stands on the server's UTC date.",
+        "enum": [
+          "done",
+          "in_progress",
+          "late",
+          "upcoming",
+          "no_requests"
+        ]
       },
       "PinDocumentVersion": {
         "type": "object",
@@ -171745,6 +172025,30 @@
           "version": {
             "type": "integer",
             "format": "int64"
+          },
+          "workspaceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SaveEngagementPhases": {
+        "type": "object",
+        "required": [
+          "workspaceId",
+          "memberId",
+          "phases"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "phases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhaseDates"
+            },
+            "description": "Every phase of the engagement, in plan order."
           },
           "workspaceId": {
             "type": "string"

@@ -409,7 +409,13 @@
     "inProgress": "In Bearbeitung",
     "ready": "{{percent}} % vorbereitet · {{met}} von {{total}} Anforderungen erfüllt",
     "readyDue": "{{percent}} % vorbereitet · {{met}} von {{total}} Anforderungen erfüllt · {{due}} bald fällig",
-    "logoHelp": "Das optionale Logo erscheint in der Seitenleiste und im öffentlichen Trust Center."
+    "logoHelp": "Das optionale Logo erscheint in der Seitenleiste und im öffentlichen Trust Center.",
+    "daysLate_one": "Tag überfällig",
+    "daysLate_other": "Tage überfällig",
+    "phaseEnds": "{{phase}} endet am {{date}}",
+    "phaseStarts": "{{phase}} beginnt am {{date}}",
+    "phaseWasDue": "{{phase}} war am {{date}} fällig",
+    "nextPhase": "Danach: {{phase}} ab {{date}}"
   },
   "notifications": {
     "digest": "Zusammenfassung",
@@ -1598,7 +1604,10 @@
     "accessEndsTitle": "{{title}} · Auditzugriff endet am {{date}}",
     "accessEnds": "Auditzugriff endet am {{date}}",
     "next": "Nächster Auditmeilenstein: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}"
+    "workspace": "{{workspace}} · {{description}}",
+    "phase": "Phase",
+    "phaseEnds": "{{phase}} endet am {{date}}",
+    "phaseEndsTitle": "{{title}} · {{phase}} endet am {{date}}"
   },
   "roles": {
     "administrator": "Administrator",
