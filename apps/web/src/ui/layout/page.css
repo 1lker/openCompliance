@@ -605,6 +605,14 @@ ol.oc-rows {
   border-block-start: 1px solid var(--oc-row-rule, transparent);
 }
 
+/*
+ * The same decision for a `Rows` list of plain items (workflow steps, scope entries, an engagement's open points):
+ * Astryx's `hasDividers` drew a full hairline under each one, the last lines left between rows inside a card.
+ */
+:is(ul, ol).oc-rows > li:not(.oc-list-row-item) {
+  border-block-color: transparent;
+}
+
 .oc-list-row-item[data-rows-kind="log"] {
   padding-block: var(--spacing-2);
   border-block-end: 1px solid var(--oc-row-rule-faint);
