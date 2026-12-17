@@ -1,5 +1,6 @@
 {
   "seals": {
+    "pages": "Signature request pages",
     "blocked": "Allow pop-ups for this site, then open the PDF again.",
     "unavailable": "Signature requests need an evidence store and a server encryption secret. Ask your administrator to check both settings.",
     "panel": "Documents for signature",
@@ -18,13 +19,13 @@
     "add": "Add another signer",
     "explain": "When everyone signs, the requester and signers can download one sealed PDF with a completion certificate.",
     "createFailed": "Could not send the request. Check the published revision and selected members.",
-    "uploadFailed": "Could not accept this PDF. Export a valid, unencrypted PDF without active content, forms, links or annotations and try again.",
+    "uploadFailed": "Could not accept this PDF. Export a flattened, unencrypted PDF without object streams, active content, forms, links or annotations and try again.",
     "hash": "Document SHA-256",
     "sign": "Sign document",
     "open": "Open PDF in new tab",
     "openFirst": "Open and review the PDF before signing.",
     "consent": "I have reviewed this PDF and agree to sign it.",
-    "record": "Your name, account, signing time, session reference, IP address, browser details and document hash will be recorded.",
+    "record": "Your name, account, signing time, session reference and document hash will be recorded.",
     "previewFailed": "Could not verify the PDF. Close and reopen the request before signing.",
     "downloadFailed": "Could not verify or download the file. Contact the operator.",
     "pending": "Awaiting signatures",

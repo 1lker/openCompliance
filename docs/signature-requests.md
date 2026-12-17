@@ -2,9 +2,9 @@
 
 Configure the private evidence store and point `OPEN_COMPLIANCE_ENCRYPTION_SECRET_FILE` at the installation's existing encryption secret file. Back up that secret separately from the database and evidence store. The server generates the workspace's Ed25519 key on first completion and encrypts its private part under a dedicated key derived from the server secret. The workspace and public key are authenticated with the ciphertext.
 
-In Policies, open a published revision and choose **Request signatures**, or choose **Signature requests** and **Upload agreement**. Select up to 20 current members. Use a static PDF of at most 6 MiB and 200 pages. Export a fresh, flattened copy if the document contains interactive features. The server rewrites validated uploads and freezes the resulting PDF. The hash on the completion certificate identifies the exact PDF presented to signers, which can differ from the original upload.
+In Policies, open a published revision and choose **Request signatures**, or choose **Signature requests** and **Upload agreement**. Select up to 20 current members. Use a static PDF of at most 6 MiB and 200 pages. Export a flattened copy without object streams or interactive features. Decoded page instructions are limited to 512 KiB per page and 8 MiB in total. The server rewrites validated uploads and freezes the resulting PDF. The hash on the completion certificate identifies the exact PDF presented to signers, which can differ from the original upload.
 
-Each signer opens the PDF, reviews it, types their name and confirms from their own session. Refusal or cancellation ends the request without a sealed file. Start a new request to collect fresh signatures. Existing policy acknowledgements and publication sign-offs remain separate.
+Each signer opens the PDF, reviews it, types their name and confirms from their own session. The confirmation stores the member, typed name, timestamp, session reference and document digest. It omits IP addresses and browser details. Refusal or cancellation ends the request without a sealed file. Start a new request to collect fresh signatures. Existing policy acknowledgements and publication sign-offs remain separate.
 
 ## Verify a completed PDF offline
 

@@ -58,6 +58,16 @@ export const LIFECYCLES = {
     get superseded() { return plain(recordText("policies.superseded")); },
     get retired() { return plain(recordText("policies.retired")); },
   },
+  signature_request: {
+    get pending() { return progress(recordText("seals.pending")); },
+    get completed() { return done(recordText("seals.completed")); },
+    get refused() { return plain(recordText("seals.refused")); },
+    get cancelled() { return plain(recordText("seals.cancelled")); },
+  },
+  signature_recipient: {
+    get waiting() { return progress(recordText("policies.awaitingSignature")); },
+    get unsigned() { return plain(recordText("seals.unsigned")); },
+  },
   policy_acknowledgement: {
     get pending() { return progress(recordText("ack.pending")); },
     get acknowledged() { return done(recordText("ack.acknowledged")); },

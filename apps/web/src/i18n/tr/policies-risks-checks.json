@@ -1,5 +1,6 @@
 {
   "seals": {
+    "pages": "İmza isteği sayfaları",
     "blocked": "Bu site için açılır pencerelere izin verip PDF’yi yeniden açın.",
     "unavailable": "İmza istekleri için kanıt deposu ve sunucu şifreleme anahtarı gerekir. Yöneticinizden her iki ayarı da kontrol etmesini isteyin.",
     "panel": "İmzalanacak belgeler",
@@ -18,13 +19,13 @@
     "add": "İmzalayacak kişi ekle",
     "explain": "Herkes imzaladığında isteği gönderen kişi ve imzalayanlar, tamamlama belgesini de içeren tek bir mühürlü PDF indirebilir.",
     "createFailed": "İstek gönderilemedi. Yayımlanan sürümü ve seçilen üyeleri kontrol edin.",
-    "uploadFailed": "Bu PDF kabul edilemedi. Etkin içerik, form, bağlantı veya açıklama içermeyen, geçerli ve şifresiz bir PDF olarak dışa aktarıp yeniden deneyin.",
+    "uploadFailed": "Bu PDF kabul edilemedi. Dosyayı nesne akışı, etkin içerik, form, bağlantı veya açıklama içermeyen, düzleştirilmiş ve şifresiz bir PDF olarak dışa aktarıp yeniden deneyin.",
     "hash": "Belgenin SHA-256 özeti",
     "sign": "Belgeyi imzala",
     "open": "PDF’yi yeni sekmede aç",
     "openFirst": "İmzalamadan önce PDF’yi açıp inceleyin.",
     "consent": "Bu PDF’yi inceledim ve imzalamayı kabul ediyorum.",
-    "record": "Adınız, hesabınız, imza zamanı, oturum referansı, IP adresiniz, tarayıcı bilgileriniz ve belgenin özeti kaydedilir.",
+    "record": "Adınız, hesabınız, imza zamanı, oturum referansı ve belgenin özeti kaydedilir.",
     "previewFailed": "PDF doğrulanamadı. İmzalamadan önce isteği kapatıp yeniden açın.",
     "downloadFailed": "Dosya doğrulanamadı veya indirilemedi. Operatörle iletişime geçin.",
     "pending": "İmza bekleniyor",
