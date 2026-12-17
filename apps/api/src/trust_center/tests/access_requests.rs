@@ -530,7 +530,12 @@ async fn expiry_decline_limits_and_other_workspaces() {
         (status, body["error"].as_str()),
         (StatusCode::TOO_MANY_REQUESTS, Some("rate_limited"))
     );
+    questionnaire_intake(&fx, &other).await;
+}
+
+async fn questionnaire_intake(fx: &Fixture, other: &str) {
     use base64::{Engine, engine::general_purpose::STANDARD};
+    let slug = fx.workspace.as_str();
     let upload = format!("/api/public/trust-center/{slug}/questionnaires");
     let form = json!({"requestId":"first","name":"Ana","email":"ana@example.org",
                       "fileName":"Review.csv","file":STANDARD.encode("Question\nEncrypted?\nBackups?")});
@@ -541,13 +546,13 @@ async fn expiry_decline_limits_and_other_workspaces() {
     let manager = sign_in_as(
         &fx.pool,
         &fx.app,
-        &slug,
+        slug,
         "manager",
         Role::Operator,
         &[Preset::ComplianceManager],
     )
     .await;
-    let reviewer = sign_in_as(&fx.pool, &fx.app, &slug, "reviewer", Role::Reviewer, &[]).await;
+    let reviewer = sign_in_as(&fx.pool, &fx.app, slug, "reviewer", Role::Reviewer, &[]).await;
     assert_eq!(
         call_json(
             &fx.app,
@@ -620,6 +625,14 @@ async fn expiry_decline_limits_and_other_workspaces() {
             (StatusCode::ACCEPTED, Value::Null)
         );
     }
+    let mut changed = form.clone();
+    changed["email"] = json!("elsewhere@example.org");
+    assert_eq!(
+        call_json(&fx.app, Method::POST, &upload, None, Some(changed))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
     let (_, list) = call_json(
         &fx.app,
         Method::GET,
@@ -643,16 +656,16 @@ async fn expiry_decline_limits_and_other_workspaces() {
         StatusCode::FORBIDDEN
     );
     assert_eq!(
-        call_json(&fx.app, Method::GET, &path, Some(&other), None)
+        call_json(&fx.app, Method::GET, &path, Some(other), None)
             .await
             .0,
         StatusCode::NOT_FOUND
     );
     let recipients: Vec<String> = sqlx::query_scalar("SELECT recipient_member_id FROM in_app_notifications WHERE workspace_id=$1 AND link_path=$2 ORDER BY recipient_member_id")
-        .bind(&slug).bind(format!("/audits/questionnaires?questionnaire={id}")).fetch_all(&fx.pool).await.unwrap();
+        .bind(slug).bind(format!("/audits/questionnaires?questionnaire={id}")).fetch_all(&fx.pool).await.unwrap();
     assert_eq!(recipients, ["manager", "priya"]);
-    sqlx::query("UPDATE trust_questionnaire_limits SET attempts=30 WHERE workspace_id=$1")
-        .bind(&slug)
+    sqlx::query("UPDATE trust_center_intake_limits SET submissions=30 WHERE workspace_id=$1 AND kind='questionnaire'")
+        .bind(slug)
         .execute(&fx.pool)
         .await
         .unwrap();

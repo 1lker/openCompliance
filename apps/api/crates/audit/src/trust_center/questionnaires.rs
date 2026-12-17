@@ -34,25 +34,30 @@ async fn intake(state: &AppState, slug: &str) -> Result<Transaction<'static, Pos
     Ok(tx)
 }
 
-// Consume a slot even if parsing fails. Release the connection and settings lock before parsing.
-async fn reserve(mut tx: Transaction<'_, Postgres>, slug: &str) -> Result<(), AppError> {
-    let attempts: i32 = sqlx::query_scalar(
-        "INSERT INTO trust_questionnaire_limits AS l (workspace_id) VALUES ($1)
-         ON CONFLICT (workspace_id) DO UPDATE SET
-            started_at = CASE WHEN l.started_at <= statement_timestamp() - interval '1 hour'
-                              THEN statement_timestamp() ELSE l.started_at END,
-            attempts = CASE WHEN l.started_at <= statement_timestamp() - interval '1 hour'
-                            THEN 1 ELSE l.attempts + 1 END
-         RETURNING attempts",
-    )
-    .bind(slug)
-    .fetch_one(&mut *tx)
-    .await
-    .map_err(errors::database_unavailable)?;
-    if attempts > 30 {
-        return Err(AppError::too_many_requests(ErrorCode::RateLimited));
-    }
-    tx.commit().await.map_err(errors::database_unavailable)
+// A few simultaneous compressed workbooks can otherwise monopolize the blocking pool.
+static PARSERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+
+fn mailbox(value: &str) -> Option<String> {
+    // The return draft has exactly one plain mailbox and no user-supplied header syntax.
+    valid_email(value).filter(|address| {
+        address
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b".-_+@".contains(&b))
+            && address.split_once('@').is_some_and(|(local, domain)| {
+                !local.starts_with('.')
+                    && !local.ends_with('.')
+                    && !local.contains("..")
+                    && domain.contains('.')
+                    && domain.split('.').all(|label| {
+                        !label.is_empty()
+                            && !label.starts_with('-')
+                            && !label.ends_with('-')
+                            && label
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                    })
+            })
+    })
 }
 
 #[utoipa::path(
@@ -74,40 +79,25 @@ pub async fn create(
     limits: Option<Extension<DocumentLimits>>,
     payload: Result<Json<SubmitQuestionnaire>, JsonRejection>,
 ) -> Result<StatusCode, AppError> {
-    let tx = intake(&state, &slug).await?;
+    let mut tx = intake(&state, &slug).await?;
     let Json(input) = payload.map_err(super::json_rejection)?;
     let name = single_line_text(&input.name, TITLE_MAX).ok_or_else(invalid)?;
-    // The return draft has exactly one plain mailbox and no user-supplied header syntax.
-    let email = valid_email(&input.email)
-        .filter(|address| {
-            address
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b".-_+@".contains(&b))
-                && address.split_once('@').is_some_and(|(local, domain)| {
-                    !local.starts_with('.')
-                        && !local.ends_with('.')
-                        && !local.contains("..")
-                        && domain.contains('.')
-                        && domain.split('.').all(|label| {
-                            !label.is_empty()
-                                && !label.starts_with('-')
-                                && !label.ends_with('-')
-                                && label
-                                    .bytes()
-                                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                        })
-                })
-        })
-        .ok_or_else(invalid)?;
+    let email = mailbox(&input.email).ok_or_else(invalid)?;
     if !valid_id(&input.request_id) {
         return Err(invalid());
     }
-    reserve(tx, &slug).await?;
+    // Count malformed files too. Release settings locks and the connection before parsing.
+    super::limit_intake(&mut tx, &slug, "questionnaire").await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let permit = PARSERS
+        .try_acquire()
+        .map_err(|_| AppError::too_many_requests(ErrorCode::RateLimited))?;
     let limits = limits
         .map(|v| v.0)
         .unwrap_or_default()
         .for_questionnaire(MAX_BYTES);
     let (title, digest, questions) = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(input.file)
             .map_err(|_| invalid())?;
@@ -126,11 +116,33 @@ pub async fn create(
 
     // Recheck publication and opt-in. Serialize the backlog check and writes per workspace.
     let mut tx = intake(&state, &slug).await?;
-    sqlx::query("SELECT 1 FROM trust_questionnaire_limits WHERE workspace_id = $1 FOR UPDATE")
+    sqlx::query("SELECT 1 FROM trust_center_intake_limits WHERE workspace_id = $1 AND kind = 'questionnaire' FOR UPDATE")
         .bind(&slug)
         .execute(&mut *tx)
         .await
         .map_err(errors::database_unavailable)?;
+    let retry: Option<bool> = sqlx::query_scalar(
+        "SELECT title = $4 AND requester = $5 AND requester_email = $6 AND file_digest = $7
+         FROM security_questionnaires
+         WHERE workspace_id = $1 AND created_by_member_id = $2 AND request_id = $3",
+    )
+    .bind(&slug)
+    .bind(privacy::TRUST_CENTER_ACTOR)
+    .bind(&input.request_id)
+    .bind(&title)
+    .bind(&name)
+    .bind(&email)
+    .bind(&digest)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if let Some(same) = retry {
+        return if same {
+            Ok(StatusCode::ACCEPTED)
+        } else {
+            Err(invalid())
+        };
+    }
     let pending: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM security_questionnaires
          WHERE workspace_id = $1 AND requester_email IS NOT NULL AND completed_at IS NULL",
@@ -142,32 +154,39 @@ pub async fn create(
     if pending >= 200 {
         return Err(AppError::too_many_requests(ErrorCode::RateLimited));
     }
-    let id: Option<i64> = sqlx::query_scalar(
+    let id: i64 = sqlx::query_scalar(
         "INSERT INTO security_questionnaires
             (workspace_id, request_id, title, requester, requester_email, file_digest, created_by_member_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id"
-    ).bind(&slug).bind(&input.request_id).bind(title).bind(name).bind(email).bind(digest)
-        .bind(privacy::TRUST_CENTER_ACTOR).fetch_optional(&mut *tx).await.map_err(errors::database_input)?;
-    if let Some(id) = id {
-        insert_questions(&mut tx, &slug, id, questions).await?;
-        // Keep unverified names, addresses and filenames out of the inbox.
-        sqlx::query(sqlx::AssertSqlSafe(format!(
-            "INSERT INTO in_app_notifications
+         RETURNING id",
+    )
+    .bind(&slug)
+    .bind(&input.request_id)
+    .bind(title)
+    .bind(name)
+    .bind(email)
+    .bind(digest)
+    .bind(privacy::TRUST_CENTER_ACTOR)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_input)?;
+    insert_questions(&mut tx, &slug, id, questions).await?;
+    // Keep unverified names, addresses and filenames out of the inbox.
+    sqlx::query(sqlx::AssertSqlSafe(format!(
+        "INSERT INTO in_app_notifications
                (workspace_id, recipient_member_id, category, event_kind, dedupe_key, title,
                 target_kind, target_id, target_title, link_path)
              SELECT $1, m.member_id, 'assignments', 'assignment', 'trust-questionnaire:' || $2,
                     'Trust Center questionnaire', 'questionnaire', $2, 'Trust Center questionnaire',
                     '/audits/questionnaires?questionnaire=' || $2
              FROM workspace_members m WHERE m.workspace_id = $1 AND {}",
-            route_guard::MANAGE_PROGRAM.member_sql("m")
-        )))
-        .bind(&slug)
-        .bind(id.to_string())
-        .execute(&mut *tx)
-        .await
-        .map_err(errors::database_unavailable)?;
-    }
+        route_guard::MANAGE_PROGRAM.member_sql("m")
+    )))
+    .bind(&slug)
+    .bind(id.to_string())
+    .execute(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(StatusCode::ACCEPTED)
 }
