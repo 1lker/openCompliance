@@ -605,15 +605,19 @@ export default function TrustCenterView({
     ? filteredDocuments[peekIndex + 1]
     : undefined;
 
-  const canManagePrivacyIntake = meets(access, "workspace_administration:workspace");
+  const canManageIntake = meets(access, "workspace_administration:workspace");
 
-  async function changePublication(key: "publicVisible" | "indexingEnabled" | "privacyRequestsEnabled", enabled: boolean) {
+  async function changePublication(key: "publicVisible" | "indexingEnabled" | "privacyRequestsEnabled" | "questionnaireUploadsEnabled", enabled: boolean) {
     const result = await vm.updateSettings({
       subprocessorsEnabled: overview.settings.subprocessorsEnabled,
       [key]: enabled,
     });
     if (isTrustCenterFailure(result)) {
       if (result.message) toast.failed(result.message);
+      return;
+    }
+    if (key === "questionnaireUploadsEnabled") {
+      toast.done(enabled ? t("uploadsEnabled") : t("uploadsDisabled"));
       return;
     }
     if (key === "privacyRequestsEnabled") {
@@ -1045,10 +1049,17 @@ export default function TrustCenterView({
             />
             <ToggleCard
               title={t("privacyRequests")}
-              description={canManagePrivacyIntake ? t("privacyDescription") : t("privacyAdminOnly")}
+              description={canManageIntake ? t("privacyDescription") : t("privacyAdminOnly")}
               checked={overview.settings.privacyRequestsEnabled}
-              disabled={!canManagePrivacyIntake || vm.isUpdatingSettings}
+              disabled={!canManageIntake || vm.isUpdatingSettings}
               onChange={(next) => void changePublication("privacyRequestsEnabled", next)}
+            />
+            <ToggleCard
+              title={t("uploads")}
+              description={canManageIntake ? t("uploadsHint") : t("uploadsAdmin")}
+              checked={overview.settings.questionnaireUploadsEnabled}
+              disabled={!canManageIntake || vm.isUpdatingSettings}
+              onChange={(next) => void changePublication("questionnaireUploadsEnabled", next)}
             />
           </Region>
 

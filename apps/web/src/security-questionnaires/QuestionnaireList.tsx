@@ -18,6 +18,7 @@ import { LifecycleText } from "../ui/status/LifecycleText";
 import type { NavigateSearchOptions } from "../workspace-session/useWorkspaceNavigation";
 import AnswerLibrary from "./AnswerLibrary";
 import LibraryAnswerDrawer from "./LibraryAnswerDrawer";
+import { TRUST_CENTER_ACTOR } from "../trust-center/privacyActor";
 import { questionnaireKeys, refreshAnswers, rememberQuestionnaire } from "./queries";
 import { questionnairesHref, questionnairesSearch, type QuestionnaireRoute, type QuestionnaireTab } from "./route";
 import { listQuestionnaires, type SecurityQuestionnaire } from "./transport";
@@ -142,6 +143,8 @@ function QuestionnaireRows({ access, status, page, toPage, onOpen, onAccessChang
   );
   const items = records.page?.items ?? [];
 
+  const sender = (item: SecurityQuestionnaire) => item.createdBy.id === TRUST_CENTER_ACTOR && !item.requesterEmail
+    ? t("questionnaires.removed") : item.requester;
   const columns: TableColumn<SecurityQuestionnaire>[] = [{
     key: "questionnaire",
     header: t("questionnaires.questionnaire"),
@@ -161,8 +164,8 @@ function QuestionnaireRows({ access, status, page, toPage, onOpen, onAccessChang
           </Link>
         )}
         status={<LifecycleText kind="questionnaire" state={questionnaireState(questionnaire)} />}
-        meta={<InlineFacts items={[<bdi key="requester">{questionnaire.requester}</bdi>, questionnaireProgress(questionnaire)]} />}
-        metaTitle={questionnaire.requester}
+        meta={<InlineFacts items={[<bdi key="requester">{sender(questionnaire)}</bdi>, questionnaireProgress(questionnaire)]} />}
+        metaTitle={sender(questionnaire)}
         date={questionnaire.status === "completed" && questionnaire.completedAt
           ? <Trans ns="privacy" i18nKey="questionnaires.completedAt" components={{ date: <DateText value={questionnaire.completedAt} /> }} />
           : questionnaire.dueOn

@@ -1,4 +1,6 @@
 {
+  "formErrors_one": "1 field needs attention",
+  "formErrors_other": "{{count}} fields need attention",
   "nav": {
     "operator": "Operator",
     "reviewer": "Reviewer",
@@ -619,6 +621,7 @@
     "dueHelp": "Work due within this many days is listed in digests. Empty lists overdue work only."
   },
   "inbox": {
+    "trustQuestionnaire": "New security questionnaire from the Trust Center",
     "new": "New",
     "earlierToday": "Earlier today",
     "older": "Older",

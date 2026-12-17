@@ -10652,6 +10652,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/trust-center/{slug}/questionnaires": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["submitTrustCenterQuestionnaire"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/trust-center/{slug}/subscriptions": {
         parameters: {
             query?: never;
@@ -11207,6 +11223,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["suggestSecurityAnswers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/security-questionnaires/{id}/visitor-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["manageVisitorQuestionnaire"];
         delete?: never;
         options?: never;
         head?: never;
@@ -33826,6 +33858,7 @@ export interface components {
             privacyRequestsEnabled: boolean;
             /** @description The organisation's privacy notice. */
             privacyUrl: string | null;
+            questionnaireUploadsEnabled: boolean;
             slug: string;
             subprocessors: components["schemas"]["PublicSubprocessor"][];
             subprocessorsEnabled: boolean;
@@ -37659,6 +37692,7 @@ export interface components {
             questionCount: number;
             /** @description The customer or prospect who sent it. */
             requester: string;
+            requesterEmail: string | null;
             status: components["schemas"]["SecurityQuestionnaireStatus"];
             /**
              * Format: int64
@@ -39238,6 +39272,14 @@ export interface components {
             requestId: string;
             workspaceId: string;
         };
+        SubmitQuestionnaire: {
+            email: string;
+            /** @description Base64 of a CSV or XLSX file, up to 1 MiB before encoding. */
+            file: string;
+            fileName: string;
+            name: string;
+            requestId: string;
+        };
         /**
          * @description What a submission proposes as evidence. It becomes control evidence only when a reviewer
          *     accepts it.
@@ -40719,6 +40761,7 @@ export interface components {
              */
             publicUrl: string;
             publicVisible: boolean;
+            questionnaireUploadsEnabled: boolean;
             slug: string;
             subprocessorsEnabled: boolean;
             summary: string | null;
@@ -41178,6 +41221,7 @@ export interface components {
             /** @description An `https://` privacy notice; null or blank removes it, omitted preserves it. */
             privacyUrl?: string | null;
             publicVisible?: boolean | null;
+            questionnaireUploadsEnabled?: boolean | null;
             subprocessorsEnabled: boolean;
             /** @description Public Trust Center summary, up to 2,000 characters; null or blank clears it, omitted preserves it. */
             summary?: string | null;
@@ -41842,6 +41886,17 @@ export interface components {
             threatsTotal: number;
             /** Format: int32 */
             version: number;
+        };
+        /** @enum {string} */
+        VisitorAction: "decline" | "erase_contact";
+        VisitorQuestionnaireAction: {
+            action: components["schemas"]["VisitorAction"];
+            memberId: string;
+            workspaceId: string;
+        };
+        VisitorQuestionnaireResult: {
+            access: components["schemas"]["Member"];
+            questionnaire?: components["schemas"]["SecurityQuestionnaire"] | null;
         };
         VisitorReport: {
             /** @enum {string} */
@@ -98710,6 +98765,67 @@ export interface operations {
             };
         };
     };
+    submitTrustCenterQuestionnaire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Trust Center workspace slug */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitQuestionnaire"];
+            };
+        };
+        responses: {
+            /** @description Questionnaire received */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid contact or questionnaire */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Questionnaire uploads unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description File too large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Too many submissions */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
     subscribeToTrustCenter: {
         parameters: {
             query?: never;
@@ -101586,6 +101702,78 @@ export interface operations {
             };
             /** @description Suggestions could not be stored */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    manageVisitorQuestionnaire: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Visitor questionnaire ID */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitorQuestionnaireAction"];
+            };
+        };
+        responses: {
+            /** @description Declined, or completed record with contact removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitorQuestionnaireResult"];
+                };
+            };
+            /** @description Invalid action */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Program management and matching session required; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Visitor submission not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Questionnaire state changed */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
