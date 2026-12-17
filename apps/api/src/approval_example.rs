@@ -24,6 +24,7 @@ mod evidence_readiness;
 mod privacy;
 mod program;
 mod program_content;
+mod prowler;
 mod public_signals;
 mod samples;
 pub(crate) mod switch;

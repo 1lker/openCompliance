@@ -23,14 +23,14 @@ import { StatusMark } from "../ui/status/StatusMark";
 import { DisconnectedBy } from "./CollectionNotice";
 import { connectionEffort } from "./connectionEffort";
 import { connectionState, connectorRowHealth, lastRunIncomplete } from "./connectionState";
-import { providerDisplay } from "./providerDisplay";
+import { fileImportDisplay, providerDisplay } from "./providerDisplay";
 import { rowActionsLabel } from "./rowFocus";
 import { connectsFromRow, type RowConnectProvider } from "./sections";
 import {
   reconnectsOnOwnScreen,
   type Connector, type ConnectorHealth, type ConnectorProvider, type InventoryProvider,
 } from "./transport";
-import type { ConnectorRow, OwnRead, SummaryTone } from "./useConnectorRows";
+import type { ConnectorListRow, ConnectorRow, FileImportRow, OwnRead, SummaryTone } from "./useConnectorRows";
 
 export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "reconnect";
 
@@ -38,7 +38,7 @@ export type ConnectorAction = "validate" | "scope" | "rotate" | "disconnect" | "
 export type ConnectorSection = {
   id: string;
   label: string;
-  rows: ConnectorRow[];
+  rows: ConnectorListRow[];
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
 };
@@ -146,7 +146,8 @@ const selectionText: Record<InventoryProvider, (connector: Connector) => string>
 };
 
 /** The first fact under a connector's name: what it reads. */
-function supportingText(row: ConnectorRow): string {
+function supportingText(row: ConnectorListRow): string {
+  if (row.kind === "file_import") return fileImportDisplay[row.provider].resources;
   if (row.kind === "inventory") return selectionText[row.provider](row.connector);
   // A screen's own summary is a sentence; in the meta line it is one fact, without its full stop.
   if (row.kind === "own" && row.read.status === "ready" && row.read.connection.summary) {
@@ -170,10 +171,24 @@ function AttentionFact({ form, children }: { form: SummaryTone; children: string
 }
 
 /**
+ * A file-import source has no connection whose health could be shown: its status says how its evidence arrives, quietly,
+ * and only a read that failed says so instead.
+ */
+function FileImportStatus({ row }: { row: FileImportRow }) {
+  if (row.read.status === "loading") return <Pending />;
+  return (
+    <Text type="supporting" color="secondary">
+      {connectorText(row.read.status === "failed" ? "connectors.notAvailable" : "connectors.fileImport")}
+    </Text>
+  );
+}
+
+/**
  * The row's one status, at the end of its title line: connection health as a mark, or, for a connector this server has
  * not connected, a quiet "Not connected" (a badge only for a state that needs action).
  */
-function RowStatus({ row }: { row: ConnectorRow }) {
+function RowStatus({ row }: { row: ConnectorListRow }) {
+  if (row.kind === "file_import") return <FileImportStatus row={row} />;
   if (row.kind === "not_enabled") return <Text type="supporting" color="secondary">{connectorText("connectors.notConnected")}</Text>;
   const health = connectorRowHealth(row);
   if (health === "loading") return <Pending />;
@@ -187,7 +202,7 @@ function RowStatus({ row }: { row: ConnectorRow }) {
  * fact the badge does not carry: the connection is healthy and its last run still did not read everything. `note` is a
  * second fact the row keeps beside it.
  */
-function statusDetail(row: ConnectorRow): { fact: ReactNode; title: string; attention?: boolean; note?: string } | undefined {
+function statusDetail(row: ConnectorListRow): { fact: ReactNode; title: string; attention?: boolean; note?: string } | undefined {
   if (row.kind !== "inventory") return undefined;
   const { connector } = row;
   const plain = (title: string | undefined) => (title ? { fact: title, title } : undefined);
@@ -208,7 +223,14 @@ function statusDetail(row: ConnectorRow): { fact: ReactNode; title: string; atte
 }
 
 /** When the connector last ran completely, or last ran where its own screen does not say whether it was complete. */
-function lastRunFact(row: ConnectorRow): ReactNode {
+function lastRunFact(row: ConnectorListRow): ReactNode {
+  if (row.kind === "file_import") {
+    if (row.read.status !== "ready") return undefined;
+    // Listed with the connected ones before a first import too, so the row says that nothing was imported yet.
+    return row.read.lastImportAt !== null
+      ? <>{connectorText("connectors.lastScanLabel")} <DateText value={row.read.lastImportAt} /></>
+      : connectorText("connectors.noScansImported");
+  }
   if (row.kind === "inventory") {
     return row.connector.lastCompleteRunAt
       ? <>{connectorText("connectors.lastCompleteRun")} <DateText value={row.connector.lastCompleteRunAt} /></>
@@ -256,7 +278,15 @@ function TestsFact({
 }
 
 /** The connector's logo and name; the name opens its own page when it has one, where it is set up, scoped and run. */
-function ConnectorTitle({ row }: { row: ConnectorRow }) {
+function ConnectorTitle({ row }: { row: ConnectorListRow }) {
+  if (row.kind === "file_import") {
+    const source = fileImportDisplay[row.provider];
+    return (
+      <Mark kind="scanner" id={row.provider}>
+        <Link href={source.href} color="inherit">{source.label}</Link>
+      </Mark>
+    );
+  }
   const display = providerDisplay[row.provider];
   return (
     <Mark kind="connector" id={row.provider}>
@@ -401,7 +431,7 @@ export default function ConnectorTable({
   emptyState,
 }: {
   /** Every row the list shows, in order. */
-  rows: ConnectorRow[];
+  rows: ConnectorListRow[];
   /** The same rows grouped by connection state; when given, each group is a section that folds, in place of one list. */
   sections?: readonly ConnectorSection[];
   coveragePending: boolean;
@@ -419,7 +449,9 @@ export default function ConnectorTable({
 }) {
   const { t } = useTranslation("evidence-connectors");
   // Rows without actions keep the "⋯" width when other rows have one, so every status ends on one x.
-  const rowItems = (row: ConnectorRow): MoreMenuProps["items"] => {
+  const rowItems = (row: ConnectorListRow): MoreMenuProps["items"] => {
+    // A file-import source is neither connected nor turned off: its page holds its one action, the import.
+    if (row.kind === "file_import") return [];
     const own = row.kind === "inventory" ? actionsFor(row.connector, (action) => onAction(row.connector, action)) : [];
     // A row-connect connector is connected from its row; every other one is connected and turned off on its page.
     if (onConnect && row.kind === "not_enabled" && connectsFromRow(row.provider)) {
@@ -435,26 +467,31 @@ export default function ConnectorTable({
     ];
   };
   const anyMenu = rows.some((row) => rowItems(row).length > 0);
-  const column: TableColumn<ConnectorRow> = {
+  const column: TableColumn<ConnectorListRow> = {
     key: "connector",
     header: t("connectors.connector"),
     width: proportional(1, { minWidth: 0 }),
     renderCell: (row) => {
-      const coverage = coverageByProvider?.get(row.provider);
+      const fileImport = row.kind === "file_import";
+      const coverage = fileImport ? undefined : coverageByProvider?.get(row.provider);
       const items = rowItems(row);
       const detail = statusDetail(row);
       const lastRun = row.kind === "inventory" ? row.connector.lastCompleteRunAt
         : row.kind === "own" && row.read.status === "ready" ? row.read.connection.lastRunAt : null;
+      const lastImport = fileImport && row.read.status === "ready" ? row.read.lastImportAt : null;
       const detailTitle = detail ? [detail.title, detail.note].filter(Boolean).join(" · ")
-        : lastRun ? t("connectors.lastRunDate", { date: formatDate(lastRun) }) : undefined;
-      const effort = connectionEffort[row.provider];
+        : lastRun ? t("connectors.lastRunDate", { date: formatDate(lastRun) })
+          : lastImport ? `${connectorText("connectors.lastScanLabel")} ${formatDate(lastImport)}`
+            : fileImport && row.read.status === "ready" ? connectorText("connectors.noScansImported") : undefined;
+      const effort = fileImport ? connectorText("connectors.noCredentialsRequired") : connectionEffort[row.provider];
       const summary = supportingText(row);
       const summaryTone = row.kind === "own" && row.read.status === "ready" ? row.read.connection.summaryTone : undefined;
       const requirements = coverage && hasFrameworks
         ? resourceCount("countRequirement", coverage.frameworks.reduce((sum, pack) => sum + pack.count, 0))
         : undefined;
-      const unavailable = coverageFailed && !coverage ? t("connectors.tests", { status: connectorText("connectors.notAvailable") }) : undefined;
-      const tests = coverage ? (
+      // A file-import source has no tests in the catalogue, so it has no test count to wait for.
+      const unavailable = !fileImport && coverageFailed && !coverage ? t("connectors.tests", { status: connectorText("connectors.notAvailable") }) : undefined;
+      const tests = fileImport ? undefined : coverage ? (
         <TestsFact
           provider={row.provider}
           summary={coverage}
@@ -489,7 +526,7 @@ export default function ConnectorTable({
               ]}
             />
           )}
-          menu={items.length > 0 ? (
+          menu={items.length > 0 && row.kind !== "file_import" ? (
             <MoreMenu label={rowActionsLabel(row.provider)} alignment="end" items={items} />
           ) : undefined}
           keepsMenuSlot={anyMenu}
