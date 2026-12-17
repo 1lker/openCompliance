@@ -158,7 +158,7 @@
     "reviewSaved": "Activité de traitement marquée comme examinée.",
     "reviewFailed": "Impossible d’enregistrer l’examen. Réessayez.",
     "markActivityReviewed": "Marquer l’activité comme examinée",
-    "markReviewed": "Marquer comme examiné",
+    "markReviewed": "Marquer comme examinée",
     "reviewedOn": "Date d’examen (UTC)",
     "reviewedOnHint": "Date à laquelle l’activité de traitement a été examinée (au plus tard aujourd’hui).",
     "reviewNote": "Note d’examen",
@@ -207,11 +207,11 @@
     "necessityHint": "Expliquez en quoi ce traitement est nécessaire et proportionné, notamment au regard de la minimisation des données.",
     "mitigation": "Mesures de traitement des risques",
     "mitigationHint": "Garanties et mesures de sécurité qui protègent les données à caractère personnel.",
-    "dpoAdvice": "Avis du DPO",
+    "dpoAdvice": "Avis du DPD",
     "dpoAdviceHint": "Avis du délégué à la protection des données, s’il a été désigné (GDPR art. 35(2)).",
     "decision": "Décision",
     "approveAlone": "Approuver sans approbateur indépendant",
-    "approveAloneHint": "Aucune approbation indépendante n’est consignée pour cette DPIA.",
+    "approveAloneHint": "La fiche DPIA indiquera qu’aucun approbateur indépendant n’est intervenu.",
     "approver": "Approbateur",
     "approverHint": "Un autre opérateur actif valide cette décision de DPIA.",
     "outcomeHint": {
@@ -263,8 +263,8 @@
     "missingRetention": "Durée de conservation manquante",
     "lifecycleStatus": "Étape du cycle de vie",
     "status": {
-      "active": "Actif",
-      "retired": "Retiré"
+      "active": "Active",
+      "retired": "Retirée"
     },
     "allStatuses": "Tous les statuts",
     "filter": "Filtrer les activités de traitement",
@@ -327,7 +327,7 @@
     "asOf": "Au",
     "currentRegister": "Registre actuel",
     "size": "Taille",
-    "digest": "Récapitulatif",
+    "digest": "Empreinte",
     "exportDigest": "empreinte de l’export",
     "selectedInEngagement": "Sélectionné dans la mission",
     "roleHint": {
@@ -396,7 +396,7 @@
     "systemsHint": "Systèmes, entités et environnements du périmètre du programme où ce traitement a lieu.",
     "chooseSystems": "Choisir des systèmes",
     "noScopeEntries": "Aucun élément dans le périmètre du programme",
-    "searchScope": "Périmètre du programme",
+    "searchScope": "Rechercher dans le périmètre du programme",
     "linkedRisks": "Risques associés",
     "risksHint": "Risques du registre identifiés pour cette activité de traitement.",
     "chooseRisks": "Choisir des risques",
@@ -407,7 +407,7 @@
     "operatorsFailed": "Impossible de charger les opérateurs.",
     "retryOperators": "Réessayer de charger les opérateurs",
     "loadingOperators": "Chargement des opérateurs",
-    "processingActivity": "Activités de traitement",
+    "processingActivity": "Activité de traitement",
     "openRecord": "Ouvrir la fiche complète",
     "loadingActivity": "Chargement de l’activité de traitement",
     "refreshActivityFailed": "Impossible d’actualiser l’activité de traitement.",
@@ -440,11 +440,11 @@
     "assessment": "Analyse d’impact relative à la protection des données",
     "assessmentStatus": {
       "required": "DPIA requise",
-      "unscreened": "Non évalué",
+      "unscreened": "Non évaluée",
       "not_required": "DPIA non requise",
       "completed": "DPIA terminée"
     },
-    "assessmentHint": "Consignez l’analyse d’impact, les risques liés, les mesures d’atténuation, l’avis du DPO et la décision d’approbation.",
+    "assessmentHint": "Consignez l’analyse d’impact, les risques liés, les mesures d’atténuation, l’avis du DPD et la décision d’approbation.",
     "loadingEvents": "Chargement de l’activité",
     "eventsFailed": "Certains événements d’activité n’ont pas pu être chargés.",
     "loadingOlderEvents": "Chargement d’une activité plus ancienne",
@@ -488,7 +488,7 @@
       "not_scheduled": "Non planifié"
     },
     "neverReviewedDue": "jamais examinée · échéance le <date/>",
-    "neverReviewed": "Jamais examiné",
+    "neverReviewed": "Jamais examinée",
     "noReviewDate": "Aucune date d’examen",
     "neverOverdue": "Jamais examinée, en retard depuis le <date/>",
     "reviewOverdue": "Examen en retard depuis le <date/>",
@@ -523,15 +523,15 @@
       "legitimate_interests": "GDPR art. 6(1)(f)"
     },
     "decisions": {
-      "approved": "Approuvé",
-      "approved_with_measures": "Approuvé avec mesures",
+      "approved": "Approuvée",
+      "approved_with_measures": "Approuvée sous conditions de mise en œuvre des mesures",
       "consult_authority": "Consulter l’autorité de contrôle",
       "rejected": "Rejetée"
     },
     "criteriaLabels": {
       "systematicEvaluationOrProfiling": "Évaluation, notation ou profilage",
       "automatedDecisionMaking": "Prise de décision automatisée ayant un effet juridique ou similaire",
-      "systematicMonitoring": "Surveillance systématique d’une ou de plusieurs zones accessibles au public",
+      "systematicMonitoring": "Surveillance systématique d’une zone accessible au public ou de personnes",
       "sensitiveOrSpecialCategoryData": "Données sensibles ou très personnelles",
       "largeScaleProcessing": "Données traitées à grande échelle",
       "matchingOrCombiningDatasets": "Croisement ou combinaison de jeux de données",
@@ -545,15 +545,15 @@
       "reviewed": "Examen marqué comme effectué",
       "owner_changed": "Responsable modifié",
       "review_interval_changed": "Intervalle d’examen modifié",
-      "reactivated": "Réactivé"
+      "reactivated": "Réactivée"
     },
     "updated": "Mis à jour",
     "errors": {
       "invalid_request": "Vérifiez les valeurs saisies et essayez à nouveau.",
-      "transfer_safeguard_requires_transfers": "Enregistrer les transferts en dehors de l’UE/EEE avant d’ajouter une garantie de transfert.",
+      "transfer_safeguard_requires_transfers": "Enregistrez les transferts hors UE/EEE avant d’ajouter une garantie de transfert.",
       "reviewed_on_in_future": "La date d’examen ne peut être postérieure à aujourd’hui (UTC).",
       "revision_changed": "La fiche a changé depuis son ouverture. Rechargez-la et réessayez.",
-      "request_id_reused": "Cette demande a déjà été soumise avec des valeurs différentes. Essayez encore.",
+      "request_id_reused": "Cette demande a déjà été soumise avec des valeurs différentes. Réessayez.",
       "dpia_not_required": "Pour enregistrer une DPIA, terminez l’évaluation préalable à la DPIA et choisissez « DPIA requise ».",
       "dpia_override_requires_reason_and_approver": "Pour les traitements de données sensibles à grande échelle, indiquez le motif et l’approbateur pour confirmer qu’aucune DPIA n’est nécessaire.",
       "independent_approver_required": "Choisissez un autre opérateur actif ; vous ne pouvez pas approuver votre propre soumission.",
@@ -618,7 +618,7 @@
       "necessity": "Évaluez la nécessité et la proportionnalité en {{contentMax}} caractères maximum.",
       "risks": "Choisissez jusqu’à {{selectionMax}} risques liés.",
       "measures": "Décrivez les mesures d’atténuation des risques en {{contentMax}} caractères maximum.",
-      "advice": "Limitez l’avis du DPO à {{contentMax}} caractères.",
+      "advice": "Limitez l’avis du DPD à {{contentMax}} caractères.",
       "risk": "Décrivez le risque résiduel en {{contentMax}} caractères maximum."
     },
     "scope": {
@@ -633,11 +633,11 @@
     },
     "level": {
       "low": "Faible",
-      "medium": "Moyenne",
-      "high": "Élevée"
+      "medium": "Moyen",
+      "high": "Élevé"
     },
-    "likelihood": "Vraisemblance : {{level}}",
-    "impact": "Impact : {{level}}",
+    "likelihood": "Niveau de vraisemblance : {{level}}",
+    "impact": "Niveau d’impact : {{level}}",
     "links": {
       "vendors": {
         "denied": "Impossible de consulter les fournisseurs.",
@@ -784,7 +784,7 @@
     "additionalMonths": "Mois supplémentaires",
     "notifiedOnUtc": "Demandeur notifié le (UTC)",
     "extensionReason": "Motif de prolongation",
-    "extensionHint": "Expliquez en quoi la complexité ou le nombre de demandes justifie la prolongation au titre de l’article 12(3) du GDPR.",
+    "extensionHint": "Expliquez en quoi la complexité ou le nombre de demandes justifie la prolongation (GDPR, art. 12(3)).",
     "responseDateRequired": "Inscrivez la date UTC à laquelle la réponse a été envoyée.",
     "invalidResponseDate": "Saisissez une date de réponse valide.",
     "outcomeRequired": "Choisissez le résultat de cette demande.",
@@ -799,7 +799,7 @@
     "unverifiedResponse": "Vous pouvez tout de même enregistrer cette réponse. La demande clôturée indiquera que l’identité n’a pas été vérifiée.",
     "responseDateUtc": "Date de réponse (UTC)",
     "refusalReason": "Motif du refus",
-    "refusalHint": "Indiquez les motifs communiqués au demandeur, y compris les droits de réclamation et de recours juridictionnel prévus à l’article 12(4) du GDPR.",
+    "refusalHint": "Indiquez les motifs communiqués au demandeur, y compris les droits de réclamation et de recours juridictionnel (GDPR, art. 12(4)).",
     "refusalBasis": "Base juridique du refus",
     "refusalBasisHint": "Par exemple, demande manifestement infondée (GDPR art. 12(5)) ou obligation légale de conservation (art. 17(3)).",
     "evidenceReference": "Référence des preuves",
@@ -854,8 +854,8 @@
     "addToEngagement": "Ajouter à la mission",
     "loadingEngagements": "Chargement des missions d’audit",
     "engagementsLoadFailed": "Impossible de charger les missions d’audit",
-    "engagementHint": "L’équipe de la mission d’audit ne peut consulter que la fiche pseudonymisée, jamais les coordonnées du demandeur.",
-    "notShared": "Non partagé avec une mission d’audit",
+    "engagementHint": "L’équipe d’audit ne peut consulter que la fiche pseudonymisée, jamais les données d’identification du demandeur.",
+    "notShared": "Non partagée avec une mission d’audit",
     "sharedEngagements": "Missions d’audit avec lesquelles cette demande est partagée",
     "engagement": "Mission d’audit",
     "unlimitedAccess": "L’accès de l’équipe d’audit n’a pas de date de fin",
@@ -870,13 +870,13 @@
     "theEngagement": "la mission",
     "engagementRemoved": "Demande retirée de la mission d’audit",
     "engagementRemoveFailed": "Impossible de retirer la demande de la mission. Réessayez.",
-    "open": "Ouvert",
+    "open": "Ouverte",
     "outcomeAndResponse": "Résultat et réponse",
     "notRecordedYet": "Pas encore enregistré",
     "responseDate": "Date de réponse",
     "notRecorded": "Non enregistré",
     "closedBy": "Clôture par",
-    "evidenceRefLabel": "référence de la réponse",
+    "evidenceRefLabel": "référence de la preuve de réponse",
     "noneRecorded": "Aucun enregistrement",
     "legalBasis": "Base juridique",
     "detailsAnonymized": "Données d’identification anonymisées",
@@ -905,14 +905,14 @@
     "systemTasksOpened": "Demande acceptée et ouverture des tâches système",
     "remediationClosed": "Tâche de remédiation système terminée",
     "responseClosed": "Réponse enregistrée et demande clôturée",
-    "engagementSelected": "Sélectionné pour la mission d’audit",
-    "removedFromAudit": "Supprimé de la mission d’audit",
+    "engagementSelected": "Sélectionnée pour la mission d’audit",
+    "removedFromAudit": "Retirée de la mission d’audit",
     "workspace": "Espace de travail",
     "chooseMember": "Choisissez un membre de l’espace de travail ou saisissez l’identifiant de la fiche individuelle.",
     "chooseDocument": "Choisissez une version de document importée à effacer.",
     "chooseReceipt": "Choisissez un reçu de connecteur à effacer.",
     "chooseActivity": "Choisissez une entrée de journal d’activité à effacer.",
-    "basisRequired": "Entrez la base juridique pour conserver ce document.",
+    "basisRequired": "Indiquez la base juridique justifiant la conservation de cette fiche soumise à un gel.",
     "evidenceRemoved": "Preuve supprimée et reçu de suppression enregistré.",
     "basisRecorded": "Base juridique de conservation enregistrée.",
     "erasureCompleted": "Effacement terminé.",
@@ -925,8 +925,8 @@
     "heldRecord": "Enregistrement sous gel : base juridique de conservation requise",
     "evidenceClass": "Catégorie de preuve",
     "retentionBasis": "Base juridique de la conservation",
-    "retentionBasisHint": "Consignez le fondement législatif, réglementaire ou juridique de la conservation de cet élément.",
-    "retentionExample": "GDPR art. 17(3)(b) Obligation légale / mission d’audit en cours",
+    "retentionBasisHint": "Consignez la disposition légale, réglementaire ou la mesure de gel juridique justifiant la conservation de cet élément.",
+    "retentionExample": "GDPR art. 17(3)(b) Obligation légale / gel lié à une mission d’audit en cours",
     "erasureAndBasis": "Effacement des preuves et base juridique",
     "removedReceipts": "Reçus de suppression de preuves",
     "tombstones": "Marqueurs d’effacement",
@@ -937,12 +937,12 @@
     "retentionAndAudit": "Conservation et piste d’audit",
     "retentionRule": "Règle de conservation",
     "dataState": "État des données à caractère personnel",
-    "anonymized": "Anonymisé",
+    "anonymized": "Données anonymisées",
     "noIdentifyingDetails": "Pas de données d’identification stockées",
-    "retainedUntilAnonymized": "Conservé jusqu’à anonymisation",
+    "retainedUntilAnonymized": "Données conservées jusqu’à anonymisation",
     "activeRequest": "Demande active",
     "anonymizedBy": "Anonymisation par",
-    "loggedBy": "Consigné par",
+    "loggedBy": "Consignée par",
     "timeline": "Chronologie de l’audit",
     "olderEventsFailed": "Impossible de charger les anciens événements d’audit",
     "retryEvents": "Essayez de charger cette page d’événements à nouveau.",
@@ -952,10 +952,10 @@
     "intakeStep": "1. Réception et vérification du rôle",
     "intakeHint": "Confirmez la date de réception UTC, les droits demandés, et le rôle de responsable du traitement ou de sous-traitant.",
     "verificationStep": "2. Vérification de l’identité et périmètre",
-    "stepVerificationHint": "Vérifiez l’identité de manière proportionnée au titre de l’article 12(6) du GDPR et précisez le périmètre si nécessaire.",
+    "stepVerificationHint": "Vérifiez l’identité de manière proportionnée (GDPR, art. 12(6)) et précisez le périmètre s’il est trop large.",
     "assessmentStep": "3. Vérification des exemptions et des prolongations",
-    "assessmentHint": "Examinez les exemptions légales et déterminez au cours du premier mois si une prolongation au titre de l’article 12(3) est applicable.",
-    "executionStep": "4. Recherche, exécution et notification au titre de l’article 19",
+    "assessmentHint": "Examinez les dérogations légales. Déterminez au cours du premier mois si une prolongation est justifiée au titre de l’article 12(3).",
+    "executionStep": "4. Recherche, exécution et notification (art. 19 du GDPR)",
     "executionHint": "Terminez les actions dans les systèmes concernés, expurgez les données de tiers et informez les destinataires en aval.",
     "deliveryStep": "5. Envoi sécurisé et clôture",
     "deliveryHint": "Transmettez la réponse de manière sécurisée dans le délai légal et conservez une fiche limitée aux seules données nécessaires.",
@@ -974,14 +974,14 @@
     "updateWorkflow": "Mettre à jour le processus",
     "workflowAndSystems": "Étapes du processus et systèmes concernés",
     "workflowSteps": "Étapes du processus DSR",
-    "done": "Terminé",
+    "done": "Terminée",
     "pending": "En attente",
     "noticeAndSafeguards": "Notification aux destinataires au titre de l’article 19 et garanties",
     "notice": "Notification au titre de l’article 19",
     "notified": "Notification le",
     "thirdPartyRedaction": "Occultation des données de tiers",
-    "confirmed": "Confirmé",
-    "unconfirmed": "Non confirmé",
+    "confirmed": "Confirmée",
+    "unconfirmed": "Non confirmée",
     "systems": "Systèmes concernés",
     "noneLinked": "Aucun système concerné lié pour le moment.",
     "noSystems": "Aucun système concerné enregistré.",
@@ -989,7 +989,7 @@
     "completed": "Terminé",
     "reviewFix": "Examiner le correctif",
     "openTask": "Ouvrir la tâche",
-    "changeAssignee": "Changer de destinataire",
+    "changeAssignee": "Changer de responsable",
     "closeWithNote": "Clôturer la tâche avec une note",
     "due": "Échéance",
     "member": "Membre de l’espace de travail",
@@ -1016,11 +1016,11 @@
     "versionsRemoved": "Toutes les versions de ce document ont déjà été supprimées.",
     "connectorReceipts": "Reçus de connecteurs",
     "receiptsNoun": "reçus de connecteurs",
-    "check": "Vérifiez",
+    "check": "Vérification",
     "result": "Résultat",
     "checked": "Vérifié",
     "searchReceipts": "Rechercher des reçus de connecteurs",
-    "searchReceiptsHint": "Rechercher par nom ou dépôt. Appuyez sur Entrée pour rechercher.",
+    "searchReceiptsHint": "Recherchez par nom de vérification ou par dépôt. Appuyez sur Entrée pour lancer la recherche.",
     "noReceipts": "Pas de reçus de connecteur dans cet espace de travail.",
     "noMatchingReceipts": "Aucun reçu de connecteur ne correspond à cette recherche.",
     "receiptsFailed": "Impossible de charger les reçus des connecteurs.",
@@ -1060,8 +1060,8 @@
     "included": "Demandes incluses",
     "timeliness": "Bilan du respect des délais",
     "exportedAt": "Exporté le",
-    "fingerprint": "Exporter les empreintes",
-    "fingerprintLabel": "empreintes de l’export",
+    "fingerprint": "Empreinte de l’export",
+    "fingerprintLabel": "empreinte de l’export",
     "scopeFailed": "Impossible de charger les éléments du périmètre du programme. Réessayez.",
     "receiptRequired": "Inscrivez la date UTC à laquelle la demande a été reçue.",
     "rightRequired": "Sélectionnez au moins un droit GDPR demandé.",
@@ -1101,7 +1101,7 @@
     "detailsFailed": "Impossible de charger tous les détails",
     "showingSummary": "Affichage du résumé à partir du registre.",
     "received": "Reçue",
-    "shortNotice": "Notification aux destinataires (art. 19)",
+    "shortNotice": "Notification aux destinataires (art. 19 du GDPR)",
     "summary": "Résumé",
     "progress": "Progression",
     "recordId": "ID de fiche",
@@ -1112,7 +1112,7 @@
     "closedLate": "Clôturée en retard",
     "notNeeded": "Inutile",
     "requested": "Date de la demande",
-    "verified": "Vérifié",
+    "verified": "Vérifiée",
     "unableToVerify": "Vérification impossible",
     "fulfilled": "Satisfaite",
     "partiallyFulfilled": "Partiellement satisfaite",
@@ -1123,7 +1123,7 @@
     "impossible": "Impossible ou disproportionné",
     "unavailable": "Indisponible",
     "clockPaused": "Délai suspendu",
-    "notVerified": "Non vérifié",
+    "notVerified": "Non vérifiée",
     "answeredLate": "Réponse tardive",
     "verificationPending": "Vérification en cours",
     "verificationRequested": "Vérification demandée",
@@ -1160,9 +1160,9 @@
     "pauseAfterReceipt": "Saisissez une date de suspension valide en UTC, à compter de la date de réception.",
     "resumeAfterPause": "La date de reprise ne peut pas précéder la date de suspension.",
     "referenceExists": "Une demande portant cette référence pseudonymisée existe déjà.",
-    "exportTooLarge": "Cette période d’exportation dépasse la limite de 8 Mio. Choisissez une période plus courte et essayez à nouveau.",
+    "exportTooLarge": "L’export de cette période dépasse la limite de 8 Mio. Choisissez une période plus courte et réessayez.",
     "notErasure": "L’effacement des preuves ne peut être exécuté que pour les demandes qui incluent le droit à l’effacement.",
-    "notActionable": "Seuls l’effacement, la rectification ou la limitation nécessitent des tâches de remédiation par système.",
+    "notActionable": "Seules les demandes d’effacement, de rectification ou de limitation ouvrent des tâches de remédiation par système.",
     "systemsRequired": "Liez au moins un système concerné avant d’accepter cette demande.",
     "closeTasksRequired": "Clôturez toutes les tâches de remédiation système ouvertes avant d’enregistrer la réponse finale.",
     "linkedTask": "Vous ne pouvez pas retirer un système concerné d’une demande acceptée si une tâche de remédiation y est liée.",
@@ -1233,7 +1233,7 @@
     "resumeBefore": "La date de reprise ne peut pas précéder le début de la suspension ({{date}}).",
     "verifyHint": "{{ref}} · Vérifiez l’identité de manière proportionnée (GDPR art. 12(6)).",
     "pauseOnly": "{{ref}} · Suspendez le délai uniquement dans l’attente de la vérification de l’identité du demandeur.",
-    "extensionRule": "{{ref}} · L’article 12(3) du GDPR autorise une seule prolongation de 2 mois maximum, avec notification au cours du premier mois.",
+    "extensionRule": "{{ref}} · Le GDPR (art. 12(3)) autorise une seule prolongation de 2 mois maximum, avec notification au cours du premier mois.",
     "resumeHint": "Délai suspendu depuis le <date/> pour vérification de l’identité. À la reprise, le délai légal est recalculé en fonction du nombre exact de jours d’attente.",
     "notifyAdjusted": "Informez le demandeur au plus tard à l’échéance initiale ajustée en fonction de la suspension ({{date}}).",
     "notifyInitial": "Informez le demandeur au plus tard dans le délai initial d’un mois ({{date}}).",
@@ -1248,7 +1248,7 @@
     "openTaskCount_other": "{{value}} tâches de remédiation système encore ouvertes",
     "lateWarning": "Cette date dépasse l’échéance légale ({{date}}). Le retard de la réponse restera définitivement signalé sur la demande.",
     "anonymizeQuestion": "Anonymiser {{ref}} ?",
-    "anonymizedRequest": "{{ref}} anonymisé.",
+    "anonymizedRequest": "Demande {{ref}} anonymisée.",
     "currentRetention_one": "Durée actuelle : {{value}} jour. Laissez ce champ vide pour effacer la durée. La piste d’audit des échéances est toujours conservée.",
     "currentRetention_other": "Durée actuelle : {{value}} jours. Laissez ce champ vide pour effacer la durée. La piste d’audit des échéances est toujours conservée.",
     "eligible_zero": "Aucune demande clôturée n’a dépassé la durée de conservation de {{days}} jours.",
@@ -1296,12 +1296,12 @@
     "basisValue": "Base juridique : {{value}}",
     "executionNote": "Note d’exécution {{name}}",
     "stepsDone": "{{completed}} sur {{total}} étapes effectuées",
-    "allTasksClosed_one": "{{value}} tâche système clôturée sur l’ensemble",
-    "allTasksClosed_other": "{{value}} tâches système clôturées sur l’ensemble",
+    "allTasksClosed_one": "L’unique tâche système est clôturée ({{value}})",
+    "allTasksClosed_other": "Les {{value}} tâches système sont clôturées",
     "tasksClosed_one": "{{closed}} sur {{value}} tâche système clôturée",
     "tasksClosed_other": "{{closed}} sur {{value}} tâches système clôturées",
     "moreTaskActions": "Plus d’actions pour la tâche {{name}}",
-    "target": "{{label}}: {{value}}",
+    "target": "{{label}} : {{value}}",
     "version": "Version {{version}} · {{fileName}}",
     "activityReference": "{{action}} · {{reference}}",
     "documentVersion": "{{title}} (version {{version}})",
@@ -1321,8 +1321,8 @@
     "emailLimit": "Limitez l’adresse e-mail de contact à {{value}} caractères.",
     "contactLimit": "Limitez les coordonnées à {{value}} caractères.",
     "systemsLimit": "Sélectionnez au maximum {{value}} systèmes concernés.",
-    "requestUpdated": "{{ref}} mis à jour.",
-    "requestLogged": "{{ref}} consigné.",
+    "requestUpdated": "Demande {{ref}} mise à jour.",
+    "requestLogged": "Demande {{ref}} consignée.",
     "affected_one": "{{value}} système concerné",
     "affected_other": "{{value}} systèmes concernés",
     "peekProgress": "{{steps}} étapes sur 5 · {{systems}}",
@@ -1333,7 +1333,7 @@
     "acceptTasks_one": "Accepter et ouvrir la tâche",
     "acceptTasks_other": "Accepter et ouvrir {{value}} tâches",
     "dueDate": "{{ref}} · Échéance le {{date}}",
-    "systemAssignee": "Attribution à {{name}}",
+    "systemAssignee": "Responsable pour {{name}}",
     "assigneeUpdated": "Responsable mis à jour pour {{name}}.",
     "taskSubtitle": "{{ref}} · {{name}}",
     "systemCompleted": "Tâche de {{name}} clôturée et système marqué comme terminé.",
@@ -1382,13 +1382,13 @@
     "resumeDate": "Reprise le <date/>",
     "dueOn": "Échéance le <date/>",
     "accessEnd": "Accès de l’équipe d’audit jusqu’à <date/>",
-    "retentionScheduler": "Calendrier de conservation",
+    "retentionScheduler": "Planificateur de conservation",
     "awaitingVerification": "En attente de vérification",
-    "taskClosedStatus": "Clôturé",
+    "taskClosedStatus": "Clôturée",
     "eraseDescription": "Supprime la preuve sélectionnée et conserve un reçu de suppression.",
     "sectionSafeguards": "Garanties",
     "verifyDescription": "Vérifiez l’identité de manière proportionnée (GDPR art. 12(6)).",
-    "extensionDescription": "L’article 12(3) du GDPR autorise une seule prolongation de 2 mois maximum, avec notification au cours du premier mois.",
+    "extensionDescription": "Le GDPR (art. 12(3)) autorise une seule prolongation de 2 mois maximum, avec notification au cours du premier mois.",
     "sectionResponse": "Réponse",
     "sectionEvidence": "Preuve",
     "sectionRecipientNotice": "Notification au destinataire",
@@ -1410,7 +1410,7 @@
     "sharedWith_many": "Partage avec {{value}} missions d’audit",
     "events_many": "{{value}} événements",
     "afterClosure_many": "{{value}} jours après la clôture",
-    "allTasksClosed_many": "{{value}} tâches système clôturées sur l’ensemble",
+    "allTasksClosed_many": "Les {{value}} tâches système sont clôturées",
     "tasksClosed_many": "{{closed}} sur {{value}} tâches système clôturées",
     "affected_many": "{{value}} systèmes concernés",
     "acceptedTasks_many": "Demande acceptée et {{value}} tâches de remédiation système ouvertes.",
@@ -1430,13 +1430,13 @@
     "loading": "Chargement de l’évaluation",
     "complete": "Terminer la version",
     "start": "Créer une version",
-    "summary": "Résumé des évaluations",
+    "summary": "Synthèse de l’évaluation",
     "version": "Version",
     "answeredSafeguards": "Garanties avec réponse",
     "ratedThreats": "Menaces évaluées",
     "highRisks": "Risques élevés",
-    "completed": "Terminé",
-    "opened": "Ouvert",
+    "completed": "Terminée",
+    "opened": "Ouverte",
     "sections": "Sections de l’évaluation",
     "tabs": {
       "safeguards": "Garanties",
@@ -1485,7 +1485,7 @@
     "safeguard": "Garantie",
     "note": "Note",
     "answered": "Réponse donnée",
-    "standard": "Standard",
+    "standard": "Norme",
     "chooseAnswer": "Choisissez une réponse.",
     "noteLength": "Limitez la note à {{limit}} caractères.",
     "answerSaved": "Réponse enregistrée",
@@ -1494,13 +1494,13 @@
     "lastAnswered": "Dernière réponse",
     "threat": "Menace",
     "linkedRisk": "Risque lié",
-    "notRated": "Non évalué",
+    "notRated": "Non évaluée",
     "doesNotApply": "Sans objet",
     "likelihood": "Vraisemblance",
     "impact": "Impact",
     "risk": "Risque",
     "riskRegister": "Registre des risques",
-    "rated": "Évalué",
+    "rated": "Évaluée",
     "chooseRating": "Choisissez une vraisemblance et un impact.",
     "ratingSaved": "Niveau enregistré",
     "saveRatingFailed": "Impossible d’enregistrer le niveau. Réessayez.",
@@ -1521,14 +1521,14 @@
     "source": {
       "human-unintentional": "Origine humaine, involontaire",
       "human-intentional": "Origine humaine, intentionnelle",
-      "technical": "Technique",
-      "environmental": "Environnemental"
+      "technical": "Origine technique",
+      "environmental": "Origine environnementale"
     },
     "sourceThreats": "Menaces · {{source}}",
     "status": {
-      "implemented": "Mis en œuvre",
-      "partial": "Partiellement mis en œuvre",
-      "not_implemented": "Non mis en œuvre",
+      "implemented": "Mise en œuvre",
+      "partial": "Partiellement mise en œuvre",
+      "not_implemented": "Non mise en œuvre",
       "not_applicable": "Sans objet"
     },
     "versionNumber": "Version {{version}}",
@@ -1554,10 +1554,10 @@
     "notAnswered": "Sans réponse",
     "gaps": "Lacunes",
     "allRatings": "Tous les niveaux",
-    "open": "Ouvert",
+    "open": "Ouverte",
     "level": {
-      "high": "Élevée",
-      "medium": "Moyenne",
+      "high": "Élevé",
+      "medium": "Moyen",
       "low": "Faible"
     },
     "likelihoodScore": {
@@ -1581,7 +1581,7 @@
       "safeguards": {
         "164_308(a)(1)(i)": {
           "standard": "Processus de gestion de la sécurité",
-          "summary": "Mettre en place des politiques et des procédures pour prévenir, détecter, contenir et corriger les violations de la sécurité."
+          "summary": "Mettez en place des politiques et des procédures pour prévenir, détecter, contenir et corriger les violations de sécurité."
         },
         "164_308(a)(1)(ii)(A)": {
           "standard": "Processus de gestion de la sécurité",
@@ -1591,12 +1591,12 @@
         "164_308(a)(1)(ii)(B)": {
           "standard": "Processus de gestion de la sécurité",
           "specification": "Gestion des risques",
-          "summary": "Appliquer suffisamment de mesures de sécurité pour ramener les risques identifiés à un niveau raisonnable."
+          "summary": "Appliquez suffisamment de mesures de sécurité pour ramener les risques identifiés à un niveau raisonnable."
         },
         "164_308(a)(1)(ii)(C)": {
           "standard": "Processus de gestion de la sécurité",
           "specification": "Politique de sanctions",
-          "summary": "Définir et appliquer les conséquences pour le personnel qui enfreint les politiques de sécurité."
+          "summary": "Définissez et appliquez les sanctions prévues en cas de non-respect des politiques de sécurité par le personnel."
         },
         "164_308(a)(1)(ii)(D)": {
           "standard": "Processus de gestion de la sécurité",
@@ -1643,7 +1643,7 @@
         "164_308(a)(4)(ii)(C)": {
           "standard": "Gestion de l’accès à l’information",
           "specification": "Création et modification des accès",
-          "summary": "Définir comment l’accès d’un utilisateur est configuré, examiné et modifié au fil du temps."
+          "summary": "Définissez les modalités de création, d’examen et de modification des accès d’un utilisateur."
         },
         "164_308(a)(5)(i)": {
           "standard": "Sensibilisation et formation en matière de sécurité",
@@ -1652,7 +1652,7 @@
         "164_308(a)(5)(ii)(A)": {
           "standard": "Sensibilisation et formation en matière de sécurité",
           "specification": "Rappels de sécurité",
-          "summary": "Envoyer des mises à jour et des rappels périodiques au personnel."
+          "summary": "Envoyez régulièrement au personnel des informations et des rappels de sécurité."
         },
         "164_308(a)(5)(ii)(B)": {
           "standard": "Sensibilisation et formation en matière de sécurité",
@@ -1676,7 +1676,7 @@
         "164_308(a)(6)(ii)": {
           "standard": "Procédures relatives aux incidents de sécurité",
           "specification": "Réponse et signalement",
-          "summary": "Identifier les incidents présumés et y réagir, limiter les dommages et documenter les incidents et les résultats."
+          "summary": "Identifiez les incidents présumés et intervenez. Limitez les dommages et documentez les incidents et les résultats."
         },
         "164_308(a)(7)(i)": {
           "standard": "Plan d’urgence",
@@ -1685,7 +1685,7 @@
         "164_308(a)(7)(ii)(A)": {
           "standard": "Plan d’urgence",
           "specification": "Plan de sauvegarde des données",
-          "summary": "Créez et conservez des copies exactes des ePHI."
+          "summary": "Créez et conservez des copies exactes et récupérables des ePHI."
         },
         "164_308(a)(7)(ii)(B)": {
           "standard": "Plan d’urgence",
@@ -1709,7 +1709,7 @@
         },
         "164_308(a)(8)": {
           "standard": "Évaluation",
-          "summary": "Évaluer périodiquement les politiques de sécurité, et à nouveau lorsque l’environnement ou les opérations changent."
+          "summary": "Évaluez périodiquement les politiques de sécurité et réévaluez-les lorsque l’environnement ou les opérations changent."
         },
         "164_308(b)(1)": {
           "standard": "Contrats avec les partenaires commerciaux et autres accords",
@@ -1727,12 +1727,12 @@
         "164_310(a)(2)(i)": {
           "standard": "Contrôles d’accès aux installations",
           "specification": "Opérations d’urgence",
-          "summary": "Permettre l’accès aux installations afin que les données perdues puissent être restaurées dans le cadre du plan d’urgence."
+          "summary": "Autorisez l’accès aux installations pour permettre la restauration des données perdues conformément au plan d’urgence."
         },
         "164_310(a)(2)(ii)": {
           "standard": "Contrôles d’accès aux installations",
           "specification": "Plan de sécurité des installations",
-          "summary": "Protéger les installations et l’équipement contre l’accès non autorisé, la manipulation et le vol."
+          "summary": "Protégez les installations et le matériel contre les accès non autorisés, les altérations et le vol."
         },
         "164_310(a)(2)(iii)": {
           "standard": "Contrôles d’accès aux installations",
@@ -1865,28 +1865,28 @@
         },
         "164_316(b)(1)": {
           "standard": "Documentation",
-          "summary": "Tenir les politiques et les procédures, ainsi qu’un registre des mesures, activités et évaluations requises, sous forme écrite."
+          "summary": "Conservez par écrit les politiques et procédures ainsi qu’un registre des actions, activités et évaluations requises."
         },
         "164_316(b)(2)(i)": {
           "standard": "Documentation",
           "specification": "Délai",
-          "summary": "Conserver la documentation pendant six ans à compter de la création ou de la dernière date d’entrée en vigueur, selon la date la plus tardive."
+          "summary": "Conservez la documentation pendant six ans à compter de sa création ou de sa dernière date d’entrée en vigueur, selon la date la plus tardive."
         },
         "164_316(b)(2)(ii)": {
           "standard": "Documentation",
           "specification": "Disponibilité",
-          "summary": "Mettre la documentation à la disposition des personnes qui effectuent les procédures."
+          "summary": "Mettez la documentation à la disposition des personnes chargées d’appliquer les procédures."
         },
         "164_316(b)(2)(iii)": {
           "standard": "Documentation",
           "specification": "Mises à jour",
-          "summary": "Examiner la documentation périodiquement et la mettre à jour lorsque l’environnement change."
+          "summary": "Examinez régulièrement la documentation et mettez-la à jour lorsque l’environnement change."
         }
       },
       "threats": {
         "lost-or-stolen-laptop": {
           "title": "Ordinateur portable perdu ou volé",
-          "description": "Un ordinateur portable ou un téléphone contenant des ePHI en cache ou des sessions actives est perdu ou volé, ce qui permet à un tiers de consulter ces données."
+          "description": "Un ordinateur portable ou un téléphone de l’entreprise contenant des ePHI en cache ou des sessions actives est perdu ou volé. Un tiers pourrait consulter les données."
         },
         "phishing-credential-theft": {
           "title": "Hameçonnage et vol d’identifiants",
@@ -1898,7 +1898,7 @@
         },
         "unrevoked-access-after-offboarding": {
           "title": "Accès non révoqué après un départ",
-          "description": "Un ancien salarié ou prestataire conserve des comptes professionnels, des clés ou des mots de passe partagés après la fin de sa mission."
+          "description": "Un ancien salarié ou prestataire conserve des comptes actifs, des clés ou des mots de passe partagés après la fin de sa mission."
         },
         "misconfigured-cloud-storage": {
           "title": "Stockage en nuage mal configuré",
@@ -1934,7 +1934,7 @@
         },
         "shared-or-weak-passwords": {
           "title": "Mots de passe partagés ou faibles",
-          "description": "Plusieurs personnes partagent un identifiant ou utilisent des mots de passe faciles à deviner, ce qui compromet la traçabilité et la sécurité des accès."
+          "description": "Un identifiant partagé empêche d’attribuer les actions à une personne. Des mots de passe faibles se devinent facilement."
         },
         "unpatched-software": {
           "title": "Logiciels et dépendances sans correctifs",
@@ -1985,7 +1985,7 @@
           "description": "Un visiteur ou un intrus atteint un bureau, une salle de serveurs ou un poste de travail sans surveillance."
         },
         "remote-work-exposure": {
-          "title": "Espace de travail public ou non sécurisé",
+          "title": "Lieu de travail non sécurisé à domicile ou en public",
           "description": "Le personnel travaille sur des réseaux partagés ou dans des lieux où des tiers peuvent voir les écrans et les appareils."
         },
         "emergency-access-failure": {
@@ -2025,9 +2025,9 @@
     },
     "questionState": {
       "open": "Sans réponse",
-      "suggested": "Suggéré",
+      "suggested": "Suggérée",
       "drafted": "Brouillon",
-      "approved": "Approuvé"
+      "approved": "Approuvée"
     },
     "library": "Bibliothèque de réponses",
     "title": "Questionnaires de sécurité",
@@ -2070,7 +2070,7 @@
     "completed": "Questionnaire terminé. Les réponses ne peuvent plus être modifiées.",
     "completeFailed": "Impossible de terminer le questionnaire. Réessayez.",
     "question": "Question",
-    "complete": "Complète",
+    "complete": "Terminer",
     "approveAll": "Approuvez d’abord toutes les réponses.",
     "suggest": "Suggérer des réponses",
     "export": "Exporter en CSV",
@@ -2083,11 +2083,11 @@
     "savedAndAdded": "Réponse enregistrée et ajoutée à la bibliothèque.",
     "saved": "Réponse enregistrée.",
     "confirm": "Terminer ce questionnaire ?",
-    "confirmHint": "Les réponses seront figées telles qu’elles ont été envoyées. Vous pourrez toujours les exporter.",
+    "confirmHint": "Les réponses sont figées telles qu’elles ont été envoyées et ne peuvent plus être modifiées. Vous pouvez toujours les exporter.",
     "questions": "Questions",
     "toReview": "À examiner",
     "unanswered": "Sans réponse",
-    "approved": "Approuvé",
+    "approved": "Approuvées",
     "questionCount_one": "{{value}} question",
     "questionCount_other": "{{value}} questions",
     "archiveDone": "Réponse archivée. Les questionnaires qui l’ont utilisée conservent leurs réponses.",
@@ -2097,7 +2097,7 @@
     "updatedAt": "Mis à jour le <date/>",
     "actions": "Actions sur la réponse",
     "edit": "Modifier",
-    "archive": "Archive",
+    "archive": "Archiver",
     "searchLibrary": "Rechercher dans la bibliothèque de réponses",
     "searchAnswers": "Rechercher des réponses",
     "searchPlaceholder": "Rechercher des questions et des réponses",
@@ -2158,8 +2158,8 @@
     "senderHint": "Client ou prospect à l’origine de la demande.",
     "dueDate": "Échéance (UTC)",
     "filename": "questionnaire-{{id}}.csv",
-    "approval": "Approuvé",
-    "completedBy": "Terminé",
+    "approval": "Approuvée",
+    "completedBy": "Terminé par",
     "suggestions_many": "{{value}} réponses suggérées. Vérifiez-les avant approbation.",
     "questionCount_many": "{{value}} questions",
     "found_many": "{{value}} questions trouvées."

@@ -78,7 +78,7 @@
     "engagements": "Connectez-vous pour consulter les missions d’audit",
     "findings": "Connectez-vous pour consulter les constats externes",
     "internal-audits": "Connectez-vous pour consulter les audits internes",
-    "access-reviews": "Connectez-vous pour consulter les examens des accès",
+    "access-reviews": "Connectez-vous pour consulter les revues des accès",
     "questionnaires": "Connectez-vous pour consulter les questionnaires de sécurité",
     "controls": "Connectez-vous pour voir les mesures",
     "program-scope": "Connectez-vous pour consulter le périmètre du programme",
@@ -93,7 +93,7 @@
     "policies": "Connectez-vous pour consulter les politiques",
     "assigned-policies": "Connectez-vous pour consulter les politiques qui vous sont attribuées",
     "members": "Connectez-vous pour gérer les membres",
-    "api-tokens": "Connectez-vous pour gérer les jetons d’API",
+    "api-tokens": "Connectez-vous pour gérer les jetons API",
     "ai-assistants": "Connectez-vous pour connecter un assistant IA",
     "my-work": "Connectez-vous pour voir votre travail",
     "inbox": "Connectez-vous pour consulter votre boîte de réception",
@@ -153,10 +153,10 @@
     "trust-center": "Connectez-vous pour gérer le Trust Center",
     "github": "Connectez-vous pour voir la connexion GitHub",
     "processing-activities": "Connectez-vous pour consulter les activités de traitement",
-    "data-subject-requests": "Connectez-vous pour consulter les demandes des personnes concernées",
+    "data-subject-requests": "Connectez-vous pour consulter les demandes d’exercice des droits",
     "vulnerabilities": "Connectez-vous pour consulter les vulnérabilités",
     "settings": "Connectez-vous pour gérer les paramètres",
-    "privacy": "Connectez-vous pour consulter la rubrique Confidentialité",
+    "privacy": "Connectez-vous pour consulter la rubrique Vie privée",
     "audits": "Connectez-vous pour consulter les audits",
     "governance": "Connectez-vous pour gérer les fiches de gouvernance",
     "cookie-banner": "Connectez-vous pour gérer les cookies",
@@ -211,7 +211,7 @@
       "operator": "Gère le programme de conformité, les approbations, les membres et les paramètres de l’espace de travail.",
       "reviewer": "Examine les preuves dans le cadre d’une mission d’audit et en assure le suivi.",
       "tester": "Consigne les constats d’un test externe.",
-      "participant": "Lit une politique qui lui est attribuée et en accuse réception."
+      "participant": "Lit une politique qui lui est attribuée et en confirme la lecture."
     },
     "role": {
       "operator": "Opérateur",
@@ -278,7 +278,7 @@
       "audits": "Audits",
       "notifications": "Notifications",
       "evidence-retention": "Conservation des preuves",
-      "api-tokens": "Jetons d’API",
+      "api-tokens": "Jetons API",
       "ai-assistants": "Assistants IA",
       "company-profile": "Profil de l’entreprise",
       "account": "Compte",
@@ -484,7 +484,7 @@
     "vendorAgreementRenewal": "Renouvellement du contrat fournisseur"
   },
   "automation": {
-    "scopes": "Sélectionnez uniquement les accès nécessaires au script. Jusqu’à {{count}} requêtes par minute.",
+    "scopes": "Sélectionnez uniquement les accès nécessaires au script. Jusqu’à {{count}} requêtes par minute. Le jeton ne s’affiche qu’une fois.",
     "read_records": {
       "label": "Lire les fiches",
       "description": "Lister et ouvrir les fiches accessibles, y compris les preuves des résultats de vérification."
@@ -525,6 +525,8 @@
     "changed": "Langue de l’espace de travail modifiée"
   },
   "saml": {
+    "urlPlaceholder": "https://idp.example.com/metadata",
+    "domainsPlaceholder": "example.com, example.org",
     "title": "Authentification unique SAML",
     "connect": "Connectez votre fournisseur d’identité et imposez le SSO pour certains domaines de messagerie.",
     "testRequired": "Testez la connexion pour activer l’authentification SAML.",

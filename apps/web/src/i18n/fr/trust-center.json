@@ -57,7 +57,7 @@
     "before": "Les visiteurs doivent accepter l’accord avant de télécharger des documents privés.",
     "nda": "Accord de confidentialité",
     "exempt": "Dispenser de l’accord",
-    "exemptHint": "Adresses ou domaines professionnels autorisés à ouvrir les documents sans accepter l’accord, par exemple votre auditeur. Un par ligne.",
+    "exemptHint": "Adresses e-mail ou domaines professionnels dispensés d’accepter l’accord avant d’ouvrir les documents, par exemple l’adresse de votre auditeur. Saisissez une entrée par ligne.",
     "duration": "Validité du lien en jours",
     "default": "Durée par défaut à l’approbation d’une demande.",
     "auto": "Approbation automatique",
@@ -331,7 +331,7 @@
     "empty": "Aucun sous-traitant ultérieur actif",
     "public": "Désignez un fournisseur actif comme sous-traitant ultérieur pour l’afficher sur le Trust Center public.",
     "here": "Désignez un fournisseur actif comme sous-traitant ultérieur pour l’afficher ici.",
-    "open": "Ouvrir les fournisseurs",
+    "open": "Ouvrir le registre des fournisseurs",
     "title": "Sous-traitants ultérieurs"
   },
   "role": {
@@ -374,7 +374,7 @@
   "loadHint": "Impossible de récupérer les paramètres du Trust Center et les documents publiés. Réessayez.",
   "confirm": {
     "decline": "Refuser la demande de {{name}} ?",
-    "declineHint": "Aucun lien ne sera créé. La demande restera dans la liste avec le statut « Refusée ». Le visiteur ne sera pas averti automatiquement.",
+    "declineHint": "Aucun lien ne sera créé. La demande restera dans la liste avec le statut « Accès refusé ». Le visiteur ne sera pas averti automatiquement.",
     "note": "Note pour votre équipe",
     "declineAction": "Refuser la demande",
     "revoke": "Révoquer l’accès de {{name}} ?",
@@ -442,7 +442,7 @@
     "validate": "Impossible de valider les paramètres du Trust Center. Vérifiez votre saisie et réessayez.",
     "settings": "Impossible de modifier les paramètres du Trust Center. Réessayez.",
     "dns": "Impossible de lire les entrées DNS. Aucune modification. Réessayez dans une minute.",
-    "domain": "Aucun domaine personnalisé n’est encore défini.",
+    "domain": "Aucun domaine personnalisé n’est désormais configuré.",
     "verified": "Un autre espace de travail a déjà vérifié ce domaine.",
     "check": "Impossible de vérifier le domaine. Réessayez."
   },
@@ -513,14 +513,14 @@
       "pending": "En attente de décision",
       "approved": "Accès ouvert",
       "expired": "Expiré",
-      "declined": "Refusé",
+      "declined": "Accès refusé",
       "revoked": "Révoqué"
     },
     "vendor": {
       "proposed": "Proposé",
       "approved": "Approuvé",
       "in_use": "Actif",
-      "ended": "Terminé"
+      "ended": "Relation terminée"
     }
   }
 }

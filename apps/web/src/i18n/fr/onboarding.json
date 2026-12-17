@@ -10,7 +10,7 @@
     "title": "Quel est le site web de votre entreprise ?",
     "label": "Site web",
     "placeholder": "yourcompany.com",
-    "help": "Nous consultons une fois votre page d’accueil publique pour suggérer un nom, un logo et des marchés. Vous vérifiez le tout avant l’enregistrement final.",
+    "help": "Nous consultons une seule fois votre page d’accueil publique pour suggérer un nom, un logo et des marchés. Vous vérifiez toutes les informations. Rien n’est enregistré avant la fin de la configuration.",
     "read": "Lire le site",
     "reading": "Lecture…",
     "readingTitle": "Lecture de {{host}}",
@@ -104,7 +104,7 @@
     "contributor": "Contributeur",
     "administrator": "Administrateur",
     "emailed": "Chaque personne recevra un lien de connexion par e-mail à la fin de la configuration.",
-    "links": "À la fin, vous obtiendrez un lien de connexion à transmettre à chaque personne.",
+    "links": "À la fin de la configuration, vous recevrez un lien de connexion distinct à transmettre à chaque personne.",
     "skipped_one": "{{count}} ligne sans adresse e-mail valide est ignorée.",
     "skipped_other": "{{count}} lignes sans adresse e-mail valide sont ignorées.",
     "skipped_many": "{{count}} lignes sans adresse e-mail valide sont ignorées.",
@@ -145,7 +145,7 @@
     "evidence": "Preuves",
     "connectors": "Connecteurs",
     "people": "Personnes",
-    "controlsReady": "Mesures initiales prêtes à adopter"
+    "controlsReady": "Mesures initiales à adopter"
   },
   "resume": {
     "title": "Terminer la configuration",
