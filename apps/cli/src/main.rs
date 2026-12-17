@@ -14,6 +14,9 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::{Host, Url};
 
+mod records;
+mod table;
+
 type Result<T> = std::result::Result<T, &'static str>;
 
 fn origin(raw: &str) -> Result<String> {
@@ -119,72 +122,97 @@ async fn save(mut response: Response, path: &Path) -> Result<Value> {
     Ok(json!({"file":path,"bytes":size}))
 }
 
-async fn run(args: &[&str]) -> Result<Value> {
-    let api = origin(&env::var("OPEN_COMPLIANCE_URL").map_err(|_| "url")?)?;
-    let token = env::var("OPEN_COMPLIANCE_API_TOKEN").map_err(|_| "token")?;
-    if token.trim().is_empty() {
-        return Err("token");
+fn input(file: &str, max: u64) -> Result<Value> {
+    let input: Box<dyn Read> = if file == "-" {
+        Box::new(io::stdin())
+    } else {
+        Box::new(File::open(file).map_err(|_| "input")?)
+    };
+    let mut bytes = Vec::new();
+    input
+        .take(max + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "input")?;
+    if bytes.len() as u64 > max {
+        return Err("input");
     }
+    serde_json::from_slice(&bytes).map_err(|_| "input")
+}
+
+async fn run(args: &[&str], token: &str) -> Result<Value> {
+    let api = origin(&env::var("OPEN_COMPLIANCE_URL").map_err(|_| "url")?)?;
     let client = Client::builder()
         .redirect(redirect::Policy::none())
         .timeout(Duration::from_secs(300))
         .build()
         .map_err(|_| "network")?;
     let mut output = None;
-    let request = match args {
+    let (request, scope) = match args {
         ["list", kind, options @ ..] => {
-            let mut request = client
-                .get(format!("{api}/records"))
-                .query(&[("kind", kind)]);
-            for pair in options.chunks(2) {
-                match pair {
-                    ["--checked-at", value] => {
-                        request = request.query(&[("checkedAt", value)]);
-                    }
-                    [flag @ ("--page" | "--limit" | "--after"), value] => {
-                        request = request.query(&[(&flag[2..], value)]);
-                    }
-                    _ => return Err("usage"),
-                }
-            }
-            request
+            return records::list(&client, &api, token, kind, options).await;
         }
-        ["get", kind, id] => client
-            .get(format!("{api}/records"))
-            .query(&[("kind", kind), ("id", id)]),
-        ["create-evidence", file] => {
-            let input: Box<dyn Read> = if *file == "-" {
-                Box::new(io::stdin())
-            } else {
-                Box::new(File::open(file).map_err(|_| "input")?)
+        ["get" | "show", kind, id] => {
+            records::collection(kind)?;
+            (
+                client
+                    .get(format!("{api}/records"))
+                    .query(&[("kind", kind), ("id", id)]),
+                "read_records",
+            )
+        }
+        ["create-evidence", file] | ["create", "evidence", file] => (
+            client
+                .post(format!("{api}/evidence"))
+                .json(&input(file, 8192)?),
+            "create_evidence",
+        ),
+        ["create", kind, file, "--idempotency-key", key] => {
+            let scope = match *kind {
+                "controls" => "write_controls",
+                "risks" => "write_risks",
+                "policies" => "write_policies",
+                "vendors" => "write_vendors",
+                "tasks" => "write_tasks",
+                _ => return Err("usage"),
             };
-            let mut bytes = Vec::new();
-            input
-                .take(8193)
-                .read_to_end(&mut bytes)
-                .map_err(|_| "input")?;
-            if bytes.len() > 8192 {
-                return Err("input");
-            }
-            let body: Value = serde_json::from_slice(&bytes).map_err(|_| "input")?;
-            client.post(format!("{api}/evidence")).json(&body)
+            (
+                client
+                    .post(format!("{api}/{kind}"))
+                    .header("Idempotency-Key", *key)
+                    .json(&input(file, 2 * 1024 * 1024)?),
+                scope,
+            )
         }
-        ["upload", rest @ ..] => upload(&client, &api, rest)?,
-        ["run", connector] => client
-            .post(format!("{api}/connector-runs"))
-            .json(&json!({"connector":connector})),
+        ["upload", rest @ ..] => (upload(&client, &api, rest)?, "upload_evidence"),
+        ["run", connector] => (
+            client
+                .post(format!("{api}/connector-runs"))
+                .json(&json!({"connector":connector})),
+            "run_connector_check",
+        ),
         ["export", id, file] => {
             let path = Path::new(file);
             if path.try_exists().map_err(|_| "output")? {
                 return Err("output");
             }
             output = Some(path);
-            client
-                .post(format!("{api}/audit-handoffs"))
-                .json(&json!({"engagementId":id}))
+            (
+                client
+                    .post(format!("{api}/audit-handoffs"))
+                    .json(&json!({"engagementId":id})),
+                "export_audit_handoff",
+            )
         }
         _ => return Err("usage"),
     };
+    let response = send(request, token, scope).await?;
+    match output {
+        Some(path) => save(response, path).await,
+        None => response.json().await.map_err(|_| "response"),
+    }
+}
+
+async fn send(request: RequestBuilder, token: &str, scope: &str) -> Result<Response> {
     let response = request
         .bearer_auth(token)
         .send()
@@ -198,20 +226,18 @@ async fn run(args: &[&str]) -> Result<Value> {
             .and_then(|v| v.to_str().ok())
             .and_then(|s| s.parse::<u64>().ok());
         let body = response.json::<Value>().await.unwrap_or_default();
-        let code = body["error"]
-            .as_str()
-            .filter(|s| s.len() < 100 && s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'))
-            .unwrap_or("http_error");
-        eprintln!(
-            "{}",
-            json!({"status":status,"error":code,"retryAfter":retry})
-        );
+        let code = body["error"].as_str().unwrap_or("http_error");
+        let mut error = json!({"status":status,"error":code,"retryAfter":retry});
+        if let Some(message) = body["message"].as_str() {
+            error["message"] = json!(message);
+        }
+        if status == 403 && code == "scope_not_granted" {
+            error["requiredScope"] = json!(scope);
+        }
+        eprintln!("{}", error.to_string().replace(token, "[REDACTED]"));
         return Err("");
     }
-    match output {
-        Some(path) => save(response, path).await,
-        None => response.json().await.map_err(|_| "response"),
-    }
+    Ok(response)
 }
 
 #[tokio::main(flavor = "current_thread")]
@@ -244,13 +270,22 @@ async fn main() -> ExitCode {
         println!("{}", messages["usage"].as_str().unwrap_or_default());
         return ExitCode::SUCCESS;
     }
-    match run(&args).await {
+    let token = env::var("OPEN_COMPLIANCE_API_TOKEN").unwrap_or_default();
+    if token.trim().is_empty() || args.iter().any(|arg| arg.contains(&token)) {
+        eprintln!("{}", messages["token"].as_str().unwrap_or_default());
+        return ExitCode::FAILURE;
+    }
+    match run(&args, &token).await {
         Ok(value) => {
-            if compact {
-                println!("{value}");
-            } else {
-                println!("{value:#}");
-            }
+            let text = match args.as_slice() {
+                _ if compact => value.to_string(),
+                ["list", kind, ..] => table::list(kind, &value, &messages),
+                ["get" | "show" | "create" | "create-evidence", ..] => {
+                    table::detail(&value, &messages)
+                }
+                _ => format!("{value:#}"),
+            };
+            println!("{}", text.replace(&token, "[REDACTED]"));
             ExitCode::SUCCESS
         }
         Err(key) => {

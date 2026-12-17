@@ -587,9 +587,10 @@ fn automation_cli_does_not_replay_bearer_credentials() {
                 line.eq_ignore_ascii_case(&format!("authorization: Bearer {secret}"))
             })
         );
+        let body = serde_json::json!({"error":"redirect","message":secret}).to_string();
         write!(
             stream,
-            "HTTP/1.1 307 Temporary Redirect\r\nLocation: /other\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            "HTTP/1.1 307 Temporary Redirect\r\nLocation: /other\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()
         )
         .unwrap();
     }
@@ -664,7 +665,7 @@ fn automation_cli_does_not_replay_bearer_credentials() {
             headers
                 .iter()
                 .any(|line| line.eq_ignore_ascii_case(&format!("content-type: {media}"))),
-            "{extension}: {headers:?}"
+            "{extension}: unexpected media type"
         );
         write!(
             stream,
