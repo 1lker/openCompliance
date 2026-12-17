@@ -1910,5 +1910,20 @@
   "chooseScope": "Choisissez au moins un élément du périmètre.",
   "scopeEmpty": "Aucun élément de périmètre pour le moment. Ajoutez-en un dans Périmètre du programme.",
   "skippedEnded_other": "Toute la sélection est terminée ({{value}} {{second}})",
-  "skippedEnded_many": "Toute la sélection est terminée ({{value}} {{second}})"
+  "skippedEnded_many": "Toute la sélection est terminée ({{value}} {{second}})",
+  "fdaElectronicRecordsAndSignatures": "Enregistrements et signatures électroniques de la FDA",
+  "canadianPersonalDataProtection": "Protection des données à caractère personnel au Canada",
+  "usStudentRecordPrivacy": "Confidentialité des dossiers scolaires aux États-Unis",
+  "frenchHealthDataHosting": "Hébergement des données de santé en France",
+  "privacyInformationManagement": "Management de la protection de la vie privée",
+  "aiManagementSystem": "Système de management de l’IA",
+  "basics": "Informations générales",
+  "ownership": "Responsable",
+  "reviewSchedule": "Calendrier des examens",
+  "followUpRequest": "Demande de suivi",
+  "request": "Demande",
+  "remediation": "Remédiation",
+  "sourceAndLicence": "Source et licence",
+  "outline": "Plan",
+  "packFile": "Fichier du pack"
 }

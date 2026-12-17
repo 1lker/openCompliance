@@ -551,7 +551,14 @@
     "verifyCommand": "commande de vérification",
     "sha256": "SHA-256",
     "thisCheckHasNoConnectorRecord": "Aucun enregistrement du connecteur pour cette vérification.",
-    "thisConnectorRecordCannotBeReplayed": "Cet enregistrement du connecteur ne peut pas être rejoué. Il n’a donc pas été téléchargé."
+    "thisConnectorRecordCannotBeReplayed": "Cet enregistrement du connecteur ne peut pas être rejoué. Il n’a donc pas été téléchargé.",
+    "history": "Historique",
+    "basics": "Informations générales",
+    "collection": "Collecte",
+    "answers": "Réponses",
+    "revisions": "Révisions",
+    "documentVersionReference": "{{documentTitle}} · Version {{version}}",
+    "theOriginalStaysUnchanged": "L’original reste inchangé."
   },
   "connectors": {
     "checked": "Vérifié le",
@@ -2648,7 +2655,14 @@
       "whyThisEmergencyChangeWasApprovedRetrospectivelyUp": "Motif de l’approbation a posteriori du changement urgent ({{v0}} caractères maximum).",
       "windows": "Windows",
       "withAnRSACertificateAndKeyThenRun": "avec un certificat et une clé RSA, puis relancez l’exécution.",
-      "workspace": "Espace de travail"
+      "workspace": "Espace de travail",
+      "app": "Application",
+      "credentials": "Identifiants",
+      "exclusion": "Exclusion",
+      "mergeRequest": "Demande de fusion",
+      "requirements": "Exigences",
+      "source": "Source",
+      "thresholds": "Seuils"
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Une exécution CrowdStrike Falcon est déjà en cours.",

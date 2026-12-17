@@ -1,0 +1,12 @@
+{
+  "title": "Nouveau jeton API",
+  "done": "Terminé",
+  "warning": "Ce jeton API ne s’affiche qu’une fois",
+  "warningHint": "Vous ne pourrez plus l’afficher. En cas de perte, révoquez-le et créez-en un autre.",
+  "label": "Jeton API",
+  "copy": "Copier le jeton API",
+  "copied": "Jeton API copié",
+  "copyFailed": "Impossible de copier le jeton API. Sélectionnez-le et copiez-le manuellement.",
+  "stored": "J’ai enregistré ce jeton API",
+  "usage": "Envoyez-le sous la forme <header/>. Il expire le <date/> à 0 h (UTC). Conservez-le avec les secrets que lit le script, jamais dans son code."
+}
