@@ -5,8 +5,8 @@
  */
 
 /*
- * R1: Split workspaces (Evidence) share the exact centred 960 px column that Layout contentWidth={960}
- * gives LayoutHeader and LayoutContent, keeping one consistent title left edge across every page.
+ * R1: Split workspaces (Evidence) share the exact centred 1200 px column that Layout contentWidth={1200}
+ * gives LayoutHeader and LayoutContent, keeping one consistent title left edge across every tab of Evidence.
  */
 .oc-page-split-frame {
   display: flex;
@@ -15,8 +15,16 @@
   min-block-size: 0;
   block-size: 100%;
   inline-size: 100%;
-  max-inline-size: 960px;
+  max-inline-size: 1200px;
   margin-inline: auto;
+}
+
+/*
+ * A settings page under area tabs (Privacy's Cookie consent) sits in the area's 1200 px column, so its title and tabs
+ * stay where its sibling pages have them; its sections keep the 960 px column's width, from the same start edge.
+ */
+.oc-page-layout-area.oc-page-type-settings .oc-page-regions {
+  max-inline-size: calc(960px - 2 * var(--spacing-6));
 }
 
 .oc-page-split-frame > * {
