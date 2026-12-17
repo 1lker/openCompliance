@@ -7,12 +7,16 @@ on:
     paths:
       - "website/**"
       - "docs/**"
+      - "apps/web/src/i18n/en/docs.json"
+      - "apps/web/src/i18n/tr/docs.json"
       - ".github/workflows/website.yml"
   push:
     branches: [main]
     paths:
       - "website/**"
       - "docs/**"
+      - "apps/web/src/i18n/en/docs.json"
+      - "apps/web/src/i18n/tr/docs.json"
       - ".github/workflows/website.yml"
   workflow_dispatch:
 

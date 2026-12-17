@@ -27,8 +27,8 @@ async function starCount() {
   }
 }
 
-function hashed(file) {
-  const content = readFileSync(join(root, "assets", file));
+function hashed(file, ...prefix) {
+  const content = Buffer.concat([...prefix, file].map((name) => readFileSync(join(root, "assets", name))));
   const hash = createHash("sha256").update(content).digest("hex").slice(0, 10);
   const [name, ext] = file.split(".");
   return { href: `/assets/${name}.${hash}.${ext}`, content };
@@ -40,13 +40,16 @@ cpSync(join(root, "assets", "fonts"), join(dist, "assets", "fonts"), { recursive
 cpSync(join(root, "assets", "images"), join(dist, "assets", "images"), { recursive: true });
 cpSync(join(root, "public"), dist, { recursive: true });
 
-const css = hashed("site.css");
+const css = hashed("site.css", "theme.css");
+const docsCss = hashed("docs.css", "theme.css");
 const js = hashed("site.js");
-writeFileSync(join(dist, css.href), css.content);
-writeFileSync(join(dist, js.href), js.content);
+const docsJs = hashed("docs.js");
+for (const asset of [css, docsCss, js, docsJs]) {
+  writeFileSync(join(dist, asset.href), asset.content);
+}
 
 const stars = await starCount();
-const pages = buildDocs(root, dist);
+const pages = buildDocs(root, dist, { css: docsCss.href, js: docsJs.href });
 for (const file of readdirSync(join(root, "pages")).sort()) {
   if (!file.endsWith(".mjs")) continue;
   const page = (await import(pathToFileURL(join(root, "pages", file)).href)).default;

@@ -31,7 +31,11 @@ Build markup with the `markup` template tag from `lib/html.mjs`. It escapes ever
 
 ## Documentation
 
-Edit Markdown in `docs/` with one level-one heading per file. Register each page in the ordered groups in `website/lib/docs.mjs`. The build renders the sidebar, section links, search index, Markdown downloads and sitemap from these sources. Relative links to registered documents stay on the site. Other repository paths open on GitHub.
+Edit Markdown in `docs/` with one level-one heading per file. Register each page in the ordered groups in `website/lib/docs.mjs`. The build renders the sidebar, section links, search index, Markdown downloads and sitemap from these sources. Relative links to registered documents stay on the site. Reference screenshots with a relative path such as `images/home.png`. The build includes only referenced PNG and GIF files from `docs/images/`. Other repository paths open on GitHub.
+
+Keep internal plans, design notes and contributor instructions out of the groups. Search runs in the browser against the local `/assets/search.json` index, including command examples. Reading and navigation work with JavaScript disabled.
+
+The documentation interface uses `apps/web/src/i18n/{en,tr}/docs.json`. Set `OC_DOCS_LANG=tr` at build time for Turkish navigation and search controls. The Markdown stays in its original language.
 
 ## Writing a guide
 
@@ -54,4 +58,4 @@ With GA4 or PostHog on, the site shows a consent banner and loads neither until 
 
 ## Deploying on Vercel
 
-Create a Vercel project from this repository with **Root Directory** `website` and framework preset **Other**; `vercel.json` sets the rest. Add `secoa.ai` and `www.secoa.ai` as domains (www redirects to the apex). Enable **Include source files outside of the Root Directory in the Build Step** so the build can read `../docs`. The Website workflow checks changes to either directory and calls the configured Vercel deploy hook on main.
+Create a Vercel project from this repository with **Root Directory** `website` and framework preset **Other**; `vercel.json` sets the rest. Add `secoa.ai` and `www.secoa.ai` as domains (www redirects to the apex). Enable **Include source files outside of the Root Directory in the Build Step** so the build can read `../docs` and `../apps/web/src/i18n`. The Website workflow checks changes to either directory and calls the configured Vercel deploy hook on main.
