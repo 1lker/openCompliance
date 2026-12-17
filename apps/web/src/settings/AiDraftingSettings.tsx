@@ -1,3 +1,4 @@
+import { availabilityKey } from "../ai-drafting/transport";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { ToggleCard } from "../ui/layout/SettingRow";
@@ -56,6 +57,7 @@ function DraftingRow({ access, saved }: { access: WorkspaceAccess; saved: Drafti
       saveDrafting(access, { baseUrl, enabled, model, version, apiKey: "" }),
     onSuccess: (result) => {
       cache.setQueryData(draftingKey(access), result);
+      void cache.invalidateQueries({ queryKey: availabilityKey(access), exact: true });
       setRemoving(undefined);
       toast.done(t("settings.removedKey"));
     },
@@ -107,6 +109,7 @@ function DraftingForm({ access, saved, close }: { access: WorkspaceAccess; saved
     onSuccess: (result) => {
       setApiKey("");
       cache.setQueryData(draftingKey(access), result);
+      void cache.invalidateQueries({ queryKey: availabilityKey(access), exact: true });
       close();
       toast.done(t("settings.draftSaved"));
     },

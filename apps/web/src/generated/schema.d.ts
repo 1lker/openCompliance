@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai-drafting/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readDraftingAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/ai-drafting/policy": {
         parameters: {
             query?: never;
@@ -13911,6 +13927,8 @@ export interface components {
             answer?: string | null;
             /** @description Approve the answer as ready to send. */
             approved: boolean;
+            /** @description Replace a suggestion with independent text and remove its stored attribution. */
+            clearSource?: boolean;
             /** @description Use this library entry's answer. */
             libraryAnswerId?: string | null;
             memberId: string;
@@ -21265,6 +21283,9 @@ export interface components {
         DraftStatus: "pending" | "approved" | "dismissed";
         /** @enum {string} */
         Drafting: "available" | "not_configured";
+        DraftingAvailability: {
+            enabled: boolean;
+        };
         DraftingResult: {
             access: components["schemas"]["Member"];
             sources: components["schemas"]["DraftingSource"][];
@@ -43676,6 +43697,44 @@ export interface operations {
             };
             /** @description Model unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readDraftingAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether this workspace can draft */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftingAvailability"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

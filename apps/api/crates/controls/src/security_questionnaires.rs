@@ -221,6 +221,10 @@ pub struct AnswerSecurityQuestion {
     #[serde(default)]
     #[schema(required = false)]
     pub library_answer_id: Option<String>,
+    /// Replace a suggestion with independent text and remove its stored attribution.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub clear_source: bool,
     /// Approve the answer as ready to send.
     pub approved: bool,
 }
@@ -765,6 +769,9 @@ pub async fn answer(
         .as_deref()
         .map(validation::positive_id)
         .transpose()?;
+    if input.clear_source && library_answer_id.is_some() {
+        return Err(errors::invalid());
+    }
     let typed = match input.answer.as_deref().map(str::trim) {
         None | Some("") => None,
         Some(text) => Some(validation::multiline_text(
@@ -809,6 +816,7 @@ pub async fn answer(
         }
         None => match typed {
             None => (None, None, None),
+            Some(text) if input.clear_source => (Some(text), None, None),
             Some(text) => (Some(text), question.source, None),
         },
     };

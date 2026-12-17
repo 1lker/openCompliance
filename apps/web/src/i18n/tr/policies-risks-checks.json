@@ -1,4 +1,24 @@
 {
+  "aiDraft": {
+    "action": "Yapay zekâyla yaz",
+    "title": "Yapay zekâ taslağını inceleyin",
+    "field": "Politika metni",
+    "hint": "Taslağı kullanırsanız mevcut politika metni değişir. Politikayı oluşturmadan önce metni düzenleyebilirsiniz.",
+    "accept": "Taslağı kullan",
+    "cancel": "İptal",
+    "loading": "Çalışma alanındaki kayıtlardan taslak hazırlanıyor…",
+    "off": "Yapay zekâyla taslak oluşturma kapatıldı veya ayarlar değişti. Metniniz korunuyor.",
+    "missing": "Seçilen şablona erişilemiyor.",
+    "failed": "Yapay zekâ sağlayıcısından taslak alınamadı. Metniniz korunuyor.",
+    "retry": "Yeniden dene",
+    "sources": "Kaynaklar",
+    "template": "Şablon",
+    "scope": "Kapsam kaydı",
+    "revision": "{{source}} · Revizyon {{revision}}",
+    "workspace": "Çalışma alanı profili",
+    "intro": "Özgün şablon, çalışma alanının adı ve kapsamdaki kayıtlar yapay zekâ sağlayıcısına gönderilir. Şirket profilindeki bilgiler yerel olarak eklenir.",
+    "invalid": "Şablon veya sağlayıcı ayarları geçersiz. Şablonu kontrol edin veya yöneticinizle iletişime geçin."
+  },
   "policies": {
     "signatureUnavailable": "Bu istek açılamadı. Sayfayı yenileyip tekrar deneyin.",
     "signatureRecordedToast": "İmza kaydedildi.",

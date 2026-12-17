@@ -50,3 +50,15 @@ export function profileFill(template: PolicyTemplate, answers?: ProgramAnswers, 
   const content = template.content.replace(organization, () => [organization, ...context].join("\n"));
   return { values, fields, content };
 }
+
+// Restore profile facts locally before review. The provider never receives the profile answers.
+export function retainProfileFields(text: string, fill: ReturnType<typeof profileFill>, values: Record<string, string>) {
+  if (!fill) return text;
+  const missing = [];
+  for (const { key, value, placeholder } of fill.fields) {
+    const current = placeholder ? values[placeholder] : value;
+    if (!current || text.includes(current) || (placeholder && text.includes(placeholder))) continue;
+    missing.push(`- ${draftText(`policies.profileFill.${key}`)}: ${placeholder ?? current}`);
+  }
+  return missing.length ? [text, "", ...missing].join("\n") : text;
+}
