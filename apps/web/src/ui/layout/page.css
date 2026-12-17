@@ -1252,6 +1252,17 @@ button.oc-list-row-trigger {
   overflow-clip-margin: 3px;
 }
 
+/* In two-line rows the trigger needs its full height between the status and deadline.
+ * Extend the clipping box over its leading padding without moving the avatar. */
+.oc-list-row-meta:has(.oc-owner-field) {
+  margin-inline-start: calc(-1 * var(--spacing-3));
+  padding-inline-start: var(--spacing-3);
+}
+
+.oc-list-row-meta .oc-owner-field {
+  margin-block: 0;
+}
+
 .oc-list-row-meta > * {
   min-inline-size: 0;
   max-inline-size: 100%;
