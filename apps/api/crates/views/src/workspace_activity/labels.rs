@@ -1059,6 +1059,7 @@ mod tests {
         include_str!("../../../../migrations/0421_language_settings.sql"),
         include_str!("../../../../migrations/0469_platform_workspaces.sql"),
         include_str!("../../../../migrations/0474_assessment_access_events.sql"),
+        include_str!("../../../../migrations/0497_member_name_changed.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -1075,6 +1076,12 @@ mod tests {
         let close = body[open..].find("));").expect("closing parens");
         let mut list = body[open..open + close].to_owned();
         for dynamic in DYNAMIC_CHECKS {
+            // 0497 quotes the kind inside the format string instead of passing a %L argument.
+            if let Some((_, literal)) = dynamic.split_once("OR kind = ''") {
+                let (kind, _) = literal.split_once("''").expect("quoted event kind");
+                list = format!("{list},'{kind}'");
+                continue;
+            }
             let additions = dynamic
                 .split_once("previous_check,")
                 .or_else(|| dynamic.split_once("installed,"))
@@ -1098,7 +1105,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 431);
+        assert_eq!(db_kinds.len(), 432);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(
