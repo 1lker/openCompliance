@@ -625,7 +625,7 @@
         "duplicateAudit": "A auditoria do Drata apareceu novamente na captura."
       }
     },
-    "boundary": "Testes aprovados, avaliações em conformidade e indicadores de preparação na origem servem apenas para registrar a procedência. Nunca geram verificações bem-sucedidas ou evidências vinculadas a verificações."
+    "boundary": "Testes que passaram, avaliações em conformidade e indicadores de preparação na origem servem apenas para registrar a procedência. Nunca geram verificações bem-sucedidas ou evidências vinculadas a verificações."
   },
   "connections": {
     "unavailable": "Indisponível",
@@ -708,7 +708,7 @@
     "qualysSetup": "Crie um usuário dedicado com a função Reader e acesso à API ativado, incluindo todos os grupos de ativos ou tags no escopo. Nunca use Auditor, que não pode ver hosts examinados, nem Scanner, Unit Manager ou Manager.",
     "qualysAccess": "O que o usuário de API Reader deve poder ler e se cada acesso foi permitido na última execução. Nunca use Auditor, Scanner, Unit Manager ou Manager.",
     "qualysRefused": "Ambos os testes registram evidência insuficiente até que o usuário da API tenha a função Reader com acesso à API. Um usuário Auditor não pode ver hosts examinados.",
-    "qualysRequired": "Até que um administrador conecte uma plataforma Qualys com credenciais de leitura Reader, não é possível verificar a cobertura das varreduras e os prazos de correção, e as constatações do Qualys VMDR não chegam ao registro de vulnerabilidades.",
+    "qualysRequired": "Até que um administrador conecte uma plataforma Qualys com credenciais Reader somente leitura, não é possível verificar a cobertura das varreduras e os prazos de correção, e as constatações do Qualys VMDR não chegam ao registro de vulnerabilidades.",
     "qualysFiles": "Não foi possível ler os arquivos de credenciais do Qualys",
     "qualysFilesHint": "Nada foi lido. Verifique se os arquivos de nome de usuário e senha no servidor são arquivos comuns legíveis e execute novamente.",
     "qualysDenied": "O Qualys recusou as credenciais",
@@ -770,7 +770,7 @@
     "serviceUser": "Usuário de serviço",
     "role": "Função",
     "warehouse": "Warehouse",
-    "snowflakeSetup": "Crie um usuário de serviço com função de leitura que tenha as três funções de banco de dados SNOWFLAKE abaixo e USAGE em um warehouse. Nunca conceda ACCOUNTADMIN, MODIFY ou OPERATE no warehouse, nem SELECT em qualquer tabela.",
+    "snowflakeSetup": "Crie um usuário de serviço com função somente leitura que tenha as três funções de banco de dados SNOWFLAKE abaixo e USAGE em um warehouse. Nunca conceda ACCOUNTADMIN, MODIFY ou OPERATE no warehouse, nem SELECT em qualquer tabela.",
     "snowflakeAccess": "O que a função do usuário de serviço deve ter e se cada item foi encontrado na última execução. São lidas apenas as visões de uso da conta, nunca suas tabelas.",
     "snowflakeRefused": "Ambos os testes registram evidência insuficiente até que a função do usuário de serviço tenha todas as funções de banco de dados listadas em Acesso.",
     "snowflakeRequired": "As verificações de proteção de login e desligamentos do Snowflake exigem que um administrador conecte uma conta Snowflake com um usuário de serviço somente leitura que use um par de chaves.",
@@ -823,7 +823,7 @@
     "secretFile": "Não foi possível ler o arquivo de segredo do cliente",
     "secretHint": "Nada foi lido. Verifique se o arquivo de segredo do cliente no servidor é um arquivo comum legível e execute novamente.",
     "sophosDenied": "O Sophos Central recusou as credenciais de API",
-    "sophosDeniedHint": "Nada foi lido. As credenciais podem ter expirado ou sido removidas. Crie credenciais de leitura, atualize o ID e o segredo do cliente e execute novamente.",
+    "sophosDeniedHint": "Nada foi lido. As credenciais podem ter expirado ou sido removidas. Crie novas credenciais somente leitura, atualize o ID e o segredo do cliente e execute novamente.",
     "sophosLimited": "O Sophos Central limitou as solicitações",
     "endpointsIncomplete": "A execução parou antes da leitura de todos os endpoints. Execute novamente mais tarde.",
     "sophosOffline": "Não foi possível acessar o Sophos Central",
@@ -950,12 +950,12 @@
     },
     "api_token": {
       "active": "Ativo",
-      "expired": "Prazo expirado",
+      "expired": "Expirado",
       "revoked": "Revogado"
     },
     "task": {
       "open": "Aberta",
-      "done": "Concluído",
+      "done": "Concluída",
       "not_relevant": "Irrelevante"
     },
     "connector_scope": {
@@ -1049,7 +1049,7 @@
   "grants": {
     "fleet": {
       "label": "Observer",
-      "purpose": "Listar hosts (plataforma, número de série, versão do SO, equipe, hora da última detecção e estado da criptografia de disco) via GET /api/v1/fleet/hosts. Observer é a função de leitura do Fleet. Conceda-a globalmente ou na única equipe lida pela conexão."
+      "purpose": "Listar hosts (plataforma, número de série, versão do SO, equipe, hora da última detecção e estado da criptografia de disco) via GET /api/v1/fleet/hosts. Observer é a função somente leitura do Fleet. Conceda-a globalmente ou na única equipe lida pela conexão."
     },
     "sophos": {
       "label": "Service Principal Read-Only",
@@ -1081,7 +1081,7 @@
     },
     "snowflakeUsage": {
       "label": "USAGE no warehouse",
-      "purpose": "Executar instruções SQL API de leitura de ACCOUNT_USAGE no warehouse configurado do Snowflake sem ler tabelas de clientes."
+      "purpose": "Executar instruções somente leitura da API SQL em ACCOUNT_USAGE no warehouse configurado do Snowflake sem ler tabelas de clientes."
     }
   },
   "myWork": {
@@ -1517,7 +1517,7 @@
       "expiryHint": "O acesso termina no início deste dia.",
       "roleHint": "Sua função limita o que o assistente pode fazer. Cada leitura e alteração fica registrada em Atividade. Copie o token quando ele aparecer.",
       "new": "Novo token de assistente de IA",
-      "done": "Concluído",
+      "done": "Concluir",
       "once": "Este token só é exibido uma vez",
       "onceHint": "Não será possível exibi-lo novamente. Se perder o token, revogue-o e crie outro.",
       "secret": "Token de assistente de IA",
@@ -1710,7 +1710,7 @@
       "notAdded": "Não adicionado",
       "sendHint": "Envie o link de cada pessoa por um canal privado. Cada link é de uso único e vale por 7 dias."
     },
-    "done": "Concluído",
+    "done": "Concluir",
     "copyLink": "Copiar link",
     "linkCopied": "Link copiado",
     "invitationFor": "Link de convite para {{name}}",
@@ -2249,7 +2249,7 @@
         "store_required": "Armazenamento de evidências necessário",
         "invalid_store": "Armazenamento de evidências inválido",
         "unverified": "Não verificado",
-        "not_checked": "Não verificado"
+        "not_checked": "Sem verificação"
       },
       "encryptionSecret": {
         "verified": "Verificado",

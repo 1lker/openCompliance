@@ -512,7 +512,7 @@
     "trust_center_access": {
       "pending": "Aguardando decisão",
       "approved": "Acesso liberado",
-      "expired": "Prazo expirado",
+      "expired": "Expirado",
       "declined": "Recusado",
       "revoked": "Revogado"
     },

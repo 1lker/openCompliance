@@ -104,3 +104,44 @@ check. Only the independent auditor can issue an audit opinion.
 | identity verification | verificación de identidad |
 | erasure | supresión |
 | risk mitigation | mitigación del riesgo |
+| open (action / state) | Abrir / Abierto |
+| complete (action / coverage state) | Completar / Completa |
+| done (button / task state) | Listo / Hecho |
+| archive (action / noun) | Archivar / archivo |
+| request (action / noun) | Solicitar / solicitud |
+| review (action / noun) | Revisar / revisión |
+| passed / failed (check) | Superada / Fallida |
+| roster | lista |
+| policy acknowledgement | acuse de recibo de política |
+| acknowledge a policy | confirmar la recepción de una política |
+| override (test setting) | sustitución |
+| remove / removed (from a list or assignment) | Quitar / Se quitó |
+| delete | Eliminar |
+| revoke / cancel / close | Revocar / Cancelar / Cerrar |
+| withdraw / dismiss | Retirar / Descartar |
+| reject / decline an access request | Rechazar / Denegar una solicitud de acceso |
+| restore / reopen | Restaurar / Reabrir |
+| reopen an offboarded vendor | Reactivar proveedor |
+| expire / expired | caducar / caducado |
+| overdue | fuera de plazo, vencido (Baja vencida) |
+| read-only | de solo lectura |
+| proof (training) | prueba |
+| expiry / due date | caducidad / fecha de vencimiento |
+| breach assessment (incident) | evaluación de la brecha de seguridad |
+| training tool records | registros de herramientas de formación |
+| work email | correo profesional |
+| training completion | finalización de la formación |
+| change (action / record or column heading) | Cambiar / Cambio |
+| evidence assignee | persona asignada a la evidencia |
+| exception noted (auditor disposition) | excepción anotada |
+| policy roster | lista de destinatarios de una política |
+| revision history | historial de revisiones |
+| revise a control / review a control | modificar un control / revisar un control |
+| pull request | pull request |
+| backup digest | huella digital de la copia de seguridad |
+| residual rating / without residual (matrix) | valoración residual / sin valoración residual completa |
+| revised / reviewed | modificado / revisado |
+| requested review on (proposed date) | revisión solicitada para el |
+| late, due (deadline) | fuera de plazo, fecha límite |
+| original digest | resumen criptográfico del original |
+| runs on (test relation) | se ejecuta en |

@@ -75,7 +75,7 @@
   "cancel": "Cancelar",
   "token": "Token <name/>",
   "by": "Cambio realizado por <actor/>",
-  "expires": "Vence el",
+  "expires": "Caduca el",
   "lastUsed": "Último uso",
   "revokeTitle": "¿Revocar {{name}}?",
   "actions": "Acciones para {{name}}"

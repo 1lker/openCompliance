@@ -174,7 +174,7 @@
   "reviewSection": "Riesame",
   "listLabel": "riesami degli accessi",
   "inReview": "In riesame",
-  "overdue": "Scaduto",
+  "overdue": "In ritardo",
   "removalOpen": "Rimozione in sospeso",
   "unnamed": "Nome non impostato",
   "namedAccount": "{{name}} ({{account}})",

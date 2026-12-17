@@ -7,12 +7,12 @@
   "events": {
     "User created": "Gebruiker aangemaakt",
     "User updated": "Gebruiker bijgewerkt",
-    "User deleted": "Gebruiker verwijderd",
+    "User deleted": "Gebruiker gewist",
     "User deactivated": "Gebruiker gedeactiveerd",
     "User reactivated": "Gebruiker opnieuw geactiveerd",
     "Group created": "Groep aangemaakt",
     "Group updated": "Groep bijgewerkt",
-    "Group deleted": "Groep verwijderd",
+    "Group deleted": "Groep gewist",
     "Group mapping changed": "Groepskoppeling gewijzigd",
     "Contact email changed": "E-mailadres voor contact gewijzigd",
     "Member access changed": "Toegang van lid gewijzigd"

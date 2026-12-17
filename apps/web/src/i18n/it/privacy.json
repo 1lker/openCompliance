@@ -82,9 +82,9 @@
     "retentionLink": "Conservazione, {{total}} attività senza periodo di conservazione",
     "noRequests": "Richieste degli interessati, nessun dato registrato",
     "open": "{{total}} aperte",
-    "overdue": "{{total}} scadute",
+    "overdue": "{{total}} oltre il termine",
     "dueSoon": "{{total}} in scadenza",
-    "requestsLink": "Richieste degli interessati, {{open}} aperte, {{late}} scadute",
+    "requestsLink": "Richieste degli interessati, {{open}} aperte, {{late}} oltre il termine",
     "breaches": "Violazioni dei dati personali",
     "noBreaches": "Violazioni dei dati personali, nessun dato registrato",
     "past72Hours": "{{total}} oltre le 72 ore",
@@ -482,7 +482,7 @@
     "rescreen": "Valutazione preliminare da ripetere",
     "noLegalBasis": "Nessuna base giuridica",
     "review": {
-      "overdue": "Scaduto",
+      "overdue": "In ritardo",
       "due_soon": "In scadenza",
       "upcoming": "In programma",
       "not_scheduled": "Non pianificato"
@@ -491,7 +491,7 @@
     "neverReviewed": "Mai riesaminata",
     "noReviewDate": "Nessuna data di riesame",
     "neverOverdue": "Mai riesaminata, scadenza superata il <date/>",
-    "reviewOverdue": "Riesame scaduto il <date/>",
+    "reviewOverdue": "Riesame in ritardo, scadenza <date/>",
     "neverDue": "Mai riesaminata, scadenza <date/>",
     "reviewDue": "Riesame entro il <date/>",
     "reviewLabel": "Riesame del <date/>",
@@ -593,9 +593,9 @@
     "activityCount_one": "{{number}} attività",
     "activityCount_many": "{{number}} attività",
     "activityCount_other": "{{number}} attività",
-    "overdueCount_one": "{{number}} riesame scaduto",
-    "overdueCount_many": "{{number}} riesami scaduti",
-    "overdueCount_other": "{{number}} riesami scaduti",
+    "overdueCount_one": "{{number}} riesame in ritardo",
+    "overdueCount_many": "{{number}} riesami in ritardo",
+    "overdueCount_other": "{{number}} riesami in ritardo",
     "processorCount_one": "{{number}} responsabile del trattamento",
     "processorCount_many": "{{number}} responsabili del trattamento",
     "processorCount_other": "{{number}} responsabili del trattamento",
@@ -1107,7 +1107,7 @@
     "recordId": "ID record",
     "onTrack": "Nei tempi",
     "dueSoon": "In scadenza",
-    "overdue": "Scaduta",
+    "overdue": "In ritardo",
     "closedOnTime": "Chiusa nei termini",
     "closedLate": "Chiusa in ritardo",
     "notNeeded": "Non necessaria",
@@ -1139,7 +1139,7 @@
     "assignee": "Assegnatario",
     "chooseOperator": "Scegliere un operatore che possa assumere la responsabilità degli interventi correttivi.",
     "closureRequired": "Registrare come è stata completata l’azione sul sistema o perché è possibile chiudere l’attività.",
-    "fixWaiting": "Un documento sulla correzione è già in attesa di verifica per questa attività. Verificarlo o rinviarlo al mittente anziché chiudere con una nota.",
+    "fixWaiting": "Un documento sulla correzione è già in attesa di verifica per questa attività. Verificarlo o restituirlo al mittente anziché chiudere con una nota.",
     "closeTaskFailed": "Impossibile chiudere l’attività sul sistema. Riprovare.",
     "closeTask": "Chiudi attività",
     "closureNote": "Nota di chiusura",
@@ -1170,7 +1170,7 @@
     "verificationRequired": "Prima di accettare la richiesta, verificare l’identità del richiedente o indicare che la verifica non è necessaria.",
     "alreadyAccepted": "La richiesta è già stata accettata e gli interventi correttivi sui sistemi sono aperti.",
     "taskAlreadyClosed": "L’intervento correttivo è già chiuso.",
-    "verifyFix": "Un documento sulla correzione è già in attesa di verifica per questa attività. Prima verificarlo o rinviarlo al mittente.",
+    "verifyFix": "Un documento sulla correzione è già in attesa di verifica per questa attività. Prima verificarlo o restituirlo al mittente.",
     "retentionBasisRequired": "Uno o più record selezionati sono soggetti a blocco. Prima dell’invio registrare una base giuridica per la conservazione di ciascuno.",
     "alreadyErased": "Il record è già stato rimosso ed è disponibile una ricevuta di cancellazione.",
     "conflict": "La richiesta è in conflitto con un invio precedente. Riprovare a salvare.",
@@ -1223,7 +1223,7 @@
     "requestReceived": "Richiesta dell’interessato ricevuta il {{date}}.",
     "moreActions": "Altre azioni per {{ref}}",
     "requestPageCount": "{{shown}} su {{total}}",
-    "overdueCount": "{{value}} scadute",
+    "overdueCount": "{{value}} in ritardo",
     "optionCount": "{{label}} · {{value}}",
     "receivedDate": "Ricevuta il <date/>",
     "verificationBefore": "La data di verifica non può precedere la ricezione ({{date}}).",
@@ -1830,7 +1830,7 @@
         "164_312(e)(2)(i)": {
           "standard": "Sicurezza delle trasmissioni",
           "specification": "Controlli di integrità",
-          "summary": "Assicurarsi che ogni modifica alle ePHI trasmesse in rete sia rilevabile."
+          "summary": "Assicurarsi che le ePHI trasmesse in rete non possano essere modificate senza che la modifica venga rilevata."
         },
         "164_312(e)(2)(ii)": {
           "standard": "Sicurezza delle trasmissioni",
@@ -1940,7 +1940,7 @@
         },
         "shared-or-weak-passwords": {
           "title": "Password condivise o deboli",
-          "description": "Più persone condividono un accesso o usano password prevedibili, rendendo difficile tracciare le azioni e facile indovinare le password."
+          "description": "Più persone condividono un accesso o usano password prevedibili, quindi non è possibile tracciare le azioni ed è facile indovinare le password."
         },
         "unpatched-software": {
           "title": "Software e dipendenze senza patch",
@@ -2020,7 +2020,7 @@
   "questionnaires": {
     "state": {
       "open": "Aperto",
-      "overdue": "Scaduto",
+      "overdue": "In ritardo",
       "completed": "Completato"
     },
     "questionState": {
