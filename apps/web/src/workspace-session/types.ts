@@ -104,6 +104,8 @@ export type WorkspaceView =
   | "connector-coverage"
   | "assets"
   | "cookie-banner"
+  | "dpias"
+  | "transfer-assessments"
   | "processing-activities"
   | "data-subject-requests"
   | "vulnerabilities"
