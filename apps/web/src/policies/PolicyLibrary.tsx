@@ -110,18 +110,18 @@ export default function PolicyLibrary({
   const route = useMemo(() => parsePoliciesRoute(search), [search]);
   const routeQuery = route.kind === "list" ? route.q : "";
   const routeTab: PolicyListTab = route.kind === "list" ? route.tab : "all";
-  /** The address keeps the new policy editor open while the list behind it settles a search, a filter or a page. */
   const routeCreating = route.kind === "list" && route.creating;
   /**
-   * The list's address changed under the open editor, so the entry below the editor's no longer shows this list:
-   * closing the editor then rewrites its own entry instead of stepping back to that one.
+   * The list's address, held back while the new policy editor is open. The editor's history entry sits right above
+   * the list's, and the two must differ only by the editor's name for Back to stay inside the verified view and ask
+   * about unsaved text. So a search, a filter or a page that settles under the open editor changes the list at once
+   * and the address once the editor has closed.
    */
-  const movedUnderEditor = useRef(false);
-  if (!routeCreating) movedUnderEditor.current = false;
-  const listSearch = (next: string) => {
-    if (routeCreating) movedUnderEditor.current = true;
-    return withNewPolicyEditor(next, routeCreating);
-  };
+  const heldListSearch = useRef<string | null>(null);
+  const navigateList = useCallback((next: string) => {
+    if (routeCreating) heldListSearch.current = next;
+    else onNavigateSearch(next, { replace: true, settled: true });
+  }, [onNavigateSearch, routeCreating]);
   // The state, owner and review filters live in the URL beside the page, so a reload, Back or a copied link shows the
   // same list.
   const facets = route.kind === "list" ? route.facets : NO_POLICY_FACETS;
@@ -140,7 +140,7 @@ export default function PolicyLibrary({
     activeQuery,
     (committed) => {
       setActiveQuery(committed);
-      onNavigateSearch(listSearch(policyListSearch(committed, routeTab, 1, facets)), { replace: true, settled: true });
+      navigateList(policyListSearch(committed, routeTab, 1, facets));
     },
     { maxLength: TITLE_MAX },
   );
@@ -153,13 +153,12 @@ export default function PolicyLibrary({
     setPeekId(null);
     const q = searchBox.takeCommittedDraft();
     setActiveQuery(q);
-    onNavigateSearch(listSearch(policyListSearch(q, routeTab, 1, { ...facets, ...next })), { replace: true, settled: true });
+    navigateList(policyListSearch(q, routeTab, 1, { ...facets, ...next }));
   }
   const routePage = route.kind === "list" ? route.page : 1;
   const toPage = useCallback((page: number) => {
-    if (routeCreating) movedUnderEditor.current = true;
-    onNavigateSearch(withNewPolicyEditor(policyListSearch(activeQuery, routeTab, page, facets), routeCreating), { replace: true, settled: true });
-  }, [activeQuery, facets, onNavigateSearch, routeCreating, routeTab]);
+    navigateList(policyListSearch(activeQuery, routeTab, page, facets));
+  }, [activeQuery, facets, navigateList, routeTab]);
   const paging = useMemo(() => ({ page: routePage, onPageChange: toPage }), [routePage, toPage]);
   const vm = usePolicyLibrary(access, onAccessChange, {
     q: activeQuery,
@@ -168,6 +167,15 @@ export default function PolicyLibrary({
     review: reviewFilter,
   }, paging);
   const { records } = vm;
+  // The editor is closed and its name has left the address (Back with unsaved text leaves the address first, and the
+  // editor then puts it back): the held list address is written now.
+  const editorOpen = vm.creating;
+  useEffect(() => {
+    if (routeCreating || editorOpen || heldListSearch.current === null) return;
+    const held = heldListSearch.current;
+    heldListSearch.current = null;
+    onNavigateSearch(held, { replace: true, settled: true });
+  }, [editorOpen, onNavigateSearch, routeCreating]);
   const canManagePolicies = reachesSection(access, "managePolicies");
   // The new policy editor has an address of its own (`/policies?new=policy`): Back closes it, a reload and a link open it.
   const leftForNewPolicy = useRef(false);
@@ -187,7 +195,7 @@ export default function PolicyLibrary({
       if (leftForNewPolicy.current) return;
       onNavigateSearch(
         withNewPolicyEditor(search, editor !== undefined),
-        editor === undefined ? (unwind && !movedUnderEditor.current ? { back: true, settled: true } : { replace: true, settled: true }) : { replace: false, settled: true },
+        editor === undefined ? (unwind ? { back: true, settled: true } : { replace: true, settled: true }) : { replace: false, settled: true },
       );
     },
   });
