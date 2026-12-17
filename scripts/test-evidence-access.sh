@@ -25,7 +25,8 @@ docker compose -p "$project" up ${OPEN_COMPLIANCE_ACCESS_TEST_BUILD---build} -d
 curl -fsS --retry 15 --retry-all-errors --retry-delay 1 "$origin/api/health" >/dev/null
 
 docker compose -p "$project" exec -T db psql -X -U portable -v ON_ERROR_STOP=1 <<'SQL'
-INSERT INTO workspaces (id) VALUES ('alpha'), ('beta');
+-- Both workspaces are past their first sign-in (they name a website), so Home shows the workspace, not the setup flow.
+INSERT INTO workspaces (id, website) VALUES ('alpha', 'https://alpha.example'), ('beta', 'https://beta.example');
 
 INSERT INTO checks (workspace_id, id, title, description, repository, checked_at, status, rule)
 VALUES
