@@ -34372,6 +34372,8 @@ export interface components {
         /** @description Anonymous Trust Center payload: display info, currently published documents, and optional subprocessors. */
         PublicTrustCenter: {
             brandAccent: components["schemas"]["BrandAccent"] | null;
+            /** @description Security commitments the organisation states about itself, in order. */
+            commitments: components["schemas"]["TrustCenterCommitment"][];
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
             documents: components["schemas"]["PublicTrustCenterDocument"][];
@@ -41388,6 +41390,16 @@ export interface components {
             pendingCount: number;
             requests: components["schemas"]["TrustCenterAccessRequest"][];
         };
+        /**
+         * @description One security commitment the organisation states about itself, such as "Data is encrypted at
+         *     rest". The organisation writes it; no check derives or confirms it.
+         */
+        TrustCenterCommitment: {
+            /** @description Up to 600 characters; line breaks are kept. */
+            description: string;
+            /** @description Up to 120 characters, one line. */
+            title: string;
+        };
         /** @description One Trust Center disclosure record for an evidence document version, as operators see it. */
         TrustCenterDocument: {
             access: components["schemas"]["TrustCenterDocumentAccess"];
@@ -41502,6 +41514,8 @@ export interface components {
              */
             autoApproveDomains: string[];
             brandAccent: components["schemas"]["BrandAccent"] | null;
+            /** @description Security commitments the public page shows, in order. */
+            commitments: components["schemas"]["TrustCenterCommitment"][];
             /** @description Address visitors write to with security questions. */
             contactEmail: string | null;
             customDomain: components["schemas"]["CustomDomain"] | null;
@@ -41959,6 +41973,8 @@ export interface components {
             /** @description The full list of work domains approved on arrival; omitted preserves it. */
             autoApproveDomains?: string[] | null;
             brandAccent?: components["schemas"]["BrandAccent"] | null;
+            /** @description The full list of security commitments, in order; omitted preserves it. */
+            commitments?: components["schemas"]["TrustCenterCommitment"][] | null;
             /** @description Address visitors write to; null or blank removes it, omitted preserves it. */
             contactEmail?: string | null;
             /**

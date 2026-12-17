@@ -41,7 +41,7 @@ pub mod questionnaires;
 pub mod subscriptions;
 pub mod updates;
 
-use branding::{BrandAccent, TrustCenterFaq};
+use branding::{BrandAccent, TrustCenterCommitment, TrustCenterFaq};
 use extras::{FrameworkSetting, PublicFramework, TrustCenterFramework, TrustCenterLink};
 
 /// Maximum JSON request body size accepted on operator Trust Center write endpoints.
@@ -54,6 +54,8 @@ const JSON_BYTES_PER_CHAR: usize = 6;
 pub const SETTINGS_BODY_LIMIT: usize = BODY_LIMIT_64K
     + JSON_BYTES_PER_CHAR
         * (branding::FAQ_MAX * (branding::FAQ_QUESTION_MAX + branding::FAQ_ANSWER_MAX)
+            + branding::COMMITMENT_MAX
+                * (branding::COMMITMENT_TITLE_MAX + branding::COMMITMENT_DESCRIPTION_MAX)
             + NDA_TEXT_MAX
             + branding::NDA_EXEMPT_MAX * EMAIL_MAX)
     + branding::FAVICON_MAX_BYTES.div_ceil(3) * 4;
@@ -150,6 +152,8 @@ pub(crate) struct TrustCenterSettings {
     favicon_url: Option<String>,
     /// Questions and answers the public page lists, in order.
     faqs: Vec<TrustCenterFaq>,
+    /// Security commitments the public page shows, in order.
+    commitments: Vec<TrustCenterCommitment>,
     /// The organisation's own domain for the page and what DNS showed about it; null when none
     /// is set.
     #[schema(required = true)]
@@ -295,6 +299,9 @@ pub struct UpdateTrustCenterSettings {
     /// The full list of questions and answers, in order; omitted preserves it.
     #[serde(default)]
     faqs: Option<Vec<TrustCenterFaq>>,
+    /// The full list of security commitments, in order; omitted preserves it.
+    #[serde(default)]
+    commitments: Option<Vec<TrustCenterCommitment>>,
     /// The organisation's own domain for the page; null removes it, omitted preserves it. A new
     /// domain gets a new proof to publish and starts unverified.
     #[serde(default, deserialize_with = "deserialize_optional_nullable")]
@@ -445,6 +452,8 @@ pub struct PublicTrustCenter {
     #[schema(required = true)]
     logo_url: Option<String>,
     faqs: Vec<TrustCenterFaq>,
+    /// Security commitments the organisation states about itself, in order.
+    commitments: Vec<TrustCenterCommitment>,
 }
 
 #[derive(FromRow)]
@@ -706,6 +715,7 @@ async fn load_settings(
         .map_err(errors::database_unavailable)?;
     let links = extras::load_links(connection, workspace_id).await?;
     let faqs = branding::load_faqs(connection, workspace_id).await?;
+    let commitments = branding::load_commitments(connection, workspace_id).await?;
     Ok(match stored {
         Some(row) => TrustCenterSettings {
             slug: workspace_id.to_owned(),
@@ -731,6 +741,7 @@ async fn load_settings(
                 .favicon
                 .map(|bytes| branding::favicon_path(workspace_id, &bytes)),
             faqs,
+            commitments,
             custom_domain: row
                 .custom_domain
                 .zip(row.custom_domain_token)
@@ -772,6 +783,7 @@ async fn load_settings(
             brand_accent: None,
             favicon_url: None,
             faqs,
+            commitments,
             custom_domain: None,
             updated_at: None,
             updated_by: None,
@@ -1044,6 +1056,10 @@ pub async fn update_settings(
     };
     let links = input.links.map(extras::links).transpose()?;
     let faqs = input.faqs.map(branding::faqs).transpose()?;
+    let commitments = input
+        .commitments
+        .map(branding::commitments)
+        .transpose()?;
     let nda_text = match input.nda_text {
         None => existing.nda_text.clone(),
         Some(None) => None,
@@ -1131,6 +1147,9 @@ pub async fn update_settings(
     }
     if let Some(faqs) = &faqs {
         branding::store_faqs(&mut tx, &member.workspace_id, faqs).await?;
+    }
+    if let Some(commitments) = &commitments {
+        branding::store_commitments(&mut tx, &member.workspace_id, commitments).await?;
     }
     if let Some(raw) = input.custom_domain {
         let domain = raw
@@ -2165,6 +2184,7 @@ async fn load_public(
     };
     let links = extras::load_links(&mut tx, &slug).await?;
     let faqs = branding::load_faqs(&mut tx, &slug).await?;
+    let commitments = branding::load_commitments(&mut tx, &slug).await?;
 
     tx.commit().await.map_err(errors::database_unavailable)?;
     let has_content = has_public_content(
@@ -2193,6 +2213,7 @@ async fn load_public(
             favicon_url,
             logo_url,
             faqs,
+            commitments,
         },
         indexable: indexing_enabled && has_content,
     }))

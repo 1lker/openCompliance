@@ -39,6 +39,7 @@ import ApproveAccessDialog from "./ApproveAccessDialog";
 import EditAccessSettingsDialog, { type EditAccessSettingsInput } from "./EditAccessSettingsDialog";
 import EditContactDialog, { type EditContactInput } from "./EditContactDialog";
 import EditCustomDomainDialog from "./EditCustomDomainDialog";
+import { CommitmentsRegion } from "./CommitmentsRegion";
 import EditFaqDialog from "./EditFaqDialog";
 import EditFrameworksDialog from "./EditFrameworksDialog";
 import FrameworksSection from "./FrameworksSection";
@@ -1320,6 +1321,21 @@ export default function TrustCenterView({
               </DividerRows>
             ) : <Text color="secondary">{tc("domain.none")}</Text>}
           </Region>
+
+          <CommitmentsRegion
+            commitments={overview.settings.commitments}
+            busy={vm.isUpdatingSettings}
+            onSave={async (commitments, done) => {
+              toast.clearFailures();
+              const result = await vm.updateSettings({
+                subprocessorsEnabled: overview.settings.subprocessorsEnabled,
+                commitments,
+              });
+              if (isTrustCenterFailure(result)) return result.message;
+              toast.done(done);
+              return null;
+            }}
+          />
 
           <Region
             title={tc("faq.title")}

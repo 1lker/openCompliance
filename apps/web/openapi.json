@@ -164251,7 +164251,8 @@
           "brandAccent",
           "faviconUrl",
           "logoUrl",
-          "faqs"
+          "faqs",
+          "commitments"
         ],
         "properties": {
           "brandAccent": {
@@ -164264,6 +164265,13 @@
                 "type": "null"
               }
             ]
+          },
+          "commitments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterCommitment"
+            },
+            "description": "Security commitments the organisation states about itself, in order."
           },
           "contactEmail": {
             "type": [
@@ -188766,6 +188774,25 @@
           }
         }
       },
+      "TrustCenterCommitment": {
+        "type": "object",
+        "description": "One security commitment the organisation states about itself, such as \"Data is encrypted at\nrest\". The organisation writes it; no check derives or confirms it.",
+        "required": [
+          "title",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Up to 600 characters; line breaks are kept."
+          },
+          "title": {
+            "type": "string",
+            "description": "Up to 120 characters, one line."
+          }
+        },
+        "additionalProperties": false
+      },
       "TrustCenterDocument": {
         "type": "object",
         "description": "One Trust Center disclosure record for an evidence document version, as operators see it.",
@@ -189089,6 +189116,7 @@
           "brandAccent",
           "faviconUrl",
           "faqs",
+          "commitments",
           "customDomain",
           "updatedAt",
           "updatedBy"
@@ -189116,6 +189144,13 @@
                 "type": "null"
               }
             ]
+          },
+          "commitments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterCommitment"
+            },
+            "description": "Security commitments the public page shows, in order."
           },
           "contactEmail": {
             "type": [
@@ -190764,6 +190799,16 @@
                 "type": "null"
               }
             ]
+          },
+          "commitments": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TrustCenterCommitment"
+            },
+            "description": "The full list of security commitments, in order; omitted preserves it."
           },
           "contactEmail": {
             "type": [
