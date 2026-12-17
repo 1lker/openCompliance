@@ -853,7 +853,7 @@ export function namedTargets(event: ActivityEvent): NamedTarget[] {
     const [kind, id] = event.serviceGrant.split(":");
     const label = kind === "rule" ? translate("customRule")
       : kind === "control" ? translate("control") : translate("requestNoun");
-    named.push({ label, value: id, supporting: true });
+    if (id) named.push({ label, value: id, supporting: true });
   }
   if (event.apiTokenRefusal !== null) {
     named.push({ label: translate("reason"), value: apiTokenRefusalLabels[event.apiTokenRefusal], supporting: true });
