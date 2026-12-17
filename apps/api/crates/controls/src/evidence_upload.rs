@@ -456,7 +456,7 @@ fn target_from(
         ("sha256" = String, Query, description = "SHA-256 of the file computed by the client, prefixed with sha256:"),
         ("evidenceOn" = NaiveDate, Query, description = "The date the file is evidence for")
     ),
-    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit.", content_type = "application/octet-stream"),
+    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and contents must match it; the size limit is the deployment's document limit.", content_type = "application/octet-stream"),
     responses(
         (status = 201, description = "Stored as a document under the token's creator, labelled as uploaded through the token, and pinned to the control's current revision. Recorded in Activity with the token's name", body = UploadedEvidence),
         (status = 200, description = "The idempotency key was sent before with the same upload: what it stored", body = UploadedEvidence),
@@ -465,7 +465,7 @@ fn target_from(
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "The idempotency key was sent before with a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
-        (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
+        (status = 415, description = "File type is not on the allow-list, or the file name or contents do not match it", body = ApiError),
         (status = 500, description = "The file could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )
@@ -503,7 +503,7 @@ pub async fn upload_to_control(
         ("coversFrom" = Option<NaiveDate>, Query, description = "With coversTo, the period the file covers, for a request that asks for no period"),
         ("coversTo" = Option<NaiveDate>, Query, description = "With coversFrom, the last day of the period the file covers")
     ),
-    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit.", content_type = "application/octet-stream"),
+    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and contents must match it; the size limit is the deployment's document limit.", content_type = "application/octet-stream"),
     responses(
         (status = 201, description = "Stored as a document under the token's creator, labelled as uploaded through the token, and submitted for the request, where it waits for a reviewer. The operator who asked for the evidence owns the document. Recorded in Activity with the token's name", body = UploadedEvidence),
         (status = 200, description = "The idempotency key was sent before with the same upload: what it stored", body = UploadedEvidence),
@@ -512,7 +512,7 @@ pub async fn upload_to_control(
         (status = 404, description = "Token routes are unavailable in public demo mode", body = ApiError),
         (status = 409, description = "The idempotency key was sent before with a different upload, or the request does not wait for a submission (evidence_request_already_submitted, or evidence_request_covered when passing evidence for its period came first)", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
-        (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
+        (status = 415, description = "File type is not on the allow-list, or the file name or contents do not match it", body = ApiError),
         (status = 422, description = "The evidence date or the declared period ends after the upload (evidence_date_after_upload)", body = ApiError),
         (status = 500, description = "The file could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)

@@ -29,6 +29,7 @@ import {
 } from "./helpers";
 import { fetchEngagementPolicy } from "./transport";
 import type { PolicyFeedbackTarget, SelectedPolicy, SelectedPolicyDetail } from "./types";
+import { PeekNotFound } from "../ui/states";
 
 type LoadState =
   | { status: "idle" }
@@ -204,12 +205,7 @@ export default function PolicyInspectDrawer({
       )}
 
       {load.status === "missing" && load.key === requestKey && (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={auditT("policyRevisionUnavailable")}
-          description={auditT("thisPinnedPolicyRevisionCouldNotBeFoundIn")}
-        />
+        <PeekNotFound title={auditT("policyRevisionUnavailable")} description={auditT("thisPinnedPolicyRevisionCouldNotBeFoundIn")} />
       )}
 
       {load.status === "error" && load.key === requestKey && (

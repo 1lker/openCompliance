@@ -178,7 +178,7 @@
     "proof": "Prova",
     "proofHint": "Screenshot o esportazione dalla console di amministrazione del sistema, fino a {{size}}. Il file viene salvato come documento di evidenza riservato.",
     "proofOptional": "Prova (facoltativa)",
-    "proofRefused": "File non accettato. Selezionare un PDF, un’immagine o un file di testo o CSV entro il limite di dimensione.",
+    "proofRefused": "File non accettato per tipo o dimensioni. Scegliere un altro file.",
     "proofTitle": "Prova di uscita: {{person}}, {{item}}",
     "proofTooLarge": "Il file supera {{size}}."
   },

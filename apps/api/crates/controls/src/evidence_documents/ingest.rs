@@ -101,7 +101,14 @@ pub async fn receive(
     if bytes.is_empty() {
         return Err(errors::invalid_code(ErrorCode::DocumentEmpty));
     }
-    if !file_type::content_matches(&content_type, &bytes) {
+    let checked_type = content_type.clone();
+    let checked_bytes = bytes.clone();
+    let matches = tokio::task::spawn_blocking(move || {
+        file_type::content_matches(&checked_type, &checked_bytes)
+    })
+    .await
+    .map_err(|_| AppError::internal(ErrorCode::DocumentUnavailable))?;
+    if !matches {
         return Err(type_not_allowed());
     }
     let digest = evidence_store::sha256(&bytes);

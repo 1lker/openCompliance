@@ -2,7 +2,6 @@ import { translate, inlineCount } from "../i18n/auditEngagements";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
 import { frameworkName } from "../framework-packs/frameworkFamilies";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -35,6 +34,7 @@ import {
 } from "./helpers";
 import { getAuditEngagement } from "./transport";
 import type { AuditEngagement, AuditEngagementDetail } from "./types";
+import { PeekNotFound } from "../ui/states";
 
 type PeekLoad =
   | { peekId: string; status: "loading" }
@@ -270,12 +270,7 @@ export function EngagementPeek({
         ) : undefined}
       >
         {activeLoad.status === "missing" ? (
-          <EmptyState
-            isCompact
-            headingLevel={3}
-            title={auditT("engagementUnavailable")}
-            description={auditT("thisEngagementCouldNotBeFoundOrIsNo")}
-          />
+          <PeekNotFound title={auditT("engagementUnavailable")} description={auditT("thisEngagementCouldNotBeFoundOrIsNo")} />
         ) : (
           <>
             {engagement && (

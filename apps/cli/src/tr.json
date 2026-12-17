@@ -3,7 +3,7 @@
   "url": "OPEN_COMPLIANCE_URL için HTTPS veya yerel HTTP adresi kullanın.",
   "token": "OPEN_COMPLIANCE_API_TOKEN değişkenini ayarlayın.",
   "input": "Dosyayı, kayıt kimliğini ve bağımsız değişkenleri kontrol edin.",
-  "file": "En fazla 8 MiB boyutunda PDF, PNG, JPEG, TXT veya CSV dosyası kullanın.",
+  "file": "En fazla 8 MiB boyutunda PDF, PNG, JPEG, TXT, CSV, DOCX, PPTX veya XLSX dosyası kullanın.",
   "network": "İstek başarısız oldu. Bağlantıyı ve sunucuyu kontrol edin.",
   "response": "Sunucudan beklenmeyen yanıt geldi.",
   "output": "Denetim paketi kaydedilemedi. Yazılabilir bir dizinde yeni bir dosya seçin."

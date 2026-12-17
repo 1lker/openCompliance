@@ -7,7 +7,7 @@ import { isPersonOf } from "../people/personRecord";
 import { isNonNegativeSafeInteger, isRecord, isTimestamp } from "../shared/decoders";
 
 export type HandoffExport = components["schemas"]["HandoffExport"];
-export type HandoffExports = Pick<components["schemas"]["HandoffExports"], "signingConfigured" | "signingFingerprint" | "exports" | "nextAfter">;
+export type HandoffExports = Pick<components["schemas"]["HandoffExports"], "signingConfigured" | "signingFingerprint" | "mlDsaFingerprint" | "exports" | "nextAfter">;
 export type HandoffPreviewSections = components["schemas"]["HandoffPreviewSections"];
 export type HandoffPreviewOmitted = components["schemas"]["HandoffPreviewOmitted"];
 export type HandoffPreviewBlocking = components["schemas"]["HandoffPreviewBlocking"];
@@ -29,11 +29,14 @@ function isExport(value: unknown): value is HandoffExport {
   return isRecord(value) && typeof value.id === "string" && isTimestamp(value.exportedAt)
     && isRecord(value.exportedBy) && isPersonOf(value.exportedBy, typeof value.exportedBy.id === "string" ? value.exportedBy.id : null)
     && typeof value.packageDigest === "string" && Number.isSafeInteger(value.packageSize) && typeof value.keyFingerprint === "string"
+    && (value.mlDsaFingerprint === null || typeof value.mlDsaFingerprint === "string")
     && typeof value.engagementState === "string" && states.includes(value.engagementState);
 }
 
 function isKey(value: unknown): value is SigningKey {
   return isRecord(value) && typeof value.id === "string" && typeof value.publicKey === "string" && typeof value.fingerprint === "string"
+    && ((value.mlDsaFingerprint === null && value.mlDsaPublicKey === null)
+      || (typeof value.mlDsaFingerprint === "string" && typeof value.mlDsaPublicKey === "string"))
     && isTimestamp(value.activatedAt) && (value.retiredAt === null || isTimestamp(value.retiredAt))
     && (value.createdBy === null
       ? typeof value.createdForExportId === "string"
@@ -163,6 +166,7 @@ export async function loadHandoffExports(engagementId: string, signal: AbortSign
   const path = after ? `${exportsPath(engagementId)}?${new URLSearchParams({ after })}` : exportsPath(engagementId);
   const payload = await fetchJson(path, { method: "GET", signal });
   if (!isRecord(payload) || typeof payload.signingConfigured !== "boolean"
+    || (payload.mlDsaFingerprint !== null && typeof payload.mlDsaFingerprint !== "string")
     || (payload.signingFingerprint !== null && typeof payload.signingFingerprint !== "string")
     || !Array.isArray(payload.exports) || !payload.exports.every(isExport)
     || (payload.nextAfter !== null && typeof payload.nextAfter !== "string")) {
@@ -171,6 +175,7 @@ export async function loadHandoffExports(engagementId: string, signal: AbortSign
   return {
     signingConfigured: payload.signingConfigured,
     signingFingerprint: payload.signingFingerprint,
+    mlDsaFingerprint: payload.mlDsaFingerprint,
     exports: payload.exports,
     nextAfter: payload.nextAfter,
   };

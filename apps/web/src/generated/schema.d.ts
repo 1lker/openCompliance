@@ -24919,6 +24919,7 @@ export interface components {
             id: string;
             /** @description Fingerprint of the key that signed the package. */
             keyFingerprint: string;
+            mlDsaFingerprint: string | null;
             /** @description SHA-256 of the package's signed manifest, prefixed with sha256:. verify-handoff prints the same value. */
             packageDigest: string;
             /**
@@ -24930,6 +24931,7 @@ export interface components {
         HandoffExports: {
             access: components["schemas"]["Member"];
             exports: components["schemas"]["HandoffExport"][];
+            mlDsaFingerprint: string | null;
             nextAfter: string | null;
             /** @description Whether this server can sign packages. Without it, export answers 409 handoff_signing_not_configured. */
             signingConfigured: boolean;
@@ -38445,6 +38447,8 @@ export interface components {
             /** @description SHA-256 of the raw public key, in groups for reading aloud. */
             fingerprint: string;
             id: string;
+            mlDsaFingerprint: string | null;
+            mlDsaPublicKey: string | null;
             /** @description The raw Ed25519 public key, base64-encoded. */
             publicKey: string;
             /**
@@ -46093,7 +46097,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Signed handoff package: a ZIP archive holding manifest.json, its detached Ed25519 signature manifest.sig, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff. */
+            /** @description Signed handoff package: a ZIP archive holding manifest.json, detached Ed25519 and ML-DSA-65 signatures, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -53879,7 +53883,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The file's bytes, of a type private document storage accepts, up to the document size limit. The file name extension and leading bytes must match the Content-Type. The server computes the SHA-256. */
+        /** @description The file's bytes, of a type private document storage accepts, up to the document size limit. The file name extension and contents must match the Content-Type. The server computes the SHA-256. */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
@@ -53958,7 +53962,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description File type is not accepted, or the file name or leading bytes do not match it */
+            /** @description File type is not accepted, or the file name or contents do not match it */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -68527,7 +68531,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
+        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and contents must match it. */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
@@ -68606,7 +68610,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            /** @description File type is not on the allow-list, or the file name or contents do not match it */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -72982,7 +72986,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
+        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and contents must match it. */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
@@ -73061,7 +73065,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            /** @description File type is not on the allow-list, or the file name or contents do not match it */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -73182,7 +73186,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
+        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and contents must match it. */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
@@ -73261,7 +73265,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            /** @description File type is not on the allow-list, or the file name or contents do not match it */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -75139,7 +75143,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description File type is not on the document allow-list, or the file name or leading bytes do not match it */
+            /** @description File type is not on the document allow-list, or the file name or contents do not match it */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -96899,7 +96903,7 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        /** @description The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and leading bytes must match the Content-Type. The server computes the SHA-256. */
+        /** @description The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and contents must match the Content-Type. The server computes the SHA-256. */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
@@ -96978,7 +96982,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description File type is not one training material may be, or the file name or leading bytes do not match it */
+            /** @description File type is not one training material may be, or the file name or contents do not match it */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -100286,7 +100290,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it. */
+        /** @description The original file bytes. Content-Type must be on the allow-list, and the file name extension and contents must match it. */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
@@ -100365,7 +100369,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            /** @description File type is not on the allow-list, or the file name or contents do not match it */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -104774,7 +104778,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit. */
+        /** @description The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and contents must match it; the size limit is the deployment's document limit. */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
@@ -104853,7 +104857,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            /** @description File type is not on the allow-list, or the file name or contents do not match it */
             415: {
                 headers: {
                     [name: string]: unknown;
@@ -105090,7 +105094,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        /** @description The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit. */
+        /** @description The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and contents must match it; the size limit is the deployment's document limit. */
         requestBody: {
             content: {
                 "application/octet-stream": number[];
@@ -105169,7 +105173,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description File type is not on the allow-list, or the file name or leading bytes do not match it */
+            /** @description File type is not on the allow-list, or the file name or contents do not match it */
             415: {
                 headers: {
                     [name: string]: unknown;

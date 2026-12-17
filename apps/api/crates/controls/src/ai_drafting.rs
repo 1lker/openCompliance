@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sources::DraftingSource;
 use sqlx::PgConnection;
+use std::time::Duration;
 use utoipa::ToSchema;
 
 #[derive(Default, sqlx::FromRow)]
@@ -256,6 +257,8 @@ pub async fn save(
     Ok(saved.view(member))
 }
 
+const CONNECTION_TEST_TIMEOUT: Duration = Duration::from_secs(10);
+
 enum Call {
     Test,
     Policy(Result<Json<PolicyDraftRequest>, JsonRejection>),
@@ -288,6 +291,7 @@ async fn run(
     if !settings.enabled || state.access.approval_example || state.access.read_only {
         return Err(errors::conflict(ErrorCode::DraftingNotConfigured));
     }
+    let testing = matches!(call, Call::Test);
     let (instructions, question, records) = match call {
         Call::Test => ("Reply with OK.", None, vec![]),
         Call::Policy(payload) => {
@@ -320,12 +324,18 @@ async fn run(
         secure: state.access.secure(),
         key: settings.key(&member.workspace_id)?,
     };
-    let text = provider
-        .complete(
-            instructions,
-            json!({"untrustedQuestion":question,"records":records}),
-        )
-        .await?;
+    let completion = provider.complete(
+        instructions,
+        json!({"untrustedQuestion":question,"records":records}),
+    );
+    // Bound the whole probe, including DNS resolution and reading the response body.
+    let text = if testing {
+        tokio::time::timeout(CONNECTION_TEST_TIMEOUT, completion)
+            .await
+            .map_err(|_| AppError::service_unavailable(ErrorCode::DraftUnavailable))??
+    } else {
+        completion.await?
+    };
     let mut tx = state.pool.begin().await.map_err(database_unavailable)?;
     access::require_same_member(&mut tx, &state, &headers, &member).await?;
     if Settings::load(&mut tx, &member.workspace_id).await?.version != settings.version {
@@ -334,11 +344,7 @@ async fn run(
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(DraftingResult {
         access: member,
-        text: if records.is_empty() {
-            "OK".into()
-        } else {
-            text
-        },
+        text: if testing { "OK".into() } else { text },
         sources: records.into_iter().map(|record| record.source).collect(),
     }))
 }
