@@ -7,6 +7,7 @@
 //! health is its own state, recorded through [`crate::connector_contract::health`] and never
 //! merged with coverage or a check result.
 
+pub mod accounts;
 pub mod example;
 pub(crate) mod limits;
 pub mod secret_reference;
@@ -301,7 +302,7 @@ pub(crate) struct CollectedResource {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = ConnectorRunCoverage)]
-pub(crate) enum RunCoverage {
+pub enum RunCoverage {
     Complete,
     Incomplete,
 }
