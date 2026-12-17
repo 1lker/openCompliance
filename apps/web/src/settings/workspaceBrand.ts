@@ -55,7 +55,6 @@ export async function readWorkspaceBrand(signal: AbortSignal): Promise<Workspace
   return decodeBrand(await send("/api/workspace/brand", { signal }));
 }
 
-/** Saves the website, or removes it when `website` is empty. */
 export async function saveWorkspaceBrand(access: WorkspaceAccess, productName: string, brandAccent: string) {
   return savedBrand(await send("/api/workspace/brand", {
     method: "PUT",
@@ -65,6 +64,7 @@ export async function saveWorkspaceBrand(access: WorkspaceAccess, productName: s
   }), access);
 }
 
+/** Saves the website, or removes it when `website` is empty. */
 export async function saveWorkspaceWebsite(access: WorkspaceAccess, website: string, signal: AbortSignal) {
   const trimmed = website.trim();
   return savedBrand(await send("/api/workspace/website", {

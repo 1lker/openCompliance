@@ -64,7 +64,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 242] {
+fn writers() -> [Writer; 241] {
     [
         Writer {
             name: "framework selection",
@@ -632,13 +632,6 @@ fn writers() -> [Writer; 242] {
             path: "/api/workspace/name",
             body: |_, _| json!({"displayName": "Northwind Compliance"}),
             event: Some("workspace_name_changed"),
-        },
-        Writer {
-            name: "set workspace branding",
-            method: Method::PUT,
-            path: "/api/workspace/brand",
-            body: |_, _| json!({"productName":"Northwind","brandAccent":"teal"}),
-            event: Some("workspace_brand_changed"),
         },
         Writer {
             name: "set the workspace website",
@@ -2694,7 +2687,14 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
     let (api, source) = github_source().await;
     let mut failures = Vec::new();
 
-    for writer in writers().into_iter().chain(template_writers()) {
+    let branding = Writer {
+        name: "set workspace branding",
+        method: Method::PUT,
+        path: "/api/workspace/brand",
+        body: |_, _| json!({"productName":"Northwind","brandAccent":"teal"}),
+        event: Some("workspace_brand_changed"),
+    };
+    for writer in writers().into_iter().chain(template_writers()).chain([branding]) {
         // Every writer starts from a signed-in operator in preview mode, the old mode.
         crate::oidc_store::activate_policy(&pool, None, true)
             .await
