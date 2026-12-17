@@ -1,6 +1,6 @@
 #![no_main]
 use libfuzzer_sys::fuzz_target;
-use open_compliance_controls::evidence_documents::{
+use open_compliance_parsers::evidence_documents::{
     attachment, settings::DocumentLimits, unsafe_file_name_char, verify_import_file,
 };
 

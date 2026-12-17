@@ -11,12 +11,12 @@ use crate::{
     valid_id,
 };
 
-pub mod catalogue;
+pub use open_compliance_parsers::framework_packs::{catalogue, format};
+
 pub mod control_tests;
 pub mod crosswalks;
 pub mod editor;
 pub mod families;
-pub mod format;
 pub mod gaps;
 pub mod packs;
 pub mod publisher;

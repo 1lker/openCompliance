@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::{FromRow, PgConnection, types::Json as DbJson};
 use utoipa::ToSchema;
 
+use super::library::AdoptionEvidence;
 use super::{
     ActivePack, PackRef, active_packs, create_control, definition, library, lock_workspace,
     map_requirements, request_digest, require_owner, today,

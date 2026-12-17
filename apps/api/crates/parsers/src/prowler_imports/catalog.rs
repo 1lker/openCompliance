@@ -541,9 +541,7 @@ pub fn checks_for_catalog_rule(rule_id: &str) -> Vec<&'static ProwlerCatalogEntr
 /// Historical pre-IAN-549 AWS catalog rule mappings for the four checks unmapped in F-22,
 /// retained strictly for offline replay of pre-existing `open-compliance.prowler-finding.v1`
 /// receipts.
-pub(crate) fn legacy_f22_catalog_rule(
-    prowler_check_id: &str,
-) -> Option<(&'static str, &'static str)> {
+pub fn legacy_f22_catalog_rule(prowler_check_id: &str) -> Option<(&'static str, &'static str)> {
     match prowler_check_id {
         "s3_account_level_public_access_blocks" => Some((
             "aws-s3-account-public-access-block",

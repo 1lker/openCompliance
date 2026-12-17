@@ -19,10 +19,10 @@ use utoipa::ToSchema;
 pub(crate) const FORMAT_VERSION: u32 = 1;
 /// The newest format version. Version 2 adds the source's own edition, what the source says about
 /// each requirement, and the mark that tells a parent requirement from a section.
-pub(crate) const LATEST_FORMAT_VERSION: u32 = 2;
+pub const LATEST_FORMAT_VERSION: u32 = 2;
 pub const IDENTIFIER_MAX: usize = crate::limits::ID_MAX;
 pub const EDITION_MAX: usize = 32;
-pub(crate) const TITLE_MAX: usize = crate::limits::TITLE_MAX;
+pub const TITLE_MAX: usize = crate::limits::TITLE_MAX;
 const NOTE_MAX: usize = crate::limits::TEXT_MAX;
 const CSV_HEADER: [&str; 3] = ["identifier", "title", "parent"];
 
@@ -138,42 +138,42 @@ const REQUIREMENT_FIELDS: &[Field] = &[
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct PackFile {
-    pub(crate) format_version: u32,
-    pub(crate) framework: String,
-    pub(crate) name: String,
-    pub(crate) edition: String,
+pub struct PackFile {
+    pub format_version: u32,
+    pub framework: String,
+    pub name: String,
+    pub edition: String,
     /// The edition as the source names it, where `edition` is a shorter key for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) source_edition: Option<String>,
-    pub(crate) source_note: String,
-    pub(crate) licence_note: String,
+    pub source_edition: Option<String>,
+    pub source_note: String,
+    pub licence_note: String,
     /// Free-text citation framework whose references this pack can resolve.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) legacy_framework: Option<String>,
+    pub legacy_framework: Option<String>,
     /// A shipped pack's policy list. Only the shipped catalogue reads it; an imported file's
     /// list is ignored, so a shipped pack file imports as is.
     #[serde(default, skip_serializing)]
-    pub(crate) required_policies: Option<serde::de::IgnoredAny>,
-    pub(crate) requirements: Vec<RequirementEntry>,
+    pub required_policies: Option<serde::de::IgnoredAny>,
+    pub requirements: Vec<RequirementEntry>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RequirementEntry {
-    pub(crate) identifier: String,
-    pub(crate) title: String,
+pub struct RequirementEntry {
+    pub identifier: String,
+    pub title: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) parent: Option<String>,
+    pub parent: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) description: Option<String>,
+    pub description: Option<String>,
     /// `true` when the item only groups requirements, `false` when it is a requirement controls
     /// map to even though other requirements sit under it. Unsaid, an item is a section exactly
     /// when it is the parent of another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) section: Option<bool>,
+    pub section: Option<bool>,
     #[serde(flatten)]
-    pub(crate) details: RequirementDetails,
+    pub details: RequirementDetails,
 }
 
 /// What a pack's source says about a requirement: from when and to whom it applies, how the
@@ -181,7 +181,7 @@ pub(crate) struct RequirementEntry {
 /// them; a list of values in one text stays one text.
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RequirementDetails {
+pub struct RequirementDetails {
     /// The date the requirement starts to apply.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     applies_from: Option<NaiveDate>,
@@ -230,12 +230,12 @@ pub(crate) struct RequirementDetails {
 }
 
 impl RequirementDetails {
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self == &Self::default()
     }
 
     /// The text values with their field names.
-    pub(super) fn texts(&mut self) -> [(&'static str, &mut Option<String>); 9] {
+    pub fn texts(&mut self) -> [(&'static str, &mut Option<String>); 9] {
         [
             ("amendedBy", &mut self.amended_by),
             ("role", &mut self.role),
@@ -250,7 +250,7 @@ impl RequirementDetails {
     }
 
     /// The list values with their field names.
-    pub(super) fn lists(&mut self) -> [(&'static str, &mut Option<Vec<String>>); 2] {
+    pub fn lists(&mut self) -> [(&'static str, &mut Option<Vec<String>>); 2] {
         [
             ("maturityLevels", &mut self.maturity_levels),
             ("baselines", &mut self.baselines),
@@ -263,21 +263,21 @@ impl RequirementDetails {
 /// is the requirement the problem is about, or the policy when it is about a policy entry itself.
 #[derive(Clone, Debug, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct PackProblem {
-    pub(crate) code: ProblemCode,
+pub struct PackProblem {
+    pub code: ProblemCode,
     #[schema(required = true)]
-    pub(crate) line: Option<usize>,
+    pub line: Option<usize>,
     #[schema(required = true)]
-    pub(crate) identifier: Option<String>,
+    pub identifier: Option<String>,
     /// The field the problem is in, as the file names it. A field of a `requiredPolicies` entry
     /// starts with `requiredPolicies.`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) field: Option<String>,
+    pub field: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum ProblemCode {
+pub enum ProblemCode {
     MalformedFile,
     UnsupportedFormatVersion,
     /// The format names no field by this name.
@@ -325,7 +325,7 @@ pub(crate) enum ProblemCode {
 }
 
 impl PackProblem {
-    pub(crate) fn new(code: ProblemCode, line: Option<usize>, identifier: Option<&str>) -> Self {
+    pub fn new(code: ProblemCode, line: Option<usize>, identifier: Option<&str>) -> Self {
         Self {
             code,
             line,
@@ -335,7 +335,7 @@ impl PackProblem {
     }
 
     /// The same problem, naming the field it is in.
-    pub(crate) fn in_field(mut self, field: &str) -> Self {
+    pub fn in_field(mut self, field: &str) -> Self {
         self.field = Some(field.to_owned());
         self
     }
@@ -363,15 +363,15 @@ impl fmt::Display for PackProblem {
 /// A pack that passed validation, with requirements in file order.
 #[derive(Clone, Debug)]
 pub struct ValidPack {
-    pub(crate) file: PackFile,
-    pub(crate) digest: String,
+    pub file: PackFile,
+    pub digest: String,
 }
 
 impl ValidPack {
     /// Identifiers of the requirements users can map controls to: every entry that is not a
     /// section. An entry is a section when the pack marks it so, or when the pack leaves it
     /// unmarked and it is the parent of another entry.
-    pub(crate) fn mappable(&self) -> HashSet<&str> {
+    pub fn mappable(&self) -> HashSet<&str> {
         let parents: HashSet<&str> = self
             .file
             .requirements
@@ -391,7 +391,7 @@ impl ValidPack {
     }
 
     /// How many requirements users can map controls to.
-    pub(crate) fn requirement_count(&self) -> i64 {
+    pub fn requirement_count(&self) -> i64 {
         self.mappable().len() as i64
     }
 
@@ -620,7 +620,7 @@ pub(crate) fn read_object(text: &str) -> Result<Map<String, Value>, Vec<PackProb
 
 /// Reads a pack file. Every field must be one the file's format version names, with a value of
 /// the right shape; only then are the requirements themselves checked.
-pub(crate) fn parse_json(text: &str) -> Result<ValidPack, Vec<PackProblem>> {
+pub fn parse_json(text: &str) -> Result<ValidPack, Vec<PackProblem>> {
     parse_object(read_object(text)?)
 }
 
@@ -672,15 +672,15 @@ pub(crate) fn parse_object(object: Map<String, Value>) -> Result<ValidPack, Vec<
 }
 
 /// Metadata an operator supplies next to a CSV of requirements.
-pub(crate) struct CsvHeader {
-    pub(crate) framework: String,
-    pub(crate) name: String,
-    pub(crate) edition: String,
-    pub(crate) source_note: String,
-    pub(crate) licence_note: String,
+pub struct CsvHeader {
+    pub framework: String,
+    pub name: String,
+    pub edition: String,
+    pub source_note: String,
+    pub licence_note: String,
 }
 
-pub(crate) fn parse_csv(header: CsvHeader, text: &str) -> Result<ValidPack, Vec<PackProblem>> {
+pub fn parse_csv(header: CsvHeader, text: &str) -> Result<ValidPack, Vec<PackProblem>> {
     let (rows, mut problems) = csv_rows(text, &CSV_HEADER);
     let mut requirements = Vec::new();
     let mut row_lines = Vec::new();
@@ -732,10 +732,7 @@ pub(crate) fn parse_csv(header: CsvHeader, text: &str) -> Result<ValidPack, Vec<
 
 /// Non-blank CSV rows with their 1-based line numbers, leaving out a leading row that names
 /// the columns of `header`, plus a problem for each line that is not valid CSV.
-pub(crate) fn csv_rows(
-    text: &str,
-    header: &[&str],
-) -> (Vec<(usize, Vec<String>)>, Vec<PackProblem>) {
+pub fn csv_rows(text: &str, header: &[&str]) -> (Vec<(usize, Vec<String>)>, Vec<PackProblem>) {
     let mut problems = Vec::new();
     let mut rows = Vec::new();
     let mut first = true;
@@ -816,7 +813,7 @@ fn split_csv_line(line: &str) -> Option<Vec<String>> {
     }
 }
 
-pub(crate) fn validate(
+pub fn validate(
     mut file: PackFile,
     csv_lines: Option<&[usize]>,
 ) -> Result<ValidPack, Vec<PackProblem>> {
@@ -1102,11 +1099,11 @@ fn digest(file: &PackFile) -> String {
     sha256_hex(&canonical)
 }
 
-pub(crate) fn text(value: &str, maximum: usize) -> Option<String> {
+pub fn text(value: &str, maximum: usize) -> Option<String> {
     crate::validation::text(value, maximum).ok()
 }
 
-pub(super) fn slug(value: &str, maximum: usize) -> bool {
+pub fn slug(value: &str, maximum: usize) -> bool {
     value.len() <= maximum
         && value.split(['.', '_', '-']).all(|part| {
             !part.is_empty()
