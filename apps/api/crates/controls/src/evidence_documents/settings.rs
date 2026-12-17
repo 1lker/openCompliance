@@ -133,7 +133,7 @@ pub fn configure() -> io::Result<DocumentLimits> {
     })
 }
 
-/// A media type whose file names and leading bytes the server can check.
+/// A media type whose file names and contents the server can check.
 fn verifiable(value: &str) -> bool {
     file_type::verifiable_types().any(|media_type| media_type == value)
 }

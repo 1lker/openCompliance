@@ -385,9 +385,9 @@
         "drata": ".tar.gz or .json",
         "ciso_assistant": ".tar.gz"
       },
-      "fileHint": "Accepted: {{extensions}}. Evidence files in PDF, PNG, JPEG, TXT, or CSV carry over.",
-      "fileLimit": "Accepted: {{extensions}}. Evidence files up to {{fileLimit}} in PDF, PNG, JPEG, TXT, or CSV carry over.",
-      "archiveLimit": "Accepted: {{extensions}} up to {{archiveLimit}}. Evidence files up to {{fileLimit}} in PDF, PNG, JPEG, TXT, or CSV carry over.",
+      "fileHint": "Accepted: {{extensions}}. Evidence files allowed by the document settings carry over.",
+      "fileLimit": "Accepted: {{extensions}}. Evidence files up to {{fileLimit}} allowed by the document settings carry over.",
+      "archiveLimit": "Accepted: {{extensions}} up to {{archiveLimit}}. Evidence files up to {{fileLimit}} allowed by the document settings carry over.",
       "period": {
         "all": "All dates",
         "asOf": "On or before {{date}}",
@@ -486,7 +486,7 @@
         "evidence_without_revision": "Evidence record has no file revision to import",
         "evidence_not_imported_for_link": "Evidence could not be imported, so its control link was skipped",
         "duplicate_source_record": "Duplicate source record in archive; first entry kept",
-        "unsupported_file_type": "File type is outside the allowed evidence formats (PDF, PNG, JPEG, TXT, CSV)",
+        "unsupported_file_type": "File type is not allowed by the document settings",
         "file_too_large": "File exceeds the evidence size limit",
         "empty_file": "File is empty (0 bytes)",
         "unsafe_file_name": "File name contains disallowed characters or an extension mismatch",

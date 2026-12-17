@@ -39,10 +39,11 @@ use crate::{
 
 /// Responses sent as they are: downloads that are compressed already (archives, PDFs) and raw bytes,
 /// which compressing again would only slow down.
-const SENT_AS_STORED: [&str; 3] = [
+const SENT_AS_STORED: [&str; 4] = [
     "application/zip",
     "application/pdf",
     "application/octet-stream",
+    "application/vnd.openxmlformats-officedocument.",
 ];
 
 /// The status a signed-in member gets on every route their role may not call.
@@ -1495,6 +1496,18 @@ mod tests {
             ("zip", "application/zip"),
             ("pdf", "application/pdf"),
             ("bytes", "application/octet-stream"),
+            (
+                "docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+            (
+                "pptx",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ),
+            (
+                "xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
         ];
         let routes = answers
             .iter()

@@ -3,7 +3,7 @@
 
 mod office;
 
-/// A media type the server can recognise from the file name and the leading bytes.
+/// A media type the server can recognise from the file name and contents.
 struct Format {
     media_type: &'static str,
     extensions: &'static [&'static str],
@@ -244,6 +244,113 @@ mod tests {
             );
             assert!(name_matches(media, &format!("file.{ext}")));
             assert!(content_matches(media, &good), "{ext}");
+            let relation = |kind: &str, target: &str, mode: &str| {
+                format!(
+                    r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{kind}" Target="{target}" {mode}/></Relationships>"#
+                )
+            };
+            let hyperlink =
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink";
+            let package_with_rel = |xml: &str| {
+                package(
+                    &[
+                        ("[Content_Types].xml", types.as_bytes()),
+                        (main, b"<root/>"),
+                        ("word/_rels/document.xml.rels", xml.as_bytes()),
+                    ],
+                    true,
+                )
+            };
+            assert!(content_matches(
+                media,
+                &package_with_rel(&relation(
+                    hyperlink,
+                    "https://example.invalid/?a=1&amp;b=2",
+                    "TargetMode=\"External\""
+                ))
+            ));
+            assert!(content_matches(
+                media,
+                &package_with_rel(&relation(
+                    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles",
+                    "styles.xml",
+                    ""
+                ))
+            ));
+            for xml in [
+                relation(
+                    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate",
+                    "https://example.invalid/a.dotm",
+                    "TargetMode=\"External\"",
+                ),
+                relation(
+                    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject",
+                    "mhtml:https://example.invalid/x",
+                    "TargetMode=\"External\"",
+                ),
+                relation(hyperlink, "https://example.invalid/x", ""),
+                relation(
+                    hyperlink,
+                    "https://example.invalid/x",
+                    "TargetMode=\"external\"",
+                ),
+                "<Relationships>broken".to_owned(),
+            ] {
+                assert!(!content_matches(media, &package_with_rel(&xml)));
+            }
+            let active_type = types.replace("</Types>", "<Default Extension=\"bin\" ContentType=\"application/vnd.ms-office.activeX\"/></Types>");
+            assert!(!content_matches(
+                media,
+                &package(
+                    &[
+                        ("[Content_Types].xml", active_type.as_bytes()),
+                        (main, b"<root/>")
+                    ],
+                    false
+                )
+            ));
+            assert!(!content_matches(
+                media,
+                &package(
+                    &[
+                        ("[Content_Types].xml", types.as_bytes()),
+                        (main, b"<root/>"),
+                        ("word/activeX/activeX1.xml", b"control")
+                    ],
+                    false
+                )
+            ));
+            let mut trailing = good.clone();
+            trailing.extend_from_slice(b"<html>");
+            assert!(!content_matches(media, &trailing));
+            let mut prepended = b"PK\x03\x04dummy header<html>".to_vec();
+            prepended.extend_from_slice(&good);
+            assert!(!content_matches(media, &prepended));
+            let mut exact_duplicate = package(
+                &[
+                    ("[Content_Types].xml", types.as_bytes()),
+                    ("[Content_Tyqes].xml", types.as_bytes()),
+                    (main, b"<root/>"),
+                ],
+                false,
+            );
+            for i in (0..exact_duplicate.len() - 4).rev() {
+                if &exact_duplicate[i..i + 4] == b"Tyqe" {
+                    exact_duplicate[i + 2] = b'p';
+                }
+            }
+            assert!(!content_matches(media, &exact_duplicate));
+            let mut overlap = zip::ZipWriter::new(Cursor::new(Vec::new()));
+            let opts = zip::write::SimpleFileOptions::default();
+            overlap.start_file("[Content_Types].xml", opts).unwrap();
+            overlap.write_all(types.as_bytes()).unwrap();
+            overlap.start_file(main, opts).unwrap();
+            overlap.write_all(b"<root/>").unwrap();
+            overlap.shallow_copy_file(main, "copy.xml").unwrap();
+            assert!(!content_matches(
+                media,
+                &overlap.finish().unwrap().into_inner()
+            ));
             if media == XLSX {
                 let limits = super::super::settings::DocumentLimits::default()
                     .for_questionnaire(1024 * 1024);

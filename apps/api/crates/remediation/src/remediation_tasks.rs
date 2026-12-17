@@ -444,7 +444,7 @@ pub async fn read(
         ("fileName" = String, Query, description = "Original file name"),
         ("sha256" = String, Query, description = "SHA-256 of the file computed by the client, prefixed with sha256:")
     ),
-    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.", content_type = "application/octet-stream"),
+    request_body(content = Vec<u8>, description = "The original file bytes. Content-Type must be on the allow-list, and the file name extension and contents must match it.", content_type = "application/octet-stream"),
     responses(
         (status = 200, description = "Original upload for the exact request", body = DocumentUpload),
         (status = 201, description = "Fix document and its first version stored for the assignee to record as the fix; the member who assigned the task owns it", body = DocumentUpload),
@@ -454,7 +454,7 @@ pub async fn read(
         (status = 404, description = "Task unavailable in this workspace, or assigned to another member", body = ApiError),
         (status = 409, description = "The task closes by a passing run or a decision, is already verified, the member is not the task's assignee, or the request ID belongs to a different upload", body = ApiError),
         (status = 413, description = "File exceeds the configured size limit", body = ApiError),
-        (status = 415, description = "File type is not on the allow-list, or the file name or leading bytes do not match it", body = ApiError),
+        (status = 415, description = "File type is not on the allow-list, or the file name or contents do not match it", body = ApiError),
         (status = 500, description = "Document could not be stored", body = ApiError),
         (status = 503, description = "Private document storage is not configured", body = ApiError)
     )

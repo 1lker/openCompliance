@@ -178,7 +178,7 @@
     "proof": "Comprovante",
     "proofHint": "Captura de tela ou exportação do console de administração do sistema, de até {{size}}. O arquivo é armazenado como documento de evidência confidencial.",
     "proofOptional": "Comprovante (opcional)",
-    "proofRefused": "O arquivo não foi aceito. Escolha um PDF, uma imagem ou um arquivo de texto ou CSV dentro do limite de tamanho.",
+    "proofRefused": "O tipo ou o tamanho deste arquivo não é aceito. Escolha outro arquivo.",
     "proofTitle": "Comprovante de desligamento: {{person}}, {{item}}",
     "proofTooLarge": "O arquivo excede {{size}}."
   },

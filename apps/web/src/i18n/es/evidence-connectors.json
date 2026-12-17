@@ -114,6 +114,7 @@
     "plainText": "texto sin formato",
     "powerPoint": "PowerPoint",
     "word": "Word",
+    "excel": "Excel",
     "documentStorageIsNotSetUpOn": "El almacenamiento de documentos no está configurado en este servidor.",
     "thisFileTypeIsNotAccepted": "No se admite este tipo de archivo.",
     "thisFileIsLargerThanTheUpload": "El archivo supera el límite de carga.",
