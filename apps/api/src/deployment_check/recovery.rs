@@ -126,20 +126,7 @@ async fn read_snapshot() -> (Database, Option<RecoverySnapshot>) {
                  OR EXISTS (SELECT FROM oidc_login_attempts)
                  OR EXISTS (SELECT FROM identity_invitations)
                  OR EXISTS (SELECT FROM first_setup_token),
-                 ARRAY(SELECT artifact_digest FROM github_change_captures
-                       WHERE artifact_digest IS NOT NULL AND tombstoned_at IS NULL
-                       UNION SELECT content_digest FROM evidence_document_versions
-                             WHERE tombstoned_at IS NULL
-                       UNION SELECT content_digest FROM external_finding_report_files
-                       UNION SELECT content_digest FROM training_material_files
-                       UNION SELECT source_hash FROM signing_requests
-                       UNION SELECT file_hash FROM signing_outcomes WHERE file_hash IS NOT NULL
-                       UNION SELECT content_digest FROM record_comment_files
-                       UNION SELECT source_sha256 FROM prowler_scan_imports
-                             WHERE tombstoned_at IS NULL
-                       UNION SELECT redacted_content_digest FROM evidence_redactions
-                             WHERE redacted_content_digest IS NOT NULL
-                               AND tombstoned_at IS NULL)",
+                 ARRAY(SELECT DISTINCT digest FROM live_evidence_objects)",
         )
         .fetch_one(&mut *tx)
         .await?;

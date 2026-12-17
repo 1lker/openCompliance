@@ -31,6 +31,12 @@ pub const VENDOR_PHONE_MAX: usize = 40;
 /// Longest text a follow-up request may carry, in characters.
 pub const FOLLOW_UP_TEXT_LIMIT: usize = TEXT_MAX;
 
+/// A signature request carries one base64 agreement plus the member list.
+pub const SIGNATURE_BODY_BYTES: usize = 9 * 1024 * 1024;
+pub const SIGNATURE_SOURCE_BYTES: usize = 6 * 1024 * 1024;
+pub const SIGNATURE_SIGNERS: usize = 20;
+pub const SIGNATURE_PAGES: usize = 200;
+
 /// Request body limit (1 KiB) for session, sign-in, switch, and minimal action payloads.
 pub const BODY_LIMIT_1K: usize = 1024;
 /// Request body limit (2 KiB) for compact action and schedule payloads.

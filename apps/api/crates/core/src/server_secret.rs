@@ -32,6 +32,7 @@ const ML_DSA_65_PUBLIC_KEY_LEN: usize = 1952;
 pub enum Purpose {
     /// The workspaces' private handoff signing keys.
     HandoffSigningKey,
+    /// Workspace Ed25519 private key for completed signature requests.
     DocumentSealKey,
     /// The Google Workspace refresh tokens that unattended collection uses.
     GoogleRefreshToken,

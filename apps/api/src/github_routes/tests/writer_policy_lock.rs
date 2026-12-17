@@ -64,7 +64,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 241] {
+fn writers() -> [Writer; 243] {
     [
         Writer {
             name: "framework selection",
@@ -550,6 +550,20 @@ fn writers() -> [Writer; 241] {
             path: "/api/program/policies/1/revisions/1/participants",
             body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"target":member,"duty":"approver","add":true}),
             event: Some("policy_approver_added"),
+        },
+        Writer {
+            name: "request signatures on a published policy",
+            method: Method::POST,
+            path: "/api/signature-requests/new",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"policyId":"1","revision":1,"signers":[member]}),
+            event: Some("signature_requested"),
+        },
+        Writer {
+            name: "cancel a signature request",
+            method: Method::POST,
+            path: "/api/signature-requests/1",
+            body: |workspace, member| json!({"workspaceId":workspace,"memberId":member,"action":"cancel"}),
+            event: Some("signature_cancelled"),
         },
         Writer {
             name: "view a document for signing",

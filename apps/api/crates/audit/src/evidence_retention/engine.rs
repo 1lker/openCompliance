@@ -3200,10 +3200,7 @@ pub async fn delete_record_to_tombstone(
     }
 }
 
-/// Post-commit, advisory-locked `EvidenceStore` blob unlinking across all active reference
-/// tables (`evidence_document_versions`, `evidence_redactions`, `external_finding_report_files`,
-/// `training_material_files`, `record_comment_files`, `github_change_captures`,
-/// `prowler_scan_imports`, `signing_requests`, `signing_outcomes`).
+/// Post-commit, advisory-locked unlinking against the installation-wide evidence inventory.
 ///
 /// Must ONLY be called AFTER the SQL transaction marking rows tombstoned has committed.
 pub async fn cleanup_unreferenced_blobs(
@@ -3232,33 +3229,7 @@ pub async fn cleanup_unreferenced_blobs(
             continue;
         }
         let referenced = sqlx::query_scalar::<_, bool>(
-            "SELECT EXISTS (
-                 SELECT 1 FROM evidence_document_versions
-                 WHERE content_digest = $1 AND tombstoned_at IS NULL
-             )
-             OR EXISTS (
-                 SELECT 1 FROM evidence_redactions
-                 WHERE redacted_content_digest = $1 AND tombstoned_at IS NULL
-             )
-             OR EXISTS (
-                 SELECT 1 FROM external_finding_report_files
-                 WHERE content_digest = $1
-             )
-             OR EXISTS (
-                 SELECT 1 FROM training_material_files
-                 WHERE content_digest = $1
-             )
-             OR EXISTS (SELECT 1 FROM signing_requests WHERE source_hash = $1)
-             OR EXISTS (SELECT 1 FROM signing_outcomes WHERE file_hash = $1)
-             OR EXISTS (SELECT 1 FROM record_comment_files WHERE content_digest = $1)
-             OR EXISTS (
-                 SELECT 1 FROM github_change_captures
-                 WHERE artifact_digest = $1 AND tombstoned_at IS NULL
-             )
-             OR EXISTS (
-                 SELECT 1 FROM prowler_scan_imports
-                 WHERE source_sha256 = $1 AND tombstoned_at IS NULL
-             )",
+            "SELECT EXISTS (SELECT FROM live_evidence_objects WHERE digest = $1)",
         )
         .bind(digest)
         .fetch_one(&mut *tx)

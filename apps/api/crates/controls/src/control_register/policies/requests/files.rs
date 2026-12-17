@@ -2,8 +2,41 @@
 use super::{AppError, invalid, pdf, unavailable};
 use lopdf::{Document, LoadOptions, Object};
 
-pub(super) const MAX_SOURCE: usize = 6 * 1024 * 1024;
-const MAX_DECODED: usize = 32 * 1024 * 1024;
+use open_compliance_core::limits::{SIGNATURE_PAGES, SIGNATURE_SOURCE_BYTES as MAX_SOURCE};
+
+// Parsing operands can amplify decoded bytes. Bound both the live page and total work.
+const MAX_PAGE_BYTES: usize = 512 * 1024;
+const MAX_DECODED: usize = 8 * 1024 * 1024;
+
+// Refuse object streams before lopdf can resolve even an indirect stream length.
+// PDF names may spell any byte as #xx. Scan conservatively, including unused objects.
+fn contains_object_stream(bytes: &[u8]) -> bool {
+    bytes.split(|byte| *byte == b'/').skip(1).any(|mut name| {
+        for expected in b"ObjStm" {
+            let Some((&first, rest)) = name.split_first() else {
+                return false;
+            };
+            if first == b'#' {
+                let Some((hex, tail)) = rest.split_at_checked(2) else {
+                    return false;
+                };
+                if std::str::from_utf8(hex)
+                    .ok()
+                    .and_then(|s| u8::from_str_radix(s, 16).ok())
+                    != Some(*expected)
+                {
+                    return false;
+                }
+                name = tail;
+            } else if first == *expected {
+                name = rest;
+            } else {
+                return false;
+            }
+        }
+        true
+    })
+}
 
 fn forbidden(name: &[u8]) -> bool {
     matches!(
@@ -58,6 +91,7 @@ fn passive(obj: &Object, depth: usize) -> bool {
 
 fn parse(bytes: &[u8]) -> Result<Document, AppError> {
     if bytes.len() > MAX_SOURCE
+        || contains_object_stream(bytes)
         || !bytes.starts_with(b"%PDF-")
         || !bytes.trim_ascii_end().ends_with(b"%%EOF")
     {
@@ -82,13 +116,13 @@ fn parse(bytes: &[u8]) -> Result<Document, AppError> {
     }
     let mut budget = MAX_DECODED;
     let mut count = 0;
-    for page in doc.page_iter().take(201) {
+    for page in doc.page_iter().take(SIGNATURE_PAGES + 1) {
         count += 1;
-        if count > 200 {
+        if count > SIGNATURE_PAGES {
             return Err(invalid());
         }
         let content = doc
-            .get_page_content_with_limit(page, budget)
+            .get_page_content_with_limit(page, budget.min(MAX_PAGE_BYTES))
             .map_err(|_| invalid())?;
         budget = budget.checked_sub(content.len()).ok_or_else(invalid)?;
         if !content.is_empty() {
@@ -109,6 +143,10 @@ fn parse(bytes: &[u8]) -> Result<Document, AppError> {
 
 fn pages(doc: &Document) -> lopdf::Result<lopdf::ObjectId> {
     doc.catalog()?.get(b"Pages")?.as_reference()
+}
+
+pub(super) fn check_source(bytes: &[u8]) -> Result<(), AppError> {
+    parse(bytes).map(|_| ())
 }
 
 pub(super) fn validate(bytes: Vec<u8>) -> Result<Vec<u8>, AppError> {

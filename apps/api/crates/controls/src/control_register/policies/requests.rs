@@ -4,7 +4,10 @@ mod seal;
 
 use axum::{
     Extension, Json,
-    extract::{Path, State, rejection::JsonRejection},
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
     http::HeaderMap,
     response::Response,
 };
@@ -14,9 +17,9 @@ use open_compliance_core::{
     attachment,
     canonical_json::{hex_lower, sha256_hex},
     evidence_store::EvidenceStore,
+    limits,
     route_guard::MANAGE_PROGRAM,
     server_secret::EncryptionSecret,
-    signin_throttle::{PeerAddr, SignInThrottle},
 };
 use ring::signature::KeyPair;
 use serde::{Deserialize, Serialize};
@@ -95,24 +98,82 @@ async fn event(tx: &mut PgConnection, m: &Member, id: i64, kind: &str) -> Result
     Ok(())
 }
 
-#[utoipa::path(get,path="/api/signature-requests",operation_id="listSignatureRequests",responses((status=200,body=Vec<SigningRequest>)))]
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SigningQuery {
+    before: Option<String>,
+    policy_id: Option<String>,
+    #[serde(default)]
+    personal: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SigningPage {
+    items: Vec<SigningRequest>,
+    next_before: Option<String>,
+}
+
+#[utoipa::path(
+    get, path="/api/signature-requests", operation_id="listSignatureRequests",
+    params(
+        ("before"=Option<String>, Query, description="Use nextBefore from the preceding page"),
+        ("policyId"=Option<String>, Query, description="Only this policy"),
+        ("personal"=Option<bool>, Query, description="Pending or completed requests naming the current signer")
+    ),
+    responses((status=200,body=SigningPage),(status=400,body=ApiError))
+)]
 pub async fn list(
     State(state): State<AppState>,
     headers: HeaderMap,
-) -> Result<Json<Vec<SigningRequest>>, AppError> {
+    query: Result<Query<SigningQuery>, QueryRejection>,
+) -> Result<Json<SigningPage>, AppError> {
+    use crate::control_register::PAGE_SIZE;
     let (mut tx, m) = access::guard(&state, &headers).await?;
     access::personal_session(&state, &headers)?;
-    let result=sqlx::query_as(concat!("SELECT r.id::text,r.title,r.policy_id::text,r.revision,r.source_hash,r.requested_at,
- COALESCE(o.state,'pending') AS state,($3 AND r.requester=$2 AND o.state IS NULL) AS can_cancel,
- (SELECT jsonb_agg(jsonb_build_object('person',(",person_sql!("s.workspace_id","s.member_id"),")::jsonb - 'active','signedAt',c.signed_at) ORDER BY s.member_id)
- FROM signing_recipients s LEFT JOIN signing_confirmations c USING(workspace_id,request_id,member_id)
- WHERE (s.workspace_id,s.request_id)=(r.workspace_id,r.id)) AS signers
- FROM signing_requests r LEFT JOIN signing_outcomes o ON (o.workspace_id,o.request_id)=(r.workspace_id,r.id)
- WHERE r.workspace_id=$1 AND (($3 AND r.requester=$2) OR EXISTS(SELECT FROM signing_recipients s WHERE (s.workspace_id,s.request_id,s.member_id)=(r.workspace_id,r.id,$2)))
- ORDER BY o.state IS NULL DESC,r.id DESC"))
- .bind(&m.workspace_id).bind(&m.member_id).bind(MANAGE_PROGRAM.admits(&m)).fetch_all(&mut *tx).await.map_err(db)?;
+    let Query(query) = query.map_err(|_| invalid())?;
+    let policy = query.policy_id.as_deref().map(positive_id).transpose()?;
+    // Carry both parts of the pending-first sort in the cursor.
+    let (pending, before) = match query.before.as_deref().and_then(|v| v.split_once(':')) {
+        Some(("pending", id)) => (true, positive_id(id)?),
+        Some(("closed", id)) => (false, positive_id(id)?),
+        None if query.before.is_none() => (true, i64::MAX),
+        _ => return Err(invalid()),
+    };
+    let mut items:Vec<SigningRequest> = sqlx::query_as(concat!(
+        "SELECT r.id::text,r.title,r.policy_id::text,r.revision,r.source_hash,r.requested_at,
+            COALESCE(o.state,'pending') AS state,($3 AND r.requester=$2 AND o.state IS NULL) AS can_cancel,
+            (SELECT jsonb_agg(jsonb_build_object('person',(",
+                person_sql!("s.workspace_id","s.member_id"),
+            ")::jsonb - 'active','signedAt',c.signed_at) ORDER BY s.member_id)
+             FROM signing_recipients s LEFT JOIN signing_confirmations c USING(workspace_id,request_id,member_id)
+             WHERE (s.workspace_id,s.request_id)=(r.workspace_id,r.id)) AS signers
+         FROM signing_requests r LEFT JOIN signing_outcomes o ON (o.workspace_id,o.request_id)=(r.workspace_id,r.id)
+         WHERE r.workspace_id=$1 AND ($4::bigint IS NULL OR r.policy_id=$4)
+           AND (NOT $5 OR o.state IS NULL OR o.state='completed')
+           AND (($3 AND NOT $5 AND r.requester=$2) OR EXISTS(
+               SELECT FROM signing_recipients s WHERE (s.workspace_id,s.request_id,s.member_id)=(r.workspace_id,r.id,$2)))
+           AND (o.state IS NULL,r.id)<($6,$7)
+         ORDER BY o.state IS NULL DESC,r.id DESC LIMIT $8"
+    ))
+    .bind(&m.workspace_id).bind(&m.member_id).bind(MANAGE_PROGRAM.admits(&m))
+    .bind(policy).bind(query.personal).bind(pending).bind(before).bind((PAGE_SIZE+1) as i64)
+    .fetch_all(&mut *tx).await.map_err(db)?;
     tx.commit().await.map_err(db)?;
-    Ok(Json(result))
+    let next_before = if items.len() > PAGE_SIZE {
+        items.truncate(PAGE_SIZE);
+        items.last().map(|row| {
+            let group = if row.state == "pending" {
+                "pending"
+            } else {
+                "closed"
+            };
+            format!("{group}:{}", row.id)
+        })
+    } else {
+        None
+    };
+    Ok(Json(SigningPage { items, next_before }))
 }
 
 #[utoipa::path(post,path="/api/signature-requests/new",operation_id="createSignatureRequest",request_body=NewSignatureRequest,responses((status=200,body=String),(status=400,body=ApiError)))]
@@ -122,27 +183,41 @@ pub async fn create(
     secret: Option<Extension<Arc<EncryptionSecret>>>,
     payload: Result<Json<NewSignatureRequest>, JsonRejection>,
 ) -> Result<Json<String>, AppError> {
+    let Json(input) = payload.map_err(|_| invalid())?;
+    if !(1..=limits::SIGNATURE_SIGNERS).contains(&input.signers.len()) {
+        return Err(invalid());
+    }
+    // route_guard admitted the caller. Never hold the writer lock or a connection
+    // while decoding untrusted uploads. Recheck the session before any database work.
+    let agreement = if let Some(data) = input.agreement {
+        if input.policy_id.is_some()
+            || input.revision.is_some()
+            || !input.title.as_deref().is_some_and(valid_name)
+        {
+            return Err(invalid());
+        }
+        Some(
+            tokio::task::spawn_blocking(move || {
+                files::validate(STANDARD.decode(data).map_err(|_| invalid())?)
+            })
+            .await
+            .map_err(|_| invalid())??,
+        )
+    } else {
+        None
+    };
     let (mut tx, m) = access::guard(&state, &headers).await?;
     access::personal_session(&state, &headers)?;
-    let Json(input) = payload.map_err(|_| invalid())?;
     bind_session(&m, &input.workspace_id, &input.member_id)?;
     if secret.is_none() {
         return Err(unavailable());
-    }
-    if !(1..=20).contains(&input.signers.len()) {
-        return Err(invalid());
     }
     let signers:Vec<String>=sqlx::query_scalar("SELECT member_id FROM workspace_members WHERE workspace_id=$1 AND member_id=ANY($2) ORDER BY member_id FOR SHARE")
  .bind(&m.workspace_id).bind(&input.signers).fetch_all(&mut *tx).await.map_err(db)?;
     if signers.len() != input.signers.len() {
         return Err(invalid());
     }
-    let (policy, title, bytes) = match (
-        input.policy_id,
-        input.revision,
-        input.title,
-        input.agreement,
-    ) {
+    let (policy, title, bytes) = match (input.policy_id, input.revision, input.title, agreement) {
         (Some(id), Some(n), None, None) => {
             let id = positive_id(&id)?;
             require_policy(&mut tx, &m, id, false).await?;
@@ -152,20 +227,16 @@ pub async fn create(
             }
             let owner = summary(&mut tx, &m, id).await?.owner;
             let document = pdf::revision_document(&owner, &saved);
-            let bytes =
-                tokio::task::spawn_blocking(move || pdf::render("Policy", &[document], None))
-                    .await
-                    .map_err(|_| unavailable())?
-                    .map_err(|_| unavailable())?;
+            let bytes = tokio::task::spawn_blocking(move || {
+                let bytes = pdf::render("Policy", &[document], None).map_err(|_| unavailable())?;
+                files::check_source(&bytes)?;
+                Ok::<_, AppError>(bytes)
+            })
+            .await
+            .map_err(|_| unavailable())??;
             (Some(id), saved.title, bytes)
         }
-        (None, None, Some(title), Some(data)) if valid_name(&title) => {
-            let bytes = STANDARD.decode(data).map_err(|_| invalid())?;
-            let bytes = tokio::task::spawn_blocking(move || files::validate(bytes))
-                .await
-                .map_err(|_| invalid())??;
-            (None, title.trim().to_owned(), bytes)
-        }
+        (None, None, Some(title), Some(bytes)) => (None, title.trim().to_owned(), bytes),
         _ => return Err(invalid()),
     };
     let hash = save(&mut tx, store(&state)?, bytes).await?;
@@ -178,9 +249,9 @@ pub async fn create(
 }
 
 fn valid_name(name: &str) -> bool {
-    name.chars().count() <= 160
+    name.chars().count() <= limits::TITLE_MAX
         && name.chars().any(char::is_alphabetic)
-        && !name.chars().any(char::is_control)
+        && !name.chars().any(attachment::is_unsafe_name_char)
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -220,8 +291,6 @@ pub async fn decide(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
-    peer: PeerAddr,
-    Extension(throttle): Extension<SignInThrottle>,
     secret: Option<Extension<Arc<EncryptionSecret>>>,
     payload: Result<Json<SignatureDecision>, JsonRejection>,
 ) -> Result<Json<String>, AppError> {
@@ -256,13 +325,20 @@ pub async fn decide(
                 .full_name
                 .filter(|s| valid_name(s))
                 .ok_or_else(invalid)?;
-            let ip = throttle.source_ip(peer, &headers);
-            let agent = headers
-                .get("user-agent")
-                .map(|v| String::from_utf8_lossy(v.as_bytes()).into_owned())
-                .unwrap_or_default();
-            sqlx::query("INSERT INTO signing_confirmations(workspace_id,request_id,member_id,full_name,session_ref,source_ip,user_agent,source_hash) VALUES ($1,$2,$3,$4,$5,$6::text::inet,$7,$8)")
- .bind(&m.workspace_id).bind(id).bind(&m.member_id).bind(name.trim()).bind(session).bind(ip.to_string()).bind(agent).bind(&doc.source_hash).execute(&mut *tx).await.map_err(db)?;
+            sqlx::query(
+                "INSERT INTO signing_confirmations
+                 (workspace_id,request_id,member_id,full_name,session_ref,source_hash)
+                 VALUES ($1,$2,$3,$4,$5,$6)",
+            )
+            .bind(&m.workspace_id)
+            .bind(id)
+            .bind(&m.member_id)
+            .bind(name.trim())
+            .bind(session)
+            .bind(&doc.source_hash)
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
             event(&mut tx, &m, id, "signature_confirmed").await?;
             let remaining:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM signing_recipients s LEFT JOIN signing_confirmations c USING(workspace_id,request_id,member_id) WHERE s.workspace_id=$1 AND s.request_id=$2 AND c.member_id IS NULL)")
  .bind(&m.workspace_id).bind(id).fetch_one(&mut *tx).await.map_err(db)?;
@@ -320,7 +396,10 @@ async fn finish(
     for (name, member, at) in rows {
         facts.push(("Signed", format!("{name} ({member}) · {}", at.to_rfc3339())))
     }
-    let at = Utc::now();
+    let at: DateTime<Utc> = sqlx::query_scalar("SELECT clock_timestamp()")
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(db)?;
     facts.push(("Completed", at.to_rfc3339()));
     let certificate = pdf::Document {
         title: "Completion certificate".into(),

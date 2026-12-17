@@ -19,7 +19,7 @@ pub(super) fn routes() -> ApiRoutes {
         .route(
             "/signature-requests/new",
             route_guard::post(Members(MANAGE_PROGRAM), control_register::policies::requests::create)
-                .layer(DefaultBodyLimit::max(9 * 1024 * 1024)),
+                .layer(DefaultBodyLimit::max(limits::SIGNATURE_BODY_BYTES)),
         )
         .route(
             "/signature-requests/{id}",

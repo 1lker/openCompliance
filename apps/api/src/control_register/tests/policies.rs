@@ -575,7 +575,7 @@ async fn named_policy_votes_and_signatures_gate_publication() {
         assert_eq!(status, StatusCode::OK, "{request}");
         let path = format!("{requests}/{}", request.as_str().unwrap());
         let (_, list) = call(&app, requests, Some(&signer), None).await;
-        let hash = &list[0]["sourceHash"];
+        let hash = &list["items"][0]["sourceHash"];
         assert!(hash.is_string(), "{list}");
         let sign = json!({"workspaceId":ws,"memberId":"signer","action":"sign","fullName":"Ada","consent":true,"sourceHash":hash});
         for denied in [&other, &unassigned, &a] {
@@ -666,6 +666,15 @@ async fn named_policy_votes_and_signatures_gate_publication() {
         let proof = format!("{path}/proof");
         let (status, receipt) = call(&app, &proof, Some(&signer), None).await;
         assert_eq!(status, StatusCode::OK);
+        // Deleting an unrelated attachment with identical content must preserve
+        // both immutable references, even after the signing key is retired.
+        for digest in [hash.as_str().unwrap(), receipt["sha256"].as_str().unwrap()] {
+            crate::evidence_documents::discard_unreferenced_for_test(&pool, &store, digest).await;
+            assert!(
+                store.read(digest).await.is_ok(),
+                "removed live signature evidence"
+            );
+        }
         let bytes = store
             .read(receipt["sha256"].as_str().unwrap())
             .await
@@ -678,6 +687,13 @@ async fn named_policy_votes_and_signatures_gate_publication() {
     }
 
     use base64::{Engine, engine::general_purpose::STANDARD};
+    let mut compressed = lopdf::Document::load_mem(&pdf).unwrap();
+    compressed.add_object(lopdf::Stream::new(
+        lopdf::dictionary! {"Type"=>"ObjStm","N"=>1,"First"=>4},
+        b"9 0 null".to_vec(),
+    ));
+    let mut object_stream = Vec::new();
+    compressed.save_to(&mut object_stream).unwrap();
     let mut active = lopdf::Document::load_mem(&pdf).unwrap();
     active.catalog_mut().unwrap().set(
         "OpenAction",
@@ -688,6 +704,7 @@ async fn named_policy_votes_and_signatures_gate_publication() {
     for (bytes, expected) in [
         (b"%PDF-invalid".as_slice(), StatusCode::BAD_REQUEST),
         (&unsafe_bytes, StatusCode::BAD_REQUEST),
+        (&object_stream, StatusCode::BAD_REQUEST),
         (&pdf, StatusCode::OK),
     ] {
         let input = json!({"workspaceId":ws,"memberId":"writer","title":"Agreement","agreement":STANDARD.encode(bytes),"signers":["signer"]});
@@ -698,4 +715,23 @@ async fn named_policy_votes_and_signatures_gate_publication() {
             expected
         );
     }
+
+    // A closed cursor never leaks other workspaces or repeats pending requests.
+    let (_, mine) = call(
+        &app,
+        &format!("{requests}?personal=true&policyId={id}"),
+        Some(&signer),
+        None,
+    )
+    .await;
+    assert_eq!(mine["items"].as_array().unwrap().len(), 1);
+    assert_eq!(mine["items"][0]["state"], "completed");
+    let (_, other_page) = call(
+        &app,
+        &format!("{requests}?before=closed:100"),
+        Some(&other),
+        None,
+    )
+    .await;
+    assert_eq!(other_page["items"], json!([]));
 }
