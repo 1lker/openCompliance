@@ -112,15 +112,19 @@
     flex: none;
   }
 
-  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])) {
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
     min-inline-size: calc(var(--spacing-12) * 3 + var(--spacing-6));
   }
 
-  /* The search is 176 px wide where it does not grow: a text field's own width follows the typeface's average
+  /* Only the bar's own search counts: on a touch screen the pickers inside a closed "Filters" popover carry
+   * `enterkeyhint="search"` too, and their slot must stay as wide as its button. A bar inside a side panel, itself a
+   * popover, keeps its search: only a popover inside the controls is left out. */
+  /* The search is 192 px wide where it does not grow (the longest placeholders, "Title, ticket or system" and
+   * "Search engagements", were cut at 176): a text field's own width follows the typeface's average
    * character width, so the row would change with the font and fold filters into "Filters" sooner. */
-  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])),
-  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"])) input {
-    inline-size: calc(var(--spacing-12) * 3 + var(--spacing-8));
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)),
+  .oc-filter-bar-controls > :has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) input {
+    inline-size: calc(var(--spacing-12) * 4);
   }
 
   /*
@@ -731,8 +735,9 @@ ol.oc-rows {
   text-align: end;
 }
 
-/* A value that is a button ("Create role") keeps its label whole; the row's text wraps instead. */
-.oc-setting-row-value:has(> button) {
+/* A value that is a button ("Create role"), alone or first in a row with its menu, keeps its label whole; the row's
+ * text wraps instead. A value that is text followed by a button (a workspace name and "Change name") still shrinks. */
+.oc-setting-row-value:has(> button, > .oc-inline-row > button:first-child) {
   flex-shrink: 0;
 }
 
@@ -783,6 +788,25 @@ ol.oc-rows {
 @container (width < 44rem) {
   .oc-setting-control-pair {
     grid-template-columns: 16rem;
+  }
+}
+
+/*
+ * Below 32rem of list width (the Settings dialog on a tablet) the pair would leave the label a column a few words
+ * wide, so the value moves under the text there too and fills the row.
+ */
+@container (width < 32rem) {
+  .oc-setting-rows[data-controls="paired"] .oc-setting-row {
+    flex-direction: column;
+    gap: var(--spacing-2);
+  }
+
+  .oc-setting-rows[data-controls="paired"] .oc-setting-row-value {
+    align-self: stretch;
+  }
+
+  .oc-setting-control-pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -1376,14 +1400,14 @@ button.oc-list-row-trigger {
     max-inline-size: 100%;
   }
 
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:not(:has(input:is([type="search"], [enterkeyhint="search"]))) > *,
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:not(:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *))) > *,
   .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-controls .oc-filter-ghost-control {
     inline-size: auto;
     width: auto;
     margin-inline-start: 0;
   }
 
-  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) {
+  .oc-filter-bar[data-narrow-row="true"] > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
     flex: 1 1 10rem;
   }
 
@@ -1399,11 +1423,11 @@ button.oc-list-row-trigger {
 
   /* A button that names its filter leaves the search its whole line, so the search's hint (`Search incidents`) is
    * never cut to make room for the name: the button starts the next line, beside the sort. */
-  .oc-filter-bar[data-narrow-row="true"]:has(.oc-filter-overflow-trigger[data-named="true"]) > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) {
+  .oc-filter-bar[data-narrow-row="true"]:has(.oc-filter-overflow-trigger[data-named="true"]) > .oc-filter-bar-controls > .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) {
     flex-basis: 100%;
   }
 
-  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"])) > * {
+  .oc-filter-bar[data-narrow-row="true"] .oc-filter-bar-item:has(input:is([type="search"], [enterkeyhint="search"]):not(.oc-filter-bar-controls [popover] *)) > * {
     inline-size: 100%;
   }
 
