@@ -154,6 +154,10 @@ const labels = new Map<string, () => string>([
   ["audit_iso27001_soa_selected", () => translate("events.audit_iso27001_soa_selected")],
   ["audit_iso27001_soa_removed", () => translate("events.audit_iso27001_soa_removed")],
   ["audit_iso27001_soa_read", () => translate("events.audit_iso27001_soa_read")],
+  ["program_responsibility_holder_changed", () => translate("events.program_responsibility_holder_changed")],
+  ["audit_responsibilities_selected", () => translate("events.audit_responsibilities_selected")],
+  ["audit_responsibilities_removed", () => translate("events.audit_responsibilities_removed")],
+  ["audit_responsibilities_read", () => translate("events.audit_responsibilities_read")],
   ["audit_risk_snapshot_selected", () => translate("events.audit_risk_snapshot_selected")],
   ["audit_risk_snapshot_removed", () => translate("events.audit_risk_snapshot_removed")],
   ["audit_risk_snapshot_read", () => translate("events.audit_risk_snapshot_read")],
@@ -452,6 +456,7 @@ export const VIEWED_EVENT_KIND_SET: ReadonlySet<string> = new Set([
   "audit_nonconformity_read",
   "audit_iso27001_soa_read",
   "audit_risk_snapshot_read",
+  "audit_responsibilities_read",
   "audit_population_read",
   "audit_request_attachment_read",
 ]);
@@ -623,6 +628,20 @@ export function signInThrottleSummary(event: ActivityEvent): string | null {
 export function oidcPolicySummary(event: ActivityEvent): string | null {
   if (event.kind !== "oidc_policy_invalidated") return null;
   return translate("sessionsEnded");
+}
+
+/** A holder change in words: the responsibility, who holds it now and who held it before. */
+export function responsibilitySummary(event: ActivityEvent): string | null {
+  const change = event.responsibility;
+  if (!change) return null;
+  const name = (person: { displayName: string }) => person.displayName.trim() || translate("unnamed");
+  if (change.holder && change.previousHolder) {
+    return translate("responsibilityTookOver", { responsibility: change.name, name: name(change.holder), previous: name(change.previousHolder) });
+  }
+  if (change.holder) return translate("responsibilityNamed", { responsibility: change.name, name: name(change.holder) });
+  return change.previousHolder
+    ? translate("responsibilityLeft", { responsibility: change.name, name: name(change.previousHolder) })
+    : translate("responsibilityNoHolder", { responsibility: change.name });
 }
 
 export function restoreDrillSummary(event: ActivityEvent): string | null {
@@ -1016,7 +1035,8 @@ export function idTargets(event: ActivityEvent): IdTarget[] {
     || event.iso27001SoaTitle !== null
     || event.riskSnapshotTitle !== null
     || event.riskTreatmentItemTitle !== null
-    || event.ismsObjectiveTitle !== null;
+    || event.ismsObjectiveTitle !== null
+    || event.responsibility !== null;
   return targets.flatMap(([label, field, isPrimaryRecord]): IdTarget[] => {
     const value = event[field];
     if (value === null || named.has(field)) return [];

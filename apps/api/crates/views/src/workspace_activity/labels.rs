@@ -31,6 +31,7 @@ pub const VIEWED_EVENT_KINDS: &[&str] = &[
     "audit_policy_roster_read",
     "audit_iso27001_soa_read",
     "audit_risk_snapshot_read",
+    "audit_responsibilities_read",
     "audit_population_read",
     "audit_request_attachment_read",
 ];
@@ -816,6 +817,22 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     (
         "audit_risk_snapshot_read",
         "Selected risk assessment snapshot viewed",
+    ),
+    (
+        "program_responsibility_holder_changed",
+        "Responsibility holder changed",
+    ),
+    (
+        "audit_responsibilities_selected",
+        "Responsibilities shared with the audit team",
+    ),
+    (
+        "audit_responsibilities_removed",
+        "Responsibilities removed from audit",
+    ),
+    (
+        "audit_responsibilities_read",
+        "Shared responsibilities viewed",
     ),
     ("audit_population_generated", "Audit population generated"),
     (

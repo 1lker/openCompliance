@@ -1192,7 +1192,11 @@
     "policy_signatory_removed": "removed policy signatory",
     "policy_approval_recorded": "recorded policy approval",
     "policy_signature_viewed": "policy viewed for signing",
-    "policy_revision_signed": "policy revision signed"
+    "policy_revision_signed": "policy revision signed",
+    "program_responsibility_holder_changed": "changed a responsibility holder",
+    "audit_responsibilities_selected": "shared the responsibilities with the audit team",
+    "audit_responsibilities_removed": "stopped sharing the responsibilities with the audit team",
+    "audit_responsibilities_read": "viewed the shared responsibilities"
   },
   "targeted": {
     "policy_revision_recorded": "recorded a draft of <target/>",
@@ -1556,7 +1560,11 @@
     "policy_signatory_removed": "removed policy signatory <target/>",
     "policy_approval_recorded": "recorded policy approval <target/>",
     "policy_signature_viewed": "recorded policy viewed for signing for <target/>",
-    "policy_revision_signed": "recorded policy revision signed for <target/>"
+    "policy_revision_signed": "recorded policy revision signed for <target/>",
+    "program_responsibility_holder_changed": "changed the holder of <target/>",
+    "audit_responsibilities_selected": "shared the responsibilities with the audit team for <target/>",
+    "audit_responsibilities_removed": "stopped sharing the responsibilities with the audit team for <target/>",
+    "audit_responsibilities_read": "viewed the shared responsibilities of <target/>"
   },
   "activity": {
     "setup": "set up the workspace",

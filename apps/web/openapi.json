@@ -8571,6 +8571,261 @@
         "x-required-capability": "reviewer"
       }
     },
+    "/api/audit-engagements/{id}/responsibilities": {
+      "get": {
+        "tags": [
+          "audit_engagement::responsibilities"
+        ],
+        "operationId": "getEngagementResponsibilities",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Who held each program responsibility on the last day of the engagement's period (today while it runs), and every change of holder inside the period",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementResponsibilitiesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope, or it does not share them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The responsibilities could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace | reviewer"
+      },
+      "put": {
+        "tags": [
+          "audit_engagement::responsibilities"
+        ],
+        "operationId": "shareEngagementResponsibilities",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShareEngagementResponsibilities"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The engagement already shared them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementResponsibilitiesResponse"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Program responsibilities shared with the engagement's audit team",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EngagementResponsibilitiesResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin, role or actor binding refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Engagement is closed or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The responsibilities could not be shared",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      },
+      "delete": {
+        "tags": [
+          "audit_engagement::responsibilities"
+        ],
+        "operationId": "unshareEngagementResponsibilities",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Audit engagement ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The engagement no longer shows the program responsibilities"
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Origin or role refused; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Engagement unavailable in this scope, or it does not share them",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Engagement is closed or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The responsibilities could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/audit-engagements/{id}/reviewers": {
       "post": {
         "tags": [
@@ -30703,6 +30958,88 @@
           }
         },
         "x-required-capability": "program_management:workspace"
+      }
+    },
+    "/api/controls/{id}/evidence-request-default": {
+      "get": {
+        "tags": [
+          "control_register::responsibilities::defaults"
+        ],
+        "operationId": "getControlEvidenceRequestDefault",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Control ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The member a new evidence request on the control is offered first: the control's evidence assignee, else the holder of its responsibility, else its owner",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidenceRequestDefault"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid control ID",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not allowed; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Control unavailable in this scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The default could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "contribution:own_controls"
       }
     },
     "/api/controls/{id}/evidence-requests": {
@@ -88561,6 +88898,17 @@
             ],
             "description": "Stored report file a report file download read."
           },
+          "responsibility": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ActivityResponsibility",
+                "description": "The responsibility whose holder a `program_responsibility_holder_changed` event changed,\nwith who holds it since and who held it before."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "restoreDrill": {
             "oneOf": [
               {
@@ -88934,6 +89282,41 @@
           "removed",
           "deleted"
         ]
+      },
+      "ActivityResponsibility": {
+        "type": "object",
+        "description": "A program responsibility after a change of holder.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "holder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who holds it since the change; absent when it was left without a holder."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The responsibility's name when the holder changed."
+          },
+          "previousHolder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who held it before; absent when nobody did."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "ActivityRestoreDrill": {
         "type": "object",
@@ -92526,6 +92909,7 @@
           "engagement",
           "reviewers",
           "selections",
+          "responsibilitiesShared",
           "feedbackCount",
           "reviewSummary"
         ],
@@ -92646,6 +93030,10 @@
             "items": {
               "$ref": "#/components/schemas/SelectedProwlerEvidence"
             }
+          },
+          "responsibilitiesShared": {
+            "type": "boolean",
+            "description": "Whether the engagement shows the program responsibilities (holders and holder changes for\nits period) to the audit team. Read them at `/api/audit-engagements/{id}/responsibilities`."
           },
           "reviewSummary": {
             "$ref": "#/components/schemas/ReviewSummary"
@@ -110722,6 +111110,53 @@
           }
         }
       },
+      "DefaultAssignee": {
+        "type": "object",
+        "description": "The member a new evidence request on a control is offered first.",
+        "required": [
+          "memberId",
+          "person",
+          "source"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "person": {
+            "$ref": "#/components/schemas/PersonRef"
+          },
+          "responsibility": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ResponsibilityKey",
+                "description": "The responsibility they hold, when that is why they are offered."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "responsibilityName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The workspace's name for that responsibility."
+          },
+          "source": {
+            "$ref": "#/components/schemas/DefaultAssigneeSource"
+          }
+        }
+      },
+      "DefaultAssigneeSource": {
+        "type": "string",
+        "description": "Why a member is the default assignee of a control's new evidence request.",
+        "enum": [
+          "control_assignee",
+          "responsibility",
+          "control_owner"
+        ]
+      },
       "DeleteMessageTemplate": {
         "allOf": [
           {
@@ -117194,6 +117629,21 @@
           }
         }
       },
+      "EngagementResponsibilitiesResponse": {
+        "type": "object",
+        "required": [
+          "access",
+          "responsibilities"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "responsibilities": {
+            "$ref": "#/components/schemas/PeriodResponsibilities"
+          }
+        }
+      },
       "EngagementReviewer": {
         "type": "object",
         "required": [
@@ -120725,6 +121175,29 @@
           },
           "submission": {
             "$ref": "#/components/schemas/EvidenceRequestSubmission"
+          }
+        }
+      },
+      "EvidenceRequestDefault": {
+        "type": "object",
+        "required": [
+          "access",
+          "assignee"
+        ],
+        "properties": {
+          "access": {
+            "$ref": "#/components/schemas/Member"
+          },
+          "assignee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DefaultAssignee",
+                "description": "Null when nobody who may be asked for evidence stands behind the control."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -152632,6 +153105,50 @@
           "not_required"
         ]
       },
+      "PeriodHolderChange": {
+        "type": "object",
+        "description": "One change of holder inside the period.",
+        "required": [
+          "key",
+          "name",
+          "holder",
+          "previousHolder",
+          "changedAt"
+        ],
+        "properties": {
+          "changedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "holder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "$ref": "#/components/schemas/ResponsibilityKey"
+          },
+          "name": {
+            "type": "string",
+            "description": "The responsibility's name when the holder changed."
+          },
+          "previousHolder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "PeriodPreview": {
         "type": "object",
         "required": [
@@ -152981,6 +153498,87 @@
           },
           "request": {
             "$ref": "#/components/schemas/RequestedPeriod"
+          }
+        }
+      },
+      "PeriodResponsibilities": {
+        "type": "object",
+        "description": "The responsibilities for a period.",
+        "required": [
+          "periodFrom",
+          "periodUntil",
+          "asOf",
+          "responsibilities",
+          "changes"
+        ],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date",
+            "description": "The UTC day the holders are read on: the period's last day, or today while it runs."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodHolderChange"
+            },
+            "description": "Holder changes from the period's first day through the reading day, newest first (at\nmost 500)."
+          },
+          "periodFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "periodUntil": {
+            "type": "string",
+            "format": "date"
+          },
+          "responsibilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PeriodResponsibility"
+            },
+            "description": "Every responsibility, in the shipped order."
+          }
+        }
+      },
+      "PeriodResponsibility": {
+        "type": "object",
+        "description": "One responsibility as it stood on the period's reading day.",
+        "required": [
+          "key",
+          "name",
+          "description",
+          "holder",
+          "heldSince"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "heldSince": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When that holder took it."
+          },
+          "holder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PersonRef",
+                "description": "Who held it on the reading day; null when nobody did, also when the last holder had left\nthe workspace."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "$ref": "#/components/schemas/ResponsibilityKey"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -175329,6 +175927,13 @@
             "$ref": "#/components/schemas/IncidentSeverity"
           }
         }
+      },
+      "ShareEngagementResponsibilities": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/EngagementActor"
+          }
+        ]
       },
       "SignIn": {
         "type": "object",
