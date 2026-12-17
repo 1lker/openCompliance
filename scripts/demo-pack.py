@@ -53,6 +53,7 @@ def xlsx(source, target):
         return result
     # Excel widths are roughly character counts. Limit wide values and wrap them instead.
     columns = max(map(len, rows))
+    header_row = next(index for index, row in enumerate(rows, 1) if len(row) == columns)
     widths = [
         min(48, max(12, max((len(line) for row in rows if index < len(row)
                              for line in row[index].split('\n')), default=0) + 2))
@@ -62,8 +63,8 @@ def xlsx(source, target):
                    for i, width in enumerate(widths, 1))
     sheet = []
     for index, row in enumerate(rows, 1):
-        cells = ''.join(f'<c r="{column(col)}{index}" s="{2 if index == 1 else 1}" t="inlineStr"><is><t xml:space="preserve">{escape(value)}</t></is></c>' for col, value in enumerate(row, 1))
-        lines = max((sum(max(1, len(textwrap.wrap(line, width=max(1, widths[col] - 4),
+        cells = ''.join(f'<c r="{column(col)}{index}" s="{2 if index == header_row else 1}" t="inlineStr"><is><t xml:space="preserve">{escape(value)}</t></is></c>' for col, value in enumerate(row, 1))
+        lines = max((sum(max(1, len(textwrap.wrap(line, width=widths[col],
                                                      break_long_words=True, break_on_hyphens=False)))
                          for line in value.split('\n')) for col, value in enumerate(row)), default=1)
         height = min(409, 15 * lines)
@@ -74,7 +75,7 @@ def xlsx(source, target):
         'xl/workbook.xml': '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><bookViews><workbookView/></bookViews><sheets><sheet name="Register" sheetId="1" r:id="rId1"/></sheets></workbook>',
         'xl/_rels/workbook.xml.rels': '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
         'xl/styles.xml': '<?xml version="1.0" encoding="UTF-8"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
-        'xl/worksheets/sheet1.xml': '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A2" sqref="A2"/></sheetView></sheetViews><cols>' + cols + '</cols><sheetData>' + ''.join(sheet) + '</sheetData></worksheet>',
+        'xl/worksheets/sheet1.xml': '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">' + f'<pane ySplit="{header_row}" topLeftCell="A{header_row + 1}" activePane="bottomLeft" state="frozen"/><selection pane="bottomLeft" activeCell="A{header_row + 1}" sqref="A{header_row + 1}"/>' + '</sheetView></sheetViews><cols>' + cols + '</cols><sheetData>' + ''.join(sheet) + '</sheetData></worksheet>',
     }
     with zipfile.ZipFile(target, 'w') as archive:
         for name, data in sorted(files.items()):

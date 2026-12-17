@@ -239,8 +239,8 @@ pub(super) fn load(directory: &Path, limits: &DocumentLimits) -> io::Result<Pack
     Ok(Pack { files })
 }
 
-/// Retired items are absent from the normal item list; distinguish them from invalid IDs.
-async fn retired_items(pool: &PgPool, ids: &[String]) -> Result<HashSet<String>, sqlx::Error> {
+/// Distinguish retired items and controls from invalid IDs, including items still listed under a retired control.
+async fn retired_targets(pool: &PgPool, ids: &[String]) -> Result<HashSet<String>, sqlx::Error> {
     if ids.is_empty() {
         return Ok(HashSet::new());
     }
@@ -248,12 +248,14 @@ async fn retired_items(pool: &PgPool, ids: &[String]) -> Result<HashSet<String>,
         "SELECT i.library_item_id FROM control_evidence_items i
          JOIN control_adoption_entries a ON a.workspace_id = i.workspace_id
            AND a.control_id = i.control_id AND a.library_entry_id = split_part(i.library_item_id, '/', 1)
+         JOIN program_controls c ON c.workspace_id = i.workspace_id AND c.id = i.control_id
          JOIN LATERAL (
            SELECT r.status FROM control_evidence_item_revisions r
            WHERE r.workspace_id = i.workspace_id AND r.item_id = i.id
            ORDER BY r.revision DESC LIMIT 1
          ) latest ON true
-         WHERE i.workspace_id = $1 AND i.library_item_id = ANY($2) AND latest.status = 'retired'",
+         WHERE i.workspace_id = $1 AND i.library_item_id = ANY($2)
+           AND (latest.status = 'retired' OR c.retired_at IS NOT NULL)",
     )
     .bind(WORKSPACE)
     .bind(ids)
@@ -308,17 +310,16 @@ pub(super) async fn seed(
     } else {
         HashMap::new()
     };
-    let missing: Vec<String> = pack
+    let pending_items: Vec<String> = pack
         .files
         .iter()
         .filter_map(|document| {
             let id = document.entry.library_item_id.as_ref()?;
-            (!pins.contains(&format!("{REQUEST_PREFIX}{}-pin", document.entry.key))
-                && !items.contains_key(id))
-            .then_some(id.clone())
+            (!pins.contains(&format!("{REQUEST_PREFIX}{}-pin", document.entry.key)))
+                .then_some(id.clone())
         })
         .collect();
-    let retired = retired_items(pool, &missing).await?;
+    let retired = retired_targets(pool, &pending_items).await?;
     for document in &pack.files {
         if let Some(id) = &document.entry.library_item_id
             && !pins.contains(&format!("{REQUEST_PREFIX}{}-pin", document.entry.key))
@@ -378,7 +379,7 @@ pub(super) async fn seed(
         };
         if let Some(id) = entry.library_item_id.filter(|_| pin_missing) {
             if retired.contains(&id) {
-                tracing::warn!(key = %entry.key, library_item_id = %id, "demo pack evidence item is retired; skipping pin");
+                tracing::warn!(key = %entry.key, library_item_id = %id, "demo pack evidence item or its control is retired; skipping pin");
                 continue;
             }
             let (control, item) = &items[&id];
@@ -396,12 +397,12 @@ pub(super) async fn seed(
                 }),
             );
             if let Err(error) = send(app, actor, &path, body).await {
-                // The item may have been retired after it was read but before the link request.
-                if retired_items(pool, std::slice::from_ref(&id))
+                // The item or control may have been retired before the link request.
+                if retired_targets(pool, std::slice::from_ref(&id))
                     .await?
                     .contains(&id)
                 {
-                    tracing::warn!(key = %entry.key, library_item_id = %id, "demo pack evidence item was retired; skipping pin");
+                    tracing::warn!(key = %entry.key, library_item_id = %id, "demo pack evidence item or its control was retired; skipping pin");
                 } else {
                     return Err(error);
                 }

@@ -524,6 +524,26 @@ async fn the_example_program_resumes_when_its_document_storage_appears_later() {
         let failure = content::run_with_pack(&example.state, pending, Some(load())).await.err().unwrap();
         assert!(failure.to_string().contains("access-review/no-such-item"));
         assert_eq!(example.count("SELECT count(*) FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-unknown'").await, 0);
+
+        // A retired control also leaves its new document unpinned, including on restart.
+        let control = example.control_of(text::CHANGE_APPROVAL_ENTRY).await;
+        let (status, retired) = member_call(&example.app, &operator,
+            &format!("/api/controls/{control}/retire"), json!({
+                "workspaceId": WORKSPACE, "memberId": roster::OPERATOR,
+                "requestId": "retire-pack-control", "reason": "Synthetic control retirement."
+            })).await;
+        assert_eq!(status, StatusCode::CREATED, "{retired}");
+        fs::write(pack_dir.path().join("retired-control.txt"), "Synthetic evidence for a retired control.\n").unwrap();
+        let retired_control = json!({"key":"retired-control", "title":"Retired control evidence", "source":"evidence/retired-control.txt", "output":"retired-control.txt", "render":"copy", "classification":"internal", "ownerRole":"operator", "kind":"evidence", "starterEntry":"change-approval", "libraryItemId":"change-approval/change-management-procedure"});
+        fs::write(&manifest_path, serde_json::to_vec(&json!({"files": [retired_control]})).unwrap()).unwrap();
+        let pending = Pending::read(&example.state).await.unwrap();
+        content::run_with_pack(&example.state, pending, Some(load())).await.unwrap();
+        assert_eq!(example.count("SELECT count(*) FROM evidence_documents WHERE workspace_id=$1 AND request_id='example-pack-retired-control'").await, 1);
+        assert_eq!(example.count("SELECT count(*) FROM control_document_pins WHERE workspace_id=$1 AND request_id='example-pack-retired-control-pin'").await, 0);
+        let after_control_retirement = seeded_counts(&example.pool).await;
+        let pending = Pending::read(&example.state).await.unwrap();
+        content::run_with_pack(&example.state, pending, Some(load())).await.unwrap();
+        assert_eq!(seeded_counts(&example.pool).await, after_control_retirement);
     })
     .await;
 }
