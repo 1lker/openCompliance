@@ -1,5 +1,5 @@
 import { connectorCount } from "../connectors/connectorText";
-import { Trans, useTranslation } from "react-i18next";
+import { useTranslation } from "react-i18next";
 import { Link } from "@astryxdesign/core/Link";
 import type { TableColumn } from "@astryxdesign/core/Table";
 import { Text } from "@astryxdesign/core/Text";
@@ -11,12 +11,11 @@ import { EmptyState, InlineFacts, Region, RegisterTable, TightStack } from "../u
 import { Mark } from "../ui/marks/Mark";
 import { SegmentedBar } from "../ui/SegmentedBar";
 import {
-  completeRunCountLabel, countingRule, incompleteRunCountLabel, manualOnlyCountLabel, noAutomatedTest,
+  completeRunCountLabel, incompleteRunCountLabel, manualOnlyCountLabel, noAutomatedTest,
 } from "./counting";
 import { countOf } from "./display";
 import type { CoverageFramework } from "./transport";
 import { ActionLink } from "../ui/layout/ActionLink";
-import { TextLink } from "../ui/layout/TextLink";
 
 const FRAMEWORKS_HEADING_ID = "connector-coverage-frameworks";
 
@@ -89,14 +88,7 @@ export default function FrameworkCounts({ frameworks: packs }: { frameworks: Cov
   }];
   return (
     <Region title={t("connectors.frameworks")} headingId={FRAMEWORKS_HEADING_ID}
-      meta={frameworks.length > 0 ? t("connectors.active", { number: connectorCount(frameworks.length) }) : undefined}
-      description={frameworks.length > 0 ? (
-        <>
-          {countingRule()}{" "}
-          <Trans ns="evidence-connectors" i18nKey="connectors.seeFrameworks"
-            components={{ frameworks: <TextLink href={workspaceHref("frameworks")} type="inherit">{t("connectors.frameworks")}</TextLink> }} />
-        </>
-      ) : undefined}>
+      meta={frameworks.length > 0 ? t("connectors.active", { number: connectorCount(frameworks.length) }) : undefined}>
       {frameworks.length === 0 ? (
         <EmptyState
           variant="first-use"

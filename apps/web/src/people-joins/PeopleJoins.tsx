@@ -319,7 +319,9 @@ export default function PeopleJoins({ access }: { access: WorkspaceAccess }) {
     <Page
       type="connection"
       mark={PEOPLE_JOINS_MARK}
-      status={<ConnectorHealthText state={state.health} />}
+      // The join reads no account of its own: with no HR roster and no HR system connected it has nothing to read,
+      // so it is not connected, whatever health the server reports for the join itself.
+      status={<ConnectorHealthText state={!state.hrRosterSources && state.connectedHrProviders.length === 0 ? "not_configured" : state.health} />}
       primaryAction={!latestRun ? runButton : undefined}
       secondaryActions={!latestRun ? menu : undefined}
       actions={latestRun ? <>{runButton}{menu}</> : undefined}

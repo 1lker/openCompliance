@@ -496,9 +496,9 @@ export default function AwsConnection({ access }: {
           <Region
             level={2}
             title={t("providers.aws.prowlerAWSReportImport")}
-            description={t("providers.aws.importAWSSecurityScanReportsFromProwlerOpen")}
+            actions={<ActionLink href={views["prowler-scans"].href} label={t("providers.aws.openProwlerScans")} />}
           >
-            <ActionLink isFlush href={views["prowler-scans"].href} label={t("providers.aws.openProwlerScans")} />
+            <Text color="secondary">{t("providers.aws.importAWSSecurityScanReportsFromProwlerOpen")}</Text>
           </Region>
         )}
       </Page>

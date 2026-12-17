@@ -12,6 +12,7 @@ import { HomeFocus } from "../layout/HomeCards";
 import { Page, type PageType } from "../layout/Page";
 import { useIsInsidePage } from "../layout/PageContext";
 import { usePageHostContext } from "../layout/PageHostContext";
+import { PageSlot } from "../layout/PageSlot";
 import { WayfindingBreadcrumbs } from "../layout/WayfindingBreadcrumbs";
 import "../ui.css";
 
@@ -453,23 +454,17 @@ export function CheckDetailSkeletonBody() {
   );
 }
 
-/** Companion skeleton for a connection page (facts + tests table + access). */
+/**
+ * Companion skeleton for a connection page as the record template draws it (DESIGN.md pattern 18): the facts in the
+ * Properties panel (through `PageSlot`, so it is the same inside a page that is already drawn and in the route's
+ * pending frame) and the Tests card beside it, so nothing moves when the page settles.
+ */
 export function ConnectionSkeletonBody() {
   return (
-    <VStack gap={6}>
-      <HStack gap={6} wrap="wrap">
-        {[0, 1, 2, 3].map((index) => (
-          <VStack key={index} gap={0}>
-            <Line size="meta" width="5rem" />
-            <Line width="9rem" />
-          </VStack>
-        ))}
-      </HStack>
-      <VStack gap={3}>
-        <Line width="min(80%, 10rem)" />
-        <SkeletonRows count={4} />
-      </VStack>
-    </VStack>
+    <>
+      <PageSlot name="facts"><PropertiesSkeleton /></PageSlot>
+      <RegionCardSkeleton rows={4} titleWidth="5rem" />
+    </>
   );
 }
 
