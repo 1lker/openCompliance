@@ -136,7 +136,10 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  inline-size: var(--spacing-7, 1.75rem);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  inline-size: calc(2 * var(--spacing-3) + var(--spacing-4));
   block-size: var(--size-element-md);
 }
 
@@ -191,6 +194,18 @@
     padding-inline-start: var(--spacing-4);
   }
 
+  .oc-outline button.oc-outline-toggle {
+    inline-size: calc(var(--spacing-3) + var(--spacing-4));
+  }
+
+  .oc-outline button.oc-outline-toggle + .oc-outline-head-main {
+    display: block;
+  }
+
+  .oc-outline-toggle + .oc-outline-head-main .oc-outline-code {
+    margin-inline-end: var(--spacing-2);
+  }
+
   .oc-outline-head:has(> .oc-outline-status) {
     flex-wrap: wrap;
   }
@@ -204,7 +219,7 @@
     order: 1;
     flex: 1 0 100%;
     margin-block: 0 var(--spacing-2);
-    padding-inline-start: var(--spacing-7, 1.75rem);
+    padding-inline-start: calc(var(--spacing-3) + var(--spacing-4));
     text-align: start;
   }
 }
