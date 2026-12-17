@@ -104,6 +104,10 @@ export default function AnswerLibrary({
             <bdi>{entry.question}</bdi>
           </Link>
         )}
+        columns={[
+          { key: "answer", size: "time", content: <bdi>{entry.answer}</bdi> },
+          { key: "updated", size: "date", content: <Trans ns="privacy" i18nKey="questionnaires.updatedAt" components={{ date: <DateText value={entry.updatedAt} /> }} /> },
+        ]}
         meta={<InlineFacts items={[<bdi key="answer">{entry.answer}</bdi>]} />}
         metaTitle={entry.answer}
         date={<Trans ns="privacy" i18nKey="questionnaires.updatedAt" components={{ date: <DateText value={entry.updatedAt} /> }} />}
