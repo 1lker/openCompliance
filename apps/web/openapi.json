@@ -153567,7 +153567,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/PersonRef",
-                "description": "Who held it on the reading day; null when nobody did."
+                "description": "Who held it on the reading day; null when nobody did, also when the last holder had left\nthe workspace."
               },
               {
                 "type": "null"
