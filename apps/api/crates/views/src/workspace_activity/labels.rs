@@ -74,6 +74,10 @@ pub const EVENT_LABELS: &[(&str, &str)] = &[
     ("workspace_name_changed", "Workspace name changed"),
     ("workspace_website_changed", "Workspace website changed"),
     ("workspace_logo_changed", "Workspace logo changed"),
+    ("frame_origins_changed", "Allowed frame origins changed"),
+    ("embed_link_issued", "Embedded sign-in link issued"),
+    ("embed_link_redeemed", "Embedded sign-in link redeemed"),
+    ("embed_link_refused", "Embedded sign-in refused"),
     ("service_request_refused", "Service account request refused"),
     ("service_grant_added", "Service account grant added"),
     ("service_grant_revoked", "Service account grant revoked"),
@@ -1059,6 +1063,8 @@ mod tests {
         include_str!("../../../../migrations/0421_language_settings.sql"),
         include_str!("../../../../migrations/0469_platform_workspaces.sql"),
         include_str!("../../../../migrations/0474_assessment_access_events.sql"),
+        include_str!("../../../../migrations/0497_member_name_changed.sql"),
+        include_str!("../../../../migrations/0504_embedded_sign_in.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -1075,6 +1081,12 @@ mod tests {
         let close = body[open..].find("));").expect("closing parens");
         let mut list = body[open..open + close].to_owned();
         for dynamic in DYNAMIC_CHECKS {
+            // A single kind can be quoted in the format string itself (0497).
+            if let Some((_, literal)) = dynamic.split_once("CHECK ((%s) OR kind = ''") {
+                let (kind, _) = literal.split_once("''").expect("closing event literal");
+                list = format!("{list},'{kind}'");
+                continue;
+            }
             let additions = dynamic
                 .split_once("previous_check,")
                 .or_else(|| dynamic.split_once("installed,"))
@@ -1098,7 +1110,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 431);
+        assert_eq!(db_kinds.len(), 436);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

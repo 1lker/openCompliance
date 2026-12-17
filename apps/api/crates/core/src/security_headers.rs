@@ -44,6 +44,116 @@ const BASE_CSP: &str = concat!(
     "form-action 'self' https://github.com",
 );
 
+/// Only a verified browser bootstrap or a current embedded workspace page can opt in.
+#[derive(Clone, Debug)]
+pub struct FrameOrigins(pub Vec<String>);
+
+impl FrameOrigins {
+    pub fn valid(origin: &str) -> bool {
+        origin.len() <= 255
+            && origin.starts_with("https://")
+            && !origin.contains(['*', ';', ',', ' ', '\t', '\n', '\r'])
+            && url::Url::parse(origin).is_ok_and(|url| {
+                url.origin().ascii_serialization() == origin && url.port() != Some(0)
+            })
+    }
+
+    pub(crate) async fn for_page(
+        state: &AppState,
+        method: &axum::http::Method,
+        uri: &axum::http::Uri,
+        headers: &axum::http::HeaderMap,
+    ) -> Option<Self> {
+        if *method != axum::http::Method::GET || !state.access.uses_embed_cookie(headers) {
+            return None;
+        }
+        let mut embed = false;
+        for (key, value) in url::form_urlencoded::parse(uri.query()?.as_bytes()) {
+            match key.as_ref() {
+                "embed" if !embed && value == "1" => embed = true,
+                "embed" | "signIn" | "view" => return None,
+                _ => {}
+            }
+        }
+        // Only workspace routes may opt in. Keep public pages, sign-in and settings closed.
+        if !embed
+            || !matches!(
+                uri.path().split('/').nth(1)?,
+                "" | "access-reviews"
+                    | "applicability-statements"
+                    | "assigned-policies"
+                    | "audits"
+                    | "aws"
+                    | "azure"
+                    | "azure-devops"
+                    | "bamboohr"
+                    | "bitbucket"
+                    | "changes"
+                    | "cloudflare"
+                    | "connectors"
+                    | "controls"
+                    | "corrective-actions"
+                    | "crowdstrike-falcon"
+                    | "datadog"
+                    | "deel"
+                    | "digitalocean"
+                    | "email-domains"
+                    | "entra"
+                    | "evidence"
+                    | "fleet"
+                    | "frameworks"
+                    | "github"
+                    | "gitlab"
+                    | "google-cloud"
+                    | "google-workspace"
+                    | "governance"
+                    | "heroku"
+                    | "inbox"
+                    | "incidents"
+                    | "intune"
+                    | "iso-27001"
+                    | "jamf-pro"
+                    | "jira"
+                    | "jumpcloud"
+                    | "kandji"
+                    | "knowbe4"
+                    | "linear"
+                    | "microsoft-defender-endpoint"
+                    | "mongodb-atlas"
+                    | "my-work"
+                    | "netlify"
+                    | "okta"
+                    | "onepassword"
+                    | "overview"
+                    | "pagerduty"
+                    | "people"
+                    | "people-joins"
+                    | "policies"
+                    | "privacy"
+                    | "qualys-vmdr"
+                    | "render"
+                    | "rippling"
+                    | "risk-register"
+                    | "slack"
+                    | "snowflake"
+                    | "snyk"
+                    | "sophos-central"
+                    | "supabase"
+                    | "tenable-vm"
+                    | "tests"
+                    | "trust-center"
+                    | "vendors"
+                    | "vercel"
+                    | "vulnerabilities"
+            )
+        {
+            return None;
+        }
+        let origins = crate::access::embedded_frame_origins(state, headers).await?;
+        Some(Self(origins))
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct Policy {
     content_security_policy: HeaderValue,
@@ -76,13 +186,34 @@ impl Policy {
 
     /// Applies the default security headers without weakening headers already set by a handler.
     pub(crate) fn apply(&self, mut response: Response) -> Response {
+        let origins = response.extensions_mut().remove::<FrameOrigins>();
+        let success = response.status().is_success();
         let headers = response.headers_mut();
+        if success
+            && !headers.contains_key(header::CONTENT_SECURITY_POLICY)
+            && !headers.contains_key(header::X_FRAME_OPTIONS)
+            && let Some(FrameOrigins(list)) = origins
+            && !list.is_empty()
+            && list.iter().all(|o| FrameOrigins::valid(o))
+            && let Ok(base) = self.content_security_policy.to_str()
+            && let Ok(csp) = HeaderValue::from_str(&base.replace(
+                "frame-ancestors 'none'",
+                &format!("frame-ancestors {}", list.join(" ")),
+            ))
+        {
+            headers.insert(header::CONTENT_SECURITY_POLICY, csp);
+            headers.insert(
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, no-store"),
+            );
+        } else {
+            headers
+                .entry(header::X_FRAME_OPTIONS)
+                .or_insert(HeaderValue::from_static(X_FRAME_OPTIONS));
+        }
         headers
             .entry(header::X_CONTENT_TYPE_OPTIONS)
             .or_insert(HeaderValue::from_static(X_CONTENT_TYPE_OPTIONS));
-        headers
-            .entry(header::X_FRAME_OPTIONS)
-            .or_insert(HeaderValue::from_static(X_FRAME_OPTIONS));
         headers
             .entry(header::REFERRER_POLICY)
             .or_insert(HeaderValue::from_static(REFERRER_POLICY));

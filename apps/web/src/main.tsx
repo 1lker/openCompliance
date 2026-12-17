@@ -18,6 +18,20 @@ const root = document.getElementById("root");
 
 if (!root) throw new Error("Missing application root");
 
+// A same-site iframe may receive both the personal and the partitioned cookie.
+// Mark only this frame's same-origin API requests, including after session expiry.
+// The marker selects a cookie, never a permission or a workspace.
+if (window.parent !== window && new URLSearchParams(window.location.search).get("embed") === "1") {
+  const request = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input, window.location.href);
+    if (url.origin !== window.location.origin || !url.pathname.startsWith("/api/")) return request(input, init);
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    headers.set("X-OC-Embedded", "1");
+    return request(input, { ...init, headers });
+  };
+}
+
 observeReadOnlyRefusals();
 revealScrollbarsWhileScrolling();
 
