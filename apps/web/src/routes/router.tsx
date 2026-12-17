@@ -479,7 +479,7 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     path: viewPaths["hipaa-risk-assessment"],
     beforeLoad: ({ location }) => {
       const target = new URLSearchParams({ pack: HIPAA_PACK_ID, tab: RISK_ASSESSMENT_TAB });
-      if (location.search.embed === "1") target.set("embed", "1");
+      if (new URLSearchParams(location.searchStr).get("embed") === "1") target.set("embed", "1");
       throw redirect({
         href: `${viewPaths.frameworks}?${target.toString()}${hashSuffix(location.hash)}`,
         replace: true,
