@@ -730,7 +730,7 @@ Search is a field with its shortcut in the sidebar's header, under the workspace
 
 ## Navigation map
 
-The sidebar has a fixed order. An operator with full access reaches 17 pages: Home and My work, three sections (Evidence, Program, Audits) and Settings at the foot above the account. Privacy adds one more page in Program. The section that holds the current page is open and the others are closed until the member opens them, so at 1440 × 900 the list fits without scrolling; on a shorter window the list scrolls.
+The sidebar has a fixed order. An operator with full access reaches 20 pages: Home and My work, three sections (Evidence, Program, Audits) and Settings at the foot above the account. Privacy adds one more page in Program. The section that holds the current page is open and the others are closed until the member opens them, so at 1440 × 900 the list fits without scrolling; on a shorter window the list scrolls.
 
 ### Outer rail (canonical order)
 
@@ -744,9 +744,11 @@ The sidebar has a fixed order. An operator with full access reaches 17 pages: Ho
 | `Evidence` | visible | `vulnerabilities` | `Vulnerabilities` | `/vulnerabilities` | `vulnerabilities` |
 | `Program` | visible | `controls` | `Controls` | `/controls` | `controls` |
 | `Program` | visible | `frameworks` | `Frameworks` | `/frameworks` | `frameworks`, `iso27001-isms`, `applicability-statements` |
-| `Program` | visible | `policies` | `Policies` | `/policies` | `policies`, `people` (`/people`, the `People` tab of Policies, with its own `People` and `Trainings` tabs) |
+| `Program` | visible | `policies` | `Policies` | `/policies` | `policies` |
 | `Program` | visible | `assigned-policies` *(participant only)* | `Assigned policies` | `/assigned-policies` | `assigned-policies` |
+| `Program` | visible | `people` | `People` | `/people` | `people` (its `People`, `Devices`, `Organisation chart`, `Trainings` and `Leavers` tabs) |
 | `Program` | visible | `risk-register` | `Risks` | `/risk-register` | `risk-register` |
+| `Program` | visible | `governance` | `Governance` | `/governance` | `governance` |
 | `Program` | visible | `vendors` | `Vendors` | `/vendors` | `vendors` |
 | `Program` | visible | `incidents` | `Incidents` | `/incidents` | `incidents` |
 | `Program` | visible | `changes` | `Changes` | `/changes` | `changes` |
@@ -759,6 +761,7 @@ The sidebar has a fixed order. An operator with full access reaches 17 pages: Ho
 
 - **Privacy in Program** is the last link in that group for members who can open Data subject requests or Processing activities. It stays visible and selected on Privacy pages. Elsewhere, operators who can read framework packs see it when a privacy framework (`eu-gdpr`, `uk-gdpr` or `tr-kvkk`) is active or the workspace has privacy records. Other members with Privacy access see it without a framework lookup. The public demo omits it.
 - **`Connectors` visibility:** Shown when the member can open `connectors`, `connector-coverage`, or `prowler-scans` (linking to `/connectors`, `/connectors/coverage`, or `/connectors/prowler-scans` respectively, so `control_owner` sees `Connectors` → `/connectors/prowler-scans` and sees it selected on `/connectors/prowler-scans`; hidden for `contributor`, `reviewer`, `tester`, and `participant`).
+- **`People` (added 17 Dec 2026, product owner's call)** has its own item in Program, after Policies, for operators outside the demo workspace who can open it. The `People` tab of Policies stays and leads to the same page.
 - **`Inbox` (added 15 Dec 2026, product owner's call) is not a section:** it is a row of its own in the sidebar's `Overview` group, under Home and My work (`/inbox`). Every signed-in member outside the demo workspace has it. While anything is unread its count is a plain tabular number at the end of the row, with no pill and no fill (`999+` past 999); in the collapsed sidebar a 6 px dot sits on the icon instead. The count is part of its name (`Inbox, 3 unread`). The count is read every minute and when the window regains focus. The command menu lists it under Go to.
 - **Foot-pinned `Settings`:** A row at the sidebar's foot directly above the account (never scrolling away), shown only when the member can open at least one of the 9 Settings sections (hidden only in the demo workspace: every member, reviewers, testers and participants included, reaches `Notifications` (their own choices) and `AI assistants`, the two sections of an external member's Settings).
 - **Non-operator rails (same groups and order):**
