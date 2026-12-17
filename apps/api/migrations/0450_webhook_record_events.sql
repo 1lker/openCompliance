@@ -85,12 +85,15 @@ BEGIN
     stream := entity || ':' || identifier;
     PERFORM pg_advisory_xact_lock(hashtextextended(jsonb_build_array('record-webhook'::text, NEW.workspace_id, stream)::text, 0));
     link := coalesce(link, CASE entity
-        WHEN 'control' THEN '/controls?control=' || identifier
+        WHEN 'control' THEN '/controls/' || identifier
         WHEN 'risk' THEN '/risk-register?risk=' || identifier
         WHEN 'vendor' THEN '/vendors?vendor=' || identifier
         WHEN 'policy' THEN '/policies/' || identifier
         WHEN 'task' THEN '/my-work?task=' || identifier
-        WHEN 'connector' THEN '/connectors/' || identifier END);
+        WHEN 'connector' THEN CASE
+            WHEN identifier = 'email_domain' THEN '/email-domains'
+            WHEN identifier IN ('people_joins','sophos_central','snowflake','tenable_vm','qualys_vmdr','fleet') THEN '/connectors'
+            ELSE '/' || replace(identifier, '_', '-') END END);
 
     INSERT INTO notification_deliveries
         (workspace_id, destination_id, destination_name_snapshot, channel, event, record_key, dedupe_key, message)
