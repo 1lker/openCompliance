@@ -1469,6 +1469,7 @@
   "couldNotLoadTheStarterSet": "初期セットを読み込めませんでした。",
   "loadingTheStarterSet": "初期セットを読み込み中",
   "selectAll": "すべて選択",
+  "selectColumn": "選択",
   "everyControlIsAlreadySelected": "すべての管理策が選択済みです。",
   "clear": "クリア",
   "noControlsAreSelected": "管理策が選択されていません。",

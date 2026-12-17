@@ -84,6 +84,7 @@
   },
   "nav": {
     "label": "섹션",
+    "skipToContent": "본문으로 건너뛰기",
     "questions": "질문",
     "security": "보안"
   },

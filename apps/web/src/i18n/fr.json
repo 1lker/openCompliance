@@ -250,6 +250,7 @@
   },
   "brand": {
     "about": "À propos d’Open Compliance",
+    "skipToContent": "Aller au contenu",
     "tagline": "Automatisez la gestion de la conformité sur vos propres serveurs.",
     "detail": "Les preuves issues de vos systèmes sont vérifiées au regard de SOC 2, ISO 27001, GDPR et d’autres référentiels.",
     "footer": "Open source · Auto-hébergé · Apache 2.0"

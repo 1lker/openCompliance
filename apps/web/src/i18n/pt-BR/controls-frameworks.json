@@ -1483,6 +1483,7 @@
   "couldNotLoadTheStarterSet": "Não foi possível carregar o conjunto inicial.",
   "loadingTheStarterSet": "Carregando conjunto inicial",
   "selectAll": "Selecionar todos",
+  "selectColumn": "Selecionar",
   "everyControlIsAlreadySelected": "Todos os controles já estão selecionados.",
   "clear": "Limpar",
   "noControlsAreSelected": "Nenhum controle selecionado.",

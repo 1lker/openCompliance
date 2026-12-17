@@ -250,6 +250,7 @@
   },
   "brand": {
     "about": "Informazioni su Open Compliance",
+    "skipToContent": "Vai al contenuto",
     "tagline": "Gestione automatizzata della conformità sui server aziendali.",
     "detail": "Evidenze dai sistemi già in uso, verificate in base a SOC 2, ISO 27001, GDPR e altri standard.",
     "footer": "Open source · Su server propri · Apache 2.0"

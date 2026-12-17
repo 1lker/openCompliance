@@ -772,8 +772,9 @@ export function RegisterTable<T extends Record<string, unknown>>({
           if (column.key !== SELECTION_COLUMN_KEY) return props;
           return {
             ...props,
-            // The list's one `SelectAllRow` selects; this table's header keeps no checkbox of its own.
-            ...(dropsSelectAll ? { content: null } : {}),
+            // The list's one `SelectAllRow` selects; this table's header keeps no checkbox of its own, only the
+            // column's name for a screen reader, so the header cell above the row checkboxes is not empty.
+            ...(dropsSelectAll ? { content: <VisuallyHidden>{translate("selectColumn")}</VisuallyHidden> } : {}),
             htmlProps: {
               ...props.htmlProps,
               className: props.htmlProps.className
