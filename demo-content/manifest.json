@@ -103,26 +103,6 @@
       "kind": "evidence"
     },
     {
-      "key": "awareness",
-      "title": "Security awareness briefing",
-      "source": "slides/awareness.md",
-      "output": "security-awareness.pptx",
-      "render": "pptx",
-      "classification": "internal",
-      "ownerRole": "operator",
-      "kind": "deck"
-    },
-    {
-      "key": "management-review",
-      "title": "Q4 management review",
-      "source": "slides/management-review.md",
-      "output": "management-review.pptx",
-      "render": "pptx",
-      "classification": "internal",
-      "ownerRole": "operator",
-      "kind": "deck"
-    },
-    {
       "key": "access-repo-q3",
       "title": "Repository access review Q3 2026",
       "source": "evidence/access/access-repo-q3.csv",
@@ -433,6 +413,26 @@
       "kind": "evidence",
       "starterEntry": "backups",
       "libraryItemId": "backups/backup-settings"
+    },
+    {
+      "key": "awareness",
+      "title": "Security awareness briefing",
+      "source": "slides/awareness.md",
+      "output": "security-awareness.pptx",
+      "render": "pptx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "deck"
+    },
+    {
+      "key": "management-review",
+      "title": "Q4 management review",
+      "source": "slides/management-review.md",
+      "output": "management-review.pptx",
+      "render": "pptx",
+      "classification": "internal",
+      "ownerRole": "operator",
+      "kind": "deck"
     }
   ]
 }
