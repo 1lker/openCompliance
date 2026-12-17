@@ -38,6 +38,7 @@ import type {
   SelectedPolicyRosterDetail,
   SelectedPolicyRosterSummary,
 } from "./types";
+import { PeekNotFound } from "../ui/states";
 
 type LoadState =
   | { status: "idle" }
@@ -400,12 +401,7 @@ export default function PolicyRosterInspectDrawer({
       )}
 
       {load.status === "missing" && load.key === requestKey && (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={auditT("acknowledgementRosterUnavailable")}
-          description={auditT("thisPinnedAcknowledgementRosterCouldNotBeFoundIn")}
-        />
+        <PeekNotFound title={auditT("acknowledgementRosterUnavailable")} description={auditT("thisPinnedAcknowledgementRosterCouldNotBeFoundIn")} />
       )}
 
       {load.status === "error" && load.key === requestKey && (

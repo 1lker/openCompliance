@@ -3,7 +3,6 @@ import { formatCount } from "../i18n/incidents-actions-registers";
 import { RegisterLifecycle } from "../i18n/RegisterLifecycle";
 import { withRegisterLocale } from "../i18n/RegisterLocale";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { type MemberViewer, useMemberPeople } from "../people/useMemberPeople";
@@ -18,6 +17,7 @@ import { FindingPeekSkeleton } from "./FindingsFeedback";
 import { findingStatus, type DetailState } from "./helpers";
 import type { Finding } from "./transport";
 import type { FindingRemediation } from "./useFindingRemediation";
+import { PeekNotFound } from "../ui/states";
 
 export interface FindingPeekProps {
   isOpen: boolean;
@@ -116,12 +116,7 @@ export function FindingPeek({
       {activeDetailState.kind === "loading" && !details ? (
         <FindingPeekSkeleton />
       ) : activeDetailState.kind === "unavailable" ? (
-        <EmptyState
-          isCompact
-          title={t("findingUnavailable")}
-          description={t("thisFindingCouldNotBeFoundOr")}
-          headingLevel={3}
-        />
+        <PeekNotFound title={t("findingUnavailable")} description={t("thisFindingCouldNotBeFoundOr")} />
       ) : activeDetailState.kind === "error" ? (
         <PageFailure
           kind="load"

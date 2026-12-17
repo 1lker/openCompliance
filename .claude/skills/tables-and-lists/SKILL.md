@@ -18,7 +18,8 @@ Code: `apps/web/src/ui/layout/RegisterTable.tsx`, `Rows.tsx` (`Rows`, `ListRow`,
 
 ## Rows
 
-- A register sits in the 1200 column. Below a 1040 px box a row is two lines (`RowSummary meta` / `date`). From there
+- A register sits in the 1200 column. Below a 1040 px box, or while any fact or status would be cut in its place
+  (`RegisterTable` measures it; all tables of a page agree), a row is two lines (`RowSummary meta` / `date`). Otherwise
   it is one line with each fact in its own aligned place: pass the same facts as `RowSummary columns`
   (`{ key, size, content }`, sizes `short`, `person`, `reference`, `text`, `date`, `time`; `statusSize="long"` where the
   longest chip is a phrase). No header row, so word each fact to read alone (`Review 17 Jan 2027`); add a place only

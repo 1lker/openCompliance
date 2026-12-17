@@ -4265,7 +4265,7 @@
         },
         "responses": {
           "200": {
-            "description": "Signed handoff package: a ZIP archive holding manifest.json, its detached Ed25519 signature manifest.sig, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff.",
+            "description": "Signed handoff package: a ZIP archive holding manifest.json, detached Ed25519 and ML-DSA-65 signatures, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff.",
             "content": {
               "application/zip": {
                 "schema": {
@@ -14429,7 +14429,7 @@
           }
         ],
         "requestBody": {
-          "description": "The file's bytes, of a type private document storage accepts, up to the document size limit. The file name extension and leading bytes must match the Content-Type. The server computes the SHA-256.",
+          "description": "The file's bytes, of a type private document storage accepts, up to the document size limit. The file name extension and contents must match the Content-Type. The server computes the SHA-256.",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -14526,7 +14526,7 @@
             }
           },
           "415": {
-            "description": "File type is not accepted, or the file name or leading bytes do not match it",
+            "description": "File type is not accepted, or the file name or contents do not match it",
             "content": {
               "application/json": {
                 "schema": {
@@ -31475,7 +31475,7 @@
           }
         ],
         "requestBody": {
-          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.",
+          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and contents must match it.",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -31572,7 +31572,7 @@
             }
           },
           "415": {
-            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "description": "File type is not on the allow-list, or the file name or contents do not match it",
             "content": {
               "application/json": {
                 "schema": {
@@ -37146,7 +37146,7 @@
           }
         ],
         "requestBody": {
-          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.",
+          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and contents must match it.",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -37243,7 +37243,7 @@
             }
           },
           "415": {
-            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "description": "File type is not on the allow-list, or the file name or contents do not match it",
             "content": {
               "application/json": {
                 "schema": {
@@ -37430,7 +37430,7 @@
           }
         ],
         "requestBody": {
-          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.",
+          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and contents must match it.",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -37527,7 +37527,7 @@
             }
           },
           "415": {
-            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "description": "File type is not on the allow-list, or the file name or contents do not match it",
             "content": {
               "application/json": {
                 "schema": {
@@ -39901,7 +39901,7 @@
             }
           },
           "415": {
-            "description": "File type is not on the document allow-list, or the file name or leading bytes do not match it",
+            "description": "File type is not on the document allow-list, or the file name or contents do not match it",
             "content": {
               "application/json": {
                 "schema": {
@@ -67846,7 +67846,7 @@
           }
         ],
         "requestBody": {
-          "description": "The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and leading bytes must match the Content-Type. The server computes the SHA-256.",
+          "description": "The material's bytes: a PDF, PowerPoint slides (.pptx), a Word document (.docx), an MP4 video, or a PNG or JPEG image, up to the document size limit. The file name extension and contents must match the Content-Type. The server computes the SHA-256.",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -67943,7 +67943,7 @@
             }
           },
           "415": {
-            "description": "File type is not one training material may be, or the file name or leading bytes do not match it",
+            "description": "File type is not one training material may be, or the file name or contents do not match it",
             "content": {
               "application/json": {
                 "schema": {
@@ -72198,7 +72198,7 @@
           }
         ],
         "requestBody": {
-          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and leading bytes must match it.",
+          "description": "The original file bytes. Content-Type must be on the allow-list, and the file name extension and contents must match it.",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -72295,7 +72295,7 @@
             }
           },
           "415": {
-            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "description": "File type is not on the allow-list, or the file name or contents do not match it",
             "content": {
               "application/json": {
                 "schema": {
@@ -77549,7 +77549,7 @@
           }
         ],
         "requestBody": {
-          "description": "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit.",
+          "description": "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and contents must match it; the size limit is the deployment's document limit.",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -77646,7 +77646,7 @@
             }
           },
           "415": {
-            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "description": "File type is not on the allow-list, or the file name or contents do not match it",
             "content": {
               "application/json": {
                 "schema": {
@@ -78009,7 +78009,7 @@
           }
         ],
         "requestBody": {
-          "description": "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and leading bytes must match it; the size limit is the deployment's document limit.",
+          "description": "The original file bytes. Content-Type must be on the deployment's document allow-list, and the file name extension and contents must match it; the size limit is the deployment's document limit.",
           "content": {
             "application/octet-stream": {
               "schema": {
@@ -78106,7 +78106,7 @@
             }
           },
           "415": {
-            "description": "File type is not on the allow-list, or the file name or leading bytes do not match it",
+            "description": "File type is not on the allow-list, or the file name or contents do not match it",
             "content": {
               "application/json": {
                 "schema": {
@@ -128561,6 +128561,7 @@
           "packageDigest",
           "packageSize",
           "keyFingerprint",
+          "mlDsaFingerprint",
           "engagementState"
         ],
         "properties": {
@@ -128582,6 +128583,12 @@
             "type": "string",
             "description": "Fingerprint of the key that signed the package."
           },
+          "mlDsaFingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "packageDigest": {
             "type": "string",
             "description": "SHA-256 of the package's signed manifest, prefixed with sha256:. verify-handoff prints the same value."
@@ -128599,6 +128606,7 @@
           "access",
           "signingConfigured",
           "signingFingerprint",
+          "mlDsaFingerprint",
           "exports",
           "nextAfter"
         ],
@@ -128611,6 +128619,12 @@
             "items": {
               "$ref": "#/components/schemas/HandoffExport"
             }
+          },
+          "mlDsaFingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "nextAfter": {
             "type": [
@@ -176432,6 +176446,8 @@
           "id",
           "publicKey",
           "fingerprint",
+          "mlDsaFingerprint",
+          "mlDsaPublicKey",
           "activatedAt",
           "retiredAt",
           "createdBy",
@@ -176467,6 +176483,18 @@
           },
           "id": {
             "type": "string"
+          },
+          "mlDsaFingerprint": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mlDsaPublicKey": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "publicKey": {
             "type": "string",

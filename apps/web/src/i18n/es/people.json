@@ -178,7 +178,7 @@
     "proof": "Prueba",
     "proofHint": "Captura de pantalla o exportación de la consola de administración del sistema de hasta {{size}}. Se guarda como documento de evidencia confidencial.",
     "proofOptional": "Prueba (opcional)",
-    "proofRefused": "No se aceptó el archivo. Seleccione un PDF, una imagen o un archivo de texto o CSV que respete el límite de tamaño.",
+    "proofRefused": "No se admite el tipo o el tamaño de este archivo. Seleccione otro archivo.",
     "proofTitle": "Prueba de baja: {{person}}, {{item}}",
     "proofTooLarge": "El archivo supera el límite de {{size}}."
   },

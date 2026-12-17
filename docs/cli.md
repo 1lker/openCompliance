@@ -53,7 +53,7 @@ oc --json upload controls 42 review.pdf 2026-12-01 'Access review' review-42 int
 oc --json upload evidence-requests 9 review.pdf 2026-12-01 'Access review' request-9 internal 2026-12-01 2026-12-31
 ```
 
-The client hashes the actual bytes. The [upload rules](api.md#evidence-files-uploaded-through-a-token) apply, including the deployment’s size and file type limits.
+The client hashes the actual bytes. It can send PDF, PNG, JPEG, TXT, CSV, DOCX, PPTX and XLSX files; the server checks the file and applies its configured size and type limits. The [upload rules](api.md#evidence-files-uploaded-through-a-token) apply.
 
 ## Run checks and export an audit
 

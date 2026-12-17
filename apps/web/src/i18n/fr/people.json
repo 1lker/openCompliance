@@ -178,7 +178,7 @@
     "proof": "Preuve",
     "proofHint": "Capture d’écran ou export de la console d’administration du système, jusqu’à {{size}}. Le fichier est enregistré comme document de preuve confidentiel.",
     "proofOptional": "Preuve (facultative)",
-    "proofRefused": "Fichier refusé. Choisissez un fichier PDF, image, texte ou CSV respectant la taille limite.",
+    "proofRefused": "Ce fichier est refusé en raison de son type ou de sa taille. Choisissez un autre fichier.",
     "proofTitle": "Preuve de départ : {{person}}, {{item}}",
     "proofTooLarge": "La taille du fichier dépasse {{size}}."
   },
