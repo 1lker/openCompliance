@@ -6,6 +6,7 @@ mod governance;
 mod privacy;
 mod retention_and_trust;
 
+use open_compliance_connectors::connector_inventory::accounts::Inventory;
 use open_compliance_core::route_guard::ApiRoutes;
 
 /// The routes of the public Trust Center site: its anonymous Trust Center routes only.
@@ -13,8 +14,7 @@ pub fn trust_center_site_routes() -> ApiRoutes {
     retention_and_trust::public_trust_center()
 }
 
-pub fn routes<I: open_compliance_connectors::connector_inventory::accounts::Inventory>() -> ApiRoutes
-{
+pub fn routes<I: Inventory>() -> ApiRoutes {
     ApiRoutes::new()
         .merge(access_reviews::routes::<I>())
         .merge(engagements::routes())

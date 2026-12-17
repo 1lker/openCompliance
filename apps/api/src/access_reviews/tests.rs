@@ -1004,6 +1004,70 @@ async fn failed_sources_never_create_partial_reviews_and_csv_cannot_bypass_self_
         .await;
     assert_eq!(status, StatusCode::OK, "{changed}");
     assert_eq!(changed["accounts"][0]["state"], "changed");
+
+    // A stored team listing is frozen at collection time, never reconstructed
+    // from check outcomes or an earlier successful run.
+    let config = crate::vercel::Config::fixture(
+        &fixture.workspace,
+        "team_a",
+        ORIGIN.parse().unwrap(),
+        "unused".into(),
+    );
+    let mut fixture = fixture;
+    fixture.app = fixture.app.layer(axum::Extension(config));
+    let request = json!({"source":"connected", "providers":["vercel"]});
+    let row = json!({"uid":"member_1","email":"dana@example.com","role":"OWNER"});
+    for (target, complete, inputs, expected) in [
+        (
+            "team_b",
+            true,
+            json!({"members":[row]}),
+            StatusCode::FAILED_DEPENDENCY,
+        ),
+        (
+            "team_a",
+            true,
+            json!({"members":[row]}),
+            StatusCode::CREATED,
+        ),
+        (
+            "team_a",
+            false,
+            json!({"members":[row]}),
+            StatusCode::FAILED_DEPENDENCY,
+        ),
+        (
+            "team_a",
+            true,
+            json!({"members":[row],"membersError":"rate_limit"}),
+            StatusCode::FAILED_DEPENDENCY,
+        ),
+        (
+            "team_a",
+            true,
+            json!({"members":[row, row]}),
+            StatusCode::FAILED_DEPENDENCY,
+        ),
+    ] {
+        sqlx::query("INSERT INTO vercel_runs(workspace_id,target,trigger,started_at,finished_at,complete,checks,receipt)
+                     VALUES ($1,$2,'scheduled',now()-interval '2 days',now()-interval '1 day',$3,'[]',$4)")
+            .bind(&fixture.workspace).bind(target).bind(complete)
+            .bind(json!({"inputs":inputs})).execute(&fixture.pool).await.unwrap();
+        let (status, body) = fixture
+            .start(&access::random_token().unwrap(), request.clone())
+            .await;
+        assert_eq!(status, expected, "{body}");
+        if status == StatusCode::CREATED {
+            assert_eq!(body["accounts"][0]["account"], "dana@example.com");
+            assert_eq!(body["accounts"][0]["groups"], json!(["OWNER"]));
+            assert!(
+                body["accounts"][0]["fetchedAt"].as_str().unwrap()
+                    < body["review"]["asOf"].as_str().unwrap()
+            );
+        } else {
+            assert_eq!(body["failedSources"], json!(["vercel"]));
+        }
+    }
 }
 
 async fn connected_accounts_freeze_all_pages_and_retries_never_recollect() {

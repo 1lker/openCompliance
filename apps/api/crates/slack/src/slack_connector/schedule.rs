@@ -284,7 +284,10 @@ pub async fn review_accounts(
         .seal
         .open(workspace, &stored.team_id, &stored.sealed_token)?;
     let identity = config.slack.identify(&token).await.ok()?;
-    if !identity.belongs_to(&stored.team_id) || identity.team_id != stored.read_team_id {
+    if (identity.team_id != stored.team_id
+        && identity.enterprise_id.as_deref() != Some(stored.team_id.as_str()))
+        || identity.team_id != stored.read_team_id
+    {
         return None;
     }
     let team = (identity.enterprise_id.as_deref() != Some(identity.team_id.as_str()))

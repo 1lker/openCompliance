@@ -1,14 +1,14 @@
 //! Route registrations for dated user access reviews.
 
 use axum::extract::DefaultBodyLimit;
+use open_compliance_connectors::connector_inventory::accounts::Inventory;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{self, ANY_INTERNAL_MEMBER, ApiRoutes, MANAGE_PROGRAM};
 
 use crate::access_reviews;
 
-pub(super) fn routes<I: open_compliance_connectors::connector_inventory::accounts::Inventory>()
--> ApiRoutes {
+pub(super) fn routes<I: Inventory>() -> ApiRoutes {
     ApiRoutes::new()
         .route(
             "/access-reviews",
