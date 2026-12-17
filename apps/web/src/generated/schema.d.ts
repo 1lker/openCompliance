@@ -14759,8 +14759,10 @@ export interface components {
         };
         AssessmentOptions: {
             activities: components["schemas"]["AssessmentOption"][];
+            controls: components["schemas"]["AssessmentOption"][];
             destinations: string[];
             engagements: components["schemas"]["AssessmentOption"][];
+            risks: components["schemas"]["AssessmentOption"][];
             vendors: components["schemas"]["AssessmentOption"][];
         };
         AssessmentPage: {

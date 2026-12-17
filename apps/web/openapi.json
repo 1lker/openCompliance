@@ -94868,6 +94868,8 @@
       "AssessmentOptions": {
         "type": "object",
         "required": [
+          "risks",
+          "controls",
           "activities",
           "vendors",
           "engagements",
@@ -94880,6 +94882,12 @@
               "$ref": "#/components/schemas/AssessmentOption"
             }
           },
+          "controls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssessmentOption"
+            }
+          },
           "destinations": {
             "type": "array",
             "items": {
@@ -94887,6 +94895,12 @@
             }
           },
           "engagements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AssessmentOption"
+            }
+          },
+          "risks": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AssessmentOption"

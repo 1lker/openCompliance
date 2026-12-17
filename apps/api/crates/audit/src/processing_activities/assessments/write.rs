@@ -164,10 +164,12 @@ pub(super) async fn append(
     }
     let lookup = match (input.kind, vendor) {
         (Kind::Dpia, None) => {
-            "SELECT id,request_digest FROM processing_activity_dpias WHERE workspace_id=$1 AND activity_id=$2 AND recorded_by_member_id=$3 AND request_id=$4"
+            "SELECT id,request_digest FROM processing_activity_dpias WHERE workspace_id=$1 AND
+              activity_id=$2 AND recorded_by_member_id=$3 AND request_id=$4"
         }
         (Kind::Transfer, Some(_)) if ids.len() == 1 => {
-            "SELECT id,request_digest FROM vendor_transfer_assessments WHERE workspace_id=$1 AND vendor_id=$2 AND recorded_by_member_id=$3 AND request_id=$4"
+            "SELECT id,request_digest FROM vendor_transfer_assessments WHERE workspace_id=$1 AND
+              vendor_id=$2 AND recorded_by_member_id=$3 AND request_id=$4"
         }
         _ => return Err(invalid()),
     };
@@ -187,8 +189,16 @@ pub(super) async fn append(
         };
     }
     if let Some(prev) = previous {
-        let stale=sqlx::query_scalar::<_,bool>("SELECT superseded FROM privacy_assessment_versions WHERE workspace_id=$1 AND kind=$2 AND id=$3 AND COALESCE(vendor_id,activity_id)=$4")
- .bind(w).bind(input.kind.name()).bind(prev).bind(vendor.unwrap_or(primary)).fetch_optional(&mut *db).await.map_err(errors::database_unavailable)?.ok_or_else(not_found)?;
+        let stale = sqlx::query_scalar::<_,bool>(
+            "SELECT superseded FROM privacy_assessment_versions WHERE workspace_id=$1 AND kind=$2 AND
+              id=$3 AND COALESCE(vendor_id,activity_id)=$4",
+        )
+        .bind(w)
+        .bind(input.kind.name())
+        .bind(prev)
+        .bind(vendor.unwrap_or(primary))
+        .fetch_optional(&mut *db)
+        .await.map_err(errors::database_unavailable)?.ok_or_else(not_found)?;
         if stale {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
@@ -221,20 +231,50 @@ pub(super) async fn append(
     }
     let decision = if signed { f.outcome.as_deref() } else { None };
     if let Some(v) = vendor {
-        let revision=sqlx::query_scalar::<_,i32>("SELECT revision FROM vendor_current WHERE workspace_id=$1 AND vendor_id=$2 AND status <> 'ended'")
- .bind(w).bind(v).fetch_optional(&mut *db).await.map_err(errors::database_unavailable)?;
+        let revision = sqlx::query_scalar::<_,i32>(
+            "SELECT revision FROM vendor_current WHERE workspace_id=$1 AND vendor_id=$2 AND status <>
+              'ended'",
+        )
+        .bind(w)
+        .bind(v)
+        .fetch_optional(&mut *db)
+        .await.map_err(errors::database_unavailable)?;
         if revision.is_none() || revision != input.vendor_revision {
             return Err(conflict(ErrorCode::RevisionChanged));
         }
-        return sqlx::query_scalar("INSERT INTO vendor_transfer_assessments
- (workspace_id,vendor_id,vendor_revision,activity_id,previous_id,destination,description,mechanism,risks,safeguards,residual_risk,decision,recorded_by_member_id,request_id,request_digest,assessment)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id")
- .bind(w).bind(v).bind(revision).bind(primary).bind(previous).bind(&f.destination).bind(&f.description).bind(&f.mechanism)
- .bind(&f.law).bind(&f.measures).bind(&f.residual_risk).bind(decision).bind(&m.member_id).bind(&input.request_id).bind(digest.as_slice()).bind(sqlx::types::Json(f))
- .fetch_one(db).await.map_err(errors::database_input);
+        return sqlx::query_scalar(
+            "INSERT INTO vendor_transfer_assessments
+            (workspace_id,vendor_id,vendor_revision,activity_id,previous_id,destination,description,
+              mechanism,risks,safeguards,residual_risk,decision,recorded_by_member_id,request_id,
+              request_digest,assessment)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING id",
+        )
+        .bind(w)
+        .bind(v)
+        .bind(revision)
+        .bind(primary)
+        .bind(previous)
+        .bind(&f.destination)
+        .bind(&f.description)
+        .bind(&f.mechanism)
+        .bind(&f.law)
+        .bind(&f.measures)
+        .bind(&f.residual_risk)
+        .bind(decision)
+        .bind(&m.member_id)
+        .bind(&input.request_id)
+        .bind(digest.as_slice())
+        .bind(sqlx::types::Json(f))
+        .fetch_one(db)
+        .await
+        .map_err(errors::database_input);
     }
-    let current=sqlx::query_as::<_,(i64,i32)>("SELECT id,version FROM processing_activity_dpias WHERE workspace_id=$1 AND activity_id=$2 ORDER BY version DESC LIMIT 1")
- .bind(w).bind(primary).fetch_optional(&mut *db).await.map_err(errors::database_unavailable)?;
+    let current = sqlx::query_as::<_,(i64,i32)>("SELECT id,version FROM processing_activity_dpias WHERE workspace_id=$1 AND activity_id=$2 ORDER BY version DESC LIMIT 1",
+    )
+    .bind(w)
+    .bind(primary)
+    .fetch_optional(&mut *db)
+    .await.map_err(errors::database_unavailable)?;
     if current.map(|r| r.0) != previous {
         return Err(conflict(ErrorCode::RevisionChanged));
     }
@@ -242,18 +282,51 @@ pub(super) async fn append(
         .map_or(0, |r| r.1)
         .checked_add(1)
         .ok_or_else(|| conflict(ErrorCode::RevisionLimitReached))?;
-    let screening=sqlx::query_scalar::<_,Option<i64>>("SELECT CASE WHEN outcome='required' THEN id END FROM processing_activity_dpia_screenings WHERE workspace_id=$1 AND activity_id=$2 ORDER BY id DESC LIMIT 1")
- .bind(w).bind(primary).fetch_optional(&mut *db).await.map_err(errors::database_unavailable)?.flatten();
+    let screening = sqlx::query_scalar::<_, Option<i64>>(
+        "SELECT CASE WHEN outcome='required' THEN id END FROM processing_activity_dpia_screenings
+          WHERE workspace_id=$1 AND activity_id=$2 ORDER BY id DESC LIMIT 1",
+    )
+    .bind(w)
+    .bind(primary)
+    .fetch_optional(&mut *db)
+    .await
+    .map_err(errors::database_unavailable)?
+    .flatten();
     if signed && screening.is_none() {
         return Err(conflict(ErrorCode::DpiaNotRequired));
     }
-    let id=sqlx::query_scalar::<_,i64>("INSERT INTO processing_activity_dpias
- (workspace_id,activity_id,version,screening_id,description,necessity_and_proportionality,measures,dpo_advice,decision,approver_member_id,single_operator,recorded_by_member_id,request_id,request_digest,residual_risk,assessment,decided_at)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::text::dpia_decision,$10,$11,$12,$13,$14,$15,$16,$17::date::timestamp AT TIME ZONE 'UTC') RETURNING id")
- .bind(w).bind(primary).bind(version).bind(screening).bind(&f.description).bind(&f.necessity).bind(&f.measures).bind(&f.dpo_advice)
- .bind(decision).bind(if signed{f.approver_id.as_deref()}else{None}).bind(f.single_operator).bind(&m.member_id).bind(&input.request_id)
- .bind(digest.as_slice()).bind(&f.residual_risk).bind(sqlx::types::Json(f)).bind(f.approval_date)
- .fetch_one(&mut *db).await.map_err(errors::database_input)?;
+    let id = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO processing_activity_dpias
+        (workspace_id,activity_id,version,screening_id,description,necessity_and_proportionality,
+          measures,dpo_advice,decision,approver_member_id,single_operator,recorded_by_member_id,
+          request_id,request_digest,residual_risk,assessment,decided_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::text::dpia_decision,$10,$11,$12,$13,$14,$15,$16,
+          $17::date::timestamp AT TIME ZONE 'UTC') RETURNING id",
+    )
+    .bind(w)
+    .bind(primary)
+    .bind(version)
+    .bind(screening)
+    .bind(&f.description)
+    .bind(&f.necessity)
+    .bind(&f.measures)
+    .bind(&f.dpo_advice)
+    .bind(decision)
+    .bind(if signed {
+        f.approver_id.as_deref()
+    } else {
+        None
+    })
+    .bind(f.single_operator)
+    .bind(&m.member_id)
+    .bind(&input.request_id)
+    .bind(digest.as_slice())
+    .bind(&f.residual_risk)
+    .bind(sqlx::types::Json(f))
+    .bind(f.approval_date)
+    .fetch_one(&mut *db)
+    .await
+    .map_err(errors::database_input)?;
     sqlx::query("INSERT INTO processing_activity_dpia_risks SELECT $1,$2,unnest($3::bigint[])")
         .bind(w)
         .bind(id)

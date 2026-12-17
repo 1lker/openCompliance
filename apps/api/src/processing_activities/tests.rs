@@ -1151,11 +1151,49 @@ async fn upgraded_assessment_flow(f: Fixture) {
             &f.app,
             "/api/privacy-assessments",
             Some(&f.operator),
-            Some(next)
+            Some(next.clone())
         )
         .await
         .0,
         StatusCode::CONFLICT
+    );
+    next["previousId"] = new_id;
+    next["requestId"] = json!("signed-version");
+    next["fields"]["status"] = json!("approved");
+    next["fields"]["priorConsultation"] = json!(false);
+    next["fields"]["purposes"] = json!("Usage analytics");
+    next["fields"]["approvalDate"] = json!("2025-03-01");
+    next["fields"]["reviewDate"] = json!("2027-03-01");
+    let (status, signed) = call(
+        &f.app,
+        "/api/privacy-assessments",
+        Some(&f.operator),
+        Some(next.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{signed}");
+    assert_eq!(
+        call(
+            &f.app,
+            "/api/privacy-assessments",
+            Some(&f.operator),
+            Some(next)
+        )
+        .await
+        .1,
+        signed
+    );
+    let (_, linked) = call(
+        &f.app,
+        &format!("{register}&activity={a2_id}"),
+        Some(&f.operator),
+        None,
+    )
+    .await;
+    assert_eq!(linked["records"][0]["id"], signed);
+    assert_eq!(
+        linked["records"][0]["fields"]["harms"][0]["controlIds"],
+        json!([control_id])
     );
     let (_, visible) = call(&f.app, register, Some(&reviewer_cookie), None).await;
     assert_eq!(visible["records"].as_array().unwrap().len(), 1);
@@ -1190,6 +1228,25 @@ async fn upgraded_assessment_flow(f: Fixture) {
         let (_, page) = call(&f.app, &linked, Some(cookie), None).await;
         assert_eq!(page["records"].as_array().unwrap().len(), count);
     }
+
+    let mut share_transfer = selection(true);
+    share_transfer["kind"] = json!("transfer");
+    share_transfer["id"] = saved.clone();
+    assert_eq!(
+        raw_request(
+            &f.app,
+            Method::PUT,
+            select,
+            Some(&f.operator),
+            Some(share_transfer)
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (_, shared) = call(&f.app, &linked, Some(&reviewer_cookie), None).await;
+    assert_eq!(shared["records"][0]["id"], saved);
+    assert_eq!(shared["records"].as_array().unwrap().len(), 1);
 
     // Reviewer reads selected export list (PersonRef.active stripped!) and downloads ONLY exp1.
     let (st, rev_list) = call(

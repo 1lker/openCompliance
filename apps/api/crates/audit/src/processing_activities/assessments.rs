@@ -171,7 +171,7 @@ pub async fn list(
  AND ($6::bigint IS NULL OR $6=ANY(links)) AND ($7::bigint IS NULL OR vendor_id=$7)
  AND ($8::text IS NULL OR $8=ANY(selections))
  AND (NOT $2 OR NOT superseded OR $9 OR $5 IS NOT NULL OR $8 IS NOT NULL)
- ORDER BY a.id DESC LIMIT 26 OFFSET $10"#,
+ ORDER BY a.id::bigint DESC LIMIT 26 OFFSET $10"#,
         open = team_open!(e),
         owner = person_json("a.workspace_id", "(a.fields->>'ownerId')"),
         approver = person_json("a.workspace_id", "(a.fields->>'approverId')")
@@ -242,7 +242,8 @@ pub async fn select(
     .ok_or_else(not_found)?;
     let sql = if input.selected {
         format!(
-            "INSERT INTO audit_engagement_assessments (workspace_id,engagement_id,{column},selected_by) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING"
+        "INSERT INTO audit_engagement_assessments (workspace_id,engagement_id,{column},selected_by)
+          VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING"
         )
     } else {
         format!(
@@ -318,12 +319,30 @@ pub async fn options(
     headers: HeaderMap,
 ) -> Result<Json<AssessmentOptions>, AppError> {
     let (mut tx, m) = access::guard(&state, &headers).await?;
-    let activities=sqlx::query_as("SELECT DISTINCT ON (activity_id) activity_id::text AS id,name,revision FROM processing_activity_revisions WHERE workspace_id=$1 ORDER BY activity_id,revision DESC")
- .bind(&m.workspace_id).fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
-    let vendors=sqlx::query_as("SELECT vendor_id::text AS id,name,revision FROM vendor_current WHERE workspace_id=$1 AND status <> 'ended' ORDER BY name")
- .bind(&m.workspace_id).fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
-    let engagements=sqlx::query_as("SELECT id,title AS name,1 AS revision FROM audit_engagements WHERE workspace_id=$1 AND revoked_at IS NULL AND completed_at IS NULL ORDER BY title")
- .bind(&m.workspace_id).fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
+    let activities = sqlx::query_as(
+        "SELECT DISTINCT ON (activity_id) activity_id::text AS id,name,revision FROM
+          processing_activity_revisions WHERE workspace_id=$1 ORDER BY activity_id,revision DESC",
+    )
+    .bind(&m.workspace_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let vendors = sqlx::query_as(
+        "SELECT vendor_id::text AS id,name,revision FROM vendor_current WHERE workspace_id=$1 AND
+          status <> 'ended' ORDER BY name",
+    )
+    .bind(&m.workspace_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let engagements = sqlx::query_as(
+        "SELECT id,title AS name,1 AS revision FROM audit_engagements WHERE workspace_id=$1 AND
+          revoked_at IS NULL AND completed_at IS NULL ORDER BY title",
+    )
+    .bind(&m.workspace_id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
     let risks = sqlx::query_as(
         "SELECT DISTINCT ON (risk_id) risk_id::text AS id,title AS name,revision
         FROM program_risk_snapshots WHERE workspace_id=$1 ORDER BY risk_id,revision DESC",
@@ -332,11 +351,16 @@ pub async fn options(
     .fetch_all(&mut *tx)
     .await
     .map_err(errors::database_unavailable)?;
-    let controls=sqlx::query_as("SELECT c.id::text AS id,COALESCE(r.definition->>'title',c.title) AS name,COALESCE(r.revision,1) AS revision
+    let controls = sqlx::query_as(
+        "SELECT c.id::text AS id,COALESCE(r.definition->>'title',c.title) AS name,COALESCE(r.revision,
+          1) AS revision
         FROM program_controls c LEFT JOIN LATERAL (SELECT definition,revision FROM program_control_revisions
           WHERE workspace_id=c.workspace_id AND control_id=c.id ORDER BY revision DESC LIMIT 1) r ON TRUE
-        WHERE c.workspace_id=$1 ORDER BY name")
-        .bind(&m.workspace_id).fetch_all(&mut *tx).await.map_err(errors::database_unavailable)?;
+        WHERE c.workspace_id=$1 ORDER BY name",
+    )
+    .bind(&m.workspace_id)
+    .fetch_all(&mut *tx)
+    .await.map_err(errors::database_unavailable)?;
     Ok(Json(AssessmentOptions {
         risks,
         controls,

@@ -209,6 +209,8 @@
     "assets": "Sign in to see assets",
     "trust-center": "Sign in to manage the Trust Center",
     "github": "Sign in to view the GitHub connection",
+    "dpias": "Sign in to view DPIAs",
+    "transfer-assessments": "Sign in to view transfer assessments",
     "processing-activities": "Sign in to view processing activities",
     "data-subject-requests": "Sign in to view data subject requests",
     "vulnerabilities": "Sign in to view vulnerabilities",

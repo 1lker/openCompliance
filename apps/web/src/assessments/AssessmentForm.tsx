@@ -18,7 +18,7 @@ import {
 import { useWorkspaceRoute } from "../routes/workspaceRouteContext";
 import { ApiError } from "../shared/apiError";
 import { createRequestId } from "../shared/requestId";
-import { DateField } from "../ui/DateField";
+import { DateField, toDateValue } from "../ui/DateField";
 import { useActionToast } from "../ui/feedback";
 import { FormSection } from "../ui/forms/FormSection";
 import { PageFailure } from "../ui/layout";
@@ -183,6 +183,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
           <FormSection title={t("assessment.scope")}>
             {field("description", false, true)}
             <Selector
+              hasClear
               label={t("assessment.activity")}
               description={transfer ? undefined : t("assessment.primaryHelp")}
               hasSearch
@@ -210,6 +211,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
               />
             ) : (
               <Selector
+                hasClear
                 label={t("assessment.vendor")}
                 value={vendor || null}
                 options={names(data.vendors)}
@@ -242,6 +244,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                 {field("exporter")}
                 {field("importer")}
                 <Selector
+                  hasClear
                   label={t("assessment.destination")}
                   hasSearch
                   value={draft.destination ?? null}
@@ -249,6 +252,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                   onChange={(destination) => patch({ destination })}
                 />
                 <Selector
+                  hasClear
                   label={t("assessment.mechanism")}
                   options={choices(mechanisms)}
                   value={draft.mechanism ?? null}
@@ -331,11 +335,12 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
                 {field("dpoAdvice", true)}
                 {field("subjectViews", true)}
                 <Selector
+                  hasClear
                   label={t("assessment.priorConsultation")}
                   isOptional={!signed}
                   options={choices(["yes", "no"])}
                   value={draft.priorConsultation == null ? null : draft.priorConsultation ? "yes" : "no"}
-                  onChange={(v) => patch({ priorConsultation: v === "yes" })}
+                  onChange={(v) => patch({ priorConsultation: v == null ? null : v === "yes" })}
                 />
               </FormSection>
             </>
@@ -343,6 +348,7 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
           <FormSection title={t("assessment.review")}>
             {field("residualRisk", false, true)}
             <Selector
+              hasClear
               label={t("assessment.outcome")}
               isOptional={!signed}
               value={draft.outcome ?? null}
@@ -373,14 +379,14 @@ export default function AssessmentForm({ access, kind, previous, close, saved }:
             {signed && (
               <DateField
                 label={t("assessment.approvalDate")}
-                value={draft.approvalDate ?? ""}
+                value={toDateValue(draft.approvalDate ?? "")}
                 onChange={(approvalDate) => patch({ approvalDate })}
               />
             )}
             <DateField
               label={t("assessment.reviewDate")}
               isOptional={!signed}
-              value={draft.reviewDate ?? ""}
+              value={toDateValue(draft.reviewDate ?? "")}
               onChange={(reviewDate) => patch({ reviewDate })}
             />
           </FormSection>

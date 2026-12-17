@@ -27,11 +27,11 @@ export function ReviewDate({ fields }: { fields: Fields }) {
   );
 }
 
-export function AssessmentFacts({ row }: { row: Version }) {
+export function AssessmentFacts({ row, peek = false }: { row: Version; peek?: boolean }) {
   const { t } = useTranslation("privacy");
   const f = row.fields;
   return (
-    <Facts placement="page">
+    <Facts placement={peek ? "peek" : "page"}>
       <MetadataListItem label={t("assessment.status")}>
         <LifecycleText kind="assessment" state={f.status} />
       </MetadataListItem>
@@ -53,7 +53,7 @@ export function AssessmentFacts({ row }: { row: Version }) {
         </MetadataListItem>
       )}
       <MetadataListItem label={t("assessment.reviewDate")}>
-        <ReviewDate fields={f} />
+        {f.reviewDate ? <DateText value={f.reviewDate} /> : t("assessment.unscheduled")}
       </MetadataListItem>
       <MetadataListItem label={t("assessment.recorded")}>
         <DateText value={row.recordedAt} withTime />

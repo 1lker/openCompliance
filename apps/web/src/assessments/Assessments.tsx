@@ -194,21 +194,26 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
   const status = (r: Version) => <LifecycleText kind="assessment" state={r.fields.status} />;
   const person = (r: Version) => <Person person={r.owner} inline />;
   const review = (r: Version) => <ReviewDate fields={r.fields} />;
-  const columns: TableColumn<Version>[] = narrow
-    ? [
-        {
-          key: "description",
-          header: title,
-          width: proportional(1, { minWidth: 0 }),
-          renderCell: (r) => <RowSummary title={link(r)} status={status(r)} meta={person(r)} date={review(r)} />,
-        },
-      ]
-    : [
-        { key: "description", header: t("assessment.description"), width: proportional(3), renderCell: link },
-        { key: "status", header: t("assessment.status"), width: proportional(1), renderCell: status },
-        { key: "owner", header: t("assessment.owner"), width: proportional(1), renderCell: person },
-        { key: "review", header: t("assessment.reviewDate"), width: proportional(1), renderCell: review },
-      ];
+  const columns: TableColumn<Version>[] = [
+    {
+      key: "assessment",
+      header: title,
+      width: proportional(1, { minWidth: 0 }),
+      renderCell: (r) => (
+        <RowSummary
+          title={link(r)}
+          status={status(r)}
+          statusSize="long"
+          columns={[
+            { key: "owner", size: "person", content: person(r) },
+            { key: "review", size: "time", content: review(r) },
+          ]}
+          meta={person(r)}
+          date={review(r)}
+        />
+      ),
+    },
+  ];
   const drawer =
     focus && !failure ? (
       <PeekPanel
@@ -228,7 +233,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
         }
       >
         <PeekBlock>
-          <AssessmentFacts row={focus} />
+          <AssessmentFacts row={focus} peek />
         </PeekBlock>
         {focus.fields.residualRisk && (
           <PeekBlock title={t("assessment.residualRisk")}>{focus.fields.residualRisk}</PeekBlock>
@@ -264,7 +269,7 @@ function Register({ access, kind }: { access: WorkspaceAccess; kind: Kind }) {
               columns={columns}
               data={rows}
               idKey="id"
-              isOneColumnList={narrow}
+              isOneColumnList
               pagination={
                 <Pager
                   label={t("assessment.pages")}
