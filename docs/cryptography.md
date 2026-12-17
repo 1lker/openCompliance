@@ -18,7 +18,9 @@
 
 **Incoming HTTPS.** The bundled nginx proxy accepts TLS 1.2 and 1.3 for the workspace and Trust Center. Both use OpenSSL’s [default group list](https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve). [OpenSSL 3.5](https://docs.openssl.org/3.5/man3/SSL_CTX_set1_curves/) includes the hybrid group `X25519MLKEM768` by default alongside classical groups such as X25519 and P-256. The installed library and the client determine which group they negotiate. TLS ends at the proxy, which forwards requests to the application over HTTP.
 
-**Outgoing connections.** The API’s reqwest HTTPS client and SQLx PostgreSQL client use rustls with the ring provider. Its groups are X25519, P-256 and P-384. Neither client offers hybrid key exchange in this build.
+**Outgoing connections.** Connector HTTPS calls, OIDC discovery, SMTP over TLS, PostgreSQL over TLS and the `oc` CLI use rustls with aws-lc-rs. They offer `X25519MLKEM768` first for TLS 1.3. Classical groups including X25519, P-256 and P-384 remain available, as does TLS 1.2. The peer determines which group the connection uses. The AWS SDK also offers ML-KEM-1024.
+
+`open-compliance-api check-deployment --live` reports the group negotiated with `APP_ORIGIN` in `live.tlsKeyExchange.group`. A non-hybrid group produces a warning independent of the certificate check. This probe measures only the connection to that origin.
 
 ## What changes with post-quantum cryptography
 
@@ -32,5 +34,5 @@ Signatures are a separate migration. Handoff packages and signed policy copies s
 
 - **Storage.** Put the evidence and PostgreSQL volumes on an encrypted disk or encrypted volumes.
 - **Proxy, ingress or CDN.** Enable TLS 1.3 and include `X25519MLKEM768` in the supported groups. Check the negotiated group with a capable client at each TLS endpoint. TLS 1.3 alone does not establish that a connection used hybrid key exchange.
-- **External PostgreSQL.** [PostgreSQL 18](https://www.postgresql.org/docs/18/runtime-config-connection.html#GUC-SSL-GROUPS) defaults to `ssl_groups = 'X25519:prime256v1'`. If the server’s TLS library supports it, use `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` to allow hybrid connections while retaining classical groups for clients such as the current API.
+- **External PostgreSQL.** [PostgreSQL 18](https://www.postgresql.org/docs/18/runtime-config-connection.html#GUC-SSL-GROUPS) defaults to `ssl_groups = 'X25519:prime256v1'`. If the server’s TLS library supports it, use `ssl_groups = 'X25519MLKEM768:X25519:prime256v1'` to allow hybrid connections while retaining classical groups for older clients.
 - **Backups.** The [backup checksums](workspace-recovery.md) detect changes but provide no confidentiality. Encrypt backups with a strong symmetric key or a tool that supports post-quantum key protection. Avoid relying solely on RSA or elliptic-curve keys to protect the backup key.

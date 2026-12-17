@@ -7,6 +7,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 ## Unreleased
 
+- Outbound TLS now offers X25519MLKEM768 first for TLS 1.3 and keeps classical groups and TLS 1.2 available.
+  `check-deployment --live` reports the group negotiated with the app origin and warns if it is not hybrid.
+
 - Sign-in: a SAML sign-in and an access-code sign-in that arrive at the same moment for a member who has
   never signed in no longer end one of them with a server error.
 - Responsibilities: a policy published from a template is owned by the holder of its main control's

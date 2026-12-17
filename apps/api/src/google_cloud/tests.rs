@@ -3245,7 +3245,6 @@ mod fake_google {
     use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, KeyPair};
     use rustls::{
         ServerConfig,
-        crypto::ring,
         pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer},
     };
     use serde_json::{Value, json};
@@ -3530,11 +3529,7 @@ mod fake_google {
             .unwrap()
             .signed_by(&key, &authority, &authority_key)
             .unwrap();
-        // rustls 0.23.48 deprecated the ring provider; Open Compliance builds on ring.
-        #[allow(deprecated)]
-        let config = ServerConfig::builder_with_provider(Arc::new(ring::default_provider()))
-            .with_safe_default_protocol_versions()
-            .unwrap()
+        let config = ServerConfig::builder()
             .with_no_client_auth()
             .with_single_cert(
                 vec![leaf.der().clone()],

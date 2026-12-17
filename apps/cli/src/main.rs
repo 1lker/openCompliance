@@ -213,6 +213,9 @@ async fn run(args: &[&str]) -> Result<Value> {
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> ExitCode {
+    rustls::crypto::aws_lc_rs::default_provider()
+        .install_default()
+        .expect("install the TLS provider before building any clients");
     let locale = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
         .filter_map(|key| env::var(key).ok())
