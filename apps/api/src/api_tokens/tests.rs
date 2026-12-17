@@ -1957,6 +1957,16 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
     .await;
     assert_eq!(current.body["role"], "tester");
     assert_eq!(current.body["embeddedOrigin"], origin);
+    let enabled = send(app, Method::PUT, "/api/ai-assistant", Credentials::Session(admin), Some(json!({"enabled":true}))).await;
+    assert_eq!(enabled.status, StatusCode::OK);
+    for (path, body) in [
+        ("/api/ai-assistant/tokens", json!({"requestId":"embedded-token","name":"Assistant","expiresOn":expiry})),
+        ("/api/oauth/authorize", json!({"decision":"allow"})),
+    ] {
+        let denied = send(app,Method::POST,path,Credentials::Session(cookie),Some(body)).await;
+        assert_eq!(denied.status, crate::route_guard::WRONG_ROLE, "{path}");
+        assert_eq!(denied.error(), "role_not_allowed");
+    }
     let both = format!("{admin}; {cookie}");
     let direct = send(
         app,
@@ -1988,7 +1998,7 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
     }
     let actions: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT kind FROM access_events WHERE workspace_id=$1
-       AND member_id='reader' AND api_token_id=$2 AND actor_member_id='service:' || api_token_id
+       AND member_id='reader' AND api_token_id=$2 AND actor_member_id='service:' || api_token_id AND embedded_origin=$3
        AND kind IN ('embed_link_issued','embed_link_redeemed','signed_in') ORDER BY kind",
     )
     .bind(w)
@@ -1999,6 +2009,7 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
             .parse::<i64>()
             .unwrap(),
     )
+    .bind(origin)
     .fetch_all(pool)
     .await
     .unwrap();
@@ -2138,6 +2149,20 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
         );
         match case {
             "embedded-admin" => {
+                let minted = send(app,Method::POST,TOKENS,Credentials::Session(session),
+                    Some(json!({"serviceAccount":true,"requestId":"minted","name":"Minted","scopes":["embed_sign_in"],"expiresOn":expiry}))).await;
+                assert_eq!(minted.status, crate::route_guard::WRONG_ROLE);
+                assert_eq!(minted.error(),"role_not_allowed");
+                for (path, body) in [
+                    ("/api/members/reader/access-code",json!({"workspaceId":w,"memberId":"admin","requestId":"reader-code"})),
+                    ("/api/members",json!({"workspaceId":w,"memberId":"admin","requestId":"new-member","displayName":"Guest","role":"tester"})),
+                    ("/api/ai-assistant/tokens",json!({"requestId":"assistant","name":"Assistant","expiresOn":expiry})),
+                    ("/api/oauth/authorize",json!({})),
+                ] {
+                    let denied=send(app,Method::POST,path,Credentials::Session(session),Some(body)).await;
+                    assert_eq!(denied.status, crate::route_guard::WRONG_ROLE,"{path}");
+                    assert_eq!(denied.error(),"role_not_allowed");
+                }
                 assert_eq!(
                     send(
                         app,

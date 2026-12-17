@@ -1043,6 +1043,7 @@ mod tests {
         include_str!("../../../../migrations/0412_task_sync.sql"),
         include_str!("../../../../migrations/0413_trust_updates.sql"),
         include_str!("../../../../migrations/0421_language_settings.sql"),
+        include_str!("../../../../migrations/0482_embedded_sign_in.sql"),
     ];
     const CUSTOM_ROLES_CHECK: &str = include_str!("../../../../migrations/0310_custom_roles.sql");
     const LAST_LITERAL_CHECK: &str = include_str!("../../../../migrations/0308_ai_drafting.sql");
@@ -1081,7 +1082,7 @@ mod tests {
             db_kinds.insert(&rest[..end]);
             rest = &rest[end + 1..];
         }
-        assert_eq!(db_kinds.len(), 423);
+        assert_eq!(db_kinds.len(), 427);
         let known: BTreeSet<&str> = EVENT_LABELS.iter().map(|(kind, _)| *kind).collect();
         let missing: Vec<&str> = db_kinds.difference(&known).copied().collect();
         assert!(

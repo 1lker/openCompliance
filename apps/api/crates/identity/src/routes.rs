@@ -3,7 +3,7 @@
 use axum::extract::DefaultBodyLimit;
 use open_compliance_core::api_tokens::Scope;
 use open_compliance_core::limits;
-use open_compliance_core::route_guard::Requirement::{Members, Public, Token};
+use open_compliance_core::route_guard::Requirement::{DirectMembers, Members, Public, Token};
 use open_compliance_core::route_guard::{self, ADMINISTER, ANY_MEMBER, ApiRoutes, OWN_CONTROLS};
 
 use crate::{
@@ -17,7 +17,7 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/frame-origins",
             route_guard::get(Members(ADMINISTER), embedding::read_origins)
-                .put(Members(ADMINISTER), embedding::save_origins)
+                .put(DirectMembers(ADMINISTER), embedding::save_origins)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
@@ -48,13 +48,13 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/saml",
             route_guard::get(Members(ADMINISTER), saml::read)
-                .put(Members(ADMINISTER), saml::save)
-                .delete(Members(ADMINISTER), saml::delete)
+                .put(DirectMembers(ADMINISTER), saml::save)
+                .delete(DirectMembers(ADMINISTER), saml::delete)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/workspace/saml/test",
-            route_guard::post(Members(ADMINISTER), saml::test_connection),
+            route_guard::post(DirectMembers(ADMINISTER), saml::test_connection),
         )
         .route(
             "/saml/start",
@@ -81,7 +81,7 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/scim",
             route_guard::get(Members(ADMINISTER), scim::settings)
-                .put(Members(ADMINISTER), scim::map_group)
+                .put(DirectMembers(ADMINISTER), scim::map_group)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route("/v1/scim/v2/{workspace}/Users",
@@ -111,7 +111,7 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/roles",
             route_guard::get(Members(ADMINISTER), crate::roles::list)
-                .post(Members(ADMINISTER), crate::roles::change)
+                .post(DirectMembers(ADMINISTER), crate::roles::change)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
@@ -129,12 +129,12 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/workspace/language",
-            route_guard::put(Members(ADMINISTER), language_settings::set_default)
+            route_guard::put(DirectMembers(ADMINISTER), language_settings::set_default)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/workspace/name",
-            route_guard::put(Members(ADMINISTER), workspace_name::rename)
+            route_guard::put(DirectMembers(ADMINISTER), workspace_name::rename)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -143,12 +143,12 @@ pub fn routes() -> ApiRoutes {
         )
         .route(
             "/workspace/website",
-            route_guard::put(Members(ADMINISTER), workspace_brand::set_website)
+            route_guard::put(DirectMembers(ADMINISTER), workspace_brand::set_website)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
             "/workspace/website-profile",
-            route_guard::post(Members(ADMINISTER), website_profile::read)
+            route_guard::post(DirectMembers(ADMINISTER), website_profile::read)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(
@@ -158,39 +158,39 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/workspace/logo",
             route_guard::get(Members(ANY_MEMBER), workspace_brand::read_logo)
-                .put(Members(ADMINISTER), workspace_brand::upload_logo)
-                .delete(Members(ADMINISTER), workspace_brand::remove_logo)
+                .put(DirectMembers(ADMINISTER), workspace_brand::upload_logo)
+                .delete(DirectMembers(ADMINISTER), workspace_brand::remove_logo)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/members",
             route_guard::get(Members(ADMINISTER), members::routes::list)
-                .post(Members(ADMINISTER), members::routes::add)
+                .post(DirectMembers(ADMINISTER), members::routes::add)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/members/{member_id}/access-code",
-            route_guard::post(Members(ADMINISTER), members::routes::reissue_code)
+            route_guard::post(DirectMembers(ADMINISTER), members::routes::reissue_code)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/members/{member_id}/role",
-            route_guard::post(Members(ADMINISTER), members::routes::change_role)
+            route_guard::post(DirectMembers(ADMINISTER), members::routes::change_role)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/members/{member_id}/deactivate",
-            route_guard::post(Members(ADMINISTER), members::routes::deactivate)
+            route_guard::post(DirectMembers(ADMINISTER), members::routes::deactivate)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/service-accounts/{account_id}/revoke",
-            route_guard::post(Members(ADMINISTER), api_tokens::service::revoke_account)
+            route_guard::post(DirectMembers(ADMINISTER), api_tokens::service::revoke_account)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/service-accounts/{account_id}/grants/revoke",
-            route_guard::post(Members(ADMINISTER), api_tokens::service::revoke_grant)
+            route_guard::post(DirectMembers(ADMINISTER), api_tokens::service::revoke_grant)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
@@ -201,28 +201,28 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/api-tokens",
             route_guard::get(Members(ADMINISTER), api_tokens::list)
-                .post(Members(ADMINISTER), api_tokens::create)
+                .post(DirectMembers(ADMINISTER), api_tokens::create)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
             "/api-tokens/{token_id}/revoke",
-            route_guard::post(Members(ADMINISTER), api_tokens::revoke)
+            route_guard::post(DirectMembers(ADMINISTER), api_tokens::revoke)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/ai-assistant",
             route_guard::get(Members(ANY_MEMBER), ai_assistant::read)
-                .put(Members(ADMINISTER), ai_assistant::set)
+                .put(DirectMembers(ADMINISTER), ai_assistant::set)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/ai-assistant/tokens",
-            route_guard::post(Members(ANY_MEMBER), ai_assistant::create_token)
+            route_guard::post(DirectMembers(ANY_MEMBER), ai_assistant::create_token)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
             "/ai-assistant/tokens/{token_id}/revoke",
-            route_guard::post(Members(ANY_MEMBER), ai_assistant::revoke_token)
+            route_guard::post(DirectMembers(ANY_MEMBER), ai_assistant::revoke_token)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_1K)),
         )
         .route(
@@ -264,7 +264,7 @@ pub fn routes() -> ApiRoutes {
         .route(
             "/oauth/authorize",
             route_guard::get(Members(ANY_MEMBER), ai_assistant::oauth::read_authorization)
-                .post(Members(ANY_MEMBER), ai_assistant::oauth::decide_authorization)
+                .post(DirectMembers(ANY_MEMBER), ai_assistant::oauth::decide_authorization)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
         )
         .route(

@@ -59,9 +59,6 @@ pub async fn save_origins(
 ) -> Result<Json<FrameSettingsView>, AppError> {
     let (mut tx, actor) = access::guard_locking_workspace(&state, &headers).await?;
     let Json(mut settings) = body.map_err(|_| errors::invalid())?;
-    if !actor.may_configure_frames() {
-        return Err(crate::route_guard::wrong_role_error());
-    }
     if settings.origins.len() > 16 || !settings.origins.iter().all(|v| FrameOrigins::valid(v)) {
         return Err(errors::invalid());
     }
@@ -174,16 +171,18 @@ async fn record_target(
     id: i64,
     member: &str,
     kind: &str,
+    origin: &str,
 ) -> Result<(), AppError> {
     sqlx::query(
-        "INSERT INTO access_events (workspace_id,member_id,actor_member_id,kind,api_token_id)
+        "INSERT INTO access_events (workspace_id,member_id,actor_member_id,kind,api_token_id,embedded_origin)
         SELECT workspace_id,$3,COALESCE('service:' || service_account_id,created_by_member_id),
-               $4,COALESCE(service_account_id,id) FROM api_tokens WHERE workspace_id=$1 AND id=$2",
+               $4,COALESCE(service_account_id,id),$5 FROM api_tokens WHERE workspace_id=$1 AND id=$2",
     )
     .bind(w)
     .bind(id)
     .bind(member)
     .bind(kind)
+    .bind(origin)
     .execute(conn)
     .await
     .map_err(db)?;
@@ -241,14 +240,14 @@ pub async fn issue(
     .bind(w)
     .bind(token.id)
     .bind(&input.member_id)
-    .bind(input.origin)
+    .bind(&input.origin)
     .execute(&mut *tx)
     .await
     .map_err(db)?;
     if inserted.rows_affected() == 0 {
         return Err(refused(tx, &token).await?);
     }
-    record_target(&mut tx, w, token.id, &input.member_id, "embed_link_issued").await?;
+    record_target(&mut tx, w, token.id, &input.member_id, "embed_link_issued", &input.origin).await?;
     tx.commit().await.map_err(db)?;
     Ok(Json(EmbedLink { secret }))
 }
@@ -301,6 +300,7 @@ pub async fn redeem(
         token.id,
         &member,
         "embed_link_redeemed",
+        &origin,
     )
     .await?;
     tx.commit().await.map_err(db)?;
@@ -392,7 +392,7 @@ pub async fn finish(
         return Ok(StatusCode::ACCEPTED.into_response());
     };
     if !eligible(&mut tx, &state, w, id, &member, &browser.origin).await? {
-        record_target(&mut tx, w, id, &member, "embed_link_refused").await?;
+        record_target(&mut tx, w, id, &member, "embed_link_refused", &browser.origin).await?;
         tx.commit().await.map_err(db)?;
         return Err(errors::not_found());
     }
@@ -414,7 +414,7 @@ pub async fn finish(
     .execute(&mut *tx)
     .await
     .map_err(db)?;
-    record_target(&mut tx, w, id, &member, "signed_in").await?;
+    record_target(&mut tx, w, id, &member, "signed_in", &browser.origin).await?;
     tx.commit().await.map_err(db)?;
     let mut response = StatusCode::NO_CONTENT.into_response();
     response.headers_mut().append(

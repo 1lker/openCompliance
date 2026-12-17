@@ -143,7 +143,11 @@ Use HTTPS on both sites. Under **Settings → Workspace → Embedded access**, a
 
 A direct tab uses its ordinary session. The frame uses its own cookie even on a same-site deployment where both cookies travel together. Signing out ends both sessions presented by the browser. Signing in directly clears the embedded cookie. Replacing an embedded session ends the prior embedded session. Revoking or rotating the issuing credential or changing the grantor’s role ends existing delegated sessions.
 
-The member retains their own access and normal session lifetime. Deployment OIDC and enforced SAML for the member prevent link sign-in. The link cannot create members or change roles. The session cookie is Secure, HttpOnly, SameSite=None and Partitioned. Serve the application through a proxy that preserves the application’s response headers.
+Embedded sessions use the member’s role, record access and usual session lifetime. Deployment OIDC and enforced SAML for the member prevent link sign-in.
+
+Even an embedded administrator must sign in directly to manage members, roles, access codes, service accounts, API tokens, frame origins, SAML, SCIM or other identity settings. Embedded members cannot create or revoke assistant tokens or authorize OAuth clients. Revoking a delegation ends its embedded sessions. It does not undo earlier work or affect independently issued credentials.
+
+The session cookie is Secure, HttpOnly, SameSite=None and Partitioned. Serve the application through a proxy that preserves the application’s response headers.
 
 ## Receive signed notifications and record events
 

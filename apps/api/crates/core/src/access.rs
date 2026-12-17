@@ -165,10 +165,6 @@ impl ToSchema for Member {
 /// What a member may do once a route has admitted them, read from the permission matrix.
 /// Handlers ask these instead of comparing roles or presets.
 impl Member {
-    pub fn may_configure_frames(&self) -> bool {
-        self.embedded_origin.is_none() && self.has_workspace_administration()
-    }
-
     /// An internal member who reads every record of the workspace, not only those shared with
     /// or assigned to them: one whose contribution reaches past their assigned work, or who
     /// manages the program.
@@ -450,7 +446,7 @@ fn admitted(member: &Member, admission: Admission) -> Result<(), AppError> {
     if member.workspace_id == DEMO_WORKSPACE {
         return Err(errors::not_found());
     }
-    if !admission.admits.admits(member) {
+    if (admission.direct_only && member.embedded_origin.is_some()) || !admission.admits.admits(member) {
         return Err(route_guard::wrong_role_error());
     }
     Ok(())

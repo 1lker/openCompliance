@@ -64,7 +64,7 @@ fn vendor_section_body(workspace: &str, member: &str) -> Value {
     json!({"workspaceId":workspace,"memberId":member,"requestId":"section-lock","expectedRevision":0,"items":[]})
 }
 
-fn writers() -> [Writer; 244] {
+fn writers() -> [Writer; 245] {
     [
         Writer {
             name: "workspace/frame-origins",
@@ -72,6 +72,13 @@ fn writers() -> [Writer; 244] {
             path: "/api/workspace/frame-origins",
             body: |_, _| json!({"origins":["https://portal.example.org"]}),
             event: Some("frame_origins_changed"),
+        },
+        Writer {
+            name: "finish an embedded sign-in",
+            method: Method::POST,
+            path: "/api/embed/finish",
+            body: |_, _| json!({}),
+            event: None,
         },
         Writer {
             name: "issue an embedded sign-in",
@@ -2731,7 +2738,7 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         };
 
         let scope = match writer.path {
-            "/api/v1/embed-links" | "/api/v1/embed-links/redeem" => Some("embed_sign_in"),
+            "/api/v1/embed-links" | "/api/v1/embed-links/redeem" | "/api/embed/finish" => Some("embed_sign_in"),
             "/api/v1/policies" => Some("write_policies"),
             "/api/v1/frameworks/aicpa-soc2" => Some("manage_frameworks"),
             _ => None,
@@ -2748,15 +2755,28 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             None
         };
         let mut input = (writer.body)(&workspace, &member);
+        let mut finish = None;
         if scope == Some("embed_sign_in") {
-            sqlx::query("UPDATE workspaces SET frame_origins=ARRAY['https://portal.example.org'] WHERE id=$1")
-                .bind(&workspace).execute(&pool).await.unwrap();
-            if writer.path.ends_with("/redeem") {
-                use crate::api_tokens::tests::{Credentials, send};
-                let link=send(&app,Method::POST,"/api/v1/embed-links",Credentials::Token(credential.as_deref().unwrap()),
-                    Some(json!({"memberId":member,"origin":"https://portal.example.org","challenge":crate::access::random_token().unwrap()}))).await;
+            use crate::api_tokens::tests::{Credentials, send};
+            let origin = "https://portal.example.org";
+            sqlx::query("UPDATE workspaces SET frame_origins=ARRAY[$2::text] WHERE id=$1")
+                .bind(&workspace).bind(origin).execute(&pool).await.unwrap();
+            if writer.path != "/api/v1/embed-links" {
+                let query = format!("workspace={workspace}&origin={origin}");
+                let browser = send(&app,Method::GET,&format!("/api/embed/start?{query}"),Credentials::None,None).await;
+                let challenge = browser.text.split("data-challenge=\"").nth(1).unwrap().split('"').next().unwrap();
+                let token = Credentials::Token(credential.as_deref().unwrap());
+                let link = send(&app,Method::POST,"/api/v1/embed-links",token,
+                    Some(json!({"memberId":member,"origin":origin,"challenge":challenge}))).await;
                 assert_eq!(link.status, StatusCode::OK);
-                input = link.body;
+                if writer.path == "/api/embed/finish" {
+                    let redeemed = send(&app,Method::POST,"/api/v1/embed-links/redeem",token,Some(link.body)).await;
+                    assert_eq!(redeemed.status, StatusCode::NO_CONTENT);
+                    let proof = browser.headers[axum::http::header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap().to_owned();
+                    finish = Some((format!("/api/embed/finish?{query}"),proof));
+                } else {
+                    input = link.body;
+                }
             }
         }
         // Model the sign-in mode change: it locks the policy row before it changes it.
@@ -2774,7 +2794,12 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             let (app, cookie, body, method) =
                 (app.clone(), cookie.clone(), input, writer.method.clone());
             async move {
-                if let Some(value) = credential {
+                if let Some((path, proof)) = finish {
+                    use crate::api_tokens::tests::{Credentials,send};
+                    let answer = send(&app,method,&path,Credentials::Session(&proof),None).await;
+                    assert!(!answer.headers.contains_key(axum::http::header::SET_COOKIE));
+                    (answer.status,answer.body)
+                } else if let Some(value) = credential {
                     use crate::api_tokens::tests::{Credentials, send_with_key};
                     let answer = send_with_key(
                         &app,

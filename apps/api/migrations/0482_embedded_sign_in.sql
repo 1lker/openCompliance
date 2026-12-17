@@ -1,4 +1,6 @@
 ALTER TABLE workspaces ADD COLUMN frame_origins text[] NOT NULL DEFAULT '{}';
+-- Only the validated public parent origin is retained, never a credential or a URL path.
+ALTER TABLE access_events ADD COLUMN embedded_origin text;
 ALTER TABLE sessions
     ADD COLUMN embedded_origin text,
     ADD COLUMN embedded_token_id bigint,
@@ -45,6 +47,7 @@ CREATE INDEX embed_link_expiry ON embed_links(expires_at);
 DO $$
 DECLARE
     installed text;
+    previous_check text;
     kinds text := format('kind IN (%L,%L,%L)', 'embed_link_issued','embed_link_refused','embed_link_redeemed');
 BEGIN
     SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
@@ -53,10 +56,12 @@ BEGIN
     EXECUTE format('ALTER TABLE api_tokens ADD CONSTRAINT service_account_scopes CHECK (%s)',
         replace(installed, '''rotate_token''::text', '''rotate_token''::text, ''embed_sign_in''::text'));
 
-    SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
+    SELECT pg_get_expr(conbin, conrelid) INTO STRICT previous_check FROM pg_constraint
       WHERE conrelid='access_events'::regclass AND conname='access_events_kind_check';
     ALTER TABLE access_events DROP CONSTRAINT access_events_kind_check;
-    EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check CHECK ((%s) OR %s OR kind = %L)', installed, kinds, 'frame_origins_changed');
+    EXECUTE format('ALTER TABLE access_events ADD CONSTRAINT access_events_kind_check
+        CHECK ((%s) OR kind IN (%L,%L,%L,%L))', previous_check,
+        'embed_link_issued', 'embed_link_refused', 'embed_link_redeemed', 'frame_origins_changed');
 
     SELECT pg_get_expr(conbin, conrelid) INTO STRICT installed FROM pg_constraint
       WHERE conrelid='access_events'::regclass AND conname='access_events_api_token_target_check';
