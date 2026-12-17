@@ -92,6 +92,7 @@
   .oc-outline-status {
     display: block;
     margin-block-start: var(--spacing-1);
+    text-align: start;
   }
 
   .oc-outline button.oc-outline-line {
