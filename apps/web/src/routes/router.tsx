@@ -204,10 +204,9 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     getParentRoute: () => rootRoute,
     path: `${viewPaths.settings}/account`,
     beforeLoad: ({ location }) => {
-      throw redirect({
-        href: workspaceHref("settings", { section: "account" }) + hashSuffix(location.hash),
-        replace: true,
-      });
+      const params = new URLSearchParams(location.searchStr);
+      params.set("section", "account");
+      throw redirect({ href: workspaceHref("settings", params) + hashSuffix(location.hash), replace: true });
     },
   });
   const privacyRoute = createRoute({

@@ -130,6 +130,7 @@ const legacyProcessingActivitiesPrefix = "/processing-activities/";
 
 const LEGACY_REDIRECT_VIEW_BY_PATH: ReadonlyMap<string, WorkspaceView> = new Map<string, WorkspaceView>([
   ["/setup-check", "setup-check"],
+  ["/settings/account", "settings"],
   ["/members", "members"],
   ["/tokens", "api-tokens"],
   ["/notifications", "notifications"],
