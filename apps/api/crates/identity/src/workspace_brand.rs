@@ -239,6 +239,49 @@ pub async fn read_logo(
 }
 
 #[utoipa::path(
+    get, path = "/api/workspace/favicon", operation_id = "readWorkspaceFavicon",
+    responses(
+        (status = 200, description = "The browser tab icon made from the workspace's logo: a 64 px square PNG with the whole logo centred in it", content_type = "image/png", body = Vec<u8>),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "The request origin or session binding is wrong", body = ApiError),
+        (status = 404, description = "The workspace has no logo or its logo cannot be read as an image, or unavailable in this mode", body = ApiError),
+        (status = 500, description = "The logo could not be read", body = ApiError)
+    )
+)]
+pub async fn read_favicon(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+) -> Result<Response, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let logo = open_compliance_core::workspace_logo::load(&mut tx, &member.workspace_id)
+        .await
+        .map_err(errors::database_unavailable)?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    let icon = logo
+        .ok_or_else(errors::not_found)?
+        .tab_icon()
+        .await
+        .ok_or_else(errors::not_found)?;
+    Ok((
+        StatusCode::OK,
+        [
+            (header::CONTENT_TYPE, HeaderValue::from_static("image/png")),
+            // The address the app asks for names the upload time, so the member's browser may keep it.
+            (
+                header::CACHE_CONTROL,
+                HeaderValue::from_static("private, max-age=86400"),
+            ),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                HeaderValue::from_static("default-src 'none'; sandbox"),
+            ),
+        ],
+        icon,
+    )
+        .into_response())
+}
+
+#[utoipa::path(
     put, path = "/api/workspace/logo", operation_id = "uploadWorkspaceLogo",
     request_body(content = Vec<u8>, content_type = "application/octet-stream", description = "The image file: a PNG, JPEG or WebP image of at most 256 KiB"),
     responses(

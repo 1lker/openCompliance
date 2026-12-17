@@ -433,7 +433,8 @@ pub struct PublicTrustCenter {
     /// Accent of the page; null keeps it neutral.
     #[schema(required = true)]
     brand_accent: Option<BrandAccent>,
-    /// Where the organisation's favicon is served; null when none is set.
+    /// Where the organisation's favicon is served: the one set for the Trust Center, else the icon
+    /// made from the workspace's logo; null when it has neither.
     #[schema(required = true)]
     favicon_url: Option<String>,
     /// Where the workspace's logo is served; null when none is uploaded.
@@ -2005,6 +2006,8 @@ async fn load_public(
         return Ok(None);
     };
     let logo_url = logo_updated_at.map(|at| branding::logo_path(&slug, at));
+    // Without a favicon of its own the page takes the icon made from the logo.
+    let logo_favicon_url = logo_updated_at.map(|at| branding::logo_favicon_path(&slug, at));
 
     #[derive(FromRow)]
     struct PublicSettings {
@@ -2059,7 +2062,8 @@ async fn load_public(
             row.privacy_url,
             row.brand_accent,
             row.favicon
-                .map(|bytes| branding::favicon_path(&slug, &bytes)),
+                .map(|bytes| branding::favicon_path(&slug, &bytes))
+                .or(logo_favicon_url),
             Some(row.updated_at),
         ),
         None => (
@@ -2071,7 +2075,7 @@ async fn load_public(
             None,
             None,
             None,
-            None,
+            logo_favicon_url,
             None,
         ),
     };
@@ -2256,8 +2260,8 @@ pub(crate) async fn record_download(
     operation_id = "getTrustCenterFavicon",
     params(("slug" = String, Path, description = "Trust Center workspace slug")),
     responses(
-        (status = 200, description = "The Trust Center's favicon, a PNG or ICO file", content_type = "image/png", body = Vec<u8>),
-        (status = 404, description = "No favicon is set", body = ApiError)
+        (status = 200, description = "The Trust Center's favicon, a PNG or ICO file; while none is set, a PNG icon made from the workspace's logo", content_type = "image/png", body = Vec<u8>),
+        (status = 404, description = "No favicon is set and the workspace has no logo, or the Trust Center is not public", body = ApiError)
     )
 )]
 pub async fn public_favicon(
@@ -2268,15 +2272,41 @@ pub async fn public_favicon(
     if !valid_id(&slug) || slug == access::DEMO_WORKSPACE {
         return Err(not_found());
     }
-    let (bytes, content_type): (Vec<u8>, String) = sqlx::query_as(
+    let own: Option<(Vec<u8>, String)> = sqlx::query_as(
         "SELECT favicon, favicon_content_type FROM trust_center_settings
          WHERE workspace_id = $1 AND public_visible AND favicon IS NOT NULL",
     )
     .bind(&slug)
     .fetch_optional(&state.pool)
     .await
-    .map_err(errors::database_unavailable)?
-    .ok_or_else(not_found)?;
+    .map_err(errors::database_unavailable)?;
+    let (bytes, content_type) = match own {
+        Some(own) => own,
+        // No favicon is set: the icon made from the workspace's logo, under the same rule as the
+        // logo itself (`public_logo`), so a Trust Center that is switched off serves neither.
+        None => {
+            let logo: Option<(Vec<u8>, String)> = sqlx::query_as(
+                "SELECT w.logo, w.logo_media_type FROM workspaces w
+                 WHERE w.id = $1 AND w.id <> $2 AND w.logo IS NOT NULL AND w.logo_media_type IS NOT NULL
+                   AND NOT EXISTS (SELECT 1 FROM trust_center_settings s
+                                   WHERE s.workspace_id = w.id AND NOT s.public_visible)",
+            )
+            .bind(&slug)
+            .bind(access::DEMO_WORKSPACE)
+            .fetch_optional(&state.pool)
+            .await
+            .map_err(errors::database_unavailable)?;
+            let (logo, media_type) = logo.ok_or_else(not_found)?;
+            let icon = tokio::task::spawn_blocking(move || {
+                open_compliance_core::workspace_logo::tab_icon_png(&logo, &media_type)
+            })
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(not_found)?;
+            (icon, "image/png".to_owned())
+        }
+    };
     let mut response = Response::new(axum::body::Body::from(bytes));
     let headers = response.headers_mut();
     let content_type = axum::http::HeaderValue::from_str(&content_type).map_err(|_| not_found())?;

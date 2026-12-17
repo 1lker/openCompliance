@@ -12685,6 +12685,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspace/favicon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["readWorkspaceFavicon"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspace/language": {
         parameters: {
             query?: never;
@@ -33633,7 +33649,10 @@ export interface components {
             documents: components["schemas"]["PublicTrustCenterDocument"][];
             emailEnabled: boolean;
             faqs: components["schemas"]["TrustCenterFaq"][];
-            /** @description Where the organisation's favicon is served; null when none is set. */
+            /**
+             * @description Where the organisation's favicon is served: the one set for the Trust Center, else the icon
+             *     made from the workspace's logo; null when it has neither.
+             */
             faviconUrl: string | null;
             /** @description Active frameworks, listed only when the workspace chose to show them. */
             frameworks: components["schemas"]["PublicFramework"][];
@@ -97988,7 +98007,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The Trust Center's favicon, a PNG or ICO file */
+            /** @description The Trust Center's favicon, a PNG or ICO file; while none is set, a PNG icon made from the workspace's logo */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -97997,7 +98016,7 @@ export interface operations {
                     "image/png": number[];
                 };
             };
-            /** @description No favicon is set */
+            /** @description No favicon is set and the workspace has no logo, or the Trust Center is not public */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -110398,6 +110417,62 @@ export interface operations {
                 };
             };
             /** @description The reassignment could not be recorded */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    readWorkspaceFavicon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The browser tab icon made from the workspace's logo: a 64 px square PNG with the whole logo centred in it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": number[];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The request origin or session binding is wrong; or the route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The workspace has no logo or its logo cannot be read as an image, or unavailable in this mode */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The logo could not be read */
             500: {
                 headers: {
                     [name: string]: unknown;

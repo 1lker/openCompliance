@@ -216,7 +216,9 @@ pub(crate) fn public_trust_center() -> ApiRoutes {
         .route(
             "/public/trust-center/{slug}/favicon",
             route_guard::get(
-                Public("serves the favicon an operator set for the public Trust Center page"),
+                Public(
+                    "serves the favicon an operator set for the public Trust Center page, or the icon made from the workspace's logo, only while that page is public",
+                ),
                 trust_center::public_favicon,
             ),
         )

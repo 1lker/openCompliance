@@ -435,6 +435,22 @@ fn content(payload: &PublicTrustCenter) -> String {
     out
 }
 
+/// The web app's `index.html` without the `<link rel="icon">` tags it names.
+fn without_icons(template: &str) -> String {
+    const ICON: &str = "<link rel=\"icon\"";
+    let mut page = String::with_capacity(template.len());
+    let mut rest = template;
+    while let Some(start) = rest.find(ICON) {
+        let Some(end) = rest[start..].find('>') else {
+            break;
+        };
+        page.push_str(&rest[..start]);
+        rest = &rest[start + end + 1..];
+    }
+    page.push_str(rest);
+    page
+}
+
 /// Puts `title`, the `head` tags and the root's content into the web app's `index.html`.
 fn fill(template: &str, title: &str, head: &str, root: &str) -> String {
     let mut page = template.to_owned();
@@ -506,7 +522,13 @@ fn published_page(template: &str, found: &PublicPage, canonical: &str, on_site: 
         canonical = escape(canonical),
         title = escape(title),
     );
+    // The organisation's icon takes the place of the product's own, which the web app's page
+    // names: a browser picks among every icon a page names, not the last one.
+    let without_product_icons;
+    let mut template = template;
     if let Some(favicon) = payload.favicon_url.as_deref() {
+        without_product_icons = without_icons(template);
+        template = &without_product_icons;
         let _ = write!(head, "<link rel=\"icon\" href=\"{}\" />", escape(favicon));
     }
     if on_site {

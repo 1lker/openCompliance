@@ -17,6 +17,9 @@ const DECODE_MAX_BYTES: u64 = 2 * 4 * (SOURCE_MAX_SIDE as u64) * (SOURCE_MAX_SID
 /// The box the printed logo fits in, in pixels. It is shown at half this size or smaller.
 const PRINT_MAX_WIDTH: u32 = 480;
 const PRINT_MAX_HEIGHT: u32 = 144;
+/// The side of the square browser tab icon made from the logo, in pixels: twice the 32 px a
+/// high-density tab shows.
+const TAB_ICON_SIDE: u32 = 64;
 
 /// A workspace's logo, decoded and scaled down for print.
 #[derive(Clone)]
@@ -27,26 +30,48 @@ pub struct PrintLogo {
     workspace_name: Option<String>,
 }
 
+/// The uploaded file decoded under the fixed limits, or `None` when it cannot be.
+fn decode_upload(bytes: &[u8], media_type: &str) -> Option<image::DynamicImage> {
+    let format = match media_type {
+        "image/png" => ImageFormat::Png,
+        "image/jpeg" => ImageFormat::Jpeg,
+        "image/webp" => ImageFormat::WebP,
+        _ => return None,
+    };
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(SOURCE_MAX_SIDE);
+    limits.max_image_height = Some(SOURCE_MAX_SIDE);
+    limits.max_alloc = Some(DECODE_MAX_BYTES);
+    let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
+    reader.limits(limits);
+    let picture = reader.decode().ok()?;
+    (picture.width() > 0 && picture.height() > 0).then_some(picture)
+}
+
+/// The browser tab icon made from an uploaded logo: a square PNG with the whole logo centred in
+/// it and nothing around it, so a wide logo is not stretched. `None` when the file cannot be
+/// decoded within the limits. It decodes on the calling thread: call it from a blocking task.
+pub fn tab_icon_png(bytes: &[u8], media_type: &str) -> Option<Vec<u8>> {
+    let logo = decode_upload(bytes, media_type)?
+        .resize(TAB_ICON_SIDE, TAB_ICON_SIDE, FilterType::Lanczos3)
+        .into_rgba8();
+    let mut icon = image::RgbaImage::new(TAB_ICON_SIDE, TAB_ICON_SIDE);
+    image::imageops::overlay(
+        &mut icon,
+        &logo,
+        i64::from((TAB_ICON_SIDE - logo.width()) / 2),
+        i64::from((TAB_ICON_SIDE - logo.height()) / 2),
+    );
+    let mut file = Cursor::new(Vec::new());
+    icon.write_to(&mut file, ImageFormat::Png).ok()?;
+    Some(file.into_inner())
+}
+
 impl PrintLogo {
     /// The picture from an uploaded file of the type the server recognised at upload, or `None`
     /// when it cannot be decoded within the limits.
     pub fn from_upload(bytes: &[u8], media_type: &str) -> Option<Self> {
-        let format = match media_type {
-            "image/png" => ImageFormat::Png,
-            "image/jpeg" => ImageFormat::Jpeg,
-            "image/webp" => ImageFormat::WebP,
-            _ => return None,
-        };
-        let mut limits = Limits::default();
-        limits.max_image_width = Some(SOURCE_MAX_SIDE);
-        limits.max_image_height = Some(SOURCE_MAX_SIDE);
-        limits.max_alloc = Some(DECODE_MAX_BYTES);
-        let mut reader = ImageReader::with_format(Cursor::new(bytes), format);
-        reader.limits(limits);
-        let mut picture = reader.decode().ok()?;
-        if picture.width() == 0 || picture.height() == 0 {
-            return None;
-        }
+        let mut picture = decode_upload(bytes, media_type)?;
         if picture.width() > PRINT_MAX_WIDTH || picture.height() > PRINT_MAX_HEIGHT {
             picture = picture.resize(PRINT_MAX_WIDTH, PRINT_MAX_HEIGHT, FilterType::Triangle);
         }
@@ -111,6 +136,14 @@ impl StoredLogo {
             workspace_name: self.workspace_name,
             ..logo
         })
+    }
+
+    /// The browser tab icon made from the logo ([`tab_icon_png`]), away from the request threads.
+    pub async fn tab_icon(self) -> Option<Vec<u8>> {
+        tokio::task::spawn_blocking(move || tab_icon_png(&self.bytes, &self.media_type))
+            .await
+            .ok()
+            .flatten()
     }
 
     /// [`StoredLogo::decode`] away from the request threads.

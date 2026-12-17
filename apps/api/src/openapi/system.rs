@@ -28,6 +28,7 @@ define_openapi! {
         workspace_brand::read,
         workspace_brand::set_website,
         workspace_brand::read_logo,
+        workspace_brand::read_favicon,
         workspace_brand::upload_logo,
         workspace_brand::remove_logo,
         scim::settings,
