@@ -35,12 +35,39 @@ type Row = BTreeMap<u32, String>;
 
 /// The questions in `bytes`, an Excel workbook (a ZIP archive) or UTF-8 CSV text.
 pub fn parse(bytes: Vec<u8>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
+    parse_file(bytes, false)
+}
+
+/// Bound both the source and the expanded data before creating public records.
+pub fn visitor(bytes: Vec<u8>, csv: bool) -> Option<Vec<ParsedQuestion>> {
+    if csv == bytes.starts_with(b"PK\x03\x04")
+        || (csv && bytes.trim_ascii_start().starts_with(b"%PDF-"))
+    {
+        return None;
+    }
+    let found = parse_file(bytes, true).ok()?;
+    (found.len() <= 500
+        && found.iter().all(|q| {
+            !q.question.contains('\0') && !q.section.as_deref().unwrap_or_default().contains('\0')
+        }))
+    .then_some(found)
+}
+
+fn parse_file(bytes: Vec<u8>, visitor: bool) -> Result<Vec<ParsedQuestion>, ParseFailure> {
     if bytes.starts_with(b"PK\x03\x04") {
-        let mut workbook = Workbook::open(bytes).ok_or(ParseFailure::Unreadable)?;
+        let mut workbook = if visitor {
+            Workbook::visitor(bytes)
+        } else {
+            Workbook::open(bytes)
+        }
+        .ok_or(ParseFailure::Unreadable)?;
         let names: Vec<String> = workbook.sheet_names().map(str::to_owned).collect();
         let mut failure = ParseFailure::NoQuestions;
         for name in names {
             let Some(cells) = workbook.cells(&name) else {
+                if visitor {
+                    return Err(ParseFailure::Unreadable);
+                }
                 continue;
             };
             let rows: Vec<Row> = cells.into_values().collect();
@@ -63,8 +90,14 @@ pub fn parse(bytes: Vec<u8>) -> Result<Vec<ParsedQuestion>, ParseFailure> {
         .from_reader(text.as_bytes());
     let mut rows = Vec::new();
     // A CSV file is read as far as a workbook sheet is: its first `ROWS_MAX` rows.
-    for record in reader.records().take(ROWS_MAX as usize) {
+    for record in reader
+        .records()
+        .take(ROWS_MAX as usize + usize::from(visitor))
+    {
         let record = record.map_err(|_| ParseFailure::Unreadable)?;
+        if visitor && (record.len() > 100 || rows.len() >= ROWS_MAX as usize) {
+            return Err(ParseFailure::Unreadable);
+        }
         let row: Row = record
             .iter()
             .enumerate()

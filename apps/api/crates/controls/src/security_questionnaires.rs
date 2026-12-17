@@ -79,6 +79,7 @@ pub struct SecurityQuestionnaire {
     pub title: String,
     /// The customer or prospect who sent it.
     pub requester: String,
+    pub requester_email: Option<String>,
     #[schema(required = true)]
     pub due_on: Option<NaiveDate>,
     #[sqlx(json)]
@@ -243,6 +244,7 @@ const QUESTIONNAIRE_SELECT: &str = concat!(
     "SELECT questionnaire.id::text AS id,
             questionnaire.title,
             questionnaire.requester,
+            questionnaire.requester_email,
             questionnaire.due_on, ",
     person_sql!(
         "questionnaire.workspace_id",
@@ -580,8 +582,19 @@ pub async fn create(
     .await
     .map_err(errors::database_input)?;
 
-    let (sections, texts): (Vec<Option<String>>, Vec<String>) = valid
-        .questions
+    insert_questions(&mut tx, &member.workspace_id, id, valid.questions).await?;
+    let detail = read_detail(&mut tx, &member, id).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok((StatusCode::CREATED, Json(detail)))
+}
+
+pub async fn insert_questions(
+    connection: &mut PgConnection,
+    workspace: &str,
+    id: i64,
+    questions: Vec<parse::ParsedQuestion>,
+) -> Result<(), AppError> {
+    let (sections, texts): (Vec<Option<String>>, Vec<String>) = questions
         .into_iter()
         .map(|question| (question.section, question.question))
         .unzip();
@@ -591,17 +604,15 @@ pub async fn create(
          SELECT $1, $2, parsed.position, parsed.section, parsed.question
          FROM unnest($3::text[], $4::text[]) WITH ORDINALITY AS parsed(section, question, position)",
     )
-    .bind(&member.workspace_id)
+    .bind(workspace)
     .bind(id)
     .bind(&sections)
     .bind(&texts)
-    .execute(&mut *tx)
+    .execute(connection)
     .await
     .map_err(errors::database_input)?;
 
-    let detail = read_detail(&mut tx, &member, id).await?;
-    tx.commit().await.map_err(errors::database_unavailable)?;
-    Ok((StatusCode::CREATED, Json(detail)))
+    Ok(())
 }
 
 #[derive(FromRow)]

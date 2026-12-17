@@ -214,6 +214,7 @@ define_openapi! {
         trust_center::subscriptions::confirm,
         trust_center::subscriptions::unsubscribe,
         trust_center::privacy::create,
+        trust_center::questionnaires::create,
         trust_center::public_view,
         trust_center::public_download,
         trust_center::public_favicon,

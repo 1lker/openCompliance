@@ -530,6 +530,138 @@ async fn expiry_decline_limits_and_other_workspaces() {
         (status, body["error"].as_str()),
         (StatusCode::TOO_MANY_REQUESTS, Some("rate_limited"))
     );
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let upload = format!("/api/public/trust-center/{slug}/questionnaires");
+    let form = json!({"requestId":"first","name":"Ana","email":"ana@example.org",
+                      "fileName":"Review.csv","file":STANDARD.encode("Question\nEncrypted?\nBackups?")});
+    let settings = |member: &str, visible: bool| {
+        json!({"workspaceId":slug, "memberId":member,
+        "subprocessorsEnabled":false, "publicVisible":visible, "questionnaireUploadsEnabled":true})
+    };
+    let manager = sign_in_as(
+        &fx.pool,
+        &fx.app,
+        &slug,
+        "manager",
+        Role::Operator,
+        &[Preset::ComplianceManager],
+    )
+    .await;
+    let reviewer = sign_in_as(&fx.pool, &fx.app, &slug, "reviewer", Role::Reviewer, &[]).await;
+    assert_eq!(
+        call_json(
+            &fx.app,
+            Method::PUT,
+            "/api/trust-center/settings",
+            Some(&manager),
+            Some(settings("manager", true))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    for visible in [false, true] {
+        assert_eq!(
+            call_json(&fx.app, Method::POST, &upload, None, Some(form.clone()))
+                .await
+                .0,
+            StatusCode::NOT_FOUND
+        );
+        let (status, saved) = call_json(
+            &fx.app,
+            Method::PUT,
+            "/api/trust-center/settings",
+            Some(&fx.operator),
+            Some(settings("priya", visible)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        assert_eq!(saved["settings"]["questionnaireUploadsEnabled"], true);
+    }
+    for (field, value, expected) in [
+        (
+            "email",
+            json!("ana@example.org,b@example.org"),
+            StatusCode::BAD_REQUEST,
+        ),
+        ("name", json!(" "), StatusCode::BAD_REQUEST),
+        ("fileName", json!("../a.csv"), StatusCode::BAD_REQUEST),
+        ("fileName", json!("a.pdf"), StatusCode::BAD_REQUEST),
+        ("fileName", json!("a.xlsx"), StatusCode::BAD_REQUEST),
+        (
+            "file",
+            json!(STANDARD.encode("<script>")),
+            StatusCode::BAD_REQUEST,
+        ),
+        (
+            "file",
+            json!(STANDARD.encode(vec![b'a'; 1024 * 1024 + 1])),
+            StatusCode::PAYLOAD_TOO_LARGE,
+        ),
+        (
+            "file",
+            json!(STANDARD.encode("Q?\n".repeat(501))),
+            StatusCode::BAD_REQUEST,
+        ),
+    ] {
+        let mut bad = form.clone();
+        bad[field] = value;
+        assert_eq!(
+            call_json(&fx.app, Method::POST, &upload, None, Some(bad))
+                .await
+                .0,
+            expected,
+            "{field}"
+        );
+    }
+    for _ in 0..2 {
+        assert_eq!(
+            call_json(&fx.app, Method::POST, &upload, None, Some(form.clone())).await,
+            (StatusCode::ACCEPTED, Value::Null)
+        );
+    }
+    let (_, list) = call_json(
+        &fx.app,
+        Method::GET,
+        "/api/security-questionnaires",
+        Some(&manager),
+        None,
+    )
+    .await;
+    let records = list["questionnaires"].as_array().unwrap();
+    assert_eq!(records.len(), 1);
+    let record = &records[0];
+    assert_eq!(record["requester"], "Ana");
+    assert_eq!(record["requesterEmail"], "ana@example.org");
+    assert_eq!(record["questionCount"], 2);
+    let id = record["id"].as_str().unwrap();
+    let path = format!("/api/security-questionnaires/{id}");
+    assert_eq!(
+        call_json(&fx.app, Method::GET, &path, Some(&reviewer), None)
+            .await
+            .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        call_json(&fx.app, Method::GET, &path, Some(&other), None)
+            .await
+            .0,
+        StatusCode::NOT_FOUND
+    );
+    let recipients: Vec<String> = sqlx::query_scalar("SELECT recipient_member_id FROM in_app_notifications WHERE workspace_id=$1 AND link_path=$2 ORDER BY recipient_member_id")
+        .bind(&slug).bind(format!("/audits/questionnaires?questionnaire={id}")).fetch_all(&fx.pool).await.unwrap();
+    assert_eq!(recipients, ["manager", "priya"]);
+    sqlx::query("UPDATE trust_questionnaire_limits SET attempts=30 WHERE workspace_id=$1")
+        .bind(&slug)
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        call_json(&fx.app, Method::POST, &upload, None, Some(form))
+            .await
+            .0,
+        StatusCode::TOO_MANY_REQUESTS
+    );
 }
 
 #[tokio::test]

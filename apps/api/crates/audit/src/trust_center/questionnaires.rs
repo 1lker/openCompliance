@@ -1,0 +1,173 @@
+//! Anonymous submissions can create open questions only. No file, answer or record ID is returned.
+use super::*;
+use crate::validation::{single_line_text, valid_email};
+use base64::Engine;
+use evidence_documents::settings::DocumentLimits;
+use open_compliance_controls::security_questionnaires::{insert_questions, parse};
+
+const MAX_BYTES: usize = 1024 * 1024;
+pub const BODY_LIMIT: usize = MAX_BYTES.div_ceil(3) * 4 + super::BODY_LIMIT;
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SubmitQuestionnaire {
+    request_id: String,
+    name: String,
+    email: String,
+    file_name: String,
+    /// Base64 of a CSV or XLSX file, up to 1 MiB before encoding.
+    file: String,
+}
+
+async fn intake(state: &AppState, slug: &str) -> Result<Transaction<'static, Postgres>, AppError> {
+    let mut tx = super::public_intake(state, slug).await?;
+    let enabled: Option<bool> = sqlx::query_scalar(
+        "SELECT questionnaire_uploads_enabled FROM trust_center_settings WHERE workspace_id = $1",
+    )
+    .bind(slug)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if enabled != Some(true) {
+        return Err(not_found());
+    }
+    Ok(tx)
+}
+
+// Consume a slot even if parsing fails. Release the connection and settings lock before parsing.
+async fn reserve(mut tx: Transaction<'_, Postgres>, slug: &str) -> Result<(), AppError> {
+    let attempts: i32 = sqlx::query_scalar(
+        "INSERT INTO trust_questionnaire_limits AS l (workspace_id) VALUES ($1)
+         ON CONFLICT (workspace_id) DO UPDATE SET
+            started_at = CASE WHEN l.started_at <= statement_timestamp() - interval '1 hour'
+                              THEN statement_timestamp() ELSE l.started_at END,
+            attempts = CASE WHEN l.started_at <= statement_timestamp() - interval '1 hour'
+                            THEN 1 ELSE l.attempts + 1 END
+         RETURNING attempts",
+    )
+    .bind(slug)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if attempts > 30 {
+        return Err(AppError::too_many_requests(ErrorCode::RateLimited));
+    }
+    tx.commit().await.map_err(errors::database_unavailable)
+}
+
+#[utoipa::path(
+    post, path = "/api/public/trust-center/{slug}/questionnaires",
+    operation_id = "submitTrustCenterQuestionnaire",
+    params(("slug" = String, Path, description = "Trust Center workspace slug")),
+    request_body = SubmitQuestionnaire,
+    responses(
+        (status = 202, description = "Questionnaire received"),
+        (status = 400, description = "Invalid contact or questionnaire", body = ApiError),
+        (status = 404, description = "Questionnaire uploads unavailable", body = ApiError),
+        (status = 413, description = "File too large", body = ApiError),
+        (status = 429, description = "Too many submissions", body = ApiError)
+    )
+)]
+pub async fn create(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    limits: Option<Extension<DocumentLimits>>,
+    payload: Result<Json<SubmitQuestionnaire>, JsonRejection>,
+) -> Result<StatusCode, AppError> {
+    let tx = intake(&state, &slug).await?;
+    let Json(input) = payload.map_err(super::json_rejection)?;
+    let name = single_line_text(&input.name, TITLE_MAX).ok_or_else(invalid)?;
+    // The return draft has exactly one plain mailbox and no user-supplied header syntax.
+    let email = valid_email(&input.email)
+        .filter(|address| {
+            address
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-_+@".contains(&b))
+                && address.split_once('@').is_some_and(|(local, domain)| {
+                    !local.starts_with('.')
+                        && !local.ends_with('.')
+                        && !local.contains("..")
+                        && domain.contains('.')
+                        && domain.split('.').all(|label| {
+                            !label.is_empty()
+                                && !label.starts_with('-')
+                                && !label.ends_with('-')
+                                && label
+                                    .bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        })
+                })
+        })
+        .ok_or_else(invalid)?;
+    if !valid_id(&input.request_id) {
+        return Err(invalid());
+    }
+    reserve(tx, &slug).await?;
+    let limits = limits
+        .map(|v| v.0)
+        .unwrap_or_default()
+        .for_questionnaire(MAX_BYTES);
+    let (title, digest, questions) = tokio::task::spawn_blocking(move || {
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(input.file)
+            .map_err(|_| invalid())?;
+        if bytes.len() > limits.max_bytes() {
+            return Err(AppError::payload_too_large(ErrorCode::PayloadTooLarge));
+        }
+        let file = evidence_documents::verify_import_file(&limits, &input.file_name, &bytes)
+            .map_err(|_| invalid())?;
+        let title = single_line_text(&file.file_name, TITLE_MAX).ok_or_else(invalid)?;
+        let questions =
+            parse::visitor(bytes, file.content_type == "text/csv").ok_or_else(invalid)?;
+        Ok((title, file.digest, questions))
+    })
+    .await
+    .map_err(|_| invalid())??;
+
+    // Recheck publication and opt-in. Serialize the backlog check and writes per workspace.
+    let mut tx = intake(&state, &slug).await?;
+    sqlx::query("SELECT 1 FROM trust_questionnaire_limits WHERE workspace_id = $1 FOR UPDATE")
+        .bind(&slug)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    let pending: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM security_questionnaires
+         WHERE workspace_id = $1 AND requester_email IS NOT NULL AND completed_at IS NULL",
+    )
+    .bind(&slug)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if pending >= 200 {
+        return Err(AppError::too_many_requests(ErrorCode::RateLimited));
+    }
+    let id: Option<i64> = sqlx::query_scalar(
+        "INSERT INTO security_questionnaires
+            (workspace_id, request_id, title, requester, requester_email, file_digest, created_by_member_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (workspace_id, created_by_member_id, request_id) DO NOTHING RETURNING id"
+    ).bind(&slug).bind(&input.request_id).bind(title).bind(name).bind(email).bind(digest)
+        .bind(privacy::TRUST_CENTER_ACTOR).fetch_optional(&mut *tx).await.map_err(errors::database_input)?;
+    if let Some(id) = id {
+        insert_questions(&mut tx, &slug, id, questions).await?;
+        // Keep unverified names, addresses and filenames out of the inbox.
+        sqlx::query(sqlx::AssertSqlSafe(format!(
+            "INSERT INTO in_app_notifications
+               (workspace_id, recipient_member_id, category, event_kind, dedupe_key, title,
+                target_kind, target_id, target_title, link_path)
+             SELECT $1, m.member_id, 'assignments', 'assignment', 'trust-questionnaire:' || $2,
+                    'Trust Center questionnaire', 'questionnaire', $2, 'Trust Center questionnaire',
+                    '/audits/questionnaires?questionnaire=' || $2
+             FROM workspace_members m WHERE m.workspace_id = $1 AND {}",
+            route_guard::MANAGE_PROGRAM.member_sql("m")
+        )))
+        .bind(&slug)
+        .bind(id.to_string())
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+    }
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(StatusCode::ACCEPTED)
+}

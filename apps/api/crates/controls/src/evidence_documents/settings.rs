@@ -57,6 +57,13 @@ impl DocumentLimits {
         &self.content_types
     }
 
+    pub fn for_questionnaire(&self, cap: usize) -> Self {
+        Self {
+            max_bytes: self.max_bytes.min(cap),
+            content_types: vec!["text/csv".to_owned(), file_type::XLSX.to_owned()],
+        }
+    }
+
     /// The limits for training material: the same size limit, and PDF, slides, Word documents,
     /// MP4 videos and images, whatever the evidence allow-list says.
     pub fn for_training(&self) -> Self {

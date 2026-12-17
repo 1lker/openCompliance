@@ -22,15 +22,45 @@ pub(crate) struct Workbook {
     /// Sheet names with their part paths, in workbook order.
     sheets: Vec<(String, String)>,
     shared: Vec<String>,
+    visitor: bool,
 }
 
 impl Workbook {
     pub(crate) fn open(bytes: Vec<u8>) -> Option<Self> {
+        Self::read(Archive::open(bytes)?, false)
+    }
+
+    pub(crate) fn visitor(bytes: Vec<u8>) -> Option<Self> {
         let mut archive = Archive::open(bytes)?;
+        archive.restrict(8 * 1024 * 1024);
+        if archive
+            .names()
+            .iter()
+            .any(|name| name.to_ascii_lowercase().ends_with(".bin"))
+        {
+            return None;
+        }
+        let types = archive.text("[Content_Types].xml")?;
+        if !types
+            .contains("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml")
+        {
+            return None;
+        }
+        Self::read(archive, true)
+    }
+
+    fn read(mut archive: Archive, visitor: bool) -> Option<Self> {
         let workbook = archive.text("xl/workbook.xml")?;
         let relations = archive.text("xl/_rels/workbook.xml.rels")?;
+        if visitor && (workbook.len() > 128 * 1024 || relations.len() > 128 * 1024) {
+            return None;
+        }
         let targets = relation_targets(&relations)?;
-        let sheets = sheet_names(&workbook)?
+        let names = sheet_names(&workbook)?;
+        if visitor && (names.len() > 32 || targets.values().any(|path| path.len() > 512)) {
+            return None;
+        }
+        let sheets = names
             .into_iter()
             .filter_map(|(name, id)| {
                 let target = targets.get(&id)?;
@@ -49,6 +79,7 @@ impl Workbook {
             archive,
             sheets,
             shared,
+            visitor,
         })
     }
 
@@ -66,7 +97,7 @@ impl Workbook {
             .1
             .clone();
         let text = self.archive.text(&path)?;
-        sheet_cells(&text, &self.shared)
+        sheet_cells(&text, &self.shared, self.visitor)
     }
 }
 
@@ -166,7 +197,8 @@ fn cell_position(reference: &str) -> Option<(u32, u32)> {
     Some((column - 1, digits.parse().ok()?))
 }
 
-fn sheet_cells(text: &str, shared: &[String]) -> Option<Cells> {
+fn sheet_cells(text: &str, shared: &[String], visitor: bool) -> Option<Cells> {
+    let mut remaining = 4 * 1024 * 1024usize;
     let mut reader = Reader::from_str(text);
     let mut cells = Cells::new();
     // The position of the cell being read, its type, and the value text gathered so far.
@@ -193,14 +225,21 @@ fn sheet_cells(text: &str, shared: &[String]) -> Option<Cells> {
                         continue;
                     };
                     let text = match kind.as_str() {
-                        "s" => shared.get(value.trim().parse::<usize>().ok()?)?.clone(),
-                        _ => std::mem::take(&mut value),
+                        "s" => shared.get(value.trim().parse::<usize>().ok()?)?,
+                        _ => &value,
                     };
+                    // A single large shared string may be referenced by every cell.
+                    if visitor {
+                        remaining = remaining.checked_sub(text.len() + 64)?;
+                        if row > ROWS_MAX || column >= COLUMNS_MAX {
+                            return None;
+                        }
+                    }
                     if row > ROWS_MAX {
                         return Some(cells);
                     }
                     if column < COLUMNS_MAX && !text.trim().is_empty() {
-                        cells.entry(row).or_default().insert(column, text);
+                        cells.entry(row).or_default().insert(column, text.clone());
                     }
                 }
                 _ => {}
