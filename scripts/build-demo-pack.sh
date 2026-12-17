@@ -7,8 +7,8 @@ version=${1:?usage: scripts/build-demo-pack.sh VERSION}
 mkdir -p "$root/dist"
 stage=$(mktemp -d "${TMPDIR:-/tmp}/demo-pack.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-python_image=python:3.14.0-bookworm
-pandoc_image=pandoc/latex:3.7.0.2
+python_image=mirror.gcr.io/library/python:3.14.0-bookworm
+pandoc_image=mirror.gcr.io/pandoc/latex:3.7.0.2
 run_python() {
   docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
     -v "$root:/repo:ro" -v "$stage:/work" -v "$root/dist:/dist" \

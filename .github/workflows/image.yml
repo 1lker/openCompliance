@@ -197,7 +197,7 @@ jobs:
           scripts/build-demo-pack.sh "$version"
           mkdir -p dist/image-context/demo-pack
           docker run --rm --platform linux/amd64 --network none --user "$(id -u):$(id -g)" \
-            -v "$PWD/dist:/dist" python:3.14.0-bookworm \
+            -v "$PWD/dist:/dist" mirror.gcr.io/library/python:3.14.0-bookworm \
             python3 -c 'import sys, tarfile; tarfile.open(sys.argv[1], "r:zst").extractall(sys.argv[2], filter="data")' \
             "/dist/open-compliance-demo-pack-$version.tar.zst" /dist/image-context/demo-pack
       - name: Publish the demo image
