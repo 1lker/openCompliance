@@ -1,19 +1,24 @@
 import { useState } from "react";
 import "../shell.css";
 
-/** The product mark: the check on an ink square, beside the product name in the rail, the compact top bar and the sign-in bar. */
+/**
+ * The product's glyph: an open ring that reads as both O and C, and the dot that closes it. It takes the ink of
+ * the text around it; the size is the caller's.
+ */
+export function ProductGlyph({ size = 14 }: { size?: number }) {
+  return (
+    <svg className="oc-product-glyph" width={size} height={size} viewBox="0 0 64 64" fill="none" aria-hidden="true">
+      <path d="M51.41 27.16A20 20 0 1 1 36.84 12.59" stroke="currentColor" strokeWidth="9.5" />
+      <circle cx="46.14" cy="17.86" r="6" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** The product mark: the glyph on the accent tile, beside the product name in the sidebar, the compact top bar and the sign-in bar. */
 export function WorkspaceBrandMark() {
   return (
     <span className="oc-brand-mark" aria-hidden="true">
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-        <path
-          d="M3.25 8.5L6.25 11.5L12.75 4.75"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <ProductGlyph size={16} />
     </span>
   );
 }
