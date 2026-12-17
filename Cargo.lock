@@ -3582,6 +3582,7 @@ dependencies = [
  "pulldown-cmark",
  "quick-xml",
  "reqwest",
+ "rustix",
  "serde",
  "serde_json",
  "sha2 0.11.3",

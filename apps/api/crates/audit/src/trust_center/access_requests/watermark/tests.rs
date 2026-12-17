@@ -165,13 +165,7 @@ fn alone() -> std::sync::MutexGuard<'static, ()> {
 fn every_page_shows_the_line_and_keeps_its_own_content() {
     for modern in [false, true] {
         let stored = pdf(3, modern);
-        let stamped = if modern {
-            assert_eq!(stamp(&stored, LINE), Err(Unstampable::Unreadable));
-            stamp_bounded(&stored, LINE)
-        } else {
-            stamp(&stored, LINE)
-        };
-        let texts = page_texts(&stamped.unwrap());
+        let texts = page_texts(&stamp_bounded(&stored, LINE).unwrap());
         assert_eq!(texts.len(), 3);
         for (number, text) in texts.iter().enumerate() {
             assert!(text.contains(LINE), "page {number} reads {text:?}");
@@ -193,13 +187,13 @@ fn the_stored_file_starts_the_copy_byte_for_byte() {
 #[test]
 fn every_letter_of_the_line_prints_as_itself() {
     let line = "Shared with şule@örnek.example on 16 December 2026 via Örnek A.Ş. Güvenlik İçin";
-    let texts = page_texts(&stamp(&pdf(1, false), line).unwrap());
+    let texts = page_texts(&stamp_bounded(&pdf(1, false), line).unwrap());
     assert!(texts[0].contains(line), "{:?}", texts[0]);
 }
 
 #[test]
 fn the_line_runs_along_the_foot_of_a_turned_page() {
-    let document = Document::load_mem(&stamp(&pdf(2, false), LINE).unwrap()).unwrap();
+    let document = Document::load_mem(&stamp_bounded(&pdf(2, false), LINE).unwrap()).unwrap();
     let turned = document.get_pages()[&2];
     let matrix = operands(&document, turned, "Tm").pop().unwrap();
     let matrix: Vec<f32> = matrix
@@ -218,7 +212,7 @@ fn a_line_too_wide_for_the_page_is_set_smaller_to_fit_it() {
         "a".repeat(EMAIL_MAX - "@example.com".len())
     );
     let longest = line(&email, &"W".repeat(TITLE_MAX), Utc::now());
-    let document = Document::load_mem(&stamp(&pdf(2, false), &longest).unwrap()).unwrap();
+    let document = Document::load_mem(&stamp_bounded(&pdf(2, false), &longest).unwrap()).unwrap();
     let width = embedded_line(&longest).unwrap().width;
     for (number, page) in document.get_pages() {
         let size = operands(&document, page, "Tf").pop().unwrap()[1]
@@ -231,7 +225,7 @@ fn a_line_too_wide_for_the_page_is_set_smaller_to_fit_it() {
             "page {number}"
         );
     }
-    let short = Document::load_mem(&stamp(&pdf(1, false), LINE).unwrap()).unwrap();
+    let short = Document::load_mem(&stamp_bounded(&pdf(1, false), LINE).unwrap()).unwrap();
     let page = short.get_pages()[&1];
     let size = operands(&short, page, "Tf").pop().unwrap()[1]
         .as_float()
@@ -292,6 +286,7 @@ fn encrypted(user_password: &str) -> Vec<u8> {
 async fn an_encrypted_pdf_is_refused() {
     // The first opens without a password, as a PDF protected by permissions only does.
     for bytes in [encrypted(""), encrypted("user")] {
+        assert_eq!(stamp_bounded(&bytes, LINE), Err(Unstampable::Encrypted));
         let sent = reserve("application/pdf")
             .await
             .served(bytes.clone(), LINE.to_owned())
@@ -308,7 +303,7 @@ async fn an_encrypted_pdf_is_refused() {
 fn a_pdf_over_the_limit_is_not_read() {
     let mut large = b"%PDF-1.7\n".to_vec();
     large.resize(MAX_WATERMARK_BYTES + 1, b' ');
-    assert_eq!(stamp(&large, LINE), Err(Unstampable::TooLarge));
+    assert_eq!(stamp_bounded(&large, LINE), Err(Unstampable::TooLarge));
 }
 
 #[test]
@@ -323,7 +318,7 @@ fn a_copy_past_the_limit_is_refused() {
     // The stored file fits the limit; the line's font alone takes it past.
     let stored = padded(MAX_WATERMARK_BYTES - unpadded - 64);
     assert!(stored.len() <= MAX_WATERMARK_BYTES);
-    assert_eq!(stamp(&stored, LINE), Err(Unstampable::TooLarge));
+    assert_eq!(stamp_bounded(&stored, LINE), Err(Unstampable::TooLarge));
 }
 
 #[test]
@@ -339,7 +334,7 @@ fn a_page_the_tree_lists_many_times_is_stamped_once_and_so_is_every_page_after_i
             .to_vec(),
     );
     objects.push(stream("", PAGE_TEXT));
-    let document = Document::load_mem(&stamp(&written(&objects), LINE).unwrap()).unwrap();
+    let document = Document::load_mem(&stamp_bounded(&written(&objects), LINE).unwrap()).unwrap();
     for page in [(3, 0), (6, 0)] {
         assert_eq!(document.get_page_contents(page).len(), 3, "{page:?}");
         assert_eq!(operands(&document, page, "Tm").len(), 1, "{page:?}");
@@ -359,7 +354,7 @@ fn a_page_that_inherits_its_resources_by_reference_keeps_them() {
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
         b"<< /Font << /F1 5 0 R >> >>".to_vec(),
     ]);
-    let stamped = stamp(&stored, LINE).unwrap();
+    let stamped = stamp_bounded(&stored, LINE).unwrap();
     let text = &page_texts(&stamped)[0];
     assert!(text.contains("Probe") && text.contains(LINE), "{text:?}");
 }
@@ -410,14 +405,14 @@ fn a_deeply_nested_page_is_stamped() {
     let depth = 98;
     let deep = format!("/Probe {}0{}", "[".repeat(depth), "]".repeat(depth));
     let stored = written(&one_page("3 0 R", &deep, PAGE_TEXT));
-    let texts = page_texts(&stamp(&stored, LINE).unwrap());
+    let texts = page_texts(&stamp_bounded(&stored, LINE).unwrap());
     assert!(texts[0].contains(LINE), "{texts:?}");
 }
 
 #[test]
 fn a_page_that_is_missing_refuses_the_whole_file() {
     let stored = written(&one_page("3 0 R 9 0 R", "", PAGE_TEXT));
-    assert_eq!(stamp(&stored, LINE), Err(Unstampable::Unreadable));
+    assert_eq!(stamp_bounded(&stored, LINE), Err(Unstampable::Unreadable));
 }
 
 #[test]
@@ -445,7 +440,7 @@ fn a_page_deep_in_the_tree_is_stamped() {
         );
         objects.push(format!("<< /Type /Page /Parent {node} 0 R /Contents 3 0 R >>").into_bytes());
     }
-    let document = Document::load_mem(&stamp(&written(&objects), LINE).unwrap()).unwrap();
+    let document = Document::load_mem(&stamp_bounded(&written(&objects), LINE).unwrap()).unwrap();
     let deepest = ((2 * depth + 3) as u32, 0);
     assert_eq!(document.get_page_contents(deepest).len(), 3);
     assert_eq!(operands(&document, deepest, "Tm").len(), 1);
@@ -471,7 +466,7 @@ fn pages_that_inherit_their_resources_share_one_copy() {
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".to_vec(),
     ];
     objects.extend((0..pages).map(|_| b"<< /Type /Page /Parent 2 0 R /Contents 3 0 R >>".to_vec()));
-    let texts = page_texts(&stamp(&written(&objects), LINE).unwrap());
+    let texts = page_texts(&stamp_bounded(&written(&objects), LINE).unwrap());
     assert_eq!(texts.len(), pages);
     assert!(
         texts
@@ -501,7 +496,7 @@ fn pages_that_share_a_long_list_of_contents_are_refused_before_it_is_copied() {
     objects.extend((0..pages).map(|_| b"<< /Type /Page /Parent 2 0 R /Contents 4 0 R >>".to_vec()));
     let stored = written(&objects);
     assert!(stored.len() <= MAX_WATERMARK_BYTES);
-    assert_eq!(stamp(&stored, LINE), Err(Unstampable::TooLarge));
+    assert_eq!(stamp_bounded(&stored, LINE), Err(Unstampable::TooLarge));
 }
 
 #[test]
