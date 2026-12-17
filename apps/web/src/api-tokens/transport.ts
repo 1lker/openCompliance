@@ -32,10 +32,6 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
     get label() { return translate("rotateToken"); },
     get description() { return translate("rotateHint"); },
   },
-  manage_webhooks: {
-    get label() { return translate("manageWebhooks"); },
-    get description() { return translate("manageWebhooksHint"); },
-  },
   scim: {
     get label() { return i18n.t("settings.sections.scim"); },
     get description() { return i18n.t("scim:scope"); },
@@ -71,6 +67,10 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
   export_audit_handoff: {
     get label() { return i18n.t("automation.export_audit_handoff.label"); },
     get description() { return i18n.t("automation.export_audit_handoff.description"); },
+  },
+  manage_webhooks: {
+    get label() { return translate("manageWebhooks"); },
+    get description() { return translate("manageWebhooksHint"); },
   },
   ai_assistant: {
     get label() { return translate("aiAssistant"); },

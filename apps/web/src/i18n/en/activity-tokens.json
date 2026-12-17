@@ -6,7 +6,7 @@
   "serviceNameHint": "Use a name you’ll recognize in Activity, such as Nightly backups.",
   "serviceLimit": "Select only what this integration needs. The token allows {{limit}} requests per minute.",
   "manageWebhooks": "Manage webhooks",
-  "manageWebhooksHint": "List, add, edit and remove signed webhooks and choose which events they receive.",
+  "manageWebhooksHint": "Manage all signed webhooks, including those added in Settings. Notifications can include record titles and member names.",
   "rotateToken": "Rotate own token",
   "firstCreated": "First created <date/> by <person/>",
   "lastRotated": "Last rotated <date/>",

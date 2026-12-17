@@ -6,7 +6,7 @@
   "serviceNameHint": "Etkinlik geçmişinde kolayca tanıyacağınız bir ad seçin. Örneğin, Gece yedeklemeleri.",
   "serviceLimit": "Yalnızca entegrasyonun ihtiyaç duyduğu izinleri seçin. Anahtarla dakikada {{limit}} istek gönderilebilir.",
   "manageWebhooks": "Webhook yönetimi",
-  "manageWebhooksHint": "İmzalı webhook’ları listeleyin, ekleyin, düzenleyin veya kaldırın ve alacakları olayları seçin.",
+  "manageWebhooksHint": "Ayarlar’dan eklenenler dahil tüm imzalı webhook’ları yönetin. Bildirimler kayıt başlıklarını ve üye adlarını içerebilir.",
   "rotateToken": "Kendi anahtarını yenileme",
   "firstCreated": "İlk oluşturma tarihi <date/> · Oluşturan <person/>",
   "lastRotated": "Son yenileme <date/>",

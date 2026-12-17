@@ -442,7 +442,7 @@ impl Message {
         } = self
         {
             return json!({
-                "event": topic, "deliveryId": delivery, "kind": kind,
+                "event": topic, "workspaceId": workspace, "deliveryId": delivery, "kind": kind,
                 "id": id, "version": version, "link": self.link(origin)
             })
             .to_string()

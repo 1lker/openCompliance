@@ -66,8 +66,24 @@ BEGIN
     END IF;
     CASE topic
         WHEN 'control.created' THEN identifier := NEW.id; revision_number := 1;
-        WHEN 'control.updated' THEN identifier := NEW.control_id; revision_number := NEW.revision;
-        WHEN 'risk.updated' THEN identifier := NEW.risk_id; revision_number := NEW.revision;
+        WHEN 'control.updated' THEN
+            IF TG_TABLE_NAME = 'program_controls' THEN
+                identifier := NEW.id;
+                -- Retirement is terminal and does not create a content revision.
+                SELECT coalesce(max(revision), 1)::bigint + 1 INTO revision_number
+                FROM program_control_revisions
+                WHERE workspace_id = NEW.workspace_id AND control_id = NEW.id;
+            ELSE
+                identifier := NEW.control_id;
+                revision_number := NEW.revision;
+            END IF;
+        WHEN 'risk.updated' THEN
+            identifier := NEW.risk_id;
+            IF TG_TABLE_NAME = 'program_risk_lifecycle_events' THEN
+                revision_number := NEW.risk_revision;
+            ELSE
+                revision_number := NEW.revision;
+            END IF;
         WHEN 'policy.published' THEN identifier := NEW.policy_id; revision_number := NEW.revision;
         WHEN 'vendor.updated' THEN identifier := NEW.vendor_id; revision_number := NEW.revision;
         WHEN 'task.completed' THEN identifier := NEW.id; revision_number := NEW.version;
@@ -83,13 +99,24 @@ BEGIN
             link := '/controls?control=' || NEW.control_id || '&request=' || identifier;
     END CASE;
     stream := entity || ':' || identifier;
-    PERFORM pg_advisory_xact_lock(hashtextextended(jsonb_build_array('record-webhook'::text, NEW.workspace_id, stream)::text, 0));
+    -- A new control cannot be changed by another transaction before commit.
+    IF topic <> 'control.created' THEN
+        PERFORM pg_advisory_xact_lock(hashtextextended(
+            jsonb_build_array('record-webhook'::text, NEW.workspace_id, stream)::text, 0));
+    END IF;
+    IF topic = 'risk.updated' THEN
+        -- The risk row serializes revisions and lifecycle changes. Count the immutable
+        -- transitions including this one, even if earlier changes had no subscribers.
+        SELECT revision_number + count(*) INTO revision_number
+        FROM program_risk_lifecycle_events
+        WHERE workspace_id = NEW.workspace_id AND risk_id = NEW.risk_id;
+    END IF;
     link := coalesce(link, CASE entity
         WHEN 'control' THEN '/controls/' || identifier
         WHEN 'risk' THEN '/risk-register?risk=' || identifier
         WHEN 'vendor' THEN '/vendors?vendor=' || identifier
         WHEN 'policy' THEN '/policies/' || identifier
-        WHEN 'task' THEN '/my-work?task=' || identifier
+        WHEN 'task' THEN '/my-work?peek=ad_hoc_task:' || identifier
         WHEN 'connector' THEN CASE
             WHEN identifier = 'email_domain' THEN '/email-domains'
             WHEN identifier IN ('people_joins','sophos_central','snowflake','tenable_vm','qualys_vmdr','fleet') THEN '/connectors'
@@ -115,6 +142,11 @@ CREATE TRIGGER webhook_program_controls AFTER INSERT ON program_controls
     FOR EACH ROW EXECUTE FUNCTION queue_record_webhook('control.created');
 CREATE TRIGGER webhook_program_control_revisions AFTER INSERT ON program_control_revisions
     FOR EACH ROW EXECUTE FUNCTION queue_record_webhook('control.updated');
+CREATE TRIGGER webhook_control_retired AFTER UPDATE OF retired_at ON program_controls
+    FOR EACH ROW WHEN (OLD.retired_at IS NULL AND NEW.retired_at IS NOT NULL)
+    EXECUTE FUNCTION queue_record_webhook('control.updated');
+CREATE TRIGGER webhook_risk_lifecycle AFTER INSERT ON program_risk_lifecycle_events
+    FOR EACH ROW EXECUTE FUNCTION queue_record_webhook('risk.updated');
 CREATE TRIGGER webhook_program_risk_revisions AFTER INSERT ON program_risk_revisions
     FOR EACH ROW EXECUTE FUNCTION queue_record_webhook('risk.updated');
 CREATE TRIGGER webhook_program_policy_publications AFTER INSERT ON program_policy_publications

@@ -1630,7 +1630,7 @@ async fn webhook_token(app: &Router, cookie: &str, service: bool) -> String {
     issued.body["value"].as_str().unwrap().to_owned()
 }
 
-fn webhook_app(pool: &PgPool) -> Router {
+pub(crate) fn webhook_app(pool: &PgPool) -> Router {
     use crate::notifications::destinations::{DestinationTestHooks, NotificationSeal};
     app(pool, None)
         .layer(Extension(Arc::new(NotificationSeal::derive(&[42; 32]))))
@@ -1647,8 +1647,8 @@ fn webhook_app(pool: &PgPool) -> Router {
         }))
 }
 
-const HOOKS: &str = "/api/v1/webhooks";
-fn webhook_input() -> Value {
+pub(crate) const HOOKS: &str = "/api/v1/webhooks";
+pub(crate) fn webhook_input() -> Value {
     json!({"name":"Events","url":"https://hooks.example/private-path","recordEvents":["task.completed"]})
 }
 
@@ -1674,6 +1674,17 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
             StatusCode::BAD_REQUEST
         );
     }
+    let slack = send(&app, Method::POST, "/api/notifications/destinations", Credentials::Session(admin),
+        Some(json!({"kind":"slack","name":"Alerts","url":"https://hooks.slack.com/services/T1/B2/test","events":["failed_checks"]}))).await;
+    assert_eq!(slack.status, StatusCode::CREATED);
+    let slack_path = format!(
+        "{HOOKS}/{}",
+        slack.body["destination"]["id"].as_str().unwrap()
+    );
+    assert_eq!(
+        send(&app, Method::GET, HOOKS, auth, None).await.body,
+        json!([])
+    );
     let created = send(&app, Method::POST, HOOKS, auth, Some(webhook_input())).await;
     assert_eq!(created.status, StatusCode::CREATED);
     let secret = created.body["signingSecret"].as_str().unwrap();
@@ -1689,6 +1700,7 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     for method in [Method::PUT, Method::DELETE] {
         let body = (method == Method::PUT).then(|| json!({"name":"Changed"}));
         let denied = send(&app, method.clone(), &path, foreign, body.clone()).await;
+        let wrong_kind = send(&app, method.clone(), &slack_path, auth, body.clone()).await;
         let missing = send(
             &app,
             method,
@@ -1699,6 +1711,8 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
         .await;
         assert_eq!(denied.status, StatusCode::NOT_FOUND);
         assert_eq!(denied.text, missing.text);
+        assert_eq!(wrong_kind.status, StatusCode::NOT_FOUND);
+        assert_eq!(wrong_kind.text, missing.text);
     }
     for response in [
         send(&app, Method::GET, HOOKS, auth, None).await,
@@ -1730,7 +1744,7 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     let body: Value = serde_json::from_slice(&msg.webhook(ORIGIN, workspace, 42, None)).unwrap();
     assert_eq!(
         body,
-        json!({"event":"task.completed","deliveryId":42,"kind":"task","id":task.to_string(),"version":2,"link":format!("{ORIGIN}/my-work?task={task}")})
+        json!({"event":"task.completed","workspaceId":workspace,"deliveryId":42,"kind":"task","id":task.to_string(),"version":2,"link":format!("{ORIGIN}/my-work?peek=ad_hoc_task:{task}")})
     );
     tx.rollback().await.unwrap();
     assert!(
@@ -1747,53 +1761,10 @@ async fn verify_webhook_scope(pool: &PgPool, admin: &str, workspace: &str) {
     );
 }
 
-pub(crate) async fn verify_webhook_writers(pool: &PgPool) {
+pub(crate) async fn webhook_writer(pool: &PgPool) -> (Router, String, String) {
     let app = webhook_app(pool);
     let workspace = access::random_token().unwrap();
     let cookie = sign_in(pool, &app, &workspace, "operator").await;
     let value = webhook_token(&app, &cookie, false).await;
-    let mut path = HOOKS.to_owned();
-    for method in [Method::POST, Method::PUT, Method::DELETE] {
-        // Hold the destination write after the token guard. Revocation must be blocked
-        // until this write finishes, even when the browser policy is unrelated.
-        let mut lock = pool.begin().await.unwrap();
-        sqlx::query("LOCK TABLE notification_destinations IN SHARE MODE")
-            .execute(&mut *lock)
-            .await
-            .unwrap();
-        let body = match method {
-            Method::POST => Some(webhook_input()),
-            Method::PUT => Some(json!({"enabled":false})),
-            _ => None,
-        };
-        let current = path.clone();
-        let request = send(&app, method, &current, Credentials::Token(&value), body);
-        tokio::pin!(request);
-        tokio::select! {
-            answer=&mut request=>panic!("writer escaped lock: {}",answer.status),
-            ()=async {
-                tokio::time::timeout(std::time::Duration::from_secs(10),async {
-                    while !sqlx::query_scalar::<_,bool>("SELECT EXISTS (SELECT FROM pg_locks WHERE relation='notification_destinations'::regclass AND NOT granted AND database=(SELECT oid FROM pg_database WHERE datname=current_database()))").fetch_one(&mut *lock).await.unwrap(){
-                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-                    }
-                }).await.unwrap();
-            }=>{}
-        }
-        let blocked =
-            sqlx::query("SELECT id FROM api_tokens WHERE workspace_id=$1 FOR UPDATE NOWAIT")
-                .bind(&workspace)
-                .fetch_all(pool)
-                .await
-                .unwrap_err();
-        assert_eq!(
-            blocked.as_database_error().unwrap().code().as_deref(),
-            Some("55P03")
-        );
-        lock.rollback().await.unwrap();
-        let result = request.await;
-        assert!(result.status.is_success());
-        if let Some(id) = result.body["destination"]["id"].as_str() {
-            path = format!("{HOOKS}/{id}");
-        }
-    }
+    (app, workspace, value)
 }

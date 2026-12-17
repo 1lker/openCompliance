@@ -1672,7 +1672,7 @@
   },
   "destinations": {
     "recordEvents": "Record events",
-    "recordHint": "Choose changes to send with the record ID, version and link. No record contents are sent.",
+    "recordHint": "Send the workspace ID, record type, ID, version and link without record contents.",
     "evidence_submitted": "Evidence submitted",
     "evidence_decided": "Evidence reviewed",
     "control_created": "Control created",

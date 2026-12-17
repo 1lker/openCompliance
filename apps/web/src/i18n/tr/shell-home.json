@@ -1672,7 +1672,7 @@
   },
   "destinations": {
     "recordEvents": "Kayıt olayları",
-    "recordHint": "Hangi değişikliklerin bildirileceğini seçin. Yalnızca kayıt kimliği, sürümü ve bağlantısı gönderilir.",
+    "recordHint": "Kayıt içeriğini paylaşmadan çalışma alanı kimliğini, kayıt türünü, kayıt kimliğini, sürümü ve bağlantıyı gönderin.",
     "evidence_submitted": "Kanıt gönderildi",
     "evidence_decided": "Kanıt değerlendirildi",
     "control_created": "Kontrol oluşturuldu",
