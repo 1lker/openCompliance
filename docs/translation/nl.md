@@ -38,7 +38,7 @@ AVG terminology in prose and retain GDPR when naming the framework.
 | transfer | doorgifte |
 | personal data breach | inbreuk in verband met persoonsgegevens (short label *datalek*) |
 | incident | incident |
-| corrective action | corrigerende maatregel |
+| corrective action | corrigerende maatregel (short navigation label *Corrigerende acties*) |
 | remediation | herstel |
 | exception | uitzondering |
 | framework | normenkader |
