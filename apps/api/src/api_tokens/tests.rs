@@ -1831,7 +1831,14 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
     assert!(!stored(pool, w, link.body["secret"].as_str().unwrap()).await);
     let foreign_token = send(app, Method::POST, TOKENS, Credentials::Session(&foreign),
         Some(json!({"requestId":"other-portal","name":"Other portal","scopes":["embed_sign_in"],"expiresOn":expiry}))).await;
-    let wrong_token = send(app,Method::POST,REDEEM,Credentials::Token(foreign_token.body["value"].as_str().unwrap()),Some(link.body.clone())).await;
+    let wrong_token = send(
+        app,
+        Method::POST,
+        REDEEM,
+        Credentials::Token(foreign_token.body["value"].as_str().unwrap()),
+        Some(link.body.clone()),
+    )
+    .await;
     assert_eq!(wrong_token.status, StatusCode::NOT_FOUND);
     assert_eq!(wrong_token.text, refusal.text);
     let (a, b) = tokio::join!(redeem(link.body.clone()), redeem(link.body));
@@ -1850,12 +1857,27 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
         StatusCode::NOT_FOUND
     );
     let other_browser = send(app, Method::GET, &start, Credentials::None, None).await;
-    let unrelated = other_browser.headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap();
+    let unrelated = other_browser.headers[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
     let mut locked = pool.begin().await.unwrap();
     access::lock_workspace(&mut locked, w).await.unwrap();
-    let waiting = tokio::time::timeout(std::time::Duration::from_secs(2),
-        send(app,Method::POST,&finish,Credentials::Session(unrelated),None)).await.unwrap();
-    assert_eq!(waiting.status,StatusCode::ACCEPTED);
+    let waiting = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        send(
+            app,
+            Method::POST,
+            &finish,
+            Credentials::Session(unrelated),
+            None,
+        ),
+    )
+    .await
+    .unwrap();
+    assert_eq!(waiting.status, StatusCode::ACCEPTED);
     assert!(!waiting.headers.contains_key(header::SET_COOKIE));
     locked.rollback().await.unwrap();
     let answer = send(
@@ -1867,8 +1889,15 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
     )
     .await;
     assert_eq!(answer.status, StatusCode::NO_CONTENT);
-    let repeated = send(app, Method::POST, &finish, Credentials::Session(proof), None).await;
-    assert_eq!(repeated.status,StatusCode::ACCEPTED);
+    let repeated = send(
+        app,
+        Method::POST,
+        &finish,
+        Credentials::Session(proof),
+        None,
+    )
+    .await;
+    assert_eq!(repeated.status, StatusCode::ACCEPTED);
     assert!(!repeated.headers.contains_key(header::SET_COOKIE));
     let cookie = answer.headers[header::SET_COOKIE].to_str().unwrap();
     for flag in ["HttpOnly", "Secure", "SameSite=None", "Partitioned"] {
@@ -1929,24 +1958,54 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
     assert_eq!(current.body["role"], "tester");
     assert_eq!(current.body["embeddedOrigin"], origin);
     let both = format!("{admin}; {cookie}");
-    let direct = send(app,Method::GET,"/api/session",Credentials::Session(&both),None).await;
-    assert_eq!(direct.body["memberId"],"admin");
-    for (cookies,expected) in [(&both[..],StatusCode::OK),(admin,StatusCode::UNAUTHORIZED)] {
-        let req=Request::get("/api/session").header(header::COOKIE,cookies)
-            .header("x-oc-embedded","1").body(Body::empty()).unwrap();
-        let res=app.clone().oneshot(req).await.unwrap();
-        assert_eq!(res.status(),expected);
-        if expected==StatusCode::OK {
-            let bytes=to_bytes(res.into_body(),65536).await.unwrap();
-            assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap()["memberId"],"reader");
+    let direct = send(
+        app,
+        Method::GET,
+        "/api/session",
+        Credentials::Session(&both),
+        None,
+    )
+    .await;
+    assert_eq!(direct.body["memberId"], "admin");
+    for (cookies, expected) in [
+        (&both[..], StatusCode::OK),
+        (admin, StatusCode::UNAUTHORIZED),
+    ] {
+        let req = Request::get("/api/session")
+            .header(header::COOKIE, cookies)
+            .header("x-oc-embedded", "1")
+            .body(Body::empty())
+            .unwrap();
+        let res = app.clone().oneshot(req).await.unwrap();
+        assert_eq!(res.status(), expected);
+        if expected == StatusCode::OK {
+            let bytes = to_bytes(res.into_body(), 65536).await.unwrap();
+            assert_eq!(
+                serde_json::from_slice::<Value>(&bytes).unwrap()["memberId"],
+                "reader"
+            );
         }
     }
-    let actions:Vec<String> = sqlx::query_scalar("SELECT DISTINCT kind FROM access_events WHERE workspace_id=$1
+    let actions: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT kind FROM access_events WHERE workspace_id=$1
        AND member_id='reader' AND api_token_id=$2 AND actor_member_id='service:' || api_token_id
-       AND kind IN ('embed_link_issued','embed_link_redeemed','signed_in') ORDER BY kind")
-        .bind(w).bind(created.body["token"]["id"].as_str().unwrap().parse::<i64>().unwrap())
-        .fetch_all(pool).await.unwrap();
-    assert_eq!(actions,["embed_link_issued","embed_link_redeemed","signed_in"]);
+       AND kind IN ('embed_link_issued','embed_link_redeemed','signed_in') ORDER BY kind",
+    )
+    .bind(w)
+    .bind(
+        created.body["token"]["id"]
+            .as_str()
+            .unwrap()
+            .parse::<i64>()
+            .unwrap(),
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        actions,
+        ["embed_link_issued", "embed_link_redeemed", "signed_in"]
+    );
     assert_eq!(
         send(
             app,
@@ -1986,60 +2045,210 @@ async fn embedded_sign_in(pool: &PgPool, app: &Router, w: &str, admin: &str) {
     let count:i64=sqlx::query_scalar("SELECT count(*) FROM access_events WHERE workspace_id=$1 AND kind='embed_link_refused' AND api_token_id IS NOT NULL").bind(w).fetch_one(pool).await.unwrap();
     assert_eq!(count, 5);
     assert_eq!(sqlx::query_scalar::<_,i64>("SELECT count(*) FROM access_events WHERE workspace_id=$1 AND member_id='admin' AND kind='frame_origins_changed'").bind(w).fetch_one(pool).await.unwrap(),2);
-    assert_eq!(send(app,Method::PUT,SETTINGS,Credentials::Session(admin),Some(json!({"origins":[origin]}))).await.status,StatusCode::OK);
-    for case in ["expired", "embedded-admin", "direct", "logout", "demoted", "revoked"] {
+    assert_eq!(
+        send(
+            app,
+            Method::PUT,
+            SETTINGS,
+            Credentials::Session(admin),
+            Some(json!({"origins":[origin]}))
+        )
+        .await
+        .status,
+        StatusCode::OK
+    );
+    for case in [
+        "expired",
+        "embedded-admin",
+        "direct",
+        "logout",
+        "demoted",
+        "revoked",
+    ] {
         let browser = send(app, Method::GET, &start, Credentials::None, None).await;
-        let proof = browser.headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap();
-        let challenge = browser.text.split("data-challenge=\"").nth(1).unwrap().split('"').next().unwrap();
-        let target = if case == "embedded-admin" { "admin" } else { "reader" };
-        let issued=send(app,Method::POST,ISSUE,Credentials::Token(token),
-            Some(json!({"memberId":target,"challenge":challenge,"origin":origin}))).await;
-        assert_eq!(issued.status,StatusCode::OK,"{case}");
-        assert_eq!(redeem(issued.body).await.status,StatusCode::NO_CONTENT);
-        if case=="expired" {
-            sqlx::query("UPDATE embed_links SET expires_at=now()-interval '1 second' WHERE challenge=$1").bind(challenge).execute(pool).await.unwrap();
+        let proof = browser.headers[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap();
+        let challenge = browser
+            .text
+            .split("data-challenge=\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap();
+        let target = if case == "embedded-admin" {
+            "admin"
+        } else {
+            "reader"
+        };
+        let issued = send(
+            app,
+            Method::POST,
+            ISSUE,
+            Credentials::Token(token),
+            Some(json!({"memberId":target,"challenge":challenge,"origin":origin})),
+        )
+        .await;
+        assert_eq!(issued.status, StatusCode::OK, "{case}");
+        assert_eq!(redeem(issued.body).await.status, StatusCode::NO_CONTENT);
+        if case == "expired" {
+            sqlx::query(
+                "UPDATE embed_links SET expires_at=now()-interval '1 second' WHERE challenge=$1",
+            )
+            .bind(challenge)
+            .execute(pool)
+            .await
+            .unwrap();
         }
-        let finished=send(app,Method::POST,&finish,Credentials::Session(proof),None).await;
-        if case=="expired" {
-            assert_eq!(finished.status,StatusCode::ACCEPTED);
+        let finished = send(
+            app,
+            Method::POST,
+            &finish,
+            Credentials::Session(proof),
+            None,
+        )
+        .await;
+        if case == "expired" {
+            assert_eq!(finished.status, StatusCode::ACCEPTED);
             assert!(!finished.headers.contains_key(header::SET_COOKIE));
             continue;
         }
-        assert_eq!(finished.status,StatusCode::NO_CONTENT);
-        let session=finished.headers[header::SET_COOKIE].to_str().unwrap().split(';').next().unwrap();
-        assert_eq!(send(app,Method::GET,"/api/session",Credentials::Session(session),None).await.status,StatusCode::OK);
+        assert_eq!(finished.status, StatusCode::NO_CONTENT);
+        let session = finished.headers[header::SET_COOKIE]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap();
+        assert_eq!(
+            send(
+                app,
+                Method::GET,
+                "/api/session",
+                Credentials::Session(session),
+                None
+            )
+            .await
+            .status,
+            StatusCode::OK
+        );
         match case {
             "embedded-admin" => {
-                assert_eq!(send(app,Method::GET,SETTINGS,Credentials::Session(session),None).await.status,StatusCode::OK);
-                assert_eq!(send(app,Method::PUT,SETTINGS,Credentials::Session(session),Some(json!({"origins":[]}))).await.status,StatusCode::FORBIDDEN);
+                assert_eq!(
+                    send(
+                        app,
+                        Method::GET,
+                        SETTINGS,
+                        Credentials::Session(session),
+                        None
+                    )
+                    .await
+                    .status,
+                    StatusCode::OK
+                );
+                assert_eq!(
+                    send(
+                        app,
+                        Method::PUT,
+                        SETTINGS,
+                        Credentials::Session(session),
+                        Some(json!({"origins":[]}))
+                    )
+                    .await
+                    .status,
+                    StatusCode::FORBIDDEN
+                );
                 continue;
-            },
+            }
             "direct" | "logout" => {
-                let regular=sign_in(pool,app,&other,"foreign").await;
-                let both=format!("{regular}; {session}");
-                let response=if case=="logout" {
-                    send(app,Method::DELETE,"/api/session",Credentials::Session(&both),None).await
+                let regular = sign_in(pool, app, &other, "foreign").await;
+                let both = format!("{regular}; {session}");
+                let response = if case == "logout" {
+                    send(
+                        app,
+                        Method::DELETE,
+                        "/api/session",
+                        Credentials::Session(&both),
+                        None,
+                    )
+                    .await
                 } else {
-                    let code=crate::members::codes::issue_code(pool,&other,"another",Role::Tester,None).await.unwrap();
-                    send(app,Method::POST,"/api/session",Credentials::Session(&both),Some(json!({"code":code}))).await
+                    let code = crate::members::codes::issue_code(
+                        pool,
+                        &other,
+                        "another",
+                        Role::Tester,
+                        None,
+                    )
+                    .await
+                    .unwrap();
+                    send(
+                        app,
+                        Method::POST,
+                        "/api/session",
+                        Credentials::Session(&both),
+                        Some(json!({"code":code})),
+                    )
+                    .await
                 };
-                assert_eq!(response.status,StatusCode::NO_CONTENT);
-                let cookies:Vec<_>=response.headers.get_all(header::SET_COOKIE).iter().map(|v|v.to_str().unwrap()).collect();
-                assert!(cookies.iter().any(|v| v.starts_with("__Host-oc_embed=;") && v.contains("Max-Age=0") && v.contains("Partitioned")));
-                if case=="logout" {assert!(cookies.iter().any(|v|v.starts_with("oc_loopback_session=;")&&v.contains("Max-Age=0")));}
-                assert_eq!(send(app,Method::GET,"/api/session",Credentials::Session(&regular),None).await.status,StatusCode::UNAUTHORIZED);
-            },
+                assert_eq!(response.status, StatusCode::NO_CONTENT);
+                let cookies: Vec<_> = response
+                    .headers
+                    .get_all(header::SET_COOKIE)
+                    .iter()
+                    .map(|v| v.to_str().unwrap())
+                    .collect();
+                assert!(cookies.iter().any(|v| v.starts_with("__Host-oc_embed=;")
+                    && v.contains("Max-Age=0")
+                    && v.contains("Partitioned")));
+                if case == "logout" {
+                    assert!(
+                        cookies
+                            .iter()
+                            .any(|v| v.starts_with("oc_loopback_session=;")
+                                && v.contains("Max-Age=0"))
+                    );
+                }
+                assert_eq!(
+                    send(
+                        app,
+                        Method::GET,
+                        "/api/session",
+                        Credentials::Session(&regular),
+                        None
+                    )
+                    .await
+                    .status,
+                    StatusCode::UNAUTHORIZED
+                );
+            }
             "demoted" => {
-                for preset in ["contributor","administrator"] {
+                for preset in ["contributor", "administrator"] {
                     sqlx::query("UPDATE workspace_members SET presets=ARRAY[$2]::member_preset[] WHERE workspace_id=$1 AND member_id='admin'").bind(w).bind(preset).execute(pool).await.unwrap();
                 }
-            },
+            }
             "revoked" => {
                 sqlx::query("UPDATE api_tokens SET revoked_at=now(),revoked_by_member_id='admin' WHERE workspace_id=$1 AND name='Portal'").bind(w).execute(pool).await.unwrap();
-            },
-            _ => unreachable!()
+            }
+            _ => unreachable!(),
         }
-        assert_eq!(send(app,Method::GET,"/api/session",Credentials::Session(session),None).await.status,StatusCode::UNAUTHORIZED,"{case}");
+        assert_eq!(
+            send(
+                app,
+                Method::GET,
+                "/api/session",
+                Credentials::Session(session),
+                None
+            )
+            .await
+            .status,
+            StatusCode::UNAUTHORIZED,
+            "{case}"
+        );
     }
 }
 

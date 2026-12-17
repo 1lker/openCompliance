@@ -77,14 +77,14 @@ fn writers() -> [Writer; 244] {
             name: "issue an embedded sign-in",
             method: Method::POST,
             path: "/api/v1/embed-links",
-            body: |_,member| json!({"memberId":member,"origin":"https://portal.example.org","challenge":crate::access::random_token().unwrap()}),
+            body: |_, member| json!({"memberId":member,"origin":"https://portal.example.org","challenge":crate::access::random_token().unwrap()}),
             event: Some("embed_link_issued"),
         },
         Writer {
             name: "redeem an embedded sign-in",
             method: Method::POST,
             path: "/api/v1/embed-links/redeem",
-            body: |_,_| json!({}),
+            body: |_, _| json!({}),
             event: Some("embed_link_redeemed"),
         },
         Writer {
@@ -2748,15 +2748,15 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             None
         };
         let mut input = (writer.body)(&workspace, &member);
-        if scope==Some("embed_sign_in") {
+        if scope == Some("embed_sign_in") {
             sqlx::query("UPDATE workspaces SET frame_origins=ARRAY['https://portal.example.org'] WHERE id=$1")
                 .bind(&workspace).execute(&pool).await.unwrap();
             if writer.path.ends_with("/redeem") {
-                use crate::api_tokens::tests::{Credentials,send};
+                use crate::api_tokens::tests::{Credentials, send};
                 let link=send(&app,Method::POST,"/api/v1/embed-links",Credentials::Token(credential.as_deref().unwrap()),
                     Some(json!({"memberId":member,"origin":"https://portal.example.org","challenge":crate::access::random_token().unwrap()}))).await;
-                assert_eq!(link.status,StatusCode::OK);
-                input=link.body;
+                assert_eq!(link.status, StatusCode::OK);
+                input = link.body;
             }
         }
         // Model the sign-in mode change: it locks the policy row before it changes it.
@@ -2771,12 +2771,8 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
             .unwrap();
 
         let request = tokio::spawn({
-            let (app, cookie, body, method) = (
-                app.clone(),
-                cookie.clone(),
-                input,
-                writer.method.clone(),
-            );
+            let (app, cookie, body, method) =
+                (app.clone(), cookie.clone(), input, writer.method.clone());
             async move {
                 if let Some(value) = credential {
                     use crate::api_tokens::tests::{Credentials, send_with_key};
@@ -2818,7 +2814,11 @@ async fn writers_hold_the_sign_in_policy_so_no_write_succeeds_under_the_old_mode
         finish_mode_change(change).await;
 
         let (status, _) = request.await.unwrap();
-        let expected = if scope==Some("embed_sign_in") {StatusCode::NOT_FOUND} else {StatusCode::UNAUTHORIZED};
+        let expected = if scope == Some("embed_sign_in") {
+            StatusCode::NOT_FOUND
+        } else {
+            StatusCode::UNAUTHORIZED
+        };
         if status != expected {
             failures.push(format!(
                 "{}: answered {status} instead of refusing once the mode changed",

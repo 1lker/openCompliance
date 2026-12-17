@@ -278,7 +278,9 @@ pub async fn sign_in(
 
     Ok((
         StatusCode::NO_CONTENT,
-        state.access.session_cookies(&token, SESSION_MAX_AGE_SECONDS),
+        state
+            .access
+            .session_cookies(&token, SESSION_MAX_AGE_SECONDS),
     ))
 }
 
@@ -298,8 +300,14 @@ pub async fn sign_out(
 ) -> Result<(StatusCode, HeaderMap), AppError> {
     state.access.require_private_mode()?;
     state.access.require_origin(&headers)?;
-    if state.access.normal_digest(&headers).is_some() || state.access.embed_digest(&headers).is_some() {
-        let mut tx = state.pool.begin().await.map_err(errors::database_unavailable)?;
+    if state.access.normal_digest(&headers).is_some()
+        || state.access.embed_digest(&headers).is_some()
+    {
+        let mut tx = state
+            .pool
+            .begin()
+            .await
+            .map_err(errors::database_unavailable)?;
         end_browser_sessions(&mut tx, &state.access, &headers).await?;
         tx.commit().await.map_err(errors::database_unavailable)?;
     }
@@ -307,10 +315,17 @@ pub async fn sign_out(
 }
 
 pub async fn end_browser_sessions(
-    connection: &mut PgConnection, policy: &super::AccessPolicy, headers: &HeaderMap,
+    connection: &mut PgConnection,
+    policy: &super::AccessPolicy,
+    headers: &HeaderMap,
 ) -> Result<(), AppError> {
-    for digest in [policy.normal_digest(headers), policy.embed_digest(headers)].into_iter().flatten() {
-        end_session(connection, &digest).await.map_err(errors::database_unavailable)?;
+    for digest in [policy.normal_digest(headers), policy.embed_digest(headers)]
+        .into_iter()
+        .flatten()
+    {
+        end_session(connection, &digest)
+            .await
+            .map_err(errors::database_unavailable)?;
     }
     Ok(())
 }

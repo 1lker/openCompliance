@@ -160,13 +160,21 @@ impl AccessPolicy {
         match dest {
             Some("iframe") => true,
             Some("document") => false,
-            _ => headers.get("x-oc-embedded").is_some_and(|v| v == "1")
-                || (dest.is_none() && self.normal_digest(headers).is_none() && self.embed_digest(headers).is_some()),
+            _ => {
+                headers.get("x-oc-embedded").is_some_and(|v| v == "1")
+                    || (dest.is_none()
+                        && self.normal_digest(headers).is_none()
+                        && self.embed_digest(headers).is_some())
+            }
         }
     }
 
     pub fn session_digest(&self, headers: &HeaderMap) -> Option<[u8; 32]> {
-        if self.uses_embed_cookie(headers) { self.embed_digest(headers) } else { self.normal_digest(headers) }
+        if self.uses_embed_cookie(headers) {
+            self.embed_digest(headers)
+        } else {
+            self.normal_digest(headers)
+        }
     }
 
     /// Return the normal session first, then remove any stale partitioned credential.

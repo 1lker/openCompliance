@@ -122,7 +122,9 @@ pub(crate) async fn switch(
     }
     access::require_workspace_role(&mut tx, WORKSPACE, target.member_id, target.role).await?;
     if let Some(digest) = state.access.embed_digest(&headers) {
-        access::end_session(&mut tx, &digest).await.map_err(errors::database_unavailable)?;
+        access::end_session(&mut tx, &digest)
+            .await
+            .map_err(errors::database_unavailable)?;
     }
     let previous = match state.access.normal_digest(&headers) {
         Some(digest) => access::end_session(&mut tx, &digest)
@@ -145,7 +147,9 @@ pub(crate) async fn switch(
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::NO_CONTENT,
-        state.access.session_cookies(&token, SESSION_MAX_AGE_SECONDS),
+        state
+            .access
+            .session_cookies(&token, SESSION_MAX_AGE_SECONDS),
     ))
 }
 

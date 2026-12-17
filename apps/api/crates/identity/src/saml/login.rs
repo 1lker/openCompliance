@@ -465,7 +465,9 @@ pub async fn consume(
     // The Strict session cookie is normally absent from an IdP POST.
     if let Some(previous) = previous {
         let digest: [u8; 32] = previous.try_into().map_err(|_| refused())?;
-        access::end_session(&mut tx, &digest).await.map_err(db_error)?;
+        access::end_session(&mut tx, &digest)
+            .await
+            .map_err(db_error)?;
     }
     access::end_browser_sessions(&mut tx, &state.access, &headers).await?;
     sqlx::query("INSERT INTO sessions (digest,workspace_id,member_id,authentication_method,saml_revision) VALUES ($1,$2,$3,'saml',$4)")
@@ -502,7 +504,10 @@ pub async fn consume(
         .access
         .cookie(&secret, access::SESSION_MAX_AGE_SECONDS);
     response.headers_mut().append(name, value);
-    response.headers_mut().append(header::SET_COOKIE, state.access.partitioned_cookie("embed", "", 0));
+    response.headers_mut().append(
+        header::SET_COOKIE,
+        state.access.partitioned_cookie("embed", "", 0),
+    );
     response
         .headers_mut()
         .append(header::SET_COOKIE, clear_flow);

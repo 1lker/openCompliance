@@ -601,7 +601,10 @@ pub async fn callback(
     let mut response = Redirect::to(&target).into_response();
     let [(name, value)] = state.access.cookie(&token, 8 * 60 * 60);
     response.headers_mut().append(name, value);
-    response.headers_mut().append(header::SET_COOKIE, state.access.partitioned_cookie("embed", "", 0));
+    response.headers_mut().append(
+        header::SET_COOKIE,
+        state.access.partitioned_cookie("embed", "", 0),
+    );
     response
         .headers_mut()
         .append(header::SET_COOKIE, flow_cookie(&state.access, "", 0)?);
