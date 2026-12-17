@@ -347,6 +347,34 @@ nav > ol > li > span:not([aria-hidden="true"]) {
 }
 
 /*
+ * When the primary does not fit beside the title it wraps under it. There it takes the whole line, as the primary of a
+ * record page does on a phone, with the header's gap above it, instead of hanging at the end of the line against the
+ * title. Nothing can ask whether a flex item wrapped, so growth does it: the title out-grows the actions on a shared
+ * line (the primary keeps its own width there), and alone on a line the actions and the primary take all of it.
+ * `row-gap` exists only between wrapped lines; its second term makes up for the overhang above.
+ */
+.oc-page-header-row[data-title-primary="true"] {
+  row-gap: calc(var(--spacing-3) + var(--spacing-2));
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-title-slot {
+  flex-grow: 999;
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions {
+  flex-grow: 1;
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions > .oc-actions {
+  flex: 1 1 auto;
+  justify-content: flex-end;
+}
+
+.oc-page-header-row[data-title-primary="true"] > .oc-header-actions > .oc-actions > button:last-child {
+  flex: 1 1 auto;
+}
+
+/*
  * A header, region or action-row button narrower than its label (large text on a narrow screen) wraps the label onto
  * another line, between words, instead of cutting it with an ellipsis (WCAG 1.4.4, 1.4.10). At the default text size
  * the label fits and the button keeps the one-line height Astryx gives each size (`max(size, 1lh)`). Lines of a wrapped
