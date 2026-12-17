@@ -24,7 +24,7 @@ export type CheckSummary = components["schemas"]["CheckSummary"];
 export type CheckDetail = CheckDetailResponse;
 export type CheckCursor = components["schemas"]["CheckCursor"];
 export type CheckPage = CheckPageResponse;
-export type WorkspaceAccess = NonNullable<CheckPageResponse["access"]>;
+export type WorkspaceAccess = NonNullable<CheckPageResponse["access"]> & { embeddedOrigin?: string };
 export type Capability = components["schemas"]["Capability"];
 export type Check = CheckDetailResponse["check"];
 export type CheckStatus = Check["status"];
@@ -87,7 +87,12 @@ export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
   ) {
     throw new Error("Invalid workspace session payload");
   }
-  const { presets, capabilities, displayName, workspaceName, customRoleName } = value;
+  const { presets, capabilities, displayName, workspaceName, customRoleName, embeddedOrigin } = value;
+  if (embeddedOrigin !== undefined && (typeof embeddedOrigin !== "string"
+    || !embeddedOrigin.startsWith("https://") || embeddedOrigin.includes("*")
+    || new URL(embeddedOrigin).origin !== embeddedOrigin)) {
+    throw new Error("Invalid embedded session origin");
+  }
   if (
     (presets !== undefined
       && (!Array.isArray(presets) || !presets.every((preset) => typeof preset === "string" && validPresets.has(preset))))
@@ -110,6 +115,7 @@ export function decodeWorkspaceAccess(value: unknown): WorkspaceAccess {
     ...(customRoleName !== undefined && { customRoleName }),
     ...(displayName !== undefined && { displayName }),
     ...(workspaceName !== undefined && { workspaceName }),
+    ...(embeddedOrigin !== undefined && { embeddedOrigin }),
   };
 }
 

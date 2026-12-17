@@ -16,6 +16,7 @@ import {
   viewForPath,
   viewSearchForLocation,
 } from "../routes/paths";
+import { embeddedHref, embeddedParent } from "../routes/embedded";
 import { isScreenRouteLoaded } from "../routes/router";
 import {
   captureCurrentScroll,
@@ -580,6 +581,11 @@ export function useWorkspaceNavigation(
     const prevPath = pathnameRef.current;
     const prevRawSearch = rawSearchRef.current;
     const prevSearch = searchRef.current;
+    if (embeddedParent(accessRef.current, prevRawSearch)) {
+      const target = embeddedHref(href);
+      if (!target) return;
+      href = target;
+    }
     const pending = pendingPeekOriginRef.current;
     const prevOrigin =
       readPeekOrigin()
