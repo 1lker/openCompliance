@@ -105,7 +105,11 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     use std::time::Duration;
 
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let base_url = format!("http://{}/custom/v1", listener.local_addr().unwrap());
+    // A pasted full address is saved without the path each call adds.
+    let base_url = format!(
+        "http://{}/custom/v1/chat/completions",
+        listener.local_addr().unwrap()
+    );
     let server = std::thread::spawn(move || {
         let (mut stream, _) = listener.accept().unwrap();
         stream
@@ -134,9 +138,12 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         assert_eq!(request["model"], "synthetic-model");
         let sent: Value =
             serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
-        assert_eq!(sent["untrustedQuestion"], "Backup?");
+        assert_eq!(sent["untrustedQuestion"], "Is every firewall reviewed?");
         assert_eq!(sent["records"].as_array().unwrap().len(), 1);
-        assert_eq!(sent["records"][0]["content"], "Synthetic backup procedure");
+        assert_eq!(
+            sent["records"][0]["content"],
+            "Synthetic firewall procedure"
+        );
         let reply = r#"{"choices":[{"message":{"content":"Sample answer"}}]}"#;
         write!(
             stream,
@@ -257,7 +264,7 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
                 .body(Body::from(
                     json!({
                         "workspaceId":workspace,"memberId":"alex","revision":1,
-                        "question":"Recovery","answer":"Synthetic backup procedure"
+                        "question":"Recovery","answer":"Synthetic firewall procedure"
                     })
                     .to_string(),
                 ))
@@ -272,7 +279,9 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
                 .header(header::ORIGIN, ORIGIN)
                 .header(header::COOKIE, &cookie)
                 .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(json!({"question":"Backup?"}).to_string()))
+                .body(Body::from(
+                    json!({"question":"Is every firewall reviewed?"}).to_string(),
+                ))
                 .unwrap(),
         )
         .await
@@ -291,9 +300,9 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
     assert_eq!(events.len(), 4);
     for event in events {
         assert!(
-            !event.contains("Backup?")
+            !event.contains("firewall reviewed")
                 && !event.contains("Sample answer")
-                && !event.contains("Synthetic backup procedure")
+                && !event.contains("Synthetic firewall procedure")
         );
     }
 }
