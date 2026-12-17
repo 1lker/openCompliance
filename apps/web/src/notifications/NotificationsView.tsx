@@ -76,6 +76,7 @@ const eventLabels: Record<DeliveryEvent, string> = {
   get approval_requested() { return t("notifications.approvalAsked"); },
   get policy_approval_requested() { return t("notifications.policyApprovalAsked"); },
   get approval_decided() { return t("notifications.decisionRecorded"); },
+  get offboarding_overdue() { return t("notifications.offboardingOverdue"); },
   get mention() { return t("notifications.mention"); },
   get test() { return t("notifications.testMessage"); },
 };

@@ -1627,5 +1627,6 @@
   "file": "Dosya",
   "panelSections": {
     "rule": "Kural"
-  }
+  },
+  "opensOffboardingRecord": "işten çıkış kaydını açar"
 }

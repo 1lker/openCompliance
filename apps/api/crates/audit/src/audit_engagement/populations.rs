@@ -18,7 +18,7 @@ use axum::{
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{IntoResponse, Response},
 };
-use chrono::{DateTime, NaiveTime, SecondsFormat, Utc};
+use chrono::{DateTime, NaiveDate, NaiveTime, SecondsFormat, Utc};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sqlx::{FromRow, PgConnection};
@@ -31,6 +31,7 @@ use crate::{
     canonical_json::sha256_prefixed,
     connector_contract::CoverageReason,
     errors::{self, conflict, invalid, not_found},
+    offboarding::{self, OffboardingRecord},
     people::{self, NamesPeople, PersonRef, person_sql},
     validation::positive_id,
 };
@@ -205,7 +206,8 @@ impl NamesPeople for PopulationSummary {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum SampleEvidence {
-    /// The row is its own evidence: a captured pull request with its approval result.
+    /// The product holds the evidence: a captured pull request with its approval result, or the
+    /// offboarding record of a person who left.
     Held,
     /// Nothing answers the sample yet.
     Outstanding,
@@ -230,6 +232,9 @@ pub struct PopulationRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     evidence: Option<SampleEvidence>,
+    #[sqlx(default)]
+    #[serde(skip)]
+    has_offboarding_record: bool,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -412,7 +417,11 @@ fn summary_sql(where_clause: &str) -> String {
                  WHERE (s.workspace_id, s.population_id) = (p.workspace_id, p.id)) AS sample_count,
                 CASE WHEN p.kind = 'github_merged_pull_requests' THEN 0
                      ELSE (SELECT count(*) FROM audit_engagement_population_samples s
-                           WHERE (s.workspace_id, s.population_id) = (p.workspace_id, p.id))
+                           JOIN audit_engagement_population_rows r
+                             ON (r.workspace_id, r.population_id, r.ordinal)
+                              = (s.workspace_id, s.population_id, s.ordinal)
+                           WHERE (s.workspace_id, s.population_id) = (p.workspace_id, p.id)
+                             AND NOT (p.kind = 'people_left' AND {HAS_OFFBOARDING_RECORD}))
                 END AS outstanding_samples
          FROM audit_engagement_populations p
          WHERE p.workspace_id = $1 AND {where_clause}"
@@ -478,9 +487,20 @@ async fn draws_as(
     Ok(draws)
 }
 
-fn evidence_for(kind: PopulationKind) -> SampleEvidence {
+/// SQL predicate: population row `r` of a "people who left" population has an offboarding record,
+/// the departure of that person on that last day.
+const HAS_OFFBOARDING_RECORD: &str = "EXISTS (
+    SELECT 1 FROM policy_directory_person_departures departure
+    WHERE departure.workspace_id = r.workspace_id
+      AND 'person:' || departure.person_id = r.item_key
+      AND departure.left_on::text = r.facts->>'date')";
+
+/// What answers a sampled row: a pull request is its own evidence, a leaver's is their offboarding
+/// record when the People register recorded the departure, and nothing answers a joiner yet.
+fn evidence_for(kind: PopulationKind, has_offboarding_record: bool) -> SampleEvidence {
     match kind {
         PopulationKind::GithubMergedPullRequests => SampleEvidence::Held,
+        PopulationKind::PeopleLeft if has_offboarding_record => SampleEvidence::Held,
         PopulationKind::PeopleJoined | PopulationKind::PeopleLeft => SampleEvidence::Outstanding,
     }
 }
@@ -768,13 +788,16 @@ pub async fn read(
     let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
     let population = population_in_scope(&mut tx, &member, &engagement, &population_id).await?;
     let mut rows = sqlx::query_as::<_, PopulationRow>(
-        "SELECT r.ordinal, r.item_key, r.label, r.occurred_at, r.facts, s.draw_id::text AS draw_id
+        sqlx::AssertSqlSafe(format!(
+            "SELECT r.ordinal, r.item_key, r.label, r.occurred_at, r.facts, s.draw_id::text AS draw_id,
+                (s.draw_id IS NOT NULL AND {HAS_OFFBOARDING_RECORD}) AS has_offboarding_record
          FROM audit_engagement_population_rows r
          LEFT JOIN audit_engagement_population_samples s
            ON (s.workspace_id, s.population_id, s.ordinal) = (r.workspace_id, r.population_id, r.ordinal)
          WHERE r.workspace_id = $1 AND r.population_id = $2::bigint AND r.ordinal > $3
          ORDER BY r.ordinal
-         LIMIT $4",
+         LIMIT $4"
+        )),
     )
     .bind(&member.workspace_id)
     .bind(&population.id)
@@ -791,7 +814,7 @@ pub async fn read(
     };
     for row in &mut rows {
         if row.draw_id.is_some() {
-            row.evidence = Some(evidence_for(population.kind));
+            row.evidence = Some(evidence_for(population.kind, row.has_offboarding_record));
         }
     }
     let draws = draws(&mut tx, &member, &population.id).await?;
@@ -809,6 +832,76 @@ pub async fn read(
         rows,
         next_after,
         draws,
+    }))
+}
+
+/// The offboarding record that answers a sampled leaver.
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SampledOffboarding {
+    access: Member,
+    record: OffboardingRecord,
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/populations/{population_id}/samples/{ordinal}/offboarding", operation_id = "getAuditEngagementSampledOffboarding",
+    params(("id" = String, Path, description = "Audit engagement ID"), ("population_id" = String, Path, description = "Population ID"), ("ordinal" = String, Path, description = "The sampled row's position in the population")),
+    responses(
+        (status = 200, description = "The offboarding record of a sampled leaver: every system their access was removed from and what proves it. The audit team sees the proof documents the engagement shares with it", body = SampledOffboarding),
+        (status = 400, description = "Invalid position", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Population unavailable in this scope, the row was not sampled, or the leaver has no offboarding record", body = ApiError)
+    )
+)]
+pub async fn sampled_offboarding(
+    State(state): State<AppState>,
+    Path((id, population_id, ordinal)): Path<(String, String, String)>,
+    headers: HeaderMap,
+) -> Result<Json<SampledOffboarding>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let ordinal = i32::try_from(positive_id(&ordinal)?).map_err(|_| invalid())?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let population = population_in_scope(&mut tx, &member, &engagement, &population_id).await?;
+    if population.kind != PopulationKind::PeopleLeft {
+        return Err(not_found());
+    }
+    // Only a sampled row shares its record: the rest of the population stays a list of names.
+    let sampled = sqlx::query_as::<_, (Option<String>, Option<String>)>(
+        "SELECT r.facts->>'personId', r.facts->>'date'
+         FROM audit_engagement_population_rows r
+         JOIN audit_engagement_population_samples s
+           ON (s.workspace_id, s.population_id, s.ordinal) = (r.workspace_id, r.population_id, r.ordinal)
+         WHERE r.workspace_id = $1 AND r.population_id = $2::bigint AND r.ordinal = $3",
+    )
+    .bind(&member.workspace_id)
+    .bind(&population.id)
+    .bind(ordinal)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .ok_or_else(not_found)?;
+    let person = sampled.0.and_then(|raw| raw.parse::<i64>().ok());
+    let left_on = sampled.1.and_then(|raw| raw.parse::<NaiveDate>().ok());
+    let (Some(person), Some(left_on)) = (person, left_on) else {
+        return Err(not_found());
+    };
+    let shared_with = member.reviewer_scope().map(|_| engagement.id.as_str());
+    let mut record =
+        offboarding::sampled_record(&mut tx, &member.workspace_id, person, left_on, shared_with)
+            .await?
+            .ok_or_else(not_found)?;
+    people::as_seen_by(member.role, [&mut record]);
+    event(
+        &mut tx,
+        &member,
+        "audit_population_read",
+        AuditTarget::Population(&id, &population.id),
+    )
+    .await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(SampledOffboarding {
+        access: member,
+        record,
     }))
 }
 

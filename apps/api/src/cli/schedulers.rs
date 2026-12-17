@@ -15,8 +15,8 @@ use crate::{
     evidence_documents, evidence_retention, fleet, github_routes, github_schedule, gitlab,
     google_cloud, google_routes, google_schedule, handoff_package, heroku_connector, intune,
     jamf_pro, jira, jumpcloud_connector, kandji, knowbe4, linear, microsoft_defender_endpoint,
-    mongodb_atlas_connector, netlify, notifications, okta_connector, onepassword, ops_metrics,
-    pagerduty_connector, platform_migration, qualys_vmdr, render_connector, rippling,
+    mongodb_atlas_connector, netlify, notifications, offboarding, okta_connector, onepassword,
+    ops_metrics, pagerduty_connector, platform_migration, qualys_vmdr, render_connector, rippling,
     signin_throttle, slack_connector, snowflake, snyk, sophos_central, supabase, tenable_vm,
     test_owners, vercel,
 };
@@ -123,6 +123,8 @@ pub(super) async fn start_and_layer(
     let evidence_schedule = background
         .then(|| tokio::spawn(control_register::evidence_schedule::job::run(state.clone())));
     let failing_tests = background.then(|| tokio::spawn(test_owners::run(state.pool.clone())));
+    let overdue_offboarding =
+        background.then(|| tokio::spawn(offboarding::run_overdue_sweep(state.pool.clone())));
     let evidence_retention_job = background.then(|| {
         tokio::spawn(evidence_retention::job::run(
             state.pool.clone(),
@@ -578,6 +580,7 @@ pub(super) async fn start_and_layer(
         scheduler,
         evidence_schedule,
         failing_tests,
+        overdue_offboarding,
         evidence_retention_job,
         policy_distribution_schedule,
         email_domains,

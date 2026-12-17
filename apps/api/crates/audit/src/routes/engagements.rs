@@ -343,6 +343,13 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/audit-engagements/{id}/populations/{population_id}/samples/{ordinal}/offboarding",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::populations::sampled_offboarding,
+            ),
+        )
+        .route(
             "/audit-engagements/{id}/populations/{population_id}/release",
             route_guard::post(
                 Members(MANAGE_PROGRAM),

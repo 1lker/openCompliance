@@ -415,6 +415,7 @@
     "digest": "Özet",
     "scheduledCollectionIncomplete": "Zamanlanmış toplama tamamlanmadı",
     "policyAcknowledgementReminder": "Politika okuma hatırlatması",
+    "offboardingOverdue": "İşten çıkış işlemi gecikti",
     "connectorNeedsAttention": "Entegrasyonla ilgilenilmesi gerekiyor",
     "auditorFollowUp": "Denetçi takip sorusu",
     "replyToAFollowUp": "Takip sorusuna yanıt",
@@ -1637,6 +1638,7 @@
     "policy_approval_requested": "Onayınız istenen politika: {{title}}",
     "approval_decided": "Karar kaydedildi: {{title}}",
     "policy_acknowledgement_reminder": "Lütfen okuduğunuzu bildirin: {{title}}",
+    "offboarding_overdue": "İşten çıkış işlemleri gecikti: {{title}}",
     "work_digest": "İş özetiniz: {{title}}"
   },
   "mention": {

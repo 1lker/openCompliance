@@ -9,8 +9,9 @@ import { Selector } from "@astryxdesign/core/Selector";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
+import { readSampledOffboarding } from "../people-register/offboardingTransport";
 import { isAuthError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateText } from "../ui/DateText";
@@ -307,6 +308,41 @@ function DrawDrawer({ access, engagementId, population, isOpen, onClose, onDrawn
   );
 }
 
+const LeaverPeek = lazy(() => import("../people-register/LeaverPeek"));
+
+/**
+ * The offboarding record that answers a sampled leaver, read through the engagement: every system the leaver's access
+ * was removed from and what proves it. Nothing can be confirmed or withdrawn from here.
+ */
+function SampledOffboarding({ access, engagementId, populationId, ordinal, onClose, onAuthFailure }: {
+  access: WorkspaceAccess;
+  engagementId: string;
+  populationId: string;
+  ordinal: number;
+  onClose: () => void;
+  onAuthFailure: (error?: ApiError) => void;
+}) {
+  const record = useQuery({
+    queryKey: [...auditEngagementKeys.population(access, engagementId, populationId), "offboarding", ordinal],
+    queryFn: ({ signal }) => readSampledOffboarding(access, engagementId, populationId, ordinal, withRequestTimeout(signal)),
+  });
+  return (
+    <Suspense fallback={null}>
+      <LeaverPeek
+        access={access}
+        record={record.data}
+        removalDays={undefined}
+        checklistConfigured={false}
+        loading={record.isPending}
+        onClose={onClose}
+        hasNavigation={false}
+        onScopeError={(failure) => { if (isAuthError(failure)) onAuthFailure(failure); }}
+        readOnly
+      />
+    </Suspense>
+  );
+}
+
 /** One population: what it is, its gaps, its draws and its rows. */
 function PopulationPanel({ access, engagement, population, canRelease, onClose, onChanged, onAuthFailure }: {
   access: WorkspaceAccess;
@@ -323,6 +359,8 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
   const [drawing, setDrawing] = useState(false);
   const [releasing, setReleasing] = useState(false);
   const [after, setAfter] = useState<number | null>(null);
+  // The sampled leaver whose offboarding record is open over this panel.
+  const [offboarding, setOffboarding] = useState<number | null>(null);
   const detailKey = [...auditEngagementKeys.population(access, engagement.id, population.id), after] as const;
   const detail = useQuery({
     queryKey: detailKey,
@@ -351,7 +389,7 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
       <InfoDrawer
         title={populationTitle(population)}
         subtitle={auditT("versionVersionValue", { version: inlineCount(population.version), value: population.latest ? "" : translate("newerVersionSuffix") })}
-        isOpen
+        isOpen={offboarding === null}
         onClose={onClose}
         isBusy={releasing}
         footer={(
@@ -441,6 +479,9 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
                     title={<><Text hasTabularNumbers color="secondary">{row.ordinal}.</Text> <bdi>{row.label}</bdi></>}
                     status={row.evidence ? <SampleEvidenceText evidence={row.evidence} /> : undefined}
                     meta={<DateText value={row.occurredAt} withTime />}
+                    {...(population.kind === "people_left" && row.evidence === "held"
+                      ? { onActivate: () => setOffboarding(row.ordinal), activateHint: auditT("opensOffboardingRecord") }
+                      : {})}
                   />
                 ))}
               </Rows>
@@ -456,6 +497,16 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
           ))}
         </PeekBlock>
       </InfoDrawer>
+      {offboarding !== null && (
+        <SampledOffboarding
+          access={access}
+          engagementId={engagement.id}
+          populationId={population.id}
+          ordinal={offboarding}
+          onClose={() => setOffboarding(null)}
+          onAuthFailure={onAuthFailure}
+        />
+      )}
       {drawing && (
         <DrawDrawer
           access={access}

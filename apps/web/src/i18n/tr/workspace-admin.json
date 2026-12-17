@@ -1298,7 +1298,8 @@
       "policy_acknowledgement_renewal": "Okuma teyidini yenileme",
       "training": "Eğitim",
       "mention": "Bahsetme",
-      "ad_hoc_task": "Görev"
+      "ad_hoc_task": "Görev",
+      "offboarding_overdue": "Geciken işten çıkış"
     },
     "scope": {
       "mine": "Benim",

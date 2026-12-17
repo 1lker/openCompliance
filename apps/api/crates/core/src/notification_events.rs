@@ -94,10 +94,12 @@ pub enum NotificationEventKind {
     AuditorReply,
     AuditorResolved,
     EngagementAccess,
+    /// An offboarding item (an access removal or a checklist task) passed its deadline.
+    OffboardingOverdue,
 }
 
 impl NotificationEventKind {
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::WorkDigest,
         Self::CollectionIncomplete,
         Self::ConnectorAttention,
@@ -111,6 +113,7 @@ impl NotificationEventKind {
         Self::AuditorReply,
         Self::AuditorResolved,
         Self::EngagementAccess,
+        Self::OffboardingOverdue,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -128,6 +131,7 @@ impl NotificationEventKind {
             Self::AuditorReply => "auditor_reply",
             Self::AuditorResolved => "auditor_resolved",
             Self::EngagementAccess => "engagement_access",
+            Self::OffboardingOverdue => "offboarding_overdue",
         }
     }
 
@@ -146,6 +150,7 @@ impl NotificationEventKind {
             "auditor_reply" => Some(Self::AuditorReply),
             "auditor_resolved" => Some(Self::AuditorResolved),
             "engagement_access" => Some(Self::EngagementAccess),
+            "offboarding_overdue" => Some(Self::OffboardingOverdue),
             _ => None,
         }
     }
@@ -158,7 +163,9 @@ impl NotificationEventKind {
                 NotificationCategory::ConnectorHealth
             }
             Self::CheckFailed => NotificationCategory::FailedChecks,
-            Self::PolicyAcknowledgementReminder => NotificationCategory::DueReminders,
+            Self::PolicyAcknowledgementReminder | Self::OffboardingOverdue => {
+                NotificationCategory::DueReminders
+            }
             Self::PolicyApprovalRequested | Self::ApprovalRequested | Self::ApprovalDecided => {
                 NotificationCategory::Approvals
             }

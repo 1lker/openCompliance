@@ -460,4 +460,84 @@ async fn the_audit_team_samples_a_frozen_population_the_operator_released() {
     let canonical: Value = serde_json::from_slice(&canonical).unwrap();
     assert_eq!(canonical["rows"].as_array().unwrap().len(), 2);
     assert_eq!(String::from_utf8(entry(&csv_file)).unwrap(), csv);
+
+    // A sampled leaver shares their offboarding record with the audit team; the rest of the
+    // population stays a list of names, and so does every leaver outside the team's engagement.
+    for name in ["Lee Leaver", "Unsampled Leaver"] {
+        let person: i64 = sqlx::query_scalar(
+            "INSERT INTO policy_directory_people
+                 (workspace_id, display_name, email, active, joined_on, left_on, left_at)
+             VALUES ($1, $2, lower(replace($2, ' ', '.')) || '@example.com', false, '2025-01-01', '2026-01-02', '2026-01-02T12:00:00Z')
+             RETURNING id",
+        )
+        .bind(&workspace)
+        .bind(name)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO policy_directory_person_departures
+                 (workspace_id, person_id, left_on, left_at, reason)
+             VALUES ($1, $2, '2026-01-02', '2026-01-02T12:00:00Z', 'Left in the HR roster')",
+        )
+        .bind(&workspace)
+        .bind(person)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    let mut left = operator_binding.clone();
+    left["kind"] = json!("people_left");
+    let (status, leavers) = call(&app, &populations, &operator, Some(left)).await;
+    assert_eq!(status, StatusCode::CREATED, "{leavers}");
+    assert_eq!(leavers["population"]["rowCount"], 2);
+    let leavers_path = format!(
+        "{populations}/{}",
+        leavers["population"]["id"].as_str().unwrap()
+    );
+    let sampled = format!("{leavers_path}/samples/1/offboarding");
+    let (status, released) = call(
+        &app,
+        &format!("{leavers_path}/release"),
+        &operator,
+        Some(operator_binding.clone()),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{released}");
+    // Released but not sampled: nobody reads a record through the population.
+    assert_eq!(
+        call(&app, &sampled, &reviewer, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let mut pick = json!({"workspaceId":workspace,"memberId":"reviewer"});
+    pick["method"] = json!("manual");
+    pick["ordinals"] = json!([1]);
+    let (status, picked) = call(
+        &app,
+        &format!("{leavers_path}/draws"),
+        &reviewer,
+        Some(pick),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{picked}");
+    assert_eq!(picked["population"]["outstandingSamples"], 0);
+    let (status, shared) = call(&app, &sampled, &reviewer, None).await;
+    assert_eq!(status, StatusCode::OK, "{shared}");
+    assert_eq!(shared["record"]["person"]["displayName"], "Lee Leaver");
+    assert_eq!(shared["record"]["person"]["email"], Value::Null);
+    assert_eq!(shared["record"]["samples"][0]["engagementId"], id);
+    let (status, missing) = call(
+        &app,
+        &format!("{leavers_path}/samples/2/offboarding"),
+        &reviewer,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    for outsider in [&unassigned, &foreign] {
+        assert_eq!(
+            call(&app, &sampled, outsider, None).await,
+            (StatusCode::NOT_FOUND, missing.clone())
+        );
+    }
 }

@@ -238,6 +238,7 @@ define_openapi! {
         audit_engagement::populations::list,
         audit_engagement::populations::generate,
         audit_engagement::populations::read,
+        audit_engagement::populations::sampled_offboarding,
         audit_engagement::populations::release,
         audit_engagement::populations::draw_samples,
         audit_engagement::populations::export,

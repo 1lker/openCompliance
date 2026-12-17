@@ -600,8 +600,39 @@ async fn a_manual_system_needs_a_confirmer_other_than_the_leaver_and_a_reference
     assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(body["error"], "offboarding_removal_date_invalid");
 
+    // Proof is an evidence document of this workspace: another workspace's reads like a missing one.
+    let other = self::fixture().await;
+    let mut documents = Vec::new();
+    for workspace in [&fixture.workspace, &other.workspace] {
+        let id: i64 = sqlx::query_scalar(
+            "INSERT INTO evidence_documents
+                 (workspace_id, title, classification, owner_member_id, created_by_member_id, request_id)
+             VALUES ($1, 'Payroll portal user list', 'confidential', 'priya', 'priya', 'proof-1')
+             RETURNING id",
+        )
+        .bind(workspace)
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+        documents.push(id.to_string());
+    }
+    let with_proof = |document: &str| {
+        let mut body = confirm("IT-881", left_on);
+        body["documentIds"] = json!([document]);
+        body
+    };
+    let (status, foreign) = fixture
+        .post(&path, &fixture.priya, "priya", with_proof(&documents[1]))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{foreign}");
+    let (status, missing) = fixture
+        .post(&path, &fixture.priya, "priya", with_proof("999999999999"))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert_eq!(foreign, missing);
+
     let (status, body) = fixture
-        .post(&path, &fixture.priya, "priya", confirm("IT-881", left_on))
+        .post(&path, &fixture.priya, "priya", with_proof(&documents[0]))
         .await;
     assert_eq!(status, StatusCode::CREATED, "{body}");
     let item = body["record"]["items"]
@@ -614,6 +645,22 @@ async fn a_manual_system_needs_a_confirmer_other_than_the_leaver_and_a_reference
     assert_eq!(item["state"], "on_time");
     assert_eq!(item["evidence"], "confirmed");
     assert_eq!(item["confirmation"]["reference"], "IT-881");
+    assert_eq!(
+        item["confirmation"]["documents"],
+        json!([{ "id": documents[0], "title": "Payroll portal user list" }])
+    );
+    // Nothing is overdue any more, so the leaver is not in the work queue.
+    let overdue_items = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM offboarding_overdue_items WHERE workspace_id = $1 AND departure_id = $2",
+        )
+        .bind(&fixture.workspace)
+        .bind(departure)
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap()
+    };
+    assert_eq!(overdue_items().await, 0);
     assert_eq!(item["confirmation"]["confirmedBy"]["id"], "priya");
     assert_eq!(
         item["confirmation"]["confirmedBy"]["displayName"],
@@ -636,6 +683,40 @@ async fn a_manual_system_needs_a_confirmer_other_than_the_leaver_and_a_reference
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["record"]["state"], "overdue");
+
+    // Overdue again: the leaver is work for program management, and the overdue item is announced
+    // once however often the records are swept.
+    assert_eq!(overdue_items().await, 1);
+    crate::offboarding::sweep_overdue(&fixture.pool)
+        .await
+        .unwrap();
+    let (status, queue) = fixture.get("/api/my-work", &fixture.priya).await;
+    assert_eq!(status, StatusCode::OK, "{queue}");
+    let rows: Vec<&Value> = queue["groups"]["overdue"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["kind"] == "offboarding_overdue")
+        .collect();
+    assert_eq!(rows.len(), 1, "{queue}");
+    assert_eq!(rows[0]["id"], departure.to_string());
+    assert_eq!(rows[0]["title"], "Lena Ortiz");
+    let (status, queue) = fixture.get("/api/my-work", &fixture.sam).await;
+    assert_eq!(status, StatusCode::OK, "{queue}");
+    assert!(
+        !queue.to_string().contains("offboarding_overdue"),
+        "{queue}"
+    );
+    let announced: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM notification_events
+         WHERE workspace_id = $1 AND event_kind = 'offboarding_overdue' AND target_id = $2",
+    )
+    .bind(&fixture.workspace)
+    .bind(departure.to_string())
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(announced, 1);
 }
 
 #[tokio::test]

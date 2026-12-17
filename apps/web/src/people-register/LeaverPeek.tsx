@@ -1,21 +1,30 @@
 import { useTranslation } from "react-i18next";
 import { inlineCount, translate } from "../i18n/people";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { FileInput } from "@astryxdesign/core/FileInput";
+import { Link } from "@astryxdesign/core/Link";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Fragment, useRef, useState, type ReactNode } from "react";
 import type { WorkspaceAccess } from "../api";
+import { engagementHref } from "../audit-engagements/helpers";
+import { canUploadDocuments } from "../controls/DocumentVersionPicker";
 import { ControlScopeError } from "../controls/transport";
+import { documentSearch } from "../evidence-documents/route";
+import { acceptedFiles, formatBytes, listDocuments, uploadDocument } from "../evidence-documents/transport";
+import { hrefForViewSearch } from "../routes/paths";
+import { createRequestId } from "../shared/requestId";
 import { apiErrorCode, isAuthError, isNotFoundError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
 import { ContentStack, Facts, InlineFacts, PageFailure, Rows, RowSummary } from "../ui/layout";
-import { ConfirmDialog, FormDialog } from "../ui/overlay/Dialogs";
+import { ConfirmDialog } from "../ui/overlay/Dialogs";
+import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { PeekBlock } from "../ui/overlay/PeekBlock";
 import { PeekPanel } from "../ui/overlay/PeekPanel";
@@ -29,7 +38,7 @@ import {
   type OffboardingItem,
   type OffboardingRecord,
 } from "./offboardingTransport";
-import { rememberLeaver } from "./queries";
+import { peopleKeys, rememberLeaver } from "./queries";
 
 type Opened = { kind: "confirm"; item: OffboardingItem } | { kind: "withdraw"; item: OffboardingItem };
 
@@ -52,7 +61,7 @@ function itemName(item: OffboardingItem): string {
 }
 
 /** What proves the removal, or what is missing, in a few words for the end of an item's line. */
-function proof(item: OffboardingItem): ReactNode[] {
+function proof(item: OffboardingItem, linksDocuments: boolean): ReactNode[] {
   const { confirmation } = item;
   switch (item.evidence) {
     case "observed":
@@ -64,6 +73,14 @@ function proof(item: OffboardingItem): ReactNode[] {
         <Fragment key="removed">{item.kind === "checklist" ? translate("leaverPeek.completed") : translate("leaverPeek.removed")} <DateText value={confirmation.removedOn} /></Fragment>,
         translate("leaverPeek.confirmedBy", { person: personFact(confirmation.confirmedBy) }),
         ...(confirmation.reference ? [translate("leaverPeek.referenceNumber", { reference: confirmation.reference })] : []),
+        ...confirmation.documents.map((document) => (
+          <Fragment key={`proof-${document.id}`}>
+            {translate("leaverPeek.proof")}{" "}
+            {linksDocuments
+              ? <Link href={hrefForViewSearch(documentSearch(document.id))} color="inherit"><bdi>{document.title}</bdi></Link>
+              : <bdi>{document.title}</bdi>}
+          </Fragment>
+        )),
       ] : [translate("leaverPeek.confirmed")];
     case "still_active":
       return [item.lastActiveAt
@@ -87,8 +104,9 @@ const KIND_LABEL: Record<OffboardingItem["kind"], string> = {
 /**
  * A leaver over the Leavers tab (DESIGN.md section 1.2, peek): the end date and the deadline, then every system their
  * access must be removed from, overdue first, each with its proof: the connector run that found no active account, or
- * the member who confirmed the removal and their reference. A system nothing proves yet can be confirmed by hand; a
- * wrong confirmation is withdrawn.
+ * the member who confirmed the removal, their reference and the proof documents they attached. A system nothing
+ * proves yet can be confirmed by hand, with a file as proof that is stored as an evidence document; a wrong
+ * confirmation is withdrawn. `readOnly` is the record as an audit sample shows it: nothing to confirm or withdraw.
  */
 export default function LeaverPeek({
   access,
@@ -101,6 +119,7 @@ export default function LeaverPeek({
   onNext,
   hasNavigation,
   onScopeError,
+  readOnly = false,
 }: {
   access: WorkspaceAccess;
   record: OffboardingRecord | undefined;
@@ -112,6 +131,7 @@ export default function LeaverPeek({
   onNext?: () => void;
   hasNavigation: boolean;
   onScopeError: (failure: unknown) => void;
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation("people");
   const queryClient = useQueryClient();
@@ -119,8 +139,25 @@ export default function LeaverPeek({
   const [opened, setOpened] = useState<Opened | null>(null);
   const [removedOn, setRemovedOn] = useState<ISODateString | undefined>(todayUtc());
   const [reference, setReference] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  // The file already stored for this confirmation, so a second try after a refused confirmation does not store it twice.
+  const stored = useRef<{ file: File; documentId: string } | null>(null);
+  const uploadRequest = useRef<{ file: File; requestId: string } | null>(null);
   const [error, setError] = useState("");
-  const close = () => { setOpened(null); setError(""); };
+  const close = () => { setOpened(null); setError(""); setFile(null); stored.current = null; uploadRequest.current = null; };
+  const confirming = opened?.kind === "confirm";
+  const offersProof = !readOnly && canUploadDocuments(access);
+  // What the workspace's document storage accepts; no limits means it is not set up, and no file is asked for.
+  const storage = useQuery({
+    queryKey: [...peopleKeys.all(access), "proof-storage"],
+    queryFn: ({ signal }) => listDocuments({ search: "", classification: null }, null, signal),
+    enabled: confirming && offersProof,
+    staleTime: 60_000,
+  });
+  const limits = offersProof ? storage.data?.limits ?? null : null;
+  const fileProblem = file && limits && file.size > limits.maxBytes
+    ? t("leaverPeek.proofTooLarge", { size: formatBytes(limits.maxBytes) })
+    : undefined;
 
   const fail = (failure: unknown, fallback: string) => {
     if (failure instanceof ControlScopeError || isAuthError(failure)) {
@@ -136,6 +173,8 @@ export default function LeaverPeek({
       setError(t(task ? "leaverPeek.ownDeparture" : "leaverPeek.ownRemoval"));
     } else if (code === "offboarding_already_confirmed") {
       setError(t(task ? "leaverPeek.confirmedItem" : "leaverPeek.confirmedRemoval"));
+    } else if (code === "document_type_not_allowed" || code === "document_too_large") {
+      setError(t("leaverPeek.proofRefused"));
     } else if (isNotFoundError(failure)) {
       setError(t(task ? "leaverPeek.inapplicableItem" : "leaverPeek.inapplicableSystem"));
     } else {
@@ -144,10 +183,23 @@ export default function LeaverPeek({
   };
 
   const confirm = useMutation({
-    mutationFn: ({ item, signal }: { item: OffboardingItem; signal: AbortSignal }) => {
+    mutationFn: async ({ item, signal }: { item: OffboardingItem; signal: AbortSignal }) => {
       if (!record) throw new Error(t("leaverPeek.noLeaver"));
+      const documentIds: string[] = [];
+      if (file && limits) {
+        if (stored.current?.file !== file) {
+          if (uploadRequest.current?.file !== file) uploadRequest.current = { file, requestId: createRequestId("document") };
+          const title = t("leaverPeek.proofTitle", { person: record.person.displayName, item: itemName(item) }).slice(0, 160);
+          const upload = await uploadDocument(access, file,
+            { kind: "new", input: { title, classification: "confidential", ownerMemberId: access.memberId } },
+            uploadRequest.current.requestId, signal);
+          stored.current = { file, documentId: upload.document.id };
+        }
+        documentIds.push(stored.current.documentId);
+      }
       return confirmRemoval(access, record.id,
-        { itemKey: item.key, removedOn: removedOn ?? todayUtc(), reference: reference.trim() }, withRequestTimeout(signal));
+        { itemKey: item.key, removedOn: removedOn ?? todayUtc(), reference: reference.trim(), documentIds },
+        withRequestTimeout(signal));
     },
     onSuccess: (saved, { item }) => {
       rememberLeaver(queryClient, access, saved);
@@ -210,6 +262,13 @@ export default function LeaverPeek({
                 <MetadataListItem label={t("leaverPeek.recorded")}>
                   <Text>{record.reason}</Text>
                 </MetadataListItem>
+                {record.samples.length > 0 && <MetadataListItem label={t("leaverPeek.auditSample")}>
+                  <InlineFacts items={record.samples.map((sample) => (
+                    readOnly
+                      ? <bdi key={sample.engagementId}>{sample.engagementTitle}</bdi>
+                      : <Link key={sample.engagementId} href={engagementHref({ engagementId: sample.engagementId })} color="inherit"><bdi>{sample.engagementTitle}</bdi></Link>
+                  ))} />
+                </MetadataListItem>}
               </Facts>
             </ContentStack>
             <PeekBlock title={t("leaverPeek.itemCount", { label: hasChecklist ? t("leaverPeek.offboardingItems") : t("leaverPeek.systems"), value: inlineCount(items.length) })}>
@@ -224,7 +283,7 @@ export default function LeaverPeek({
                   {items.map((item) => {
                     const removed = item.state === "on_time" || item.state === "late";
                     const canConfirm = !removed && !item.confirmation;
-                    const actions = item.confirmation
+                    const actions = readOnly ? [] : item.confirmation
                       ? [{ label: t("leaverPeek.withdrawConfirmation"), onClick: () => { setError(""); setOpened({ kind: "withdraw", item }); } }]
                       : canConfirm
                         ? [{
@@ -233,6 +292,7 @@ export default function LeaverPeek({
                             setError("");
                             setRemovedOn(todayUtc());
                             setReference("");
+                            setFile(null);
                             setOpened({ kind: "confirm", item });
                           },
                         }]
@@ -244,12 +304,12 @@ export default function LeaverPeek({
                         status={<OffboardingStatus entry={item} />}
                         meta={<InlineFacts items={item.kind === "checklist"
                           ? [t("leaverPeek.ownedBy", { person: personFact(item.owner) }), <Fragment key="due">{t("leaverPeek.due")} <DateText value={item.deadlineOn} /></Fragment>,
-                            item.ownerEligible ? null : t("leaverPeek.ownerNoLongerEligible"), item.evidenceRequired ? t("leaverPeek.evidenceRequired") : t("leaverPeek.evidenceOptional"), ...proof(item)]
-                          : [KIND_LABEL[item.kind], ...proof(item)]} />}
+                            item.ownerEligible ? null : t("leaverPeek.ownerNoLongerEligible"), item.evidenceRequired ? t("leaverPeek.evidenceRequired") : t("leaverPeek.evidenceOptional"), ...proof(item, !readOnly)]
+                          : [KIND_LABEL[item.kind], ...proof(item, !readOnly)]} />}
                         menu={actions.length > 0
                           ? <MoreMenu alignment="end" label={t("leaverPeek.actions", { name: itemName(item) })} items={actions} />
                           : undefined}
-                        keepsMenuSlot
+                        keepsMenuSlot={!readOnly}
                       />
                     );
                   })}
@@ -262,16 +322,18 @@ export default function LeaverPeek({
 
       <OverlayPresence value={opened?.kind === "confirm" ? opened.item : null}>
         {(item) => (
-          <FormDialog
+          <FormDrawer
             title={item.kind === "checklist" ? t("leaverPeek.confirmCompletion") : item.kind === "shared_account" ? t("leaverPeek.confirmCredentialsRotated") : t("leaverPeek.confirmAccessRemoved")}
             subtitle={t("leaverPeek.confirmTitle", { person: record?.person.displayName ?? "", item: itemName(item) })}
             onClose={close}
             onSubmit={() => confirm.mutate({ item, signal: new AbortController().signal })}
             submitLabel={confirmLabel(item)}
             isSubmitting={confirm.isPending}
+            isDirty={Boolean(reference.trim() || file)}
             disabledReason={!removedOn ? item.kind === "checklist" ? t("leaverPeek.enterTheCompletionDate") : t("leaverPeek.enterTheDayAccessWasRemoved")
               : (item.kind !== "checklist" || item.evidenceRequired) && !reference.trim() ? t("leaverPeek.referenceRequired")
-                : reference.trim().length > 300 ? t("leaverPeek.keepTheReferenceTo300Characters") : undefined}
+                : reference.trim().length > 300 ? t("leaverPeek.keepTheReferenceTo300Characters")
+                  : fileProblem ? t("leaverPeek.chooseASmallerFile") : undefined}
             error={error || undefined}
           >
             <DateField
@@ -288,7 +350,18 @@ export default function LeaverPeek({
               onChange={setReference}
               isDisabled={confirm.isPending}
             />
-          </FormDialog>
+            {limits && (
+              <FileInput
+                label={t("leaverPeek.proofOptional")}
+                description={t("leaverPeek.proofHint", { size: formatBytes(limits.maxBytes) })}
+                value={file}
+                onChange={(next) => setFile(Array.isArray(next) ? next[0] ?? null : next)}
+                accept={acceptedFiles(limits)}
+                status={fileProblem ? { type: "error", message: fileProblem } : undefined}
+                isDisabled={confirm.isPending}
+              />
+            )}
+          </FormDrawer>
         )}
       </OverlayPresence>
 

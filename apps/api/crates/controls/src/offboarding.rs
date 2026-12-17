@@ -16,6 +16,19 @@
 //! - workspace checklist tasks, each with its own owner and due offset. A member confirms
 //!   completion with the same audit trail. Only explicitly optional tasks can omit a reference.
 //!
+//! A confirmation can name evidence documents of the workspace as its proof (a screenshot, an
+//! export from the system's admin console). They are ordinary evidence documents, so the file
+//! keeps their access checks, hashing and retention.
+//!
+//! An item that is overdue is work: `offboarding_overdue_items` lists the overdue items of every
+//! leaver for the work queue, kept in step by a background sweep and by every confirmation and
+//! withdrawal, and an item that becomes overdue is told once to its owner (a checklist task) or to
+//! program management (access removals).
+//!
+//! An audit engagement samples leavers from its "people who left" population. A sampled leaver's
+//! record is the sample's evidence: the audit team reads it through the engagement, and the record
+//! names the engagements that sampled it.
+//!
 //! Access is due to be removed by the end of the end date plus the removal days (UTC), a workspace
 //! setting that mirrors the access policy, 1 day by default. Each system is then removed on time,
 //! late (removed after the deadline, which stays late), overdue (not removed and the deadline has
@@ -32,19 +45,24 @@ use axum::{
 };
 use chrono::{DateTime, Datelike, Days, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, PgConnection};
+use sha2::{Digest, Sha256};
+use sqlx::{FromRow, PgConnection, PgPool};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::{
     ApiError, AppError, AppState, ErrorCode,
     access::{self, Member},
+    capabilities::Capability,
     connector_contract::{Provider, health::provider_display_name, leavers::leaver_key},
     control_register::policies::{
         audience::ensure_workspace_members_present_in_tx, roster::csv_safe_cell,
     },
     errors,
     limits::TITLE_MAX,
-    people::{PersonRef, person_sql},
+    notification_events::{
+        self, NewNotificationEvent, NotificationEventKind, NotificationTarget, RecipientScope,
+    },
+    people::{NamesPeople, PersonRef, person_sql},
     route_guard::MANAGE_PROGRAM,
     test_catalog, validation,
 };
@@ -60,6 +78,12 @@ pub const MAX_LEAVERS: i64 = 2000;
 const PAGE_SIZE: usize = 50;
 const REFERENCE_MAX: usize = 300;
 const LEAVER_SETTING: &str = "leaver_grace_days";
+/// The most evidence documents one confirmation names.
+pub const MAX_CONFIRMATION_DOCUMENTS: usize = 5;
+/// An item that became overdue longer ago than this is listed as work but no longer announced:
+/// the first sweep of a workspace must not send a notice for every old leaver.
+const ANNOUNCE_WITHIN_DAYS: u64 = 7;
+const SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// Where the removal of one leaver's access to one system stands, or the worst of them for the
 /// whole record.
@@ -161,6 +185,15 @@ pub struct OffboardingSettings {
     pub is_default: bool,
 }
 
+/// An evidence document a confirmation names as its proof.
+#[derive(Clone, Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OffboardingDocument {
+    /// The evidence document's ID.
+    pub id: String,
+    pub title: String,
+}
+
 /// A removal a member confirmed by hand.
 #[derive(Clone, Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -170,6 +203,19 @@ pub struct OffboardingConfirmation {
     pub reference: String,
     pub confirmed_by: PersonRef,
     pub confirmed_at: DateTime<Utc>,
+    /// The proof attached when it was confirmed. The audit team sees the documents the
+    /// engagement shares with it.
+    pub documents: Vec<OffboardingDocument>,
+}
+
+/// An audit engagement that sampled the leaver.
+#[derive(Clone, Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OffboardingSample {
+    pub engagement_id: String,
+    pub engagement_title: String,
+    /// When the leaver was first drawn into a sample of the engagement.
+    pub sampled_at: DateTime<Utc>,
 }
 
 /// One access removal or checklist task for a leaver.
@@ -258,6 +304,21 @@ pub struct OffboardingRecord {
     pub state: OffboardingState,
     pub counts: OffboardingCounts,
     pub items: Vec<OffboardingItem>,
+    /// The audit engagements that sampled this leaver, oldest sample first.
+    pub samples: Vec<OffboardingSample>,
+}
+
+impl NamesPeople for OffboardingRecord {
+    fn people(&mut self) -> Vec<&mut PersonRef> {
+        let mut people = Vec::new();
+        for item in &mut self.items {
+            people.extend(item.owner.as_mut());
+            if let Some(confirmation) = &mut item.confirmation {
+                people.push(&mut confirmation.confirmed_by);
+            }
+        }
+        people
+    }
 }
 
 /// Leavers by state, over the whole period whatever the state filter.
@@ -364,6 +425,10 @@ pub struct ConfirmOffboardingRemoval {
     /// A ticket number, link or other reference. Optional only when the checklist permits it.
     #[serde(default)]
     pub reference: String,
+    /// Up to 5 evidence documents of the workspace that prove it, for example a screenshot or an
+    /// export from the system's admin console.
+    #[serde(default)]
+    pub document_ids: Vec<String>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -717,6 +782,8 @@ struct ConfirmationRow {
     #[sqlx(json)]
     confirmed_by: PersonRef,
     confirmed_at: DateTime<Utc>,
+    #[sqlx(json)]
+    documents: Vec<OffboardingDocument>,
 }
 
 async fn confirmations(
@@ -732,7 +799,16 @@ async fn confirmations(
             "confirmation.workspace_id",
             "confirmation.confirmed_by_member_id"
         ),
-        " AS confirmed_by, confirmation.confirmed_at
+        " AS confirmed_by, confirmation.confirmed_at,
+                COALESCE((
+                    SELECT jsonb_agg(jsonb_build_object('id', document.id::text, 'title', document.title)
+                                     ORDER BY document.id)
+                    FROM offboarding_confirmation_documents link
+                    JOIN evidence_documents document
+                      ON (document.workspace_id, document.id) = (link.workspace_id, link.document_id)
+                    WHERE (link.workspace_id, link.confirmation_id)
+                        = (confirmation.workspace_id, confirmation.id)
+                ), '[]'::jsonb) AS documents
          FROM offboarding_confirmations confirmation
          WHERE confirmation.workspace_id = $1
            AND confirmation.departure_id = ANY($2)
@@ -771,6 +847,52 @@ struct Evidence {
     connectors: Vec<Connector>,
     found: BTreeMap<(i64, String), Found>,
     confirmations: Vec<ConfirmationRow>,
+    samples: Vec<SampleRow>,
+}
+
+#[derive(FromRow)]
+struct SampleRow {
+    departure_id: i64,
+    engagement_id: String,
+    engagement_title: String,
+    sampled_at: DateTime<Utc>,
+}
+
+/// The audit engagements whose "people who left" population sampled each leaver. A population row
+/// names the person and their last day, which is the departure it stands for.
+async fn samples(
+    connection: &mut PgConnection,
+    workspace: &str,
+    departures: &[i64],
+) -> Result<Vec<SampleRow>, AppError> {
+    sqlx::query_as::<_, SampleRow>(
+        "SELECT departure.id AS departure_id, engagement.id AS engagement_id,
+                engagement.title AS engagement_title, min(draw.drawn_at) AS sampled_at
+         FROM policy_directory_person_departures departure
+         JOIN audit_engagement_population_rows item
+           ON item.workspace_id = departure.workspace_id
+          AND item.item_key = 'person:' || departure.person_id
+          AND item.facts->>'date' = departure.left_on::text
+         JOIN audit_engagement_populations population
+           ON (population.workspace_id, population.id) = (item.workspace_id, item.population_id)
+          AND population.kind = 'people_left'
+         JOIN audit_engagement_population_samples sample
+           ON (sample.workspace_id, sample.population_id, sample.ordinal)
+            = (item.workspace_id, item.population_id, item.ordinal)
+         JOIN audit_engagement_population_draws draw
+           ON (draw.workspace_id, draw.id) = (sample.workspace_id, sample.draw_id)
+         JOIN audit_engagements engagement
+           ON (engagement.workspace_id, engagement.id)
+            = (population.workspace_id, population.engagement_id)
+         WHERE departure.workspace_id = $1 AND departure.id = ANY($2)
+         GROUP BY departure.id, engagement.id, engagement.title
+         ORDER BY min(draw.drawn_at), engagement.id",
+    )
+    .bind(workspace)
+    .bind(departures)
+    .fetch_all(connection)
+    .await
+    .map_err(errors::database_unavailable)
 }
 
 async fn evidence(
@@ -786,6 +908,7 @@ async fn evidence(
     let hits = hits(&mut *connection, workspace, &rules, departures).await?;
     let ids: Vec<i64> = departures.iter().map(|departure| departure.id).collect();
     let confirmations = confirmations(&mut *connection, workspace, &ids).await?;
+    let samples = samples(&mut *connection, workspace, &ids).await?;
 
     // Which departure each looked-up key belongs to.
     let mut owners: BTreeMap<(String, DateTime<Utc>), Vec<i64>> = BTreeMap::new();
@@ -847,6 +970,7 @@ async fn evidence(
         connectors,
         found,
         confirmations,
+        samples,
     })
 }
 
@@ -857,6 +981,7 @@ fn confirmation_view(row: &ConfirmationRow) -> OffboardingConfirmation {
         reference: row.reference.clone(),
         confirmed_by: row.confirmed_by.clone(),
         confirmed_at: row.confirmed_at,
+        documents: row.documents.clone(),
     }
 }
 
@@ -990,6 +1115,16 @@ fn build(evidence: &Evidence, departure: &DepartureRow) -> OffboardingRecord {
         state,
         counts,
         items,
+        samples: evidence
+            .samples
+            .iter()
+            .filter(|sample| sample.departure_id == departure.id)
+            .map(|sample| OffboardingSample {
+                engagement_id: sample.engagement_id.clone(),
+                engagement_title: sample.engagement_title.clone(),
+                sampled_at: sample.sampled_at,
+            })
+            .collect(),
     }
 }
 
@@ -1340,6 +1475,277 @@ fn completion_reference(value: &str, required: bool) -> Result<String, AppError>
     validation::single_line_text(value, REFERENCE_MAX).ok_or_else(errors::invalid)
 }
 
+/// The evidence documents a confirmation names, checked: at most five, each a document of the
+/// workspace, and only from a member who reads uploaded documents. A document of another
+/// workspace reads exactly like a missing one.
+async fn proof_documents(
+    connection: &mut PgConnection,
+    member: &Member,
+    raw: &[String],
+) -> Result<Vec<i64>, AppError> {
+    if raw.is_empty() {
+        return Ok(Vec::new());
+    }
+    if raw.len() > MAX_CONFIRMATION_DOCUMENTS {
+        return Err(errors::invalid());
+    }
+    let mut ids = BTreeSet::new();
+    for id in raw {
+        ids.insert(validation::positive_id(id)?);
+    }
+    if !member.reads_uploaded_documents() {
+        return Err(errors::not_found());
+    }
+    let ids: Vec<i64> = ids.into_iter().collect();
+    let known = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM evidence_documents WHERE workspace_id = $1 AND id = ANY($2)",
+    )
+    .bind(&member.workspace_id)
+    .bind(&ids)
+    .fetch_one(connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    if known != ids.len() as i64 {
+        return Err(errors::not_found());
+    }
+    Ok(ids)
+}
+
+/// A short stable name for an item in a notification's dedupe key, whose length is bounded.
+fn item_digest(key: &str) -> String {
+    Sha256::digest(key.as_bytes())
+        .iter()
+        .take(8)
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn overdue_name(item: &OffboardingItem) -> String {
+    let name = match &item.target_name {
+        Some(target) => format!("{} ({target})", item.name),
+        None => item.name.clone(),
+    };
+    name.chars().take(400).collect()
+}
+
+/// Brings the overdue items of these leavers in line with their records, and announces each item
+/// that has just become overdue: a checklist task to its owner while they may still own it, access
+/// removals to program management, one notice per leaver. A notice is sent once: its dedupe key
+/// outlives the row, so an item that is confirmed and withdrawn again is not announced twice.
+async fn sync_overdue(
+    connection: &mut PgConnection,
+    workspace: &str,
+    records: &[OffboardingRecord],
+) -> Result<(), AppError> {
+    let mut departures = Vec::new();
+    let (mut ids, mut keys, mut names, mut owners, mut deadlines) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for record in records {
+        let Ok(departure) = record.id.parse::<i64>() else {
+            continue;
+        };
+        departures.push(departure);
+        for item in &record.items {
+            if item.state != OffboardingState::Overdue {
+                continue;
+            }
+            ids.push(departure);
+            keys.push(item.key.clone());
+            names.push(overdue_name(item));
+            owners.push(
+                item.owner
+                    .as_ref()
+                    .filter(|_| item.owner_eligible == Some(true))
+                    .map(|owner| owner.id.clone()),
+            );
+            deadlines.push(item.deadline_on);
+        }
+    }
+    if departures.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "DELETE FROM offboarding_overdue_items item
+         WHERE item.workspace_id = $1 AND item.departure_id = ANY($2)
+           AND NOT EXISTS (
+               SELECT 1 FROM unnest($3::bigint[], $4::text[]) AS kept(departure_id, item_key)
+               WHERE (kept.departure_id, kept.item_key) = (item.departure_id, item.item_key)
+           )",
+    )
+    .bind(workspace)
+    .bind(&departures)
+    .bind(&ids)
+    .bind(&keys)
+    .execute(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let fresh: Vec<(i64, String)> = sqlx::query_as(
+        "INSERT INTO offboarding_overdue_items
+             (workspace_id, departure_id, item_key, item_name, owner_member_id, deadline_on)
+         SELECT $1, row.departure_id, row.item_key, row.item_name, row.owner_member_id, row.deadline_on
+         FROM unnest($2::bigint[], $3::text[], $4::text[], $5::text[], $6::date[])
+              AS row(departure_id, item_key, item_name, owner_member_id, deadline_on)
+         ON CONFLICT (workspace_id, departure_id, item_key) DO UPDATE
+             SET item_name = EXCLUDED.item_name, owner_member_id = EXCLUDED.owner_member_id,
+                 deadline_on = EXCLUDED.deadline_on
+         RETURNING departure_id, CASE WHEN xmax = 0 THEN item_key ELSE '' END",
+    )
+    .bind(workspace)
+    .bind(&ids)
+    .bind(&keys)
+    .bind(&names)
+    .bind(&owners)
+    .bind(&deadlines)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    // The demo workspace sends no notifications.
+    if workspace == "demo" {
+        return Ok(());
+    }
+    let today = today_utc(&mut *connection).await?;
+    let announce_from = today
+        .checked_sub_days(Days::new(ANNOUNCE_WITHIN_DAYS))
+        .unwrap_or(NaiveDate::MIN);
+    for record in records {
+        let Ok(departure) = record.id.parse::<i64>() else {
+            continue;
+        };
+        let link = format!("/people?tab=leavers&peek={departure}");
+        let mut unowned = 0_usize;
+        for item in &record.items {
+            let is_fresh = fresh
+                .iter()
+                .any(|(id, key)| *id == departure && *key == item.key);
+            if !is_fresh || item.deadline_on < announce_from {
+                continue;
+            }
+            let owner = item
+                .owner
+                .as_ref()
+                .filter(|_| item.owner_eligible == Some(true));
+            let Some(owner) = owner else {
+                unowned += 1;
+                continue;
+            };
+            let title: String = format!("{}: {}", record.person.display_name, item.name)
+                .chars()
+                .take(TITLE_MAX)
+                .collect();
+            let event = NewNotificationEvent::new(
+                workspace,
+                NotificationEventKind::OffboardingOverdue,
+                format!("offboarding-overdue:{departure}:{}", item_digest(&item.key)),
+                NotificationTarget::new("offboarding", departure.to_string(), title, link.clone()),
+                RecipientScope::members([owner.id.clone()]),
+            );
+            notification_events::emit_in_connection(&mut *connection, event)
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
+        if unowned > 0 {
+            let event = NewNotificationEvent::new(
+                workspace,
+                NotificationEventKind::OffboardingOverdue,
+                format!("offboarding-overdue:{departure}:access"),
+                NotificationTarget::new(
+                    "offboarding",
+                    departure.to_string(),
+                    record.person.display_name.clone(),
+                    link.clone(),
+                ),
+                RecipientScope::capability(Capability::ProgramManagement),
+            );
+            notification_events::emit_in_connection(&mut *connection, event)
+                .await
+                .map_err(errors::database_unavailable)?;
+        }
+    }
+    Ok(())
+}
+
+/// Keeps the overdue items of every workspace in step with its leavers' records, every ten
+/// minutes: a connector run or the passing of a deadline changes a record without any request.
+pub async fn run_overdue_sweep(pool: PgPool) {
+    let mut tick = tokio::time::interval(SWEEP_INTERVAL);
+    loop {
+        tick.tick().await;
+        if let Err(error) = sweep_overdue(&pool).await {
+            tracing::warn!(code = ?error.code(), "Overdue offboarding items could not be refreshed");
+        }
+    }
+}
+
+/// One pass of [`run_overdue_sweep`]: every workspace with a leaver, each in its own transaction.
+pub async fn sweep_overdue(pool: &PgPool) -> Result<(), AppError> {
+    let workspaces: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT workspace_id FROM policy_directory_person_departures ORDER BY workspace_id",
+    )
+    .fetch_all(pool)
+    .await
+    .map_err(errors::database_unavailable)?;
+    for workspace in workspaces {
+        let mut tx = pool.begin().await.map_err(errors::database_unavailable)?;
+        let rows = departures(&mut tx, &workspace, None, None).await?;
+        let evidence = evidence(&mut tx, &workspace, &rows).await?;
+        let records: Vec<OffboardingRecord> =
+            rows.iter().map(|row| build(&evidence, row)).collect();
+        sync_overdue(&mut tx, &workspace, &records).await?;
+        tx.commit().await.map_err(errors::database_unavailable)?;
+    }
+    Ok(())
+}
+
+/// The record of the leaver a sampled row of an audit population stands for: the person and their
+/// last day. `shared_with` names the engagement when the reader is on its audit team: the record
+/// then keeps only what that engagement shares, the proof documents it selected and its own
+/// sample, and leaves out the leaver's email.
+pub async fn sampled_record(
+    connection: &mut PgConnection,
+    workspace: &str,
+    person_id: i64,
+    left_on: NaiveDate,
+    shared_with: Option<&str>,
+) -> Result<Option<OffboardingRecord>, AppError> {
+    let row = sqlx::query_as::<_, DepartureRow>(sqlx::AssertSqlSafe(format!(
+        "{DEPARTURE_SELECT} AND departure.person_id = $2 AND departure.left_on = $3
+         ORDER BY departure.id DESC LIMIT 1"
+    )))
+    .bind(workspace)
+    .bind(person_id)
+    .bind(left_on)
+    .fetch_optional(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let Some(row) = row else {
+        return Ok(None);
+    };
+    let mut record = record_of(&mut *connection, workspace, row).await?;
+    if let Some(engagement) = shared_with {
+        let selected: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT document_id::text FROM audit_engagement_document_versions
+             WHERE workspace_id = $1 AND engagement_id = $2 AND withdrawn_at IS NULL",
+        )
+        .bind(workspace)
+        .bind(engagement)
+        .fetch_all(&mut *connection)
+        .await
+        .map_err(errors::database_unavailable)?;
+        record.person.email = None;
+        record
+            .samples
+            .retain(|sample| sample.engagement_id == engagement);
+        for item in &mut record.items {
+            if let Some(confirmation) = &mut item.confirmation {
+                confirmation
+                    .documents
+                    .retain(|document| selected.contains(&document.id));
+            }
+        }
+    }
+    Ok(Some(record))
+}
+
 /// Locks a leaver's departure for a change and reads it.
 async fn lock_departure(
     connection: &mut PgConnection,
@@ -1444,12 +1850,14 @@ pub async fn confirm(
             return Err(errors::invalid());
         };
     let reference = completion_reference(&input.reference, evidence_required)?;
-    let inserted = sqlx::query(
+    let documents = proof_documents(&mut tx, &member, &input.document_ids).await?;
+    let inserted = sqlx::query_scalar::<_, i64>(
         "INSERT INTO offboarding_confirmations
              (workspace_id, departure_id, system_id, connector_key, removed_on, reference,
               confirmed_by_member_id, evidence_required)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         ON CONFLICT DO NOTHING",
+         ON CONFLICT DO NOTHING
+         RETURNING id",
     )
     .bind(&member.workspace_id)
     .bind(id)
@@ -1459,13 +1867,26 @@ pub async fn confirm(
     .bind(&reference)
     .bind(&member.member_id)
     .bind(evidence_required)
-    .execute(&mut *tx)
+    .fetch_optional(&mut *tx)
     .await
     .map_err(errors::database_input)?;
-    if inserted.rows_affected() == 0 {
+    let Some(confirmation) = inserted else {
         return Err(errors::conflict(ErrorCode::OffboardingAlreadyConfirmed));
+    };
+    if !documents.is_empty() {
+        sqlx::query(
+            "INSERT INTO offboarding_confirmation_documents (workspace_id, confirmation_id, document_id)
+             SELECT $1, $2, unnest($3::bigint[])",
+        )
+        .bind(&member.workspace_id)
+        .bind(confirmation)
+        .bind(&documents)
+        .execute(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
     }
     let record = record_of(&mut tx, &member.workspace_id, row).await?;
+    sync_overdue(&mut tx, &member.workspace_id, std::slice::from_ref(&record)).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok((
         StatusCode::CREATED,
@@ -1522,6 +1943,7 @@ pub async fn withdraw(
         return Err(errors::not_found());
     }
     let record = record_of(&mut tx, &member.workspace_id, row).await?;
+    sync_overdue(&mut tx, &member.workspace_id, std::slice::from_ref(&record)).await?;
     tx.commit().await.map_err(errors::database_unavailable)?;
     Ok(Json(OffboardingRecordResponse {
         access: member,
@@ -1772,6 +2194,7 @@ mod tests {
             connectors: vec![],
             found: BTreeMap::new(),
             confirmations: vec![],
+            samples: vec![],
         };
         let record = build(&evidence, &departure);
         assert_eq!(record.deadline_on, day("2027-01-09"));
@@ -1788,6 +2211,7 @@ mod tests {
             reference: "Receipt 42".into(),
             confirmed_by: owner,
             confirmed_at: day_start(evidence.today),
+            documents: vec![],
         });
         let record = build(&evidence, &departure);
         assert_eq!(record.state, OffboardingState::Late);

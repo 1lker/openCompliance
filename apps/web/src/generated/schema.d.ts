@@ -980,6 +980,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit-engagements/{id}/populations/{population_id}/samples/{ordinal}/offboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAuditEngagementSampledOffboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/audit-engagements/{id}/processing-activity-exports": {
         parameters: {
             query?: never;
@@ -17150,6 +17166,11 @@ export interface components {
             workspaceId: string;
         };
         ConfirmOffboardingRemoval: {
+            /**
+             * @description Up to 5 evidence documents of the workspace that prove it, for example a screenshot or an
+             *     export from the system's admin console.
+             */
+            documentIds?: string[];
             /** @description The item's key: `system:<id>` or `connector:<provider/rule/target>`. */
             itemKey: string;
             memberId: string;
@@ -29851,6 +29872,11 @@ export interface components {
             /** Format: date-time */
             confirmedAt: string;
             confirmedBy: components["schemas"]["PersonRef"];
+            /**
+             * @description The proof attached when it was confirmed. The audit team sees the documents the
+             *     engagement shares with it.
+             */
+            documents: components["schemas"]["OffboardingDocument"][];
             id: string;
             reference: string;
             /** Format: date */
@@ -29882,6 +29908,12 @@ export interface components {
             overdue: number;
             /** Format: int64 */
             systems: number;
+        };
+        /** @description An evidence document a confirmation names as its proof. */
+        OffboardingDocument: {
+            /** @description The evidence document's ID. */
+            id: string;
+            title: string;
         };
         /**
          * @description What proves, or fails to prove, one item.
@@ -29978,6 +30010,8 @@ export interface components {
              * @description When the departure was recorded.
              */
             recordedAt: string;
+            /** @description The audit engagements that sampled this leaver, oldest sample first. */
+            samples: components["schemas"]["OffboardingSample"][];
             /** @description The worst state of its systems; on time when no system applies. */
             state: components["schemas"]["OffboardingState"];
         };
@@ -29985,6 +30019,16 @@ export interface components {
         OffboardingRecordResponse: {
             access: components["schemas"]["Member"];
             record: components["schemas"]["OffboardingRecord"];
+        };
+        /** @description An audit engagement that sampled the leaver. */
+        OffboardingSample: {
+            engagementId: string;
+            engagementTitle: string;
+            /**
+             * Format: date-time
+             * @description When the leaver was first drawn into a sample of the engagement.
+             */
+            sampledAt: string;
         };
         /** @description The workspace's offboarding setting. */
         OffboardingSettings: {
@@ -36905,6 +36949,11 @@ export interface components {
          * @enum {string}
          */
         SampleEvidence: "held" | "outstanding";
+        /** @description The offboarding record that answers a sampled leaver. */
+        SampledOffboarding: {
+            access: components["schemas"]["Member"];
+            record: components["schemas"]["OffboardingRecord"];
+        };
         SaveDraftingSettings: {
             /** @description Omit to retain the current key on the same endpoint. Empty removes it. */
             apiKey?: string | null;
@@ -41892,7 +41941,7 @@ export interface components {
          * @description What the member does to complete one kind of work. The web renders it as the row's button.
          * @enum {string}
          */
-        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task";
+        WorkAction: "review_control" | "upload_evidence" | "open_check" | "decide_exception" | "acknowledge_policy" | "record_report" | "record_retest" | "assign_remediation" | "review_audit" | "record_vendor_review" | "renew_vendor_agreement" | "review_policy" | "assign_owner" | "open_connection" | "verify_fix" | "decide_risk_acceptance" | "review_risk_acceptance" | "accept_residual_risk" | "open_management_review" | "open_internal_audit" | "open_corrective_action" | "respond" | "collect_evidence" | "publish_policy" | "complete_setup" | "open_processing_activity" | "open_data_subject_request" | "open_vulnerability" | "open_change_record" | "open_incident" | "open_incident_follow_up" | "send_reminders" | "start_renewal" | "complete_training" | "complete_task" | "open_offboarding";
         WorkCheckAccount: {
             provider: components["schemas"]["ConnectorProvider"];
             targetId: string;
@@ -41998,7 +42047,7 @@ export interface components {
          * @description The kinds of work a member can be asked to do. Each kind has one module under `sources`.
          * @enum {string}
          */
-        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task";
+        WorkKind: "control_review" | "evidence_request" | "remediation_task" | "exception_decision" | "expired_exception" | "policy_acknowledgement" | "finding" | "engagement" | "vendor_review" | "vendor_certificate" | "vendor_agreement_renewal" | "failed_check" | "insufficient_evidence" | "policy_approval" | "control_owner" | "risk_owner" | "connector_attention" | "risk_acceptance_decision" | "risk_acceptance_review" | "risk_owner_acceptance" | "management_review" | "internal_audit" | "corrective_action" | "review_follow_up" | "setup_evidence" | "setup_policy" | "setup_step" | "processing_activity" | "data_subject_request" | "vulnerability" | "change_record" | "security_incident" | "incident_follow_up" | "policy_acknowledgements_overdue" | "policy_acknowledgement_renewal" | "training" | "mention" | "ad_hoc_task" | "offboarding_overdue";
         /**
          * @description Where the team works.
          * @enum {string}
@@ -47299,6 +47348,69 @@ export interface operations {
             };
             /** @description The engagement is completed or revoked */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getAuditEngagementSampledOffboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Audit engagement ID */
+                id: string;
+                /** @description Population ID */
+                population_id: string;
+                /** @description The sampled row's position in the population */
+                ordinal: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The offboarding record of a sampled leaver: every system their access was removed from and what proves it. The audit team sees the proof documents the engagement shares with it */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SampledOffboarding"];
+                };
+            };
+            /** @description Invalid position */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Sign-in required; or a current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Population unavailable in this scope, the row was not sampled, or the leaver has no offboarding record */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

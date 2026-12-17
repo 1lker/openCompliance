@@ -11,6 +11,9 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
   suggest the frameworks to activate and the connectors to turn on. Home's setup checklist links to it until
   it is done.
 - Audits: frozen populations that the audit team samples from.
+- Offboarding: a leaver's overdue access removals and tasks are on Home and My work and are announced
+  once; a removal confirmation can carry a proof document; the audit team opens the offboarding record of a
+  leaver it sampled in an engagement (migration `0450_offboarding_follow_ups`).
 - Google Cloud checks security contacts and threat detection, is a row on Connectors, and stops
   collecting when disconnected.
 - The public demo serves the full example app, read-only.
