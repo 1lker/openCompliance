@@ -7,5 +7,6 @@
     "releasePermissions": "maintainers",
     "accessReview": "quarterly"
   },
-  "note": "Example export; registry membership is tracked in SEC-26-014."
+  "note": "Example export; registry membership is tracked in SEC-26-014.",
+  "footer": "Synthetic example"
 }

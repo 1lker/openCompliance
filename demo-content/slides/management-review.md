@@ -17,3 +17,5 @@ Q4 2026 · Owner: ilker
 
 - SEC-26-014: obtain the registry access export.
 - OPS-26-008: clarify the evidence-volume restore step.
+
+*Synthetic example*

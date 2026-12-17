@@ -11,8 +11,33 @@ permissions:
   contents: read
 
 jobs:
+  demo_pack:
+    name: Build example document pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the example document pack
+        env:
+          TAG: ${{ github.ref_name }}
+        run: scripts/build-demo-pack.sh "${TAG#v}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-demo-pack
+          path: |
+            dist/*.tar.zst
+            dist/*.tar.zst.sha256
+          if-no-files-found: error
+          retention-days: 1
+
   release:
     name: Publish GitHub release
+    needs: demo_pack
+    if: ${{ always() && !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -61,10 +86,32 @@ jobs:
           version="${TAG#v}"
           helm package deploy/helm/open-compliance --destination dist \
             --version "$version" --app-version "$version"
-      - name: Build the example document pack
+      - name: Retrieve the example document pack
+        id: demo_pack_download
+        if: ${{ needs.demo_pack.result == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-demo-pack
+          path: ${{ runner.temp }}/release-demo-pack
+      - name: Include the example document pack when available
         env:
           TAG: ${{ github.ref_name }}
-        run: scripts/build-demo-pack.sh "${TAG#v}"
+          PACK_DIR: ${{ runner.temp }}/release-demo-pack
+          PACK_BUILD: ${{ needs.demo_pack.result }}
+          PACK_DOWNLOAD: ${{ steps.demo_pack_download.outcome }}
+        run: |
+          set -euo pipefail
+          name="open-compliance-demo-pack-${TAG#v}.tar.zst"
+          if [[ "$PACK_BUILD" == success && "$PACK_DOWNLOAD" == success && -f "$PACK_DIR/$name" && -f "$PACK_DIR/$name.sha256" ]] \
+              && (cd "$PACK_DIR" && sha256sum --check --status "$name.sha256"); then
+            if ! cp "$PACK_DIR/$name" "$PACK_DIR/$name.sha256" dist/; then
+              rm -f "dist/$name" "dist/$name.sha256" || true
+              echo '::warning::The example pack could not be staged; publishing the existing release assets without it.'
+            fi
+          else
+            echo '::warning::The example pack is unavailable; publishing the existing release assets without it.'
+          fi
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
