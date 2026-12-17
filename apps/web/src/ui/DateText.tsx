@@ -7,15 +7,14 @@ import "./ui.css";
 
 /**
  * Where a time is not a target of its own: inside a link, a button or another control (the time may be its whole
- * label), and inside a row that opens something (a register row with a link, trigger or button; a list row that is
- * clickable), which would gain a tab stop per row and take the row's tap. There the UTC form stays the hover `title`.
- * A row that opens nothing (Home's recent activity, a record's history, Inbox) has no such conflict: its time takes
- * focus like any other.
+ * label), inside a table row (a register can hold hundreds of rows, each would gain a tab stop), and inside a list
+ * row that opens something. There the UTC form stays the hover `title`. A list row that opens nothing (Home's recent
+ * activity, a record's history) has no such conflict: its time takes focus like any other.
  */
 const INSIDE_A_TARGET = [
   "a[href]", "button", "summary", "label",
   "[role='button']", "[role='link']", "[role='option']", "[role='menuitem']", "[role='tab']",
-  ":is(tr, [role='row']):has(a[href], .oc-row-trigger, button)", ".oc-list-row-item[data-interactive]",
+  "tr", "[role='row']", ".oc-list-row-item[data-interactive]",
 ].join(", ");
 
 /**
