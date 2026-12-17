@@ -734,8 +734,8 @@ pub struct AccessReviewSystems {
         (status = 500, description = "Sources could not be read", body = ApiError)
     )
 )]
-pub async fn sources<I: accounts::Inventory>(
-    connections: live::Connections<I>,
+pub async fn sources(
+    connections: live::Connections,
     State(state): State<AppState>,
     headers: HeaderMap,
 ) -> Result<Json<AccessReviewSystems>, AppError> {
@@ -871,8 +871,8 @@ async fn replay_start(
         (status = 500, description = "Access review could not be stored", body = ApiError)
     )
 )]
-pub async fn start<I: accounts::Inventory>(
-    connections: live::Connections<I>,
+pub async fn start(
+    connections: live::Connections,
     State(state): State<AppState>,
     headers: HeaderMap,
     payload: Result<Json<StartAccessReview>, JsonRejection>,

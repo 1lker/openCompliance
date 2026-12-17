@@ -14,23 +14,25 @@ use open_compliance_google::google_routes;
 use open_compliance_okta::okta_connector;
 use std::{sync::Arc, time::Duration};
 
-pub struct Connections<I> {
-    inventory: I,
+pub struct Connections {
+    inventory: Box<dyn accounts::Inventory>,
     google: Option<Arc<google_routes::Config>>,
     aws: Option<Arc<aws_connector::Config>>,
     okta: Option<Arc<okta_connector::Config>>,
     entra: Option<Arc<entra::Config>>,
 }
 
-impl<I: accounts::Inventory> FromRequestParts<AppState> for Connections<I> {
-    type Rejection = I::Rejection;
+impl FromRequestParts<AppState> for Connections {
+    type Rejection = <axum::Extension<accounts::Registry> as FromRequestParts<AppState>>::Rejection;
 
     async fn from_request_parts(
         parts: &mut Parts,
         state: &AppState,
     ) -> Result<Self, Self::Rejection> {
+        let axum::Extension(registry) =
+            axum::Extension::<accounts::Registry>::from_request_parts(parts, state).await?;
         Ok(Self {
-            inventory: I::from_request_parts(parts, state).await?,
+            inventory: registry(&parts.extensions),
             google: parts.extensions.get().cloned(),
             aws: parts.extensions.get().cloned(),
             okta: parts.extensions.get().cloned(),
@@ -81,7 +83,7 @@ pub(super) struct Snapshot {
     rows: Vec<ReviewIdentity>,
 }
 
-impl<I: accounts::Inventory> Connections<I> {
+impl Connections {
     pub(super) async fn open(
         &self,
         db: &mut PgConnection,

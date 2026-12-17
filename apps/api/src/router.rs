@@ -14,7 +14,7 @@ pub(crate) fn api_routes(access: &AccessPolicy) -> ApiRoutes {
         .merge(open_compliance_identity::routes())
         .merge(open_compliance_controls::routes())
         .merge(open_compliance_remediation::routes())
-        .merge(open_compliance_audit::routes::<account_readers::Configs>())
+        .merge(open_compliance_audit::routes(account_readers::registry))
         .merge(open_compliance_views::routes())
         .merge(connectors::routes())
 }

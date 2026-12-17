@@ -1,20 +1,18 @@
 //! Bind the platform's review contract to the same typed configurations installed
 //! for the connector routes. No credential, resource or raw receipt reaches the browser.
-use axum::{extract::FromRequestParts, http::request::Parts};
+use axum::http::Extensions;
 use open_compliance_connectors::{
-    ReviewIdentity, connector_contract::Provider, connector_inventory::accounts::Inventory,
+    ReviewIdentity,
+    connector_contract::Provider,
+    connector_inventory::accounts::{Inventory, Read},
 };
 use sqlx::PgPool;
 use std::sync::Arc;
 
-pub(super) struct Configs(axum::http::Extensions);
+struct Configs(Extensions);
 
-impl<S: Send + Sync> FromRequestParts<S> for Configs {
-    type Rejection = std::convert::Infallible;
-
-    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, Self::Rejection> {
-        Ok(Self(parts.extensions.clone()))
-    }
+pub(super) fn registry(extensions: &Extensions) -> Box<dyn Inventory> {
+    Box::new(Configs(extensions.clone()))
 }
 
 impl Inventory for Configs {
@@ -60,7 +58,13 @@ impl Inventory for Configs {
         })
     }
 
-    async fn read(
+    fn read<'a>(&'a self, pool: &'a PgPool, workspace: &'a str, provider: Provider) -> Read<'a> {
+        Box::pin(self.live(pool, workspace, provider))
+    }
+}
+
+impl Configs {
+    async fn live(
         &self,
         pool: &PgPool,
         workspace: &str,

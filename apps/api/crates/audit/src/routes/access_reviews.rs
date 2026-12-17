@@ -1,24 +1,26 @@
 //! Route registrations for dated user access reviews.
 
 use axum::extract::DefaultBodyLimit;
-use open_compliance_connectors::connector_inventory::accounts::Inventory;
+use open_compliance_connectors::connector_inventory::accounts::Registry;
 use open_compliance_core::limits;
 use open_compliance_core::route_guard::Requirement::Members;
 use open_compliance_core::route_guard::{self, ANY_INTERNAL_MEMBER, ApiRoutes, MANAGE_PROGRAM};
 
 use crate::access_reviews;
 
-pub(super) fn routes<I: Inventory>() -> ApiRoutes {
+pub(super) fn routes(registry: Registry) -> ApiRoutes {
     ApiRoutes::new()
         .route(
             "/access-reviews",
             route_guard::get(Members(ANY_INTERNAL_MEMBER), access_reviews::list)
-                .post(Members(MANAGE_PROGRAM), access_reviews::start::<I>)
+                .post(Members(MANAGE_PROGRAM), access_reviews::start)
+                .layer(axum::Extension(registry))
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_256K)),
         )
         .route(
             "/access-reviews/sources",
-            route_guard::get(Members(MANAGE_PROGRAM), access_reviews::sources::<I>),
+            route_guard::get(Members(MANAGE_PROGRAM), access_reviews::sources)
+                .layer(axum::Extension(registry)),
         )
         .route(
             "/access-reviews/{id}",

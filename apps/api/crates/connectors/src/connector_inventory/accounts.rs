@@ -11,17 +11,19 @@ mod receipt;
 
 /// The API assembles the enabled provider clients. A target is only returned
 /// for a configuration belonging to this workspace.
-pub trait Inventory:
-    axum::extract::FromRequestParts<crate::AppState> + Send + Sync + 'static
-{
+pub trait Inventory: Send + Sync {
     fn target(&self, workspace: &str, provider: Provider) -> Option<String>;
-    fn read(
-        &self,
-        pool: &sqlx::PgPool,
-        workspace: &str,
+    fn read<'a>(
+        &'a self,
+        pool: &'a sqlx::PgPool,
+        workspace: &'a str,
         provider: Provider,
-    ) -> impl Future<Output = Option<Vec<ReviewIdentity>>> + Send;
+    ) -> Read<'a>;
 }
+
+pub type Read<'a> =
+    std::pin::Pin<Box<dyn Future<Output = Option<Vec<ReviewIdentity>>> + Send + 'a>>;
+pub type Registry = fn(&axum::http::Extensions) -> Box<dyn Inventory>;
 
 pub const READERS: &[Provider] = &[
     Provider::GoogleWorkspace,
