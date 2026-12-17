@@ -409,7 +409,13 @@
     "inProgress": "Bezig",
     "ready": "{{percent}}% gereed · aan {{met}} van {{total}} eisen voldaan",
     "readyDue": "{{percent}}% gereed · aan {{met}} van {{total}} eisen voldaan · {{due}} binnenkort aan de beurt",
-    "logoHelp": "Het optionele logo verschijnt in de zijbalk en in het openbare Trust Center."
+    "logoHelp": "Het optionele logo verschijnt in de zijbalk en in het openbare Trust Center.",
+    "daysLate_one": "dag te laat",
+    "daysLate_other": "dagen te laat",
+    "phaseEnds": "{{phase}} eindigt op {{date}}",
+    "phaseStarts": "{{phase}} begint op {{date}}",
+    "phaseWasDue": "{{phase}} liep af op {{date}}",
+    "nextPhase": "Daarna: {{phase}} vanaf {{date}}"
   },
   "notifications": {
     "digest": "Overzicht",
@@ -1606,7 +1612,10 @@
     "accessEndsTitle": "Audittoegang voor {{title}} eindigt op {{date}}",
     "accessEnds": "Audittoegang eindigt op {{date}}",
     "next": "Volgende auditmijlpaal: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}"
+    "workspace": "{{workspace}} · {{description}}",
+    "phase": "Fase",
+    "phaseEnds": "{{phase}} eindigt op {{date}}",
+    "phaseEndsTitle": "{{title}} · {{phase}} eindigt op {{date}}"
   },
   "roles": {
     "administrator": "Beheerder",

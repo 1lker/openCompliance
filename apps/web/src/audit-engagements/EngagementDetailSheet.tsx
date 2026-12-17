@@ -74,6 +74,7 @@ import { assuranceLabel, isAuditTypeStated, isPointInTime, type EngagementScopeE
 import ControlInspectDrawer from "./ControlInspectDrawer";
 import { EngagementCommandDialogs, reasonDescription, type EngagementDialog } from "./EngagementCommandDialogs";
 import EngagementContinuity from "./EngagementContinuity";
+import EngagementPlan from "./EngagementPlan";
 import EngagementPopulations from "./EngagementPopulations";
 import EngagementRequests from "./EngagementRequests";
 import { EngagementFeedbackSection } from "./EngagementFeedbackSection";
@@ -1996,6 +1997,16 @@ export function EngagementDetailSheet({
       >
         {hasReviewSummary && detail.reviewSummary && (
           <EngagementReviewSummary summary={detail.reviewSummary} />
+        )}
+
+        {isOverview && (
+          <EngagementPlan
+            key={`plan:${engagement.id}`}
+            access={access}
+            engagement={engagement}
+            canEdit={operator && !locked}
+            onAuthFailure={onAuthFailure}
+          />
         )}
 
         {isOverview && (

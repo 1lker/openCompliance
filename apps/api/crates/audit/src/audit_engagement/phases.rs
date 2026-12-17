@@ -1,0 +1,505 @@
+//! The dated plan of an engagement: its phases in order, laid from the template of its assurance
+//! type when the engagement is created, and moved by an operator while it is open.
+//!
+//! Whether a phase is done is read from the engagement's own work and never stored: planning ends
+//! when the engagement is released to the audit team, the observation period when its last day has
+//! passed, evidence collection when no request waits on the organization (with no request made,
+//! when its last day has passed), fieldwork when every
+//! selected item has a disposition, follow-ups when none is open, and the report when the
+//! engagement is closed. An engagement recorded before phases existed reads the same template
+//! until its dates are first saved.
+
+use axum::{
+    Json,
+    extract::{Path, State, rejection::JsonRejection},
+    http::HeaderMap,
+};
+use chrono::{Days, NaiveDate};
+use serde::{Deserialize, Serialize};
+use sqlx::PgConnection;
+use utoipa::ToSchema;
+
+use super::{
+    AuditEngagement, EngagementActor, assurance::AssuranceType, engagement_in_scope,
+    period::PeriodState,
+};
+use crate::{
+    ApiError, AppError, AppState, ErrorCode,
+    access::{self, Member},
+    errors::{self, conflict, invalid},
+};
+
+/// `access_ends_on` of an engagement whose access has no planned end.
+const OPEN_ENDED: NaiveDate = NaiveDate::from_ymd_opt(9999, 12, 31).unwrap();
+const EARLIEST: NaiveDate = NaiveDate::from_ymd_opt(2000, 1, 1).unwrap();
+const LATEST: NaiveDate = NaiveDate::from_ymd_opt(2200, 1, 1).unwrap();
+
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PhaseKind {
+    /// Scope, evidence selection and the audit team, until the engagement is released.
+    Planning,
+    /// The operating period of a period type.
+    Observation,
+    /// Answering the audit team's requests.
+    Evidence,
+    /// The audit team reviews the selected items.
+    Fieldwork,
+    /// Follow-ups the audit team raised are resolved.
+    FollowUps,
+    /// The auditor reports and the engagement is closed.
+    Report,
+}
+
+impl PhaseKind {
+    const fn stored(self) -> &'static str {
+        match self {
+            Self::Planning => "planning",
+            Self::Observation => "observation",
+            Self::Evidence => "evidence",
+            Self::Fieldwork => "fieldwork",
+            Self::FollowUps => "follow_ups",
+            Self::Report => "report",
+        }
+    }
+}
+
+impl TryFrom<String> for PhaseKind {
+    type Error = serde_json::Error;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        serde_json::from_value(serde_json::Value::String(value))
+    }
+}
+
+/// Where a phase stands on the server's UTC date.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum PhaseStatus {
+    /// Its work is done.
+    Done,
+    /// Its first day has come and its work is not done.
+    InProgress,
+    /// Its last day has passed and its work is not done.
+    Late,
+    /// Its first day is still ahead or, once the engagement is closed, its work was never done.
+    Upcoming,
+    /// Evidence collection is over and the audit team made no request: neither work done nor late.
+    NoRequests,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EngagementPhase {
+    kind: PhaseKind,
+    starts_on: NaiveDate,
+    /// The last day of the phase, included.
+    ends_on: NaiveDate,
+    status: PhaseStatus,
+    /// What the phase still waits for, where its work is counted: requests waiting on the
+    /// organization, selected items without a disposition, open follow-ups.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remaining: Option<i64>,
+    /// Everything the phase counts, the remaining included.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total: Option<i64>,
+}
+
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EngagementPhases {
+    access: Member,
+    engagement_id: String,
+    /// The server's UTC date the statuses were judged on.
+    today: NaiveDate,
+    /// False once the engagement is completed or revoked: its plan is then a record, and no
+    /// phase is in progress or late.
+    open: bool,
+    /// In plan order.
+    phases: Vec<EngagementPhase>,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PhaseDates {
+    kind: PhaseKind,
+    starts_on: NaiveDate,
+    ends_on: NaiveDate,
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SaveEngagementPhases {
+    workspace_id: String,
+    member_id: String,
+    /// Every phase of the engagement, in plan order.
+    phases: Vec<PhaseDates>,
+}
+
+/// How many days each phase of an assurance type takes; the observation period is the
+/// engagement's own period and takes no length here.
+struct Template {
+    planning: u64,
+    evidence: u64,
+    fieldwork: u64,
+    follow_ups: u64,
+    report: u64,
+}
+
+const fn template(assurance: AssuranceType) -> Template {
+    let (planning, evidence, fieldwork, follow_ups, report) = match assurance {
+        AssuranceType::Soc2Type1 => (28, 14, 21, 14, 28),
+        AssuranceType::Soc2Type2 | AssuranceType::Unspecified => (28, 21, 28, 14, 28),
+        AssuranceType::Iso27001Stage1 => (28, 14, 7, 14, 14),
+        AssuranceType::Iso27001Stage2 => (28, 14, 14, 30, 21),
+        AssuranceType::Iso27001Surveillance => (21, 14, 7, 30, 14),
+        AssuranceType::GdprReview => (14, 21, 14, 14, 14),
+    };
+    Template {
+        planning,
+        evidence,
+        fieldwork,
+        follow_ups,
+        report,
+    }
+}
+
+fn plus(day: NaiveDate, days: u64) -> NaiveDate {
+    day.checked_add_days(Days::new(days)).unwrap_or(LATEST)
+}
+
+fn minus(day: NaiveDate, days: u64) -> NaiveDate {
+    day.checked_sub_days(Days::new(days)).unwrap_or(EARLIEST)
+}
+
+/// The phases of the template, with their dates, for an engagement with these dates.
+/// `period_until` is the first excluded day, as stored. Fieldwork takes the access window where
+/// that lies after the as-of date or the period; the phases after it follow it.
+fn planned(
+    assurance: AssuranceType,
+    as_of_on: Option<NaiveDate>,
+    period_from: NaiveDate,
+    period_until: NaiveDate,
+    access_starts_on: Option<NaiveDate>,
+    access_ends_on: Option<NaiveDate>,
+) -> Vec<(PhaseKind, NaiveDate, NaiveDate)> {
+    let days = template(assurance);
+    let mut phases = Vec::with_capacity(6);
+    // The last day the evidence is judged on, and the day evidence collection starts by default.
+    let (anchor, mut evidence_from) = match as_of_on {
+        Some(as_of) => {
+            let evidence_from = minus(as_of, days.evidence - 1);
+            phases.push((
+                PhaseKind::Planning,
+                minus(evidence_from, days.planning),
+                minus(evidence_from, 1),
+            ));
+            (as_of, evidence_from)
+        }
+        None => {
+            let last = minus(period_until, 1).max(period_from);
+            phases.push((
+                PhaseKind::Planning,
+                minus(period_from, days.planning),
+                minus(period_from, 1),
+            ));
+            phases.push((PhaseKind::Observation, period_from, last));
+            (last, plus(last, 1))
+        }
+    };
+    let mut evidence_until = match as_of_on {
+        Some(as_of) => as_of,
+        None => plus(evidence_from, days.evidence - 1),
+    };
+    let mut fieldwork_from = plus(evidence_until, 1);
+    if let Some(starts) = access_starts_on.filter(|starts| *starts > plus(anchor, 1)) {
+        fieldwork_from = starts;
+        if as_of_on.is_none() {
+            evidence_until = minus(starts, 1);
+            evidence_from = evidence_from
+                .max(minus(starts, days.evidence))
+                .min(evidence_until);
+        }
+    }
+    let fieldwork_until = access_ends_on
+        .filter(|ends| *ends < OPEN_ENDED && *ends >= fieldwork_from)
+        .unwrap_or_else(|| plus(fieldwork_from, days.fieldwork - 1));
+    let follow_ups_until = plus(fieldwork_until, days.follow_ups);
+    phases.push((PhaseKind::Evidence, evidence_from, evidence_until));
+    phases.push((PhaseKind::Fieldwork, fieldwork_from, fieldwork_until));
+    phases.push((
+        PhaseKind::FollowUps,
+        plus(fieldwork_until, 1),
+        follow_ups_until,
+    ));
+    phases.push((
+        PhaseKind::Report,
+        plus(follow_ups_until, 1),
+        plus(follow_ups_until, days.report),
+    ));
+    for phase in &mut phases {
+        phase.1 = phase.1.clamp(EARLIEST, LATEST);
+        phase.2 = phase.2.clamp(phase.1, LATEST);
+    }
+    phases
+}
+
+fn planned_for(engagement: &AuditEngagement) -> Vec<(PhaseKind, NaiveDate, NaiveDate)> {
+    planned(
+        engagement.assurance_type,
+        engagement.as_of_on,
+        engagement.period_from,
+        engagement.period_until,
+        engagement.access_starts_on,
+        engagement.access_ends_on,
+    )
+}
+
+async fn insert(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+    phases: &[(PhaseKind, NaiveDate, NaiveDate)],
+    updated_by: Option<&Member>,
+) -> Result<(), AppError> {
+    for (position, (kind, starts_on, ends_on)) in (1_i16..).zip(phases) {
+        sqlx::query(
+            "INSERT INTO audit_engagement_phases
+                 (workspace_id, engagement_id, kind, position, starts_on, ends_on,
+                  updated_by_member_id, updated_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7::text, CASE WHEN $7::text IS NOT NULL THEN statement_timestamp() END)
+             ON CONFLICT (workspace_id, engagement_id, kind) DO UPDATE
+             SET starts_on = EXCLUDED.starts_on, ends_on = EXCLUDED.ends_on,
+                 updated_by_member_id = EXCLUDED.updated_by_member_id,
+                 updated_at = EXCLUDED.updated_at
+             WHERE (audit_engagement_phases.starts_on, audit_engagement_phases.ends_on)
+                 IS DISTINCT FROM (EXCLUDED.starts_on, EXCLUDED.ends_on)",
+        )
+        .bind(&engagement.workspace_id)
+        .bind(&engagement.id)
+        .bind(kind.stored())
+        .bind(position)
+        .bind(starts_on)
+        .bind(ends_on)
+        .bind(updated_by.map(|member| member.member_id.as_str()))
+        .execute(&mut *connection)
+        .await
+        .map_err(errors::database_input)?;
+    }
+    Ok(())
+}
+
+/// Lays the template over a new engagement.
+pub(super) async fn plan_new(
+    connection: &mut PgConnection,
+    engagement: &AuditEngagement,
+) -> Result<(), AppError> {
+    insert(connection, engagement, &planned_for(engagement), None).await
+}
+
+#[derive(sqlx::FromRow)]
+struct Counts {
+    today: NaiveDate,
+    waiting_requests: i64,
+    requests: i64,
+}
+
+#[derive(sqlx::FromRow)]
+struct StoredPhase {
+    #[sqlx(try_from = "String")]
+    kind: PhaseKind,
+    starts_on: NaiveDate,
+    ends_on: NaiveDate,
+}
+
+async fn plan(
+    connection: &mut PgConnection,
+    member: Member,
+    engagement: &AuditEngagement,
+) -> Result<EngagementPhases, AppError> {
+    let stored = sqlx::query_as::<_, StoredPhase>(
+        "SELECT kind, starts_on, ends_on FROM audit_engagement_phases
+         WHERE workspace_id = $1 AND engagement_id = $2 ORDER BY position",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+    let dates = if stored.is_empty() {
+        planned_for(engagement)
+    } else {
+        stored
+            .into_iter()
+            .map(|phase| (phase.kind, phase.starts_on, phase.ends_on))
+            .collect()
+    };
+    // A request counts as waiting until its answer is with the audit team; a withdrawn one is
+    // not counted at all. `in_review` reads as waiting for both sides, so nothing here tells the
+    // audit team that an answer is being prepared.
+    let counts = sqlx::query_as::<_, Counts>(
+        "SELECT (now() AT TIME ZONE 'UTC')::date AS today,
+                count(*) FILTER (WHERE state IN ('open', 'in_review', 'returned')) AS waiting_requests,
+                count(*) FILTER (WHERE state <> 'withdrawn') AS requests
+         FROM audit_engagement_requests
+         WHERE workspace_id = $1 AND engagement_id = $2",
+    )
+    .bind(&engagement.workspace_id)
+    .bind(&engagement.id)
+    .fetch_one(&mut *connection)
+    .await
+    .map_err(errors::database_unavailable)?;
+
+    let closed = engagement.completed_at.is_some();
+    let open = !closed && engagement.revoked_at.is_none();
+    let released = engagement.released_at.is_some();
+    let reviewed = engagement
+        .reviewed_items
+        .unwrap_or_else(|| (engagement.review_items - engagement.items_to_review).max(0));
+    let reviewable = reviewed + engagement.items_to_review;
+    let open_follow_ups = engagement.open_follow_ups.unwrap_or(0);
+    let fieldwork_done = released && reviewable > 0 && engagement.items_to_review == 0;
+    let phases = dates
+        .into_iter()
+        .map(|(kind, starts_on, ends_on)| {
+            let (done, remaining, total) = match kind {
+                PhaseKind::Planning => (released, None, None),
+                PhaseKind::Observation => {
+                    (engagement.period_state == PeriodState::Ended, None, None)
+                }
+                // With no request made, only the finished review says the collection is over: a
+                // last day that passed is not work done.
+                PhaseKind::Evidence => (
+                    released
+                        && counts.waiting_requests == 0
+                        && (counts.requests > 0 || fieldwork_done),
+                    Some(counts.waiting_requests),
+                    Some(counts.requests),
+                ),
+                PhaseKind::Fieldwork => (
+                    fieldwork_done,
+                    Some(engagement.items_to_review),
+                    Some(reviewable),
+                ),
+                PhaseKind::FollowUps => (
+                    (fieldwork_done || closed) && open_follow_ups == 0,
+                    Some(open_follow_ups),
+                    None,
+                ),
+                PhaseKind::Report => (closed, None, None),
+            };
+            // Closing the engagement finishes its report, not work that was left open.
+            let status = if done {
+                PhaseStatus::Done
+            } else if kind == PhaseKind::Evidence
+                && released
+                && counts.requests == 0
+                && (!open || counts.today > ends_on)
+            {
+                PhaseStatus::NoRequests
+            } else if !open || counts.today < starts_on {
+                PhaseStatus::Upcoming
+            } else if counts.today > ends_on {
+                PhaseStatus::Late
+            } else {
+                PhaseStatus::InProgress
+            };
+            let counted = open && !matches!(status, PhaseStatus::Done | PhaseStatus::NoRequests);
+            EngagementPhase {
+                kind,
+                starts_on,
+                ends_on,
+                status,
+                remaining: remaining.filter(|_| counted),
+                total: total.filter(|total| counted && *total > 0),
+            }
+        })
+        .collect();
+    Ok(EngagementPhases {
+        access: member,
+        engagement_id: engagement.id.clone(),
+        today: counts.today,
+        open,
+        phases,
+    })
+}
+
+#[utoipa::path(
+    get, path = "/api/audit-engagements/{id}/phases", operation_id = "listAuditEngagementPhases",
+    params(("id" = String, Path, description = "Audit engagement ID")),
+    responses(
+        (status = 200, description = "The engagement's phases in plan order, each with its dates and where it stands today", body = EngagementPhases),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 404, description = "Engagement unavailable in this scope", body = ApiError)
+    )
+)]
+pub async fn list(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> Result<Json<EngagementPhases>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, false).await?;
+    let phases = plan(&mut tx, member, &engagement).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(phases))
+}
+
+#[utoipa::path(
+    put, path = "/api/audit-engagements/{id}/phases", operation_id = "saveAuditEngagementPhases",
+    params(("id" = String, Path, description = "Audit engagement ID")),
+    request_body = SaveEngagementPhases,
+    responses(
+        (status = 200, description = "Dates saved; the phases as they now stand", body = EngagementPhases),
+        (status = 400, description = "A phase is missing, repeated or out of order, or its dates are not a range", body = ApiError),
+        (status = 401, description = "Sign-in required", body = ApiError),
+        (status = 403, description = "Program management or actor binding required", body = ApiError),
+        (status = 404, description = "Engagement unavailable in this scope", body = ApiError),
+        (status = 409, description = "The engagement is completed or revoked", body = ApiError)
+    )
+)]
+pub async fn save(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+    payload: Result<Json<SaveEngagementPhases>, JsonRejection>,
+) -> Result<Json<EngagementPhases>, AppError> {
+    let (mut tx, member) = access::guard(&state, &headers).await?;
+    let Json(input) = payload.map_err(|_| invalid())?;
+    EngagementActor {
+        workspace_id: input.workspace_id,
+        member_id: input.member_id,
+    }
+    .validate(&member)?;
+    let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
+    if engagement.completed_at.is_some() || engagement.revoked_at.is_some() {
+        return Err(conflict(ErrorCode::EngagementClosed));
+    }
+    // The phases are the template's, in its order: dates move, phases are neither added nor dropped.
+    let expected = planned_for(&engagement);
+    let named = input.phases.len() == expected.len()
+        && input
+            .phases
+            .iter()
+            .zip(&expected)
+            .all(|(phase, (kind, ..))| phase.kind == *kind);
+    let dated = input.phases.iter().all(|phase| {
+        phase.starts_on <= phase.ends_on && phase.starts_on >= EARLIEST && phase.ends_on <= LATEST
+    });
+    // A later phase may overlap the one before it, but never starts before it.
+    let ordered = input
+        .phases
+        .windows(2)
+        .all(|pair| pair[0].starts_on <= pair[1].starts_on);
+    if !(named && dated && ordered) {
+        return Err(invalid());
+    }
+    let dates: Vec<_> = input
+        .phases
+        .iter()
+        .map(|phase| (phase.kind, phase.starts_on, phase.ends_on))
+        .collect();
+    insert(&mut tx, &engagement, &dates, Some(&member)).await?;
+    let phases = plan(&mut tx, member, &engagement).await?;
+    tx.commit().await.map_err(errors::database_unavailable)?;
+    Ok(Json(phases))
+}

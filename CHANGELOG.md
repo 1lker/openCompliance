@@ -12,7 +12,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 - Responsibilities: a policy published from a template is owned by the holder of its main control's
   responsibility, the evidence request form suggests that holder as assignee, an audit engagement can share the
   holders and their changes for its period with the audit team, and every holder change is on Activity.
-  Upgrade applies migration `0437_responsibility_defaults`.
+  Upgrade applies migration `0442_responsibility_defaults`.
 - Audits: four more frozen populations (policy acknowledgements, check exceptions, remediation tasks and
   Google Workspace administrators), and each sample the audit team draws opens an evidence request unless the
   row is its own evidence. Upgrade applies migration `0433_audit_population_kinds`.

@@ -91,3 +91,4 @@ export {
 } from "../PageHeader";
 export { ProgressRing, RingStatCard } from "./RingStatCard";
 export { ReadinessRows, type ReadinessPart, type ReadinessRow } from "./ReadinessRows";
+export { PhasePlan, type PlanPhase, type PlanPhaseStatus } from "./PhasePlan";

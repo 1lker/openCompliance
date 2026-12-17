@@ -245,6 +245,8 @@ define_openapi! {
         audit_engagement::populations::release,
         audit_engagement::populations::draw_samples,
         audit_engagement::populations::export,
+        audit_engagement::phases::list,
+        audit_engagement::phases::save,
         audit_engagement::requests::list,
         audit_engagement::requests::create,
         audit_engagement::requests::import,

@@ -389,6 +389,15 @@ pub(super) fn routes() -> ApiRoutes {
             ),
         )
         .route(
+            "/audit-engagements/{id}/phases",
+            route_guard::get(
+                Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),
+                audit_engagement::phases::list,
+            )
+            .put(Members(MANAGE_PROGRAM), audit_engagement::phases::save)
+            .layer(DefaultBodyLimit::max(limits::BODY_LIMIT)),
+        )
+        .route(
             "/audit-engagements/{id}/requests",
             route_guard::get(
                 Members(MANAGE_PROGRAM.or(&[Role::Reviewer])),

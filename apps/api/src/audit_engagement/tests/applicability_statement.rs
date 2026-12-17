@@ -154,6 +154,11 @@ async fn audit_statement_is_explicitly_granted_retained_and_exported() {
     ] {
         assert_eq!(call(&app, &read, denied, None).await, *refused);
     }
+    // The dated plan of another workspace's engagement reads like a missing one.
+    assert_eq!(
+        call(&app, &format!("{root}/phases"), &foreign, None).await,
+        hidden
+    );
     let (_, detail) = call(&app, &root, &reviewer, None).await;
     assert_eq!(
         detail["applicabilityStatement"],

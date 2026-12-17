@@ -418,7 +418,14 @@
     "met_many": "{{met}} sur {{value}} exigences satisfaites",
     "left_many": "jours restants",
     "toGo_many": "jours restants",
-    "result_many": "{{label}} : {{part}} sur {{value}} vérifications"
+    "result_many": "{{label}} : {{part}} sur {{value}} vérifications",
+    "daysLate_one": "jour de retard",
+    "daysLate_other": "jours de retard",
+    "daysLate_many": "jours de retard",
+    "phaseEnds": "{{phase}} : fin le {{date}}",
+    "phaseStarts": "{{phase}} : début le {{date}}",
+    "phaseWasDue": "{{phase}} : échéance dépassée le {{date}}",
+    "nextPhase": "Ensuite : {{phase}} à partir du {{date}}"
   },
   "notifications": {
     "digest": "Récapitulatif",
@@ -1640,7 +1647,10 @@
     "accessEndsTitle": "{{title}} · Fin de l’accès à l’audit le {{date}}",
     "accessEnds": "Fin de l’accès à l’audit le {{date}}",
     "next": "Prochaine étape de l’audit : {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}"
+    "workspace": "{{workspace}} · {{description}}",
+    "phase": "Phase",
+    "phaseEnds": "{{phase}} : fin le {{date}}",
+    "phaseEndsTitle": "{{title}} · {{phase}} : fin le {{date}}"
   },
   "roles": {
     "administrator": "Administrateur",

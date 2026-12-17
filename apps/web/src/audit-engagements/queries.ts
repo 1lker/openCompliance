@@ -22,6 +22,8 @@ export const auditEngagementKeys = {
     [...auditEngagementKeys.all(access), engagementId, "populations"] as const,
   population: (access: WorkspaceAccess, engagementId: string, populationId: string) =>
     [...auditEngagementKeys.all(access), engagementId, "populations", populationId] as const,
+  phases: (access: WorkspaceAccess, engagementId: string) =>
+    [...auditEngagementKeys.all(access), engagementId, "phases"] as const,
   requests: (access: WorkspaceAccess, engagementId: string) =>
     [...auditEngagementKeys.all(access), engagementId, "requests"] as const,
   request: (access: WorkspaceAccess, engagementId: string, requestId: string) =>
