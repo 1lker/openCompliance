@@ -1989,7 +1989,7 @@
     "subject": "Güvenlik anketi yanıtları",
     "message": "Yanıtlarımızı ekteki CSV dosyasında bulabilirsiniz.",
     "draftName": "anket-yaniti.eml",
-    "verifyRecipient": "Taslak e-posta uygulamanızda açıldı. Alıcıyı kontrol edin.",
+    "verifyRecipient": "Taslak indirildi. Açıp alıcıyı kontrol edin.",
     "state": {
       "open": "Açık",
       "overdue": "Gecikmiş",

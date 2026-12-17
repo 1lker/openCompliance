@@ -3786,7 +3786,7 @@
       "googleCustomerID": "Google customer ID",
       "googleDidNotAcceptTheOperatorSSign": "Google did not accept the operator's sign-in.",
       "googleDidNotAllowReadingOneOfThe": "Google did not allow reading one of the selected accounts.",
-      "googleDidNotConfirmTheRevocationRemoveOpen": "Google did not confirm. Remove access in the Google account.",
+      "googleDidNotConfirmTheRevocationRemoveOpen": "Google did not confirm the revocation. Remove Open Compliance from the Google account's third-party access.",
       "googleDidNotFinishTheConnectionConnectAgain": "Google did not finish the connection. Connect again",
       "googleDidNotGrantEveryRequestedScope": "Google did not grant every requested scope",
       "googleDirectoryCouldNotBeReached": "Google Directory could not be reached.",

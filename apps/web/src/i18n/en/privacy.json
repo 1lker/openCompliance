@@ -1989,7 +1989,7 @@
     "subject": "Security questionnaire answers",
     "message": "Please find our answers attached as a CSV file.",
     "draftName": "questionnaire-reply.eml",
-    "verifyRecipient": "Draft opened in your email app. Check the recipient.",
+    "verifyRecipient": "Draft downloaded. Open it and check the recipient.",
     "state": {
       "open": "Open",
       "overdue": "Overdue",

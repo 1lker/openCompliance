@@ -3862,7 +3862,7 @@
       "googleCustomerID": "ID cliente Google",
       "googleDidNotAcceptTheOperatorSSign": "Google ha rifiutato l’accesso dell’operatore.",
       "googleDidNotAllowReadingOneOfThe": "Google non ha consentito la lettura di uno degli account selezionati.",
-      "googleDidNotConfirmTheRevocationRemoveOpen": "Google non ha confermato. Rimuovere l’accesso nell’account Google.",
+      "googleDidNotConfirmTheRevocationRemoveOpen": "Google non ha confermato la revoca. Rimuovere l’accesso di Open Compliance tra quelli di terze parti dell’account Google.",
       "googleDidNotFinishTheConnectionConnectAgain": "Google non ha completato la connessione. Riprovare a connettersi",
       "googleDidNotGrantEveryRequestedScope": "Google non ha concesso tutti gli ambiti richiesti",
       "googleDirectoryCouldNotBeReached": "Impossibile raggiungere Google Directory.",

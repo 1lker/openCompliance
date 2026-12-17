@@ -3786,7 +3786,7 @@
       "googleCustomerID": "Google-Kunden-ID",
       "googleDidNotAcceptTheOperatorSSign": "Google hat die Anmeldung des Operators abgelehnt.",
       "googleDidNotAllowReadingOneOfThe": "Google hat den Lesezugriff auf eines der ausgewählten Konten verweigert.",
-      "googleDidNotConfirmTheRevocationRemoveOpen": "Google hat nicht bestätigt. Zugriff im Google-Konto entfernen.",
+      "googleDidNotConfirmTheRevocationRemoveOpen": "Google hat den Widerruf nicht bestätigt. Entfernen Sie Open Compliance in Ihrem Google-Konto aus der Liste der Drittanbieter mit Kontozugriff.",
       "googleDidNotFinishTheConnectionConnectAgain": "Google hat den Verbindungsaufbau nicht abgeschlossen. Stellen Sie die Verbindung erneut her",
       "googleDidNotGrantEveryRequestedScope": "Google hat nicht alle angeforderten Berechtigungen gewährt",
       "googleDirectoryCouldNotBeReached": "Google Directory war nicht erreichbar.",

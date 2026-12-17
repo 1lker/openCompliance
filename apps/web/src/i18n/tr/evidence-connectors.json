@@ -3786,7 +3786,7 @@
       "googleCustomerID": "Google müşteri kimliği",
       "googleDidNotAcceptTheOperatorSSign": "Google operatörün oturum açma isteğini kabul etmedi.",
       "googleDidNotAllowReadingOneOfThe": "Google seçili hesaplardan birinin okunmasına izin vermedi.",
-      "googleDidNotConfirmTheRevocationRemoveOpen": "Google onaylamadı. Erişimi Google hesabından kaldırın.",
+      "googleDidNotConfirmTheRevocationRemoveOpen": "Google iptali doğrulamadı. Google hesabının üçüncü taraf erişiminden Open Compliance uygulamasını kaldırın.",
       "googleDidNotFinishTheConnectionConnectAgain": "Google bağlantıyı tamamlamadı. Yeniden bağlanın",
       "googleDidNotGrantEveryRequestedScope": "Google istenen izinlerin tamamını vermedi",
       "googleDirectoryCouldNotBeReached": "Google Directory hizmetine ulaşılamadı.",

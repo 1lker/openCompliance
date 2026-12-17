@@ -3786,7 +3786,7 @@
       "googleCustomerID": "Google-klant-ID",
       "googleDidNotAcceptTheOperatorSSign": "Google heeft de aanmelding van de operator geweigerd.",
       "googleDidNotAllowReadingOneOfThe": "Google heeft het uitlezen van een van de geselecteerde accounts geweigerd.",
-      "googleDidNotConfirmTheRevocationRemoveOpen": "Google bevestigde niet. Verwijder de toegang in het Google-account.",
+      "googleDidNotConfirmTheRevocationRemoveOpen": "Google heeft de intrekking niet bevestigd. Verwijder Open Compliance uit de lijst met derden die toegang hebben tot het Google-account.",
       "googleDidNotFinishTheConnectionConnectAgain": "Google heeft de verbinding niet voltooid. Maak opnieuw verbinding",
       "googleDidNotGrantEveryRequestedScope": "Google heeft niet alle gevraagde scopes verleend",
       "googleDirectoryCouldNotBeReached": "Google Directory is onbereikbaar.",
