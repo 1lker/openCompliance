@@ -1087,6 +1087,10 @@ ol.oc-rows {
   flex-wrap: nowrap;
 }
 
+.oc-list-row-column .oc-relative-time {
+  white-space: nowrap;
+}
+
 .oc-list-row-column[data-size="short"] {
   --oc-row-column-size: 6.5rem;
 }

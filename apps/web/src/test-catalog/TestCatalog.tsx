@@ -495,6 +495,10 @@ function CatalogList({
         const disabled = entry.state === "disabled" && !reviewer;
         const reason = undecidedReason(entry, reviewer);
         const source = disabled ? disabledReason(entry) : providerDisplay[entry.provider].label;
+        const cadence = reason || disabled ? undefined : cadenceText(entry.cadence, reviewer);
+        const threads = openThreadsFact(openThreads?.get(entry.ruleId));
+        const supports = supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework);
+        const owner = ownerText(entry);
         return (
           <RowSummary
             title={(
@@ -524,29 +528,15 @@ function CatalogList({
             statusSize="long"
             columns={[
               { key: "source", size: "text", content: source },
-              { key: "owner", size: "person", content: ownerText(entry) },
-              { key: "supports", size: "reference", content: supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) },
-              { key: "cadence", size: "date", content: reason ? <Text type="supporting" color="primary">{reason}</Text> : disabled ? undefined : cadenceText(entry.cadence, reviewer) },
-              ...(showThreads ? [{ key: "threads", size: "short" as const, content: openThreadsFact(openThreads?.get(entry.ruleId)) }] : []),
+              { key: "owner", size: "person", content: owner },
+              { key: "supports", size: "reference", content: supports },
+              { key: "cadence", size: "date", content: reason ? <Text type="supporting" color="primary">{reason}</Text> : cadence },
+              ...(showThreads ? [{ key: "threads", size: "short" as const, content: threads }] : []),
               { key: "run", size: "time", content: <LastCompleteRunFact entry={entry} /> },
             ]}
-            meta={(
-              <InlineFacts
-                items={reason ? [
-                  source,
-                  <Text key="reason" type="supporting" color="primary">{reason}</Text>,
-                  ownerText(entry),
-                  supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
-                  openThreadsFact(openThreads?.get(entry.ruleId)),
-                ] : [
-                  source,
-                  ownerText(entry),
-                  supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework),
-                  disabled ? undefined : cadenceText(entry.cadence, reviewer),
-                  openThreadsFact(openThreads?.get(entry.ruleId)),
-                ]}
-              />
-            )}
+            meta={<InlineFacts items={reason
+              ? [source, <Text key="reason" type="supporting" color="primary">{reason}</Text>, owner, supports, threads]
+              : [source, owner, supports, cadence, threads]} />}
             date={<LastCompleteRunFact entry={entry} />}
           />
         );
