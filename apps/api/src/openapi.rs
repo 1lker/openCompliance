@@ -45,6 +45,7 @@ mod connectors;
 mod controls;
 mod remediation;
 mod system;
+pub(crate) mod v1;
 mod views;
 
 use std::io;
