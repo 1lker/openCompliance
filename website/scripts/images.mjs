@@ -22,23 +22,26 @@ const base = raw(`
 body { font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; }
 `);
 
-// The logo: a rounded square with a check, as in lib/html.mjs.
-const mark = (size, fill = "#1c1b18", check = "#fbfaf7") =>
-  markup`<svg width="${size}" height="${size}" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="${fill}"/><path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="${check}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// The logo: an open ring closed by a dot, as in lib/html.mjs. With a tile it is the app icon: the glyph in white on the tile.
+const GLYPH = (ring, dot) => `<path d="M51.41 27.16A20 20 0 1 1 36.84 12.59" fill="none" stroke="${ring}" stroke-width="9.5"/><circle cx="46.14" cy="17.86" r="6" fill="${dot}"/>`;
+const mark = (size, tile = "") =>
+  raw(tile
+    ? `<svg width="${size}" height="${size}" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="${tile}"/><g transform="translate(9.6 9.6) scale(.7)">${GLYPH("#fff", "#fff")}</g></svg>`
+    : `<svg width="${size}" height="${size}" viewBox="0 0 64 64">${GLYPH("#1c1b18", "#1d6b45")}</svg>`);
 
 const PRODUCT_LOOK = `
   body { color: #18181b; background: #ffffff; }
   h1 { font-family: Inter, sans-serif; font-weight: 650; font-size: 66px; line-height: 1.06; letter-spacing: -0.035em; }
   p { color: #52525b; }
   .foot { color: #52525b; }
-  .tag { background: #ecebfd; color: #5753c9; }
+  .tag { background: #e2eee5; color: #165536; }
   .stage { background: #f4f4f8; }
-  .stage::before { background: radial-gradient(70% 60% at 30% 0%, #e3e1fb, transparent 70%); }
+  .stage::before { background: radial-gradient(70% 60% at 30% 0%, #e2eee5, transparent 70%); }
   .shot { border-color: #e4e4e7; box-shadow: 0 32px 64px -24px rgba(24,24,27,.3); }
 `;
 
 function card(width, height, product = false) {
-  // product: the app's own look (Inter, indigo) for the GitHub social preview; the website card keeps the site's serif.
+  // product: the app's own look (Inter) for the GitHub social preview; the website card keeps the site's serif.
   const look = product ? raw(PRODUCT_LOOK) : raw("");
   return markup`<!doctype html><html><head><style>${base}
   body { width: ${width}px; height: ${height}px; overflow: hidden; position: relative; color: #1c1b18; background: #fbfaf7; }
@@ -56,7 +59,7 @@ function card(width, height, product = false) {
   </style></head><body>
   <div class="stage"><div class="shot"><img src="data:image/webp;base64,${shot}"></div></div>
   <div class="text">
-    <div class="brand">${product ? mark(44, "#5753c9", "#ffffff") : mark(44)}Open Compliance</div>
+    <div class="brand">${mark(product ? 44 : 48)}Open Compliance</div>
     <h1>Open-source compliance automation</h1>
     <p>${product ? "SOC 2, ISO 27001, GDPR and 26 more frameworks. Self-hosted and free." : "SOC 2, ISO 27001, GDPR, HIPAA and the EU AI Act. Self-hosted and free."}</p>
   </div>
@@ -64,8 +67,9 @@ function card(width, height, product = false) {
   </body></html>`;
 }
 
-function icon(size, padding = 0) {
-  return markup`<!doctype html><html><head><style>${base} body { width: ${size}px; height: ${size}px; display: grid; place-items: center; background: ${padding ? "#fbfaf7" : "transparent"}; }</style></head><body>${mark(size - padding * 2)}</body></html>`;
+// An icon: the glyph on a tile. `bleed` fills the corners with the tile's colour, for systems that cut their own shape.
+function icon(size, tile, bleed = false) {
+  return markup`<!doctype html><html><head><style>${base} body { width: ${size}px; height: ${size}px; display: grid; place-items: center; background: ${bleed ? tile : "transparent"}; }</style></head><body>${mark(size, tile)}</body></html>`;
 }
 
 const browser = await chromium.launch();
@@ -81,7 +85,11 @@ async function render(htmlText, width, height, out, transparent = false) {
 
 await render(card(1200, 630), 1200, 630, "public/og.png");
 await render(card(1280, 640, true), 1280, 640, "social-preview.png");
-await render(icon(32), 32, 32, "public/favicon-32.png", true);
-await render(icon(180, 0), 180, 180, "public/apple-touch-icon.png");
-await render(icon(512, 0), 512, 512, "public/icon-512.png", true);
+const SITE_TILE = "#1d6b45";
+await render(icon(32, SITE_TILE), 32, 32, "public/favicon-32.png", true);
+await render(icon(180, SITE_TILE, true), 180, 180, "public/apple-touch-icon.png");
+await render(icon(512, SITE_TILE), 512, 512, "public/icon-512.png", true);
+// The app's own icons are the same files (apps/web/src/ui/brand).
+await render(icon(32, SITE_TILE), 32, 32, "../apps/web/src/ui/brand/favicon-32.png", true);
+await render(icon(180, SITE_TILE, true), 180, 180, "../apps/web/src/ui/brand/apple-touch-icon.png");
 await browser.close();

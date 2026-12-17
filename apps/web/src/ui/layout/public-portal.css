@@ -63,6 +63,8 @@
   inline-size: var(--spacing-8);
   block-size: var(--spacing-8);
   border-radius: var(--radius-element);
+  background-color: var(--color-accent);
+  color: var(--color-on-accent);
   font-size: var(--text-body-size);
   font-weight: var(--font-weight-semibold, 600);
 }
@@ -349,8 +351,16 @@
 /* ── Footer ── */
 .oc-portal-foot {
   display: flex;
+  align-items: center;
   justify-content: center;
+  gap: var(--spacing-2);
   padding: var(--spacing-6) var(--oc-portal-gutter) var(--spacing-8);
   border-block-start: 1px solid var(--color-border);
   color: var(--color-text-secondary);
+}
+
+/* The product's mark before its name: primary ink, so the ring reads as a mark and not as something loading. */
+.oc-portal-foot .oc-product-glyph {
+  flex: none;
+  color: var(--color-text-primary);
 }

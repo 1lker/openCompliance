@@ -80,7 +80,7 @@ export function icon(name, { size = 20, label } = {}) {
   return markup`<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" ${a11y}>${raw(body)}</svg>`;
 }
 
-export const logo = raw(`<svg class="logo-mark" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor"/><path d="M9 16.5l4.5 4.5L23 11.5" fill="none" stroke="var(--logo-check)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+export const logo = raw(`<svg class="logo-mark" width="28" height="28" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M51.41 27.16A20 20 0 1 1 36.84 12.59" stroke="currentColor" stroke-width="9.5"/><circle cx="46.14" cy="17.86" r="6" fill="var(--accent)"/></svg>`);
 
 // Crops of the screenshots without the sidebar (see scripts/images.py), as [width, height].
 const details = { home: [940, 605], evidence: [940, 600], controls: [940, 530], frameworks: [940, 585] };

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/mark-dark.svg">
+    <img src="docs/brand/mark-light.svg" alt="" width="72" height="72">
+  </picture>
+</p>
+
 <h1 align="center">Open Compliance</h1>
 
 <p align="center">
