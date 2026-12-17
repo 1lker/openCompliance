@@ -565,6 +565,9 @@ async fn found(
             return Err(invalid_token());
         }
     };
+    crate::platform::require_active(connection, &stored.workspace_id)
+        .await
+        .map_err(|_| invalid_token())?;
     if let Some(account) = stored.service_account_id {
         // Rotation and administrative changes take the workspace lock first.
         if lock

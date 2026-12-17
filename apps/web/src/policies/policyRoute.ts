@@ -24,7 +24,50 @@ export type PolicyRecordTarget = {
   status: PolicyRecipientState | undefined;
   /** True when opened at canonical `/policies/$policyId`, false at legacy `/policies?policy=<id>`. */
   canonicalPath: boolean;
+  /** The editor the address opens over the record: `?edit=draft` (the current draft) or `?edit=revision` (a new draft revision). */
+  editor: PolicyRecordEditor | undefined;
 };
+
+/** The policy editor as the address names it. It is a page of its own: Back closes it, a reload and a link open it. */
+export type PolicyRecordEditor = "draft" | "revision";
+const POLICY_EDITOR_KEY = "edit";
+const NEW_POLICY_KEY = "new";
+
+/** The same address with the editor open (`editor`) or closed (`undefined`). */
+export function withPolicyEditor(search: string, editor: PolicyRecordEditor | undefined): string {
+  const params = new URLSearchParams(search);
+  if (editor) params.set(POLICY_EDITOR_KEY, editor);
+  else params.delete(POLICY_EDITOR_KEY);
+  return `?${params}`;
+}
+
+/** The register's address with the new policy editor open (`/policies?new=policy`) or closed. */
+export function withNewPolicyEditor(search: string, open: boolean): string {
+  const params = new URLSearchParams(search);
+  if (!params.has("view")) params.set("view", "policies");
+  if (open) params.set(NEW_POLICY_KEY, "policy");
+  else params.delete(NEW_POLICY_KEY);
+  return `?${params}`;
+}
+
+/**
+ * True when two view searches differ only by the policy editor being open: the same register or the same policy
+ * record. Opening and closing the editor, with Back and Forward too, stays inside the verified view.
+ */
+export function samePolicyEditorPlace(currentSearch: string, nextSearch: string): boolean {
+  const strip = (search: string) => {
+    const params = new URLSearchParams(search);
+    const hadEditor = params.has(POLICY_EDITOR_KEY) || params.has(NEW_POLICY_KEY);
+    params.delete(POLICY_EDITOR_KEY);
+    params.delete(NEW_POLICY_KEY);
+    params.sort();
+    return { view: params.get("view"), hadEditor, rest: params.toString() };
+  };
+  const current = strip(currentSearch);
+  const next = strip(nextSearch);
+  return current.view === "policies" && next.view === "policies" && current.rest === next.rest
+    && current.hadEditor !== next.hadEditor;
+}
 
 /** The register's two views: every policy, or the policies the active frameworks ask for (`?tab=required`). */
 export type PolicyListTab = "all" | "required";
@@ -58,7 +101,7 @@ function parsePolicyFacets(params: URLSearchParams): PolicyFacets {
 }
 
 export type PoliciesRoute =
-  | { kind: "list"; q: string; tab: PolicyListTab; page: number; facets: PolicyFacets }
+  | { kind: "list"; q: string; tab: PolicyListTab; page: number; facets: PolicyFacets; creating: boolean }
   | { kind: "record"; target: PolicyRecordTarget };
 
 /** Parses canonical `/policies/$policyId` and legacy `/policies?policy=<id>` view searches. */
@@ -73,6 +116,7 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
       tab: params.get("tab") === "required" ? "required" : "all",
       page: parsePageParam(params.get("page")),
       facets: parsePolicyFacets(params),
+      creating: params.get(NEW_POLICY_KEY) === "policy",
     };
   }
   const canonicalPath = policyIds.length === 1 && legacyPolicies.length === 0;
@@ -89,11 +133,12 @@ export function parsePoliciesRoute(search: string): PoliciesRoute {
       ? rawTab
       : "revision";
   const hasExplicitTab = params.has("tab");
+  const rawEditor = params.get(POLICY_EDITOR_KEY);
   const rawStatus = params.get("status");
   const status = tab === "acknowledgements" && isPolicyRecipientState(rawStatus) ? rawStatus : undefined;
   return {
     kind: "record",
-    target: { policyId, tab, hasExplicitTab, status, canonicalPath },
+    target: { policyId, tab, hasExplicitTab, status, canonicalPath, editor: rawEditor === "draft" || rawEditor === "revision" ? rawEditor : undefined },
   };
 }
 
@@ -118,6 +163,7 @@ export type PolicyRecordRouteOptions = {
   status?: PolicyRecipientState;
   /** Defaults to `true` (`/policies/$policyId`); pass `false` to stay on legacy `/policies?policy=<id>`. */
   canonicalPath?: boolean;
+  editor?: PolicyRecordEditor;
 };
 
 /** View search string that resolves through `hrefForViewSearch` to `/policies/$policyId` (or legacy `?policy=`). */
@@ -131,6 +177,7 @@ export function policyRecordSearch(policyId: string, options?: PolicyRecordRoute
   if (options?.tab === "acknowledgements" && options.status) {
     params.set("status", options.status);
   }
+  if (options?.editor) params.set(POLICY_EDITOR_KEY, options.editor);
   return `?${params}`;
 }
 

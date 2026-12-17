@@ -35,12 +35,12 @@ impl Settings {
         }
     }
 
-    pub(crate) fn validate(&self) -> io::Result<()> {
+    pub(crate) fn validate(&self) -> io::Result<Option<open_compliance_core::platform::Platform>> {
         match self.mode {
             "single" if self.signup_set => {
                 return Err(config::invalid_setting(SIGNUP, "requires multi mode"));
             }
-            "single" => return Ok(()),
+            "single" => return Ok(None),
             "multi" => (),
             _ => return Err(config::invalid(MODE)),
         }
@@ -62,6 +62,9 @@ impl Settings {
         {
             return Err(config::invalid_setting(SIGNUP, "requires outgoing email"));
         }
-        Ok(())
+        Ok(Some(open_compliance_core::platform::Platform::new(
+            key.as_str(),
+            open_compliance_core::signin_throttle::configure()?,
+        )))
     }
 }

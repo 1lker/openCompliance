@@ -1,0 +1,472 @@
+//! Shared-hosting branch of the route matrix.
+use super::*;
+use open_compliance_core::{platform::Platform, signin_throttle::Settings};
+
+#[derive(Default)]
+pub(super) struct Mailbox(
+    pub(super) std::sync::Mutex<Vec<(String, String, String)>>,
+    Option<PgPool>,
+    bool,
+);
+impl open_compliance_core::outbound_mail::OutboundMail for Mailbox {
+    fn send<'a>(
+        &'a self,
+        to: &'a str,
+        subject: String,
+        body: String,
+        _logo: Option<open_compliance_core::workspace_logo::PrintLogo>,
+    ) -> open_compliance_core::outbound_mail::MailFuture<'a> {
+        Box::pin(async move {
+            if let Some(pool) = &self.1 {
+                // A second connection must see the committed company before SMTP starts.
+                assert!(
+                    sqlx::query_scalar::<_, bool>(
+                        "SELECT EXISTS(SELECT 1 FROM platform_invitation_deliveries WHERE email=$1)"
+                    )
+                    .bind(to)
+                    .fetch_one(pool)
+                    .await
+                    .unwrap()
+                );
+            }
+            if self.2 {
+                return Err(open_compliance_core::outbound_mail::MailFailure::NotSent);
+            }
+            self.0.lock().unwrap().push((to.to_owned(), subject, body));
+            Ok(())
+        })
+    }
+}
+
+const ROOT: &str = "/api/platform/v1/workspaces";
+const QUEUE: &str = "/api/platform/v1/signup-requests";
+
+async fn send(
+    app: &Router,
+    method: &str,
+    path: &str,
+    bearer: &str,
+    input: Value,
+    expected: StatusCode,
+) -> Value {
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header(header::AUTHORIZATION, format!("Bearer {bearer}"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(input.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let bytes = to_bytes(response.into_body(), 16 * 1024 * 1024)
+        .await
+        .unwrap();
+    let output = serde_json::from_slice::<Value>(&bytes).unwrap_or(Value::Null);
+    assert_eq!(
+        status,
+        expected,
+        "{method} {path} {:?}",
+        output.get("error")
+    );
+    output
+}
+
+async fn signed_document(pool: &PgPool, id: &str) {
+    sqlx::query("WITH r AS (INSERT INTO document_signature_requests
+       (workspace_id,document_kind,document_id,revision,member_id,title,content,viewed_at)
+       VALUES ($1,'policy','1',1,'member','Agreement','Text',now()) RETURNING id)
+       INSERT INTO document_signatures(workspace_id,request_id,viewed_at,consented_at,signed_at,full_name,signed_pdf,certificate)
+       SELECT $1,id,now(),now(),now(),'Member','pdf','certificate' FROM r").bind(id).execute(pool).await.unwrap();
+    assert!(
+        sqlx::query("DELETE FROM document_signatures WHERE workspace_id=$1")
+            .bind(id)
+            .execute(pool)
+            .await
+            .is_err()
+    );
+}
+
+pub(super) async fn exercise(pool: &PgPool) {
+    use axum::http::StatusCode as S;
+    let mut deployment = state(pool.clone());
+    deployment.access.approval_example = false;
+    deployment.access.multi_workspace = false;
+    let single = crate::app(deployment.clone(), Path::new("unused"));
+    let key = access::random_token().unwrap();
+    let missing = send(
+        &single,
+        "GET",
+        "/api/unknown",
+        &key,
+        Value::Null,
+        S::NOT_FOUND,
+    )
+    .await;
+    deployment.access.multi_workspace = true;
+    deployment.access.signup_approval = true;
+    deployment.access.platform = Some(Platform::new(&key, Settings::default()));
+    let app = crate::app(deployment.clone(), Path::new("unused"));
+    let refusal_rows = || async {
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM platform_calls WHERE NOT authorized OR status IN (401,429)",
+        )
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    };
+    let initial = refusal_rows().await;
+    for route in declared(&deployment)
+        .into_iter()
+        .filter(|r| matches!(r.requirement, Requirement::Platform(_)))
+    {
+        let path = format!("/api{}", with_parameters(&route.path, "1"));
+        assert_eq!(
+            send(
+                &single,
+                route.method.as_str(),
+                &path,
+                &key,
+                Value::Null,
+                S::NOT_FOUND
+            )
+            .await,
+            missing
+        );
+        send(
+            &app,
+            route.method.as_str(),
+            &path,
+            "wrong",
+            Value::Null,
+            S::UNAUTHORIZED,
+        )
+        .await;
+    }
+    let id = access::random_token().unwrap();
+    let other = access::random_token().unwrap();
+    let input = json!({"id":id,"displayName":"Company","administratorName":"Test Owner","administratorEmail":"owner@example.org"});
+    let invitation = send(&app, "POST", ROOT, &key, input.clone(), S::CREATED).await;
+    send(&app, "POST", ROOT, &key, input, S::CONFLICT).await;
+    let code = invitation["invitationLink"]
+        .as_str()
+        .unwrap()
+        .strip_prefix(&format!("{ORIGIN}/#code="))
+        .unwrap();
+    let redeem = || async {
+        app.clone()
+            .oneshot(
+                Request::post("/api/session")
+                    .header(header::ORIGIN, ORIGIN)
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(json!({"code":code}).to_string()))
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+    };
+    let login = redeem().await;
+    assert_eq!(login.status(), S::NO_CONTENT);
+    assert_eq!(redeem().await.status(), S::UNAUTHORIZED);
+    let cookie = login.headers()[header::SET_COOKIE]
+        .to_str()
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let session = || async {
+        app.clone()
+            .oneshot(
+                Request::get("/api/session")
+                    .header(header::COOKIE, cookie)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+            .status()
+    };
+    assert_eq!(session().await, S::OK);
+    let waiting = crate::members::codes::issue_code(pool, &id, "waiting", Role::Operator, None)
+        .await
+        .unwrap();
+    let other_cookie = sign_in(pool, &app, &other, Role::Operator).await;
+    let assignment = sqlx::query(
+        "WITH created AS (
+        INSERT INTO workspace_custom_roles(workspace_id,name,grants)
+        VALUES ($1,'Decisions',$2) RETURNING id)
+        UPDATE workspace_members SET custom_role_id=(SELECT id FROM created)
+        WHERE workspace_id=$1 AND member_id='waiting'",
+    )
+    .bind(&id)
+    .bind(json!([{"capability":"approval","reach":"workspace"}]))
+    .execute(pool)
+    .await
+    .unwrap();
+    assert_eq!(assignment.rows_affected(), 1);
+    signed_document(pool, &id).await;
+    signed_document(pool, &other).await;
+    let usage = send(&app, "GET", ROOT, &key, Value::Null, S::OK).await;
+    let row = usage
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["id"] == id)
+        .unwrap();
+    assert_eq!(row["members"], 2);
+    assert_eq!(row.as_object().unwrap().len(), 6);
+    let path = format!("{ROOT}/{id}");
+    let first = format!("{path}/service-accounts");
+    let issued = send(&app, "POST", &first, &key, Value::Null, S::CREATED).await;
+    let token = issued["token"].as_str().unwrap();
+    send(&app, "POST", &first, &key, Value::Null, S::CONFLICT).await;
+    send(&app, "GET", ROOT, token, Value::Null, S::UNAUTHORIZED).await;
+    send(
+        &app,
+        "GET",
+        "/api/v1/status",
+        &key,
+        Value::Null,
+        S::UNAUTHORIZED,
+    )
+    .await;
+    send(&app, "GET", "/api/v1/status", token, Value::Null, S::OK).await;
+    send(&app, "DELETE", &path, &key, Value::Null, S::CONFLICT).await;
+    send(
+        &app,
+        "POST",
+        &format!("{path}/suspend"),
+        &key,
+        Value::Null,
+        S::NO_CONTENT,
+    )
+    .await;
+    assert_eq!(session().await, S::UNAUTHORIZED);
+    let refused = app
+        .clone()
+        .oneshot(
+            Request::post("/api/session")
+                .header(header::ORIGIN, ORIGIN)
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({"code":waiting}).to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), S::UNAUTHORIZED);
+    send(
+        &app,
+        "GET",
+        "/api/v1/status",
+        token,
+        Value::Null,
+        S::UNAUTHORIZED,
+    )
+    .await;
+    send(
+        &app,
+        "POST",
+        &format!("{path}/resume"),
+        &key,
+        Value::Null,
+        S::NO_CONTENT,
+    )
+    .await;
+    assert_eq!(session().await, S::UNAUTHORIZED);
+    send(&app, "GET", "/api/v1/status", token, Value::Null, S::OK).await;
+    send(
+        &app,
+        "POST",
+        &format!("{path}/suspend"),
+        &key,
+        Value::Null,
+        S::NO_CONTENT,
+    )
+    .await;
+    send(&app, "DELETE", &path, &key, Value::Null, S::CONFLICT).await;
+    sqlx::query("UPDATE workspace_lifecycle SET suspended_at=now()-interval '31 days' WHERE workspace_id=$1").bind(&id).execute(pool).await.unwrap();
+    sqlx::query("INSERT INTO evidence_legal_holds(workspace_id,evidence_class,title,reason,placed_by_member_id,request_id)
+        VALUES($1,'uploaded_documents','Hold','Preserve documents','member','hold')").bind(&id).execute(pool).await.unwrap();
+    send(&app, "DELETE", &path, &key, Value::Null, S::CONFLICT).await;
+    sqlx::query("UPDATE evidence_legal_holds SET released_at=now(),released_by_member_id='member',release_reason='Released' WHERE workspace_id=$1").bind(&id).execute(pool).await.unwrap();
+    send(&app, "DELETE", &path, &key, Value::Null, S::NO_CONTENT).await;
+    assert!(sqlx::query_scalar::<_,bool>("SELECT NOT EXISTS(SELECT 1 FROM workspaces WHERE id=$1)
+        AND NOT EXISTS(SELECT 1 FROM workspace_custom_roles WHERE workspace_id=$1)
+        AND NOT EXISTS(SELECT 1 FROM document_signatures WHERE workspace_id=$1)
+        AND EXISTS(SELECT 1 FROM document_signatures WHERE workspace_id=$2)
+        AND EXISTS(SELECT 1 FROM platform_calls WHERE target=$1 AND operation='delete' AND status=204)")
+        .bind(&id).bind(&other).fetch_one(pool).await.unwrap());
+    assert_eq!(
+        app.clone()
+            .oneshot(
+                Request::get("/api/session")
+                    .header(header::COOKIE, other_cookie)
+                    .body(Body::empty())
+                    .unwrap()
+            )
+            .await
+            .unwrap()
+            .status(),
+        S::OK
+    );
+    // Even a direct legacy seeder cannot recreate a retired ID.
+    let blocked = sqlx::query("INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING")
+        .bind(&id)
+        .execute(pool)
+        .await
+        .unwrap_err();
+    assert_eq!(
+        blocked.as_database_error().unwrap().constraint(),
+        Some("platform_retired_id")
+    );
+    let request = access::random_token().unwrap();
+    sqlx::query("INSERT INTO company_signup_requests(id,company,administrator,email,confirmed_at,expires_at)
+        VALUES($1,'Pending','Owner',$2,now(),now()+interval '1 day')").bind(&request).bind(format!("{}@example.org",&request[..12])).execute(pool).await.unwrap();
+    let queue = send(&app, "GET", QUEUE, &key, Value::Null, S::OK).await;
+    assert!(queue.as_array().unwrap().iter().any(|r| r["id"] == request));
+    send(
+        &app,
+        "POST",
+        &format!("{QUEUE}/{request}/approve"),
+        &key,
+        Value::Null,
+        S::INTERNAL_SERVER_ERROR,
+    )
+    .await;
+    send(
+        &app,
+        "POST",
+        &format!("{QUEUE}/{request}/reject"),
+        &key,
+        Value::Null,
+        S::NO_CONTENT,
+    )
+    .await;
+    send(
+        &app,
+        "POST",
+        &format!("{QUEUE}/{request}/approve"),
+        &key,
+        Value::Null,
+        S::NOT_FOUND,
+    )
+    .await;
+
+    let mailbox = std::sync::Arc::new(Mailbox(Default::default(), Some(pool.clone()), false));
+    let mailer: open_compliance_core::outbound_mail::Mailer = mailbox.clone();
+    let sending = app.clone().layer(axum::Extension(mailer));
+    let address = format!("{}@example.org", &request[..16]);
+    sqlx::query("INSERT INTO company_signup_requests(id,company,administrator,email,confirmed_at,expires_at)
+        VALUES($1,'Confirmed','Owner',$2,now(),now()+interval '1 day')").bind(&request).bind(&address).execute(pool).await.unwrap();
+    let approve = format!("{QUEUE}/{request}/approve");
+    send(&sending, "POST", &approve, &key, Value::Null, S::NO_CONTENT).await;
+    send(&sending, "POST", &approve, &key, Value::Null, S::NOT_FOUND).await;
+    {
+        let delivered = mailbox.0.lock().unwrap();
+        assert_eq!(delivered.len(), 1);
+        assert_eq!(delivered[0].0, address);
+        assert!(delivered[0].2.contains(&format!("{ORIGIN}/#code=")));
+    }
+    let failure: open_compliance_core::outbound_mail::Mailer =
+        std::sync::Arc::new(Mailbox(Default::default(), Some(pool.clone()), true));
+    let deferred = app.clone().layer(axum::Extension(failure));
+    let retry_id = access::random_token().unwrap();
+    let recipient = format!("{}@example.org", &retry_id[..16]);
+    sqlx::query("INSERT INTO company_signup_requests(id,company,administrator,email,confirmed_at,expires_at)
+        VALUES($1,$1,'Owner',$2,now(),now()+interval '1 day')").bind(&retry_id).bind(&recipient).execute(pool).await.unwrap();
+    send(
+        &deferred,
+        "POST",
+        &format!("{QUEUE}/{retry_id}/approve"),
+        &key,
+        Value::Null,
+        S::ACCEPTED,
+    )
+    .await;
+    let pending =
+        sqlx::query("UPDATE platform_invitation_deliveries SET retry_at=now() WHERE email=$1")
+            .bind(&recipient)
+            .execute(pool)
+            .await
+            .unwrap();
+    assert_eq!(pending.rows_affected(), 1);
+    // A linked identity makes reissuing its invitation fail. Put this row
+    // first and require the healthy company to receive mail in the same pass.
+    let bad_digest = access::digest_token(&access::random_token().unwrap()).unwrap();
+    sqlx::query(
+        "INSERT INTO workspace_member_profiles (workspace_id,member_id,contact_email)
+        VALUES ($1,'operator','linked@example.org')
+        ON CONFLICT (workspace_id,member_id) DO UPDATE SET contact_email=excluded.contact_email",
+    )
+    .bind(&other)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO oidc_identities (workspace_id,issuer,subject,member_id)
+        VALUES ($1,'https://issuer.example.org','linked','operator')",
+    )
+    .bind(&other)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO identity_invitations (workspace_id,member_id,digest,expires_at)
+        VALUES ($1,'operator',$2,now()+interval '1 day')",
+    )
+    .bind(&other)
+    .bind(bad_digest.as_slice())
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO platform_invitation_deliveries (workspace_id,member_id,email,digest,retry_at)
+        VALUES ($1,'operator','linked@example.org',$2,now()-interval '1 hour')",
+    )
+    .bind(&other)
+    .bind(bad_digest.as_slice())
+    .execute(pool)
+    .await
+    .unwrap();
+    let retry_mailer: open_compliance_core::outbound_mail::Mailer = mailbox.clone();
+    open_compliance_identity::platform::delivery::deliver_due(&deployment, &retry_mailer).await;
+    assert_eq!(mailbox.0.lock().unwrap().last().unwrap().0, recipient);
+    assert!(
+        sqlx::query_scalar::<_, bool>(
+            "DELETE FROM platform_invitation_deliveries WHERE workspace_id=$1
+         RETURNING retry_at>now() AND digest=$2"
+        )
+        .bind(&other)
+        .bind(bad_digest.as_slice())
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    );
+    assert!(
+        !sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS(SELECT 1 FROM platform_invitation_deliveries WHERE email=$1)"
+        )
+        .bind(&recipient)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+    );
+    for _ in 0..61 {
+        let response = app
+            .clone()
+            .oneshot(Request::get(QUEUE).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        if response.status() == S::TOO_MANY_REQUESTS {
+            assert!(response.headers().contains_key(header::RETRY_AFTER));
+            assert_eq!(refusal_rows().await, initial);
+            return;
+        }
+        assert_eq!(response.status(), S::UNAUTHORIZED);
+    }
+    panic!("platform attempts were not limited");
+}
