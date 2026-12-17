@@ -8,6 +8,23 @@ use crate::{
     valid_id,
     validation::{positive_id, text},
 };
+use axum::{
+    Json,
+    extract::{
+        Path, Query, State,
+        rejection::{JsonRejection, QueryRejection},
+    },
+    http::{HeaderMap, StatusCode},
+};
+use chrono::{DateTime, Utc};
+use details::*;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::{FromRow, PgConnection};
+use utoipa::ToSchema;
+
+mod details;
+
 // Apply the same revision boundary to owner names, searches, and record reads.
 macro_rules! visible_revisions {
     () => {
@@ -32,22 +49,6 @@ macro_rules! visible_revisions {
         "
     };
 }
-
-mod details;
-use axum::{
-    Json,
-    extract::{
-        Path, Query, State,
-        rejection::{JsonRejection, QueryRejection},
-    },
-    http::{HeaderMap, StatusCode},
-};
-use chrono::{DateTime, Utc};
-use details::*;
-use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use sqlx::{FromRow, PgConnection};
-use utoipa::ToSchema;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
@@ -196,20 +197,26 @@ pub async fn list(
     let owners = if record.is_some() {
         vec![]
     } else {
-        sqlx::query_scalar::<_, sqlx::types::Json<PersonRef>>(concat!(
-            visible_revisions!(), " SELECT (",person_sql!("r.workspace_id","r.owner_member_id"),") - 'active'
-             FROM (SELECT DISTINCT workspace_id,owner_member_id FROM latest) r ORDER BY owner_member_id"
-        ))
-    .bind(&member.workspace_id)
-    .bind(query.kind)
-    .bind(record)
-    .bind(member.reviewer_scope())
-    .bind(query.engagement.as_deref())
-
-    .fetch_all(&mut *tx)
-    .await
-    .map_err(database_unavailable)?
-    .into_iter().map(|owner|owner.0).collect()
+        let sql = concat!(
+            visible_revisions!(),
+            " SELECT (",
+            person_sql!("r.workspace_id", "r.owner_member_id"),
+            ") - 'active'
+             FROM (SELECT DISTINCT workspace_id, owner_member_id FROM latest) r
+             ORDER BY owner_member_id"
+        );
+        sqlx::query_scalar::<_, sqlx::types::Json<PersonRef>>(sql)
+            .bind(&member.workspace_id)
+            .bind(query.kind)
+            .bind(record)
+            .bind(member.reviewer_scope())
+            .bind(query.engagement.as_deref())
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(database_unavailable)?
+            .into_iter()
+            .map(|owner| owner.0)
+            .collect()
     };
     tx.commit().await.map_err(database_unavailable)?;
     Ok(Json(GovernancePage {
@@ -541,14 +548,12 @@ async fn load(
     .bind(filter.record)
     .bind(reviewer)
     .bind(filter.engagement)
-
     .bind(filter.search)
     .bind(filter.owner)
     .bind(filter.status)
     .bind(filter.due)
     .bind(filter.limit)
     .bind(filter.offset)
-
     .fetch_all(db)
     .await
     .map_err(database_unavailable)?;
