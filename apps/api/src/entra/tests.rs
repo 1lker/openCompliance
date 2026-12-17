@@ -3988,16 +3988,19 @@ mod roster_tests {
 
         // With OPEN_COMPLIANCE_ENTRA_ACCOUNTS set, startup emits one warning line naming the
         // setting with zero account IDs and zero secret paths.
-        let with_accounts = Config::from_settings(&policy, true, |key| match key {
-            "WORKSPACE" => Some(workspace.clone()),
-            "TENANT_ID" => Some(TENANT.to_owned()),
-            "ACCOUNTS" => Some(format!("{PRIYA}, {MARCUS}")),
-            "CLIENT_ID" => Some(CLIENT.to_owned()),
-            "CLIENT_SECRET_FILE" => Some(secret_path.to_owned()),
-            _ => None,
-        })
-        .unwrap()
-        .unwrap();
+        let configured = |workspace: String| {
+            Config::from_settings(&policy, true, |key| match key {
+                "WORKSPACE" => Some(workspace.clone()),
+                "TENANT_ID" => Some(TENANT.to_owned()),
+                "ACCOUNTS" => Some(format!("{PRIYA}, {MARCUS}")),
+                "CLIENT_ID" => Some(CLIENT.to_owned()),
+                "CLIENT_SECRET_FILE" => Some(secret_path.to_owned()),
+                _ => None,
+            })
+            .unwrap()
+            .unwrap()
+        };
+        let with_accounts = configured(workspace.clone());
         let legacy = with_accounts.legacy_accounts().unwrap();
         assert_eq!(legacy, &[PRIYA.to_owned(), MARCUS.to_owned()]);
 
@@ -4113,8 +4116,7 @@ mod roster_tests {
 
         // The operator may still have OPEN_COMPLIANCE_ENTRA_ACCOUNTS configured
         // after retiring a workspace. Startup must skip that workspace.
-        let mut retired = with_accounts;
-        retired.workspace = access::random_token().unwrap();
+        let retired = configured(access::random_token().unwrap());
         sqlx::query("INSERT INTO platform_deleted_workspaces (id) VALUES ($1)")
             .bind(&retired.workspace)
             .execute(&pool)
