@@ -1,5 +1,5 @@
 ---
-title: Board security update: Q4 2026
+title: "Board security update: Q4 2026"
 author: Open Compliance
 ---
 

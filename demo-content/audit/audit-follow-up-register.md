@@ -1,5 +1,5 @@
 ---
-title: Internal audit follow-up register
+title: "Internal audit follow-up register"
 author: Open Compliance
 ---
 

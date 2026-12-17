@@ -1,5 +1,5 @@
 ---
-title: Risk assessment method
+title: "Risk assessment method"
 author: Open Compliance
 ---
 

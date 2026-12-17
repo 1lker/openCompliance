@@ -1,5 +1,5 @@
 ---
-title: Q4 risk treatment plan
+title: "Q4 risk treatment plan"
 author: Open Compliance
 ---
 

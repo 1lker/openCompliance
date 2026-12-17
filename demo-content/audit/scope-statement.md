@@ -1,5 +1,5 @@
 ---
-title: Security programme scope statement
+title: "Security programme scope statement"
 author: Open Compliance
 ---
 

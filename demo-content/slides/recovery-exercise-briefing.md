@@ -1,5 +1,5 @@
 ---
-title: Recovery exercise briefing
+title: "Recovery exercise briefing"
 author: Open Compliance
 ---
 

@@ -1,5 +1,5 @@
 ---
-title: Q4 project security review minutes
+title: "Q4 project security review minutes"
 author: Open Compliance
 ---
 

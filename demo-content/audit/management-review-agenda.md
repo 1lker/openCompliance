@@ -1,5 +1,5 @@
 ---
-title: Q4 project security review agenda
+title: "Q4 project security review agenda"
 author: Open Compliance
 ---
 

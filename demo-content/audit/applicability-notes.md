@@ -1,5 +1,5 @@
 ---
-title: Statement of applicability working notes
+title: "Statement of applicability working notes"
 author: Open Compliance
 ---
 
