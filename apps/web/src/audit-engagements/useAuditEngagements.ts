@@ -1,11 +1,30 @@
 import { translate } from "../i18n/auditEngagements";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkspaceAccess } from "../api";
-import { sameMemberScope } from "../shared/access";
+import { sameMemberScope, sessionScopeKey } from "../shared/access";
 import { isAuthError, isNotFoundError, type ApiError } from "../shared/apiError";
 import { withRequestTimeout } from "../shared/timeouts";
 import { listAuditEngagements } from "./transport";
 import type { AuditEngagement, AuditEngagementListFilters, EngagementListCounts } from "./types";
+
+/** The last answer for one page of the list, kept so that coming back to the list shows it at once. */
+type CachedListPage = {
+  engagements: AuditEngagement[];
+  counts?: EngagementListCounts;
+  nextAfter: string | null;
+  loadedAt: string;
+};
+
+/**
+ * Where a page of the list is kept in the workspace's query cache: under the session's scope, so it goes when the
+ * workspace, member or role changes, and under the page's filters and cursor.
+ */
+const listPageKeys = {
+  all: (access: WorkspaceAccess) => ["audit-engagements", "list-page", ...sessionScopeKey(access)] as const,
+  page: (access: WorkspaceAccess, filtersKey: string, after: string | undefined) =>
+    [...listPageKeys.all(access), filtersKey, after ?? ""] as const,
+};
 
 /** Owns the engagements list lifecycle, URL-backed cursor pagination, filters, and access-scope clearing. */
 export function useAuditEngagements({
@@ -25,14 +44,26 @@ export function useAuditEngagements({
   onAfterChange: (after?: string) => void;
   onAccessChange: (error?: ApiError) => void;
 }) {
-  const [engagements, setEngagements] = useState<AuditEngagement[]>([]);
-  const [counts, setCounts] = useState<EngagementListCounts>();
+  const queryClient = useQueryClient();
+  const filterQ = filters?.q?.trim() || undefined;
+  const filterState = filters?.state || undefined;
+  const filterList = filters?.list || undefined;
+  const currentFiltersKey = JSON.stringify({ q: filterQ ?? "", state: filterState ?? "", list: filterList ?? "" });
+  // An operator who comes back to the list sees the page it last showed while the list is read again behind it.
+  // Every other role reads the list first: its engagements can be withdrawn between two visits.
+  const [seed] = useState<CachedListPage | undefined>(() => (
+    enabled && access.role === "operator"
+      ? queryClient.getQueryData<CachedListPage>(listPageKeys.page(access, currentFiltersKey, urlAfter))
+      : undefined
+  ));
+  const [engagements, setEngagements] = useState<AuditEngagement[]>(seed?.engagements ?? []);
+  const [counts, setCounts] = useState<EngagementListCounts | undefined>(seed?.counts);
   const [cursors, setCursors] = useState<string[]>(() => (urlAfter ? [urlAfter] : []));
-  const [nextAfter, setNextAfter] = useState<string | null>(null);
-  const [loadedAt, setLoadedAt] = useState<string>();
-  const [loading, setLoading] = useState(true);
+  const [nextAfter, setNextAfter] = useState<string | null>(seed?.nextAfter ?? null);
+  const [loadedAt, setLoadedAt] = useState<string | undefined>(seed?.loadedAt);
+  const [loading, setLoading] = useState(!seed);
   const [loadingPage, setLoadingPage] = useState(false);
-  const [fetchedFiltersKey, setFetchedFiltersKey] = useState<string | null>(null);
+  const [fetchedFiltersKey, setFetchedFiltersKey] = useState<string | null>(seed ? currentFiltersKey : null);
   const [stale, setStale] = useState(false);
   const [unavailableForRole, setUnavailableForRole] = useState(access.role === "tester");
   const [errorMessage, setErrorMessage] = useState("");
@@ -40,7 +71,9 @@ export function useAuditEngagements({
 
   const controllerRef = useRef<AbortController | null>(null);
   const fetchIdRef = useRef(0);
-  const hasLoadedRef = useRef(false);
+  const hasLoadedRef = useRef(Boolean(seed));
+  /** True until the first read after a mount that started from a kept page: that read does not mark the list busy. */
+  const quietReadRef = useRef(Boolean(seed));
   const cursorsRef = useRef(cursors);
   cursorsRef.current = cursors;
   const committedAfterRef = useRef<string | undefined>(urlAfter);
@@ -49,10 +82,6 @@ export function useAuditEngagements({
   urlAfterRef.current = urlAfter;
   const onAfterChangeRef = useRef(onAfterChange);
   onAfterChangeRef.current = onAfterChange;
-  const filterQ = filters?.q?.trim() || undefined;
-  const filterState = filters?.state || undefined;
-  const filterList = filters?.list || undefined;
-  const currentFiltersKey = JSON.stringify({ q: filterQ ?? "", state: filterState ?? "", list: filterList ?? "" });
   const prevEffectDepsRef = useRef<{
     access: WorkspaceAccess;
     attempt: number;
@@ -64,6 +93,7 @@ export function useAuditEngagements({
   } | null>(null);
 
   const clearListState = useCallback(() => {
+    queryClient.removeQueries({ queryKey: ["audit-engagements", "list-page"] });
     hasLoadedRef.current = false;
     cursorsRef.current = [];
     committedAfterRef.current = undefined;
@@ -77,7 +107,7 @@ export function useAuditEngagements({
     setLoadingPage(false);
     setStale(false);
     setErrorMessage("");
-  }, []);
+  }, [queryClient]);
 
   const handleAuthFailure = useCallback(
     (error?: ApiError) => {
@@ -87,11 +117,17 @@ export function useAuditEngagements({
     [clearListState, onAccessChange],
   );
 
+  const memberKey = `${access.workspaceId}\0${access.memberId}\0${access.role}`;
+  const prevMemberKeyRef = useRef(memberKey);
   useEffect(() => {
+    // On mount the list is already empty, or holds the page kept for this same member.
+    if (prevMemberKeyRef.current === memberKey) return;
+    prevMemberKeyRef.current = memberKey;
+    quietReadRef.current = false;
     clearListState();
     setLoading(true);
     setUnavailableForRole(access.role === "tester");
-  }, [access.memberId, access.role, access.workspaceId, clearListState]);
+  }, [access.role, clearListState, memberKey]);
 
   useLayoutEffect(() => {
     if (!verifyingNavigation) return;
@@ -112,8 +148,10 @@ export function useAuditEngagements({
     const fetchId = ++fetchIdRef.current;
 
     const targetAfter = targetCursors.at(-1);
+    const quiet = quietReadRef.current;
+    quietReadRef.current = false;
     setLoading(!hasLoadedRef.current);
-    setLoadingPage(hasLoadedRef.current);
+    setLoadingPage(hasLoadedRef.current && !quiet);
     setErrorMessage("");
     setStale(false);
     setUnavailableForRole(false);
@@ -138,7 +176,16 @@ export function useAuditEngagements({
         setEngagements(pageData.engagements);
         setCounts(pageData.counts);
         setNextAfter(pageData.nextAfter ?? null);
-        setLoadedAt(new Date().toISOString());
+        const readAt = new Date().toISOString();
+        setLoadedAt(readAt);
+        if (access.role === "operator") {
+          queryClient.setQueryData<CachedListPage>(listPageKeys.page(access, currentFiltersKey, targetAfter), {
+            engagements: pageData.engagements,
+            counts: pageData.counts,
+            nextAfter: pageData.nextAfter ?? null,
+            loadedAt: readAt,
+          });
+        }
         setFetchedFiltersKey(currentFiltersKey);
         setLoading(false);
         setLoadingPage(false);
@@ -172,7 +219,7 @@ export function useAuditEngagements({
         }
       },
     );
-  }, [access, clearListState, currentFiltersKey, filterList, filterQ, filterState, handleAuthFailure]);
+  }, [access, clearListState, currentFiltersKey, filterList, filterQ, filterState, handleAuthFailure, queryClient]);
 
   useEffect(() => {
     const prev = prevEffectDepsRef.current;
@@ -240,13 +287,14 @@ export function useAuditEngagements({
   }, [runFetch]);
 
   const prependEngagement = useCallback((created: AuditEngagement) => {
+    queryClient.removeQueries({ queryKey: ["audit-engagements", "list-page"] });
     hasLoadedRef.current = true;
     cursorsRef.current = [];
     committedAfterRef.current = undefined;
     failedTurnRef.current = null;
     setCursors([]);
     setEngagements((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
-  }, []);
+  }, [queryClient]);
 
   const removeStaleEngagement = useCallback((missingId: string) => {
     setEngagements((prev) => {
