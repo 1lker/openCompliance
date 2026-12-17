@@ -221,7 +221,8 @@ pub async fn record(
     if request.review.is_some() {
         return Err(conflict(ErrorCode::EvidenceRequestAlreadyReviewed));
     }
-    if submission.submitted_by_member_id == member.member_id
+    if !crate::independence::independent(&mut tx, &submission.submitted_by_member_id, &member)
+        .await?
         && another_reviewer(&mut tx, &member, control_id).await?
     {
         return Err(forbidden(ErrorCode::EvidenceReviewNotIndependent));

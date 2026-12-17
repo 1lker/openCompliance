@@ -75,7 +75,7 @@ scale), "Shared components". Code: `apps/web/src/appearance.tsx` (`foundationTok
 
 - `--spacing-*` tokens only, owned by wrappers: 4 inside an item, 8 title to meta, 12 heading row to content, 24 page
   inset, 32 between flat regions, 16 between cards. Screens pass no spacing props (layout lint).
-- Content column 960 (640 for short forms); 1200 only with a Properties panel or on Home. Breakpoints 640 and
+- Content column 960 (640 for short forms); 1200 for a register, with a Properties panel and on Home. Breakpoints 640 and
   1024 px, written `40rem` / `64rem`, in `src/ui` CSS only.
 
 ## Check

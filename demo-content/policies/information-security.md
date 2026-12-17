@@ -20,4 +20,6 @@ Changes reach the main branch through a reviewed pull request. Maintainers prote
 
 ## Exceptions and review
 
-ilker records an exception with an owner, reason and review date. The Q4 access review is overdue; Caner will provide the outstanding registry membership export under ticket SEC-26-014. An exception does not replace the control or its follow-up.
+ilker records an exception with an owner, reason and review date. Q4 access decisions were recorded; Caner will provide the outstanding registry membership export under ticket SEC-26-014. An exception does not replace the control or its follow-up.
+
+*Synthetic example*

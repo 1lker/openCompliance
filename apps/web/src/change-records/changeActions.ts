@@ -32,25 +32,27 @@ export function canApproveChanges(access: WorkspaceAccess): boolean {
 }
 
 export function isOwnRequest(access: WorkspaceAccess, record: ChangeRecord): boolean {
-  return record.requesterMemberId === access.memberId;
+  // Service ownership affects review only. Missing server data cannot establish independence.
+  return record.requesterMemberId === access.memberId
+    || (record.requesterMemberId.startsWith("service:") && record.viewerIsIndependent !== true);
 }
 
 export function canEditChange(access: WorkspaceAccess, record: ChangeRecord): boolean {
   if (record.state !== "draft") return false;
   if (canManageChanges(access)) return true;
-  return access.role === "participant" && isOwnRequest(access, record);
+  return access.role === "participant" && record.requesterMemberId === access.memberId;
 }
 
 export function canSubmitChange(access: WorkspaceAccess, record: ChangeRecord): boolean {
   if (record.state !== "draft") return false;
   if (canManageChanges(access)) return true;
-  return access.role === "participant" && isOwnRequest(access, record);
+  return access.role === "participant" && record.requesterMemberId === access.memberId;
 }
 
 export function canReturnToDraft(access: WorkspaceAccess, record: ChangeRecord): boolean {
   if (record.state !== "awaiting_approval") return false;
   if (canManageChanges(access)) return true;
-  return access.role === "participant" && isOwnRequest(access, record);
+  return access.role === "participant" && record.requesterMemberId === access.memberId;
 }
 
 /** Whether the viewer holds the approval capability and this record is in an approvable state. */
@@ -61,11 +63,13 @@ export function canReachApproval(access: WorkspaceAccess, record: ChangeRecord):
 }
 
 export function canApproveChangeIndependently(access: WorkspaceAccess, record: ChangeRecord): boolean {
-  return canReachApproval(access, record) && !isOwnRequest(access, record);
+  return canReachApproval(access, record) && !isOwnRequest(access, record)
+    && record.independentApproverAvailable !== false;
 }
 
 export function canRejectChange(access: WorkspaceAccess, record: ChangeRecord): boolean {
   if (!canApproveChanges(access)) return false;
+  if (record.requesterMemberId.startsWith("service:") && !canApproveChangeIndependently(access, record)) return false;
   if (record.state === "awaiting_approval") return true;
   return (
     record.changeType === "emergency"

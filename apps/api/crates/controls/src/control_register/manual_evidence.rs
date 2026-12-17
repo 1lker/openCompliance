@@ -79,6 +79,11 @@ fn evidence_file_json(evidence: &str) -> String {
 /// an evidence request, as JSON, or JSON null. Accepting with a follow-up request accepts too. The
 /// reviewer carries no membership status, so every role may read it.
 fn acceptance_json(evidence: &str) -> String {
+    let independent = crate::independence::predicate(
+        "accepted.workspace_id",
+        "accepted_submission.submitted_by_member_id",
+        "accepted.reviewed_by_member_id",
+    );
     let reviewer_name = profile_display_name_sql!("profile");
     format!(
         "COALESCE((
@@ -87,7 +92,7 @@ fn acceptance_json(evidence: &str) -> String {
                 'reviewedBy',jsonb_build_object('id',accepted.reviewed_by_member_id,'displayName',COALESCE((
                     SELECT {reviewer_name} FROM workspace_member_profiles profile
                     WHERE (profile.workspace_id,profile.member_id)=(accepted.workspace_id,accepted.reviewed_by_member_id)),'')),
-                'independent',accepted.reviewed_by_member_id<>accepted_submission.submitted_by_member_id)
+                'independent',{independent})
             FROM control_evidence_request_reviews accepted
             JOIN control_evidence_request_submissions accepted_submission
               ON (accepted_submission.workspace_id,accepted_submission.control_id,

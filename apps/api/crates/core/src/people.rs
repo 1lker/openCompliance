@@ -73,7 +73,18 @@ macro_rules! person_sql {
         concat!(
             "CASE WHEN ",
             $member,
-            " IS NULL THEN NULL ELSE jsonb_build_object(
+            " IS NULL THEN NULL WHEN ",
+            $member,
+            " LIKE 'service:%' THEN
+                jsonb_build_object('id', ",
+            $member,
+            ", 'displayName',
+                  COALESCE((SELECT sa.name FROM service_accounts sa WHERE sa.workspace_id = ",
+            $workspace,
+            " AND 'service:' || sa.id = ",
+            $member,
+            "), ''))
+              ELSE jsonb_build_object(
                 'id', ",
             $member,
             ",

@@ -139,7 +139,8 @@
 }
 @container (width >= 50rem) {
   .oc-record-columns {
-    grid-template-columns: minmax(0, 1fr) 300px;
+    /* 340 px: the value column holds the longest status mark ("Required evidence missing", 182 px) on one line. */
+    grid-template-columns: minmax(0, 1fr) 340px;
     grid-template-areas: "main properties";
     gap: var(--spacing-6);
   }
@@ -375,6 +376,15 @@
   border-block-end: 0;
 }
 :is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region) > .oc-region-header .oc-region-title :is(h2, h3) {
+  font-weight: var(--font-weight-semibold, 600);
+}
+/*
+ * A heading inside a card's body names a part of that card, so it never reads larger than the card's own title
+ * (15 px in the title bar): it takes the label step, semibold (§4.10 "Cards: one anatomy").
+ */
+:is(.oc-detail-page .oc-page-regions, .oc-detail-pane) .oc-region:not(.oc-region .oc-region):not([data-title-hidden="true"]) > :not(.oc-region-header) .astryx-heading:is(h3, h4) {
+  font-size: var(--text-label-size);
+  line-height: var(--text-label-leading);
   font-weight: var(--font-weight-semibold, 600);
 }
 /* Row lists straight in a tab (reviews, history) are a column of cards. */

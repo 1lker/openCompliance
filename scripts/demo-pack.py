@@ -143,8 +143,9 @@ def normalize_zip(path):
             zip_entry(archive, name, data)
 
 
-def check_presentation(path):
-    """Slides contain no linked, online or embedded video or external media."""
+def check_office(path):
+    """Reject external embedded content; slides also contain no video or media."""
+    presentation = path.suffix == '.pptx'
     with zipfile.ZipFile(path) as package:
         for name in package.namelist():
             if not (name.endswith('.xml') or name.endswith('.rels')):
@@ -152,21 +153,21 @@ def check_presentation(path):
             try:
                 root = ElementTree.fromstring(package.read(name))
             except ElementTree.ParseError:
-                fail(f'invalid presentation XML: {path.name}/{name}')
+                fail(f'invalid Office XML: {path.name}/{name}')
             for element in root.iter():
                 tag = element.tag.rsplit('}', 1)[-1].lower()
-                if tag in ('videofile', 'video', 'onlinevideo', 'media'):
+                if presentation and tag in ('videofile', 'video', 'onlinevideo', 'media'):
                     fail(f'video or media in presentation: {path.name}/{name}')
                 if tag != 'relationship':
                     continue
                 kind = element.get('Type', '').lower().rsplit('/', 1)[-1]
                 target = element.get('Target', '').lower().split('?', 1)[0].split('#', 1)[0]
                 external = element.get('TargetMode', '').lower() == 'external'
-                if kind in ('video', 'media', 'videofile', 'onlinevideo') or (
-                    external and (kind != 'hyperlink' or any(host in target for host in ('youtube.com/', 'youtu.be/', 'vimeo.com/')) or target.endswith(('.mp4', '.webm', '.mov', '.avi')))
+                if (presentation and kind in ('video', 'media', 'videofile', 'onlinevideo')) or (
+                    external and (kind != 'hyperlink' or (presentation and (any(host in target for host in ('youtube.com/', 'youtu.be/', 'vimeo.com/')) or target.endswith(('.mp4', '.webm', '.mov', '.avi')))))
                 ):
-                    fail(f'linked or online media in presentation: {path.name}/{name}')
-    print(f'Checked {path.name}: no video or linked media')
+                    fail(f'linked or online Office content: {path.name}/{name}')
+    print(f'Checked {path.name}: no external embedded content' + (' or video' if presentation else ''))
 
 
 def archive(version):
@@ -177,8 +178,7 @@ def archive(version):
             fail(f'not an output file: {path.name}')
         if path.suffix in ('.docx', '.pptx', '.xlsx'):
             normalize_zip(path)
-        if path.suffix == '.pptx':
-            check_presentation(path)
+            check_office(path)
         length = path.stat().st_size
         if not length or length > MAX_PACK_FILE:
             fail(f'output exceeds size limits: {path.name}')
@@ -196,7 +196,8 @@ def archive(version):
                 archive.addfile(info, stream)
     digest = hashlib.sha256(target.read_bytes()).hexdigest()
     (DIST / f'{name}.sha256').write_text(f'{digest}  {name}\n', encoding='ascii')
-    print(f'Built {name}: {len(files)-1} documents, {size} bytes; sha256 {digest}')
+    documents_size = size - (PACK / 'manifest.json').stat().st_size
+    print(f'Built {name}: {len(files)-1} documents, {documents_size} document bytes, {size} total bytes; sha256 {digest}')
 
 
 try:

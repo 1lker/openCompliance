@@ -14,3 +14,5 @@ author: Open Compliance
 4. Record the outcome, duration and any follow-up. Destroy the test copy after the review.
 
 The September exercise completed with a delayed evidence-volume copy. OPS-26-008 tracks a clearer runbook step for that copy.
+
+*Synthetic example*

@@ -1,7 +1,7 @@
 import { formatInlineCount, translate } from "../i18n/privacy";
 import { EMAIL_MAX, EXTERNAL_CODE_MAX, SELECTION_LIST_MAX, TEXT_MAX, TITLE_MAX } from "../shared/limits";
 import { formatDate as localizedDate, i18n } from "../i18n";
-import { formatDate as englishDate, parseInstant } from "../ui/format";
+import { formatDate as englishDate, parseInstant, displayTimeZone } from "../ui/format";
 import type {
   DataSubjectRequestDetail,
   DataSubjectRequestSummary,
@@ -23,7 +23,7 @@ export function formatDate(value: string): string {
   const date = parseInstant(value);
   if (!date) return translate("dsr.unavailable");
   return i18n.language === "tr"
-    ? localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+    ? localizedDate(date, { day: "numeric", month: "short", year: "numeric", timeZone: displayTimeZone(value) })
     : englishDate(value);
 }
 
