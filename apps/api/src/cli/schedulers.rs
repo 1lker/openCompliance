@@ -412,6 +412,12 @@ pub(super) async fn start_and_layer(
         .clone()
         .map(|config| tokio::spawn(qualys_vmdr::schedule(state.pool.clone(), config)));
     let notifier_config = notifications::config::configure_runtime(state.access.origin())?;
+    let signup_worker = state.access.multi_workspace.then(|| {
+        tokio::spawn(open_compliance_identity::platform::signup::run(
+            state.clone(),
+            notifications::mailer::mailer(&notifier_config),
+        ))
+    });
     let invitation_delivery = notifications::mailer::mailer(&notifier_config)
         .filter(|_| state.access.multi_workspace)
         .map(|mailer| {
@@ -600,6 +606,7 @@ pub(super) async fn start_and_layer(
     let audit_phases =
         background.then(|| tokio::spawn(audit_engagement::phases::schedule(state.pool.clone())));
     let handles = [
+        signup_worker,
         audit_phases,
         task_sync,
         scheduler,

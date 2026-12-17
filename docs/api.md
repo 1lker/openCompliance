@@ -327,7 +327,7 @@ The guard accepts up to 60 calls per source address per minute on each server, a
 | `POST /workspaces/{id}/suspend` | Ends sessions and blocks sign-in and API tokens. Repeating the request preserves the original suspension time. |
 | `POST /workspaces/{id}/resume` | Restores sign-in and valid token use. People must sign in again. The waiting period resets. |
 | `POST /workspaces/{id}/service-accounts` | Issues the first service credential once with only `read_status` and `rotate_token`. The response includes `token` and `expiresAt`. Use the standard service account rotation route. |
-| `GET /signup-requests` | In approval mode, lists confirmed, unexpired applications with the applicant's name, company and email. |
+| `GET /signup-requests` | In approval mode, lists up to 100 confirmed applications in confirmation order. Pass the `X-Next-After` response header as `?after=…` for the next page. The last page omits the header. |
 | `POST /signup-requests/{id}/approve` | Creates the company with a server-generated ID and emails its first administrator a single-use invitation. A 204 means delivery succeeded. A 202 means the workspace is committed and the invitation is queued for retry. |
 | `POST /signup-requests/{id}/reject` | Removes the application without creating a workspace or membership. |
 | `DELETE /workspaces/{id}` | Permanently removes the company after 30 continuous days of suspension. An active evidence legal hold or an incomplete wait returns 409. |
@@ -350,3 +350,27 @@ Send JSON when creating a workspace. Choose a unique lowercase ID using letters,
 Deliver `invitationLink` privately to the named administrator. The fragment is a one-time credential. A duplicate ID returns 409 and never reissues a link. The platform key cannot read workspace records, evidence, member lists or Activity, or establish a member session.
 
 **Deletion is irreversible.** The deletion procedure removes signed documents and append-only history for that company. Ordinary edits and deletes remain forbidden on those records. Evidence objects shared with other workspaces are retained. There is no workspace export endpoint or pre-deletion export. [Workspace-scoped recovery is tracked separately in #1401](https://github.com/1lker/openCompliance/issues/1401). Installation backups contain all companies and must never be handed to a customer.
+
+## Company sign-up
+
+In a shared deployment, set `OPEN_COMPLIANCE_WORKSPACE_SIGNUP` to `approval` or `open` and configure SMTP. Link to `/signup` on the app origin. In single mode or with the default `invite` policy, the page and its API paths return 404. No platform key goes to the browser.
+
+| Request | Behavior |
+| --- | --- |
+| `GET /api/signup` | Returns `approvalRequired` for the public form. |
+| `POST /api/signup` | Accepts JSON fields `company`, `name` and `email`. Sends a verification link and returns 202. |
+| `POST /api/signup/confirm` | Accepts the single-use `token` from the link fragment. Returns 202 for a valid confirmation and 400 for an invalid, expired or previously consumed link. |
+
+The two POST requests require the exact app Origin and a JSON body. Company and person names are limited to 160 characters. Control characters and bidirectional formatting marks are refused. Enter a single work address using an ASCII mailbox and domain. The server generates the workspace ID. It ignores the request host when building links and accepts no redirect destination.
+
+Verification links expire in 15 minutes. Only a digest is stored, and opening the page does not consume the link. The recipient must explicitly confirm. New and known values follow the same public path and receive the same responses. The worker checks the confirmed address after verification. Company names are display text and can be shared. In `open`, no entry in a member directory can block registration, because any workspace administrator can add an address there. A 202 response never guarantees a workspace or invitation.
+
+- In `approval`, a verified application waits up to seven days for the operator. A match with an earlier pending application, a company registered from the same address or a signed-in administrator is marked `possibleDuplicate`. The operator can still approve or reject it. Use the [platform API](#platform-api) to approve or reject it. Only approval creates a workspace, adds the administrator and sends the invitation.
+- In `open`, an unexpired pending application with the same address prevents a new company from being created. So does an active workspace that was registered from that address, once its sign-up invitation has been used and while that administrator is active. The verified mailbox receives a notice without any company or member details. Otherwise the server provisions the company and emails the invitation after verification. The server commits the workspace before sending the invitation. A delivery failure leaves the workspace intact and schedules a retry after five minutes for up to 24 hours.
+- Rejection removes the request. The worker clears expired requests, including unverified ones. A policy change cannot convert an approval request to automatic creation.
+
+Set `OPEN_COMPLIANCE_SIGNUP_CONFIRMATION_EMAILS_PER_HOUR` to a positive whole number. The default is 200. The rolling hour covers all API processes sharing the database, including across restarts. Each confirmation email attempt reserves a slot before delivery, including attempts the mail server refuses. An existing link can still be confirmed while the send limit is full. While it is full, the server refuses new registrations with 429 and writes a warning to its log at most once a minute, without any address.
+
+Each API process also limits policy reads to 60 per minute per source. In 15 minutes a source can submit eight applications and try 20 confirmations. Each source has separate limits of 20 requests and 20 confirmations per domain. IPv4 uses the address and IPv6 uses the /64 network. Each receiving inbox has three verification emails per 15 minutes across sources on that process. For this limit only, the server ignores `+tags`, and treats dotted Gmail addresses and their googlemail.com aliases as the same inbox. Delivery and duplicate review use the confirmed address including its tag.
+
+A 429 response includes `Retry-After`. Configure trusted proxy addresses and enforce additional limits at the edge on public deployments.

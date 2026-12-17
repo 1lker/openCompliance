@@ -1328,6 +1328,13 @@ fn page_service(
         let pages = pages.clone();
         async move {
             let readable = request.method() == Method::GET || request.method() == Method::HEAD;
+            // The public registration page is a client-rendered form. Prevent the ordinary
+            // SPA fallback from serving it on a private or invitation-only installation.
+            if request.uri().path().trim_end_matches('/') == "/signup"
+                && (!readable || surface != Surface::App || !state.access.signup_enabled())
+            {
+                return Ok(api_not_found().await.into_response());
+            }
             if readable
                 && surface == Surface::App
                 && let Some(page) = app_page_without_slash(request.uri().path())

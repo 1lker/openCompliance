@@ -13,6 +13,9 @@ use open_compliance_identity::{
 define_openapi! {
     pub(super) struct SystemApi("system");
     paths(
+        platform::signup::policy,
+        platform::signup::submit,
+        platform::signup::confirm,
         platform::list,
         platform::create,
         platform::suspend,
