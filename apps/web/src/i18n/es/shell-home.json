@@ -418,7 +418,14 @@
     "inProgress": "En curso",
     "ready": "{{percent}} % de preparación · {{met}} de {{total}} requisitos satisfechos",
     "readyDue": "{{percent}} % de preparación · {{met}} de {{total}} requisitos satisfechos · {{due}} vencen pronto",
-    "logoHelp": "El logotipo se muestra en la barra lateral y en el Centro de confianza público. Es opcional."
+    "logoHelp": "El logotipo se muestra en la barra lateral y en el Centro de confianza público. Es opcional.",
+    "daysLate_one": "día de retraso",
+    "daysLate_other": "días de retraso",
+    "daysLate_many": "días de retraso",
+    "phaseEnds": "{{phase}}: termina el {{date}}",
+    "phaseStarts": "{{phase}}: empieza el {{date}}",
+    "phaseWasDue": "{{phase}}: vencía el {{date}}",
+    "nextPhase": "Después: {{phase}} desde el {{date}}"
   },
   "notifications": {
     "digest": "Resumen",
@@ -1632,7 +1639,10 @@
     "accessEndsTitle": "El acceso a la auditoría de {{title}} termina el {{date}}",
     "accessEnds": "El acceso a la auditoría termina el {{date}}",
     "next": "Próximo hito de auditoría: {{milestone}}.",
-    "workspace": "{{workspace}} · {{description}}"
+    "workspace": "{{workspace}} · {{description}}",
+    "phase": "Fase",
+    "phaseEnds": "{{phase}}: termina el {{date}}",
+    "phaseEndsTitle": "{{title}} · {{phase}}: termina el {{date}}"
   },
   "roles": {
     "administrator": "Administrador",
