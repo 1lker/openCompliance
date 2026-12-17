@@ -132,3 +132,36 @@ An assistant connects in one of two ways:
   - The connection shows up as one of the member's AI assistant tokens, under the client's name. Revoking it there stops reads and refreshes. A code traded twice revokes the token it was traded for.
 
 A client like ChatGPT reaches the server from its own cloud, so `APP_ORIGIN` has to be reachable from the internet over HTTPS.
+
+## Platform API
+
+A hosting operator can manage companies under `/api/platform/v1` in [multi mode](self-hosting.md#deployment-mode). On a single installation these paths return the same 404 as an unknown API path. Connect from your backend over HTTPS. Read the mounted platform key there and send it in the Authorization header with the Bearer scheme. Do not send a browser cookie or Origin header. Keep credentials and invitation responses out of request logs, URLs and browser storage.
+
+The guard accepts up to 60 calls per source address per minute on each server, counting refused attempts. Configure trusted proxies before relying on forwarded addresses. Missing or incorrect credentials return 401. A 429 includes Retry-After. The deployment database records calls in `platform_calls`. Workspace changes and refused operations on a known workspace also appear in Activity. Permanent removal erases that workspace's history, including its final Activity entry. The deployment log survives.
+
+| Method and path under `/api/platform/v1` | Result |
+| --- | --- |
+| `POST /workspaces` | Creates one company and returns its ID, invitation link and expiry once (201). |
+| `GET /workspaces` | Lists IDs, active or suspended state, member, check and service account counts, and the earliest deletion time. |
+| `POST /workspaces/{id}/suspend` | Ends sessions and blocks sign-in and API tokens. Repeating the request preserves the original suspension time. |
+| `POST /workspaces/{id}/resume` | Restores sign-in and valid token use. People must sign in again. The waiting period resets. |
+| `POST /workspaces/{id}/service-accounts` | Issues the first service credential once with only `read_status` and `rotate_token`. The response includes `token` and `expiresAt`. Use the standard service account rotation route. |
+| `GET /signup-requests` | In approval mode, lists confirmed, unexpired applications with the applicant's name, company and email. |
+| `POST /signup-requests/{id}/approve` | Creates the company with a server-generated ID and emails its first administrator a single-use invitation. A delivery failure rolls back approval. |
+| `POST /signup-requests/{id}/reject` | Removes the application without creating a workspace or membership. |
+| `DELETE /workspaces/{id}` | Permanently removes the company after 30 continuous days of suspension. An active evidence legal hold or an incomplete wait returns 409. |
+
+Send JSON when creating a workspace. Choose a unique lowercase ID using letters, digits, underscores or hyphens. The IDs `default`, `demo`, `approval-example` and retired IDs are reserved.
+
+```json
+{
+  "id": "example-company",
+  "displayName": "Example Company",
+  "administratorName": "Ada Kaya",
+  "administratorEmail": "ada@example.org"
+}
+```
+
+Deliver `invitationLink` privately to the named administrator. The fragment is a one-time credential. A duplicate ID returns 409 and never reissues a link. The platform key cannot read workspace records, evidence, member lists or Activity, or establish a member session.
+
+**Deletion is irreversible.** The deletion procedure removes signed documents and append-only history for that company. Ordinary edits and deletes remain forbidden on those records. Evidence objects shared with other workspaces are retained. There is no workspace export endpoint or pre-deletion export. [Workspace-scoped recovery is tracked separately in #1401](https://github.com/1lker/openCompliance/issues/1401). Installation backups contain all companies and must never be handed to a customer.
