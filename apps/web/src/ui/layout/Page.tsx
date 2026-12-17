@@ -491,7 +491,8 @@ export function Page({
 
   const pendingHeader = pending && (isRecord || resolvedTitle === undefined) ? pending.header : undefined;
   const embedded = shell?.embedded && !insidePage;
-  const showHeader = !hideHeader && (resolvedTitle !== undefined || pendingHeader !== undefined);
+  const hasTools = Boolean(toolbar || resolvedAreaTabs || resolvedTabs);
+  const showHeader = !hideHeader && (resolvedTitle !== undefined || pendingHeader !== undefined || (embedded && hasTools));
   const shellHeader = !isRecord ? shell?.header : undefined;
   const shellHeadingId =
     shellHeader?.headingId !== undefined
@@ -539,7 +540,7 @@ export function Page({
     isScrolled ? "oc-layout-header-scrolled" : undefined,
   ].filter(Boolean).join(" ");
 
-  const headerSlot = showHeader && (!embedded || toolbar || resolvedAreaTabs || resolvedTabs) ? (
+  const headerSlot = showHeader && (!embedded || hasTools) ? (
     <LayoutHeader
       padding={6}
       paddingBlockEnd={3}
@@ -577,7 +578,7 @@ export function Page({
   ) : undefined;
 
   const bodyClassName = isAutoHeight ? "oc-page-body-narrow" : undefined;
-  const hasCompactHeaderHandoff = showHeader && Boolean(toolbar || resolvedAreaTabs || resolvedTabs);
+  const hasCompactHeaderHandoff = showHeader && hasTools;
   const contentClassName = hasCompactHeaderHandoff
     ? "oc-page-content-compact-top"
     : showHeader
