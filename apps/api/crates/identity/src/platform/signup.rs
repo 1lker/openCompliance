@@ -232,7 +232,8 @@ async fn duplicate(
             SELECT 1 FROM workspaces w
             JOIN workspace_lifecycle l ON l.workspace_id=w.id
             JOIN workspace_members m ON m.workspace_id=w.id AND m.member_id=w.signup_member_id
-            JOIN workspace_member_profiles p USING (workspace_id,member_id)
+            JOIN workspace_member_profiles p
+              ON p.workspace_id=m.workspace_id AND p.member_id=m.member_id
             WHERE lower(w.signup_email)=lower($1) AND l.suspended_at IS NULL
               AND p.deactivated_at IS NULL AND m.first_signed_in_at IS NOT NULL
         ) OR EXISTS (
