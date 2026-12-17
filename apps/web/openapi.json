@@ -1207,6 +1207,47 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/ai-drafting/availability": {
+      "get": {
+        "tags": [
+          "ai_drafting"
+        ],
+        "operationId": "readDraftingAvailability",
+        "responses": {
+          "200": {
+            "description": "Whether this workspace can draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftingAvailability"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/ai-drafting/policy": {
       "post": {
         "tags": [
@@ -70268,7 +70309,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The Trust Center's favicon, a PNG or ICO file",
+            "description": "The Trust Center's favicon, a PNG or ICO file; while none is set, a PNG icon made from the workspace's logo",
             "content": {
               "image/png": {
                 "schema": {
@@ -70283,7 +70324,7 @@
             }
           },
           "404": {
-            "description": "No favicon is set",
+            "description": "No favicon is set and the workspace has no logo, or the Trust Center is not public",
             "content": {
               "application/json": {
                 "schema": {
@@ -86197,6 +86238,72 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/workspace/favicon": {
+      "get": {
+        "tags": [
+          "workspace_brand"
+        ],
+        "operationId": "readWorkspaceFavicon",
+        "responses": {
+          "200": {
+            "description": "The browser tab icon made from the workspace's logo: a 64 px square PNG with the whole logo centred in it",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required; or a current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The request origin or session binding is wrong; or the route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The workspace has no logo or its logo cannot be read as an image, or unavailable in this mode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The logo could not be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "any_internal_member | reviewer | tester | participant"
+      }
+    },
     "/api/workspace/language": {
       "put": {
         "tags": [
@@ -90352,6 +90459,10 @@
           "approved": {
             "type": "boolean",
             "description": "Approve the answer as ready to send."
+          },
+          "clearSource": {
+            "type": "boolean",
+            "description": "Replace a suggestion with independent text and remove its stored attribution."
           },
           "libraryAnswerId": {
             "type": [
@@ -115611,6 +115722,17 @@
           "available",
           "not_configured"
         ]
+      },
+      "DraftingAvailability": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
       },
       "DraftingResult": {
         "type": "object",
@@ -160817,7 +160939,7 @@
               "string",
               "null"
             ],
-            "description": "Where the organisation's favicon is served; null when none is set."
+            "description": "Where the organisation's favicon is served: the one set for the Trust Center, else the icon\nmade from the workspace's logo; null when it has neither."
           },
           "frameworks": {
             "type": "array",

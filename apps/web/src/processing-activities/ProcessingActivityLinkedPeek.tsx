@@ -1,5 +1,4 @@
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
 import { useQuery } from "@tanstack/react-query";
@@ -41,6 +40,7 @@ import { loadVendor, type VendorDetail } from "../vendors/transport";
 import type { Loaded } from "../vendors/useVendors";
 import { VendorPeek } from "../vendors/VendorPeek";
 import { reachesSection } from "../workspace-session/capabilities";
+import { PeekNotFound } from "../ui/states";
 
 export type LinkedRecordPeekTarget =
   | { kind: "risk"; id: string; title: string }
@@ -292,12 +292,7 @@ function LinkedScopeEntryPeek({
       ) : undefined}
     >
       {missing ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("processing.scopeNotFound")}
-          description={t("processing.scopeNotFoundHint")}
-        />
+        <PeekNotFound title={t("processing.scopeNotFound")} description={t("processing.scopeNotFoundHint")} />
       ) : !detail && query.isError ? (
         <PageFailure
           kind="load"

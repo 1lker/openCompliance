@@ -26,20 +26,18 @@ export function ConnectorNotSetUp({
   access,
   consequence,
   permissions,
-  exampleInHeader,
 }: {
   provider: ConnectorProvider;
     labelledBy?: string;
   access: WorkspaceAccess | undefined;
     consequence: string;
     permissions?: ReactNode;
-    exampleInHeader?: boolean;
 }) {
   const { t } = useTranslation("evidence-connectors");
   const { isExampleWorkspace, settled } = useExampleIdentity(access);
   // The example workspace's server answers every connector as connected to a synthetic account: show that
   // connection and its tests, not the steps that turn the connector on.
-  if (isExampleWorkspace && access) return <ExampleConnectorSummary provider={provider} access={access} inHeader={exampleInHeader} />;
+  if (isExampleWorkspace && access) return <ExampleConnectorSummary provider={provider} access={access} />;
   const isOperator = access !== undefined && access.workspaceId !== "demo" && !isRoleRestricted(access, "setup-check");
   return (
     <>

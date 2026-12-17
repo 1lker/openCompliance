@@ -725,6 +725,8 @@
   "noActiveFrameworks": "No active frameworks",
   "loadingFrameworks": "Loading frameworks",
   "chooseAnActiveFrameworkText": "Choose an active framework",
+  "expandAll": "Expand all",
+  "collapseAll": "Collapse all",
   "requirements": "Requirements",
   "searchRequirements": "Search requirements",
   "matchesCodeTitleOrSectionPressEnterTo": "Matches code, title, or section. Press Enter to search.",

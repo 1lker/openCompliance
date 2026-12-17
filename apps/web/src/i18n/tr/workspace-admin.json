@@ -629,7 +629,7 @@
     "access": "Erişim",
     "started": "Çalıştırma başladı",
     "running": "İşlem zaten devam ediyor",
-    "paused": "Bir yönetici geri yüklenen bu kurulumu doğrulayana kadar toplama işlemi duraklatıldı.",
+    "paused": "Bir yönetici geri yüklemeyi onaylayana kadar toplama duraklatıldı.",
     "saved": "Zamanlama kaydedildi",
     "disabled": "Zamanlama kapatıldı",
     "interval": "1 ile 168 arasında tam sayı olarak saat girin.",

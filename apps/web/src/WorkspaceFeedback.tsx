@@ -7,6 +7,7 @@ import {
   EntryPendingSkeleton,
   PageSkeleton,
   PendingBox,
+  type HeaderActionSkeleton,
   type OverviewSkeletonLayout,
   type PageSkeletonKind,
   type RegisterToolbarSkeleton,
@@ -122,6 +123,8 @@ type SkeletonLayout = {
   settings?: SettingsSkeletonLayout;
   /** Its records open with a summary line (a control's objective, an incident's summary). */
   recordSummary?: boolean;
+  /** The header actions its screen adds itself once loaded, in order; the shell's own actions need no placeholder. */
+  headerActions?: readonly HeaderActionSkeleton[];
 };
 
 /** Each view's companion skeleton: its page type, and the filter row and rows its loaded page draws (DESIGN.md 4.5). */
@@ -139,19 +142,19 @@ const skeletonKind: Record<WorkspaceView, SkeletonLayout> = {
   responsibilities: { kind: "register", toolbar: "none" },
   "program-profile": { kind: "settings", settings: "steps" },
   governance: { kind: "register" },
-  "risk-register": { kind: "register", filters: 4 },
+  "risk-register": { kind: "register", filters: 4, headerActions: ["secondary", "icon", "primary"] },
   people: { kind: "register", toolbar: "tabs" },
-  incidents: { kind: "register", recordSummary: true },
+  incidents: { kind: "register", recordSummary: true, headerActions: ["icon", "primary"] },
   vendors: { kind: "register" },
   changes: { kind: "register", toolbar: "filters" },
   "applicability-statements": { kind: "register" },
-  policies: { kind: "register" },
+  policies: { kind: "register", headerActions: ["secondary", "icon", "primary"] },
   "assigned-policies": { kind: "register" },
-  members: { kind: "register" },
+  members: { kind: "register", toolbar: "filters", filters: 0 },
   scim: { kind: "register", rows: 3, toolbar: "none" },
   "api-tokens": { kind: "register", rows: 3, toolbar: "none" },
   "ai-assistants": { kind: "register", rows: 2, toolbar: "none" },
-  "my-work": { kind: "register" },
+  "my-work": { kind: "register", headerActions: ["primary"] },
   inbox: { kind: "register", toolbar: "none" },
   activity: { kind: "register", filters: 2, toolbar: "filters" },
   github: { kind: "connection" },
@@ -239,7 +242,7 @@ export function CheckDetailPending() {
  */
 export function WorkspacePending({ view, record = false }: { view?: WorkspaceView; record?: boolean }) {
   if (!view) return <PageSkeleton kind="record" label={t("loading.loadingPage")} />;
-  const { kind, rows, toolbar, filters, overview, settings, recordSummary = false } = skeletonKind[view];
+  const { kind, rows, toolbar, filters, overview, settings, recordSummary = false, headerActions } = skeletonKind[view];
   if (record) return <PageSkeleton kind="record" label={labels[view]} hasSummary={recordSummary} />;
   return (
     <PageSkeleton
@@ -250,6 +253,7 @@ export function WorkspacePending({ view, record = false }: { view?: WorkspaceVie
       filters={filters}
       overview={overview}
       settings={settings}
+      headerActions={headerActions}
     />
   );
 }

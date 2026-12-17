@@ -2,7 +2,6 @@ import { useTranslation } from "react-i18next";
 import { formatCount } from "../ui/format";
 import { frameworkNames } from "../framework-packs/frameworkFamilies";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -24,6 +23,7 @@ import { evidenceLabelParts } from "./evidenceType";
 import { sectionCount, CONTROL_TAB_LABELS, CONTROL_TABS, controlRecordHref, type ControlTab } from "./links";
 import type { Control } from "./transport";
 import type { PeekedControlState } from "./useControlRegister";
+import { PeekNotFound } from "../ui/states";
 
 function PeekEvidenceHealth({ control }: { control: Control }) {
   const { t } = useTranslation("controls-frameworks");
@@ -167,12 +167,7 @@ export default function ControlPeek({
           onRetry={peek.onRetry}
         />
       ) : peek.kind === "invalid" || peek.kind === "unavailable" || !control ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("controlNotFound")}
-          description={t("itMayNotExistInThisWorkspaceOr")}
-        />
+        <PeekNotFound title={t("controlNotFound")} description={t("itMayNotExistInThisWorkspaceOr")} />
       ) : (
         <>
           <ContentStack>

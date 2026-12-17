@@ -1,3 +1,4 @@
+import DraftAction, { useDraftingAction } from "../ai-drafting/DraftAction";
 import { useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/policiesRisksChecks";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
@@ -16,7 +17,7 @@ import { programProfileQuery, type ProgramAnswers } from "../program-profile/tra
 import { workspaceHref } from "../routes/paths";
 import { isRoleRestricted } from "../workspace-session/selectors";
 import { useSessionNames } from "../workspace-session/sessionNames";
-import { profileFill } from "./templateProfile";
+import { profileFill, retainProfileFields } from "./templateProfile";
 import { useIsNarrow } from "../ui/breakpoints";
 import { ActionLink, ContentStack, Facts, PageFailure, Rows, TightStack } from "../ui/layout";
 import { Mark } from "../ui/marks/Mark";
@@ -75,8 +76,10 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
   onSaved: () => void;
   onScopeFailure: (failure: unknown) => boolean;
 }) {
+  const drafting = useDraftingAction(access);
   const { t } = useTranslation("policies-risks-checks");
   const queryClient = useQueryClient();
+  const [reviewing, setReviewing] = useState(false);
   const [chosen, setChosen] = useState<string>();
   const { workspaceName } = useSessionNames(access);
   const narrow = useIsNarrow();
@@ -117,6 +120,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     if (!isOpen) return;
     const controller = new AbortController();
     lifetime.current = controller;
+    setReviewing(false);
     setChosen(initialId);
     setPlaceholderValues({});
     setBaseTitle(null);
@@ -185,6 +189,7 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
     || (baseContent !== null && baseContent !== initialContent);
 
   function selectTemplate(nextId: string | undefined) {
+    setReviewing(false);
     setChosen(nextId);
     setPlaceholderValues({});
     setBaseTitle(null);
@@ -311,6 +316,20 @@ export default function TemplateDrawer({ access, isOpen, initialId, templates, l
           placeholderValues={placeholderValues}
           title={resolvedTitle}
           content={resolvedContent}
+          reviewing={reviewing}
+          onReview={setReviewing}
+          draftAction={drafting.visible && <DraftAction drafting={drafting} key={template.id} access={access} input={{ templateId: template.id }}
+            onScopeFailure={onScopeFailure}
+            prepare={(text) => {
+              const base = retainProfileFields(text, fill, placeholderValues);
+              return { base, text: renderTemplateText(base, template.placeholders, placeholderValues).text };
+            }}
+            busy={create.isPending}
+            onAccept={(text, base) => {
+              setBaseContent(applyManualTemplateEdit(base, template.placeholders, placeholderValues, text));
+              setError("");
+              setReviewing(true);
+            }} />}
           busy={create.isPending}
           onPlaceholderChange={updatePlaceholder}
           onTitleChange={handleTitleChange}
@@ -366,6 +385,9 @@ function TemplateSummary({
   placeholderValues,
   title,
   content,
+  reviewing,
+  onReview,
+  draftAction,
   busy,
   onPlaceholderChange,
   onTitleChange,
@@ -377,6 +399,9 @@ function TemplateSummary({
   placeholderValues: Record<string, string>;
   title: string;
   content: string;
+  reviewing: boolean;
+  onReview: (open: boolean) => void;
+  draftAction: React.ReactNode;
   busy: boolean;
   onPlaceholderChange: (tokens: readonly string[], value: string) => void;
   onTitleChange: (value: string) => void;
@@ -407,8 +432,8 @@ function TemplateSummary({
             ))}
         </FormSection>
       )}
-      <FormSection title={t("policies.draftText")}>
-      <Collapsible defaultIsOpen={false} trigger={<Text as="span" weight="semibold">{t("policies.reviewAndEditDraftText")}</Text>}>
+      <FormSection title={t("policies.draftText")} description={draftAction ? t("aiDraft.intro") : undefined} actions={draftAction}>
+      <Collapsible isOpen={reviewing} onOpenChange={onReview} trigger={<Text as="span" weight="semibold">{t("policies.reviewAndEditDraftText")}</Text>}>
         <ContentStack>
           <TextInput
             label={t("policies.policyTitle")}

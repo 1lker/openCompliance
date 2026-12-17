@@ -44,7 +44,7 @@ import { InfoDrawer } from "../ui/overlay/InfoDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
 import { personFact } from "../ui/Person";
 import { SortMenu } from "../ui/SortMenu";
-import { Pager } from "../ui/states";
+import { Pager, PeekNotFound } from "../ui/states";
 import { PeekSkeleton } from "../ui/states/PageSkeleton";
 import { WorkspacePending } from "../WorkspaceFeedback";
 import { MANAGE_INCIDENTS_REQUIRES, meets, reachesSection } from "../workspace-session/capabilities";
@@ -592,12 +592,7 @@ function IncidentsList({
       <OverlayPresence value={canManage && drawer?.kind === "close" && !closeIncidentTarget}>
         <InfoDrawer title={t("closeIncident")} isOpen onClose={() => setDrawer(null)}>
           {detailQuery.notFound ? (
-            <EmptyState
-              isCompact
-              headingLevel={3}
-              title={t("incidentNotFound")}
-              description={t("itMayNotExistOrItMay")}
-            />
+            <PeekNotFound title={t("incidentNotFound")} description={t("itMayNotExistOrItMay")} />
           ) : detailQuery.isError ? (
             <PageFailure
               kind="load"

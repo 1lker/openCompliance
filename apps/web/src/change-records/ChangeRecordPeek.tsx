@@ -1,7 +1,6 @@
 import { Trans, useTranslation } from "react-i18next";
 import { formatInlineCount } from "../i18n/securityOperations";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { MoreMenu, type MoreMenuProps } from "@astryxdesign/core/MoreMenu";
 import { Text } from "@astryxdesign/core/Text";
@@ -40,6 +39,7 @@ import {
 import { useChangeRecordQuery, useChangeSystemsQuery, useHasOtherChangeApprover } from "./queries";
 import { changeRecordHref, type ChangeRegisterRoute } from "./route";
 import type { ChangeRecord } from "./types";
+import { PeekNotFound } from "../ui/states";
 
 export function ChangeRecordPeek({
   access,
@@ -179,12 +179,7 @@ export function ChangeRecordPeek({
       focusKey={changeId}
     >
       {notFound ? (
-        <EmptyState
-          isCompact
-          headingLevel={3}
-          title={t("changes.recordNotFound")}
-          description={t("changes.notFoundHelp")}
-        />
+        <PeekNotFound title={t("changes.recordNotFound")} description={t("changes.notFoundHelp")} />
       ) : !record && loading ? (
         <PeekSkeleton label={t("changes.loadingRecord")} />
       ) : !record && error ? (

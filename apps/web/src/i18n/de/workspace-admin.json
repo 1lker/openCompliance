@@ -629,7 +629,7 @@
     "access": "Zugriff",
     "started": "Lauf gestartet",
     "running": "Ein Lauf ist bereits aktiv",
-    "paused": "Die Erfassung pausiert, bis ein Administrator diese wiederhergestellte Installation bestätigt.",
+    "paused": "Erfassung pausiert, bis ein Admin die Wiederherstellung bestätigt.",
     "saved": "Zeitplan gespeichert",
     "disabled": "Zeitplan deaktiviert",
     "interval": "Geben Sie eine ganze Zahl zwischen 1 und 168 Stunden ein.",

@@ -7,6 +7,8 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use super::*;
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR synthetic favicon";
+/// A real picture, two pixels wide and one tall: the server decodes a logo to make its tab icon.
+const LOGO: &[u8] = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52\x00\x00\x00\x02\x00\x00\x00\x01\x08\x06\x00\x00\x00\xf4\x22\x7f\x8a\x00\x00\x00\x0e\x49\x44\x41\x54\x78\xda\x63\x08\x0f\x3e\xf9\x1f\x84\x01\x13\x9d\x04\xe5\xfd\xce\x59\x9b\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60\x82";
 
 async fn settings(fx: &Fixture, extra: Value) -> (StatusCode, Value) {
     let mut body = json!({
@@ -111,6 +113,7 @@ async fn accent_favicon_and_questions_are_saved_and_shown_publicly() {
     // and a Trust Center that is switched off both answer exactly like a workspace with no logo.
     assert_eq!(page["logoUrl"], Value::Null);
     let logo_of = |workspace: &str| format!("/api/public/trust-center/{workspace}/logo");
+    let favicon_of = |workspace: &str| format!("/api/public/trust-center/{workspace}/favicon");
     let (status, _, missing) =
         send_raw(&fx.app, Method::GET, &logo_of(&fx.workspace), None, None).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -119,26 +122,49 @@ async fn accent_favicon_and_questions_are_saved_and_shown_publicly() {
          WHERE id = $1",
     )
     .bind(&fx.workspace)
-    .bind(PNG)
+    .bind(LOGO)
     .execute(&fx.pool)
     .await
     .unwrap();
-    let logo_url = public_page(&fx).await["logoUrl"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let page = public_page(&fx).await;
+    let logo_url = page["logoUrl"].as_str().unwrap().to_owned();
     assert!(logo_url.starts_with(&format!("{}?v=", logo_of(&fx.workspace))));
     let (status, headers, bytes) = send_raw(&fx.app, Method::GET, &logo_url, None, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(headers[header::CONTENT_TYPE], "image/png");
-    assert_eq!(bytes, PNG);
+    assert_eq!(bytes, LOGO);
+    // With no favicon of its own, the page's tab icon is made from the logo: a square PNG the
+    // server wrote, under the same rule as the logo.
+    let logo_icon_url = page["faviconUrl"].as_str().unwrap().to_owned();
+    assert!(logo_icon_url.starts_with(&format!(
+        "/api/public/trust-center/{}/favicon?v=logo-",
+        fx.workspace
+    )));
+    let (status, headers, icon) = send_raw(&fx.app, Method::GET, &logo_icon_url, None, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(headers[header::CONTENT_TYPE], "image/png");
+    assert_eq!(&icon[16..24], [0, 0, 0, 64, 0, 0, 0, 64], "64 px square");
     let other = access::random_token().unwrap();
-    let (status, _, body) = send_raw(&fx.app, Method::GET, &logo_of(&other), None, None).await;
-    assert_eq!((status, &body), (StatusCode::NOT_FOUND, &missing));
+    for address in [logo_of(&other), favicon_of(&other)] {
+        let (status, _, body) = send_raw(&fx.app, Method::GET, &address, None, None).await;
+        assert_eq!((status, &body), (StatusCode::NOT_FOUND, &missing));
+    }
+    // A logo the server cannot decode makes no icon, so the page keeps the product's own.
+    sqlx::query("UPDATE workspaces SET logo = $2, logo_updated_at = now() WHERE id = $1")
+        .bind(&fx.workspace)
+        .bind(&LOGO[..20])
+        .execute(&fx.pool)
+        .await
+        .unwrap();
+    let page = public_page(&fx).await;
+    assert!(page["logoUrl"].is_string());
+    assert!(page["faviconUrl"].is_null(), "{page}");
     let (status, body) = settings(&fx, json!({ "publicVisible": false })).await;
     assert_eq!(status, StatusCode::OK, "{body}");
-    let (status, _, body) = send_raw(&fx.app, Method::GET, &logo_url, None, None).await;
-    assert_eq!((status, &body), (StatusCode::NOT_FOUND, &missing));
+    for address in [&logo_url, &logo_icon_url] {
+        let (status, _, body) = send_raw(&fx.app, Method::GET, address, None, None).await;
+        assert_eq!((status, &body), (StatusCode::NOT_FOUND, &missing));
+    }
 }
 
 async fn publish_on_request(fx: &Fixture) -> String {

@@ -239,7 +239,7 @@
     "exampleWorkspaceReadOnly": "Espaço de trabalho de exemplo, somente leitura",
     "signOutError": "Não foi possível sair. Tente novamente.",
     "failedRole": "Não foi possível trocar de função. Tente novamente.",
-    "readOnly": "Esta demonstração pública é somente leitura e não salva alterações. Instale o Open Compliance para experimentar as mudanças.",
+    "readOnly": "Demo somente leitura: instale o Open Compliance para salvar.",
     "back": "Voltar para {{label}}",
     "previous": "Voltar ao local anterior",
     "location": "Local da página",

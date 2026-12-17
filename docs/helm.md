@@ -50,7 +50,11 @@ Point DNS at your ingress controller and provision a TLS Secret for the host in 
 The ingress sends all paths to the app and sets its public origin to `https://` plus the host.
 If TLS terminates upstream, omit `tlsSecretName` and provision the certificate there.
 Keep the public origin on HTTPS and redirect HTTP at the edge. Allow the upload sizes
-you need. Replace the proxy IP below with the actual trusted ingress peer address.
+you need. If you use AI drafting, let the ingress wait at least 210 seconds for a response:
+a draft can take up to 180 seconds and nothing is sent before it is complete. With
+ingress-nginx, set the annotation `nginx.ingress.kubernetes.io/proxy-read-timeout: "210"`
+under `ingress.annotations`. Replace the proxy IP below with the actual trusted ingress
+peer address.
 
 ```yaml
 ingress:

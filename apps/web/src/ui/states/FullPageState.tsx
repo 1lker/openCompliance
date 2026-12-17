@@ -165,3 +165,18 @@ export function RecordNotFound({ title, description, back }: {
     />
   );
 }
+
+/**
+ * A peek or drawer whose record does not exist (or is not shared with the reader): the one compact not-found line every
+ * peek shows, start-aligned under the panel's title, with no mark and no action (the panel's close is the way back).
+ */
+export function PeekNotFound({ title, description }: {
+  /** `Control not found`. */
+  title: string;
+  /** Defaults to the line that says it may not exist or may not be shared with the reader. */
+  description?: string;
+}) {
+  return (
+    <EmptyState isCompact headingLevel={3} title={title} description={description ?? t("states.itMayNotExistInThis")} />
+  );
+}

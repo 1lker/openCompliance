@@ -629,7 +629,7 @@
     "access": "Access",
     "started": "Run started",
     "running": "A run is already in progress",
-    "paused": "Collection is paused until an administrator confirms this restored installation.",
+    "paused": "Collection is paused until an admin confirms the restore.",
     "saved": "Schedule saved",
     "disabled": "Schedule turned off",
     "interval": "Enter a whole number from 1 to 168 hours.",

@@ -1,7 +1,6 @@
 import { formatInlineCount } from "../i18n/securityOperations";
 import { useTranslation } from "react-i18next";
 import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ListItem } from "@astryxdesign/core/List";
 import { MetadataListItem } from "@astryxdesign/core/MetadataList";
 import { Text } from "@astryxdesign/core/Text";
@@ -49,6 +48,7 @@ import { changesSettings } from "./TestSettings";
 import { readRule, type TestCatalogEntry, type TestRuleDetail, type TestRun } from "./transport";
 import { TextLink } from "../ui/layout/TextLink";
 import { ActionLink } from "../ui/layout/ActionLink";
+import { PeekNotFound } from "../ui/states";
 
 /** Matches DESIGN.md pattern 4's recent-items summary count (five recent items). */
 const RECENT_RUNS_LIMIT = 5;
@@ -181,12 +181,7 @@ export default function TestPeek({
         focusKey={entry.ruleId}
       >
         {detail.notFound ? (
-          <EmptyState
-            title={t("tests.notFound")}
-            description={t("tests.missing")}
-            headingLevel={3}
-            isCompact
-          />
+          <PeekNotFound title={t("tests.notFound")} description={t("tests.missing")} />
         ) : (
           <PageFailure
             kind="denied"
