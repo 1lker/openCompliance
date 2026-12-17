@@ -43,7 +43,7 @@ Keep guides accurate, plain and useful on their own: a reader who never installs
 
 ## GitHub Pages
 
-The GitHub Pages workflow publishes the checked site on pushes to `main` in the upstream repository. In Settings → Pages, select **GitHub Actions** as the source, then run the workflow on `main` for the first deployment. The workflow reads the origin and base path from Pages, including after a custom domain is configured.
+The GitHub Pages workflow publishes the checked site on pushes that change website inputs on `main` in the upstream repository. It skips the build and deployment until Pages uses GitHub Actions. In Settings → Pages, select **GitHub Actions** as the source, then run the workflow on `main` for the first deployment. The workflow reads the origin and base path from Pages, including after a custom domain is configured.
 
 To reproduce the project site with a plain directory-index server, build and check with the same environment, then mount `website/dist/` at `/openCompliance/`.
 

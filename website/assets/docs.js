@@ -61,8 +61,14 @@ function showMessage(message, title) {
   results.replaceChildren(line);
 }
 
+// Default lowercasing expands İ to two code points. Keep UTF-16 offsets
+// aligned with the original text used for snippets and highlights.
+function searchText(text) {
+  return text.replaceAll("İ", "i").toLowerCase();
+}
+
 function renderResults() {
-  const query = input.value.trim().toLowerCase();
+  const query = searchText(input.value.trim());
   if (!sections || !query) {
     showMessage(failed ? t("retry") : sections ? t("prompt") : t("loading"));
     return;
@@ -71,9 +77,9 @@ function renderResults() {
   const terms = query.split(/\s+/);
   const matches = [];
   for (const section of sections) {
-    const title = section.title.toLowerCase();
-    const heading = section.heading.toLowerCase();
-    const body = section.text.toLowerCase();
+    const title = searchText(section.title);
+    const heading = searchText(section.heading);
+    const body = searchText(section.text);
     const score = terms.map((word) => heading.includes(word) ? 5 : title.includes(word) ? 3 : body.includes(word) ? 1 : 0);
     if (score.includes(0)) continue;
     const bonus = heading === query ? 20 : heading.includes(query) ? 10 : body.includes(query) ? 4 : 0;
@@ -87,7 +93,7 @@ function renderResults() {
     link.textContent = section.heading;
     const context = document.createElement("small");
     const body = section.text;
-    const lower = body.toLowerCase();
+    const lower = searchText(body);
     const match = lower.includes(query) ? query : terms.find((term) => lower.includes(term));
     const position = match ? lower.indexOf(match) : -1;
     const start = position > 35 ? body.lastIndexOf(" ", position - 35) + 1 : 0;

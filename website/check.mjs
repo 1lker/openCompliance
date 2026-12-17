@@ -24,10 +24,17 @@ function exists(href) {
   return (existsSync(plain) && statSync(plain).isFile()) || (!directories && existsSync(`${plain}.html`));
 }
 
+const redirects = new Set();
 const pages = readdirSync(dist, { recursive: true }).filter((f) => f.endsWith(".html"));
 for (const file of pages) {
   const text = readFileSync(join(dist, file), "utf8");
   const say = (message) => problems.push(`${file}: ${message}`);
+  if (directories && text.includes('<meta http-equiv="refresh"')) {
+    const target = text.match(/content="0;url=(https:\/\/github\.com\/[^"]+)"/)?.[1];
+    if (!target || !text.includes(`<a href="${target}">`)) say("missing redirect destination or fallback link");
+    redirects.add(file);
+    continue;
+  }
   const title = text.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
   const description = text.match(/<meta name="description" content="([^"]*)"/)?.[1] ?? "";
   const plainTitle = unescape(title);
@@ -76,7 +83,7 @@ for (const file of pages) {
 const sitemap = readFileSync(join(dist, "sitemap.xml"), "utf8");
 const listed = new Set([...sitemap.matchAll(/<loc>([^<]*)<\/loc>/g)].map(([, loc]) => new URL(unescape(loc)).pathname));
 for (const file of pages) {
-  if (file === "404.html") continue;
+  if (file === "404.html" || redirects.has(file)) continue;
   const path = basePath + "/" + file.replace(/(^|\/)index\.html$/, "$1").replace(/\.html$/, "");
   if (!listed.has(path)) problems.push(`sitemap.xml: missing ${path}`);
 }

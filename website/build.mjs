@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { mount, outputFile } from "./lib/paths.mjs";
+import { directories, mount, outputFile } from "./lib/paths.mjs";
 import { buildDocs } from "./lib/docs.mjs";
 import { site } from "./site.config.mjs";
 import { markup } from "./lib/html.mjs";
@@ -58,6 +58,24 @@ for (const file of readdirSync(join(root, "pages")).sort()) {
   const output = page.output ?? outputFile(page.path);
   mkdirSync(dirname(join(dist, output)), { recursive: true });
   writeFileSync(join(dist, output), mount(layout(page, { stars, cssHref: css.href, jsHref: js.href })));
+}
+
+// GitHub Pages has no server-side redirects. Mirror the former guide URLs
+// from Vercel without publishing the contributor documents or indexing them.
+if (directories) {
+  const { redirects } = JSON.parse(readFileSync(join(root, "vercel.json"), "utf8"));
+  for (const { source, destination } of redirects) {
+    if (!source.startsWith("/docs/")) continue;
+    const output = join(dist, outputFile(source));
+    mkdirSync(dirname(output), { recursive: true });
+    writeFileSync(output, String(markup`<!doctype html>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0;url=${destination}">
+<link rel="canonical" href="${destination}">
+<title>${source}</title>
+<a href="${destination}">${destination}</a>`));
+  }
 }
 
 const today = new Date().toISOString().slice(0, 10);

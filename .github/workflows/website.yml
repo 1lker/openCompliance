@@ -10,6 +10,7 @@ on:
       - "apps/web/src/i18n/en/docs.json"
       - "apps/web/src/i18n/tr/docs.json"
       - ".github/workflows/website.yml"
+      - ".github/workflows/pages.yml"
   push:
     branches: [main]
     paths:
@@ -45,6 +46,15 @@ jobs:
         run: node website/build.mjs
       - name: Check the pages
         run: node website/check.mjs
+      - name: Check the project-path build
+        if: github.event_name == 'pull_request'
+        env:
+          OC_SITE_OFFLINE: "1"
+          OC_SITE_ORIGIN: https://1lker.github.io
+          OC_SITE_BASE_PATH: /openCompliance
+        run: |
+          node website/build.mjs
+          node website/check.mjs
 
   deploy:
     needs: website

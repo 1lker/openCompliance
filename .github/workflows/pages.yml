@@ -3,6 +3,13 @@ name: GitHub Pages
 on:
   push:
     branches: [main]
+    paths:
+      - "website/**"
+      - "docs/**"
+      - "apps/web/src/i18n/en/docs.json"
+      - "apps/web/src/i18n/tr/docs.json"
+      - ".github/workflows/website.yml"
+      - ".github/workflows/pages.yml"
   workflow_dispatch:
 
 permissions: {}
@@ -19,17 +26,34 @@ jobs:
     permissions:
       contents: read
       pages: read
+    outputs:
+      ready: ${{ steps.source.outputs.ready }}
     steps:
+      - name: Check the Pages source
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if source=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2>/dev/null) && [ "$source" = workflow ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::GitHub Pages is not set to GitHub Actions, so the site was not built."
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.source.outputs.ready == 'true'
         with:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.source.outputs.ready == 'true'
         with:
           node-version: "22"
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+        if: steps.source.outputs.ready == 'true'
         id: pages
       - run: npm ci --prefix website --ignore-scripts
+        if: steps.source.outputs.ready == 'true'
       - name: Build and check the Pages site
+        if: steps.source.outputs.ready == 'true'
         env:
           OC_SITE_OFFLINE: "1"
           OC_SITE_ORIGIN: ${{ steps.pages.outputs.origin }}
@@ -38,13 +62,14 @@ jobs:
           node website/build.mjs
           node website/check.mjs
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.source.outputs.ready == 'true'
         with:
           path: website/dist
           include-hidden-files: true
 
   deploy:
     needs: build
-    if: github.repository == '1lker/openCompliance' && github.ref == 'refs/heads/main'
+    if: needs.build.outputs.ready == 'true' && github.repository == '1lker/openCompliance' && github.ref == 'refs/heads/main'
     permissions:
       pages: write
       id-token: write

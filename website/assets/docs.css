@@ -67,7 +67,13 @@ article h2 { font: 480 27px/1.2 var(--serif); letter-spacing: -.025em; margin: 4
 article h1 + h2 { margin-top: 0; }
 article h3 { font-size: 19px; letter-spacing: -.025em; margin-top: 32px; }
 article strong { color: var(--ink); font-weight: 610; }
-article a { color: var(--accent); font-weight: 540; }
+article a {
+  color: var(--accent);
+  font-weight: 540;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, currentColor 60%, transparent);
+  text-underline-offset: .2em;
+}
 article a:hover { background: var(--accent-soft); }
 article :is(ul,ol) { padding-left: 23px; }
 article li { padding-left: 5px; margin-block: 9px; }
