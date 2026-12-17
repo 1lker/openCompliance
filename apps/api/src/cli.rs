@@ -182,7 +182,17 @@ async fn run_command(arguments: Vec<String>) -> Result<(), Box<dyn Error>> {
     let mut startup = startup.expect("server startup configuration was validated before startup");
     let encryption_secret = open_compliance_core::server_secret::configure()?;
     loop {
-        saved_settings::apply(&pool, encryption_secret.as_ref()).await?;
+        if startup.runtime_access.policy.multi_workspace {
+            if let Some(key) = crate::deployment::saved_connector_setting(&pool).await? {
+                return Err(config::invalid_setting(
+                    key,
+                    "is saved for the installation and cannot be used in multi mode",
+                )
+                .into());
+            }
+        } else {
+            saved_settings::apply(&pool, encryption_secret.as_ref()).await?;
+        }
         match server::serve(pool.clone(), startup).await? {
             server::Ended::Stopped => return Ok(()),
             server::Ended::Reload => startup = server::StartupConfig::load()?,

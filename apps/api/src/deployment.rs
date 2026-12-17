@@ -44,6 +44,7 @@ impl Settings {
             "multi" => (),
             _ => return Err(config::invalid(MODE)),
         }
+        require_unbound_connectors()?;
         if self.signup == "invalid" {
             return Err(config::invalid(SIGNUP));
         }
@@ -64,4 +65,86 @@ impl Settings {
         }
         Ok(())
     }
+}
+
+// The connection registry covers the form fields and each workspace selector. These
+// server-only inputs also select identities, legacy rosters, collection scope or a site.
+const SERVER_ONLY: &[&str] = &[
+    "OPEN_COMPLIANCE_TRUST_CENTER_WORKSPACE",
+    "OPEN_COMPLIANCE_AWS_PASSWORD_MAX_AGE_DAYS",
+    "OPEN_COMPLIANCE_AWS_PASSWORD_MINIMUM_LENGTH",
+    "OPEN_COMPLIANCE_AWS_PASSWORD_REUSE_PREVENTION",
+    "OPEN_COMPLIANCE_AWS_PROFILE",
+    "OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_CATEGORIES",
+    "OPEN_COMPLIANCE_AZURE_ACTIVITY_LOG_DESTINATIONS",
+    "OPEN_COMPLIANCE_AZURE_ALERT_ROLES",
+    "OPEN_COMPLIANCE_AZURE_ALERT_SEVERITIES",
+    "OPEN_COMPLIANCE_AZURE_DEFENDER_PLANS",
+    "OPEN_COMPLIANCE_AZURE_DEVOPS_DELEGATED_TOKEN_FILE",
+    "OPEN_COMPLIANCE_AZURE_DEVOPS_MANAGED_IDENTITY",
+    "OPEN_COMPLIANCE_AZURE_INTERNET_SOURCES",
+    "OPEN_COMPLIANCE_AZURE_MAX_SUBSCRIPTION_OWNERS",
+    "OPEN_COMPLIANCE_AZURE_MIN_TLS_VERSION",
+    "OPEN_COMPLIANCE_AZURE_RDP_PORTS",
+    "OPEN_COMPLIANCE_AZURE_SQL_AZURE_SERVICES_EXCEPTIONS",
+    "OPEN_COMPLIANCE_AZURE_SSH_PORTS",
+    "OPEN_COMPLIANCE_AZURE_USE_AZURE_CLI",
+    "OPEN_COMPLIANCE_ENTRA_ACCOUNTS",
+    "OPEN_COMPLIANCE_GCP_ALLOWED_PUBLIC_PROTOCOL_PORTS",
+    "OPEN_COMPLIANCE_GCP_CLOUD_RUN_NON_PUBLIC_INGRESS",
+    "OPEN_COMPLIANCE_GCP_EXEMPT_FIREWALL_RULES",
+    "OPEN_COMPLIANCE_GCP_FUNCTIONS_NON_PUBLIC_INGRESS",
+    "OPEN_COMPLIANCE_GCP_MAX_KEY_AGE_DAYS",
+    "OPEN_COMPLIANCE_GCP_PUBLIC_BUCKETS",
+    "OPEN_COMPLIANCE_GCP_PUBLIC_CLOUD_RUN_SERVICES",
+    "OPEN_COMPLIANCE_GCP_PUBLIC_FUNCTIONS",
+    "OPEN_COMPLIANCE_GCP_PUBLIC_SOURCE_RANGES",
+    "OPEN_COMPLIANCE_GCP_REQUIRED_AUDIT_LOG_TYPES",
+    "OPEN_COMPLIANCE_GCP_SERVICE_ACCOUNT",
+    "OPEN_COMPLIANCE_GCP_SQL_MIN_RETAINED_BACKUPS",
+    "OPEN_COMPLIANCE_GCP_USE_HOST_IDENTITY",
+    "OPEN_COMPLIANCE_GITHUB_PRIVATE_KEY",
+    "OPEN_COMPLIANCE_GITHUB_REPOSITORY",
+    "OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_CREDENTIALS_FILE",
+    "OPEN_COMPLIANCE_GOOGLE_ALERT_CENTER_DELEGATED_ADMIN",
+    "OPEN_COMPLIANCE_GOOGLE_USER_IDS",
+    "OPEN_COMPLIANCE_PROWLER_AWS_ACCOUNT",
+    "OPEN_COMPLIANCE_PROWLER_WORKSPACE",
+    "OPEN_COMPLIANCE_TASK_SYNC_CONFIG_FILE",
+    "OPEN_COMPLIANCE_TRUST_CENTER_BIND",
+    "OPEN_COMPLIANCE_TRUST_CENTER_ORIGIN",
+];
+
+fn connector_keys() -> impl Iterator<Item = &'static str> {
+    open_compliance_connectors::saved_settings::CONNECTIONS
+        .iter()
+        .flat_map(|connection| connection.keys())
+        .chain(SERVER_ONLY.iter().copied())
+}
+
+pub(crate) fn require_unbound_connectors() -> io::Result<()> {
+    // Check the environment before a disabled provider can mask a setting. Compose
+    // passes empty strings for unset options. Even non-Unicode values count if nonempty.
+    if let Some(key) = connector_keys().find(|key| env::var_os(key).is_some_and(|v| !v.is_empty()))
+    {
+        return Err(config::invalid_setting(key, "is unavailable in multi mode"));
+    }
+    Ok(())
+}
+
+// The current table has no workspace key. Never open a sealed value or install a
+// process-wide override in multi mode, including on reload after a mode change.
+pub(crate) async fn saved_connector_setting(
+    db: impl sqlx::PgExecutor<'_>,
+) -> Result<Option<&'static str>, sqlx::Error> {
+    let setting: Option<String> = sqlx::query_scalar(
+        "SELECT setting FROM connector_settings ORDER BY provider, setting LIMIT 1",
+    )
+    .fetch_optional(db)
+    .await?;
+    Ok(setting.map(|name| {
+        connector_keys()
+            .find(|key| *key == name)
+            .unwrap_or("connector_settings")
+    }))
 }
