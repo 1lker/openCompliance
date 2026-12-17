@@ -32,6 +32,23 @@ If the response is lost, repeat the same request with the **original bearer toke
 
 For evidence uploads, custom rule results, record writes and change records, reuse the same `Idempotency-Key` and payload across a rotation to retrieve the original result.
 
+## List and select frameworks
+
+Use `GET /api/v1/frameworks` with `read_records` and program management access. The response lists shipped packs and the workspace's available custom editions in `frameworks`. Pass `nextBefore` as `?before=…` until it is null. Each entry has an `id`, `name`, `edition`, `origin` and `enabled` flag. Use the returned ID unchanged.
+
+For each enabled framework, `checks` counts pinned checks on applicable mapped controls by result (`passed`, `failed`, `insufficientEvidence`, `notReported`). A check counts once per control. The `coverage` counts distinguish requirements with an active control (`mapped`) from those without one (`noControl`). Disabled frameworks return zero counts. Disabling keeps mappings.
+
+Only an administrator who manages the program can grant `manage_frameworks` to a token or service account. This scope allows selection only. Grant `read_records` separately if the integration needs the list.
+
+```sh
+curl -X PUT "$BASE_URL/api/v1/frameworks/aicpa-soc2" \
+  -H "Authorization: Bearer $OPEN_COMPLIANCE_API_TOKEN" \
+  -H "Idempotency-Key: setup-soc2-1" -H "Content-Type: application/json" \
+  -d '{"enabled":true}'
+```
+
+The receipt is `{"id":"aicpa-soc2","enabled":true}`. SOC 2 appears once. Enabling includes Security and keeps optional categories already selected on Frameworks. Send `{"enabled":false}` with a new key to turn off the whole framework. Retry the same request with the original key to recover its receipt without changing the selection again. Reusing a key for a different request returns `409`. Unknown and unavailable IDs return the same `404`. Activity records the write under the token or service account name.
+
 ## Create and update records
 
 Choose a separate write scope for each register. None is selected by default. Issuing any of these scopes requires workspace administration and program management. Controls also require contribution to owned controls or wider access, and tasks require contribution to assigned work or wider access. The browser's permissions and record checks still apply to every write. Personal tokens depend on their creator's current access. Service accounts retain the permissions granted at creation.
