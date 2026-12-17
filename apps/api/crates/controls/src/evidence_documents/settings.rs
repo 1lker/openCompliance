@@ -12,13 +12,16 @@ use crate::{
 
 pub(crate) const MAX_BYTES_SETTING: &str = "OPEN_COMPLIANCE_DOCUMENT_MAX_BYTES";
 pub(crate) const CONTENT_TYPES_SETTING: &str = "OPEN_COMPLIANCE_DOCUMENT_CONTENT_TYPES";
-/// PDF, PNG, JPEG, plain text and CSV.
-pub(crate) const DEFAULT_CONTENT_TYPES: [&str; 5] = [
+/// PDF, images, text, CSV and macro-free Office documents.
+pub(crate) const DEFAULT_CONTENT_TYPES: [&str; 8] = [
     "application/pdf",
     "image/png",
     "image/jpeg",
     "text/plain",
     "text/csv",
+    file_type::DOCX,
+    file_type::PPTX,
+    file_type::XLSX,
 ];
 
 /// Training material: PDF, PowerPoint slides, Word documents, MP4 videos, PNG and JPEG.
@@ -164,6 +167,15 @@ mod tests {
         headers.remove(header::CONTENT_TYPE);
         assert_eq!(limits.allowed_type(&headers), None);
         assert_eq!(limits.max_bytes(), MAX_OBJECT_BYTES);
+        for office in [file_type::DOCX, file_type::PPTX, file_type::XLSX] {
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_str(office).unwrap());
+            assert_eq!(limits.allowed_type(&headers).as_deref(), Some(office));
+            let restricted = DocumentLimits {
+                content_types: vec!["application/pdf".into()],
+                ..limits.clone()
+            };
+            assert_eq!(restricted.allowed_type(&headers), None);
+        }
     }
 
     #[test]

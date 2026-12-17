@@ -1,5 +1,10 @@
 use open_compliance_core::canonical_json::hex_lower;
-use std::{fs, os::unix::fs::PermissionsExt, path::Path as FilePath};
+use std::{
+    fs,
+    io::{Cursor, Write},
+    os::unix::fs::PermissionsExt,
+    path::Path as FilePath,
+};
 
 use axum::{
     Router,
@@ -545,6 +550,75 @@ async fn documents_keep_hashed_immutable_versions_behind_object_authorization() 
             .unwrap(),
         csv
     );
+
+    // Each Office format takes the same upload and attachment path as other evidence.
+    for (extension, media, main, main_type) in [
+        (
+            "docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "word/document.xml",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+        ),
+        (
+            "pptx",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "ppt/presentation.xml",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml",
+        ),
+        (
+            "xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "xl/workbook.xml",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+        ),
+    ] {
+        let types = format!(
+            r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/{main}" ContentType="{main_type}"/></Types>"#
+        );
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, bytes) in [
+            ("[Content_Types].xml", types.as_bytes()),
+            (main, &b"<root/>"[..]),
+        ] {
+            writer
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        let bytes = writer.finish().unwrap().into_inner();
+        let path = with_file_name(
+            new_document(&workspace, extension, "Office", &digest(&bytes)),
+            &format!("file.{extension}"),
+        );
+        let (status, uploaded) = upload(&app, &path, &operator, media, bytes.clone()).await;
+        assert_eq!(status, StatusCode::CREATED, "{uploaded}");
+        let response = get(
+            &app,
+            &format!(
+                "{DOCUMENTS}/{}/versions/1/download",
+                uploaded["document"]["id"].as_str().unwrap()
+            ),
+            Some(&operator),
+        )
+        .await;
+        assert_eq!(response.headers()[header::CONTENT_TYPE], media);
+        assert!(
+            response.headers()[header::CONTENT_DISPOSITION]
+                .to_str()
+                .unwrap()
+                .starts_with("attachment;")
+        );
+        assert_eq!(
+            response.headers()[header::X_CONTENT_TYPE_OPTIONS],
+            "nosniff"
+        );
+        assert_eq!(
+            to_bytes(response.into_body(), MAX_OBJECT_BYTES)
+                .await
+                .unwrap(),
+            bytes
+        );
+    }
 }
 
 async fn denied_events(pool: &PgPool, workspace: &str) -> i64 {

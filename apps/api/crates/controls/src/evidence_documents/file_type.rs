@@ -1,13 +1,14 @@
-//! Decides from a file's name and leading bytes whether it really is an allowed type, so a
+//! Decides from a file's name and contents whether it really is an allowed type, so a
 //! client label alone never decides what is stored and later saved on a reviewer's machine.
+
+mod office;
 
 /// A media type the server can recognise from the file name and the leading bytes.
 struct Format {
     media_type: &'static str,
     extensions: &'static [&'static str],
     matches: fn(&[u8]) -> bool,
-    /// Whether an operator may allow it for evidence documents. Slides, Word documents and
-    /// videos are accepted only as training material.
+    /// Whether an operator may allow it for evidence documents.
     evidence: bool,
 }
 
@@ -15,9 +16,10 @@ pub(crate) const PPTX: &str =
     "application/vnd.openxmlformats-officedocument.presentationml.presentation";
 pub(crate) const DOCX: &str =
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+pub(crate) const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 pub(crate) const MP4: &str = "video/mp4";
 
-const FORMATS: [Format; 8] = [
+const FORMATS: [Format; 9] = [
     Format {
         media_type: "application/pdf",
         extensions: &["pdf"],
@@ -51,14 +53,38 @@ const FORMATS: [Format; 8] = [
     Format {
         media_type: PPTX,
         extensions: &["pptx"],
-        matches: |bytes| office_package(bytes, b"ppt/"),
-        evidence: false,
+        matches: |bytes| {
+            office::valid(
+                bytes,
+                "ppt/presentation.xml",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml",
+            )
+        },
+        evidence: true,
     },
     Format {
         media_type: DOCX,
         extensions: &["docx"],
-        matches: |bytes| office_package(bytes, b"word/"),
-        evidence: false,
+        matches: |bytes| {
+            office::valid(
+                bytes,
+                "word/document.xml",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+            )
+        },
+        evidence: true,
+    },
+    Format {
+        media_type: XLSX,
+        extensions: &["xlsx"],
+        matches: |bytes| {
+            office::valid(
+                bytes,
+                "xl/workbook.xml",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+            )
+        },
+        evidence: true,
     },
     Format {
         media_type: MP4,
@@ -113,7 +139,7 @@ pub(crate) fn name_matches(media_type: &str, file_name: &str) -> bool {
     format(media_type).is_some_and(|format| format.extensions.contains(&extension.as_str()))
 }
 
-/// True when the leading bytes carry the signature of the media type.
+/// True when the contents match the media type.
 pub(crate) fn content_matches(media_type: &str, bytes: &[u8]) -> bool {
     format(media_type).is_some_and(|format| (format.matches)(bytes))
 }
@@ -132,14 +158,6 @@ fn format(media_type: &str) -> Option<&'static Format> {
     FORMATS
         .iter()
         .find(|format| format.media_type == media_type)
-}
-
-/// An Office Open XML package (a ZIP archive with `[Content_Types].xml`) that holds a part under
-/// `folder`, such as `ppt/` for slides or `word/` for a document. ZIP local headers carry each
-/// part name in plain bytes.
-fn office_package(bytes: &[u8], folder: &[u8]) -> bool {
-    let contains = |needle: &[u8]| bytes.windows(needle.len()).any(|window| window == needle);
-    bytes.starts_with(b"PK\x03\x04") && contains(b"[Content_Types].xml") && contains(folder)
 }
 
 /// UTF-8 text without NUL bytes that does not open with HTML, XML or SVG markup.
@@ -165,10 +183,146 @@ fn plain_text(bytes: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Cursor, Write};
+
     use super::*;
+
+    fn package(parts: &[(&str, &[u8])], compress: bool) -> Vec<u8> {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let options = zip::write::SimpleFileOptions::default().compression_method(if compress {
+            zip::CompressionMethod::Deflated
+        } else {
+            zip::CompressionMethod::Stored
+        });
+        for (name, bytes) in parts {
+            zip.start_file(*name, options).unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap().into_inner()
+    }
 
     #[test]
     fn signatures_and_names_decide_the_type() {
+        for (media, ext, main, main_type) in [
+            (
+                DOCX,
+                "docx",
+                "word/document.xml",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+            ),
+            (
+                PPTX,
+                "pptx",
+                "ppt/presentation.xml",
+                "application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml",
+            ),
+            (
+                XLSX,
+                "xlsx",
+                "xl/workbook.xml",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml",
+            ),
+        ] {
+            let types = format!(
+                r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/{main}" ContentType="{main_type}"/></Types>"#
+            );
+            let good = package(
+                &[
+                    ("[Content_Types].xml", types.as_bytes()),
+                    (main, b"<root/>"),
+                ],
+                true,
+            );
+            assert!(name_matches(media, &format!("file.{ext}")));
+            assert!(content_matches(media, &good), "{ext}");
+            assert!(!content_matches(
+                media,
+                b"PK\x03\x04 [Content_Types].xml word/ ppt/ xl/"
+            ));
+            assert!(!content_matches(media, &good[..good.len() - 8]));
+            assert!(!content_matches(
+                media,
+                &package(&[("[Content_Types].xml", types.as_bytes())], false)
+            ));
+            let macro_file = package(
+                &[
+                    ("[Content_Types].xml", types.as_bytes()),
+                    (main, b"<root/>"),
+                    ("nested/VbaProject.bin", b"macro"),
+                ],
+                true,
+            );
+            assert!(!content_matches(media, &macro_file));
+            let macro_type =
+                types.replace(main_type, "application/vnd.ms-office.macroEnabled.main+xml");
+            assert!(!content_matches(
+                media,
+                &package(
+                    &[
+                        ("[Content_Types].xml", macro_type.as_bytes()),
+                        (main, b"<root/>")
+                    ],
+                    false
+                )
+            ));
+            let spoofed = types.replace(main_type, "application/octet-stream");
+            assert!(!content_matches(
+                media,
+                &package(
+                    &[
+                        ("[Content_Types].xml", spoofed.as_bytes()),
+                        (main, b"<root/>")
+                    ],
+                    false
+                )
+            ));
+            let duplicate = package(
+                &[
+                    ("[Content_Types].xml", types.as_bytes()),
+                    (main, b"<root/>"),
+                    ("../evil", b"x"),
+                ],
+                false,
+            );
+            assert!(!content_matches(media, &duplicate));
+            let duplicate = package(
+                &[
+                    ("[Content_Types].xml", types.as_bytes()),
+                    (main, b"<root/>"),
+                    (main, b"<root/>"),
+                ],
+                false,
+            );
+            assert!(!content_matches(media, &duplicate));
+            let expanded = vec![b'0'; 1024 * 1024];
+            assert!(!content_matches(
+                media,
+                &package(
+                    &[
+                        ("[Content_Types].xml", types.as_bytes()),
+                        (main, b"<root/>"),
+                        ("bomb", &expanded)
+                    ],
+                    true
+                )
+            ));
+            for macro_ext in ["docm", "pptm", "xlsm"] {
+                assert!(!name_matches(media, &format!("file.{macro_ext}")));
+            }
+        }
+        let mut many = Vec::new();
+        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for index in 0..=2000 {
+            writer
+                .start_file(
+                    format!("part-{index}"),
+                    zip::write::SimpleFileOptions::default(),
+                )
+                .unwrap();
+            writer.write_all(b"x").unwrap();
+        }
+        many.extend(writer.finish().unwrap().into_inner());
+        assert!(!content_matches(DOCX, &many));
         assert!(content_matches("application/pdf", b"%PDF-1.7 body"));
         assert!(content_matches("image/png", b"\x89PNG\r\n\x1a\nIHDR"));
         assert!(content_matches("image/jpeg", b"\xff\xd8\xff\xe0JFIF"));
