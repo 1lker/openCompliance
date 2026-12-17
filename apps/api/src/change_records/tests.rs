@@ -1987,6 +1987,74 @@ async fn automation_api_token_records_changes_idempotently_and_enforces_scope_an
         .expect("api_token_change_recorded event missing");
     assert_eq!(token_event["apiTokenName"], "Terraform Drift Bot");
 
+    let service = send(
+        &app,
+        Method::POST,
+        "/api/api-tokens",
+        Auth::Session(&full_op),
+        Some(json!({
+            "serviceAccount":true,"requestId":"service-changes","name":"Operations",
+            "scopes":["record_changes","rotate_token"],"expiresOn":expires_on
+        })),
+    )
+    .await;
+    assert_eq!(service.status, StatusCode::OK);
+    let credential = service.body["value"].as_str().unwrap();
+    let normal = json!({"title":"Update DNS","category":"dns-tls-and-email-auth","changeType":"normal","submit":true});
+    let pending = send(
+        &app,
+        Method::POST,
+        V1_CHANGES,
+        Auth::Token(credential, Some("normal")),
+        Some(normal.clone()),
+    )
+    .await;
+    assert_eq!(pending.status, StatusCode::CREATED, "{}", pending.text);
+    let rotation = send(
+        &app,
+        Method::POST,
+        "/api/v1/service-account/tokens",
+        Auth::Token(credential, None),
+        Some(json!({"expiresOn":expires_on})),
+    )
+    .await;
+    assert_eq!(rotation.status, StatusCode::OK);
+    let replacement = rotation.body["value"].as_str().unwrap();
+    let retry = send(
+        &app,
+        Method::POST,
+        V1_CHANGES,
+        Auth::Token(replacement, Some("normal")),
+        Some(normal),
+    )
+    .await;
+    assert_eq!(retry.status, StatusCode::OK, "{}", retry.text);
+    assert_eq!(retry.body["change"]["id"], pending.body["change"]["id"]);
+    let emergency=send(&app,Method::POST,V1_CHANGES,Auth::Token(replacement,Some("emergency")),
+        Some(json!({"title":"Restore DNS","category":"dns-tls-and-email-auth","changeType":"emergency","outcome":"successful"}))).await;
+    assert_eq!(emergency.status, StatusCode::CREATED, "{}", emergency.text);
+    for (change, action, code) in [
+        (&pending, "approve", "self_approval_not_allowed"),
+        (&emergency, "approve", "self_approval_not_allowed"),
+        (&emergency, "reject", "self_rejection_not_allowed"),
+    ] {
+        let id = change.body["change"]["id"].as_str().unwrap();
+        let mut input = json!({"requestId":format!("self-{action}-{id}")});
+        if action == "reject" {
+            input["reason"] = json!("Review required");
+        }
+        let denied = send(
+            &app,
+            Method::POST,
+            &format!("{CHANGES}/{id}/{action}"),
+            Auth::Session(&full_op),
+            Some(input),
+        )
+        .await;
+        assert_eq!(denied.status, StatusCode::FORBIDDEN, "{}", denied.text);
+        assert_eq!(denied.error(), code);
+    }
+
     // Dropping ComplianceManager preset from creator immediately invalidates the record_changes token.
     sqlx::query(
         "UPDATE workspace_members SET presets = $3

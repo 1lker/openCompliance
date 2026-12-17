@@ -104,12 +104,17 @@ fn submission_json(submission: &str) -> String {
 
 /// SQL: the review (`review`) of a submission (`submission`) as JSON.
 fn review_json(review: &str, submission: &str) -> String {
+    let independent = crate::independence::predicate(
+        &format!("{submission}.workspace_id"),
+        &format!("{submission}.submitted_by_member_id"),
+        &format!("{review}.reviewed_by_member_id"),
+    );
     format!(
         "jsonb_build_object('decision',{review}.decision,'reason',{review}.reason,
             'manualEvidenceId',{review}.manual_evidence_id::text,'reviewedAt',{review}.reviewed_at,
             'reviewedByMemberId',{review}.reviewed_by_member_id,'reviewedBy',{reviewed_by},
             'followUpRequestId',{review}.follow_up_request_id::text,
-            'independent',{review}.reviewed_by_member_id<>{submission}.submitted_by_member_id)",
+            'independent',{independent})",
         reviewed_by = person(&format!("{review}.reviewed_by_member_id")),
     )
 }

@@ -583,7 +583,7 @@ async fn service_upload_grants() {
         .create_token_as(
             &creator,
             "Collector",
-            json!({"serviceAccount":true,"scopes":["upload_evidence"],
+            json!({"serviceAccount":true,"scopes":["upload_evidence","rotate_token"],
         "controls":[control],"evidenceRequests":[request]}),
         )
         .await;
@@ -601,6 +601,34 @@ async fn service_upload_grants() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED, "{answer}");
+    let path = request_files(&request);
+    let first = upload(&f.app, token, &path, &pdf("request")).await;
+    assert_eq!(first.status, StatusCode::CREATED, "{}", first.text);
+    let review_path = format!("{CONTROLS}/{control}/evidence-requests/{request}/review");
+    let (status, denied) = call(
+        &f.app,
+        &review_path,
+        Some(&creator),
+        Some(json!({
+            "workspaceId":f.workspace,"memberId":"creator","requestId":"self-review",
+            "attempt":1,"review":{"kind":"accepted","reason":"Complete export."}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{denied}");
+    assert_eq!(denied["error"], "evidence_review_not_independent");
+
+    let expiry = f.get(TOKENS).await["expiry"]["defaultExpiresOn"].clone();
+    let rotation = send(
+        &f.app,
+        Method::POST,
+        "/api/v1/service-account/tokens",
+        Credentials::Token(token),
+        Some(json!({"expiresOn":expiry})),
+    )
+    .await;
+    assert_eq!(rotation.status, StatusCode::OK);
+    let token = rotation.body["value"].as_str().unwrap();
     let (status, answer) = call(
         &f.app,
         "/api/members/creator/deactivate",
@@ -614,7 +642,12 @@ async fn service_upload_grants() {
         ("control", &control, control_files(&control)),
     ] {
         let posted = upload(&f.app, token, &path, &pdf(kind)).await;
-        assert_eq!(posted.status, StatusCode::CREATED, "{}", posted.text);
+        if kind == "request" {
+            assert_eq!(posted.status, StatusCode::OK, "{}", posted.text);
+            assert_eq!(posted.body, first.body);
+        } else {
+            assert_eq!(posted.status, StatusCode::CREATED, "{}", posted.text);
+        }
         let revoked = send(
             &f.app,
             Method::POST,

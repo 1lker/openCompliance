@@ -96,6 +96,9 @@ async fn grant_event(
 #[derive(Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RotateServiceToken {
+    /// Optional random UUID v4 or 32 lowercase hex digits. Reuse with the
+    /// original bearer and expiry within five minutes to recover a lost response.
+    request_id: Option<String>,
     expires_on: NaiveDate,
 }
 #[derive(Serialize, ToSchema)]
@@ -108,22 +111,37 @@ pub struct ServiceCredential {
 #[utoipa::path(post,path="/api/v1/service-account/tokens",operation_id="rotateServiceToken",
     request_body=RotateServiceToken,
     responses((status=200,description="Old token revoked. Store this replacement immediately.",body=ServiceCredential),
-    (status=400,description="Invalid expiry",body=ApiError),
+    (status=400,description="Invalid expiry or request ID",body=ApiError),
     (status=401,description="Invalid or expired credential",body=ApiError),
     (status=403,description="Requires rotate_token",body=ApiError),
     (status=422,description="Expiry exceeds deployment limit",body=ApiError),
-    (status=429,description="Token rate limit exceeded",body=ApiError)))]
+    (status=404,description="Unavailable in demo mode",body=ApiError),
+    (status=429,description="Token rate limit exceeded",body=ApiError),
+    (status=500,description="Token rotation unavailable",body=ApiError)))]
 pub async fn rotate(
     State(state): State<AppState>,
     headers: HeaderMap,
     extension: Option<Extension<Settings>>,
     payload: Result<Json<RotateServiceToken>, JsonRejection>,
 ) -> Result<Json<ServiceCredential>, AppError> {
-    let (mut tx, token) = api_tokens::guard(&state, &headers).await?;
+    let retry = payload
+        .as_ref()
+        .ok()
+        .and_then(|Json(input)| input.request_id.as_deref().map(|id| (id, input.expires_on)));
+    let (mut tx, token) = match api_tokens::guard_rotation(&state, &headers, retry).await? {
+        api_tokens::Guarded::Recovered(value) => {
+            let expires_on = retry.ok_or_else(errors::invalid)?.1;
+            return Ok(Json(ServiceCredential { value, expires_on }));
+        }
+        api_tokens::Guarded::Current(tx, token) => (tx, token),
+    };
     token
         .service_account_id
         .ok_or_else(api_tokens::invalid_token)?;
-    let Json(RotateServiceToken { expires_on }) = payload.map_err(|_| errors::invalid())?;
+    let Json(RotateServiceToken {
+        expires_on,
+        request_id,
+    }) = payload.map_err(|_| errors::invalid())?;
     let ExpiryAt { at, choice } = expiry_choice(&mut tx, settings(extension))
         .await
         .map_err(db)?;
@@ -133,7 +151,21 @@ pub async fn rotate(
     if expires_on > choice.latest_expires_on {
         return Err(errors::unprocessable(ErrorCode::ExpiryTooLate));
     }
-    let minted = api_tokens::mint()?;
+    let (minted, salt) = match request_id {
+        Some(id) => {
+            let uuid = id.len() == 36
+                && id.as_bytes()[14] == b'4'
+                && matches!(id.as_bytes()[19], b'8' | b'9' | b'a' | b'b')
+                && [8, 13, 18, 23].iter().all(|&n| id.as_bytes()[n] == b'-')
+                && api_tokens::is_drawn_part(&id.replace('-', ""), 32);
+            if !uuid && !api_tokens::is_drawn_part(&id, 32) {
+                return Err(errors::invalid());
+            }
+            let (minted, salt) = api_tokens::mint_recoverable(&headers, &id, expires_on)?;
+            (minted, Some(salt))
+        }
+        None => (api_tokens::mint()?, None),
+    };
     sqlx::query(
         "UPDATE api_tokens SET replaced=true, revoked_at=$3, revoked_by_member_id=$4
                  WHERE workspace_id=$1 AND id=$2 AND revoked_at IS NULL",
@@ -147,13 +179,13 @@ pub async fn rotate(
     .map_err(db)?;
     // Carry the window forward so rapid rotations cannot reset the budget.
     sqlx::query("INSERT INTO api_tokens (workspace_id,public_id,secret_digest,name,scopes,
-        created_by_member_id,expires_at,request_id,created_at,service_account_id,window_started_at,window_requests)
+        created_by_member_id,expires_at,request_id,created_at,service_account_id,window_started_at,window_requests,rotation_salt)
         SELECT workspace_id,$3,$4,name,scopes,created_by_member_id,
                ($5::date)::timestamp AT TIME ZONE 'UTC','rotation:' || id,$6,
-               service_account_id,window_started_at,window_requests
+               service_account_id,window_started_at,window_requests,$7
         FROM api_tokens WHERE workspace_id=$1 AND id=$2")
         .bind(&token.workspace_id).bind(token.id).bind(&minted.public_id).bind(&minted.secret_digest)
-        .bind(expires_on).bind(at).execute(&mut *tx).await.map_err(db)?;
+        .bind(expires_on).bind(at).bind(salt).execute(&mut *tx).await.map_err(db)?;
     api_tokens::event(&mut tx, &token, "service_token_rotated")
         .await
         .map_err(db)?;
@@ -179,7 +211,11 @@ pub struct RevokeServiceGrant {
     id: String,
 }
 
-async fn current(conn: &mut PgConnection, workspace: &str, account: i64) -> Result<i64, AppError> {
+pub(super) async fn current(
+    conn: &mut PgConnection,
+    workspace: &str,
+    account: i64,
+) -> Result<i64, AppError> {
     sqlx::query_scalar("SELECT id FROM api_tokens WHERE workspace_id=$1 AND service_account_id=$2 AND NOT replaced FOR UPDATE")
         .bind(workspace).bind(account).fetch_optional(conn).await.map_err(db)?.ok_or_else(errors::not_found)
 }
@@ -187,7 +223,10 @@ async fn current(conn: &mut PgConnection, workspace: &str, account: i64) -> Resu
 #[utoipa::path(post,path="/api/service-accounts/{account_id}/grants/revoke",operation_id="revokeServiceGrant",
     params(("account_id"=String,Path)),request_body=RevokeServiceGrant,
     responses((status=200,description="Remaining grants",body=RevokedApiToken),
-    (status=404,description="Account or grant not found",body=ApiError)))]
+    (status=400,description="Invalid grant",body=ApiError),
+    (status=403,description="Origin or role refused",body=ApiError),
+    (status=404,description="Account or grant not found",body=ApiError),
+    (status=500,description="Revocation unavailable",body=ApiError)))]
 pub async fn revoke_grant(
     State(state): State<AppState>,
     Path(account): Path<String>,
@@ -225,7 +264,7 @@ pub async fn revoke_grant(
     grant_event(
         &mut tx,
         &actor,
-        id,
+        account,
         "service_grant_revoked",
         &format!("{kind}:{}", grant.id),
     )
@@ -236,7 +275,9 @@ pub async fn revoke_grant(
 #[utoipa::path(post,path="/api/service-accounts/{account_id}/revoke",operation_id="revokeServiceAccount",
     params(("account_id"=String,Path)),
     responses((status=200,description="All credentials revoked",body=RevokedApiToken),
-    (status=404,description="Account not found",body=ApiError)))]
+    (status=403,description="Origin or role refused",body=ApiError),
+    (status=404,description="Account not found",body=ApiError),
+    (status=500,description="Revocation unavailable",body=ApiError)))]
 pub async fn revoke_account(
     State(state): State<AppState>,
     Path(account): Path<String>,
@@ -256,7 +297,7 @@ pub async fn revoke_account(
     .await
     .map_err(db)?;
     if changed.rows_affected() > 0 {
-        record(&mut tx, &actor, id, "api_token_revoked")
+        record(&mut tx, &actor, account, "api_token_revoked")
             .await
             .map_err(db)?;
     }

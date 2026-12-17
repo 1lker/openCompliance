@@ -69,7 +69,10 @@ pub struct ApiTokenRow {
     hint: String,
     state: TokenState,
     created_by: PersonRef,
+    /// Original issue time, preserved when a service account rotates.
     created_at: DateTime<Utc>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_rotated_at: Option<DateTime<Utc>>,
     /// When the token stops working: the start of its expiry date, UTC.
     expires_at: DateTime<Utc>,
     /// The latest request the token proved itself on while it was current; null before the first.
@@ -126,6 +129,7 @@ pub(crate) struct StoredRow {
     #[sqlx(json)]
     created_by: PersonRef,
     created_at: DateTime<Utc>,
+    last_rotated_at: Option<DateTime<Utc>>,
     expires_at: DateTime<Utc>,
     last_used_at: Option<DateTime<Utc>>,
     revoked_at: Option<DateTime<Utc>>,
@@ -153,6 +157,7 @@ impl From<StoredRow> for ApiTokenRow {
             state: row.state,
             created_by: row.created_by,
             created_at: row.created_at,
+            last_rotated_at: row.last_rotated_at,
             expires_at: row.expires_at,
             last_used_at: row.last_used_at,
             revoked_at: row.revoked_at,
@@ -275,9 +280,13 @@ pub(crate) fn row_statement(filter: &str) -> String {
                 CASE WHEN t.revoked_at IS NOT NULL THEN 'revoked'
                      WHEN t.expires_at <= statement_timestamp() THEN 'expired'
                      ELSE 'active' END AS state,
-                {created_by} AS created_by, t.created_at, t.expires_at, t.last_used_at,
+                {created_by} AS created_by,
+                COALESCE(original.created_at,t.created_at) AS created_at,
+                CASE WHEN t.service_account_id <> t.id THEN t.created_at END AS last_rotated_at,
+                t.expires_at, t.last_used_at,
                 t.revoked_at, {revoked_by} AS revoked_by
          FROM api_tokens t
+         LEFT JOIN api_tokens original ON (original.workspace_id,original.id)=(t.workspace_id,t.service_account_id)
          WHERE t.workspace_id = $1 {filter}",
         created_by = person_json("t.workspace_id", "t.created_by_member_id"),
         revoked_by = person_json("t.workspace_id", "t.revoked_by_member_id"),
@@ -652,6 +661,10 @@ pub async fn create(
             .map_err(errors::database_unavailable)?;
             (id, Some(minted.value))
         }
+        Some((id, true, false)) if input.service_account => (
+            service::current(&mut tx, &actor.workspace_id, id).await?,
+            None,
+        ),
         Some((id, true, false)) => (id, None),
         None => {
             let minted = api_tokens::mint()?;

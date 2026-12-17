@@ -895,7 +895,7 @@ pub async fn approve(
             _ => return Err(conflict(ErrorCode::InvalidStateTransition)),
         };
         // Separation of duties (IAN-122 Acceptance 2): the requester can NEVER approve their own change.
-        if locked.requester_member_id == member.member_id {
+        if !crate::independence::independent(&mut tx, &locked.requester_member_id, &member).await? {
             return Err(self_approval_refused());
         }
         sqlx::query(
@@ -996,7 +996,10 @@ pub async fn reject(
             return Err(conflict(ErrorCode::InvalidStateTransition));
         }
         // Post-hoc emergency review requires an independent reviewer for rejection as well as approval.
-        if is_unapproved_implemented_emergency && locked.requester_member_id == member.member_id {
+        if is_unapproved_implemented_emergency
+            && !crate::independence::independent(&mut tx, &locked.requester_member_id, &member)
+                .await?
+        {
             return Err(self_rejection_refused());
         }
         sqlx::query(

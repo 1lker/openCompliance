@@ -11,6 +11,8 @@ CREATE TABLE service_accounts (
 
 ALTER TABLE api_tokens
     ADD COLUMN service_account_id bigint,
+    ADD COLUMN rotation_salt text CHECK (rotation_salt IS NULL OR
+        (service_account_id IS NOT NULL AND rotation_salt ~ '^[0-9a-f]{64}$')),
     ADD COLUMN replaced boolean NOT NULL DEFAULT false,
     ADD FOREIGN KEY (workspace_id, service_account_id) REFERENCES service_accounts (workspace_id, id),
     ADD CHECK (NOT replaced OR (revoked_at IS NOT NULL AND service_account_id IS NOT NULL)),
@@ -27,7 +29,8 @@ DO $$
 DECLARE
     installed text;
     token_kinds text := format(
-        'kind IN (%L, %L, %L, %L, %L)',
+        'kind IN (%L, %L, %L, %L, %L, %L)',
+        'service_rotation_replayed',
         'service_request_refused',
         'service_grant_added', 'service_grant_revoked',
         'service_token_rotated', 'service_token_limited'

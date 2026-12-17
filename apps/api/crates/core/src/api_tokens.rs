@@ -403,6 +403,13 @@ pub struct ApiToken {
     pub allows_record_changes: bool,
 }
 
+impl ApiToken {
+    /// Stable owner of object grants, idempotency keys and Activity history.
+    pub fn principal_id(&self) -> i64 {
+        self.service_account_id.unwrap_or(self.id)
+    }
+}
+
 #[derive(sqlx::FromRow)]
 struct Stored {
     workspace_id: String,
@@ -690,6 +697,7 @@ tokio::task_local! {
 /// What counting a request in the token's current minute found.
 #[derive(sqlx::FromRow)]
 struct Counted {
+    replaced: bool,
     requests: i32,
     /// Seconds until the current minute ends.
     retry_after: i32,
@@ -714,7 +722,7 @@ async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted
              last_used_at = CASE WHEN revoked_at IS NULL AND expires_at > statement_timestamp()
                                  THEN statement_timestamp() ELSE last_used_at END
          WHERE workspace_id = $1 AND id = $2
-         RETURNING window_requests AS requests,
+         RETURNING replaced, window_requests AS requests,
                    GREATEST(1, CEIL(EXTRACT(EPOCH FROM
                        window_started_at + interval '1 minute' - statement_timestamp())))::integer
                        AS retry_after,
@@ -732,7 +740,7 @@ async fn count(connection: &mut PgConnection, stored: &Stored) -> Result<Counted
 async fn record_refusal(connection: &mut PgConnection, token: &ApiToken, lapse: Lapse) {
     tracing::warn!(
         workspace = %token.workspace_id,
-        token = token.id,
+        token = token.principal_id(),
         reason = lapse.recorded(),
         "An API token was refused"
     );
@@ -742,7 +750,7 @@ async fn record_refusal(connection: &mut PgConnection, token: &ApiToken, lapse: 
     )
     .bind(&token.workspace_id)
     .bind(&token.actor_id)
-    .bind(token.id)
+    .bind(token.principal_id())
     .bind(lapse.recorded())
     .execute(connection)
     .await;
@@ -775,7 +783,10 @@ pub(crate) async fn admit(
         settings.requests_per_minute
     };
     let within_limit = counted.requests <= limit;
-    if let Some(lapse) = lapse(counted.revoked, counted.expired) {
+    // Only the rotation handler can prove an exact retry from the body.
+    // Ordinary guard() still rejects every revoked credential.
+    let possible_retry = scope == Scope::RotateToken && counted.replaced && !counted.expired;
+    if !possible_retry && let Some(lapse) = lapse(counted.revoked, counted.expired) {
         if within_limit {
             record_refusal(&mut connection, &token, lapse).await;
         }
@@ -812,6 +823,39 @@ pub async fn guard(
     state: &AppState,
     headers: &HeaderMap,
 ) -> Result<(Transaction<'static, Postgres>, ApiToken), AppError> {
+    match guarded(state, headers, None).await? {
+        Guarded::Current(tx, token) => Ok((tx, *token)),
+        Guarded::Recovered(_) => Err(undeclared()),
+    }
+}
+
+/// A recovered response never authorizes another write.
+pub enum Guarded {
+    Current(Transaction<'static, Postgres>, Box<ApiToken>),
+    Recovered(String),
+}
+
+/// Rotation alone can replay a committed response. The normal guard and
+/// delegated routes never receive the retired token as a current principal.
+pub async fn guard_rotation(
+    state: &AppState,
+    headers: &HeaderMap,
+    retry: Option<(&str, NaiveDate)>,
+) -> Result<Guarded, AppError> {
+    if !ADMISSION
+        .try_with(|a| a.scope == Scope::RotateToken && a.write)
+        .unwrap_or(false)
+    {
+        return Err(undeclared());
+    }
+    guarded(state, headers, retry).await
+}
+
+async fn guarded(
+    state: &AppState,
+    headers: &HeaderMap,
+    retry: Option<(&str, NaiveDate)>,
+) -> Result<Guarded, AppError> {
     let admission = ADMISSION
         .try_with(|admission| *admission)
         .map_err(|_| undeclared())?;
@@ -820,7 +864,22 @@ pub async fn guard(
     let mut tx = state.pool.begin().await.map_err(token_unavailable)?;
     let (stored, creator) = found(&mut tx, &presented, admission.write).await?;
     let lapse = stored.lapse();
+    let expired = stored.expired;
     let token = stored.token(creator);
+    if let Some((request_id, expires_on)) = retry
+        && lapse == Some(Lapse::Revoked)
+        && !expired
+        && token.scopes.contains(&Scope::RotateToken)
+        && let Some(account) = token.service_account_id
+        && let Some(value) =
+            recover_rotation(&mut tx, &presented, &token, account, request_id, expires_on).await?
+    {
+        event(&mut tx, &token, "service_rotation_replayed")
+            .await
+            .map_err(token_unavailable)?;
+        tx.commit().await.map_err(token_unavailable)?;
+        return Ok(Guarded::Recovered(value));
+    }
     let lapse =
         lapse.or_else(|| (!token.scopes.contains(&admission.scope)).then_some(Lapse::OutOfScope));
     if let Some(lapse) = lapse {
@@ -830,7 +889,77 @@ pub async fn guard(
         }
         return Err(lapse.refusal());
     }
-    Ok((tx, token))
+    Ok(Guarded::Current(tx, Box::new(token)))
+}
+
+// The issuer retains only a random salt and the usual verifier. The caller
+// supplies both the original bearer secret and an independent random nonce.
+// The salt is never returned, even in the administrator's register.
+fn replacement_secret(
+    old: &Presented<'_>,
+    request_id: &str,
+    salt: &str,
+    expires_on: NaiveDate,
+) -> String {
+    let key = hmac::Key::new(hmac::HMAC_SHA256, old.secret.as_bytes());
+    let message = format!(
+        "open-compliance/service-rotation/v1/{}/{request_id}/{salt}/{expires_on}",
+        old.public_id
+    );
+    crate::canonical_json::hex_lower(hmac::sign(&key, message.as_bytes()))
+}
+
+pub fn mint_recoverable(
+    headers: &HeaderMap,
+    request_id: &str,
+    expires_on: NaiveDate,
+) -> Result<(Minted, String), AppError> {
+    let old = presented(headers)?;
+    let Drawn {
+        public_id,
+        secret: salt,
+        ..
+    } = draw()?;
+    let secret = replacement_secret(&old, request_id, &salt, expires_on);
+    Ok((
+        Minted {
+            value: format!("{VALUE_PREFIX}{public_id}_{secret}"),
+            secret_digest: secret_digest(&secret),
+            public_id,
+        },
+        salt,
+    ))
+}
+
+async fn recover_rotation(
+    conn: &mut PgConnection,
+    old: &Presented<'_>,
+    token: &ApiToken,
+    account: i64,
+    request_id: &str,
+    expires_on: NaiveDate,
+) -> Result<Option<String>, AppError> {
+    // found() holds the workspace lock shared by revocation and rotation.
+    let next = sqlx::query_as::<_, (String, Vec<u8>, String)>(
+        "SELECT public_id, secret_digest, rotation_salt FROM api_tokens
+         WHERE workspace_id=$1 AND service_account_id=$2 AND request_id='rotation:' || $3::bigint
+           AND rotation_salt IS NOT NULL AND NOT replaced AND revoked_at IS NULL
+           AND expires_at=($4::date)::timestamp AT TIME ZONE 'UTC'
+           AND expires_at > statement_timestamp()
+           AND created_at > statement_timestamp() - interval '5 minutes'
+         FOR SHARE",
+    )
+    .bind(&token.workspace_id)
+    .bind(account)
+    .bind(token.id)
+    .bind(expires_on)
+    .fetch_optional(conn)
+    .await
+    .map_err(token_unavailable)?;
+    Ok(next.and_then(|(public_id, verifier, salt)| {
+        let secret = replacement_secret(old, request_id, &salt, expires_on);
+        proves(&secret, &verifier).then(|| format!("{VALUE_PREFIX}{public_id}_{secret}"))
+    }))
 }
 
 /// Refuses a token that holds the route's scope for a record the scope does not name, such as a
@@ -860,7 +989,7 @@ pub async fn event(
     .bind(&token.workspace_id)
     .bind(&token.actor_id)
     .bind(kind)
-    .bind(token.id)
+    .bind(token.principal_id())
     .execute(connection)
     .await?;
     Ok(())

@@ -147,7 +147,7 @@ pub async fn record(
          WHERE workspace_id = $1 AND api_token_id = $2 AND idempotency_key = $3",
     )
     .bind(&token.workspace_id)
-    .bind(token.id)
+    .bind(token.principal_id())
     .bind(&key)
     .fetch_optional(&mut *tx)
     .await
@@ -261,7 +261,7 @@ pub async fn record(
     .bind(&fields.checklist)
     .bind(&token.name)
     .bind(now)
-    .bind(token.id)
+    .bind(token.principal_id())
     .bind(&external_ref)
     .bind(submitted_at)
     .bind(submitted_by)
@@ -283,7 +283,7 @@ pub async fn record(
          RETURNING change_id",
     )
     .bind(&token.workspace_id)
-    .bind(token.id)
+    .bind(token.principal_id())
     .bind(&key)
     .bind(&request_digest)
     .bind(change_id)
@@ -306,8 +306,13 @@ pub async fn record(
                 None,
             )
             .await?;
-            record_api_token_activity(&mut tx, &token.workspace_id, &token.actor_id, token.id)
-                .await?;
+            record_api_token_activity(
+                &mut tx,
+                &token.workspace_id,
+                &token.actor_id,
+                token.principal_id(),
+            )
+            .await?;
             (StatusCode::CREATED, id)
         }
         None => {
@@ -324,7 +329,7 @@ pub async fn record(
                  WHERE workspace_id = $1 AND api_token_id = $2 AND idempotency_key = $3",
             )
             .bind(&token.workspace_id)
-            .bind(token.id)
+            .bind(token.principal_id())
             .bind(&key)
             .fetch_one(&mut *tx)
             .await
