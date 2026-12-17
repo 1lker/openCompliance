@@ -39,6 +39,7 @@ use crate::{
 mod draw;
 mod github;
 mod people_register;
+mod records;
 
 /// Rows one population may hold.
 const MAX_ROWS: usize = 10_000;
@@ -56,6 +57,14 @@ pub enum PopulationKind {
     PeopleJoined,
     /// People whose last day falls in the period, from the People register.
     PeopleLeft,
+    /// The people on a policy acknowledgement roster frozen for the engagement.
+    PolicyAcknowledgements,
+    /// Exceptions to checks proposed in the period.
+    CheckExceptions,
+    /// Remediation tasks opened in the period.
+    RemediationTasks,
+    /// Accounts that held an administrator role when the directory was last read in full.
+    AdministratorAccounts,
 }
 
 impl PopulationKind {
@@ -64,6 +73,10 @@ impl PopulationKind {
             Self::GithubMergedPullRequests => "github_merged_pull_requests",
             Self::PeopleJoined => "people_joined",
             Self::PeopleLeft => "people_left",
+            Self::PolicyAcknowledgements => "policy_acknowledgements",
+            Self::CheckExceptions => "check_exceptions",
+            Self::RemediationTasks => "remediation_tasks",
+            Self::AdministratorAccounts => "administrator_accounts",
         }
     }
 }
@@ -76,6 +89,10 @@ impl TryFrom<String> for PopulationKind {
             "github_merged_pull_requests" => Ok(Self::GithubMergedPullRequests),
             "people_joined" => Ok(Self::PeopleJoined),
             "people_left" => Ok(Self::PeopleLeft),
+            "policy_acknowledgements" => Ok(Self::PolicyAcknowledgements),
+            "check_exceptions" => Ok(Self::CheckExceptions),
+            "remediation_tasks" => Ok(Self::RemediationTasks),
+            "administrator_accounts" => Ok(Self::AdministratorAccounts),
             _ => Err(value),
         }
     }
@@ -209,7 +226,7 @@ pub enum SampleEvidence {
     /// The product holds the evidence: a captured pull request with its approval result, or the
     /// offboarding record of a person who left.
     Held,
-    /// Nothing answers the sample yet.
+    /// The audit team has not accepted an answer to the sample's request yet.
     Outstanding,
 }
 
@@ -232,9 +249,15 @@ pub struct PopulationRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     evidence: Option<SampleEvidence>,
+    /// Whether the sampled person has an offboarding record the audit team can open.
     #[sqlx(default)]
-    #[serde(skip)]
-    has_offboarding_record: bool,
+    offboarding_record: bool,
+    /// The evidence request the draw opened for this sample, if its evidence was not held.
+    #[schema(required = true)]
+    request_id: Option<String>,
+    /// That request's number in the engagement, shown as R-<number>.
+    #[schema(required = true)]
+    request_number: Option<i32>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, ToSchema)]
@@ -292,6 +315,10 @@ pub struct PopulationSource {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     repository_id: Option<String>,
+    /// The frozen acknowledgement roster, for policy acknowledgement populations.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    roster_id: Option<String>,
     label: String,
 }
 
@@ -343,6 +370,10 @@ pub struct GeneratePopulation {
     /// The GitHub repository, for pull request populations.
     #[serde(default)]
     repository_id: Option<String>,
+    /// The frozen acknowledgement roster of the engagement, for policy acknowledgement
+    /// populations.
+    #[serde(default)]
+    roster_id: Option<String>,
     /// An engagement control the population tests.
     #[serde(default)]
     control_id: Option<String>,
@@ -421,7 +452,12 @@ fn summary_sql(where_clause: &str) -> String {
                              ON (r.workspace_id, r.population_id, r.ordinal)
                               = (s.workspace_id, s.population_id, s.ordinal)
                            WHERE (s.workspace_id, s.population_id) = (p.workspace_id, p.id)
-                             AND NOT (p.kind = 'people_left' AND {HAS_OFFBOARDING_RECORD}))
+                             AND NOT (p.kind = 'people_left' AND {HAS_OFFBOARDING_RECORD})
+                             AND NOT EXISTS (
+                                 SELECT 1 FROM audit_engagement_requests q
+                                 WHERE (q.workspace_id, q.population_id, q.sample_ordinal)
+                                     = (s.workspace_id, s.population_id, s.ordinal)
+                                   AND q.state = 'accepted'))
                 END AS outstanding_samples
          FROM audit_engagement_populations p
          WHERE p.workspace_id = $1 AND {where_clause}"
@@ -495,13 +531,14 @@ const HAS_OFFBOARDING_RECORD: &str = "EXISTS (
       AND 'person:' || departure.person_id = r.item_key
       AND departure.left_on::text = r.facts->>'date')";
 
-/// What answers a sampled row: a pull request is its own evidence, a leaver's is their offboarding
-/// record when the People register recorded the departure, and nothing answers a joiner yet.
-fn evidence_for(kind: PopulationKind, has_offboarding_record: bool) -> SampleEvidence {
+/// Whether a sampled row needs no evidence request: a captured pull request is its own evidence,
+/// and a leaver's is their offboarding record. Every other sample is answered through the request
+/// its draw opens.
+const fn holds_evidence(kind: PopulationKind, offboarding_record: bool) -> bool {
     match kind {
-        PopulationKind::GithubMergedPullRequests => SampleEvidence::Held,
-        PopulationKind::PeopleLeft if has_offboarding_record => SampleEvidence::Held,
-        PopulationKind::PeopleJoined | PopulationKind::PeopleLeft => SampleEvidence::Outstanding,
+        PopulationKind::GithubMergedPullRequests => true,
+        PopulationKind::PeopleLeft => offboarding_record,
+        _ => false,
     }
 }
 
@@ -576,14 +613,39 @@ pub async fn list(
             sources.push(PopulationSource {
                 kind: PopulationKind::GithubMergedPullRequests,
                 repository_id: Some(repository_id),
+                roster_id: None,
                 label,
             });
         }
-        for kind in [PopulationKind::PeopleJoined, PopulationKind::PeopleLeft] {
+        let mut record_sources = vec![
+            (PopulationKind::PeopleJoined, "People register"),
+            (PopulationKind::PeopleLeft, "People register"),
+            (PopulationKind::CheckExceptions, "Check exceptions"),
+            (PopulationKind::RemediationTasks, "Remediation tasks"),
+        ];
+        let from = engagement.period_from.and_time(NaiveTime::MIN).and_utc();
+        if records::administrators_read_at(&mut tx, &member.workspace_id, from)
+            .await?
+            .is_some()
+        {
+            record_sources.push((PopulationKind::AdministratorAccounts, "Google Workspace"));
+        }
+        for (kind, label) in record_sources {
             sources.push(PopulationSource {
                 kind,
                 repository_id: None,
-                label: "People register".to_owned(),
+                roster_id: None,
+                label: label.to_owned(),
+            });
+        }
+        for (roster_id, label) in
+            records::roster_sources(&mut tx, &member.workspace_id, &engagement.id).await?
+        {
+            sources.push(PopulationSource {
+                kind: PopulationKind::PolicyAcknowledgements,
+                repository_id: None,
+                roster_id: Some(roster_id),
+                label,
             });
         }
     }
@@ -625,12 +687,22 @@ pub async fn generate(
     let Json(input) = payload.map_err(|_| invalid())?;
     actor(&input.workspace_id, &input.member_id, &member)?;
     let control_id = input.control_id.as_deref().map(positive_id).transpose()?;
-    let repository_id = match (input.kind, input.repository_id.as_deref()) {
-        (PopulationKind::GithubMergedPullRequests, Some(repository)) => {
+    let (repository_id, roster_id) = match (
+        input.kind,
+        input.repository_id.as_deref(),
+        input.roster_id.as_deref(),
+    ) {
+        (PopulationKind::GithubMergedPullRequests, Some(repository), None) => {
             positive_id(repository)?;
-            Some(repository.to_owned())
+            (Some(repository.to_owned()), None)
         }
-        (PopulationKind::PeopleJoined | PopulationKind::PeopleLeft, None) => None,
+        (PopulationKind::PolicyAcknowledgements, None, Some(roster)) => {
+            (None, Some(positive_id(roster)?))
+        }
+        (PopulationKind::GithubMergedPullRequests | PopulationKind::PolicyAcknowledgements, ..) => {
+            return Err(invalid());
+        }
+        (_, None, None) => (None, None),
         _ => return Err(invalid()),
     };
     let engagement = engagement_in_scope(&mut tx, &member, &id, true).await?;
@@ -675,9 +747,24 @@ pub async fn generate(
         )
         .await?
         .ok_or_else(not_found)?,
-        None => {
+        None if matches!(
+            input.kind,
+            PopulationKind::PeopleJoined | PopulationKind::PeopleLeft
+        ) =>
+        {
             people_register::build(&mut tx, &member.workspace_id, input.kind, from, until).await?
         }
+        None => records::build(
+            &mut tx,
+            &member.workspace_id,
+            &engagement.id,
+            input.kind,
+            roster_id,
+            from,
+            until,
+        )
+        .await?
+        .ok_or_else(not_found)?,
     };
     if built.rows.len() > MAX_ROWS {
         return Err(conflict(ErrorCode::PopulationTooLarge));
@@ -790,10 +877,18 @@ pub async fn read(
     let mut rows = sqlx::query_as::<_, PopulationRow>(
         sqlx::AssertSqlSafe(format!(
             "SELECT r.ordinal, r.item_key, r.label, r.occurred_at, r.facts, s.draw_id::text AS draw_id,
-                (s.draw_id IS NOT NULL AND {HAS_OFFBOARDING_RECORD}) AS has_offboarding_record
+                (s.draw_id IS NOT NULL AND {HAS_OFFBOARDING_RECORD}) AS offboarding_record,
+                request.id::text AS request_id, request.number AS request_number
          FROM audit_engagement_population_rows r
          LEFT JOIN audit_engagement_population_samples s
            ON (s.workspace_id, s.population_id, s.ordinal) = (r.workspace_id, r.population_id, r.ordinal)
+         LEFT JOIN LATERAL (
+             SELECT q.id, q.number, q.state FROM audit_engagement_requests q
+             WHERE (q.workspace_id, q.population_id, q.sample_ordinal)
+                 = (s.workspace_id, s.population_id, s.ordinal)
+             ORDER BY (q.state = 'accepted') DESC, (q.state = 'withdrawn'), q.number
+             LIMIT 1
+         ) request ON true
          WHERE r.workspace_id = $1 AND r.population_id = $2::bigint AND r.ordinal > $3
          ORDER BY r.ordinal
          LIMIT $4"
@@ -812,9 +907,29 @@ pub async fn read(
     } else {
         None
     };
+    let accepted: BTreeSet<i32> = sqlx::query_scalar(
+        "SELECT sample_ordinal FROM audit_engagement_requests
+         WHERE workspace_id = $1 AND population_id = $2::bigint AND state = 'accepted'",
+    )
+    .bind(&member.workspace_id)
+    .bind(&population.id)
+    .fetch_all(&mut *tx)
+    .await
+    .map_err(errors::database_unavailable)?
+    .into_iter()
+    .collect();
     for row in &mut rows {
+        row.offboarding_record &= population.kind == PopulationKind::PeopleLeft;
         if row.draw_id.is_some() {
-            row.evidence = Some(evidence_for(population.kind, row.has_offboarding_record));
+            row.evidence = Some(
+                if holds_evidence(population.kind, row.offboarding_record)
+                    || accepted.contains(&row.ordinal)
+                {
+                    SampleEvidence::Held
+                } else {
+                    SampleEvidence::Outstanding
+                },
+            );
         }
     }
     let draws = draws(&mut tx, &member, &population.id).await?;
@@ -973,7 +1088,7 @@ pub async fn release(
         (status = 401, description = "Sign-in required", body = ApiError),
         (status = 403, description = "Only the audit team draws samples; origin or actor binding refused", body = ApiError),
         (status = 404, description = "Population unavailable in this scope", body = ApiError),
-        (status = 409, description = "Fewer rows are left to sample than requested, or a row is already sampled", body = ApiError)
+        (status = 409, description = "Fewer rows are left to sample than requested, a row is already sampled, the engagement is completed or revoked, or it would hold more evidence requests than it may", body = ApiError)
     )
 )]
 pub async fn draw_samples(
@@ -1083,6 +1198,39 @@ pub async fn draw_samples(
     .execute(&mut *tx)
     .await
     .map_err(errors::database_input)?;
+    let recorded: BTreeSet<i32> = if population.kind == PopulationKind::PeopleLeft {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT r.ordinal FROM audit_engagement_population_rows r
+             WHERE r.workspace_id = $1 AND r.population_id = $2::bigint AND r.ordinal = ANY($3)
+               AND {HAS_OFFBOARDING_RECORD}"
+        )))
+        .bind(&member.workspace_id)
+        .bind(&population.id)
+        .bind(&ordinals)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?
+        .into_iter()
+        .collect()
+    } else {
+        BTreeSet::new()
+    };
+    let unanswered: Vec<i32> = ordinals
+        .iter()
+        .copied()
+        .filter(|ordinal| !holds_evidence(population.kind, recorded.contains(ordinal)))
+        .collect();
+    if !unanswered.is_empty() {
+        super::requests::open_for_samples(
+            &mut tx,
+            &member,
+            &engagement,
+            &population.id,
+            population.control_id.as_deref(),
+            &unanswered,
+        )
+        .await?;
+    }
     event(
         &mut tx,
         &member,
@@ -1142,10 +1290,18 @@ async fn all_rows(
     population_id: &str,
 ) -> Result<Vec<PopulationRow>, AppError> {
     sqlx::query_as::<_, PopulationRow>(
-        "SELECT r.ordinal, r.item_key, r.label, r.occurred_at, r.facts, s.draw_id::text AS draw_id
+        "SELECT r.ordinal, r.item_key, r.label, r.occurred_at, r.facts, s.draw_id::text AS draw_id,
+                request.id::text AS request_id, request.number AS request_number
          FROM audit_engagement_population_rows r
          LEFT JOIN audit_engagement_population_samples s
            ON (s.workspace_id, s.population_id, s.ordinal) = (r.workspace_id, r.population_id, r.ordinal)
+         LEFT JOIN LATERAL (
+             SELECT q.id, q.number, q.state FROM audit_engagement_requests q
+             WHERE (q.workspace_id, q.population_id, q.sample_ordinal)
+                 = (s.workspace_id, s.population_id, s.ordinal)
+             ORDER BY (q.state = 'accepted') DESC, (q.state = 'withdrawn'), q.number
+             LIMIT 1
+         ) request ON true
          WHERE r.workspace_id = $1 AND r.population_id = $2::bigint
          ORDER BY r.ordinal",
     )

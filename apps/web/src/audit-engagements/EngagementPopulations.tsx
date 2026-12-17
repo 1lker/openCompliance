@@ -47,6 +47,10 @@ function kindLabels(): Record<PopulationKind, string> {
     github_merged_pull_requests: translate("mergedPullRequests"),
     people_joined: translate("peopleWhoJoined"),
     people_left: translate("peopleWhoLeft"),
+    policy_acknowledgements: translate("policyAcknowledgements"),
+    check_exceptions: translate("checkExceptions"),
+    remediation_tasks: translate("remediationTasks"),
+    administrator_accounts: translate("administratorAccounts"),
   };
 }
 
@@ -59,18 +63,42 @@ function gapLabels(): Record<PopulationGap["state"], string> {
   };
 }
 
+/** Kinds whose only source is the workspace's own register of that kind: the kind names it. */
+function isOwnRegister(kind: PopulationKind) {
+  return kind === "check_exceptions" || kind === "remediation_tasks";
+}
+
 function populationTitle(population: PopulationSummary) {
-  return `${kindLabels()[population.kind]} · ${population.sourceLabel}`;
+  return isOwnRegister(population.kind)
+    ? kindLabels()[population.kind]
+    : `${kindLabels()[population.kind]} · ${population.sourceLabel}`;
 }
 
 function sourceKey(source: PopulationSource) {
-  return source.repositoryId ? `${source.kind}:${source.repositoryId}` : source.kind;
+  const id = source.repositoryId ?? source.rosterId;
+  return id ? `${source.kind}:${id}` : source.kind;
 }
 
 function sourceLabel(source: PopulationSource) {
+  if (isOwnRegister(source.kind)) return kindLabels()[source.kind];
   return source.kind === "github_merged_pull_requests"
     ? translate("pullRequestsMergedInLabel", { label: source.label })
-    : translate("valueFromTheLabel", { value: kindLabels()[source.kind], label: source.label });
+    : source.kind === "policy_acknowledgements"
+      ? translate("acknowledgementRosterOfLabel", { label: source.label })
+      : source.kind === "administrator_accounts"
+        ? translate("administratorAccountsInLabel", { label: source.label })
+        : translate("valueFromTheLabel", { value: kindLabels()[source.kind], label: source.label });
+}
+
+function generateInput(source: PopulationSource, controlId: string | null): GenerateInput | null {
+  const control = controlId ? { controlId } : {};
+  if (source.kind === "github_merged_pull_requests") {
+    return source.repositoryId ? { kind: source.kind, repositoryId: source.repositoryId, ...control } : null;
+  }
+  if (source.kind === "policy_acknowledgements") {
+    return source.rosterId ? { kind: source.kind, rosterId: source.rosterId, ...control } : null;
+  }
+  return { kind: source.kind, ...control };
 }
 
 function CompletenessDetail({ population }: { population: PopulationSummary }) {
@@ -130,12 +158,10 @@ function GenerateDrawer({ access, engagement, sources, controls, isOpen, onClose
     controller.current?.abort();
     const current = new AbortController();
     controller.current = current;
+    const input = generateInput(chosen, controlId);
+    if (!input) return;
     setBusy(true);
     setError("");
-    const control = controlId ? { controlId } : {};
-    const input: GenerateInput = chosen.kind === "github_merged_pull_requests" && chosen.repositoryId
-      ? { kind: chosen.kind, repositoryId: chosen.repositoryId, ...control }
-      : { kind: chosen.kind === "people_left" ? "people_left" : "people_joined", ...control };
     try {
       const response = await generatePopulation(access, engagement.id, input, withRequestTimeout(current.signal));
       if (current.signal.aborted) return;
@@ -478,8 +504,10 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
                     key={row.ordinal}
                     title={<><Text hasTabularNumbers color="secondary">{row.ordinal}.</Text> <bdi>{row.label}</bdi></>}
                     status={row.evidence ? <SampleEvidenceText evidence={row.evidence} /> : undefined}
-                    meta={<DateText value={row.occurredAt} withTime />}
-                    {...(population.kind === "people_left" && row.evidence === "held"
+                    meta={row.requestNumber === null
+                      ? <DateText value={row.occurredAt} withTime />
+                      : <InlineFacts items={[auditT("requestNumber", { number: row.requestNumber }), <DateText value={row.occurredAt} withTime />]} />}
+                    {...(row.offboardingRecord
                       ? { onActivate: () => setOffboarding(row.ordinal), activateHint: auditT("opensOffboardingRecord") }
                       : {})}
                   />
@@ -519,6 +547,8 @@ function PopulationPanel({ access, engagement, population, canRelease, onClose, 
             setDrawing(false);
             toast.done(auditT("samplesRecorded"));
             void queryClient.invalidateQueries({ queryKey: auditEngagementKeys.population(access, engagement.id, population.id) });
+            // The draw opened an evidence request for each sample whose evidence is not held.
+            void queryClient.invalidateQueries({ queryKey: auditEngagementKeys.requests(access, engagement.id), exact: true });
             onChanged();
           }}
         />

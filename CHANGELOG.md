@@ -9,7 +9,7 @@ backup taken before the update into a new install ([Backup, restore, and upgrade
 
 - Offboarding: a leaver's overdue access removals and tasks are on Home and My work and are announced
   once; a removal confirmation can carry a proof document; the audit team opens the offboarding record of a
-  leaver it sampled in an engagement. Upgrade applies migration `0450_offboarding_follow_ups`.
+  leaver it sampled in an engagement. Upgrade applies migration `0434_offboarding_follow_ups`.
 
 ## 0.1.2 (2026-12-17)
 

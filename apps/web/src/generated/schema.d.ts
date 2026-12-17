@@ -23681,6 +23681,11 @@ export interface components {
             memberId: string;
             /** @description The GitHub repository, for pull request populations. */
             repositoryId?: string | null;
+            /**
+             * @description The frozen acknowledgement roster of the engagement, for policy acknowledgement
+             *     populations.
+             */
+            rosterId?: string | null;
             workspaceId: string;
         };
         GitHubAppManifest: {
@@ -32672,7 +32677,7 @@ export interface components {
             until: string;
         };
         /** @enum {string} */
-        PopulationKind: "github_merged_pull_requests" | "people_joined" | "people_left";
+        PopulationKind: "github_merged_pull_requests" | "people_joined" | "people_left" | "policy_acknowledgements" | "check_exceptions" | "remediation_tasks" | "administrator_accounts";
         PopulationResponse: {
             access: components["schemas"]["Member"];
             population: components["schemas"]["PopulationSummary"];
@@ -32692,6 +32697,13 @@ export interface components {
              * @description 1-based position in the population (oldest first).
              */
             ordinal: number;
+            /** @description The evidence request the draw opened for this sample, if its evidence was not held. */
+            requestId: string | null;
+            /**
+             * Format: int32
+             * @description That request's number in the engagement, shown as R-<number>.
+             */
+            requestNumber: number | null;
         };
         /** @description A source the operator can build a population from. */
         PopulationSource: {
@@ -32699,6 +32711,8 @@ export interface components {
             label: string;
             /** @description The GitHub repository, for pull request populations. */
             repositoryId?: string;
+            /** @description The frozen acknowledgement roster, for policy acknowledgement populations. */
+            rosterId?: string;
         };
         PopulationSummary: {
             completeness: components["schemas"]["PopulationCompleteness"];
@@ -47249,7 +47263,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiError"];
                 };
             };
-            /** @description Fewer rows are left to sample than requested, or a row is already sampled */
+            /** @description Fewer rows are left to sample than requested, a row is already sampled, the engagement is completed or revoked, or it would hold more evidence requests than it may */
             409: {
                 headers: {
                     [name: string]: unknown;

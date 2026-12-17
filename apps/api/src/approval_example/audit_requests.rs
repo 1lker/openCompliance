@@ -20,7 +20,9 @@ use super::{
 /// The requests are complete once the engagement has one.
 pub(super) async fn seeded(pool: &PgPool) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM audit_engagement_requests WHERE workspace_id = $1)",
+        // A draw opens the requests of its samples; the seed adds the ones about no sample.
+        "SELECT EXISTS (SELECT 1 FROM audit_engagement_requests
+                        WHERE workspace_id = $1 AND population_id IS NULL)",
     )
     .bind(WORKSPACE)
     .fetch_one(pool)
@@ -134,17 +136,34 @@ pub(super) async fn seed(
     }
 
     let joiner = first_sample(pool, &engagement, "people_joined").await?;
-    let returned = ask(json!({
-        "title": "Onboarding record for the sampled joiner",
-        "detail": "Signed confidentiality agreement and the access request approved before \
-                   the first day.",
-        "populationId": joiner.as_ref().map(|(population, _)| population),
-        "sampleOrdinal": joiner.as_ref().map(|(_, ordinal)| ordinal),
-        "auditorDueOn": today + Duration::days(3),
-    }))
-    .await?;
+    // The draw already opened the request for this sample: the operator answers that one.
+    let opened = match &joiner {
+        Some((population, ordinal)) => {
+            sqlx::query_scalar::<_, String>(
+                "SELECT id::text FROM audit_engagement_requests
+                 WHERE workspace_id = $1 AND population_id = $2::bigint AND sample_ordinal = $3
+                 ORDER BY number LIMIT 1",
+            )
+            .bind(WORKSPACE)
+            .bind(population)
+            .bind(ordinal)
+            .fetch_optional(pool)
+            .await?
+        }
+        None => None,
+    };
+    let returned = match opened {
+        Some(request) => request,
+        None => id(&ask(json!({
+            "title": "Onboarding record for the sampled joiner",
+            "detail": "Signed confidentiality agreement and the access request approved before \
+                       the first day.",
+            "auditorDueOn": today + Duration::days(3),
+        }))
+        .await?)?,
+    };
     if let Some(decision) = answer(
-        id(&returned)?,
+        returned,
         "Confidentiality agreement signed on the first day; access was granted by the team \
          lead.",
         "People register",
