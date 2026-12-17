@@ -210,7 +210,7 @@ export function PublicTrustCenterFrame({
             </div>
           )}
         </main>
-        {footer && <footer className="oc-portal-foot"><ProductGlyph />{footer}</footer>}
+        {footer && <footer className="oc-portal-foot"><ProductGlyph size={16} />{footer}</footer>}
       </div>
     </InsidePageContext.Provider>
   );

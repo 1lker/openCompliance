@@ -23,14 +23,22 @@
   inline-size: var(--spacing-6);
   block-size: var(--spacing-6);
   border-radius: var(--radius-inner);
-  background-color: var(--color-accent);
-  color: var(--color-on-accent);
+  color: var(--color-text-primary);
 }
 
-/* The workspace's uploaded logo in the mark's tile: the whole image, on no ink square. */
+/* The product's logo stands on the page itself: the ring in the text's ink, the dot in the member's accent. */
+.oc-brand-mark .oc-product-glyph {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.oc-brand-mark .oc-product-glyph-dot {
+  fill: var(--color-icon-accent);
+}
+
+/* The workspace's uploaded logo in the mark's slot: the whole image. */
 .oc-brand-logo {
   overflow: hidden;
-  background-color: transparent;
 }
 
 .oc-brand-logo img {
@@ -495,11 +503,6 @@ dialog.oc-command-menu {
   border-radius: 8px;
 }
 
-.oc-sb-btn-lg .oc-brand-mark svg {
-  inline-size: 20px;
-  block-size: 20px;
-}
-
 .oc-sb-avatar {
   background-color: light-dark(
     color-mix(in srgb, var(--color-text-primary) 9%, var(--color-background-surface)),
@@ -748,11 +751,6 @@ dialog.oc-command-menu {
   inline-size: 20px;
   block-size: 20px;
   border-radius: 5px;
-}
-
-.oc-sb-team-mark .oc-brand-mark svg {
-  inline-size: 13px;
-  block-size: 13px;
 }
 
 /* Below 1024 px: the same sidebar in a sheet from the start edge (shadcn's mobile Sheet, 18rem). */
