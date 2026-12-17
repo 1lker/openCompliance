@@ -129,6 +129,9 @@ Open a shell on the server and run `sudo opencompliance help`:
 | `setup-link` | A new one-time administrator setup link while no administrator exists |
 | `logs [app\|db\|proxy] [-f]` | Recent logs |
 | `backup` | Back up now and copy the backup to the bucket |
+| `restore DIR [--encryption-secret FILE] [--replace]` | Replace this server's records with a backup. See [Restore a backup](#restore-a-backup) |
+| `sign-in-code [MEMBER [WORKSPACE]]` | A 15-minute sign-in code for an administrator, when none can sign in |
+| `confirm production\|drill` | After a restore: resume collection, or keep this copy paused for good |
 | `update [--verify] [VERSION]` | Back up, then move to the newest image of the current version, or to `VERSION`. `--verify` first checks the image's build provenance |
 | `check` | `check-deployment --live`: sign-in, certificates, connectors, clock and disk |
 | `compose ...` | `docker compose` with this server's settings |
@@ -214,8 +217,60 @@ volume.
 
 The backup does not contain the encryption secret. Keep a copy of
 `/var/lib/opencompliance/secrets/encryption-secret` in your password manager: without it, stored
-connector credentials and handoff signing keys cannot be opened after a restore. To restore, follow
-[Backup, restore, and upgrade](../../docs/workspace-recovery.md) on a new install.
+connector credentials and handoff signing keys cannot be opened after a restore.
+
+### Restore a backup
+
+You need one backup (the three files `database.dump`, `evidence.tar` and `manifest` of one
+`<domain>/<time>/` folder in the bucket, or of one folder under `/var/lib/opencompliance/backups`) and
+the encryption secret of the server it came from.
+
+1. Install a new server as usual and wait until it runs. It makes a database password and an
+   encryption secret of its own; the restore keeps the password and replaces the secret.
+2. Copy the backup folder and the kept encryption secret to the server, each readable only by root.
+   If the old server had its own `settings.env` (SMTP, shared sign-in, connectors), put it and the
+   connector secret files back in place and run `sudo opencompliance update` before you restore.
+3. Restore:
+
+   ```sh
+   sudo opencompliance restore /root/backup --encryption-secret /root/encryption-secret
+   ```
+
+   It first checks the backup, while the server still has everything: the files have the digests
+   the manifest records, and the backup is not from a newer version than the server. Then it deletes
+   the new server's empty database and evidence files, restores the backup, installs the encryption
+   secret, and starts the app only when the evidence files match the database and the secret opens
+   every signing key and saved credential in it. A backup of an older version is brought up to date
+   by the app, behind a stopped proxy, before that check.
+
+   If it stops after it began, for example with the wrong secret, the app stays off, and `up`,
+   `update` and the nightly backup refuse to run until a restore finishes. The command and
+   `sudo opencompliance status` say what to run next.
+
+   On a server that already has an administrator the command refuses until you add `--replace`. It
+   then takes a backup of the records it is about to delete, keeps every local backup, and names
+   that backup and the command that goes back to it.
+4. Sign in. A backup holds no sessions and no unused links, so everyone signs in again. With
+   invitation links, get a code for an administrator, who then gives the other members a new link
+   under **Settings > Members**:
+
+   ```sh
+   sudo opencompliance sign-in-code
+   ```
+
+   With shared sign-in (`OPEN_COMPLIANCE_AUTH_MODE=oidc` in `settings.env`) no code is needed:
+   people sign in through the identity provider as before.
+5. Say what this copy is. Until then connectors, schedules and notifications stay paused, so a test
+   copy never collects or sends next to the real server. `sudo opencompliance status` shows it.
+
+   ```sh
+   sudo opencompliance confirm production   # the old server is gone or stopped
+   sudo opencompliance confirm drill        # a test copy: stays paused for good
+   ```
+
+The same command rehearses a restore: do it on a second server and confirm it as `drill`. What the
+restore checks, and the steps for an install without the host script, are in
+[Backup, restore, and upgrade](../../docs/workspace-recovery.md).
 
 ### Replace the server
 
@@ -248,7 +303,7 @@ boot runs `cloud-init.sh.tftpl`. That script writes the values you entered to
 commit: the stack behind the HTTPS proxy, the first administrator's link, a backup, a certificate
 deployment and a second run. `deploy/cloud/test/upgrade-e2e.sh` updates a server through published
 releases with the example program's data, the way `opencompliance update` does, then rebuilds it from
-its last backup on a new server; the [Upgrade and restore](../../.github/workflows/upgrade-restore.yml)
+its last backup on a new server with `opencompliance restore`; the [Upgrade and restore](../../.github/workflows/upgrade-restore.yml)
 workflow runs it every week through the last two releases and `main`. The [Deploy checks](../../.github/workflows/deploy-checks.yml) workflow
 runs both, with `terraform validate` for every cloud and `cfn-lint`. While the repository is private,
 the hour-long `host-e2e` job runs only when the workflow is started by hand (Actions → Deploy checks →
