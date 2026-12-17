@@ -32,6 +32,11 @@ pub(super) fn routes() -> ApiRoutes {
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
         )
         .route(
+            "/ai-drafting/availability",
+            route_guard::get(Members(MANAGE_PROGRAM), ai_drafting::availability)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/ai-drafting/settings",
             route_guard::get(Members(ADMINISTER), ai_drafting::read)
                 .put(Members(ADMINISTER), ai_drafting::save)

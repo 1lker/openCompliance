@@ -48,6 +48,11 @@ export function useWorkspaceRoute(): WorkspaceRouteSession {
   return session;
 }
 
+/** The session where there is one: a loading state drawn before the session is known reads `undefined`. */
+export function useOptionalWorkspaceRoute(): WorkspaceRouteSession | undefined {
+  return useContext(WorkspaceRouteContext) ?? undefined;
+}
+
 /**
  * Tracks the last committed Activity session scope while the workspace stays on `/settings/activity` across
  * loading unmount/remount cycles, cleared by the always-mounted session provider as soon as the

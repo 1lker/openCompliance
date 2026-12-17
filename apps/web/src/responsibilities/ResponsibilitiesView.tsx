@@ -372,7 +372,7 @@ export default function ResponsibilitiesView({
           narrowColumns={narrowColumns}
         />
       </Region>
-      <Region title={t("responsibilities.history")} description={t("responsibilities.historyHint")}>
+      <Region title={t("responsibilities.history")}>
         {history.length > 0 ? (
           <RegisterTable
             kind="log"

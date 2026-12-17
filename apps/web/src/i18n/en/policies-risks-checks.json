@@ -1,4 +1,24 @@
 {
+  "aiDraft": {
+    "action": "Draft with AI",
+    "title": "Review AI draft",
+    "field": "Policy text",
+    "hint": "Using this draft replaces the policy text. You can still edit it before creating the policy.",
+    "accept": "Use draft",
+    "cancel": "Cancel",
+    "loading": "Preparing a draft from workspace records…",
+    "off": "AI drafting is off or its settings have changed. Your text is unchanged.",
+    "missing": "The selected template is unavailable.",
+    "failed": "The AI provider could not return a draft. Your text is unchanged.",
+    "retry": "Retry",
+    "sources": "Sources",
+    "template": "Template",
+    "scope": "Scope entry",
+    "revision": "{{source}} · Revision {{revision}}",
+    "workspace": "Workspace profile",
+    "intro": "The AI provider receives the original template, workspace name and in-scope records. Company profile values are filled in locally.",
+    "invalid": "The template or provider settings are invalid. Check the template or contact your administrator."
+  },
   "policies": {
     "signatureUnavailable": "Could not open this request. Refresh and try again.",
     "signatureRecordedToast": "Signature recorded.",

@@ -1966,7 +1966,6 @@
     "accountableHint": "Les rôles de l’application définissent les actions autorisées pour chaque membre. Une responsabilité désigne qui répond d’un domaine du programme. Les nouvelles mesures initiales de ce domaine sont attribuées à son titulaire.",
     "title": "Responsabilités du programme",
     "history": "Historique",
-    "historyHint": "Chaque changement de titulaire, de nom ou de description, du plus récent au plus ancien.",
     "historyTable": "Historique des responsabilités",
     "historyEmptyHint": "Désignez un titulaire ci-dessus. Chaque changement est conservé ici avec sa date pour votre auditeur.",
     "historyEmpty": "Aucune modification pour le moment",

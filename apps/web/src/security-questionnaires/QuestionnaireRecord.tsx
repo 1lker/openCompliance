@@ -358,6 +358,7 @@ export default function QuestionnaireRecord({
           <OverlayPresence value={answering}>
             {(question) => (
               <AnswerQuestionDrawer
+                visitor={visitor}
                 access={access}
                 questionnaireId={questionnaireId}
                 question={question}

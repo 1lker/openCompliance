@@ -361,18 +361,42 @@ async fn a_questionnaire_is_suggested_from_the_library_and_policies_approved_exp
     .await;
     assert_eq!(status, StatusCode::OK, "{picked}");
     assert_eq!(picked["questions"][2]["source"], "library");
-    let (status, _) = call(
-        &app,
-        Method::PUT,
-        &format!("{base}/questions/2"),
-        &op,
-        Some(approve(
-            questions[1]["revision"].as_i64().unwrap(),
-            Some("Yes, with AES-256."),
-        )),
-    )
-    .await;
-    assert_eq!(status, StatusCode::OK);
+    // Replacing either kind of suggestion must drop every source field, even after reopening.
+    for (index, text) in [
+        (0, "Yes. MFA is enforced for every account."),
+        (1, "Yes, with AES-256."),
+    ] {
+        let path = format!("{base}/questions/{}", index + 1);
+        let revision = picked["questions"][index]["revision"].as_i64().unwrap();
+        let mut replacement = approve(revision, Some(text));
+        replacement["approved"] = json!(false);
+        replacement["clearSource"] = json!(true);
+        let (status, saved) = call(&app, Method::PUT, &path, &op, Some(replacement)).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        let (status, reopened) = call(&app, Method::GET, &base, &op, None).await;
+        assert_eq!(status, StatusCode::OK);
+        let question = &reopened["questions"][index];
+        assert_eq!(question["state"], "drafted");
+        assert_eq!(question["answer"], text);
+        for field in [
+            "source",
+            "sourceTitle",
+            "sourceAnswerId",
+            "sourcePolicyId",
+            "sourcePolicyRevision",
+        ] {
+            assert_eq!(question.get(field), Some(&Value::Null), "{field}");
+        }
+        let (status, _) = call(
+            &app,
+            Method::PUT,
+            &path,
+            &op,
+            Some(approve(revision + 1, Some(text))),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
 
     let (status, completed) = call(
         &app,

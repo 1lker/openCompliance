@@ -16,9 +16,6 @@ export const incompleteRunCountLabel = () => connectorText("connectors.automated
 /** Requirements no automated test maps to directly. */
 export const manualOnlyCountLabel = () => connectorText("connectors.manualEvidenceOnly");
 
-/** The rule behind that count, the section's first sentence. */
-export const countingRule = () => connectorText("connectors.countsRequirementsWhoseConnectedTestReadIts", { label: completeRunCountLabel() });
-
 /** A test the count includes, as the connector's panel says it. */
 export const countedTest = () => connectorText("connectors.countsTowardItsLatestRunReadIts", { label: completeRunCountLabel() });
 

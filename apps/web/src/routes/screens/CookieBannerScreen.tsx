@@ -156,7 +156,7 @@ function Cookies({ access }: { access: WorkspaceAccess }) {
             <TextInput label={t("cookies.origin")} description={t("cookies.originHelp")} placeholder={t("cookies.originPlaceholder")}
               value={settings.origin} isDisabled={busy} onChange={origin => update({ origin: origin.trim().replace(/\/$/, "") })} />
           </SettingsGroup>
-          <SettingsGroup title={t("cookies.categories")} description={t("cookies.optional")}>
+          <SettingsGroup title={t("cookies.categories")}>
             <SettingRows aria-label={t("cookies.categories")}>
               <SettingRow label={t("visitor.essential")} value={t("cookies.required")} />
               {categories.map(name => (

@@ -277,9 +277,74 @@ mod tests {
                     ""
                 ))
             ));
+            let template = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate";
+            let path_missing = "http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlPathMissing";
+            for (kind, target) in [
+                (template, r"file:///C:\Templates\Report.dotx"),
+                (path_missing, "Prototype%20Protection"),
+            ] {
+                let xml = relation(kind, target, "TargetMode=\"External\"");
+                assert!(content_matches(media, &package_with_rel(&xml)), "{target}");
+            }
+            // Packages written by .NET type the main part through its extension.
+            let by_extension = types.replace(
+                &format!("<Override PartName=\"/{main}\""),
+                "<Default Extension=\"xml\"",
+            );
+            let overridden = by_extension.replace(
+                "</Types>",
+                &format!("<Override PartName=\"/{main}\" ContentType=\"text/xml\"/></Types>"),
+            );
+            let declared_twice = by_extension.replace(
+                "</Types>",
+                &format!("<Default Extension=\"XML\" ContentType=\"{main_type}\"/></Types>"),
+            );
+            for (xml, accepted) in [
+                (&by_extension, true),
+                (&overridden, false),
+                (&declared_twice, false),
+            ] {
+                let file = package(
+                    &[("[Content_Types].xml", xml.as_bytes()), (main, b"<root/>")],
+                    true,
+                );
+                assert_eq!(content_matches(media, &file), accepted);
+            }
             for xml in [
                 relation(
-                    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate",
+                    template,
+                    "file://server/share/a.dotm",
+                    "TargetMode=\"External\"",
+                ),
+                relation(
+                    template,
+                    "file:////server/share/a.dotm",
+                    "TargetMode=\"External\"",
+                ),
+                relation(template, "file:///C:a.dotm", "TargetMode=\"External\""),
+                relation(
+                    path_missing,
+                    "https://example.invalid/a.xlsx",
+                    "TargetMode=\"External\"",
+                ),
+                relation(
+                    path_missing,
+                    r"\\server\share\a.xlsx",
+                    "TargetMode=\"External\"",
+                ),
+                relation(
+                    path_missing,
+                    "%5C%5Cserver%5Cshare%5Ca.xlsx",
+                    "TargetMode=\"External\"",
+                ),
+                relation(path_missing, "%252F%252Fserver", "TargetMode=\"External\""),
+                relation(
+                    "http://schemas.microsoft.com/office/2006/relationships/vbaProject",
+                    "other.bin",
+                    "",
+                ),
+                relation(
+                    template,
                     "https://example.invalid/a.dotm",
                     "TargetMode=\"External\"",
                 ),

@@ -1207,6 +1207,47 @@
         "x-required-capability": "program_management:workspace"
       }
     },
+    "/api/ai-drafting/availability": {
+      "get": {
+        "tags": [
+          "ai_drafting"
+        ],
+        "operationId": "readDraftingAvailability",
+        "responses": {
+          "200": {
+            "description": "Whether this workspace can draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftingAvailability"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "A current session is required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The route does not admit the member's role",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "x-required-capability": "program_management:workspace"
+      }
+    },
     "/api/ai-drafting/policy": {
       "post": {
         "tags": [
@@ -88718,6 +88759,16 @@
               "null"
             ]
           },
+          "auditPhaseChange": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AuditPhaseChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "changeRecordId": {
             "type": [
               "string",
@@ -90418,6 +90469,10 @@
           "approved": {
             "type": "boolean",
             "description": "Approve the answer as ready to send."
+          },
+          "clearSource": {
+            "type": "boolean",
+            "description": "Replace a suggestion with independent text and remove its stored attribution."
           },
           "libraryAnswerId": {
             "type": [
@@ -93708,6 +93763,41 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "AuditPhaseChange": {
+        "type": "object",
+        "required": [
+          "kind",
+          "assuranceType",
+          "previousStartsOn",
+          "previousEndsOn",
+          "startsOn",
+          "endsOn"
+        ],
+        "properties": {
+          "assuranceType": {
+            "$ref": "#/components/schemas/AssuranceType"
+          },
+          "endsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PhaseKind"
+          },
+          "previousEndsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "previousStartsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
           }
         }
       },
@@ -115677,6 +115767,17 @@
           "available",
           "not_configured"
         ]
+      },
+      "DraftingAvailability": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        }
       },
       "DraftingResult": {
         "type": "object",

@@ -1,5 +1,7 @@
 import { translate } from "../i18n/activity-tokens";
 import { decodeWorkspaceAccess, type WorkspaceAccess } from "../api";
+import { assuranceTypes } from "../audit-engagements/assurance";
+import { isPhaseKind } from "../audit-engagements/phasesTransport";
 import { isControlDate } from "../controls/transport";
 import { classificationLabels, type Classification } from "../evidence-documents/transport";
 import {
@@ -532,6 +534,20 @@ function optionalPositiveId(value: unknown): string | null {
   throw new Error("Invalid activity detail");
 }
 
+function decodePhaseChange(kind: string, value: unknown): components["schemas"]["AuditPhaseChange"] | null {
+  if (kind !== "audit_phase_dates_changed") return null;
+  if (isRecord(value)) {
+    const { kind: phase, assuranceType, previousStartsOn, previousEndsOn, startsOn, endsOn } = value;
+    const assurance = assuranceType === "unspecified" ? assuranceType
+      : assuranceTypes().find((type) => type.value === assuranceType)?.value;
+    if (isPhaseKind(phase) && assurance && isControlDate(previousStartsOn) && isControlDate(previousEndsOn)
+      && isControlDate(startsOn) && isControlDate(endsOn) && previousStartsOn <= previousEndsOn && startsOn <= endsOn) {
+      return { kind: phase, assuranceType: assurance, previousStartsOn, previousEndsOn, startsOn, endsOn };
+    }
+  }
+  throw new Error("Invalid audit phase change");
+}
+
 /** Names and the recorded reason the server adds to audit engagement and vendor read events. */
 function decodeAuditDetails({
   auditEngagementTitle,
@@ -824,6 +840,7 @@ function decodeEvent(value: unknown): ActivityEvent {
     reviewer: decodePerson(value.reviewer, reviewerEventKinds.has(kind) ? auditItemId : null),
     reportFileId,
     ...decodeAuditDetails(value),
+    auditPhaseChange: decodePhaseChange(kind, value.auditPhaseChange),
     ...decodeGoogleRosterDecision(value),
     oktaAdministrator: oktaRoster.administrator,
     oktaRosterDecision: oktaRoster.decision,

@@ -10,7 +10,11 @@ use open_compliance_core::{
     secret_wipe::WipedString,
 };
 use serde_json::Value;
+use std::time::Duration;
 use url::Url;
+
+// A full policy can take several minutes to generate before the first byte arrives.
+const DRAFT_TIMEOUT: Duration = Duration::from_secs(180);
 
 pub(super) struct ChatCompletions<'a> {
     pub settings: &'a Settings,
@@ -53,8 +57,7 @@ impl ChatCompletions<'_> {
             .map_err(|_| unavailable())?;
         let client = target.build_client().map_err(|_| unavailable())?;
         let bytes = chat_body(
-            &client,
-            target.into_url(),
+            client.post(target.into_url()).timeout(DRAFT_TIMEOUT),
             &self.settings.model,
             self.key.as_ref().map(WipedString::as_str),
             instructions,
