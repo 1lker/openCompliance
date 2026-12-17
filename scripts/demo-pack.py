@@ -16,8 +16,8 @@ PACK = WORK / 'pack'
 DIST = Path('/dist')
 EPOCH = 1790812800
 ZIP_TIME = (2026, 10, 1, 0, 0, 0)
-MAX_SOURCE = 40 * 1024
-MAX_TREE = 2 * 1024 * 1024
+MAX_SOURCE = 40_000
+MAX_TREE = 2_000_000
 MAX_PACK_FILE = 8 * 1024 * 1024
 MAX_PACK = 60 * 1024 * 1024
 FIELDS = {'key', 'title', 'source', 'output', 'render', 'classification', 'ownerRole', 'kind', 'starterEntry', 'libraryItemId'}
@@ -73,7 +73,7 @@ def prepare():
         if file.is_file():
             total += file.stat().st_size
     if total > MAX_TREE:
-        fail('demo-content exceeds 2 MiB')
+        fail('demo-content exceeds 2 MB')
     try:
         manifest = json.loads((ROOT / 'manifest.json').read_text(encoding='utf-8'))
     except (OSError, ValueError) as error:
@@ -119,7 +119,7 @@ def prepare():
         if not path.is_file():
             fail(f'missing source: {source}')
         if path.stat().st_size > MAX_SOURCE:
-            fail(f'source exceeds 40 KiB: {source}')
+            fail(f'source exceeds 40 KB: {source}')
         if path.stat().st_size == 0:
             fail(f'empty source: {source}')
         if render == 'copy':

@@ -2,7 +2,7 @@
 
 These files are synthetic examples for the Open Compliance workspace. People are limited to the example roster, and the records use its Q3–Q4 2026 timeline. Do not add private people's details, customer information, credentials, internal hostnames, or a verdict of compliance, certification or audit readiness. Give actions owners and dates, and keep names, systems and ticket IDs consistent across files.
 
-Add one text source in the appropriate folder and one object to the `files` array in `manifest.json`. Keep each source at or below 40 KiB and the entire `demo-content` tree at or below 2 MiB. The builder refuses missing or oversized sources, unsupported renders and invalid entries. Output names and keys must be unique; use lowercase letters, numbers, hyphens and underscores in keys, and add an extension to an output name. A key is permanent: it determines the example upload's request ID.
+Add one text source in the appropriate folder and one object to the `files` array in `manifest.json`. Keep each source at or below 40 KB (40,000 bytes) and the entire `demo-content` tree at or below 2 MB (2,000,000 bytes). The builder refuses missing or oversized sources, unsupported renders and invalid entries. Output names and keys must be unique; use lowercase letters, numbers, hyphens and underscores in keys, and add an extension to an output name. A key is permanent: it determines the example upload's request ID.
 
 Each entry has:
 
