@@ -137,12 +137,7 @@ async fn without_a_fingerprint_origin_is_never_reported_as_verified() {
 #[tokio::test]
 async fn a_changed_byte_in_any_file_names_that_file() {
     let package = signed().await;
-    for target in [
-        HANDOFF_FILE,
-        MANIFEST_FILE,
-        SIGNATURE_FILE,
-        ML_SIGNATURE_FILE,
-    ] {
+    for target in [HANDOFF_FILE, MANIFEST_FILE] {
         let mut files = files(&package.bytes);
         let (_, content) = files.iter_mut().find(|(name, _)| name == target).unwrap();
         let at = content.len() / 2;
@@ -171,6 +166,20 @@ async fn a_byte_flipped_inside_the_archive_fails() {
 async fn missing_and_unexpected_files_are_named() {
     let package = signed().await;
     for target in [SIGNATURE_FILE, ML_SIGNATURE_FILE] {
+        let mut damaged = files(&package.bytes);
+        damaged
+            .iter_mut()
+            .find(|(name, _)| name == target)
+            .unwrap()
+            .1[0] ^= 1;
+        let report = check(&archive(&damaged), Some(&package.fingerprint));
+        assert!(!report.passed() && !report.origin_checked);
+        assert!(
+            report.problems.iter().any(|line| line.contains(target)),
+            "{}",
+            report.render()
+        );
+
         let mut missing = files(&package.bytes);
         missing.retain(|(name, _)| name != target);
         let report = check(&archive(&missing), None);

@@ -671,6 +671,18 @@ async fn verify_recovery_warns_when_encryption_secret_is_missing_invalid_or_wron
             check_verify(Some(&wrong_secret_file), "unverified", true);
             check_verify(Some(&good_secret_file), "verified", false);
 
+            // Recovery must also detect an unreadable companion on an otherwise valid key.
+            sqlx::query(
+                "UPDATE handoff_signing_keys SET ml_dsa_public_key = $2, ml_dsa_fingerprint = 'test',
+                 ml_dsa_sealed_private_key = sealed_private_key WHERE workspace_id = $1",
+            )
+            .bind(workspace)
+            .bind(vec![0_u8; 1952])
+            .execute(&pool)
+            .await
+            .unwrap();
+            check_verify(Some(&good_secret_file), "unverified", true);
+
             // 3. Remove the signing key and test sealed connector credentials alone (Slack + Render
             // workspace & org audit tokens).
             sqlx::query("DELETE FROM handoff_signing_keys WHERE workspace_id = $1")

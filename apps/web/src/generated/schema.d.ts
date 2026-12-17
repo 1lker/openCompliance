@@ -24864,6 +24864,7 @@ export interface components {
             id: string;
             /** @description Fingerprint of the key that signed the package. */
             keyFingerprint: string;
+            mlDsaFingerprint: string | null;
             /** @description SHA-256 of the package's signed manifest, prefixed with sha256:. verify-handoff prints the same value. */
             packageDigest: string;
             /**
@@ -24875,6 +24876,7 @@ export interface components {
         HandoffExports: {
             access: components["schemas"]["Member"];
             exports: components["schemas"]["HandoffExport"][];
+            mlDsaFingerprint: string | null;
             nextAfter: string | null;
             /** @description Whether this server can sign packages. Without it, export answers 409 handoff_signing_not_configured. */
             signingConfigured: boolean;
@@ -38370,6 +38372,8 @@ export interface components {
             /** @description SHA-256 of the raw public key, in groups for reading aloud. */
             fingerprint: string;
             id: string;
+            mlDsaFingerprint: string | null;
+            mlDsaPublicKey: string | null;
             /** @description The raw Ed25519 public key, base64-encoded. */
             publicKey: string;
             /**
@@ -46018,7 +46022,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Signed handoff package: a ZIP archive holding manifest.json, its detached Ed25519 signature manifest.sig, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff. */
+            /** @description Signed handoff package: a ZIP archive holding manifest.json, detached Ed25519 and ML-DSA-65 signatures, handoff.json (the engagement, its audit team, the exact selected evidence, reports and complete feedback; schema Handoff) and the bytes of each selected document version. Verify it offline with verify-handoff. */
             200: {
                 headers: {
                     [name: string]: unknown;

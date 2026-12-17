@@ -1,6 +1,6 @@
 //! Offline verification of a handoff package: no database, no network, no configuration.
 //!
-//! The verifier checks the manifest's signature with the key the manifest names, every file's
+//! The verifier checks the manifest's signatures with the named keys, every file's
 //! size and SHA-256, that no listed file is missing and no unlisted file is present, and that the
 //! manifest accounts for every section of its format. Origin is checked only against a
 //! fingerprint the auditor received out of band.
@@ -281,6 +281,11 @@ pub(super) fn verify_with_pins(
             {
                 report.problem(format!("origin: {ML_ALGORITHM} fingerprint mismatch"));
             } else {
+                if expected_ml.is_some() {
+                    report.verified.push(format!(
+                        "origin: the {ML_ALGORITHM} key matches the fingerprint you supplied"
+                    ));
+                }
                 report.verified.push(format!("signature over {MANIFEST_FILE} by the {ML_ALGORITHM} key with fingerprint {computed}"));
             }
         }
@@ -291,7 +296,7 @@ pub(super) fn verify_with_pins(
             return report;
         }
     }
-    check_signature(
+    check_ed25519_signature(
         &manifest,
         &manifest_bytes,
         &signature,
@@ -349,7 +354,7 @@ pub(super) fn verify_with_pins(
     report
 }
 
-fn check_signature(
+fn check_ed25519_signature(
     manifest: &Manifest,
     manifest_bytes: &[u8],
     signature: &[u8],
@@ -388,9 +393,12 @@ fn check_signature(
         Some(expected)
             if normalized_fingerprint(expected) == normalized_fingerprint(&computed) =>
         {
+            if !report.passed() {
+                return;
+            }
             report.origin_checked = true;
             report.verified.push(
-                "origin: the signing key matches the fingerprint you supplied".to_owned(),
+                "origin: the Ed25519 key matches the fingerprint you supplied".to_owned(),
             );
         }
         Some(expected) => report.problem(format!(
