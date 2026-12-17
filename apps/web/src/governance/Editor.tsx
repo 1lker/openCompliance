@@ -33,9 +33,9 @@ export default function Editor({ access, kind, existing, onSaved, onClose, onAcc
       title: existing?.title ?? "", source: existing?.source ?? "", requirement: existing?.requirement ?? "",
       provider: existing?.provider ?? "", purpose: existing?.purpose ?? "", dataUsed: existing?.dataUsed ?? "",
       owner: existing?.owner.id ?? access.memberId, links: initialLinks(existing),
-      status: d?.status ?? statuses[kind][0], obligationKind: d?.obligationKind ?? "other",
+      status: d?.status ?? statuses[kind][0], obligationKind: d?.obligationKind ?? "",
       owedTo: d?.owedTo ?? "", sourceUrl: d?.sourceUrl ?? "", exclusionReason: d?.exclusionReason ?? "",
-      model: d?.model ?? "", organisationRole: d?.organisationRole ?? "deployer",
+      model: d?.model ?? "", organisationRole: d?.organisationRole ?? "",
       personalData: d?.personalData == null ? "" : d.personalData ? "yes" : "no",
       affectedPeople: d?.affectedPeople ?? "", oversight: d?.oversight ?? "",
       riskCategory: existing?.riskCategory ?? "not_assessed",
@@ -91,7 +91,7 @@ export default function Editor({ access, kind, existing, onSaved, onClose, onAcc
   function submit() {
     setSubmitted(true);
     if (busy || conflict || badLink || badDates || !draft.owner || (!retired && !draft.nextReview)
-      || (ai && !draft.personalData) || required.some(invalid)
+      || (ai ? !draft.organisationRole || !draft.personalData : !draft.obligationKind) || required.some(invalid)
       || Object.values(draft.links).some(items => items.length > LINKED_ITEMS_MAX)) return;
     mutation.mutate(undefined, { onSuccess: onSaved });
   }
@@ -105,11 +105,13 @@ export default function Editor({ access, kind, existing, onSaved, onClose, onAcc
   }
   function select(key: "obligationKind" | "status" | "organisationRole" | "riskCategory" | "personalData", options: readonly string[]) {
     const choices = options.map(value => ({ value, label: g(value) }));
-    const stored = existing?.riskCategory;
-    if (key === "riskCategory" && stored && !levels.includes(stored)) {
+    const stored = initial[key];
+    if (stored && !options.includes(stored)) {
       choices.unshift({ value: stored, label: stored });
     }
-    return <Selector label={g(key)} value={draft[key]} isDisabled={busy} isRequired
+    const placeholder = key === "organisationRole" ? g("chooseRole")
+      : key === "obligationKind" ? g("chooseType") : undefined;
+    return <Selector label={g(key)} value={draft[key] || null} placeholder={placeholder} isDisabled={busy} isRequired
       options={choices} onChange={value => change({ [key]: value })}
       status={!draft[key] ? error(t("required")) : undefined} />;
   }

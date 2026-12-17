@@ -153,13 +153,18 @@ async fn reviewer_sees_only_selected_records_at_pinned_revisions_and_cross_works
         (1, "High risk", StatusCode::OK),
         (2, "High risk", StatusCode::OK),
         (3, "limited", StatusCode::OK),
+        (3, "High risk", StatusCode::CONFLICT),
         (4, "High risk", StatusCode::BAD_REQUEST),
+        (5, "limited", StatusCode::CONFLICT),
     ] {
         legacy["expectedRevision"] = json!(revision);
-        legacy["requestId"] = json!(format!("legacy-{revision}"));
+        legacy["requestId"] = json!(access::random_token().unwrap());
         legacy["riskCategory"] = json!(category);
         let (status, body) = put(&app, &legacy_path, &op_b, legacy.clone()).await;
         assert_eq!(status, expected, "{body}");
+        if status == StatusCode::CONFLICT {
+            assert_eq!(body["error"], "revision_changed", "{body}");
+        }
         if status == StatusCode::OK {
             let (_, current) = get(
                 &app,

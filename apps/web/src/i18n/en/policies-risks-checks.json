@@ -9,6 +9,8 @@
     "planned": "Planned",
     "in_development": "In development",
     "in_use": "In use",
+    "chooseType": "Select an obligation type",
+    "chooseRole": "Select a role",
     "obligationKind": "Obligation type",
     "legal": "Legal",
     "regulatory": "Regulatory",

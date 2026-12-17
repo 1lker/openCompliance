@@ -9,6 +9,8 @@
     "planned": "Planlandı",
     "in_development": "Geliştiriliyor",
     "in_use": "Kullanımda",
+    "chooseType": "Yükümlülük türü seçin",
+    "chooseRole": "Rol seçin",
     "obligationKind": "Yükümlülük türü",
     "legal": "Yasal",
     "regulatory": "Düzenleyici",
