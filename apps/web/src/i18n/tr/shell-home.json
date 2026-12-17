@@ -1671,6 +1671,17 @@
     "record": "{{author}} şu kayıt ile ilgili bir yorumda sizden bahsetti: {{title}}."
   },
   "destinations": {
+    "recordEvents": "Kayıt olayları",
+    "recordHint": "Hangi değişikliklerin bildirileceğini seçin. Yalnızca kayıt kimliği, sürümü ve bağlantısı gönderilir.",
+    "evidence_submitted": "Kanıt gönderildi",
+    "evidence_decided": "Kanıt değerlendirildi",
+    "control_created": "Kontrol oluşturuldu",
+    "control_updated": "Kontrol güncellendi",
+    "risk_updated": "Risk güncellendi",
+    "policy_published": "Politika yayımlandı",
+    "vendor_updated": "Tedarikçi güncellendi",
+    "task_completed": "Görev tamamlandı",
+    "connector_health_changed": "Bağlantı durumu değişti",
     "signature": "Uç noktanız her istekte <signatureHeader>{{headerName}}</signatureHeader> başlığını doğrular. Bu değer, zaman damgası başlığı, bir nokta ve istek gövdesi birleştirilerek bu gizli anahtarla hesaplanan HMAC-SHA256 değeridir.",
     "more_one": "{{labels}} ve {{value}} etkinlik daha",
     "more_other": "{{labels}} ve {{value}} etkinlik daha",

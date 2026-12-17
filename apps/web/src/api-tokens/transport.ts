@@ -32,6 +32,10 @@ export const apiTokenScopes: Record<ApiTokenScope, { label: string; description:
     get label() { return translate("rotateToken"); },
     get description() { return translate("rotateHint"); },
   },
+  manage_webhooks: {
+    get label() { return translate("manageWebhooks"); },
+    get description() { return translate("manageWebhooksHint"); },
+  },
   scim: {
     get label() { return i18n.t("settings.sections.scim"); },
     get description() { return i18n.t("scim:scope"); },
