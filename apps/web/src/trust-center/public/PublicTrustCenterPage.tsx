@@ -1,9 +1,12 @@
 import { Button } from "@astryxdesign/core/Button";
 import { useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
+import { Text } from "@astryxdesign/core/Text";
 import { useActionToast } from "../../ui/feedback";
 import { OverlayPresence } from "../../ui/overlay/OverlayPresence";
-import { ContentStack, EmptyState, PageFailure, ProseMeasure } from "../../ui/layout";
+import { Clock, Mail, ShieldCheck } from "lucide-react";
+import { DateText } from "../../ui/DateText";
+import { EmptyState, PageFailure, ProseMeasure, PublicMeta, PublicMetaItem, TextLink, type PublicNavItem } from "../../ui/layout";
 import { PageHeader } from "../../ui/PageHeader";
 import { WrittenText } from "../../ui/WrittenText";
 import { PublicContactSection } from "./PublicContactSection";
@@ -11,7 +14,7 @@ import { PublicDocumentsSection } from "./PublicDocumentsSection";
 import { PublicFaqSection } from "./PublicFaqSection";
 import { PublicFrameworksSection } from "./PublicFrameworksSection";
 import { PublicSubprocessorsSection } from "./PublicSubprocessorsSection";
-import { PublicTrustCenterFacts } from "./PublicTrustCenterFacts";
+import { PUBLIC_SECTIONS } from "./sections";
 import { PublicTrustCenterShell } from "./PublicTrustCenterShell";
 import { PublicTrustCenterSkeleton } from "./PublicTrustCenterSkeleton";
 import { PublicUpdatesSection } from "./PublicUpdatesSection";
@@ -19,7 +22,9 @@ import { QuestionnaireForm } from "./QuestionnaireForm";
 import { RequestAccessDialog } from "./RequestAccessDialog";
 import type { PublicTrustCenterState } from "./types";
 import { usePublicBranding } from "./usePublicBranding";
+import { useVisitorLanguage, VisitorLanguageMenu } from "./VisitorLanguageMenu";
 import { VisitorRequestForm, type VisitorRequest } from "./VisitorRequestForm";
+
 
 /** Anonymous public Trust Center page presenting published documents and optional subprocessor list. */
 export function PublicTrustCenterPage({
@@ -30,6 +35,9 @@ export function PublicTrustCenterPage({
   appearanceMenu: ReactNode;
 }) {
   const { t } = useTranslation("trust-visitor");
+  const { t: tc } = useTranslation("trust-center");
+  useVisitorLanguage();
+  const languageMenu = <VisitorLanguageMenu />;
   const [uploading, setUploading] = useState(false);
   const [form, setForm] = useState<VisitorRequest | null>(null);
   const [requesting, setRequesting] = useState<readonly string[] | null>(null);
@@ -39,7 +47,7 @@ export function PublicTrustCenterPage({
 
   if (state.kind === "loading") {
     return (
-      <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
+      <PublicTrustCenterShell languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
         <PublicTrustCenterSkeleton />
       </PublicTrustCenterShell>
     );
@@ -47,7 +55,7 @@ export function PublicTrustCenterPage({
 
   if (state.kind === "not_found") {
     return (
-      <PublicTrustCenterShell appearanceMenu={appearanceMenu}>
+      <PublicTrustCenterShell languageMenu={languageMenu} appearanceMenu={appearanceMenu}>
         <EmptyState variant="first-use" headingLevel={1} hint={t("notFoundHint")}>
           {t("notFound")}
         </EmptyState>
@@ -58,6 +66,7 @@ export function PublicTrustCenterPage({
   if (state.kind === "error") {
     return (
       <PublicTrustCenterShell
+        languageMenu={languageMenu}
         appearanceMenu={appearanceMenu}
         pageHeader={<PageHeader title={t("trustCenter")} />}
         notice={(
@@ -76,10 +85,24 @@ export function PublicTrustCenterPage({
 
   const { data } = state;
   const summary = data.summary?.trim() || null;
+  const showsUpdates = data.updates.length > 0 || data.emailEnabled;
+  const showsSubprocessors = data.subprocessorsEnabled && data.subprocessors.length > 0;
+  const nav: PublicNavItem[] = [
+    data.frameworks.length > 0 && { href: `#${PUBLIC_SECTIONS.frameworks}`, label: tc("framework.title") },
+    { href: `#${PUBLIC_SECTIONS.documents}`, label: tc("tabs.documents") },
+    showsUpdates && { href: `#${PUBLIC_SECTIONS.updates}`, label: t("updates.title") },
+    data.faqs.length > 0 && { href: `#${PUBLIC_SECTIONS.questions}`, label: t("nav.questions") },
+    showsSubprocessors && { href: `#${PUBLIC_SECTIONS.subprocessors}`, label: tc("vendors.title") },
+  ].filter((item) => item !== false);
 
   return (
     <PublicTrustCenterShell
       logo={data.logoUrl ? { src: data.logoUrl, name: data.title } : undefined}
+      name={data.title}
+      tagline={t("trustCenter")}
+      nav={nav.length > 1 ? nav : undefined}
+      navLabel={t("nav.label")}
+      languageMenu={languageMenu}
       appearanceMenu={appearanceMenu}
       pageHeader={(
         <PageHeader
@@ -92,6 +115,35 @@ export function PublicTrustCenterPage({
           )}
         />
       )}
+      intro={(summary || data.contactEmail || data.privacyUrl || data.updatedAt) && (
+        <>
+          {summary && (
+            <ProseMeasure>
+              <WrittenText color="secondary">{summary}</WrittenText>
+            </ProseMeasure>
+          )}
+          {(data.contactEmail || data.privacyUrl || data.updatedAt) && (
+            <PublicMeta>
+              {data.contactEmail && (
+                <PublicMetaItem icon={<Mail size={16} />}>
+                  <TextLink href={`mailto:${data.contactEmail}`}><bdi>{data.contactEmail}</bdi></TextLink>
+                </PublicMetaItem>
+              )}
+              {data.privacyUrl && (
+                <PublicMetaItem icon={<ShieldCheck size={16} />}>
+                  <TextLink href={data.privacyUrl} target="_blank" rel="noopener noreferrer">{tc("contact.privacy")}</TextLink>
+                </PublicMetaItem>
+              )}
+              {data.updatedAt && (
+                <PublicMetaItem icon={<Clock size={16} />}>
+                  {tc("visitor.updated")} <DateText value={data.updatedAt} withTime />
+                </PublicMetaItem>
+              )}
+            </PublicMeta>
+          )}
+        </>
+      )}
+      footer={<PublicPoweredBy />}
       notice={state.refreshFailed ? (
         <PageFailure
           kind="refresh"
@@ -104,17 +156,6 @@ export function PublicTrustCenterPage({
         />
       ) : undefined}
     >
-      {(data.updatedAt || summary) && (
-        <ContentStack>
-          {data.updatedAt && <PublicTrustCenterFacts data={data} />}
-          {summary && (
-            <ProseMeasure>
-              <WrittenText color="secondary">{summary}</WrittenText>
-            </ProseMeasure>
-          )}
-        </ContentStack>
-      )}
-
       {data.frameworks.length > 0 && <PublicFrameworksSection frameworks={data.frameworks} />}
 
       <PublicDocumentsSection documents={data.documents} onRequestAccess={setRequesting} />
@@ -123,6 +164,17 @@ export function PublicTrustCenterPage({
         updates={data.updates}
         onSubscribe={data.emailEnabled ? () => setForm("subscribe") : undefined}
       />
+
+      {data.faqs.length > 0 && <PublicFaqSection faqs={data.faqs} />}
+
+      {showsSubprocessors && (
+        <PublicSubprocessorsSection
+          enabled={data.subprocessorsEnabled}
+          subprocessors={data.subprocessors}
+        />
+      )}
+
+      <PublicContactSection data={data} />
 
       <OverlayPresence value={uploading && data.questionnaireUploadsEnabled ? data.slug : null}>
         {(slug) => <QuestionnaireForm key={slug} slug={slug} onClose={() => setUploading(false)} />}
@@ -149,16 +201,22 @@ export function PublicTrustCenterPage({
         )}
       </OverlayPresence>
 
-      {data.faqs.length > 0 && <PublicFaqSection faqs={data.faqs} />}
-
-      {data.subprocessorsEnabled && data.subprocessors.length > 0 && (
-        <PublicSubprocessorsSection
-          enabled={data.subprocessorsEnabled}
-          subprocessors={data.subprocessors}
-        />
-      )}
-
-      <PublicContactSection data={data} />
     </PublicTrustCenterShell>
+  );
+}
+
+const PRODUCT = "Open Compliance";
+
+/** The page's footer: what software serves it, as Probo's portal says of itself. */
+function PublicPoweredBy() {
+  const { t } = useTranslation("trust-visitor");
+  return (
+    <Text type="supporting" color="secondary">
+      <Trans
+        t={t}
+        i18nKey="poweredBy"
+        components={{ product: <TextLink href="https://github.com/1lker/openCompliance" target="_blank" rel="noopener noreferrer">{PRODUCT}</TextLink> }}
+      />
+    </Text>
   );
 }
