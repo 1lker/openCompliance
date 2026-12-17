@@ -365,8 +365,29 @@ fn content(payload: &PublicTrustCenter) -> String {
     }
     if !payload.commitments.is_empty() {
         out.push_str("<section><h2>Security commitments</h2>");
+        // Neighbouring commitments of one group share a heading, as on the scripted page; a run
+        // without a group that follows a grouped one is headed "Other", so it does not read as
+        // part of the group above it.
+        let any_group = payload.commitments.iter().any(|item| item.group.is_some());
+        let mut previous: Option<Option<&str>> = None;
         for commitment in &payload.commitments {
-            let _ = write!(out, "<h3>{}</h3>", escape(&commitment.title));
+            let group = commitment.group.as_deref();
+            if any_group && previous != Some(group) {
+                match (group, previous) {
+                    (Some(title), _) => {
+                        let _ = write!(out, "<h3>{}</h3>", escape(title));
+                    }
+                    (None, Some(_)) => out.push_str("<h3>Other</h3>"),
+                    (None, None) => {}
+                }
+            }
+            previous = Some(group);
+            let level = if any_group { "h4" } else { "h3" };
+            let _ = write!(out, "<{level}>");
+            if let Some(label) = commitment.label.as_deref() {
+                let _ = write!(out, "{}: ", escape(label));
+            }
+            let _ = write!(out, "{}</{level}>", escape(&commitment.title));
             for paragraph in commitment
                 .description
                 .split('\n')

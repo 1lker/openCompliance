@@ -385,6 +385,42 @@ async fn a_participant_completes_a_training_assigned_to_everyone_and_the_manager
     assert_eq!(detail["training"]["counts"]["complete"], 1);
     assert_eq!(detail["training"]["counts"]["due"], 2);
 
+    // Inline material is copied into the assignment and cannot be missing or ambiguous.
+    let mut lesson = json!({
+        "title": "Reporting",
+        "materialKind": "text",
+        "materialUrl": null,
+        "description": "Report promptly.\nInclude the time.",
+    });
+    for (field, value) in [
+        ("materialUrl", json!("https://example.com")),
+        ("materialFileId", json!("1")),
+        ("description", json!("  \n")),
+    ] {
+        let mut invalid = lesson.clone();
+        invalid[field] = value;
+        assert_eq!(
+            fixture.create("lesson", invalid).await.0,
+            StatusCode::BAD_REQUEST
+        );
+    }
+    let (status, saved) = fixture.create("lesson", lesson.clone()).await;
+    assert_eq!(status, StatusCode::CREATED, "{saved}");
+    let (_, mine) = fixture.get("/api/trainings/mine", &fixture.sam).await;
+    let assigned = mine["trainings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["id"] == saved["training"]["id"])
+        .unwrap();
+    assert_eq!(assigned["description"], lesson["description"]);
+    assert_eq!(assigned["materialKind"], "text");
+    lesson["description"] = json!("Different lesson");
+    assert_eq!(
+        fixture.create("lesson", lesson).await.0,
+        StatusCode::CONFLICT
+    );
+
     // A participant reads no one else's trainings and cannot write them.
     let (status, _) = fixture.get(TRAININGS, &fixture.sam).await;
     assert_eq!(status, StatusCode::FORBIDDEN);

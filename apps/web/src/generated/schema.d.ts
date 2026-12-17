@@ -11565,6 +11565,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/signature-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSignatureRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/signature-requests/new": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createSignatureRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/signature-requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decideSignatureRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/signature-requests/{id}/{file}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["downloadSignatureRequest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/signup": {
         parameters: {
             query?: never;
@@ -14461,6 +14525,7 @@ export interface components {
             documentVersionSelections?: components["schemas"]["DocumentVersionSelection"][];
             /** @description Document versions uploaded on evidence requests, dated inside the engagement's period. */
             evidenceRequestUploadSelections?: components["schemas"]["EvidenceRequestUploadSelection"][];
+            governancePins?: components["schemas"]["GovernancePin"][];
             /** @description Internal audits pinned at their current revision. */
             internalAuditIds?: string[];
             /** @description Management reviews pinned at their current revision. */
@@ -15677,6 +15742,7 @@ export interface components {
             feedbackCount: number;
             frameworkReadiness?: components["schemas"]["EngagementFrameworkReadiness"] | null;
             githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
+            governanceRecords?: components["schemas"]["GovernanceRevision"][];
             /**
              * @description True when at least one reviewer disposition, follow-up, response, or resolution is recorded
              *     in this engagement's feedback ledger.
@@ -18134,6 +18200,12 @@ export interface components {
             requestId: string;
             sourceName: string;
         };
+        /**
+         * @description The picture on a commitment's card. None of them is a check mark: a card states what the
+         *     organisation says and confirms nothing.
+         * @enum {string}
+         */
+        CommitmentIcon: "shield" | "lock" | "key" | "eye" | "server" | "database" | "cloud" | "code" | "bug" | "people" | "document" | "monitoring";
         CompanyConfirmation: {
             token: string;
         };
@@ -19405,6 +19477,7 @@ export interface components {
             evidenceRequestUploadSelections?: components["schemas"]["EvidenceRequestUploadSelection"][];
             frameworkPack?: components["schemas"]["FrameworkPackKey"] | null;
             githubWindowSample?: components["schemas"]["PinGitHubWindowSample"] | null;
+            governancePins?: components["schemas"]["GovernancePin"][];
             /** @description Internal audits pinned at their current revision, included in the shared 50-item limit. */
             internalAuditIds?: string[];
             /**
@@ -19976,7 +20049,7 @@ export interface components {
             /** @description A file stored with `uploadTrainingMaterial`, for the `file` kind only. */
             materialFileId?: string | null;
             materialKind: components["schemas"]["TrainingMaterialKind"];
-            /** @description An `https://` (or `http://`) address of the material; leave out for a file. */
+            /** @description An `https://` (or `http://`) address of the material; leave out for files and inline text. */
             materialUrl?: string | null;
             memberId: string;
             /**
@@ -25619,6 +25692,23 @@ export interface components {
             access: components["schemas"]["Member"];
             cadence: components["schemas"]["GovernanceCadence"];
         };
+        GovernanceDetails: {
+            affectedPeople?: string | null;
+            exclusionReason?: string | null;
+            /** Format: date */
+            lastReviewed?: string | null;
+            model?: string | null;
+            /** Format: date */
+            nextReview?: string | null;
+            obligationKind?: string | null;
+            organisationRole?: string | null;
+            oversight?: string | null;
+            owedTo?: string | null;
+            personalData?: boolean | null;
+            riskReason?: string | null;
+            sourceUrl?: string | null;
+            status: string;
+        };
         /** @enum {string} */
         GovernanceKind: "obligation" | "ai_system";
         GovernanceLink: {
@@ -25628,7 +25718,14 @@ export interface components {
         GovernancePage: {
             access: components["schemas"]["Member"];
             hasMore: boolean;
+            owners: components["schemas"]["PersonRef"][];
             records: components["schemas"]["GovernanceRevision"][];
+        };
+        /** @description The exact revision shown to the operator, even if a concurrent edit lands before submission. */
+        GovernancePin: {
+            id: string;
+            /** Format: int32 */
+            revision: number;
         };
         GovernanceReceipt: {
             access: components["schemas"]["Member"];
@@ -25636,9 +25733,22 @@ export interface components {
             /** Format: int32 */
             revision: number;
         };
+        GovernanceRelations: {
+            /** @default [] */
+            activities: components["schemas"]["GovernanceLink"][];
+            /** @default [] */
+            controls: components["schemas"]["GovernanceLink"][];
+            /** @default [] */
+            policies: components["schemas"]["GovernanceLink"][];
+            /** @default [] */
+            risks: components["schemas"]["GovernanceLink"][];
+            /** @default [] */
+            vendors: components["schemas"]["GovernanceLink"][];
+        };
         GovernanceRevision: {
             actor: components["schemas"]["PersonRef"];
             dataUsed?: string | null;
+            details?: components["schemas"]["GovernanceDetails"] | null;
             id: string;
             kind: components["schemas"]["GovernanceKind"];
             links: components["schemas"]["GovernanceLink"][];
@@ -25647,12 +25757,26 @@ export interface components {
             purpose?: string | null;
             /** Format: date-time */
             recordedAt: string;
+            related: components["schemas"]["GovernanceRelations"];
             requirement?: string | null;
+            reviewState: string;
             /** Format: int32 */
             revision: number;
             riskCategory?: string | null;
             source?: string | null;
             title: string;
+        };
+        GovernanceTargets: {
+            /** @default [] */
+            activities: string[];
+            /** @default [] */
+            controls: string[];
+            /** @default [] */
+            policies: string[];
+            /** @default [] */
+            risks: string[];
+            /** @default [] */
+            vendors: string[];
         };
         /**
          * @description The date a record is judged by and what that date means.
@@ -25701,6 +25825,7 @@ export interface components {
             formatVersion: number;
             githubRepositories?: components["schemas"]["GitHubRepositoryReport"] | null;
             githubWindowSample?: components["schemas"]["GitHubWindowSample"] | null;
+            governanceRecords?: components["schemas"]["GovernanceRevision"][];
             /** @description Selected internal audits at their pinned revisions. */
             internalAudits?: components["schemas"]["SelectedInternalAudit"][];
             iso27001Soa?: components["schemas"]["Iso27001SoaExport"] | null;
@@ -25898,6 +26023,8 @@ export interface components {
             githubRepositories: number;
             /** Format: int32 */
             githubWindowSample: number;
+            /** Format: int32 */
+            governanceRecords: number;
             /** Format: int32 */
             internalAudits: number;
             /** Format: int32 */
@@ -30811,6 +30938,16 @@ export interface components {
              *     comment instead of adding another.
              */
             requestId: string;
+            workspaceId: string;
+        };
+        NewSignatureRequest: {
+            agreement?: string | null;
+            memberId: string;
+            policyId?: string | null;
+            /** Format: int32 */
+            revision?: number | null;
+            signers: string[];
+            title?: string | null;
             workspaceId: string;
         };
         /**
@@ -39386,6 +39523,14 @@ export interface components {
             memberId: string;
             workspaceId: string;
         };
+        SignatureDecision: {
+            action: string;
+            consent?: boolean | null;
+            fullName?: string | null;
+            memberId: string;
+            sourceHash?: string | null;
+            workspaceId: string;
+        };
         SignatureDocument: {
             content: string;
             /** Format: int32 */
@@ -39395,6 +39540,12 @@ export interface components {
             title: string;
             /** Format: date-time */
             viewedAt: string;
+        };
+        SignatureInbox: components["schemas"]["SignatureTask"][] | components["schemas"]["SigningPage"];
+        SignatureRecipient: {
+            person: components["schemas"]["PersonRef"];
+            /** Format: date-time */
+            signedAt?: string | null;
         };
         SignatureTask: {
             id: string;
@@ -39432,6 +39583,23 @@ export interface components {
             /** @description The active key first, then retired keys, newest first. */
             keys: components["schemas"]["SigningKey"][];
             nextAfter: string | null;
+        };
+        SigningPage: {
+            items: components["schemas"]["SigningRequest"][];
+            nextBefore?: string | null;
+        };
+        SigningRequest: {
+            canCancel: boolean;
+            id: string;
+            policyId?: string | null;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: int32 */
+            revision?: number | null;
+            signers: components["schemas"]["SignatureRecipient"][];
+            sourceHash: string;
+            state: string;
+            title: string;
         };
         /**
          * @description Why a bulk action left a request as it was.
@@ -41659,7 +41827,7 @@ export interface components {
             id: string;
             materialFile: components["schemas"]["TrainingMaterialFile"] | null;
             materialKind: components["schemas"]["TrainingMaterialKind"];
-            /** @description The material's address; null when the material is an uploaded file. */
+            /** @description The material's address; null for files and inline text. */
             materialUrl: string | null;
             /**
              * Format: int32
@@ -41777,10 +41945,10 @@ export interface components {
             uploadedAt: string;
         };
         /**
-         * @description Where a training's material is.
+         * @description Where a training's material is. For text, description holds the required lesson.
          * @enum {string}
          */
-        TrainingMaterialKind: "link" | "video" | "file";
+        TrainingMaterialKind: "link" | "video" | "file" | "text";
         /** @description One assigned person of a training. */
         TrainingPersonStatus: {
             /** Format: date */
@@ -41939,6 +42107,16 @@ export interface components {
         TrustCenterCommitment: {
             /** @description Up to 600 characters; line breaks are kept. */
             description: string;
+            /**
+             * @description The heading this commitment sits under on the public page, up to 80 characters, one
+             *     line. Neighbouring commitments that name the same group share one heading; null or
+             *     blank puts the commitment under no heading.
+             */
+            group?: string | null;
+            /** @description The picture on the card. It illustrates the subject and states nothing about it. */
+            icon?: components["schemas"]["CommitmentIcon"];
+            /** @description A small label over the title, such as "Encryption", up to 40 characters, one line. */
+            label?: string | null;
             /** @description Up to 120 characters, one line. */
             title: string;
         };
@@ -43902,6 +44080,7 @@ export interface components {
         };
         WriteGovernance: {
             dataUsed?: string | null;
+            details?: components["schemas"]["GovernanceDetails"] | null;
             /**
              * Format: int32
              * @description Omit for a new record. Required for every subsequent change.
@@ -43918,6 +44097,7 @@ export interface components {
             riskCategory?: string | null;
             /** @description Obligations require source and requirement. AI systems require provider, purpose, risk category and data used. */
             source?: string | null;
+            targets?: components["schemas"]["GovernanceTargets"] | null;
             title: string;
             workspaceId: string;
         };
@@ -73964,7 +74144,14 @@ export interface operations {
     };
     pending: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description List my assigned signature requests instead of revision tasks */
+                requests?: boolean;
+                /** @description Only pending or completed requests */
+                personal?: boolean;
+                policyId?: string;
+                before?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -73976,7 +74163,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SignatureTask"][];
+                    "application/json": components["schemas"]["SignatureInbox"];
                 };
             };
             /** @description A current session is required */
@@ -77779,6 +77966,12 @@ export interface operations {
                 /** @description Zero-based page */
                 page?: number;
                 q?: string;
+                owner?: string;
+                status?: string;
+                /** @description overdue, upcoming (next 30 days), or unscheduled */
+                due?: string;
+                /** @description Read the selected revision in this engagement */
+                engagement?: string;
             };
             header?: never;
             path?: never;
@@ -99128,7 +99321,7 @@ export interface operations {
                     "application/json": components["schemas"]["TrainingDetail"];
                 };
             };
-            /** @description Invalid training: a title, a material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown) */
+            /** @description Invalid training: a title, a lesson, file or valid material address (training_material_url_invalid), a due window of 1 to 365 days, a renewal of 1 to 60 months, and at least one target (training_audience_empty) from this workspace (training_audience_unknown) */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -104410,6 +104603,207 @@ export interface operations {
             };
             /** @description The administrator could not be created */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listSignatureRequests: {
+        parameters: {
+            query?: {
+                /** @description Use nextBefore from the preceding page */
+                before?: string;
+                /** @description Only this policy */
+                policyId?: string;
+                /** @description Pending or completed requests naming the current signer */
+                personal?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SigningPage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createSignatureRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewSignatureRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    decideSignatureRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignatureDecision"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/plain": string;
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    downloadSignatureRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description source, signed or proof */
+                file: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": number[];
+                };
+            };
+            /** @description A current session is required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The route does not admit the member's role */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -12,6 +12,26 @@ use crate::{ai_drafting, control_register};
 pub(super) fn routes() -> ApiRoutes {
     ApiRoutes::new()
         .route(
+            "/signature-requests",
+            route_guard::get(Members(MANAGE_PROGRAM), control_register::policies::requests::list)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
+            "/signature-requests/new",
+            route_guard::post(Members(MANAGE_PROGRAM), control_register::policies::requests::create)
+                .layer(DefaultBodyLimit::max(limits::SIGNATURE_BODY_BYTES)),
+        )
+        .route(
+            "/signature-requests/{id}",
+            route_guard::post(Members(ANY_MEMBER), control_register::policies::requests::decide)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_8K)),
+        )
+        .route(
+            "/signature-requests/{id}/{file}",
+            route_guard::get(Members(ANY_MEMBER), control_register::policies::requests::download)
+                .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),
+        )
+        .route(
             "/program/policies/{id}/revisions/{revision}/participants",
             route_guard::post(Members(MANAGE_PROGRAM), control_register::policies::signatures::change)
                 .layer(DefaultBodyLimit::max(limits::BODY_LIMIT_2K)),

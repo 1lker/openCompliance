@@ -376,6 +376,7 @@
   },
   "brand": {
     "about": "About Open Compliance",
+    "skipToContent": "Skip to content",
     "tagline": "Compliance, automated, on your own servers.",
     "detail": "Evidence from the systems you already use, checked against SOC 2, ISO 27001, GDPR and more.",
     "footer": "Open source · Self-hosted · Apache 2.0"

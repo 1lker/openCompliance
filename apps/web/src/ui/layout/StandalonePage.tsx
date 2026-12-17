@@ -10,6 +10,26 @@ import "../ui.css";
 import "./public-portal.css";
 
 /**
+ * The first Tab stop of a page with no app shell: a link that moves focus past the top bar to the page's main region
+ * (WCAG 2.4.1). It stays off screen until it has keyboard focus. The workspace's own comes from Astryx's `AppShell`.
+ */
+function SkipToContent({ targetId, label }: { targetId: string; label: string }) {
+  return (
+    <a
+      className="oc-skip-link"
+      href={`#${targetId}`}
+      // A fragment alone does not move focus in every browser, so focus the region itself.
+      onClick={() => document.getElementById(targetId)?.focus()}
+    >
+      {label}
+    </a>
+  );
+}
+
+const SIGN_IN_MAIN_ID = "oc-sign-in-main";
+const PORTAL_MAIN_ID = "oc-portal-main";
+
+/**
  * Minimal full-height canvas frame used while the initial `/api/session` check is in flight
  * so signed-in full loads do not flash the public sign-in banner or Appearance menu.
  */
@@ -50,6 +70,7 @@ export function SignInFrame({
   return (
     <InsidePageContext.Provider value={true}>
       <div className="oc-sign-in-split">
+        <SkipToContent targetId={SIGN_IN_MAIN_ID} label={t("brand.skipToContent")} />
         <aside className="oc-sign-in-brand" aria-label={t("brand.about")}>
           <HStack gap={2} vAlign="center" className="oc-sign-in-brand-name">
             <WorkspaceBrandMark />
@@ -82,7 +103,7 @@ export function SignInFrame({
               </LayoutHeader>
             )}
             content={(
-              <LayoutContent role="main" padding={6}>
+              <LayoutContent role="main" padding={6} id={SIGN_IN_MAIN_ID} tabIndex={-1}>
                 <VStack gap={6} className="oc-sign-in-content">
                   {children}
                 </VStack>
@@ -169,9 +190,11 @@ export function PublicTrustCenterFrame({
   children?: ReactNode;
 }) {
   const hasSections = Children.toArray(children).length > 0;
+  const { t } = useTranslation("trust-visitor");
   return (
     <InsidePageContext.Provider value={true}>
       <div className="oc-portal">
+        <SkipToContent targetId={PORTAL_MAIN_ID} label={t("nav.skipToContent")} />
         <header role="banner" className="oc-portal-bar">
           <div className="oc-portal-bar-inner">
             <PublicBrand logo={logo} name={name} tagline={tagline} />
@@ -188,7 +211,7 @@ export function PublicTrustCenterFrame({
             </div>
           </div>
         </header>
-        <main role="main" className="oc-portal-main">
+        <main role="main" className="oc-portal-main" id={PORTAL_MAIN_ID} tabIndex={-1}>
           {(pageHeader || intro) && (
             <div className="oc-portal-intro">
               <div className="oc-portal-column">
@@ -267,14 +290,35 @@ export function PublicCardGrid({ "aria-label": ariaLabel, children }: { "aria-la
   return <ul className="oc-portal-cards" aria-label={ariaLabel}>{children}</ul>;
 }
 
-/** One statement the organisation makes about itself: an icon tile, a title and a few lines under it. */
-export function PublicCard({ icon, title, children }: { icon: ReactNode; title: ReactNode; children?: ReactNode }) {
+/**
+ * One statement the organisation makes about itself: an icon tile, an optional small label saying what it is about,
+ * a title and a few lines under it.
+ */
+export function PublicCard({ icon, label, title, children }: {
+  icon: ReactNode;
+  label?: ReactNode;
+  title: ReactNode;
+  children?: ReactNode;
+}) {
   return (
     <li className="oc-portal-card">
       <span className="oc-portal-row-icon" aria-hidden="true">{icon}</span>
-      <Text weight="medium">{title}</Text>
+      <span className="oc-portal-card-title">
+        {label && <Text type="supporting" color="secondary">{label}</Text>}
+        <Text weight="medium">{title}</Text>
+      </span>
       {children}
     </li>
+  );
+}
+
+/** Cards that belong together under one heading, as the reference portal groups its security commitments. */
+export function PublicCardGroup({ title, children }: { title?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="oc-portal-card-group">
+      {title && <Text as="h3" weight="medium" className="oc-portal-card-group-title">{title}</Text>}
+      {children}
+    </div>
   );
 }
 

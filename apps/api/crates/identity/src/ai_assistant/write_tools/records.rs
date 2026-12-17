@@ -2301,7 +2301,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "create_training",
         title: "Create training",
-        description: "Create training.",
+        description: "Create training with link, video, file or text material. For text, supply the full lesson in description and omit material_url and material_file_id.",
         put: false,
         record_change: true,
         extended: true,
@@ -2322,7 +2322,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
             required(
                 "material_kind",
                 "materialKind",
-                OneOf(&["link", "video", "file"]),
+                OneOf(&["link", "video", "file", "text"]),
             ),
             optional("material_url", "materialUrl", Text(TEXT_MAX)),
             optional("renewal_months", "renewalMonths", Integer),
@@ -2335,7 +2335,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
     WriteTool {
         name: "update_training",
         title: "Update training",
-        description: "Update training.",
+        description: "Update training with link, video, file or text material. For text, supply the full lesson in description and omit material_url and material_file_id.",
         put: true,
         record_change: true,
         extended: true,
@@ -2357,7 +2357,7 @@ pub(super) const EXTENDED: &[WriteTool] = &[
             required(
                 "material_kind",
                 "materialKind",
-                OneOf(&["link", "video", "file"]),
+                OneOf(&["link", "video", "file", "text"]),
             ),
             optional("material_url", "materialUrl", Text(TEXT_MAX)),
             optional("renewal_months", "renewalMonths", Integer),

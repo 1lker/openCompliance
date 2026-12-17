@@ -246,6 +246,7 @@ async fn governance_registers_isolate_links_and_reject_stale_revisions() {
     .await;
     let mut input = json!({
         "workspaceId": other, "memberId": "owner", "requestId": "create",
+        "details":{"status":"active","owedTo":"Customer","obligationKind":"contractual","nextReview":"2027-06-01"},
         "kind": "obligation", "title": "Quarterly reviews", "source": "Contract",
         "requirement": "Review access", "ownerMemberId": "owner", "linkedIds": [control],
     });
@@ -253,6 +254,19 @@ async fn governance_registers_isolate_links_and_reject_stale_revisions() {
     let (status, _) = post(&app, path, &outsider, input.clone()).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
     input["workspaceId"] = json!(workspace);
+    for (key, value) in [
+        ("status", "not_applicable"),
+        ("sourceUrl", "javascript:alert(1)"),
+        ("lastReviewed", "2027-06-02"),
+        ("organisationRole", "both"),
+    ] {
+        let mut bad = input.clone();
+        bad["details"][key] = json!(value);
+        assert_eq!(
+            post(&app, path, &owner, bad).await.0,
+            StatusCode::BAD_REQUEST
+        );
+    }
     let (status, receipt) = post(&app, path, &owner, input.clone()).await;
     assert_eq!(status, StatusCode::CREATED, "{receipt}");
     let id = receipt["id"].as_str().unwrap();

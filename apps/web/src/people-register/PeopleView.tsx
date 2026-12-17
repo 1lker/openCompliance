@@ -20,7 +20,9 @@ import OrgChart from "./OrgChart";
 import PeopleList from "./PeopleList";
 import { leaversPageQuery, peopleKeys, rememberTraining } from "./queries";
 import { isPeopleTab, parsePeopleRoute, peopleHref, peopleSearch, type PeopleRoute, type PeopleTab } from "./route";
+import TrainingCatalogue from "./TrainingCatalogue";
 import TrainingDrawer from "./TrainingDrawer";
+import type { TrainingDetail } from "./transport";
 import TrainingList from "./TrainingList";
 
 const TABS: readonly { id: PeopleTab; label: string }[] = [
@@ -55,7 +57,7 @@ export default function PeopleView({
   const route = parsePeopleRoute(search);
   const queryClient = useQueryClient();
   const [directoryOpen, setDirectoryOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<"blank" | "catalogue" | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const toast = useActionToast();
@@ -81,14 +83,16 @@ export default function PeopleView({
   };
 
   const primaryAction = route.tab === "trainings"
-    ? <Button label={t("peopleView.newTraining")} variant="primary" onClick={() => setCreating(true)} />
+    ? <Button label={t("peopleView.newTraining")} variant="primary" onClick={() => setCreating("blank")} />
     : route.tab === "leavers"
       ? <Button label={leavers.data?.systems.some((system) => system.kind === "checklist") ? t("peopleView.offboardingSettings") : t("peopleView.systemsDeadline")}
         variant="secondary" isDisabled={!leavers.data} onClick={() => setSetupOpen(true)} />
       : <Button label={t("peopleView.groupsExclusions")} variant="secondary" onClick={() => setDirectoryOpen(true)} />;
   const secondaryActions = route.tab === "leavers"
     ? <Button label={t("peopleView.exportCSV")} variant="secondary" isLoading={exporting} onClick={exportLeavers} />
-    : undefined;
+    : route.tab === "trainings"
+      ? <Button label={t("catalogue.title")} variant="secondary" onClick={() => setCreating("catalogue")} />
+      : undefined;
 
   return (
     <Page
@@ -124,17 +128,21 @@ export default function PeopleView({
             onScopeError={onScopeError}
           />
           <OverlayPresence value={creating}>
-            <TrainingDrawer
-              access={access}
-              training={null}
-              onClose={() => setCreating(false)}
-              onScopeError={onScopeError}
-              onSaved={(detail) => {
-                rememberTraining(queryClient, access, detail);
-                setCreating(false);
-                navigate({ tab: "trainings", peek: detail.training.id }, { settled: true });
-              }}
-            />
+            {(source) => {
+              const props = {
+                access,
+                onClose: () => setCreating(null),
+                onScopeError,
+                onSaved: (detail: TrainingDetail) => {
+                  rememberTraining(queryClient, access, detail);
+                  setCreating(null);
+                  navigate({ tab: "trainings", peek: detail.training.id }, { settled: true });
+                },
+              };
+              return source === "catalogue"
+                ? <TrainingCatalogue {...props} />
+                : <TrainingDrawer {...props} training={null} />;
+            }}
           </OverlayPresence>
         </>
       )}
@@ -143,7 +151,7 @@ export default function PeopleView({
         <LeaverList access={access} route={route} onNavigate={navigate} onOpenSetup={() => setSetupOpen(true)}
           onScopeError={onScopeError} />
       ) : route.tab === "trainings" ? (
-        <TrainingList access={access} route={route} onNavigate={navigate} onCreate={() => setCreating(true)}
+        <TrainingList access={access} route={route} onNavigate={navigate} onCreate={() => setCreating("blank")}
           onScopeError={onScopeError} />
       ) : route.tab === "devices" ? (
         <DeviceList access={access} route={route} onNavigate={navigate} />

@@ -1,4 +1,9 @@
 {
+  "uploads": "Téléversements de preuves",
+  "uploadsHint": "Autorisez les visiteurs à téléverser des fichiers de preuve dans cet espace de travail.",
+  "uploadsAdmin": "Seul un administrateur de l’espace de travail peut autoriser ou empêcher les visiteurs de téléverser des preuves.",
+  "uploadsEnabled": "Téléversements de preuves activés",
+  "uploadsDisabled": "Téléversements de preuves désactivés",
   "activityPublished": "Actualité du Trust Center publiée",
   "privacyRequests": "Demandes d’exercice des droits",
   "privacyDescription": "Autorisez les visiteurs à exercer leurs droits. Chaque demande déclenche un délai de réponse et est transmise à un membre habilité à traiter ces demandes.",
@@ -38,7 +43,7 @@
   "tooLong": "Limitez-vous à {{limit}} caractères.",
   "review": "Relire l’actualité",
   "cancel": "Annuler",
-  "confirm": "Publier « {{title}} » ?",
+  "confirm": "Publier « {{title}} » ?",
   "confirmEmail": "Cette actualité sera publique sur {{site}}. Vous ne pourrez pas rappeler les e-mails envoyés aux abonnés confirmés.",
   "confirmPublic": "Cette actualité sera publique sur {{site}}. Vous ne pourrez plus la modifier après publication.",
   "keepEditing": "Poursuivre la rédaction",

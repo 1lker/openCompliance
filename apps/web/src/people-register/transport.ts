@@ -42,7 +42,7 @@ const SOURCES = ["member", "hr_roster", "manual"] as const satisfies readonly Sc
 const ROLES = ["operator", "reviewer", "tester", "participant"] as const satisfies readonly Schemas["Role"][];
 const SCREENING = ["completed", "pending", "unknown", "not_recorded"] as const satisfies readonly ScreeningState[];
 const STATES = ["complete", "due", "overdue", "excluded"] as const satisfies readonly TrainingState[];
-const MATERIALS = ["link", "video", "file"] as const satisfies readonly TrainingMaterialKind[];
+const MATERIALS = ["link", "video", "file", "text"] as const satisfies readonly TrainingMaterialKind[];
 
 function isId(value: unknown): value is string {
   return typeof value === "string" && /^[1-9][0-9]{0,18}$/.test(value);
@@ -61,9 +61,12 @@ function isMaterialFile(value: unknown): value is TrainingMaterialFile {
     && isNonNegativeSafeInteger(value.sizeBytes) && isNonBlankString(value.contentType) && isTimestamp(value.uploadedAt);
 }
 
-/** A link or video names an address and no file; a file training names a stored file and no address. */
+/** Inline material lives in the description, other kinds name either a file or an address. */
 function isMaterial(value: Record<string, unknown>): boolean {
   if (!isOneOf(MATERIALS, value.materialKind)) return false;
+  if (value.materialKind === "text") {
+    return value.materialUrl === null && value.materialFile === null && isNonBlankString(value.description);
+  }
   return value.materialKind === "file"
     ? value.materialUrl === null && isMaterialFile(value.materialFile)
     : isNonBlankString(value.materialUrl) && value.materialFile === null;

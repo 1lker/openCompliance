@@ -107,6 +107,8 @@
     "stillActive": "Noch aktiv",
     "awaitingCompletion": "Abschluss ausstehend",
     "unverifiedRemoval": "Nicht verifiziert: Noch kein vollständiger Lauf führt diese Person auf",
+    "unverifiedSystems_one": "{{value}} verbundenes System ist noch nicht verifiziert: Kein vollständiger Lauf führt diese Person auf",
+    "unverifiedSystems_other": "{{value}} verbundene Systeme sind noch nicht verifiziert: Kein vollständiger Lauf führt diese Person auf",
     "credentialsNotConfirmedRotated": "Wechsel der Zugangsdaten nicht bestätigt",
     "removalNotConfirmed": "Entfernung nicht bestätigt",
     "checklistItem": "Checklistenpunkt",

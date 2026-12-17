@@ -50,6 +50,33 @@ type ProviderDisplay = {
   connectControlPrompt?: string;
 };
 
+/** A source whose evidence arrives as files a person imports: it has no account to connect and no run of its own. */
+export type FileImportSource = "prowler";
+
+/** What the Connectors list shows of a file-import source: its name, what it reads, its category and its page. */
+export const fileImportDisplay: Record<FileImportSource, {
+  label: string;
+  resources: string;
+  category: ConnectorCategory;
+  href: string;
+}> = {
+  prowler: {
+    get label() { return connectorText("connectors.prowler"); },
+    get resources() { return connectorText("connectors.awsScanReports"); },
+    category: "security",
+    get href() { return workspaceHref("prowler-scans"); },
+  },
+};
+
+/** A list row's name, what it reads and its category, whichever kind of row it is. */
+export function listRowDisplay(provider: ConnectorProvider | FileImportSource): {
+  label: string;
+  resources: string;
+  category: ConnectorCategory;
+} {
+  return provider === "prowler" ? fileImportDisplay[provider] : providerDisplay[provider];
+}
+
 function connectorSetup(view: WorkspaceView, label: string, guideAnchor: string | null): ProviderDisplay["setup"] {
   return { view, href: workspaceHref(view), label, guideAnchor };
 }

@@ -231,6 +231,7 @@ pub(super) async fn pinned_records(
               + (SELECT count(*) FROM audit_engagement_policy_rosters WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_scope_entries WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_risks WHERE workspace_id = $1 AND engagement_id = $2)
+              + (SELECT count(*) FROM audit_engagement_governance WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_internal_audits WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_management_reviews WHERE workspace_id = $1 AND engagement_id = $2)
               + (SELECT count(*) FROM audit_engagement_nonconformities WHERE workspace_id = $1 AND engagement_id = $2)

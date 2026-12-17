@@ -413,6 +413,8 @@ pub struct AuditEngagementDetail {
     /// owner residual-risk acceptance, by risk ID.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) risks: Vec<risks::SelectedRisk>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) governance_records: Vec<governance_records::GovernanceRevision>,
     /// Internal audits pinned at the revision current when each was added.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) internal_audits: Vec<governance_records::SelectedInternalAudit>,

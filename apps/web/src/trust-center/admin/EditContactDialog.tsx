@@ -99,6 +99,7 @@ export default function EditContactDialog({
 
   return (
     <FormDialog
+      cancelLabel={t("cancel")}
       isOpen
       title={t("contact.edit")}
       subtitle={t("visible")}

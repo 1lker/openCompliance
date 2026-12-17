@@ -9,8 +9,11 @@ import { connectorText } from "./connectorText";
 import { slackConnectionQuery } from "../slack-connection/queries";
 import type { TestCatalogEntry } from "../test-catalog/transport";
 import type { ConnectionHealthState } from "../ui/status/ConnectorHealthText";
+import { listProwlerScans, prowlerRegisterKeys } from "../prowler-scans/prowlerRegisterTransport";
+import { lacksViewCapability } from "../workspace-session/capabilities";
+import { isRoleRestricted } from "../workspace-session/selectors";
 import { exampleTestsQuery, latestCheckedAt, testsOf } from "./exampleConnector";
-import { providerDisplay } from "./providerDisplay";
+import { providerDisplay, type FileImportSource } from "./providerDisplay";
 import { isInventoryProvider, type Connector, type ConnectorProvider, type InventoryProvider } from "./transport";
 
 /** What a connector's own read says of its credential, for the Secret reference column. */
@@ -48,6 +51,21 @@ export type ConnectorRow =
   /** Not reported by the inventory; `read` says whether its own read has answered. */
   | { provider: ConnectorProvider; kind: "own"; read: OwnRead }
   | { provider: ConnectorProvider; kind: "not_enabled" };
+
+/** Where the read of a file-import source's imports stands, and when the newest imported file was observed. */
+export type FileImportRead =
+  | { status: "loading" }
+  | { status: "failed" }
+  | { status: "ready"; lastImportAt: string | null };
+
+/**
+ * A source whose evidence a person imports as files (Prowler scan reports): listed with the connectors, with no account,
+ * credential, run or tests of its own. Its page lists what was imported and holds the import action.
+ */
+export type FileImportRow = { provider: FileImportSource; kind: "file_import"; read: FileImportRead };
+
+/** Every row the Connectors list draws: the release's connectors, then the file-import sources the member may open. */
+export type ConnectorListRow = ConnectorRow | FileImportRow;
 
 type OwnProvider = Exclude<ConnectorProvider, InventoryProvider>;
 
@@ -129,6 +147,33 @@ function useOwnConnections(access: WorkspaceAccess) {
   };
 }
 
+/**
+ * Prowler's row, for a member who may open its page: read through the query that page uses for its first page of
+ * scans, so opening it from here shows what was already read. Nobody else is offered the row, and nothing is asked.
+ */
+function useFileImportRows(access: WorkspaceAccess) {
+  const enabled = access.workspaceId !== "demo"
+    && !isRoleRestricted(access, "prowler-scans") && !lacksViewCapability(access, "prowler-scans");
+  const scans = useQuery({
+    queryKey: prowlerRegisterKeys.listPage(access, null),
+    queryFn: ({ signal }) => listProwlerScans(access, null, signal),
+    enabled,
+  });
+  const read: FileImportRead = scans.data
+    ? {
+      status: "ready",
+      // The list is newest first by import; the latest by observation time is marked, and may not be the first.
+      lastImportAt: (scans.data.imports.find((scan) => scan.isLatestByObservationTime) ?? scans.data.imports[0])?.observedAt ?? null,
+    }
+    : { status: scans.isError ? "failed" : "loading" };
+  const rows: FileImportRow[] = enabled ? [{ provider: "prowler", kind: "file_import", read }] : [];
+  return {
+    rows,
+    failed: (enabled && scans.isError ? ["prowler"] : []) as FileImportSource[],
+    retry: () => { if (enabled && scans.isError) void scans.refetch(); },
+  };
+}
+
 function exampleRead(entries: readonly TestCatalogEntry[] | undefined, provider: ConnectorProvider): OwnRead {
   if (!entries) return { status: "loading" };
   return {
@@ -148,6 +193,7 @@ export function useConnectorRows(
   inventory: Connector[] | undefined,
 ) {
   const own = useOwnConnections(access);
+  const fileImports = useFileImportRows(access);
   const { isExampleWorkspace } = useExampleIdentity(access);
   const exampleTests = useQuery(exampleTestsQuery(access, isExampleWorkspace));
   const rows = (Object.keys(providerDisplay) as ConnectorProvider[]).map((provider): ConnectorRow => {
@@ -164,5 +210,12 @@ export function useConnectorRows(
     }
     return { provider, kind: "own", read };
   });
-  return { rows, failed: own.failed, retry: own.retry };
+  return {
+    rows,
+    /** The file-import sources this member may open, listed after the connectors. */
+    fileImportRows: fileImports.rows,
+    failed: own.failed,
+    failedFileImports: fileImports.failed,
+    retry: () => { own.retry(); fileImports.retry(); },
+  };
 }

@@ -1,3 +1,4 @@
+import { isCommitmentIcon } from "./commitmentIcons";
 import type { paths } from "../../generated/schema";
 import { readApiError } from "../../shared/apiError";
 import { isNonNegativeSafeInteger, isOptionalString, isRecord, isTimestamp } from "../../shared/decoders";
@@ -139,7 +140,14 @@ function decodeCommitment(value: unknown): TrustCenterCommitment {
   ) {
     throw new Error("Invalid public Trust Center commitment payload");
   }
-  return { title: value.title, description: value.description };
+  return {
+    title: value.title,
+    description: value.description,
+    group: typeof value.group === "string" && value.group.length > 0 ? value.group : null,
+    label: typeof value.label === "string" && value.label.length > 0 ? value.label : null,
+    // A picture this version does not know is drawn as the shield, so a newer server never breaks the page.
+    icon: isCommitmentIcon(value.icon) ? value.icon : "shield",
+  };
 }
 
 function decodeFaq(value: unknown): TrustCenterFaq {

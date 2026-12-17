@@ -84,6 +84,7 @@
   },
   "nav": {
     "label": "セクション",
+    "skipToContent": "コンテンツへスキップ",
     "questions": "質問",
     "security": "セキュリティ"
   },
@@ -102,6 +103,7 @@
     "system": "システム"
   },
   "commitments": {
-    "title": "セキュリティへの取り組み"
+    "title": "セキュリティへの取り組み",
+    "other": "その他"
   }
 }

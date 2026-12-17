@@ -73,6 +73,8 @@ pub struct AddEngagementEvidence {
     /// their acceptance.
     #[serde(default)]
     risk_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(super) governance_pins: Vec<governance_records::GovernancePin>,
     /// Internal audits pinned at their current revision.
     #[serde(default)]
     internal_audit_ids: Vec<String>,
@@ -99,6 +101,7 @@ impl AddEngagementEvidence {
             .collect::<Result<Vec<_>, _>>()?;
         risk_ids.sort_unstable();
         let control_ids = governance_records::normalize_ids(&mut self.control_ids)?;
+        governance_records::normalize_pins(&mut self.governance_pins)?;
         let internal_audit_ids = governance_records::normalize_ids(&mut self.internal_audit_ids)?;
         let management_review_ids =
             governance_records::normalize_ids(&mut self.management_review_ids)?;
@@ -124,6 +127,7 @@ impl AddEngagementEvidence {
             + self.evidence_request_upload_selections.len()
             + control_ids.len()
             + risk_ids.len()
+            + self.governance_pins.len()
             + internal_audit_ids.len()
             + management_review_ids.len()
             + nonconformity_ids.len();
@@ -436,6 +440,27 @@ pub async fn add(
         .into_iter()
         .filter(|risk| !held_risks.contains(risk))
         .collect();
+    if !input.governance_pins.is_empty() {
+        let held: Vec<(String, i32)> = sqlx::query_as(
+            "SELECT record_id::text, revision FROM audit_engagement_governance
+             WHERE workspace_id = $1 AND engagement_id = $2",
+        )
+        .bind(&engagement.workspace_id)
+        .bind(&engagement.id)
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(errors::database_unavailable)?;
+        for (id, revision) in held {
+            if input
+                .governance_pins
+                .iter()
+                .any(|pin| pin.id == id && pin.revision != revision)
+            {
+                return Err(conflict(ErrorCode::RevisionChanged));
+            }
+            input.governance_pins.retain(|pin| pin.id != id);
+        }
+    }
     let held_audits = governance_records::held_internal_audits(&mut tx, &engagement).await?;
     let internal_audit_ids: Vec<i64> = input
         .internal_audit_ids
@@ -475,6 +500,7 @@ pub async fn add(
         && request_uploads.is_empty()
         && control_ids.is_empty()
         && risk_ids.is_empty()
+        && input.governance_pins.is_empty()
         && internal_audit_ids.is_empty()
         && management_review_ids.is_empty()
         && nonconformity_ids.is_empty()
@@ -493,6 +519,7 @@ pub async fn add(
         + request_uploads.len()
         + control_ids.len()
         + risk_ids.len()
+        + input.governance_pins.len()
         + internal_audit_ids.len()
         + management_review_ids.len()
         + nonconformity_ids.len();
@@ -645,6 +672,7 @@ pub async fn add(
     if !risks::attach(&mut tx, &engagement, &risk_ids).await? {
         return Err(selection_unavailable());
     }
+    governance_records::attach_registers(&mut tx, &engagement, &input.governance_pins).await?;
     if !governance_records::attach_internal_audits(&mut tx, &engagement, &internal_audit_ids)
         .await?
     {

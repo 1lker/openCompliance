@@ -16,7 +16,7 @@ use tower::ServiceExt;
 
 use super::{
     WORKSPACE, assets, audit_requests, connectors, demo_pack, evidence_readiness, privacy, program,
-    program_content as text, public_signals, roster, samples, templates, test_owner,
+    program_content as text, prowler, public_signals, roster, samples, templates, test_owner,
 };
 use crate::{AppState, access, limits};
 
@@ -54,6 +54,8 @@ pub(super) struct Pending {
     pub(super) operations: bool,
     pub(super) signals: bool,
     pub(super) assets: bool,
+    /// Imported Prowler scans, which need private document storage for the reports' bytes.
+    pub(super) prowler: bool,
 }
 
 impl Pending {
@@ -74,6 +76,7 @@ impl Pending {
             operations: !operations::seeded(&state.pool).await?,
             signals: !public_signals::seeded(&state.pool).await?,
             assets: !assets::seeded(&state.pool).await?,
+            prowler: state.evidence_store.is_some() && !prowler::seeded(&state.pool).await?,
         })
     }
 
@@ -90,7 +93,8 @@ impl Pending {
             || self.test_owner
             || self.operations
             || self.signals
-            || self.assets)
+            || self.assets
+            || self.prowler)
     }
 }
 
@@ -177,6 +181,9 @@ pub(super) async fn run_with_pack(
         // After the program, so assets sit in its scope entries.
         if pending.assets {
             assets::seed(&state.pool).await?;
+        }
+        if pending.prowler {
+            prowler::seed(&app, &operator).await?;
         }
         Ok::<(), Box<dyn Error>>(())
     }

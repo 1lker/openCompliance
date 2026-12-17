@@ -25,6 +25,7 @@ pdf-writer.workspace = true
 subsetter.workspace = true
 ttf-parser.workspace = true
 pulldown-cmark.workspace = true
+ring.workspace = true
 reqwest.workspace = true
 rustix.workspace = true
 serde.workspace = true

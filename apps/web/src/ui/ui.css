@@ -3036,3 +3036,35 @@ a:has(.oc-break-at-separators) {
   outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
   outline-offset: 2px;
 }
+
+/*
+ * "Skip to content" on a page with no app shell (sign-in, the public Trust Center): off screen until the keyboard
+ * reaches it, then a small surface at the top start corner, above the page's top bar. The region it moves focus to
+ * is focused by script only, so it draws no ring.
+ */
+.oc-skip-link {
+  position: fixed;
+  inset-block-start: var(--spacing-2);
+  inset-inline-start: var(--spacing-2);
+  z-index: 10;
+  padding: var(--spacing-2) var(--spacing-3);
+  border-radius: var(--radius-inner);
+  background: var(--color-background-surface);
+  color: var(--color-text-primary);
+  font-size: var(--text-body-size);
+  font-weight: var(--font-weight-medium, 500);
+  text-decoration: none;
+  box-shadow: 0 0 0 1px var(--color-border);
+  transform: translateY(calc(-100% - var(--spacing-4)));
+}
+
+.oc-skip-link:focus-visible {
+  transform: none;
+  outline: var(--focus-outline-width) var(--focus-outline-style) var(--focus-outline-color);
+  outline-offset: 2px;
+}
+
+#oc-sign-in-main:focus,
+#oc-portal-main:focus {
+  outline: none;
+}

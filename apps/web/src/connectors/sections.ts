@@ -5,12 +5,14 @@ import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 import type { ConnectorProvider } from "./transport";
 
-export type ConnectorTabView = "connectors" | "connector-coverage" | "prowler-scans" | "assets";
+export type ConnectorTabView = "connectors" | "connector-coverage" | "assets";
+
+/** A tab of the Connectors row: one of its views or, for a member without the list, the link to Prowler's page. */
+export type ConnectorOverviewItem = { view: ConnectorTabView | "prowler-scans"; label: string };
 
 export const CONNECTOR_OVERVIEW_ITEMS: readonly { view: ConnectorTabView; label: string }[] = [
   { view: "connectors", get label() { return connectorText("connectors.allConnectors"); } },
   { view: "connector-coverage", get label() { return connectorText("connectors.connectorCoverage"); } },
-  { view: "prowler-scans", get label() { return connectorText("connectors.prowlerScans"); } },
   { view: "assets", get label() { return connectorText("connectors.assets"); } },
 ];
 
@@ -72,7 +74,9 @@ export const PROVIDER_VIEW = {
 } as const satisfies Record<ConnectorProvider, WorkspaceView>;
 
 export type ConnectorProviderView = (typeof PROVIDER_VIEW)[ConnectorProvider];
-export type ConnectorAreaView = ConnectorTabView | ConnectorProviderView;
+/** Prowler's page lists the scan reports imported from files; it is a connector's page, not a tab of the area. */
+export const FILE_IMPORT_VIEW = "prowler-scans" satisfies WorkspaceView;
+export type ConnectorAreaView = ConnectorTabView | ConnectorProviderView | typeof FILE_IMPORT_VIEW;
 
 export const VIEW_TO_PROVIDER = new Map<string, ConnectorProvider>(
   (Object.entries(PROVIDER_VIEW) as [ConnectorProvider, ConnectorProviderView][]).map(([provider, view]) => [
@@ -84,14 +88,12 @@ export const VIEW_TO_PROVIDER = new Map<string, ConnectorProvider>(
 export const CONNECTOR_TAB_VIEWS: ReadonlySet<string> = new Set<ConnectorTabView>([
   "connectors",
   "connector-coverage",
-  "prowler-scans",
   "assets",
 ]);
 
 export const CONNECTOR_AREA_TAB_ORDER: readonly ConnectorTabView[] = [
   "connectors",
   "connector-coverage",
-  "prowler-scans",
   "assets",
 ];
 
@@ -99,7 +101,7 @@ export const PROWLER_RECORD_PATH = /\/prowler-scans\/[^/]+/;
 export const ASSET_RECORD_PATH = /\/connectors\/assets\/[^/]+/;
 
 export function isConnectorAreaView(view: WorkspaceView | undefined): view is ConnectorAreaView {
-  return view !== undefined && (CONNECTOR_TAB_VIEWS.has(view) || VIEW_TO_PROVIDER.has(view));
+  return view !== undefined && (CONNECTOR_TAB_VIEWS.has(view) || VIEW_TO_PROVIDER.has(view) || view === FILE_IMPORT_VIEW);
 }
 
 export function firstAllowedConnectorsAreaView(access: WorkspaceAccess | undefined): ConnectorTabView | undefined {
@@ -131,8 +133,17 @@ export function connectorsAreaTitle(view: ConnectorAreaView, access: WorkspaceAc
     : undefined;
 }
 
+/**
+ * The member's Connectors tabs. Prowler's page is reached from its row on All connectors; a member who may open that
+ * page and not the list (program management without workspace administration) keeps a Prowler tab as their way in.
+ */
 export function visibleConnectorOverviewItems(
   access: WorkspaceAccess | undefined,
-): readonly { view: ConnectorTabView; label: string }[] {
-  return access ? CONNECTOR_OVERVIEW_ITEMS.filter((item) => !isRoleRestricted(access, item.view)) : [];
+): readonly ConnectorOverviewItem[] {
+  if (!access) return [];
+  const items: ConnectorOverviewItem[] = CONNECTOR_OVERVIEW_ITEMS.filter((item) => !isRoleRestricted(access, item.view));
+  if (isRoleRestricted(access, "connectors") && !isRoleRestricted(access, FILE_IMPORT_VIEW)) {
+    items.push({ view: FILE_IMPORT_VIEW, label: connectorText("connectors.prowler") });
+  }
+  return items;
 }

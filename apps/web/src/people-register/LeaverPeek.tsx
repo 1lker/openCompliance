@@ -22,7 +22,7 @@ import { withRequestTimeout } from "../shared/timeouts";
 import { DateField } from "../ui/DateField";
 import { DateText } from "../ui/DateText";
 import { useActionToast } from "../ui/feedback";
-import { ContentStack, Facts, InlineFacts, PageFailure, Rows, RowSummary } from "../ui/layout";
+import { ContentStack, Facts, InlineFacts, ListRow, PageFailure, Rows } from "../ui/layout";
 import { ConfirmDialog } from "../ui/overlay/Dialogs";
 import { FormDrawer } from "../ui/overlay/FormDrawer";
 import { OverlayPresence } from "../ui/overlay/OverlayPresence";
@@ -224,6 +224,10 @@ export default function LeaverPeek({
   const order: Record<OffboardingItem["state"], number> = { overdue: 0, open: 1, late: 2, on_time: 3 };
   const hasChecklist = record?.items.some((item) => item.kind === "checklist");
   const items = record ? [...record.items].sort((a, b) => order[a.state] - order[b.state]) : [];
+  // Connected systems no complete run has listed this person in yet all carry one reason: it is said once above the
+  // list instead of on every row, and a row keeps its own line only when it says something else.
+  const unverified = items.filter((item) => item.kind === "connector" && item.evidence === "not_verified" && !item.confirmation);
+  const sharedReason = unverified.length > 1;
 
   return (
     <>
@@ -279,7 +283,13 @@ export default function LeaverPeek({
                     : t("leaverPeek.noApplicableSystems")}
                 </Text>
               ) : (
-                <Rows aria-label={hasChecklist ? t("leaverPeek.offboardingItems") : t("leaverPeek.systems")}>
+                <ContentStack>
+                  {sharedReason && (
+                    <Text type="supporting" color="secondary">
+                      {t("leaverPeek.unverifiedSystems", { count: unverified.length, value: inlineCount(unverified.length) })}
+                    </Text>
+                  )}
+                  <Rows aria-label={hasChecklist ? t("leaverPeek.offboardingItems") : t("leaverPeek.systems")}>
                   {items.map((item) => {
                     const removed = item.state === "on_time" || item.state === "late";
                     const canConfirm = !removed && !item.confirmation;
@@ -298,11 +308,16 @@ export default function LeaverPeek({
                         }]
                         : [];
                     return (
-                      <RowSummary
+                      <ListRow
                         key={item.key}
-                        title={<Text><bdi>{itemName(item)}</bdi></Text>}
+                        title={(
+                          <>
+                            <bdi>{item.name}</bdi>
+                            {item.targetName && <Text as="span" color="secondary" weight="normal">{" · "}<bdi>{item.targetName}</bdi></Text>}
+                          </>
+                        )}
                         status={<OffboardingStatus entry={item} />}
-                        meta={<InlineFacts items={item.kind === "checklist"
+                        meta={sharedReason && unverified.includes(item) ? undefined : <InlineFacts items={item.kind === "checklist"
                           ? [t("leaverPeek.ownedBy", { person: personFact(item.owner) }), <Fragment key="due">{t("leaverPeek.due")} <DateText value={item.deadlineOn} /></Fragment>,
                             item.ownerEligible ? null : t("leaverPeek.ownerNoLongerEligible"), item.evidenceRequired ? t("leaverPeek.evidenceRequired") : t("leaverPeek.evidenceOptional"), ...proof(item, !readOnly)]
                           : [KIND_LABEL[item.kind], ...proof(item, !readOnly)]} />}
@@ -313,7 +328,8 @@ export default function LeaverPeek({
                       />
                     );
                   })}
-                </Rows>
+                  </Rows>
+                </ContentStack>
               )}
             </PeekBlock>
           </>

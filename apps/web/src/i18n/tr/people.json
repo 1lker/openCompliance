@@ -107,6 +107,8 @@
     "stillActive": "Hâlâ etkin",
     "awaitingCompletion": "Tamamlanması bekleniyor",
     "unverifiedRemoval": "Doğrulanmadı: Henüz hiçbir tam çalıştırmada bu kişi listelenmedi",
+    "unverifiedSystems_one": "{{value}} bağlı sistem henüz doğrulanmadı: hiçbir tam çalıştırmada bu kişi listelenmedi",
+    "unverifiedSystems_other": "{{value}} bağlı sistem henüz doğrulanmadı: hiçbir tam çalıştırmada bu kişi listelenmedi",
     "credentialsNotConfirmedRotated": "Kimlik bilgilerinin yenilendiği onaylanmadı",
     "removalNotConfirmed": "Kaldırıldığı onaylanmadı",
     "checklistItem": "Kontrol listesi maddesi",
@@ -416,6 +418,47 @@
     "exportCSV": "CSV olarak dışa aktar",
     "peopleViews": "Kişi görünümleri"
   },
+  "catalogue": {
+    "title": "Hazır eğitimler",
+    "review": "Eğitimi gözden geçir",
+    "choose": "Devam etmek için bir konu seçin.",
+    "language": "Eğitim dili",
+    "en": "İngilizce",
+    "tr": "Türkçe",
+    "topic": "Konu",
+    "required": "Eğitim metnini girin.",
+    "lesson": "Eğitim metni",
+    "hint": "Eğitimi atamadan önce metni düzenleyebilirsiniz.",
+    "text": "Metin",
+    "textHint": "Katılımcılar eğitim metnini doğrudan İşlerim bölümünde okur.",
+    "complete": "Eğitimi tamamlandı olarak işaretlemeden önce metni okuyun ve örnek olayda ne yapacağınızı düşünün."
+  },
+  "trainingLessons": {
+    "phishing": {
+      "title": "Oltalama ve sosyal mühendislik",
+      "body": "Bir çalışma arkadaşınız yeni bir numaradan mesaj gönderiyor. Toplantıdan önce bordro dosyasına ihtiyacı olduğunu söylüyor ve dosyayı gönderdiği bağlantı üzerinden paylaşmanızı istiyor. Adı ve fotoğrafı doğru görünüyor. Neleri kontrol edersiniz?\n\nBağlantıyı açmadan önce durun. Tanıdık bir ad, ses ve hatta ekibinizle ilgili ayrıntılar taklit edilebilir. Acele etmeniz veya olağan süreci atlamanız isteniyorsa özellikle dikkatli olun.\n\nArkadaşınızı şirket rehberindeki numaradan arayın veya kurum içi mesajlaşma uygulamasında yeni bir görüşme başlatın. Neye, neden ihtiyaç duyduğunu sorun. Talep gerçek olsa bile dosyayı yalnızca onaylı bir hizmet üzerinden yetkili kişilerle paylaşın.\n\nArkadaşınızın talepten haberi yoksa mesajı güvenlik ekibine bildirin. Bilgi girdiyseniz neyi, ne zaman paylaştığınızı da belirtin."
+    },
+    "passwords": {
+      "title": "Parolalar ve çok faktörlü kimlik doğrulama",
+      "body": "Öğle yemeğindeyken telefonunuza oturum açma isteği geliyor. Oysa hesabınıza girmeye çalışmadınız. Bildirimleri durdurmak için isteği onaylar mısınız?\n\nİsteği reddedin. Beklenmedik bildirimleri güvenlik ekibine iletin ve hesabınızı güvene almak için kurumunuzun kurtarma sürecini izleyin. Hizmete güvendiğiniz bir yer iminden erişin. Sizi arayan birine tek kullanımlık kod vermeyin ve onun adına oturum açma isteğini onaylamayın.\n\nHer hesap için farklı ve uzun bir parola kullanın. Parolaları onaylı bir parola yöneticisiyle oluşturup saklayın. Aynı parolayı tekrar kullanırsanız bir hizmetteki sızıntı diğer hesaplarınızı da tehlikeye atar.\n\nMümkünse geçiş anahtarı veya fiziksel güvenlik anahtarı kullanın. Kurtarma kodlarını gizli tutun ve cihazınızı kaybettiğinizde de erişebileceğiniz ayrı bir yerde saklayın."
+    },
+    "devices": {
+      "title": "Cihaz güvenliği ve uzaktan çalışma",
+      "body": "Ortak çalışma alanında bir müşteri görüşmesine katılmak üzeresiniz. Önce çevrenize bakın. Ekranınızı kimler görebilir, konuşmayı kimler duyabilir?\n\nHassas konuları kapalı bir odada görüşün. Kulaklık kullanın, kameranın arka planını kontrol edin ve yalnızca gereken pencereyi paylaşın. Ekranı paylaşmadan önce ilgisiz dosyaları kapatın ve bildirimleri gizleyin.\n\nKurumunuzun yönettiği bir cihazda çalışın. Sistem güncellemelerini ertelemeyin. Uzaktan erişim için kurumunuzun belirlediği bağlantı yöntemini kullanın. Tanımadığınız ağlara bağlanmayın ve beklenmedik yazılım yükleme isteklerini kabul etmeyin.\n\nMasanızdan kalkarken ekranı kilitleyin ve cihazı yanınıza alın. Cihazı kaybederseniz ekranı kilitli olsa bile en son nerede ve ne zaman gördüğünüzü hemen bildirin."
+    },
+    "data": {
+      "title": "Verileri sınıflandırma ve paylaşma",
+      "body": "Bir iş ortağınız destek taleplerinin sayısını soruyor. Tablonuzda adlar, e-posta adresleri ve özel notlar da var. Hangi bilgileri paylaşmalısınız?\n\nVerilerin gizlilik sınıfını ve paylaşım kurallarını kontrol edin. Sınıflandırma eksik veya belirsizse göndermeden önce veri sahibine danışın.\n\nYalnızca paylaşılmasına izin verilen toplamları içeren yeni bir özet hazırlayın. Asıl dosyadaki gizli sütunlar, yorumlar ve eski sürümler başka bilgileri açığa çıkarabilir. Küçük gruplara ait sayılardan kişilerin kimliğinin anlaşılamayacağından emin olun.\n\nAlıcının kimliğini ve erişim ihtiyacını doğrulayın. Onaylı bir depolama hizmeti kullanın, erişimi belirli kişilerle sınırlayın ve uygunsa bitiş tarihi belirleyin. Paylaşımdan sonra izinleri kontrol edin ve iş bitince erişimi kaldırın."
+    },
+    "incident": {
+      "title": "Güvenlik olaylarını bildirme",
+      "body": "Gizli bir dosyayı yanlış adrese gönderdiniz. Alıcı henüz yanıt vermedi. Dosyanın açılıp açılmadığını öğrenene kadar bekler misiniz?\n\nHatayı kurumunuzun olay bildirim kanalı üzerinden hemen bildirin. Bu kanalın da tehlikede olabileceğini düşünüyorsanız belirlenen alternatif kanalı kullanın. Erken bildirim, müdahale ekibine olayın etkisini sınırlamak için zaman kazandırır.\n\nOlayın saatini, etkilenen hesabı, alıcıyı ve söz konusu bilginin türünü belirtin. Gözlemlerinizi tahminlerinizden ayırın. Hassas içeriği daha fazla kişiye iletmeden özgün mesajın nasıl bulunacağını tarif edin.\n\nMümkünse müdahale prosedürünü izleyerek erişimi kısıtlayın. Özgün mesajı ve uyarıları saklayın. Attığınız adımları ekibe aktarın ve ek sorular için ulaşılabilir olun."
+    },
+    "use": {
+      "title": "İş araçlarının kabul edilebilir kullanımı",
+      "body": "Ücretsiz bir çevrim içi hizmet toplantı notlarını özetleyebiliyor. Notlarda henüz duyurulmamış bir ürün planı var. İş bilgisayarınızdan bu hizmete notları yapıştırmak güvenli mi?\n\nAracın bu tür bilgiler için onaylanıp onaylanmadığını kontrol edin. İş cihazı kullanmanız dış hizmetin neyi saklayacağını veya paylaşacağını belirlemez. Emin değilseniz notları kurum içinde tutun ve ilgili sorumludan onaylı bir araç önermesini isteyin.\n\nKendi iş hesabınızı kullanın. İzin taleplerini dikkatle inceleyin. Tek bir belgeye ihtiyaç duyan bir araca açık bir gerekçe ve onay olmadan tüm dosyalarınıza erişim vermeyin.\n\nİş dosyalarını kişisel e-posta hesabınıza veya depolama alanınıza taşımayın. Araca artık ihtiyaç kalmadığında kurumunuzun kaldırma sürecini izleyin ve aracın erişim izinlerini iptal edin."
+    }
+  },
   "trainingDrawer": {
     "addressPlaceholder": "https://",
     "thisFileIsEmpty": "Bu dosya boş.",
@@ -484,7 +527,7 @@
     "loadingTrainings": "Eğitimler yükleniyor",
     "couldNotLoadTrainings": "Eğitimler yüklenemedi.",
     "newTraining": "Yeni eğitim",
-    "emptyTrainings": "Eğitimi bağlantı, video veya dosya olarak ekleyip herkese ya da gruplara atayın. Herkes eğitimini İşlerim bölümünden tamamlayabilir.",
+    "emptyTrainings": "Hazır bir eğitim seçin veya metin, bağlantı, video ya da dosya ekleyin ve eğitimi İşlerim bölümünde tamamlamaları için kişilere, gruplara veya herkese atayın.",
     "couldNotRefreshTrainings": "Eğitimler yenilenemedi.",
     "trainings": "Eğitimler"
   },

@@ -69,11 +69,12 @@ COPY apps/api/crates/sophos-central/Cargo.toml apps/api/crates/sophos-central/
 COPY apps/api/crates/snowflake/Cargo.toml apps/api/crates/snowflake/
 COPY apps/api/crates/tenable-vm/Cargo.toml apps/api/crates/tenable-vm/
 COPY apps/api/crates/qualys-vmdr/Cargo.toml apps/api/crates/qualys-vmdr/
+COPY apps/api/crates/parsers/Cargo.toml apps/api/crates/parsers/
 # Cache dependencies independently of application sources and SQL migrations. Every workspace
 # member gets a stub source so cargo can load the workspace.
 RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
     && touch apps/api/src/lib.rs \
-    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro kandji fleet azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog knowbe4 onepassword pagerduty jira linear snyk sophos-central snowflake tenable-vm qualys-vmdr; do \
+    && for member in core github-client google-workspace migrations connectors github google azure google-cloud email-domain slack identity controls remediation audit views aws entra okta hr jumpcloud supabase vercel cloudflare netlify heroku render digitalocean mongodb-atlas intune jamf-pro kandji fleet azure-devops bitbucket gitlab crowdstrike-falcon microsoft-defender-endpoint datadog knowbe4 onepassword pagerduty jira linear snyk sophos-central snowflake tenable-vm qualys-vmdr parsers; do \
         mkdir -p apps/api/crates/$member/src && touch apps/api/crates/$member/src/lib.rs; \
     done \
     && cargo build --locked --release -p open-compliance-api \
@@ -97,6 +98,7 @@ RUN mkdir -p apps/api/src && printf 'fn main() {}\n' > apps/api/src/main.rs \
         -p open-compliance-jira -p open-compliance-linear -p open-compliance-snyk \
         -p open-compliance-sophos-central -p open-compliance-snowflake \
         -p open-compliance-tenable-vm -p open-compliance-qualys-vmdr \
+        -p open-compliance-parsers \
     && rm -r apps/api/src apps/api/crates/*/src
 COPY apps/api/ apps/api/
 COPY apps/web/src/languages.json apps/web/src/
