@@ -236,12 +236,25 @@ impl Call {
         fields.insert("memberId".into(), json!(token.actor_id));
 
         let record_kind = match scope {
+            Scope::ManageFrameworks => "framework",
             Scope::WriteControls => "control",
             Scope::WriteRisks => "risk",
             Scope::WritePolicies => "policy",
             Scope::WriteVendors => "vendor",
             Scope::WriteTasks => "task",
-            _ => return Err(errors::invalid()),
+            Scope::ManageWebhooks
+            | Scope::ReadStatus
+            | Scope::PushResults
+            | Scope::UploadEvidence
+            | Scope::RecordChanges
+            | Scope::ReadRecords
+            | Scope::CreateEvidence
+            | Scope::RunConnectorCheck
+            | Scope::ExportAuditHandoff
+            | Scope::AiAssistant
+            | Scope::AiAssistantWrite
+            | Scope::Scim
+            | Scope::RotateToken => return Err(errors::invalid()),
         };
         let write = Arc::new(Write {
             token,
@@ -698,3 +711,26 @@ write!(
     id,
     "id"
 );
+
+/// The controls crate resolves the public ID to a catalogue or custom pack.
+pub async fn set_framework(
+    state: AppState,
+    internal: InternalApi,
+    extensions: Extensions,
+    headers: HeaderMap,
+    path: String,
+    enabled: bool,
+) -> Result<Response, AppError> {
+    Call {
+        state,
+        internal,
+        extensions,
+        headers,
+    }
+    .send(Scope::ManageFrameworks, path, json!({"active": enabled}))
+    .await
+}
+
+pub fn is_token_write() -> bool {
+    WRITE.try_with(|_| ()).is_ok()
+}

@@ -1,6 +1,7 @@
 delete /api/v1/scim/v2/{workspace}/Groups/{id} delete_group scim
 delete /api/v1/scim/v2/{workspace}/Users/{id} delete_user scim
 delete /api/v1/webhooks/{id} deleteWebhook manage_webhooks
+get /api/v1/frameworks listTokenFrameworks read_records
 get /api/v1/records readTokenRecords read_records
 get /api/v1/scim/v2/{workspace}/Groups list_groups scim
 get /api/v1/scim/v2/{workspace}/Groups/{id} read_group scim
@@ -37,6 +38,7 @@ post /api/v1/vendors/{id}/reopen reopenTokenVendor write_vendors
 post /api/v1/vendors/{id}/use useTokenVendor write_vendors
 post /api/v1/webhooks createWebhook manage_webhooks
 put /api/v1/controls/{id} updateTokenControl write_controls
+put /api/v1/frameworks/{id} setTokenFramework manage_frameworks
 put /api/v1/policies/{id} updateTokenPolicy write_policies
 put /api/v1/risks/{id} updateTokenRisk write_risks
 put /api/v1/scim/v2/{workspace}/Groups/{id} replace_group scim

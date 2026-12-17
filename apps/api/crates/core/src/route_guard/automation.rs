@@ -45,6 +45,7 @@ impl Call {
             | Scope::AiAssistantWrite
             | Scope::ManageWebhooks
             | Scope::RotateToken
+            | Scope::ManageFrameworks
             | Scope::WriteControls
             | Scope::WriteRisks
             | Scope::WritePolicies

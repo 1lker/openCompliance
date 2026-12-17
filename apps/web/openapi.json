@@ -78693,6 +78693,199 @@
         "x-required-capability": "api_token:upload_evidence"
       }
     },
+    "/api/v1/frameworks": {
+      "get": {
+        "tags": [
+          "framework_packs::packs::tokens"
+        ],
+        "operationId": "listTokenFrameworks",
+        "parameters": [
+          {
+            "name": "before",
+            "in": "query",
+            "description": "Use nextBefore from the preceding page",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available frameworks and counts for this workspace (read_records)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenFrameworkList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid cursor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid token; or a current api token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or program access denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:read_records"
+      }
+    },
+    "/api/v1/frameworks/{id}": {
+      "put": {
+        "tags": [
+          "framework_packs::packs::tokens"
+        ],
+        "operationId": "setTokenFramework",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID returned by GET /api/v1/frameworks",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique per token or service account",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTokenFramework"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved or replayed selection (manage_frameworks)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FrameworkReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid fields or idempotency key",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Invalid token; or a current api token is required: the token is missing, unknown, expired or revoked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Scope or program access denied; or the token's scopes do not include this route",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Framework unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Idempotency key reused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The token made more requests this minute than the server allows; Retry-After says when to try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "apiToken": []
+          }
+        ],
+        "x-required-capability": "api_token:manage_frameworks"
+      }
+    },
     "/api/v1/mcp": {
       "post": {
         "tags": [
@@ -93921,6 +94114,7 @@
           "ai_assistant",
           "scim",
           "rotate_token",
+          "manage_frameworks",
           "write_controls",
           "write_risks",
           "write_policies",
@@ -127238,6 +127432,23 @@
           "cis_controls"
         ]
       },
+      "FrameworkCoverage": {
+        "type": "object",
+        "required": [
+          "mapped",
+          "noControl"
+        ],
+        "properties": {
+          "mapped": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "noControl": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "FrameworkPackKey": {
         "type": "object",
         "description": "A framework pack version recorded in the workspace, named the way the pack routes name it.",
@@ -127327,6 +127538,21 @@
               "$ref": "#/components/schemas/RequirementGap"
             },
             "description": "Requirements that apply and are not met, in pack order."
+          }
+        }
+      },
+      "FrameworkReceipt": {
+        "type": "object",
+        "required": [
+          "id",
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
           }
         }
       },
@@ -179083,6 +179309,18 @@
         },
         "additionalProperties": false
       },
+      "SetTokenFramework": {
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "SetWorkspaceWebsite": {
         "type": "object",
         "properties": {
@@ -186545,6 +186783,62 @@
           }
         },
         "additionalProperties": false
+      },
+      "TokenFramework": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "edition",
+          "origin",
+          "enabled",
+          "checks",
+          "coverage"
+        ],
+        "properties": {
+          "checks": {
+            "$ref": "#/components/schemas/CheckCounts"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/FrameworkCoverage"
+          },
+          "edition": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          }
+        }
+      },
+      "TokenFrameworkList": {
+        "type": "object",
+        "required": [
+          "frameworks",
+          "nextBefore"
+        ],
+        "properties": {
+          "frameworks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TokenFramework"
+            }
+          },
+          "nextBefore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
       },
       "TokenHandoff": {
         "type": "object",

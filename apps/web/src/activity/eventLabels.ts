@@ -540,7 +540,7 @@ export function actionLabel(event: ActivityEvent): string {
   }
   if (event.kind === "api_token_record_written" && event.syncRecord) {
     const [kind, id] = event.syncRecord.split(" ");
-    if (id && (kind === "task" || kind === "control" || kind === "risk" || kind === "policy" || kind === "vendor")) {
+    if (id && (kind === "framework" || kind === "task" || kind === "control" || kind === "risk" || kind === "policy" || kind === "vendor")) {
       const type = kind === "task" ? i18n.t("taskSync.task") : translate(kind);
       return translate("syncRecord", { label: eventKindLabel(event.kind), type, id });
     }

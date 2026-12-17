@@ -36,8 +36,6 @@ type Field = "name" | "scopes" | "customRules" | "uploadTargets" | "expiresOn";
 
 /** The scopes this form grants: an AI assistant token is made by each member for themselves, in AI assistants. */
 const scopeKeys = (Object.keys(apiTokenScopes) as ApiTokenScope[]).filter((scope) => scope !== "ai_assistant" && scope !== "scim");
-/** The scope a new token starts with, in the order `scopeKeys` keeps the chosen ones. */
-const DEFAULT_SCOPES: ApiTokenScope[] = ["read_status"];
 
 /** What the form opens with when a custom rule's "Create API token" link opened it: the push scope and that rule. */
 export type CreateApiTokenPreset = { scope: "push_results"; rule?: string };
@@ -95,7 +93,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
 }) {
   const { t } = useTranslation("activity-tokens");
   const [name, setName] = useState("");
-  const [initialScopes] = useState<ApiTokenScope[]>(() => (service ? [] : preset ? [preset.scope] : DEFAULT_SCOPES));
+  const [initialScopes] = useState<ApiTokenScope[]>(() => (!service && preset ? [preset.scope] : []));
   const [scopes, setScopes] = useState<ApiTokenScope[]>(initialScopes);
   // The rules the form opened with: the linked rule once the rules load, so choosing it is not a change to discard.
   const [initialRules, setInitialRules] = useState<string[]>([]);
@@ -112,7 +110,7 @@ export default function CreateApiTokenDrawer({ service = false, access, expiry, 
     if (scope === "create_evidence") return canUploadControls;
     if (scope === "write_controls" && !meets(access, "contribution:own_controls")) return false;
     if (scope === "write_tasks" && !meets(access, "contribution:assigned_work")) return false;
-    if (scope.startsWith("write_") || scope === "export_audit_handoff" || scope === "record_changes") return meets(access, "program_management:workspace");
+    if (scope === "manage_frameworks" || scope.startsWith("write_") || scope === "export_audit_handoff" || scope === "record_changes") return meets(access, "program_management:workspace");
     return true;
   });
   const uploads = canUploadEvidence && scopes.includes("upload_evidence");

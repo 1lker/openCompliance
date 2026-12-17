@@ -129,7 +129,9 @@ BEGIN
                               'version',revision_number,'link',link)
     FROM notification_destinations d
     WHERE d.workspace_id = NEW.workspace_id AND d.enabled AND d.kind = 'webhook'
-      AND topic = ANY(d.record_events);
+      AND topic = ANY(d.record_events)
+    -- Skip concurrently deleted destinations before inserting their delivery FK.
+    FOR KEY SHARE OF d;
     RETURN NEW;
 END $$;
 

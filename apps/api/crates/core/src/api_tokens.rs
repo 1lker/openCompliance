@@ -80,6 +80,7 @@ pub enum Scope {
     Scim,
     /// Replace only this service account’s credential.
     RotateToken,
+    ManageFrameworks,
     WriteControls,
     WriteRisks,
     WritePolicies,
@@ -89,7 +90,7 @@ pub enum Scope {
 }
 
 /// Every scope, least first.
-pub const SCOPES: [Scope; 18] = [
+pub const SCOPES: [Scope; 19] = [
     Scope::ReadStatus,
     Scope::PushResults,
     Scope::UploadEvidence,
@@ -102,6 +103,7 @@ pub const SCOPES: [Scope; 18] = [
     Scope::AiAssistantWrite,
     Scope::Scim,
     Scope::RotateToken,
+    Scope::ManageFrameworks,
     Scope::WriteControls,
     Scope::WriteRisks,
     Scope::WritePolicies,
@@ -124,7 +126,8 @@ impl Scope {
                 route_guard::MANAGE_PROGRAM.admits(member)
                     && route_guard::ASSIGNED_WORK.admits(member)
             }
-            Self::WriteRisks
+            Self::ManageFrameworks
+            | Self::WriteRisks
             | Self::WritePolicies
             | Self::WriteVendors
             | Self::RecordChanges
@@ -141,6 +144,7 @@ impl Scope {
 
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::ManageFrameworks => "manage_frameworks",
             Self::WriteControls => "write_controls",
             Self::WriteRisks => "write_risks",
             Self::WritePolicies => "write_policies",
