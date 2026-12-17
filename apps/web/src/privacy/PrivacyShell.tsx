@@ -9,13 +9,13 @@ import { PageHostProvider, type BreadcrumbSegment } from "../ui/layout/PageHostC
 import { isRoleRestricted } from "../workspace-session/selectors";
 import type { WorkspaceView } from "../workspace-session/types";
 
-export type PrivacyView = "data-subject-requests" | "processing-activities" | "cookie-banner";
+export type PrivacyView = "data-subject-requests" | "processing-activities" | "dpias" | "transfer-assessments" | "cookie-banner";
 
-const PRIVACY_VIEWS: readonly PrivacyView[] = ["data-subject-requests", "processing-activities", "cookie-banner"];
+const PRIVACY_VIEWS: readonly PrivacyView[] = ["data-subject-requests", "processing-activities", "dpias", "transfer-assessments", "cookie-banner"];
 const EMPTY_BREADCRUMBS: readonly BreadcrumbSegment[] = [];
 
 export function isPrivacyView(view: WorkspaceView | undefined): view is PrivacyView {
-  return view === "data-subject-requests" || view === "cookie-banner" || view === "processing-activities";
+  return view === "data-subject-requests" || view === "dpias" || view === "transfer-assessments" || view === "cookie-banner" || view === "processing-activities";
 }
 
 export function firstAllowedPrivacyView(access: WorkspaceAccess | undefined): PrivacyView | undefined {
@@ -53,6 +53,7 @@ export function PrivacyListTabs({ view, end }: { view: PrivacyView; end?: ReactN
 }
 
 function isPrivacyDetail(view: PrivacyView, search: string, locationHref: string): boolean {
+  if (view === "dpias" || view === "transfer-assessments") return Boolean(new URLSearchParams(search).get("record"));
   if (view === "data-subject-requests") {
     return Boolean(new URLSearchParams(search).get("request")?.trim());
   }

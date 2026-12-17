@@ -38,7 +38,7 @@ import { createWorkspaceRouter, useRouteSessionAccess } from "./routes/router";
 import { ViewUnavailable, WorkspaceRouteOutlet } from "./routes/WorkspaceRouteOutlet";
 import { ShellActionsContext, useWorkspaceRoute, WorkspaceSessionProvider } from "./routes/workspaceRouteContext";
 import { CREATE_CONTROL_REQUIRES, meets, reachesSection } from "./workspace-session/capabilities";
-import { isReadyWorkspaceState } from "./workspace-session/selectors";
+import { isReadyWorkspaceState, isRoleRestricted } from "./workspace-session/selectors";
 import { WorkspaceEntryPending, WorkspacePending } from "./WorkspaceFeedback";
 import WorkspaceNotFound from "./WorkspaceNotFound";
 import { CheckTimestamp } from "./WorkspaceOverview";
@@ -264,6 +264,8 @@ function WorkspaceApp({
         || (view === "migrations" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "cookie-banner" && access?.role === "operator" && access.workspaceId !== "demo")
         || (view === "processing-activities" && access?.role === "operator" && access.workspaceId !== "demo")
+        || (view === "dpias" && access && !isRoleRestricted(access, view))
+        || (view === "transfer-assessments" && access && !isRoleRestricted(access, view))
         || (view === "data-subject-requests" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "vulnerabilities" && (access?.role === "operator" || access?.role === "reviewer") && access.workspaceId !== "demo")
         || (view === "prowler-scans" && access?.role === "operator" && access.workspaceId !== "demo")

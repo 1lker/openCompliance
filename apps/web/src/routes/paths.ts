@@ -87,6 +87,8 @@ export const viewPaths = {
   "connector-coverage": "/connectors/coverage",
   assets: "/connectors/assets",
   "cookie-banner": "/privacy/cookies",
+  "dpias": "/privacy/dpias",
+  "transfer-assessments": "/privacy/transfer-assessments",
   "processing-activities": "/privacy/processing-activities",
   "data-subject-requests": "/privacy/requests",
   vulnerabilities: "/vulnerabilities",

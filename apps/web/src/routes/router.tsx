@@ -817,6 +817,18 @@ export function createWorkspaceRouter(layout: RouteComponent) {
     validateSearch: searchParams("tab"),
     ...screenOptions("cookie-banner", () => import("./screens/CookieBannerScreen")),
   });
+  const dpiaAssessmentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["dpias"],
+    validateSearch: searchParams("record", "peek", "page", "history", "engagement"),
+    ...screenOptions("dpias", () => import("./screens/DpiasScreen")),
+  });
+  const transferAssessmentsRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: viewPaths["transfer-assessments"],
+    validateSearch: searchParams("record", "peek", "page", "history", "engagement"),
+    ...screenOptions("transfer-assessments", () => import("./screens/TransferAssessmentsScreen")),
+  });
   const processingActivitiesRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: viewPaths["processing-activities"],
@@ -1091,6 +1103,8 @@ export function createWorkspaceRouter(layout: RouteComponent) {
       assetsRoute,
       assetRecordRoute,
       cookieBannerRoute,
+      dpiaAssessmentsRoute,
+      transferAssessmentsRoute,
       processingActivitiesRoute,
       processingActivityRecordRoute,
       dataSubjectRequestsRoute,
