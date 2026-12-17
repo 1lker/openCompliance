@@ -397,7 +397,13 @@
     "index": "Search engine indexing",
     "indexHint": "Allow search engines to list the visible page when it has public content.",
     "frameworks": "Show frameworks",
-    "frameworksHint": "List active frameworks and their status on the public page."
+    "frameworksHint": "List active frameworks and their status on the public page.",
+    "sections": {
+      "commitments": "Show security commitments",
+      "faqs": "Show questions and answers",
+      "links": "Show links"
+    },
+    "sectionHint": "Turn off to leave this section off the public page. What you wrote is kept."
   },
   "edit": "Edit",
   "icon": {
