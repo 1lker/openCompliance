@@ -1,0 +1,82 @@
+{
+  "loading": "Caricamento del provisioning SCIM",
+  "scope": "Gestione degli utenti configurati e delle appartenenze ai gruppi tramite SCIM 2.0.",
+  "scim_sync": "Modifica della directory SCIM",
+  "scim_contact_changed": "Email di contatto SCIM modificata",
+  "scim_mapping_changed": "Associazione del gruppo SCIM modificata",
+  "events": {
+    "User created": "Utente creato",
+    "User updated": "Utente aggiornato",
+    "User deleted": "Utente eliminato",
+    "User deactivated": "Utente disattivato",
+    "User reactivated": "Utente riattivato",
+    "Group created": "Gruppo creato",
+    "Group updated": "Gruppo aggiornato",
+    "Group deleted": "Gruppo eliminato",
+    "Group mapping changed": "Associazione del gruppo modificata",
+    "Contact email changed": "Email di contatto modificata",
+    "Member access changed": "Accesso del membro modificato"
+  },
+  "presets": {
+    "compliance_manager": {
+      "label": "Responsabile della conformità",
+      "description": "Framework, controlli, politiche, fornitori, audit e approvazioni."
+    },
+    "control_owner": {
+      "label": "Responsabile del controllo",
+      "description": "Lavora sui controlli di cui è responsabile e consulta gli altri."
+    },
+    "contributor": {
+      "label": "Collaboratore",
+      "description": "Solo richieste di evidenze e attività assegnate."
+    },
+    "approver": {
+      "label": "Approvatore",
+      "description": "Approva politiche, fornitori, eccezioni alle verifiche e accettazioni del rischio."
+    }
+  },
+  "groupAccess": "Accesso del gruppo",
+  "save": "Salva associazione",
+  "mapError": "Impossibile aggiornare l’accesso. Aggiornare l’elenco dei gruppi e riprovare.",
+  "permissions": "Autorizzazioni dell’area di lavoro",
+  "none": "Nessun accesso aggiuntivo",
+  "noneHint": "Questo gruppo non concede autorizzazioni.",
+  "applies": "Si applica ai membri attuali e futuri del gruppo. Una modifica dell’accesso disconnette i membri interessati.",
+  "participant": "Partecipante",
+  "byYou": "Modifica effettuata personalmente",
+  "saveError": "Impossibile salvare la modifica. Aggiornare l’elenco dei token prima di riprovare.",
+  "loadError": "Impossibile caricare il provisioning",
+  "nameRequired": "Inserire un nome per il token.",
+  "dateRequired": "Scegliere una scadenza nell’intervallo consentito.",
+  "createTitle": "Crea token SCIM",
+  "create": "Crea token",
+  "name": "Nome del token",
+  "provider": "Provider di identità",
+  "expiry": "Scade il",
+  "tokenHint": "Il token consente di configurare e disattivare utenti e sincronizzare le appartenenze ai gruppi. Solo gli amministratori dell’area di lavoro possono associare i gruppi alle autorizzazioni.",
+  "revokeHint": "Il provisioning con questo token si interrompe subito. Gli utenti esistenti mantengono l’accesso.",
+  "revokeToken": "Revoca token",
+  "url": "URL di base SCIM 2.0",
+  "copy": "Copia URL di base",
+  "copied": "URL di base copiato",
+  "copyFailed": "Selezionare l’URL e copiarlo manualmente.",
+  "tokens": "Token Bearer",
+  "unused": "Mai usato",
+  "revoke": "Revoca",
+  "emptyTokens": "Creare un token per connettere il provider di identità.",
+  "groupHint": "I nuovi utenti iniziano come partecipanti. I gruppi associati aggiungono autorizzazioni. I ruoli assegnati manualmente hanno la precedenza.",
+  "edit": "Modifica associazione",
+  "map": "Associa gruppo",
+  "emptyGroups": "Sincronizzare i gruppi dal provider di identità per assegnare l’accesso.",
+  "recent": "Modifiche recenti",
+  "refresh": "Aggiorna",
+  "activity": "Attività di provisioning",
+  "emptyEvents": "Nessuna modifica al provisioning.",
+  "cancel": "Annulla",
+  "token": "Token <name/>",
+  "by": "Modifica di <actor/>",
+  "expires": "Scadenza",
+  "lastUsed": "Ultimo utilizzo",
+  "revokeTitle": "Revocare {{name}}?",
+  "actions": "Azioni per {{name}}"
+}

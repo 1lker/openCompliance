@@ -551,7 +551,14 @@
     "verifyCommand": "comando di verifica",
     "sha256": "SHA-256",
     "thisCheckHasNoConnectorRecord": "Questa verifica non ha un record del connettore.",
-    "thisConnectorRecordCannotBeReplayed": "Il record del connettore non è stato scaricato perché non è possibile riprodurlo."
+    "thisConnectorRecordCannotBeReplayed": "Il record del connettore non è stato scaricato perché non è possibile riprodurlo.",
+    "history": "Cronologia",
+    "basics": "Dati di base",
+    "collection": "Raccolta",
+    "answers": "Risposte",
+    "revisions": "Revisioni",
+    "documentVersionReference": "{{documentTitle}} · Versione {{version}}",
+    "theOriginalStaysUnchanged": "L’originale resta invariato."
   },
   "connectors": {
     "checked": "Data verifica",
@@ -2648,7 +2655,14 @@
       "whyThisEmergencyChangeWasApprovedRetrospectivelyUp": "Motivo dell’approvazione a posteriori di questa modifica di emergenza (fino a {{v0}} caratteri).",
       "windows": "Windows",
       "withAnRSACertificateAndKeyThenRun": "con un certificato e una chiave RSA, quindi ripetere l’esecuzione.",
-      "workspace": "Area di lavoro"
+      "workspace": "Area di lavoro",
+      "app": "App",
+      "credentials": "Credenziali",
+      "exclusion": "Esclusione",
+      "mergeRequest": "Merge request",
+      "requirements": "Requisiti",
+      "source": "Origine",
+      "thresholds": "Soglie"
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "È già in corso un’esecuzione di CrowdStrike Falcon.",

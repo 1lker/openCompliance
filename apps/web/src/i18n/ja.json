@@ -1,4 +1,20 @@
 {
+  "taskSync": {
+    "linear_sync": "Linear から更新",
+    "asana_sync": "Asana から更新",
+    "linear_conflict": "Linear の同期競合",
+    "asana_conflict": "Asana の同期競合",
+    "slack_conflict": "Slack の同期競合",
+    "slack_completed": "Slack でタスクを完了",
+    "slack_acknowledged": "Slack で方針を確認",
+    "task": "タスク",
+    "action": "是正処置",
+    "policy": "方針の割り当て",
+    "identity": "アカウントの対応付け"
+  },
+  "myWork": {
+    "vendorAgreementRenewal": "ベンダー契約の更新"
+  },
   "impact": {
     "title": "移転影響評価",
     "new": "TIAを作成",
@@ -30,14 +46,70 @@
     "revision": "ベンダー情報の第{{number}}版",
     "loading": "移転影響評価を読み込み中",
     "missing": "この版には記録がありません",
-    "signHint": "この判断とともに氏名と日付が保存されます。"
+    "signHint": "この判断とともに氏名と日付が保存されます。",
+    "sectionTransfer": "移転",
+    "sectionAssessment": "評価",
+    "sectionDecision": "判定"
+  },
+  "automation": {
+    "scopes": "スクリプトに必要な権限だけを選んでください。上限は毎分{{count}}件です。トークンは一度だけ表示されます。",
+    "read_records": {
+      "label": "記録の読み取り",
+      "description": "チェック結果の証拠を含め、アクセスできる記録を一覧表示し、開きます。"
+    },
+    "create_evidence": {
+      "label": "証拠の作成",
+      "description": "更新できる管理策に文書の参照を追加します。"
+    },
+    "run_connector_check": {
+      "label": "コネクタのチェックを実行",
+      "description": "設定済みの接続でチェックを開始します。結果の閲覧には別途読み取り権限が必要です。"
+    },
+    "export_audit_handoff": {
+      "label": "監査引き継ぎ資料のエクスポート",
+      "description": "選択した証拠と文書を含む署名付きアーカイブをダウンロードします。"
+    },
+    "events": {
+      "api_token_records_read": "APIトークンで記録を要求",
+      "api_token_evidence_requested": "APIトークンで証拠の提出を要求",
+      "api_token_connector_requested": "APIトークンでコネクタの実行を要求",
+      "api_token_handoff_requested": "APIトークンで監査資料の引き継ぎを要求"
+    }
+  },
+  "trustCenter": {
+    "publishChanged": "PDF の確認中に新版が追加されました。版を確認してから再試行してください。",
+    "publishMemory": "この PDF に透かしを入れるためのサーバーメモリが不足しています。後でもう一度お試しください。"
   },
   "account": {
     "language": "表示言語",
+    "scope": "すべての端末に適用されます。",
     "local": "このブラウザーにのみ適用されます。",
     "temporary": "言語設定を保存できませんでした。再読み込みするまで選択した言語を使用します。",
-    "auto": "ブラウザーの言語（{{language}}）",
-    "preview": "日付と数値の形式"
+    "automatic": "自動",
+    "unavailable": "この言語は利用できません",
+    "follow": "ブラウザーの言語に合わせる",
+    "browser": "ブラウザーの言語 · {{language}}",
+    "workspace": "ワークスペースの既定値 · {{language}}",
+    "preview": "日付と数値の形式",
+    "loading": "言語設定を読み込み中",
+    "loadError": "言語設定を読み込めませんでした",
+    "refreshError": "言語設定を更新できませんでした",
+    "retry": "再試行",
+    "saved": "言語設定をアカウントに保存しました",
+    "saveError": "言語設定を保存できませんでした。もう一度お試しください。",
+    "changed": "アカウントの言語を変更"
+  },
+  "workspaceLanguage": {
+    "label": "既定の言語",
+    "hint": "「自動」でブラウザーの言語が使えない場合に適用されます。",
+    "part": "既定の言語",
+    "loading": "既定の言語を読み込み中",
+    "unavailable": "利用不可",
+    "loadError": "既定の言語を読み込めませんでした",
+    "refreshError": "既定の言語を更新できませんでした",
+    "saved": "既定の言語を保存しました",
+    "saveError": "既定の言語を保存できませんでした。もう一度お試しください。",
+    "changed": "ワークスペースの言語を変更"
   },
   "scopeReturn": {
     "action": "適用範囲に戻す",
@@ -48,7 +120,8 @@
     "reasonHint": "この項目を適用範囲に戻す理由を説明してください。",
     "reasonError": "理由を入力してください。",
     "length": "{{limit}}文字以内で入力してください。",
-    "saved": "{{name}}の新しい期間を保存しました。"
+    "saved": "{{name}}の新しい期間を保存しました。",
+    "descriptionTitle": "説明"
   },
   "setupCheck": {
     "result": "サーバーとコネクタのチェック",
@@ -76,6 +149,7 @@
     "policies": "サインインして方針を表示",
     "assigned-policies": "サインインして割り当てられた方針を表示",
     "members": "サインインしてメンバーを管理",
+    "scim": "SCIMプロビジョニングの管理にはサインインしてください",
     "api-tokens": "サインインしてAPIトークンを管理",
     "ai-assistants": "サインインしてAIアシスタントを接続",
     "my-work": "サインインして自分の作業を表示",
@@ -144,7 +218,81 @@
     "governance": "サインインしてガバナンス記録を管理",
     "cookie-banner": "サインインしてCookieを管理"
   },
+  "saml": {
+    "title": "SAML シングルサインオン",
+    "connect": "IDプロバイダーを接続し、選択したメールドメインで SSO を必須にします。",
+    "testRequired": "SAML サインインを有効にするには接続をテストしてください。",
+    "requiredFor": "{{domains}}で必須",
+    "availableFor": "{{domains}}で利用可能",
+    "loading": "SAML 設定を読み込み中",
+    "retry": "SAML の再試行",
+    "manage": "SAML を管理",
+    "setup": "SAML を設定",
+    "actions": "SAML の操作",
+    "test": "接続をテスト",
+    "testFailed": "テストを開始できませんでした",
+    "testRetry": "IDプロバイダーの設定を確認してから再試行してください。",
+    "delete": "接続を削除",
+    "deleteTitle": "SAML 接続を削除しますか？",
+    "deleteWarning": "すべての SAML セッションが終了し、保留中のサインインはキャンセルされます。ドメインごとの必須設定も解除され、メンバーはサーバーの既存の方法でサインインできます。",
+    "deleteFailed": "接続を削除できませんでした。設定を再読み込みしてから再試行してください。",
+    "deleted": "SAML 接続を削除しました",
+    "fileTooLarge": "192 KB 未満の XML ファイルを選択してください。",
+    "httpsRequired": "メタデータ URL には HTTPS を使用してください。",
+    "metadataRequired": "メタデータ URL を入力するか、XML ファイルを選択してください。",
+    "distinctAttributes": "異なる属性名を 2 つ入力してください。",
+    "invalidDomains": "example.com などのメールドメインを入力してください。",
+    "chooseAdmin": "管理者を選択してください。",
+    "optionalFirst": "この接続を保存してテストするには、SAML サインインを任意にしてください。",
+    "enforcementSaved": "選択したドメインで SAML を必須にしました",
+    "saved": "SAML 接続を保存しました",
+    "connection": "SAML 接続",
+    "identityAccess": "ID とアクセス",
+    "continue": "続行",
+    "save": "設定を保存",
+    "cancel": "キャンセル",
+    "saveFailed": "SAML 設定を保存できませんでした。メタデータ、ドメイン名、管理者のサインイン権限を確認してから再試行してください。",
+    "serviceProvider": "サービスプロバイダー",
+    "entityId": "エンティティ ID",
+    "copyEntity": "エンティティ ID",
+    "acs": "アサーションコンシューマーサービス（ACS）URL",
+    "copyAcs": "ACS URL",
+    "providerHint": "IDプロバイダーにこれらの値を設定し、署名付きアサーションと HTTP POST バインディングを必須にしてください。",
+    "provider": "IDプロバイダー",
+    "issuer": "現在の発行者",
+    "copyIssuer": "発行者",
+    "source": "メタデータの取得元",
+    "url": "メタデータ URL",
+    "upload": "XML をアップロード",
+    "replacement": "変更後のメタデータ URL",
+    "importOnce": "保存時に一度だけインポートします。",
+    "xml": "メタデータ XML",
+    "xmlHint": "IDプロバイダー 1 件、最大 192 KB。",
+    "mapping": "属性のマッピング",
+    "email": "メール属性",
+    "name": "名前属性",
+    "matching": "メールアドレスはワークスペース内の有効なメンバー 1 人と一致する必要があります。サインイン時にアカウントは作成されません。",
+    "policy": "サインインポリシー",
+    "domains": "メールドメイン",
+    "domainsHint": "完全なドメイン名をカンマで区切ってください。",
+    "recoveryAdmin": "緊急アクセス用管理者",
+    "unnamed": "名前未設定の管理者",
+    "recoveryHint": "この管理者が必須の SAML を使わずにサインインすると、アクティビティログに記録され、他の管理者の受信トレイに通知が届きます。",
+    "allowLaunch": "IDプロバイダーからのサインインを許可",
+    "launchHint": "メンバーは IDプロバイダーからこのワークスペースを開き、ここでアカウントを確認できます。",
+    "signIn": "SAML サインイン",
+    "optional": "任意",
+    "required": "必須",
+    "testFirst": "SAML を必須にする前に設定を保存し、自分のアカウントでテストしてください。",
+    "enforcedWarning": "これらのドメインのメンバーは SAML を使う必要があります。連絡先メールアドレスがない場合、復旧用に指定されたメンバーのみサインインできます。",
+    "recoveryEvent": "緊急アクセスでサインイン",
+    "settingsEvent": "SAML 設定を変更"
+  },
   "signIn": {
+    "workAccount": "職場アカウント",
+    "continueSaml": "SAML で続行",
+    "samlFailed": "SAML サインインを開始できませんでした。",
+    "samlRetry": "管理者にワークスペースを確認してから再試行してください。",
     "loading": "サインイン方法を読み込み中",
     "loadError": "サインイン方法を読み込めませんでした。",
     "sso": "シングルサインオン",
@@ -252,6 +400,7 @@
       "audits": "監査",
       "notifications": "通知",
       "evidence-retention": "証拠の保存期間",
+      "scim": "SCIMプロビジョニング",
       "api-tokens": "APIトークン",
       "ai-assistants": "AIアシスタント",
       "company-profile": "会社情報",
@@ -345,7 +494,9 @@
     "emptyList": "先に「リスク」でリスクを追加してください。",
     "noMatch": "一致するリスクはありません。",
     "moreMatch": "リスク名をさらに入力して候補を絞り込んでください。",
-    "loadFailed": "リスクを読み込めませんでした。"
+    "loadFailed": "リスクを読み込めませんでした。",
+    "basics": "基本情報",
+    "ownershipAndLinks": "責任者と関連項目"
   },
   "cookies": {
     "publicationEvent": "Cookieバナーを公開しました",

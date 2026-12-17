@@ -1,3 +1,4 @@
+import { translate } from "../i18n/incidents-actions-registers";
 import { isControlDate } from "../controls/transport";
 import { SYSTEM_RETENTION_ACTOR } from "../evidence-retention/types";
 import { isProgramRecordId } from "../program-scope/transport";
@@ -11,201 +12,126 @@ export type ActivityReadFilter = "exclude" | "include" | "only";
 export const ACTIVITY_RECORD_TYPES = [
   {
     value: "control",
-    label: "Control",
-    singular: "control",
-    plural: "controls",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "policy",
-    label: "Policy",
-    singular: "policy",
-    plural: "policies",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "document",
-    label: "Document",
-    singular: "document",
-    plural: "documents",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "check",
-    label: "Check",
-    singular: "check",
-    plural: "checks",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "engagement",
-    label: "Audit engagement",
-    singular: "audit engagement",
-    plural: "audit engagements",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "finding",
-    label: "External finding",
-    singular: "external finding",
-    plural: "external findings",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "statement",
-    label: "Statement of Applicability",
-    singular: "Statement of Applicability",
-    plural: "Statements of Applicability",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "scope_entry",
-    label: "Scope entry",
-    singular: "scope entry",
-    plural: "scope entries",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "risk",
-    label: "Risk",
-    singular: "risk",
-    plural: "risks",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "incident",
-    label: "Incident",
-    singular: "incident",
-    plural: "incidents",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "vulnerability",
-    label: "Vulnerability",
-    singular: "vulnerability",
-    plural: "vulnerabilities",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "vendor",
-    label: "Vendor",
-    singular: "vendor",
-    plural: "vendors",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "dsr",
-    label: "Data subject request",
-    singular: "data subject request",
-    plural: "data subject requests",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "internal_audit",
-    label: "Internal audit",
-    singular: "internal audit",
-    plural: "internal audits",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "management_review",
-    label: "Management review",
-    singular: "management review",
-    plural: "management reviews",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "nonconformity",
-    label: "Nonconformity",
-    singular: "nonconformity",
-    plural: "nonconformities",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "change",
-    label: "Change record",
-    singular: "change record",
-    plural: "change records",
     supportsApiRecordId: false,
     supportsRecordPicker: false,
   },
   {
     value: "processing",
-    label: "Processing activity",
-    singular: "processing activity",
-    plural: "processing activities",
     supportsApiRecordId: false,
     supportsRecordPicker: false,
   },
   {
     value: "trust_center",
-    label: "Trust Center",
-    singular: "Trust Center",
-    plural: "Trust Center",
     supportsApiRecordId: true,
     supportsRecordPicker: false,
   },
   {
     value: "api_token",
-    label: "API token",
-    singular: "API token",
-    plural: "API tokens",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "custom_rule",
-    label: "Custom rule",
-    singular: "custom rule",
-    plural: "custom rules",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "member",
-    label: "Member & sign-in",
-    singular: "member",
-    plural: "members",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "connector",
-    label: "Connector",
-    singular: "connector",
-    plural: "connectors",
     supportsApiRecordId: false,
     supportsRecordPicker: false,
   },
   {
     value: "test",
-    label: "Test",
-    singular: "test",
-    plural: "tests",
     supportsApiRecordId: true,
     supportsRecordPicker: true,
   },
   {
     value: "restore_drill",
-    label: "Restore drill",
-    singular: "restore drill",
-    plural: "restore drills",
     supportsApiRecordId: true,
     supportsRecordPicker: false,
   },
@@ -222,15 +148,15 @@ export function isActivityRecordType(value: string): value is ActivityRecordType
 }
 
 export function activityRecordTypeLabel(value: ActivityRecordType): string {
-  return recordTypeMap.get(value)?.label ?? value;
+  return translate(`activityRecords.${value}.label`);
 }
 
 export function activityRecordTypeSingular(value: ActivityRecordType): string {
-  return recordTypeMap.get(value)?.singular ?? value;
+  return translate(`activityRecords.${value}.singular`);
 }
 
 export function activityRecordTypePlural(value: ActivityRecordType): string {
-  return recordTypeMap.get(value)?.plural ?? value;
+  return translate(`activityRecords.${value}.plural`);
 }
 
 export function recordTypeSupportsApiRecordId(value: ActivityRecordType | null): boolean {

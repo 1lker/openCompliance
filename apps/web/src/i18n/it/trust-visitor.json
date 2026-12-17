@@ -1,0 +1,68 @@
+{
+  "trustCenter": "Trust Center",
+  "notFound": "Trust Center non trovato",
+  "notFoundHint": "Verificare il link con l’organizzazione che lo ha condiviso.",
+  "loadError": "Impossibile caricare il Trust Center",
+  "loadHint": "Impossibile recuperare il Trust Center. Riprovare.",
+  "refreshError": "Impossibile aggiornare il Trust Center",
+  "refreshHint": "Vengono mostrati gli ultimi risultati caricati.",
+  "requestSent": "Richiesta inviata",
+  "updates": {
+    "title": "Aggiornamenti",
+    "subscribe": "Iscrizione",
+    "empty": "Nessun aggiornamento.",
+    "read": "Leggi aggiornamento"
+  },
+  "email": "Indirizzo email",
+  "cancel": "Annulla",
+  "close": "Chiudi",
+  "invalidEmail": "Inserire un indirizzo email valido.",
+  "invalidInput": "Verificare i dati inseriti e riprovare.",
+  "rateLimited": "Troppe richieste. Riprovare più tardi.",
+  "invalidLink": "Il link non è più valido",
+  "linkFailure": "Impossibile modificare l’iscrizione. Riprovare.",
+  "subscribe": {
+    "title": "Iscrizione agli aggiornamenti",
+    "emailHint": "Verrà inviato un link per confermare l’indirizzo. È possibile annullare l’iscrizione da qualsiasi aggiornamento.",
+    "submit": "Invia conferma",
+    "sent": "Controllare la posta in arrivo per confermare l’iscrizione.",
+    "unavailable": "Iscrizioni via email al momento non disponibili.",
+    "failure": "Impossibile inviare l’email di conferma. Riprovare."
+  },
+  "confirm": {
+    "title": "Conferma iscrizione",
+    "description": "Si riceverà un’email a ogni aggiornamento pubblicato da questo Trust Center.",
+    "submit": "Conferma iscrizione",
+    "done": "Iscrizione agli aggiornamenti confermata.",
+    "invalid": "Iscriversi di nuovo per ricevere un nuovo link di conferma."
+  },
+  "unsubscribe": {
+    "title": "Annulla l’iscrizione agli aggiornamenti",
+    "description": "Non si riceveranno più email sugli aggiornamenti di questo Trust Center.",
+    "submit": "Annulla iscrizione",
+    "done": "Iscrizione agli aggiornamenti annullata.",
+    "invalid": "Usare il link di annullamento nell’ultima email di aggiornamento."
+  },
+  "privacy": {
+    "title": "Richiesta sulla privacy",
+    "emailHint": "Il team privacy risponderà a questo indirizzo e potrebbe richiedere una verifica dell’identità.",
+    "type": "Tipo di richiesta",
+    "chooseType": "Scegliere il tipo di richiesta",
+    "details": "Dettagli",
+    "detailsHint": "Descrivere l’intervento richiesto al team. Omettere password e numeri di documenti d’identità.",
+    "missingDetails": "Descrivere la richiesta.",
+    "submit": "Invia richiesta",
+    "sent": "Richiesta inviata al team privacy.",
+    "unavailable": "Questo Trust Center al momento non accetta richieste sulla privacy.",
+    "failure": "Impossibile inviare la richiesta sulla privacy. Riprovare."
+  },
+  "rights": {
+    "access": "Accesso ai miei dati",
+    "rectification": "Rettifica dei miei dati",
+    "erasure": "Cancellazione dei miei dati",
+    "restriction": "Limitazione del trattamento dei miei dati",
+    "portability": "Portabilità dei miei dati",
+    "objection": "Opposizione al trattamento dei miei dati",
+    "automated_decision_review": "Riesame di una decisione automatizzata"
+  }
+}

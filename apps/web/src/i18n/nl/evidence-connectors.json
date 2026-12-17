@@ -541,7 +541,14 @@
     "verifyCommand": "verificatieopdracht",
     "sha256": "SHA-256",
     "thisCheckHasNoConnectorRecord": "Deze controle heeft geen connectorrecord.",
-    "thisConnectorRecordCannotBeReplayed": "Dit connectorrecord kan niet opnieuw worden afgespeeld en is daarom niet gedownload."
+    "thisConnectorRecordCannotBeReplayed": "Dit connectorrecord kan niet opnieuw worden afgespeeld en is daarom niet gedownload.",
+    "history": "Geschiedenis",
+    "basics": "Basisgegevens",
+    "collection": "Verzameling",
+    "answers": "Antwoorden",
+    "revisions": "Versies",
+    "documentVersionReference": "{{documentTitle}} · Versie {{version}}",
+    "theOriginalStaysUnchanged": "Het origineel blijft ongewijzigd."
   },
   "connectors": {
     "checked": "Gecontroleerd",
@@ -2595,7 +2602,14 @@
       "whyThisEmergencyChangeWasApprovedRetrospectivelyUp": "Waarom deze spoedwijziging achteraf is goedgekeurd (maximaal {{v0}} tekens).",
       "windows": "Windows",
       "withAnRSACertificateAndKeyThenRun": "door een bestand met een RSA-certificaat en -sleutel en voer opnieuw uit.",
-      "workspace": "Werkruimte"
+      "workspace": "Werkruimte",
+      "app": "App",
+      "credentials": "Toegangsgegevens",
+      "exclusion": "Uitsluiting",
+      "mergeRequest": "Merge request",
+      "requirements": "Eisen",
+      "source": "Bron",
+      "thresholds": "Drempelwaarden"
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Er loopt al een uitvoering van CrowdStrike Falcon.",

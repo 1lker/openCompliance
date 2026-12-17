@@ -12,7 +12,7 @@ export function alternative({ file, slug, vendor, checked, vendorFacts, strength
     ["Price", "Free under Apache 2.0. You pay only for your server.", vendorFacts.price],
     ["Where evidence and credentials live", "On your server or cloud account", `In ${vendor}'s cloud`],
     ["Source code", "Open. Read every check, mapping and rule.", "Closed"],
-    ["Frameworks", "22 packs included, plus your own custom packs", vendorFacts.frameworks],
+    ["Frameworks", "29 packs included, plus your own custom packs", vendorFacts.frameworks],
     ["Seats", "Unlimited people, auditors and policy signers", vendorFacts.seats ?? "Set by your plan"],
     ["Running it", "You run upgrades and backups (one-step installs help)", `${vendor} runs it for you`],
     ["Support", "Community on GitHub", `${vendor}'s support team`],

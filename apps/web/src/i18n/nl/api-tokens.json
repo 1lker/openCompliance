@@ -1,0 +1,12 @@
+{
+  "title": "Nieuw API-token",
+  "done": "Klaar",
+  "warning": "Je ziet dit API-token maar één keer",
+  "warningHint": "Je kunt het niet opnieuw bekijken. Ben je het kwijt? Trek het dan in en maak een nieuw token aan.",
+  "label": "API-token",
+  "copy": "API-token kopiëren",
+  "copied": "API-token gekopieerd",
+  "copyFailed": "Kan het API-token niet kopiëren. Selecteer het en kopieer het handmatig.",
+  "stored": "Ik heb dit API-token opgeslagen",
+  "usage": "Verstuur het als <header/>. Het vervalt op <date/> om 00.00 uur (UTC). Bewaar het waar het script geheime gegevens uitleest, nooit in de code."
+}

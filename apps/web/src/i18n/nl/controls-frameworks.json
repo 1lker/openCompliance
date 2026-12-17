@@ -951,6 +951,12 @@
   "personalDataProtectionInTRkiye": "Bescherming van persoonsgegevens in Turkije",
   "ukBaselineCyberSafeguards": "Basismaatregelen voor cyberbeveiliging in het VK",
   "ukPersonalDataProtection": "Bescherming van persoonsgegevens in het VK",
+  "fdaElectronicRecordsAndSignatures": "Elektronische records en handtekeningen (FDA)",
+  "canadianPersonalDataProtection": "Bescherming van persoonsgegevens in Canada",
+  "usStudentRecordPrivacy": "Privacy van studentendossiers in de VS",
+  "frenchHealthDataHosting": "Hosting van gezondheidsgegevens in Frankrijk",
+  "privacyInformationManagement": "Beheer van privacy-informatie",
+  "aiManagementSystem": "AI-managementsysteem",
   "workspaceDefinedRequirements": "Eisen uit de werkruimte",
   "openComplianceIdentifiers": "Identificatiecodes van Open Compliance",
   "add": "Toevoegen",
@@ -1868,5 +1874,14 @@
   "saveScope": "Toewijzing opslaan",
   "chooseScope": "Kies ten minste één onderdeel van het toepassingsgebied.",
   "scopeEmpty": "Nog geen onderdelen. Voeg een onderdeel toe onder Toepassingsgebied.",
-  "skippedEnded_other": "Alle {{value}} geselecteerde {{second}} zijn beëindigd"
+  "skippedEnded_other": "Alle {{value}} geselecteerde {{second}} zijn beëindigd",
+  "basics": "Basisgegevens",
+  "ownership": "Eigenaarschap",
+  "reviewSchedule": "Beoordelingsschema",
+  "followUpRequest": "Vervolgverzoek",
+  "request": "Verzoek",
+  "remediation": "Herstel",
+  "sourceAndLicence": "Bron en licentie",
+  "outline": "Opzet",
+  "packFile": "Pakketbestand"
 }

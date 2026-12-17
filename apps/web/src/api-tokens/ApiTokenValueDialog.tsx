@@ -20,7 +20,7 @@ export default function ApiTokenValueDialog({ token, value, onClose }: {
   value: string;
   onClose: () => void;
 }) {
-  const { t } = useTranslation("api-tokens");
+  const { t } = useTranslation("activity-tokens");
   const [stored, setStored] = useState(false);
   const copyButton = useRef<HTMLButtonElement>(null);
   // Runs after the dialog's own opening focus, which this component's passive effect follows.
@@ -51,8 +51,8 @@ export default function ApiTokenValueDialog({ token, value, onClose }: {
         />
       </SecretCard>
       <Text as="p" color="secondary">
-        <Trans ns="api-tokens" i18nKey="usage" components={{
-          header: <Code size="inherit">Authorization: Bearer</Code>,
+        <Trans ns="activity-tokens" i18nKey="usage" components={{
+          header: <Code size="inherit">{t("authorizationHeader")}</Code>,
           date: <DateText value={token.expiresAt} />,
         }} />
       </Text>

@@ -47,7 +47,7 @@ function footer() {
         <li><a href="/gdpr">GDPR</a></li>
         <li><a href="/hipaa">HIPAA</a></li>
         <li><a href="/ai-compliance">EU AI Act and NIST AI RMF</a></li>
-        <li><a href="/frameworks">All 22 frameworks</a></li>
+        <li><a href="/frameworks">All 29 frameworks</a></li>
       </ul>
     </div>
     <div>
