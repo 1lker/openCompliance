@@ -134,6 +134,7 @@ async fn disabled_calls_are_logged_and_sources_are_workspace_scoped() {
         assert_eq!(request["model"], "synthetic-model");
         let sent: Value =
             serde_json::from_str(request["messages"][1]["content"].as_str().unwrap()).unwrap();
+        assert_eq!(sent["untrustedQuestion"], "Backup?");
         assert_eq!(sent["records"].as_array().unwrap().len(), 1);
         assert_eq!(sent["records"][0]["content"], "Synthetic backup procedure");
         let reply = r#"{"choices":[{"message":{"content":"Sample answer"}}]}"#;

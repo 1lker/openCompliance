@@ -198,8 +198,7 @@ impl HttpProvider {
 
     async fn complete(&self, system: &str, prompt: &str) -> Result<Completion, Error> {
         let body = chat_body(
-            &self.client,
-            self.endpoint.clone(),
+            self.client.post(self.endpoint.clone()),
             &self.model,
             self.token.as_deref(),
             system,
@@ -224,10 +223,9 @@ impl HttpProvider {
     }
 }
 
-/// Shared chat transport. The caller supplies a client pinned to its own trust policy.
+/// Shared chat transport. The caller supplies a request pinned to its own trust policy.
 pub(crate) async fn chat_body(
-    client: &Client,
-    endpoint: Url,
+    request: reqwest::RequestBuilder,
     model: &str,
     token: Option<&str>,
     system: &str,
@@ -237,7 +235,7 @@ pub(crate) async fn chat_body(
     use open_compliance_core::connector_response_limit::{
         BodyReadError, read_response_body_with_limit,
     };
-    let mut request = client.post(endpoint).json(&ChatRequest {
+    let mut request = request.json(&ChatRequest {
         model,
         messages: [
             ChatMessage {
