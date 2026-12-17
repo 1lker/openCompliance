@@ -541,7 +541,14 @@
     "verifyCommand": "Verifizierungsbefehl",
     "sha256": "SHA-256",
     "thisCheckHasNoConnectorRecord": "Für diese Prüfung gibt es keinen Konnektordatensatz.",
-    "thisConnectorRecordCannotBeReplayed": "Dieser Konnektordatensatz kann nicht wiedergegeben werden und wurde daher nicht heruntergeladen."
+    "thisConnectorRecordCannotBeReplayed": "Dieser Konnektordatensatz kann nicht wiedergegeben werden und wurde daher nicht heruntergeladen.",
+    "history": "Verlauf",
+    "basics": "Grundlagen",
+    "collection": "Erfassung",
+    "answers": "Antworten",
+    "revisions": "Versionen",
+    "documentVersionReference": "{{documentTitle}} · Version {{version}}",
+    "theOriginalStaysUnchanged": "Das Original bleibt unverändert."
   },
   "connectors": {
     "checked": "Geprüft",
@@ -2595,7 +2602,14 @@
       "whyThisEmergencyChangeWasApprovedRetrospectivelyUp": "Grund für die nachträgliche Genehmigung dieser Notfalländerung (max. {{v0}} Zeichen).",
       "windows": "Windows",
       "withAnRSACertificateAndKeyThenRun": "durch ein RSA-Zertifikat mit Schlüssel und starten Sie den Lauf erneut.",
-      "workspace": "Arbeitsbereich"
+      "workspace": "Arbeitsbereich",
+      "app": "App",
+      "credentials": "Zugangsdaten",
+      "exclusion": "Ausschluss",
+      "mergeRequest": "Merge Request",
+      "requirements": "Anforderungen",
+      "source": "Quelle",
+      "thresholds": "Schwellenwerte"
     },
     "crowdstrikeFalcon": {
       "aCrowdStrikeFalconRunIsAlreadyInProgress": "Für CrowdStrike Falcon läuft bereits eine Erfassung.",

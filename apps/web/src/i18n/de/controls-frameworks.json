@@ -951,6 +951,12 @@
   "personalDataProtectionInTRkiye": "Schutz personenbezogener Daten in der Türkei",
   "ukBaselineCyberSafeguards": "Basisschutz vor Cyberangriffen im Vereinigten Königreich",
   "ukPersonalDataProtection": "Schutz personenbezogener Daten im Vereinigten Königreich",
+  "fdaElectronicRecordsAndSignatures": "Elektronische Aufzeichnungen und Signaturen der FDA",
+  "canadianPersonalDataProtection": "Schutz personenbezogener Daten in Kanada",
+  "usStudentRecordPrivacy": "Datenschutz für Bildungsunterlagen in den USA",
+  "frenchHealthDataHosting": "Hosting von Gesundheitsdaten in Frankreich",
+  "privacyInformationManagement": "Datenschutzmanagement",
+  "aiManagementSystem": "KI-Managementsystem",
   "workspaceDefinedRequirements": "Im Arbeitsbereich definierte Anforderungen",
   "openComplianceIdentifiers": "Kennungen von Open Compliance",
   "add": "Hinzufügen",
@@ -1868,5 +1874,14 @@
   "saveScope": "Zuweisung zum Geltungsbereich speichern",
   "chooseScope": "Wählen Sie mindestens einen Eintrag im Geltungsbereich aus.",
   "scopeEmpty": "Noch keine Einträge im Geltungsbereich. Fügen Sie im Geltungsbereich des Programms einen Eintrag hinzu.",
-  "skippedEnded_other": "Alle {{value}} ausgewählten {{second}} sind beendet"
+  "skippedEnded_other": "Alle {{value}} ausgewählten {{second}} sind beendet",
+  "basics": "Grundlagen",
+  "ownership": "Verantwortung",
+  "reviewSchedule": "Überprüfungsplan",
+  "followUpRequest": "Rückfrage",
+  "request": "Anfrage",
+  "remediation": "Behebung",
+  "sourceAndLicence": "Quelle und Lizenz",
+  "outline": "Gliederung",
+  "packFile": "Paketdatei"
 }

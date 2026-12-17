@@ -1,4 +1,20 @@
 {
+  "taskSync": {
+    "linear_sync": "Aus Linear aktualisiert",
+    "asana_sync": "Aus Asana aktualisiert",
+    "linear_conflict": "Synchronisierungskonflikt mit Linear",
+    "asana_conflict": "Synchronisierungskonflikt mit Asana",
+    "slack_conflict": "Synchronisierungskonflikt mit Slack",
+    "slack_completed": "Aufgabe in Slack abgeschlossen",
+    "slack_acknowledged": "Richtlinie in Slack bestätigt",
+    "task": "Aufgabe",
+    "action": "Korrekturmaßnahme",
+    "policy": "Richtlinienzuweisung",
+    "identity": "Kontozuordnung"
+  },
+  "myWork": {
+    "vendorAgreementRenewal": "Vertragsverlängerung beim Anbieter"
+  },
   "impact": {
     "title": "Folgenabschätzungen für Datenübermittlungen",
     "new": "Neue TIA",
@@ -30,14 +46,71 @@
     "revision": "Anbieterdaten, Version {{number}}",
     "loading": "Bewertungen der Übermittlungen werden geladen",
     "missing": "In dieser Version nicht erfasst",
-    "signHint": "Ihr Name und das Datum werden zusammen mit dieser Entscheidung gespeichert."
+    "signHint": "Ihr Name und das Datum werden zusammen mit dieser Entscheidung gespeichert.",
+    "sectionTransfer": "Übermittlung",
+    "sectionAssessment": "Bewertung",
+    "sectionDecision": "Entscheidung"
+  },
+  "automation": {
+    "scopes": "Wählen Sie nur die für dieses Skript erforderlichen Zugriffsrechte. Bis zu {{count}} Anfragen pro Minute. Das Token wird nur einmal angezeigt.",
+    "read_records": {
+      "label": "Datensätze lesen",
+      "description": "Zugängliche Datensätze auflisten und öffnen, einschließlich der Nachweise in Prüfergebnissen."
+    },
+    "create_evidence": {
+      "label": "Nachweise erstellen",
+      "description": "Dokumentverweise zu Maßnahmen hinzufügen, die Sie bearbeiten dürfen."
+    },
+    "run_connector_check": {
+      "label": "Konnektorprüfungen ausführen",
+      "description": "Prüfungen für konfigurierte Verbindungen starten. Für Ergebnisse ist ein separater Lesezugriff erforderlich."
+    },
+    "export_audit_handoff": {
+      "label": "Auditübergaben exportieren",
+      "description": "Signierte Archive mit den ausgewählten Nachweisen und Dokumenten herunterladen."
+    },
+    "events": {
+      "api_token_records_read": "Datensätze per API-Token angefordert",
+      "api_token_evidence_requested": "Einreichung von Nachweisen per API-Token angefordert",
+      "api_token_connector_requested": "Konnektorlauf per API-Token angefordert",
+      "api_token_handoff_requested": "Auditübergabe per API-Token angefordert"
+    }
+  },
+  "trustCenter": {
+    "publishChanged": "Während der PDF-Prüfung wurde eine neuere Version hinzugefügt. Prüfen Sie die Version und versuchen Sie es erneut.",
+    "publishMemory": "Der Server hat zu wenig Arbeitsspeicher, um diese PDF-Datei mit einem Wasserzeichen zu versehen. Versuchen Sie es später erneut."
   },
   "account": {
     "language": "Sprache der Benutzeroberfläche",
+    "scope": "Ihre Auswahl gilt auf allen Ihren Geräten.",
     "local": "Gilt nur für diesen Browser.",
     "temporary": "Der Browser konnte Ihre Auswahl nicht speichern. Sie gilt bis zum Neuladen der Seite.",
-    "auto": "Browser ({{language}})",
-    "preview": "Datums- und Zahlenformat"
+    "automatic": "Automatisch",
+    "unavailable": "Sprache nicht verfügbar",
+    "follow": "Browsersprache verwenden",
+    "browser": "Browsersprache · {{language}}",
+    "workspace": "Standard im Arbeitsbereich · {{language}}",
+    "preview": "Datums- und Zahlenformat",
+    "loading": "Ihre Sprache wird geladen",
+    "loadError": "Ihre Sprache konnte nicht geladen werden",
+    "refreshError": "Ihre Sprache konnte nicht aktualisiert werden",
+    "retry": "Erneut versuchen",
+    "saved": "Sprache in Ihrem Konto gespeichert",
+    "saveError": "Ihre Sprache konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "changed": "Kontosprache geändert",
+    "auto": "Browser ({{language}})"
+  },
+  "workspaceLanguage": {
+    "label": "Standardsprache",
+    "hint": "Gilt bei automatischer Auswahl, wenn die Browsersprache nicht verfügbar ist.",
+    "part": "Standardsprache",
+    "loading": "Standardsprache wird geladen",
+    "unavailable": "Nicht verfügbar",
+    "loadError": "Standardsprache konnte nicht geladen werden",
+    "refreshError": "Standardsprache konnte nicht aktualisiert werden",
+    "saved": "Standardsprache gespeichert",
+    "saveError": "Standardsprache konnte nicht gespeichert werden. Versuchen Sie es erneut.",
+    "changed": "Sprache des Arbeitsbereichs geändert"
   },
   "scopeReturn": {
     "action": "Wieder in den Geltungsbereich aufnehmen",
@@ -48,7 +121,8 @@
     "reasonHint": "Begründen Sie, warum dieser Eintrag wieder zum Geltungsbereich gehört.",
     "reasonError": "Geben Sie eine Begründung ein.",
     "length": "Verwenden Sie höchstens {{limit}} Zeichen.",
-    "saved": "Neuer Zeitraum für {{name}} gespeichert."
+    "saved": "Neuer Zeitraum für {{name}} gespeichert.",
+    "descriptionTitle": "Beschreibung"
   },
   "setupCheck": {
     "result": "Server- und Konnektorprüfungen",
@@ -76,6 +150,7 @@
     "policies": "Anmelden, um Richtlinien anzuzeigen",
     "assigned-policies": "Anmelden, um zugewiesene Richtlinien anzuzeigen",
     "members": "Anmelden, um Mitglieder zu verwalten",
+    "scim": "Melden Sie sich an, um die SCIM-Bereitstellung zu verwalten",
     "api-tokens": "Anmelden, um API-Token zu verwalten",
     "ai-assistants": "Anmelden, um einen KI-Assistenten zu verbinden",
     "my-work": "Anmelden, um Ihre Aufgaben anzuzeigen",
@@ -144,7 +219,81 @@
     "governance": "Anmelden, um Governance-Datensätze zu verwalten",
     "cookie-banner": "Anmelden, um Cookies zu verwalten"
   },
+  "saml": {
+    "title": "Einmalanmeldung mit SAML",
+    "connect": "Verbinden Sie Ihren Identitätsanbieter und schreiben Sie SSO für ausgewählte E-Mail-Domains vor.",
+    "testRequired": "Testen Sie Ihre Verbindung, um die SAML-Anmeldung zu aktivieren.",
+    "requiredFor": "Erforderlich für {{domains}}",
+    "availableFor": "Verfügbar für {{domains}}",
+    "loading": "SAML wird geladen",
+    "retry": "SAML erneut versuchen",
+    "manage": "SAML verwalten",
+    "setup": "SAML einrichten",
+    "actions": "SAML-Aktionen",
+    "test": "Verbindung testen",
+    "testFailed": "Test konnte nicht gestartet werden",
+    "testRetry": "Prüfen Sie die Einstellungen des Identitätsanbieters und versuchen Sie es erneut.",
+    "delete": "Verbindung löschen",
+    "deleteTitle": "SAML-Verbindung löschen?",
+    "deleteWarning": "Damit enden alle SAML-Sitzungen. Ausstehende Anmeldungen werden abgebrochen und die SAML-Pflicht für Domains entfällt. Mitglieder können das bestehende Anmeldeverfahren des Servers nutzen.",
+    "deleteFailed": "Verbindung konnte nicht gelöscht werden. Laden Sie die Einstellungen neu und versuchen Sie es erneut.",
+    "deleted": "SAML-Verbindung gelöscht",
+    "fileTooLarge": "Wählen Sie eine XML-Datei mit weniger als 192 KB.",
+    "httpsRequired": "Verwenden Sie eine HTTPS-URL für die Metadaten.",
+    "metadataRequired": "Geben Sie eine Metadaten-URL ein oder wählen Sie eine XML-Datei.",
+    "distinctAttributes": "Geben Sie zwei unterschiedliche Attributnamen ein.",
+    "invalidDomains": "Geben Sie E-Mail-Domains wie example.com ein.",
+    "chooseAdmin": "Wählen Sie einen Administrator.",
+    "optionalFirst": "Stellen Sie die Anmeldung auf „Optional“, um diese Verbindung zu speichern und zu testen.",
+    "enforcementSaved": "SAML für ausgewählte Domains erforderlich",
+    "saved": "SAML-Verbindung gespeichert",
+    "connection": "SAML-Verbindung",
+    "identityAccess": "Identität und Zugriff",
+    "continue": "Weiter",
+    "save": "Einstellungen speichern",
+    "cancel": "Abbrechen",
+    "saveFailed": "SAML konnte nicht gespeichert werden. Prüfen Sie die Metadaten, die Domainnamen und die Anmeldeberechtigung des Administrators und versuchen Sie es erneut.",
+    "serviceProvider": "Dienstanbieter",
+    "entityId": "Entitäts-ID",
+    "copyEntity": "Entitäts-ID",
+    "acs": "URL des Assertion Consumer Service (ACS)",
+    "copyAcs": "ACS-URL",
+    "providerHint": "Verwenden Sie diese Werte bei Ihrem Identitätsanbieter. Verlangen Sie signierte Assertions und die HTTP-POST-Bindung.",
+    "provider": "Identitätsanbieter",
+    "issuer": "Aktueller Aussteller",
+    "copyIssuer": "Aussteller",
+    "source": "Metadatenquelle",
+    "url": "Metadaten-URL",
+    "upload": "XML hochladen",
+    "replacement": "Neue Metadaten-URL",
+    "importOnce": "Einmaliger Import beim Speichern.",
+    "xml": "Metadaten-XML",
+    "xmlHint": "Ein Identitätsanbieter, bis zu 192 KB.",
+    "mapping": "Attributzuordnung",
+    "email": "E-Mail-Attribut",
+    "name": "Namensattribut",
+    "matching": "Die E-Mail-Adresse muss genau einem aktiven Mitglied des Arbeitsbereichs entsprechen. Bei der Anmeldung wird nie ein neues Konto erstellt.",
+    "policy": "Anmelderichtlinie",
+    "domains": "E-Mail-Domains",
+    "domainsHint": "Trennen Sie die genauen Domainnamen durch Kommas.",
+    "recoveryAdmin": "Notfalladministrator",
+    "unnamed": "Administrator ohne Namen",
+    "recoveryHint": "Umgeht dieser Administrator die SAML-Pflicht, wird dies im Aktivitätsprotokoll vermerkt. Andere Administratoren erhalten eine Warnung im Posteingang.",
+    "allowLaunch": "Anmeldung über den Identitätsanbieter zulassen",
+    "launchHint": "Mitglieder können diesen Arbeitsbereich über ihren Anbieter öffnen und hier ihr Konto bestätigen.",
+    "signIn": "SAML-Anmeldung",
+    "optional": "Optional",
+    "required": "Erforderlich",
+    "testFirst": "Speichern und testen Sie die Verbindung mit Ihrem eigenen Konto, bevor Sie SAML vorschreiben.",
+    "enforcedWarning": "Mitglieder dieser Domains müssen SAML verwenden. Mitglieder ohne Kontakt-E-Mail-Adresse können sich nur anmelden, wenn sie für die Wiederherstellung vorgesehen sind.",
+    "recoveryEvent": "Mit Notfallzugriff angemeldet",
+    "settingsEvent": "SAML-Einstellungen geändert"
+  },
   "signIn": {
+    "workAccount": "Geschäftskonto",
+    "continueSaml": "Weiter mit SAML",
+    "samlFailed": "SAML-Anmeldung konnte nicht gestartet werden.",
+    "samlRetry": "Prüfen Sie Ihren Arbeitsbereich gemeinsam mit einem Administrator und versuchen Sie es erneut.",
     "loading": "Anmeldeoptionen werden geladen",
     "loadError": "Anmeldeoptionen konnten nicht geladen werden.",
     "sso": "Single Sign-on",
@@ -252,6 +401,7 @@
       "audits": "Audits",
       "notifications": "Benachrichtigungen",
       "evidence-retention": "Aufbewahrung von Nachweisen",
+      "scim": "SCIM-Bereitstellung",
       "api-tokens": "API-Token",
       "ai-assistants": "KI-Assistenten",
       "company-profile": "Unternehmensprofil",
@@ -345,7 +495,9 @@
     "emptyList": "Fügen Sie zuerst unter „Risiken“ ein Risiko hinzu.",
     "noMatch": "Keine passenden Risiken.",
     "moreMatch": "Geben Sie weitere Zeichen des Risikotitels ein, um die Auswahl einzugrenzen.",
-    "loadFailed": "Risiken konnten nicht geladen werden."
+    "loadFailed": "Risiken konnten nicht geladen werden.",
+    "basics": "Grundlagen",
+    "ownershipAndLinks": "Verantwortung und Verknüpfungen"
   },
   "cookies": {
     "publicationEvent": "Cookie-Banner veröffentlicht",
