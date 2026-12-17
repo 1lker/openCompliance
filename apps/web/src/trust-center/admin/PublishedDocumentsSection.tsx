@@ -73,6 +73,7 @@ export default function PublishedDocumentsSection({
     ? [...documents]
     : documents.filter((item) => item.status === filter);
 
+  const showDownloads = filtered.some((item) => item.downloadCount > 0);
   const documentColumn: TableColumn<TrustCenterDocument> = {
     key: "document",
     header: t("document.name"),
@@ -98,7 +99,11 @@ export default function PublishedDocumentsSection({
           { key: "file", size: "text", content: <bdi>{item.fileName}</bdi> },
           { key: "version", size: "short", content: t("document.number", { version: formatCount(item.documentVersion) }) },
           { key: "published", size: "date", content: <>{t("filter.published")} <DateText value={item.publishedAt} /></> },
-          { key: "downloads", size: "short", content: item.downloadCount > 0 ? t("totals.downloads", { count: item.downloadCount, number: formatCount(item.downloadCount) }) : undefined },
+          ...(showDownloads ? [{
+            key: "downloads",
+            size: "short" as const,
+            content: item.downloadCount > 0 ? t("totals.downloads", { count: item.downloadCount, number: formatCount(item.downloadCount) }) : undefined,
+          }] : []),
         ]}
         meta={(
           <InlineFacts

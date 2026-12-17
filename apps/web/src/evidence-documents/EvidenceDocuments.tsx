@@ -104,7 +104,7 @@ function DocumentList({ documents, selectedId, searchQuery, classification, page
           columns={[
             { key: "owner", size: "person", content: <bdi>{personInSentence(document.owner ?? document.ownerMemberId)}</bdi> },
             { key: "classification", size: "short", content: classificationLabels[document.classification] },
-            { key: "file", size: "text", content: currentFile(document.currentVersion) },
+            { key: "file", size: "time", content: currentFile(document.currentVersion) },
             { key: "uploaded", size: "date", content: <DateText value={document.currentVersion.uploadedAt} /> },
           ]}
         />

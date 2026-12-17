@@ -347,7 +347,7 @@ export default function ProcessingActivitiesPage({
         statusSize="long"
         columns={[
           { key: "facts", size: "time", content: <InlineFacts items={activityMeta(activity)} /> },
-          { key: "review", size: "date", content: <ActivityReviewFact activity={activity} /> },
+          { key: "review", size: "time", content: <ActivityReviewFact activity={activity} /> },
         ]}
         meta={<InlineFacts items={activityMeta(activity)} />}
         date={<ActivityReviewFact activity={activity} />}

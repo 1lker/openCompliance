@@ -301,7 +301,7 @@ export default function InternalAuditsSection({
         date={auditDateFact(audit)}
         columns={[
           { key: "id", size: "reference", content: t("auditId", { id: audit.id }) },
-          { key: "auditor", size: "person", content: audit.auditor ? personFact(audit.auditor) : audit.auditorName },
+          { key: "auditor", size: "date", content: audit.auditor ? personFact(audit.auditor) : audit.auditorName },
           { key: "findings", size: "short", content: (audit.status !== "planned" || audit.findingCount > 0) ? t("findingCount", { count: audit.findingCount, total: formatCount(audit.findingCount) }) : undefined },
           { key: "date", size: "date", content: auditDateFact(audit) },
         ]}

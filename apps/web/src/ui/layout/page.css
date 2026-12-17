@@ -1080,6 +1080,13 @@ ol.oc-rows {
   text-overflow: ellipsis;
 }
 
+/* Nested fact groups normally wrap and clip their own overflow. Expose their full width to
+ * RegisterTable's existing fit check so a long group falls back with the rest of the row. */
+.oc-list-row-column :is(.oc-facts-line, .oc-status-facts) {
+  inline-size: max-content;
+  flex-wrap: nowrap;
+}
+
 .oc-list-row-column[data-size="short"] {
   --oc-row-column-size: 6.5rem;
 }

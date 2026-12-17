@@ -466,6 +466,7 @@ function CatalogList({
     onNavigateSearch(buildCatalogSearch(EMPTY_FILTERS, null), { replace: true, settled: true });
   }, [onNavigateSearch, resetSearch]);
 
+  const showThreads = filtered.some((entry) => openThreads?.get(entry.ruleId));
   const peekEntry = peekRuleId ? entries.find((entry) => entry.ruleId === peekRuleId) ?? null : null;
 
   // "No tests to show" follows the page actually shown: only an unfiltered custom-rules page with zero rules counts
@@ -525,9 +526,9 @@ function CatalogList({
               { key: "source", size: "text", content: source },
               { key: "owner", size: "person", content: ownerText(entry) },
               { key: "supports", size: "reference", content: supportsFact(entry, activeFrameworks, filters.allFrameworks, filters.framework) },
-              { key: "cadence", size: "text", content: reason ? <Text type="supporting" color="primary">{reason}</Text> : disabled ? undefined : cadenceText(entry.cadence, reviewer) },
-              { key: "threads", size: "short", content: openThreadsFact(openThreads?.get(entry.ruleId)) },
-              { key: "run", size: "date", content: <LastCompleteRunFact entry={entry} /> },
+              { key: "cadence", size: "date", content: reason ? <Text type="supporting" color="primary">{reason}</Text> : disabled ? undefined : cadenceText(entry.cadence, reviewer) },
+              ...(showThreads ? [{ key: "threads", size: "short" as const, content: openThreadsFact(openThreads?.get(entry.ruleId)) }] : []),
+              { key: "run", size: "time", content: <LastCompleteRunFact entry={entry} /> },
             ]}
             meta={(
               <InlineFacts
