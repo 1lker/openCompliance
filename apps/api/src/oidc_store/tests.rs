@@ -389,6 +389,10 @@ struct OidcTestEnv {
 
 impl OidcTestEnv {
     async fn new(pool: PgPool) -> Self {
+        Self::with_mode(pool, false).await
+    }
+
+    async fn with_mode(pool: PgPool, multi_workspace: bool) -> Self {
         let generation = activate_policy(&pool, Some(&OIDC_POLICY_FINGERPRINT), false)
             .await
             .unwrap()
@@ -396,6 +400,7 @@ impl OidcTestEnv {
         let fixture = OidcIdpFixture::start().await;
         let provider = Provider::discover(fixture.config()).await.unwrap();
         let mut access = crate::access::AccessPolicy::new(OIDC_ORIGIN, false, false).unwrap();
+        access.multi_workspace = multi_workspace;
         access.oidc = Some(crate::access::OidcSessionPolicy {
             issuer: fixture.issuer.clone(),
             acr: OIDC_ACR.to_owned(),
@@ -1266,16 +1271,16 @@ async fn an_invitation_link_links_the_first_identity_that_signs_in_with_it_and_w
         "OPEN_COMPLIANCE_PURGE_POLICY_TEST_DATABASE_URL",
     )
     .await;
-    let env = OidcTestEnv::new(pool).await;
+    let env = OidcTestEnv::with_mode(pool, true).await;
     let code = env.invite("ines", None).await;
 
+    let (_, options) = env.api_json("/api/authentication", "", None).await;
+    assert_eq!(options["oidc"], true);
+    assert!(options["workspaceId"].is_null());
+    // The invitation, never an accompanying workspace hint, selects the membership.
+    let form = format!("{}&workspaceId=default", invitation_form(&code));
     let response = env
-        .flow(
-            invitation_form(&code),
-            "sub-ines",
-            None,
-            &IdpPersonClaims::default(),
-        )
+        .flow(form, "sub-ines", None, &IdpPersonClaims::default())
         .await;
     assert_eq!(response.status(), StatusCode::SEE_OTHER);
     assert_eq!(location(&response), "/");

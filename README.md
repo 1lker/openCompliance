@@ -6,7 +6,7 @@
   <a href="https://secoa.ai"><strong>Website</strong></a> ·
   <a href="#quick-start"><strong>Quick start</strong></a> ·
   <a href="#deploy-to-your-cloud"><strong>Deploy to your cloud</strong></a> ·
-  <a href="https://secoa.ai/docs"><strong>Docs</strong></a>
+  <a href="https://1lker.github.io/openCompliance/docs/"><strong>Documentation</strong></a>
 </p>
 
 <p align="center">
@@ -104,7 +104,7 @@ Grouped the way the app's sidebar is.
 
 - **Sign-in.** Invitation links, OpenID Connect with MFA, SAML single sign-on per workspace and SCIM 2.0 provisioning. Separate roles for your team, auditors, testers and policy signers, custom roles, and a full activity log.
 - **Automation and AI.** A versioned API with scoped tokens, the `oc` command-line client for scripts and CI, task sync with Linear and Asana, and an MCP server so AI assistants can answer questions about your program and, when a member allows it, comment on its records.
-- **Your brand and language.** Your logo in the app, the Trust Center, emails and exports, and an interface in nine languages.
+- **Your brand and language.** Your logo in the app, the Trust Center, emails and exports, an interface in nine languages, and a public Trust Center visitors can read in fourteen.
 
 <table>
   <tr>

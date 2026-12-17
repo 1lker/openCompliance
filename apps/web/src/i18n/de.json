@@ -415,8 +415,6 @@
   "awsInventory": {
     "service": "AWS {{service}}",
     "cluster": "RDS-Cluster",
-    "owner": "Owner-Tag „{{owner}}“",
-    "unassigned": "Kein Mitglied zugewiesen",
     "unreadable": "Owner-Tag nicht verfügbar",
     "untagged": "Kein Owner-Tag",
     "partial": "Einige AWS-Listen sind unvollständig.",

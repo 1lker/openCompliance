@@ -4,6 +4,12 @@ The interface ships in nine languages: English, Turkish, German, French, Spanish
 
 Records you write, such as control wording, policy text and comments, stay in the language you wrote them in.
 
+## Languages of the public Trust Center
+
+Visitors of your public Trust Center choose their own language from the globe menu in its top bar. The page opens in the language of the visitor's browser, remembers a choice in that browser, and a link can ask for a language with `?lang=`, such as `/trust/acme?lang=de`. The choice never changes a member's interface language. A browser that asks for Traditional Chinese is not given Simplified Chinese: the page opens in the visitor's next language, or in English.
+
+The public pages are translated into fourteen languages: the nine above, and Simplified Chinese, Korean, Polish, Indonesian and Ukrainian. Those five cover the public pages only (`apps/web/src/visitor-languages.json`, with `trust-visitor.json` and `trust-center.json` under `apps/web/src/i18n/<code>/`), so Settings does not offer them. The text you write yourself, such as your summary, document titles and answers, is shown as you wrote it.
+
 ## Choose your language
 
 Open **Settings** and find **Interface language** under your account. Pick a language, or leave it on **Auto**.

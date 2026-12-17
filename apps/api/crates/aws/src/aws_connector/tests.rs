@@ -3990,8 +3990,66 @@ mod lease {
             lease(),
         )
         .await;
+        // A corrected account and a narrower region selection supersede stale failures.
+        // Missing optional tags must not block the ID upgrade or absence detection.
+        use crate::aws_connector::sdk::inventory::Listing;
+        use open_compliance_connectors::asset_inventory::Observed;
+        let source = format!("{ACCOUNT}/eu-west-1/EC2");
+        let prior = started_at - chrono::Duration::days(1);
+        sqlx::query(
+            "INSERT INTO asset_syncs (workspace_id, provider, source, kind, attempted_at, complete)
+             SELECT $1, 'aws', marker, 'system', $2, false FROM unnest($3::text[]) AS marker",
+        )
+        .bind(&workspace)
+        .bind(prior)
+        .bind(vec![
+            "210987654321".to_owned(),
+            "210987654321/eu-west-1/EC2".to_owned(),
+            format!("{ACCOUNT}/eu-central-1/EC2"),
+        ])
+        .execute(&pool)
+        .await
+        .unwrap();
+        let arn = format!("arn:aws:ec2:eu-west-1:{ACCOUNT}:instance/i-1");
+        let mut tx = pool.begin().await.unwrap();
+        Listing {
+            region: "eu-west-1".into(),
+            service: "EC2",
+            rows: Some(vec![Observed {
+                provider_id: format!("arn:aws:ec2:eu-west-1:{ACCOUNT}:instance/i-2"),
+                name: "old".into(),
+                details: Default::default(),
+            }]),
+        }
+        .store(&mut tx, &workspace, ACCOUNT, prior)
+        .await
+        .unwrap();
+        tx.commit().await.unwrap();
+        let legacy: i64 = sqlx::query_scalar(
+            "INSERT INTO assets (workspace_id, kind, provider, source, provider_id, name, state,
+             owner_member_id, first_seen_at, last_seen_at, changed_at)
+             VALUES ($1, 'system', 'aws', $2, 'i-1', 'worker', 'active', 'priya', $3, $3, $3)
+             RETURNING id",
+        )
+        .bind(&workspace)
+        .bind(&source)
+        .bind(prior)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
         let reading = Reading {
-            inventory: Vec::new(),
+            inventory: vec![Listing {
+                region: "eu-west-1".into(),
+                service: "EC2",
+                rows: Some(vec![Observed {
+                    provider_id: arn.clone(),
+                    name: "worker".into(),
+                    details: serde_json::Map::from_iter([
+                        ("resourceId".into(), "i-1".into()),
+                        ("ownerTagUnreadable".into(), true.into()),
+                    ]),
+                }]),
+            }],
             health: run_health(None, &evaluations),
             regions,
             evaluations,
@@ -4023,6 +4081,21 @@ mod lease {
             complete,
             "unset AWS Essential Eight settings must keep aws_runs.complete = true"
         );
+        assert_eq!(count(&pool, "asset_syncs", &workspace).await, 1);
+        let assets: Vec<(i64, String, String, Option<String>)> = sqlx::query_as(
+            "SELECT id, provider_id, state, owner_member_id FROM assets
+             WHERE workspace_id = $1 ORDER BY provider_id",
+        )
+        .bind(&workspace)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(assets.len(), 2);
+        assert_eq!(
+            assets[0],
+            (legacy, arn, "active".into(), Some("priya".into()))
+        );
+        assert_eq!(assets[1].2, "not_seen");
 
         let mut conn = pool.acquire().await.unwrap();
         let latest_health = health::latest(&mut conn, &workspace, Provider::Aws)

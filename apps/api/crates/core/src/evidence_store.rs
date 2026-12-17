@@ -24,6 +24,62 @@ pub struct EvidenceStore {
     root: PathBuf,
 }
 
+/// Remove candidates only after the transaction removing their references commits.
+/// Hold the per-object advisory lock while checking live references across all workspaces.
+pub async fn cleanup_unreferenced_blobs(
+    pool: &sqlx::PgPool,
+    store: Option<&EvidenceStore>,
+    candidate_digests: &[String],
+) {
+    let Some(store) = store else {
+        return;
+    };
+    let unique: std::collections::BTreeSet<&str> =
+        candidate_digests.iter().map(String::as_str).collect();
+    for digest in unique {
+        let Ok(mut tx) = pool.begin().await else {
+            tracing::error!("Evidence object references could not be checked after retention");
+            continue;
+        };
+        if sqlx::query(
+            "SELECT pg_advisory_xact_lock(hashtextextended('evidence-object:' || $1, 0))",
+        )
+        .bind(digest)
+        .execute(&mut *tx)
+        .await
+        .is_err()
+        {
+            tracing::error!("Evidence object advisory lock could not be acquired after retention");
+            continue;
+        }
+        let referenced = sqlx::query_scalar::<_, bool>(
+            "SELECT EXISTS (SELECT FROM live_evidence_objects WHERE digest = $1)",
+        )
+        .bind(digest)
+        .fetch_one(&mut *tx)
+        .await;
+
+        match referenced {
+            Ok(false) => {
+                if let Err(error) = store.remove(digest).await {
+                    tracing::error!(
+                        %error,
+                        "An unreferenced evidence object could not be removed after retention"
+                    );
+                }
+            }
+            Ok(true) => {}
+            Err(error) => {
+                tracing::error!(
+                    %error,
+                    "Evidence object references could not be verified after retention"
+                );
+            }
+        }
+        let _ = tx.commit().await;
+    }
+}
+
 impl EvidenceStore {
     pub fn open(root: PathBuf) -> io::Result<Self> {
         private_directory(&root)?;

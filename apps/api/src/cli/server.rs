@@ -40,6 +40,8 @@ pub(super) struct StartupConfig {
 
 impl StartupConfig {
     pub(super) fn load() -> Result<Self, Box<dyn Error>> {
+        let deployment = crate::deployment::Settings::read();
+        let platform = deployment.validate()?;
         let prowler = control_register::prowler::configure()?;
         let _connector_response_limit =
             open_compliance_core::connector_response_limit::configure()?;
@@ -52,7 +54,9 @@ impl StartupConfig {
         open_compliance_connectors::lifecycle_catalog::require_valid()?;
         control_register::policy_templates::require_valid()?;
         open_compliance_controls::framework_packs::crosswalks::require_valid()?;
-        let runtime_access = runtime_access_configuration()?;
+        let mut runtime_access = runtime_access_configuration()?;
+        runtime_access.policy.platform = platform;
+        runtime_access.policy.signup_approval = deployment.signup == "approval";
         let evidence_store = environment_evidence_store(true)?;
         let document_limits = evidence_documents::settings::configure()?;
         let migration_uploads = platform_migration::uploads::configure()?;
@@ -190,6 +194,7 @@ pub(super) async fn serve(pool: PgPool, startup: StartupConfig) -> Result<Ended,
         // start refusing changes.
         state.access.read_only = public_example;
     } else if !state.access.public_demo
+        && !state.access.multi_workspace
         && let Some(link) = first_setup::new_link(&state.pool, state.access.origin()).await?
     {
         // Printed outside the log pipeline, whose redactor hides the one-time code.
